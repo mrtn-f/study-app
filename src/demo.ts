@@ -1,0 +1,213 @@
+/*
+ * Browser-only preview (`npm run build:demo`): replaces the local API with an in-page fake so the app runs as a
+ * static page. Data stays in this browser (localStorage when allowed), files in memory, Claude is not available.
+ * Never part of the normal build.
+ */
+import { seedDataset } from './lib/seed';
+import { parseCardMarkdown } from './lib/cardFormat';
+import { importParsed } from './lib/importers';
+import { uid } from './lib/ids';
+import type { Dataset, Item } from './types';
+
+export const DEMO = import.meta.env.VITE_DEMO === '1';
+
+// storage can be blocked in sandboxed frames: fall back to memory
+function memStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() {
+      return m.size;
+    },
+    clear: () => m.clear(),
+    getItem: (k) => (m.has(k) ? m.get(k)! : null),
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, String(v)),
+  };
+}
+for (const name of ['localStorage', 'sessionStorage'] as const) {
+  if (!DEMO) break;
+  try {
+    const s = window[name];
+    s.setItem('__t', '1');
+    s.removeItem('__t');
+  } catch {
+    Object.defineProperty(window, name, { value: memStorage(), configurable: true });
+  }
+}
+
+/* ---------------------------------------------------------------- files */
+const files = new Map<string, string>(); // id → blob URL
+export const demoFileUrl = (id: string) => files.get(id) ?? '';
+export function demoUpload(id: string, blob: Blob) {
+  files.set(id, URL.createObjectURL(blob));
+}
+
+/** a small real PDF (lecture slides) so the reader has something to show */
+function samplePdf(): Blob {
+  const pages = [
+    ['Lecture 4', 'Eigenvalues and eigenvectors', 'Linear Algebra · Winter term'],
+    ['Definition 4.3', 'v != 0 is an eigenvector of A if Av = lambda v.', 'lambda is the eigenvalue belonging to v.', 'The direction of v stays the same, only its length changes.'],
+    ['The characteristic polynomial', 'chi(t) = det(A - tI)', 'The eigenvalues are exactly the roots of chi.', 'Example: A = (2 1; 1 2) gives chi(t) = (t - 1)(t - 3).'],
+    ['Rotations', 'A rotation by 90 degrees has no real eigenvalue:', 'no direction stays fixed.', 'Over C its eigenvalues are i and -i.'],
+  ];
+  const esc = (s: string) => s.replace(/[\\()]/g, (c) => '\\' + c);
+  const objs: string[] = [];
+  const add = (s: string) => objs.push(s) && objs.length;
+  const catalog = add('<< /Type /Catalog /Pages 2 0 R >>');
+  add(''); // pages, filled below
+  const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const bold = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+  const kids: number[] = [];
+  for (const [title, ...lines] of pages) {
+    let s = `0.95 0.96 1 rg 0 0 842 595 re f 0.25 0.3 0.75 rg 60 470 6 60 re f 0.1 0.1 0.2 rg BT /F2 34 Tf 84 490 Td (${esc(title)}) Tj ET `;
+    lines.forEach((l, i) => (s += `BT /F1 20 Tf 84 ${410 - i * 44} Td (${esc(l)}) Tj ET `));
+    s += `0.5 0.5 0.6 rg BT /F1 11 Tf 84 40 Td (MyStudy preview · sample slides) Tj ET`;
+    const content = add(`<< /Length ${s.length} >>\nstream\n${s}\nendstream`);
+    kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${content} 0 R >>`));
+  }
+  objs[1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objs.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return new Blob([out.replace(/·/g, '-')], { type: 'application/pdf' });
+}
+
+const BIO_NOTE = `# Photosynthesis
+
+## Overview
+Plants turn light, water and CO₂ into ==glucose== and oxygen.
+
+## Light reactions
+Take place in the ==thylakoid membranes==. Water is split, ATP and NADPH are made, O₂ is released.
+
+## Calvin cycle
+Takes place in the ==stroma==. The enzyme =={green}RuBisCO== fixes CO₂; ATP and NADPH from the light reactions are used up.
+`;
+
+const BIO_CARDS = `---
+deck: Photosynthesis
+source: Photosynthesis
+---
+
+## GAP
+The light reactions take place in the {{thylakoid membranes|thylakoid …}}.
+@source [[#Light reactions]]
+
+## MC: Which enzyme fixes CO₂ in the Calvin cycle?
+- [x] RuBisCO
+- [ ] ATP synthase
+- [ ] Amylase
+- [ ] Catalase
+? It is the most abundant protein on Earth.
+@source [[#Calvin cycle]]
+
+## TF: The Calvin cycle releases oxygen.
+= false
+? O₂ comes from splitting water in the ==light reactions==.
+@source [[#Light reactions]]
+
+## Q: What are the products of photosynthesis?
+A: ==Glucose== and =={green}oxygen==.
+@source [[#Overview]]
+`;
+
+function demoDataset(): Dataset {
+  const d = seedDataset();
+  const now = Date.now();
+  const bio = { id: uid('f'), name: 'Biology', parentId: null, color: '#7fd1a8', createdAt: now };
+  const la = d.folders[0];
+  const pdfId = uid('file');
+  files.set(pdfId, URL.createObjectURL(samplePdf()));
+  const pdf: Item = { id: uid('i'), kind: 'pdf', title: 'Lecture 4 slides.pdf', folderId: la.id, createdAt: now - 3e6, updatedAt: now - 3e6, lastOpenedAt: now - 2e6, fileId: pdfId, mime: 'application/pdf', page: 2, pages: 4 };
+  const note: Item = { id: uid('i'), kind: 'note', title: 'Photosynthesis', folderId: bio.id, createdAt: now - 5e6, updatedAt: now - 5e6, lastOpenedAt: now - 4e6, content: BIO_NOTE };
+  const items = d.items.map((i) => (i.kind === 'note' && i.folderId ? { ...i, lastOpenedAt: now - 1e6 } : i));
+  const base: Dataset = { ...d, folders: [...d.folders, bio], items: [...items, pdf, note] };
+  const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });
+  // two cards already learned and due again, so "Up next" has reviews
+  const learned = cards.map((c, i) => (i < 2 ? { ...c, seenAt: now - 864e5, srs: { due: now - 36e5, interval: 1, ease: 2.5, reps: 1, lapses: 0, last: now - 864e5 } } : c));
+  return { ...base, decks: [...base.decks, deck], cards: [...base.cards, ...learned] };
+}
+
+/* ---------------------------------------------------------------- fake API */
+const LS = 'mystudy-demo/data';
+let data: Dataset | null = null;
+function load(): Dataset {
+  if (data) return data;
+  try {
+    const raw = localStorage.getItem(LS);
+    if (raw) {
+      data = JSON.parse(raw) as Dataset;
+      // blob URLs don't survive a reload: re-create the sample PDF
+      const pdf = data.items.find((i) => i.kind === 'pdf' && i.title === 'Lecture 4 slides.pdf' && i.fileId);
+      if (pdf?.fileId) files.set(pdf.fileId, URL.createObjectURL(samplePdf()));
+      return data;
+    }
+  } catch {
+    /* fresh */
+  }
+  data = { ...demoDataset(), rev: 1 };
+  return data;
+}
+
+function today() {
+  const at = (h: number, m = 0) => new Date().setHours(h, m, 0, 0);
+  return {
+    connected: true,
+    events: [
+      { id: 'e1', title: 'Linear Algebra lecture', start: at(10, 15), end: at(11, 45), allDay: false, location: 'Room H1', uni: true },
+      { id: 'e2', title: 'Study group', start: at(14), end: at(15, 30), allDay: false },
+      { id: 'e3', title: 'Biology tutorial', start: at(16, 15), end: at(17), allDay: false, uni: true },
+    ],
+    habits: [
+      { id: 'h1', name: 'Review flashcards', emoji: '🧠', done: false },
+      { id: 'h2', name: 'Read 20 pages', emoji: '📖', done: true },
+    ],
+  };
+}
+
+const NO_CLAUDE = {
+  available: false,
+  hasKey: false,
+  reason: 'Not available in this browser preview. On your Mac it uses Claude Code or an API key.',
+};
+
+const reply = (body: unknown, status = 200) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+if (DEMO) {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const m = /\/api\/[^?]*/.exec(url);
+    if (!m || /^(blob|data):/.test(url)) return realFetch(input, init);
+    const path = m[0];
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    if (path === '/api/data/rev') return reply({ rev: load().rev ?? 1 });
+    if (path === '/api/data' && method === 'GET') return reply(load());
+    if (path === '/api/data' && method === 'PUT') {
+      const rev = (load().rev ?? 1) + 1;
+      data = { ...(body.data as Dataset), rev };
+      try {
+        localStorage.setItem(LS, JSON.stringify(data));
+      } catch {
+        /* memory only */
+      }
+      return reply({ rev });
+    }
+    if (path === '/api/calendar/today') return reply(today());
+    if (path === '/api/calendar/tick') return reply({ ok: true });
+    if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);
+    if (path === '/api/claude/tailor') return reply({ error: NO_CLAUDE.reason }, 502);
+    if (path === '/api/info')
+      return reply({ dataDir: '~/Library/Application Support/MyStudy/data', mcp: '/path/to/study-app/mcp/study-mcp.mjs', node: '/opt/homebrew/bin/node', mcpBuilt: true });
+    return reply({ error: 'not in preview' }, 404);
+  };
+}

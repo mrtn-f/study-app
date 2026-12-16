@@ -1,4 +1,5 @@
 /** calls to the local API (server/api.ts). VITE_API_BASE empty = same origin. */
+import { DEMO, demoFileUrl, demoUpload } from '../demo';
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
 
 export async function api<T = unknown>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
@@ -20,9 +21,11 @@ export async function api<T = unknown>(path: string, init?: RequestInit & { json
 }
 
 export const fileUrl = (fileId: string, mime?: string) =>
+  DEMO ? demoFileUrl(fileId) :
   `${BASE}/api/files/${encodeURIComponent(fileId)}${mime ? `?type=${encodeURIComponent(mime)}` : ''}`;
 
 export async function uploadFile(fileId: string, blob: Blob) {
+  if (DEMO) return demoUpload(fileId, blob);
   const res = await fetch(`${BASE}/api/files?id=${encodeURIComponent(fileId)}`, { method: 'POST', body: blob });
   if (!res.ok) throw new Error(`Upload failed (${res.status})`);
 }

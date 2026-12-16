@@ -3,14 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "MyStudy — library, PDF reader, notes, flashcards and quizzes, connected to MyCalendar",
+  "description": "MyStudy \u2014 library, PDF reader, notes, flashcards and quizzes, connected to MyCalendar",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && npm run build:mcp",
     "preview": "vite preview",
     "test": "vitest run",
     "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/study-mcp.mjs --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\"",
-    "postinstall": "npm run build:mcp"
+    "postinstall": "npm run build:mcp",
+    "build:demo": "VITE_DEMO=1 vite build --outDir dist-demo"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

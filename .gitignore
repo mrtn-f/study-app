@@ -3,3 +3,4 @@ dist
 mcp/study-mcp.mjs
 *.tsbuildinfo
 .DS_Store
+dist-demo

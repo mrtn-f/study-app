@@ -15,6 +15,8 @@ import { Workshop } from './components/Workshop';
 import { SettingsPage } from './pages/Settings';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
+import { DEMO } from './demo';
+import type { Design } from './types';
 
 export function App() {
   const { loaded } = useStore();
@@ -22,6 +24,7 @@ export function App() {
   return (
     <NavProvider>
       <Shell />
+      {DEMO && <DemoBar />}
     </NavProvider>
   );
 }
@@ -159,5 +162,32 @@ function LauncherBar() {
         </button>
       </div>
     </header>
+  );
+}
+
+/** preview build only: switch designs quickly, start over */
+function DemoBar() {
+  const { data, update } = useStore();
+  const opts: [Design, string][] = [['dusk', 'A'], ['glass', 'B'], ['launcher', 'C2']];
+  const reset = () => {
+    try {
+      localStorage.removeItem('mystudy-demo/data');
+      localStorage.removeItem('mystudy/workspace');
+      sessionStorage.removeItem('mystudy/page');
+    } catch {
+      /* ignore */
+    }
+    location.reload();
+  };
+  return (
+    <div className="demo-bar" role="toolbar" aria-label="Preview">
+      <span>Preview · sample data</span>
+      {opts.map(([id, label]) => (
+        <button key={id} className={data.settings.design === id ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: { ...d.settings, design: id } }))}>
+          {label}
+        </button>
+      ))}
+      <button onClick={reset} title="Start over with the sample data">Reset</button>
+    </div>
   );
 }
