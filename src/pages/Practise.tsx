@@ -15,7 +15,7 @@ import type { CardSource, Dataset, Deck, DeckGroup, Item, QuizSet } from '../typ
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { deckStats, groupStats, queueFor, reviewMinutes } from '../lib/derived';
-import { decksInGroup, groupPath, moveDeck, moveGroup, newGroup, pickedDeckIds, PICK_KEY, removeGroup, setActive, wouldLoop } from '../lib/supersets';
+import { decksInGroup, groupPath, moveDeck, pathLabel, moveGroup, newGroup, pickedDeckIds, PICK_KEY, removeGroup, setActive, wouldLoop } from '../lib/supersets';
 import { docsInFolder, dueLabel, folderPath, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
 import { createQuiz, quizJobs, readContextFile, type QuizContext, type QuizJob } from '../lib/quizJobs';
 import { DECK_COLORS } from '../lib/palette';
@@ -133,7 +133,7 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       settings: { ...d.settings, ui: { ...d.settings.ui, [k]: v } },
     }));
   const openId = ui['cards.group'] && data.deckGroups.some((g) => g.id === ui['cards.group']) ? ui['cards.group'] : '';
-  const open = (id: string) => transition(() => setUiNow('cards.group', id));
+  const open = (id: string) => setUiNow('cards.group', id);
   const crumbs = groupPath(data, openId || null);
   const current = crumbs[crumbs.length - 1];
   const [picking, setPicking] = useState(false);
@@ -296,6 +296,7 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
             <Icon name="check" size={14} /> Click sets or supersets to add them to the selection. “Review all” then studies only the selected sets.
           </p>
         )}
+        {picking && <PickSearch pickedSet={pickedSet} onPick={togglePick} />}
         {current && <GroupBar group={current} start={start} onRemoved={() => open(current.parentId ?? '')} />}
         {empty ? (
           <div className="empty-hero">
@@ -355,6 +356,53 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
 }
 
 /** Select mode: a superset opened up to its full depth (active sets only), every level pickable */
+/** select mode: find any set or superset by name (also inactive ones and ones in other supersets) and pick it */
+function PickSearch({ pickedSet, onPick }: { pickedSet: Set<string>; onPick: (ids: string[]) => void }) {
+  const { data } = useStore();
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
+  const hits = !needle
+    ? []
+    : [
+        ...data.deckGroups
+          .filter((g) => g.title.toLowerCase().includes(needle))
+          .map((g) => ({ kind: 'group' as const, id: g.id, title: g.title, where: pathLabel(data, g.parentId), ids: decksInGroup(data, g.id).map((k) => k.id) })),
+        ...data.decks
+          .filter((k) => k.title.toLowerCase().includes(needle))
+          .map((k) => ({ kind: 'deck' as const, id: k.id, title: k.title, where: pathLabel(data, k.groupId), ids: [k.id], inactive: k.inactive })),
+      ]
+        .sort((a, b) => Number(!a.title.toLowerCase().startsWith(needle)) - Number(!b.title.toLowerCase().startsWith(needle)) || a.title.localeCompare(b.title))
+        .slice(0, 12);
+  return (
+    <div className="fc-pick-search fc-in">
+      <label className="search-field">
+        <Icon name="search" size={14} />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find sets to select" onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
+      </label>
+      {needle && (
+        <div className="fc-pick-results">
+          {!hits.length && <p className="muted small" style={{ padding: '6px 10px' }}>No set or superset matches “{q.trim()}”.</p>}
+          {hits.map((h) => {
+            const on = h.ids.length > 0 && h.ids.every((id) => pickedSet.has(id));
+            return (
+              <button key={h.kind + h.id} className={`fc-pick-res ${on ? 'on' : ''}`} disabled={!h.ids.length} onClick={() => onPick(h.ids)}>
+                <span className="pick-box">{on ? '✓' : ''}</span>
+                <Icon name={h.kind === 'group' ? 'folder' : 'cards'} size={15} />
+                <span>
+                  <b>{h.title}</b>
+                  <span className="muted small">
+                    {[h.where || 'Flashcards', h.kind === 'group' ? `${h.ids.length} sets` : '', 'inactive' in h && h.inactive ? 'inactive' : ''].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function GroupTree({
   group,
   depth,
@@ -443,7 +491,6 @@ function GroupBar({ group, start, onRemoved }: { group: DeckGroup; start: (s: Se
       className="fc-groupbar"
       style={{
         ['--deck' as string]: group.color,
-        viewTransitionName: `fcg-${group.id}`,
       }}
     >
       <span className="deck-stripe" />
@@ -1092,7 +1139,7 @@ function CreateQuizDialog({ onClose }: { onClose: () => void }) {
         <div className="cq-search">
           <label className="search-field">
             <Icon name="search" size={14} />
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files and folders in the Library" />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the Library" />
           </label>
           <button className="btn" onClick={() => setExplore({ folderId: null })}>
             <Icon name="folder" size={14} /> Browse…
@@ -1337,6 +1384,9 @@ function LibraryPicker({
               </span>
             ))}
           </div>
+          <button className="icon-btn lp-close" title="Close" aria-label="Close" onClick={onClose}>
+            <Icon name="x" size={16} />
+          </button>
         </div>
         <div className={`lp-list ${dir > 0 ? 'fwd' : 'back'}`} key={at ?? 'root'}>
           {!subs.length && !docs.length && <p className="muted small lp-empty">This folder has no notes or PDFs.</p>}
@@ -1351,7 +1401,9 @@ function LibraryPicker({
                   <Icon name="folder" size={16} /> {f.name}
                   <span className="muted small">{docsInFolder(data, f.id).length} documents</span>
                 </button>
-                <Icon name="chevronRight" size={14} />
+                <button className="icon-btn lp-into" title="Open this folder" aria-label={`Open ${f.name}`} onClick={() => go(f.id, 1)}>
+                  <Icon name="chevronRight" size={14} />
+                </button>
               </div>
             );
           })}

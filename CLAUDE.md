@@ -107,9 +107,10 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   out of `''` (Review all), supersets and Up next. The toggle is a crossed-out eye (`ActiveToggle`: the slash is drawn /
   wiped on hover, `pathLength` 1 + dash offset).
 - Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); cards
-  carry `view-transition-name` `fcd-<deck>` / `fcg-<superset>` (the card morphs into the superset's header bar), and
-  fade in staggered right after a level opens (`.entering .fc-in`, `--i`). Select sets expands every active superset
-  into a tree down to its last level (`GroupTree`).
+  carry `view-transition-name` `fcd-<deck>` / `fcg-<superset>` so moved cards glide. Opening a superset is a plain
+  change (no View Transition): cards fade in with a 4 px rise, lightly staggered (`.entering .fc-in`, `--i`). Select sets
+  expands every active superset into a tree down to its last level (`GroupTree`) and shows a search (`PickSearch`) to
+  pick any set / superset by name.
 - Card Markdown front matter `superset: Uni / Semester 3 / Algorithms` files an imported set (created if missing).
 
 ## Quizzes
