@@ -42,7 +42,9 @@ let lastGc = 0;
 export function gcFiles(data: Dataset, now = Date.now()) {
   if (now - lastGc < 3_600_000 || !existsSync(FILES_DIR)) return;
   lastGc = now;
-  const used = new Set([...data.items, ...(data.bin ?? []).flatMap((e) => e.items)].map((i) => i.fileId).filter(Boolean));
+  const all = [...data.items, ...(data.bin ?? []).flatMap((e) => e.items)];
+  // notes keep pictures as 'file:<id>' in their text and in their free images
+  const used = new Set([...all.map((i) => i.fileId), ...all.flatMap((i) => [i.content ?? '', ...(i.floats ?? []).map((f) => f.src)].flatMap((t) => [...t.matchAll(/file:([A-Za-z0-9_-]{4,64})/g)].map((m) => m[1])))].filter(Boolean));
   for (const name of readdirSync(FILES_DIR)) {
     const p = join(FILES_DIR, name);
     try {

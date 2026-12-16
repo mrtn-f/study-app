@@ -13,8 +13,18 @@ export interface Folder {
   /** one of the palette colours (lib/palette.ts) */
   color: string;
   createdAt: number;
-  /** 'pages' = a folder of the Pages section (its own file system, separate from the Library) */
+  /** 'pages' = a collection of the Notes section (its own file system, separate from the Library; lib/notes.ts) */
   space?: 'pages';
+}
+
+/** Notes: an image placed freely on a note (not in the text flow); x / y / w in CSS px of the note page */
+export interface NoteFloat {
+  id: string;
+  /** 'file:<fileId>' (a binary in files/) or a data: / https: URL */
+  src: string;
+  x: number;
+  y: number;
+  w: number;
 }
 
 export type ItemKind = 'note' | 'pdf' | 'image' | 'file';
@@ -66,6 +76,12 @@ export interface Item {
   pinned?: boolean;
   /** Pages: a temporary page goes to the Bin at this time (epoch ms) */
   expiresAt?: number;
+  /** Notes: images placed freely on the page */
+  floats?: NoteFloat[];
+  /** Notes: drawing on the page; points are CSS px of the note page (x, y, pressure) */
+  sketch?: InkStroke[];
+  /** Notes: made by the ⌘P quick note and not kept yet — removed (not binned) when it is still empty */
+  draft?: boolean;
 }
 
 /* ---------------------------------------------------------------- flashcards */

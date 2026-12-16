@@ -1,0 +1,315 @@
+/*
+ * The Notes editor: always editing (no Read / Markdown / Split modes). A slim format bar for the everyday things
+ * (headings, bold, italic, underline, strike, lists, to-dos, highlight), and an Insert button top right that opens big
+ * tiles for the rest (code, math, inline math, picture in the text or free, drawing, table, quote, divider, link).
+ * Pictures can be pasted or dropped, resized with their corner, or set free and moved anywhere; the drawing lies on
+ * top of the page. Everything saves as you type.
+ */
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Item, NoteFloat } from '../../types';
+import { useStore } from '../../store';
+import { RichEditor, type RichApi } from '../RichEditor';
+import { resolveWiki } from '../WindowManager';
+import { useNav } from '../../nav';
+import { Popover } from '../FolderPicker';
+import { Icon } from '../Icon';
+import { headingsOf, uid } from '../../lib/ids';
+import { imageSize, imageUrl, splitTitleLine, storeImage, titleFrom, UNTITLED } from '../../lib/notes';
+import { MOD } from '../Search';
+import { Glyph } from './glyphs';
+import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+function pickImage(): Promise<File | null> {
+  return new Promise((res) => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.accept = 'image/*';
+    i.onchange = () => res(i.files?.[0] ?? null);
+    i.click();
+  });
+}
+
+export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { item: Item; variant?: 'page' | 'side'; actions?: ReactNode; autoFocus?: boolean }) {
+  const { data, update } = useStore();
+  const nav = useNav();
+  const api = useRef<RichApi | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [insert, setInsert] = useState<DOMRect | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [tool, setTool] = useState<DrawTool>('pen');
+  const [ink, setInk] = useState(INK_COLORS[1]);
+  const [act, setAct] = useState({ b: false, i: false, u: false, s: false, block: 'p' });
+  const [img, setImg] = useState<{ el: HTMLImageElement; r: { x: number; y: number; w: number; h: number } } | null>(null);
+  const itemRef = useRef(item);
+  itemRef.current = item;
+
+  const { body } = splitTitleLine(item.content ?? '', item.title);
+  // no title typed: the first line names the note (shown greyed in the title field)
+  const auto = item.title === UNTITLED || item.title === titleFrom(body);
+  const set = (patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }));
+  const setBody = (md: string) => {
+    const cur = itemRef.current;
+    const t = splitTitleLine(cur.content ?? '', cur.title);
+    const wasAuto = cur.title === UNTITLED || cur.title === titleFrom(t.body);
+    set(wasAuto ? { content: md, title: titleFrom(md) } : { content: t.join(md) });
+  };
+
+  const links = useMemo(
+    () => data.items.filter((i) => i.kind === 'note' && i.id !== item.id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) })),
+    [data.items, item.id],
+  );
+
+  // which formats are on where the caret is
+  useEffect(() => {
+    const on = () => {
+      const s = window.getSelection();
+      if (s?.anchorNode && api.current?.root?.contains(s.anchorNode)) {
+        // the editor updates its own state in the same event; read it a tick later
+        window.setTimeout(() => api.current && setAct(api.current.active()), 0);
+      }
+    };
+    document.addEventListener('selectionchange', on);
+    return () => document.removeEventListener('selectionchange', on);
+  }, []);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    const t = window.setTimeout(() => {
+      const root = api.current?.root;
+      if (!root) return;
+      root.focus();
+      const r = document.createRange();
+      r.selectNodeContents(root);
+      r.collapse(false);
+      const s = window.getSelection();
+      s?.removeAllRanges();
+      s?.addRange(r);
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [autoFocus, item.id]);
+
+  /* ------------------------------------------------------------------ pictures */
+  const addFloat = async (file: File, x?: number, y?: number) => {
+    const src = await storeImage(file);
+    const page = pageRef.current;
+    const maxW = Math.min(360, (page?.clientWidth ?? 600) * 0.5);
+    const { w } = await imageSize(imageUrl(src), maxW);
+    const scroller = page?.parentElement;
+    const f: NoteFloat = { id: uid('fl'), src, x: x ?? Math.max(0, (page?.clientWidth ?? 600) - w - 40), y: y ?? (scroller ? scroller.scrollTop + 80 : 80), w: Math.round(w) };
+    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() } : i)) }));
+  };
+  const inlineImage = async (file: File) => {
+    const src = await storeImage(file);
+    api.current?.insertHtml(`<img class="note-img" src="${esc(imageUrl(src))}" data-src="${esc(src)}" alt="">&nbsp;`);
+  };
+  const floatToText = (f: NoteFloat) => {
+    const cur = itemRef.current;
+    const t = splitTitleLine(cur.content ?? '', cur.title);
+    const md = `${t.body.replace(/\s+$/, '')}\n\n![|${Math.round(f.w)}](${f.src})\n`;
+    update((d) => ({
+      ...d,
+      items: d.items.map((i) => (i.id === item.id ? { ...i, content: t.join(md), floats: (i.floats ?? []).filter((x) => x.id !== f.id), updatedAt: Date.now() } : i)),
+    }));
+  };
+  // an inline picture: click it for the resize corner and "Set free"
+  const pickInline = (target: EventTarget | null) => {
+    const el = target as HTMLElement;
+    if (el instanceof HTMLImageElement && el.classList.contains('note-img') && api.current?.root?.contains(el)) {
+      const pr = pageRef.current!.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      setImg({ el, r: { x: r.left - pr.left, y: r.top - pr.top, w: r.width, h: r.height } });
+    } else if (!(el as HTMLElement)?.closest?.('.ni-box')) setImg(null);
+  };
+  const resizeInline = (e: React.PointerEvent) => {
+    if (!img) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const sx = e.clientX;
+    const w0 = img.r.w;
+    const ratio = img.r.h / Math.max(1, img.r.w);
+    const mv = (ev: PointerEvent) => {
+      const w = Math.round(Math.max(60, Math.min((api.current?.root?.clientWidth ?? 800) - 4, w0 + ev.clientX - sx)));
+      img.el.setAttribute('width', String(w));
+      setImg((s) => (s ? { ...s, r: { ...s.r, w, h: w * ratio } } : s));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', mv);
+      window.removeEventListener('pointerup', up);
+      api.current?.save();
+    };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up);
+  };
+  const setFree = () => {
+    if (!img) return;
+    const src = img.el.dataset.src || img.el.getAttribute('src') || '';
+    const f: NoteFloat = { id: uid('fl'), src, x: Math.round(img.r.x), y: Math.round(img.r.y), w: Math.round(img.r.w) };
+    img.el.remove();
+    api.current?.save();
+    setImg(null);
+    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() } : i)) }));
+  };
+
+  const tiles: { id: string; label: string; glyph: string; hint?: string; run: () => void }[] = [
+    { id: 'code', label: 'Code block', glyph: 'code', hint: '```', run: () => api.current?.run('code') },
+    { id: 'math', label: 'Math block', glyph: 'math', hint: '$$', run: () => api.current?.run('mathb') },
+    { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
+    { id: 'img', label: 'Picture', glyph: 'image', hint: 'In the text', run: () => void pickImage().then((f) => f && inlineImage(f)) },
+    { id: 'float', label: 'Free picture', glyph: 'float', hint: 'Move it anywhere', run: () => void pickImage().then((f) => f && addFloat(f)) },
+    { id: 'draw', label: 'Drawing', glyph: 'draw', hint: 'Pen & marker', run: () => setDrawing(true) },
+    {
+      id: 'table',
+      label: 'Table',
+      glyph: 'table',
+      run: () => api.current?.insertHtml('<table><tbody><tr><th>Column</th><th>Column</th></tr><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>'),
+    },
+    { id: 'todo', label: 'To-do list', glyph: 'todo', hint: '[]', run: () => api.current?.run('todo') },
+    { id: 'quote', label: 'Quote', glyph: 'quote', hint: '>', run: () => api.current?.block('blockquote') },
+    { id: 'hr', label: 'Divider', glyph: 'divider', hint: '---', run: () => api.current?.run('hr') },
+    { id: 'link', label: 'Link to a note', glyph: 'link', hint: '[[', run: () => api.current?.run('page') },
+  ];
+
+  const keep = (e: React.MouseEvent) => e.preventDefault();
+  const fmtBtn = (label: ReactNode, title: string, on: boolean, run: () => void) => (
+    <button className={`nfb ${on ? 'on' : ''}`} title={title} aria-label={title} aria-pressed={on} onMouseDown={keep} onClick={run}>
+      {label}
+    </button>
+  );
+  const blk = act.block;
+  const floats = item.floats ?? [];
+  const sketch = item.sketch ?? [];
+  const minH = canvasBottom(floats, sketch) + (drawing ? 320 : 60);
+
+  return (
+    <div className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''}`}>
+      <div className="ne-bar">
+        {drawing ? (
+          <div className="ne-fmt ne-draw" role="toolbar" aria-label="Drawing">
+            {(['pen', 'marker', 'eraser'] as DrawTool[]).map((t) => (
+              <button key={t} className={`nfb ${tool === t ? 'on' : ''}`} onClick={() => setTool(t)} title={t[0].toUpperCase() + t.slice(1)} aria-label={t}>
+                <Icon name={t} size={16} />
+              </button>
+            ))}
+            <span className="nfb-sep" />
+            {INK_COLORS.map((c) => (
+              <button key={c} className={`ink-sw ${ink === c ? 'on' : ''}`} style={{ background: c }} onClick={() => (setInk(c), tool === 'eraser' && setTool('pen'))} aria-label={`Colour ${c}`} />
+            ))}
+            <span className="nfb-sep" />
+            <button className="nfb" title="Undo the last line" aria-label="Undo the last line" disabled={!sketch.length} onClick={() => set({ sketch: sketch.slice(0, -1) })}>
+              <Icon name="undo" size={16} />
+            </button>
+            <button className="btn primary small ne-draw-done" onClick={() => setDrawing(false)}>
+              Done
+            </button>
+          </div>
+        ) : (
+          <div className="ne-fmt" role="toolbar" aria-label="Format">
+            {fmtBtn('H1', 'Heading', blk === 'h1', () => api.current?.block('h1'))}
+            {fmtBtn('H2', 'Subheading', blk === 'h2', () => api.current?.block('h2'))}
+            {variant === 'page' && fmtBtn('H3', 'Small heading', blk === 'h3', () => api.current?.block('h3'))}
+            <span className="nfb-sep" />
+            {fmtBtn(<b>B</b>, `Bold  ${MOD}B`, act.b, () => api.current?.fmt('bold'))}
+            {fmtBtn(<i>I</i>, `Italic  ${MOD}I`, act.i, () => api.current?.fmt('italic'))}
+            {fmtBtn(<u>U</u>, `Underline  ${MOD}U`, act.u, () => api.current?.fmt('underline'))}
+            {fmtBtn(<s>S</s>, `Strikethrough  ${MOD}⇧X`, act.s, () => api.current?.fmt('strikeThrough'))}
+            <span className="nfb-sep" />
+            {fmtBtn('•', 'Bulleted list', blk === 'ul', () => api.current?.block('ul'))}
+            {fmtBtn('1.', 'Numbered list', blk === 'ol', () => api.current?.block('ol'))}
+            {fmtBtn(<span className="nfb-box" />, 'To-do', false, () => api.current?.run('todo'))}
+            {fmtBtn(<span className="nfb-hl">ab</span>, `Highlight  ${MOD}E`, false, () => api.current?.highlight('yellow'))}
+          </div>
+        )}
+        <div className="ne-right">
+          {actions}
+          <button className={`ne-insert ${insert ? 'on' : ''}`} onMouseDown={keep} onClick={(e) => setInsert(insert ? null : e.currentTarget.getBoundingClientRect())} title="Insert code, math, pictures, a drawing…">
+            <Icon name="plus" size={15} stroke={2.2} /> Insert
+          </button>
+        </div>
+      </div>
+      <div className="ne-scroll" onScroll={() => img && setImg(null)}>
+        <div
+          className="ne-page"
+          ref={pageRef}
+          style={{ minHeight: minH }}
+          onClick={(e) => pickInline(e.target)}
+          onKeyDown={() => img && setImg(null)}
+          onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+        >
+          <input
+            className="ne-title"
+            value={auto ? '' : item.title}
+            placeholder={auto && item.title !== UNTITLED ? item.title : 'Title'}
+            onChange={(e) => set({ title: e.target.value.trim() ? e.target.value : body.trim() ? titleFrom(body) : UNTITLED, content: body })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                api.current?.root?.focus();
+              }
+            }}
+            aria-label="Note title"
+          />
+          <RichEditor key={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
+          <NoteCanvas
+            floats={floats}
+            sketch={sketch}
+            drawing={drawing}
+            tool={tool}
+            color={ink}
+            onFloats={(f) => set({ floats: f })}
+            onSketch={(s) => set({ sketch: s })}
+            onToText={floatToText}
+          />
+          {img && (
+            <div className="ni-box" style={{ left: img.r.x, top: img.r.y, width: img.r.w, height: img.r.h }}>
+              <span className="nf-size" onPointerDown={resizeInline} aria-label="Resize" />
+              <div className="nf-bar">
+                <button onMouseDown={keep} onClick={setFree} title="Take the picture out of the text and move it anywhere">
+                  Set free
+                </button>
+                <button
+                  onMouseDown={keep}
+                  onClick={() => {
+                    img.el.remove();
+                    api.current?.save();
+                    setImg(null);
+                  }}
+                  aria-label="Remove picture"
+                >
+                  <Icon name="trash" size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {insert && (
+        <Popover at={insert} onClose={() => setInsert(null)} width={372}>
+          <p className="fp-k">Insert</p>
+          <div className="nt-grid" onMouseDown={keep}>
+            {tiles.map((t) => (
+              <button
+                key={t.id}
+                className="nt-tile"
+                onClick={() => {
+                  setInsert(null);
+                  t.run();
+                }}
+              >
+                <Glyph name={t.glyph} />
+                <span>{t.label}</span>
+                {t.hint && <small>{t.hint}</small>}
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+    </div>
+  );
+
+  function openWiki(target: string) {
+    const r = resolveWiki(data, target, item.id);
+    if (r) nav.openItem(r.itemId, r.anchor);
+  }
+}

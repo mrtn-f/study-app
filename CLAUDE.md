@@ -60,14 +60,13 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.
   Other devices get changes through the normal rev polling. Settings → Sync.
 
-## Library + Pages (two spaces)
+## Library + Notes (two spaces)
 
-- **Library** = files and notes for courses; **Pages** = quick notes (`Item.space` / `Folder.space = 'pages'`). They never
-  mix (`inLibrary` / `inPages` in `src/lib/spaces.ts`); "Copy to Library" makes an independent copy (`copyToLibrary`).
-  Pages page (`src/pages/Pages.tsx`): a fresh-page box (typing creates the page, title = first line unless typed),
-  folders, Pinned, Temporary, Latest; an open page is always in edit mode and saves as you type. Temporary pages
-  (`expiresAt`, `TEMP_CHOICES`) go to the Bin when due (`expirePages`, store: on load + every 30 s); +time / Keep.
-  `nav.openPage(id)`; `openTab` sends pages-space items there.
+- **Library** = files and notes for courses; **Notes** (was "Pages"; ids, nav page and data keep `'pages'`) = quick notes
+  (`Item.space` / `Folder.space = 'pages'`). They never mix (`inLibrary` / `inPages` in `src/lib/spaces.ts`).
+  Temporary notes (`expiresAt`, `TEMP_CHOICES`) go to the Bin when due (`expirePages`). `nav.openPage(id)`; `openTab`
+  sends notes-space items there. Helpers in **`src/lib/notes.ts`**.
+
 - `src/components/Navigator.tsx` (`space` prop, ui prefix `nav` / `pnav`): nested folder tree (drag folders into folders),
   search, New page (`NewPagePop` in `FolderPicker.tsx`: title + where it goes), right-click menus (`ContextMenu`),
   ⌫ deletes, F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Open on hover" (`ui['nav.mode'] =
@@ -81,6 +80,25 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - Views: `NoteView.tsx` (Read / Edit / Split, outline, ⌘E highlight), `PdfView.tsx` (pdf.js, text layer, ink pen /
   marker / eraser, anchors `p12`).
 
+## Notes (src/pages/Pages.tsx, src/components/notes/, src/styles/notes.css)
+
+- Notes screen: a "New note" box that flows open (liquid, `.fn`) on click; typing creates the note (title = first line
+  unless typed), deleting everything **uncreates** it (`uncreate`, no Bin), clicking away while empty folds it back.
+  Then Pinned, Temporary, Latest, and **collections** (= the Notes section's folders, with a colour) as fanned stacks
+  (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
+  opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
+- A note is always editing (`NoteEditor.tsx`, no Read / Markdown / Split): format bar (H1–H3, B I U S, lists, to-do,
+  highlight) + **Insert** top right (big tiles: code, math, inline math, picture, free picture, drawing, table, to-do,
+  quote, divider, link). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
+  as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
+  "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
+  `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
+- Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
+  window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
+- **⌘P** anywhere (`QuickNote.tsx`, mounted in App): on the Notes screen it opens the New note box, elsewhere a side
+  window on the right with a `draft` note (saves live; ✓ keeps it, ✕ discards after a confirmation, "Notes" continues
+  there; clicking outside only dims it). Empty drafts left behind are dropped on start (`dropEmptyDrafts`). Leaving an
+  empty note also uncreates it. `confirmNote` (`Confirm.tsx`) is the small confirmation dialog.
 ## Flashcards
 
 - Format: **MyStudy Card Markdown** (`.cards.md`) + CSV, parser/serialiser in `src/lib/cardFormat.ts` and

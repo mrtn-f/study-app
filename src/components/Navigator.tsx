@@ -113,7 +113,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     else nav.openItem(id);
   };
   const newFolder = (parent: string | null) => {
-    const id = createFolder(update, 'New folder', parent, DECK_COLORS[folders.length % DECK_COLORS.length], isPages ? 'pages' : undefined);
+    const id = createFolder(update, isPages ? 'New collection' : 'New folder', parent, DECK_COLORS[folders.length % DECK_COLORS.length], isPages ? 'pages' : undefined);
     if (parent) toggle(parent, true);
     setSelFolder(id);
     setRenaming(id);
@@ -310,7 +310,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
         <div className="nav-top">
           <label className="nav-search">
             <Icon name="search" size={14} stroke={2.2} />
-            <input placeholder={isPages ? 'Find a page' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input placeholder={isPages ? 'Find a note' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           {!hoverMode && (
             <button className="nav-collapse" onClick={() => setUi(`${prefix}.collapsed`, '1')} aria-label="Collapse the navigator" title="Collapse">
@@ -320,10 +320,10 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
         </div>
         <div className="nav-actions">
           <button onClick={(e) => setNewPage(e.currentTarget.getBoundingClientRect())}>
-            <Icon name="plus" size={14} /> Page
+            <Icon name="plus" size={14} /> {isPages ? 'Note' : 'Page'}
           </button>
           <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'}>
-            <Icon name="folder" size={14} /> Folder
+            <Icon name="folder" size={14} /> {isPages ? 'Collection' : 'Folder'}
           </button>
           {!isPages && (
             <button onClick={() => openImport({ folderId: selFolder })}>
@@ -356,13 +356,13 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
                   {temp.map((i) => renderItem(i, 0))}
                 </>
               )}
-              {folders.length > 0 && <p className="k">FOLDERS</p>}
+              {folders.length > 0 && <p className="k">{isPages ? 'COLLECTIONS' : 'FOLDERS'}</p>}
               {children(null).map((f) => renderFolder(f, 0))}
               <div className="nav-unsorted" onClick={() => setSelFolder(null)}>
-                {loose.length > 0 && <p className="k">{isPages ? 'PAGES' : 'UNSORTED'}</p>}
+                {loose.length > 0 && <p className="k">{isPages ? 'NOTES' : 'UNSORTED'}</p>}
                 {loose.map((i) => renderItem(i, 0))}
               </div>
-              {!folders.length && !items.length && <p className="nav-none">{isPages ? 'No pages yet.' : 'No files yet. Import or drop files here.'}</p>}
+              {!folders.length && !items.length && <p className="nav-none">{isPages ? 'No notes yet.' : 'No files yet. Import or drop files here.'}</p>}
             </>
           )}
         </div>

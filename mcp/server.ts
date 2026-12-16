@@ -52,10 +52,11 @@ server.registerTool(
   async () => {
     const d = readData();
     const folder = (id: string | null) => d.folders.find((f) => f.id === id)?.name ?? '—';
-    const lines = ['# MyStudy', '', '## Folders', ...d.folders.map((f) => `- ${f.name} (${f.id})`), '', '## Notes & files'];
+    const lines = ['# MyStudy', '', '## Library folders', ...d.folders.filter((f) => f.space !== 'pages').map((f) => `- ${f.name} (${f.id})`), '', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`), '', '## Notes & files'];
     for (const i of d.items) {
+      if (i.draft) continue;
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
-      lines.push(`- [${i.kind}] ${i.title} (${i.id}) · folder ${folder(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
+      lines.push(`- [${i.space === 'pages' ? 'Notes section' : i.kind}] ${i.title} (${i.id}) · ${i.space === 'pages' ? 'collection' : 'folder'} ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
     }
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
@@ -150,6 +151,39 @@ server.registerTool(
     if (!i) return text(`No note called "${a.note}". Use study_overview to see the titles.`);
     if (i.kind !== 'note') return text(`"${i.title}" is a ${i.kind}; only notes can be read here.`);
     return text(`# ${i.title}\n\n${i.content ?? ''}`);
+  },
+);
+
+server.registerTool(
+  'notes_write_note',
+  {
+    description:
+      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes. Replaces a Notes note with the same title.',
+    inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional() },
+  },
+  async (a) => {
+    let msg = '';
+    update((d0) => {
+      let d = d0;
+      let cid: string | null = null;
+      if (a.collection?.trim()) {
+        const c = d.folders.find((f) => f.space === 'pages' && f.name.toLowerCase() === a.collection!.trim().toLowerCase());
+        if (c) cid = c.id;
+        else {
+          const nc = { id: uid('f'), name: a.collection.trim(), parentId: null, color: DECK_COLORS[d.folders.length % DECK_COLORS.length], createdAt: Date.now(), space: 'pages' as const };
+          d = { ...d, folders: [...d.folders, nc] };
+          cid = nc.id;
+        }
+      }
+      const now = Date.now();
+      const old = d.items.find((i) => i.space === 'pages' && i.title.toLowerCase() === a.title.trim().toLowerCase());
+      const item: Item = old
+        ? { ...old, content: a.markdown, folderId: cid ?? old.folderId, pinned: a.pinned ?? old.pinned, updatedAt: now }
+        : { id: uid('n'), kind: 'note', space: 'pages', title: a.title.trim(), folderId: cid, content: a.markdown, pinned: a.pinned || undefined, createdAt: now, updatedAt: now };
+      msg = `Note "${item.title}" ${old ? 'updated' : 'added'} in Notes${a.collection ? ` (collection ${a.collection.trim()})` : ''}.`;
+      return { ...d, items: old ? d.items.map((i) => (i.id === item.id ? item : i)) : [...d.items, item] };
+    });
+    return text(msg);
   },
 );
 

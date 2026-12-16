@@ -1,0 +1,154 @@
+/*
+ * Notes (the section that used to be called Pages; data keeps `space: 'pages'` so old files load unchanged).
+ *
+ * - Collections are the Notes section's folders (Folder.space = 'pages'): same data, a colour, shown as fanned stacks.
+ * - A note that ends up empty again is "uncreated": removed outright, not put in the Bin (`uncreate`).
+ * - ⌘P quick notes are created as `draft` and lose the flag when kept; an empty draft left behind (app closed while it
+ *   was open) is removed the next time the app starts (`dropEmptyDrafts`).
+ * - Images in the text are Markdown `![alt|width](file:<fileId>)`; free images and the drawing live on the item
+ *   (`floats`, `sketch`). `noteFileIds` lists every binary a note uses, so the server's file clean-up keeps them.
+ */
+import type { Dataset, Folder, Item } from '../types';
+import { uid } from './ids';
+import { uploadFile, fileUrl } from './api';
+import { DEMO } from '../demo';
+import { setImageResolver } from './markdown';
+
+export const UNTITLED = 'Untitled note';
+export const isNote = (i: Item) => i.space === 'pages';
+export const isCollection = (f: Folder) => f.space === 'pages';
+
+/** colours a collection can have */
+export const COLLECTION_COLORS = ['#a896f5', '#f5a3c7', '#7fd1a8', '#8fb8ff', '#ffc38a', '#f28b82', '#9be0e8', '#d8c27a'];
+
+/** the first "# Title" line repeats the title shown above the text — the editor hides it */
+export function splitTitleLine(content: string, title: string): { body: string; join: (body: string) => string } {
+  const m = /^\s*#\s+(.+)\n/.exec(content);
+  if (m && m[1].trim().toLowerCase() === title.trim().toLowerCase()) {
+    const head = m[0];
+    return { body: content.slice(head.length).replace(/^\n+/, ''), join: (b) => `${head}\n${b}` };
+  }
+  return { body: content, join: (b) => b };
+}
+
+/** the first line of text names a note that has no title of its own */
+export const titleFrom = (md: string) =>
+  md
+    .split('\n')
+    .find((l) => l.trim() && !/^!\[/.test(l.trim()))
+    ?.replace(/^[#>\-*\d.\s[\]]+/, '')
+    .replace(/[=*_`$]/g, '')
+    .trim()
+    .slice(0, 60) || UNTITLED;
+
+/** text of a note for previews: no title line, no Markdown marks */
+export function snippet(md = '', title = '', len = 160): string {
+  return splitTitleLine(md, title)
+    .body.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\$\$?([^$]*)\$\$?/g, '$1')
+    .replace(/==(?:\{\w+\})?/g, '')
+    .replace(/[#>*_`[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, len);
+}
+
+/** nothing written, drawn or placed (the title alone doesn't count when it was never typed) */
+export function isEmptyNote(i: Item): boolean {
+  const body = splitTitleLine(i.content ?? '', i.title).body.trim();
+  return !body && !i.floats?.length && !i.sketch?.length && (i.title === UNTITLED || !i.title.trim());
+}
+
+/** pure: remove a note completely (no Bin) */
+export const uncreate = (d: Dataset, id: string): Dataset => ({ ...d, items: d.items.filter((i) => i.id !== id) });
+
+export const dropEmptyDrafts = (d: Dataset): Dataset => {
+  const gone = d.items.filter((i) => i.draft && isEmptyNote(i));
+  return gone.length ? { ...d, items: d.items.filter((i) => !gone.includes(i)) } : d;
+};
+
+export function newNote(patch: Partial<Item> = {}): Item {
+  const now = Date.now();
+  return { id: uid('i'), kind: 'note', space: 'pages', title: UNTITLED, folderId: null, createdAt: now, updatedAt: now, lastOpenedAt: now, content: '', ...patch };
+}
+
+/** pure: notes of a collection and all collections inside it, newest first */
+export function notesIn(d: Dataset, collectionId: string | null): Item[] {
+  const notes = d.items.filter(isNote);
+  if (!collectionId) return notes.sort((a, b) => b.updatedAt - a.updatedAt);
+  const ids = new Set([collectionId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const f of d.folders) if (isCollection(f) && f.parentId && ids.has(f.parentId) && !ids.has(f.id)) (ids.add(f.id), (grew = true));
+  }
+  return notes.filter((n) => n.folderId && ids.has(n.folderId)).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** pure: move a note into the Library (it stops being a note; pin / timer go) */
+export function moveToLibrary(d: Dataset, id: string, folderId: string | null): Dataset {
+  return {
+    ...d,
+    items: d.items.map((i) => (i.id === id ? { ...i, space: undefined, folderId, pinned: undefined, expiresAt: undefined, draft: undefined, updatedAt: Date.now() } : i)),
+  };
+}
+
+/* ------------------------------------------------------------------------------------------------ images */
+
+const FILE_RE = /file:([A-Za-z0-9_-]{4,64})/g;
+/** every binary a note uses (images in the text and free images) */
+export function noteFileIds(i: Item): string[] {
+  const out = new Set<string>();
+  for (const m of (i.content ?? '').matchAll(FILE_RE)) out.add(m[1]);
+  for (const f of i.floats ?? []) for (const m of f.src.matchAll(FILE_RE)) out.add(m[1]);
+  return [...out];
+}
+
+/** 'file:<id>' → a URL the browser can show */
+export const imageUrl = (src: string) => (src.startsWith('file:') ? fileUrl(src.slice(5)) : src);
+
+/** shrinks big photos (longest side 2000 px) and stores the image; returns its 'file:<id>' source */
+export async function storeImage(file: Blob): Promise<string> {
+  let blob: Blob = file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const max = 2000;
+    if (Math.max(bmp.width, bmp.height) > max && file.type !== 'image/gif') {
+      const k = max / Math.max(bmp.width, bmp.height);
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+      blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b ?? file), file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.86));
+    }
+  } catch {
+    /* not decodable here: store as it is */
+  }
+  // the browser preview has no server: keep the picture inside the note
+  if (DEMO) return await new Promise<string>((res) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result));
+    r.readAsDataURL(blob);
+  });
+  const id = uid('b');
+  await uploadFile(id, blob);
+  return `file:${id}`;
+}
+
+/** natural size of an image, capped to a width */
+export function imageSize(url: string, maxW: number): Promise<{ w: number; h: number }> {
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = Math.min(maxW, img.naturalWidth || maxW);
+      res({ w, h: (img.naturalHeight / (img.naturalWidth || 1)) * w });
+    };
+    img.onerror = () => res({ w: maxW, h: maxW * 0.66 });
+    img.src = url;
+  });
+}
+
+// Markdown images with 'file:<id>' sources render through the file API
+setImageResolver(imageUrl);

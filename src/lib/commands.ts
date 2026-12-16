@@ -8,7 +8,7 @@
 import type { Dataset, Design } from '../types';
 import type { useNav } from '../nav';
 import type { useWorkspace } from '../workspace';
-import { createFolder, createNote, importLibraryFiles, isCardFile } from './actions';
+import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
@@ -19,6 +19,14 @@ import { openImport } from '../components/ImportDialog';
 import { syncNow } from './syncClient';
 
 import { HOUR } from './spaces';
+import { newNote } from './notes';
+import { openQuickNote } from '../components/notes/QuickNote';
+
+const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
+  const n = newNote(patch);
+  c.update((d) => ({ ...d, items: [...d.items, n] }));
+  c.nav.openPage(n.id);
+};
 
 export interface ActionCtx {
   data: Dataset;
@@ -77,7 +85,22 @@ const design = (id: Design, name: string): Action => ({
 });
 
 export const ACTIONS: Action[] = [
-  { id: 'new-page', title: 'New page', hint: 'A blank page for notes', icon: 'page', keywords: 'create write note document', run: (c) => c.nav.openPage(createNote(c.update, { space: 'pages' })) },
+  { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
+  { id: 'quick-note', title: 'Quick note', hint: 'A new note in a window on the right, from anywhere', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘P', run: () => openQuickNote() },
+  {
+    id: 'new-collection',
+    title: 'New collection',
+    hint: 'A coloured stack of notes on the Notes screen',
+    icon: 'folder',
+    keywords: 'notes folder group stack',
+    run: (c) => {
+      c.update((d) => ({ ...d, folders: [...d.folders, { id: `f${Date.now().toString(36)}`, name: 'New collection', parentId: null, color: DECK_COLORS[d.folders.length % DECK_COLORS.length], createdAt: Date.now(), space: 'pages' }] }));
+      c.nav.go('pages');
+    },
+  },
+  { id: 'note-share', title: 'Share a note', hint: 'Open a note, then the share button: Library, copy, export, WhatsApp, mail', icon: 'upload', keywords: 'send export pdf markdown whatsapp mail copy move library', run: (c) => c.nav.go('pages') },
+  { id: 'note-draw', title: 'Draw on a note', hint: 'Insert → Drawing in any note', icon: 'pen', keywords: 'sketch pen pencil marker ink', run: (c) => c.nav.go('pages') },
+  { id: 'note-image', title: 'Add a picture to a note', hint: 'Paste, drop, or Insert → Picture / Free picture', icon: 'image', keywords: 'image photo insert float', run: (c) => c.nav.go('pages') },
   {
     id: 'new-folder',
     title: 'New folder',
@@ -90,7 +113,7 @@ export const ACTIONS: Action[] = [
   },
   { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: () => openImport() },
   { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => openImport() },
-  { id: 'new-temp-page', title: 'New temporary page', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer', run: (c) => c.nav.openPage(createNote(c.update, { space: 'pages', expiresAt: Date.now() + 24 * HOUR })) },
+  { id: 'new-temp-page', title: 'New temporary note', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer page', run: (c) => addNote(c, { expiresAt: Date.now() + 24 * HOUR }) },
   { id: 'new-library-page', title: 'New page in the Library', hint: 'Choose its folder in the Library', icon: 'page', keywords: 'create note file folder', run: (c) => c.nav.go('library') },
   { id: 'import-pdf', title: 'Import a PDF', icon: 'pdf', keywords: 'slides script upload', run: (c) => void pickFiles('.pdf').then((f) => importAny(c, f)) },
   {
@@ -111,7 +134,7 @@ export const ACTIONS: Action[] = [
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: '⌘1', run: (c) => c.nav.go('start') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: '⌘2', run: (c) => c.nav.go('library') },
-  { id: 'go-pages', title: 'Go to Pages', icon: 'page', keywords: 'notes', keys: '⌘3', run: (c) => c.nav.go('pages') },
+  { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: '⌘3', run: (c) => c.nav.go('pages') },
   { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: '⌘4', run: (c) => c.nav.go('flashcards') },
   { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: '⌘5', run: (c) => c.nav.go('quizzes') },
   { id: 'go-workshop', title: 'Go to Flashcard Workshop', icon: 'wand', keys: '⌘6', run: (c) => c.nav.openWorkshop({ panel: 'sets' }) },

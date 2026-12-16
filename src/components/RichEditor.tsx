@@ -6,9 +6,9 @@
  *   ⌘B ⌘I ⌘U ⌘⇧X ⌘E (highlight) ⌘⇧M (math);  "# ", "- ", "1. ", "> ", "[] ", "```" at the start of a line turn into blocks
  *   click a formula to edit it
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { renderMarkdown, renderTex } from '../lib/markdown';
+import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
 import { htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
@@ -39,6 +39,21 @@ const BLOCK_TYPES = [
   { tag: 'pre', label: 'Code', icon: '</>' },
 ] as const;
 
+/** what the Notes editor (format bar, insert menu) can ask the editor to do; see `apiRef` */
+export interface RichApi {
+  root: HTMLDivElement | null;
+  /** run a "/" menu entry by id (h1, ul, todo, code, mathb, mathi, page, hr, quote …) at the last caret position */
+  run: (id: string) => void;
+  fmt: (cmd: 'bold' | 'italic' | 'underline' | 'strikeThrough') => void;
+  block: (tag: string) => void;
+  highlight: (color?: string) => void;
+  /** insert HTML at the last caret position */
+  insertHtml: (html: string) => void;
+  /** write the DOM back to Markdown now */
+  save: () => void;
+  active: () => { b: boolean; i: boolean; u: boolean; s: boolean; block: string };
+}
+
 const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, value);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const mathAtom = (texSrc: string, display: boolean) =>
@@ -51,7 +66,15 @@ export function RichEditor({
   onChange,
   pages,
   onWiki,
+  apiRef,
+  placeholder,
+  onImage,
 }: {
+  /** filled with the editor's commands (Notes: format bar + insert menu) */
+  apiRef?: React.MutableRefObject<RichApi | null>;
+  placeholder?: string;
+  /** pasted / dropped image files: store them and return their src ('file:<id>'); without it images aren't accepted */
+  onImage?: (f: File) => Promise<string>;
   value: string;
   onChange: (md: string) => void;
   /** page titles (with their headings) for "link to a page" */
@@ -170,6 +193,31 @@ export function RichEditor({
   const after = () => {
     save();
     document.dispatchEvent(new Event('selectionchange'));
+  };
+  // the last caret position inside the editor, so buttons outside it (format bar, insert menu) act where you were
+  const lastRange = useRef<Range | null>(null);
+  useEffect(() => {
+    const track = () => {
+      const s = window.getSelection();
+      if (s?.rangeCount && inEditor(s.anchorNode)) lastRange.current = s.getRangeAt(0).cloneRange();
+    };
+    document.addEventListener('selectionchange', track);
+    return () => document.removeEventListener('selectionchange', track);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toLast = () => {
+    const s = window.getSelection();
+    if (s?.rangeCount && inEditor(s.anchorNode)) return;
+    ref.current?.focus();
+    if (!s) return;
+    s.removeAllRanges();
+    if (lastRange.current && ref.current?.contains(lastRange.current.startContainer)) s.addRange(lastRange.current);
+    else {
+      const r = document.createRange();
+      r.selectNodeContents(ref.current!);
+      r.collapse(false);
+      s.addRange(r);
+    }
   };
 
   /* ---------------------------------------------------------- formatting */
@@ -485,7 +533,40 @@ export function RichEditor({
     }
   };
 
+  const insertImages = async (files: File[]) => {
+    if (!onImage) return false;
+    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return false;
+    keepRange();
+    for (const f of imgs) {
+      const src = await onImage(f);
+      restoreRange();
+      exec('insertHTML', `<img class="note-img" src="${esc(imageSrc(src))}" data-src="${esc(src)}" alt="">`);
+      keepRange();
+    }
+    after();
+    return true;
+  };
+  const onDrop = (e: React.DragEvent) => {
+    const files = Array.from(e.dataTransfer.files);
+    if (!onImage || !files.some((f) => f.type.startsWith('image/'))) return;
+    e.preventDefault();
+    const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
+    const r = doc.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (r) {
+      const s = window.getSelection();
+      s?.removeAllRanges();
+      s?.addRange(r);
+    }
+    void insertImages(files);
+  };
   const onPaste = (e: React.ClipboardEvent) => {
+    const pics = Array.from(e.clipboardData.files ?? []);
+    if (onImage && pics.some((f) => f.type.startsWith('image/'))) {
+      e.preventDefault();
+      void insertImages(pics);
+      return;
+    }
     // paste as plain text, but Markdown in it becomes formatting
     const text = e.clipboardData.getData('text/plain');
     if (!text) return;
@@ -494,6 +575,38 @@ export function RichEditor({
     exec('insertHTML', html);
     save();
   };
+
+  if (apiRef)
+    apiRef.current = {
+      get root() {
+        return ref.current;
+      },
+      run: (id) => {
+        toLast();
+        keepRange();
+        slashItems.find((i) => i.id === id)?.run();
+      },
+      fmt: (cmd) => {
+        toLast();
+        fmt(cmd);
+      },
+      block: (tag) => {
+        toLast();
+        keepRange();
+        setBlock(tag);
+      },
+      highlight: (color = 'yellow') => {
+        toLast();
+        wrapInline('mark', `hl-${color}`);
+      },
+      insertHtml: (html) => {
+        toLast();
+        exec('insertHTML', html);
+        after();
+      },
+      save: () => save(true),
+      active: () => active,
+    };
 
   const blockLabel = BLOCK_TYPES.find((b) => b.tag === active.block)?.label ?? 'Text';
   let lastGroup = '';
@@ -510,8 +623,9 @@ export function RichEditor({
         onKeyDown={onKeyDown}
         onClick={onClick}
         onPaste={onPaste}
+        onDrop={onDrop}
         onBlur={() => save(true)}
-        data-placeholder="Write, or type “/” for blocks"
+        data-placeholder={placeholder ?? 'Write, or type “/” for blocks'}
         role="textbox"
         aria-multiline="true"
         aria-label="Page text"
