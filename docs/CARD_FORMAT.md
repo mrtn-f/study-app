@@ -49,6 +49,7 @@ All keys are optional.
 | `deck` | Title of the set. Falls back to the file name. |
 | `description` | One line shown under the title. |
 | `folder` | Library folder. It is created if it does not exist yet. |
+| `superset` | Where the set sits on the Flashcards page: a path of nested supersets, `Uni / Semester 3 / Algorithms` or `Languages / Spanish` (`›` works too). Missing supersets are created. |
 | `source` | Default note for `[[#Section]]` links (matched by title, case does not matter, `.md` / `.pdf` may be left out). |
 | `tags` | Tags for every card that has no `@tags` line of its own. |
 
@@ -106,6 +107,14 @@ Works in questions, answers, options and explanations.
 - Highlight only the 1–3 words that matter. Never highlight inside MC options, TF statements or gaps: it gives the answer away.
 - MC: 3–4 options, plausible distractors from the same topic.
 - Link every card to its section with `@source` when there is a lecture note.
+- Write the cards in the language of the source material (German notes → German cards) unless asked otherwise. The
+  format keywords (`Q`, `A`, `MC`, `GAP`, `TF`, `true` / `false`, `@source` …) always stay in English.
+
+## Quizzes
+
+Quizzes (Quizzes → Create quiz, or the connector's `quiz_create`) use the same format: every card is one question
+(mostly MC, some TF / GAP / Q, each with a `?` explanation), `deck:` is the quiz title. Quiz questions are not
+scheduled like flashcards.
 
 ## Lecture notes with linked cards
 

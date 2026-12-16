@@ -174,9 +174,43 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 ## Feature status
 
 `docs/FEATURE_STATUS.md`: what the app shows but doesn't (fully) do yet. Keep it current.
+## Flashcard supersets + active sets
+
+- `Deck.groupId` → `DeckGroup` (`data.deckGroups`, nested via `parentId`), helpers in `src/lib/supersets.ts`. The
+  Flashcards page browses them like folders (`ui['cards.group']`, breadcrumb = drop target; drag sets / supersets onto
+  a superset to move them). Every level can be studied: review **scopes** are `''` (all active sets), `'sel'` (the
+  quick selection, `ui['cards.pick']`), `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`.
+- The page has two sections, **Active** and **Inactive** (supersets and sets in each; a superset is inactive when all its
+  sets are). Drag a set / superset onto a section to switch it, onto a superset to move it. `Deck.inactive` sets are left
+  out of `''` (Review all), supersets and Up next. The toggle is a crossed-out eye (`ActiveToggle`: the slash is drawn /
+  wiped on hover, `pathLength` 1 + dash offset).
+- Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); cards
+  carry `view-transition-name` `fcd-<deck>` / `fcg-<superset>` so moved cards glide. Opening a superset is a plain
+  change (no View Transition): cards fade in with a 4 px rise, lightly staggered (`.entering .fc-in`, `--i`). Select sets
+  expands every active superset into a tree down to its last level (`GroupTree`) and shows a search (`PickSearch`) to
+  pick any set / superset by name.
+- Card Markdown front matter `superset: Uni / Semester 3 / Algorithms` files an imported set (created if missing).
+
+## Quizzes
+
+- `QuizSet` (`data.quizSets`): questions in Card Markdown (parsed by `quizFromMarkdown` in `src/lib/quizzes.ts`,
+  pure), `sourceItemIds`, `folderId` (common Library folder of its documents → section on the Quizzes page).
+  Attempts are `QuizResult`s with `quizId`; the `Quiz` component runs a QuizSet when given `'qz:<id>'`.
+- Quizzes page: Continue / latest row, Due next (`quizDue`: never taken → now, then 1 / 3 / 7 / 14 days by score),
+  sections by folder. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
+  `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
+  in the background; running / failed jobs show as cards. The demo build answers with a sample quiz.
+- Create quiz: a search over Library folders + documents (an arrow on a result opens `LibraryPicker`, a small file
+  explorer, at that folder / the file's folder; Browse… opens it at the root) and a **context** drop zone (images → sent
+  as images: API image blocks, or temp files the CLI may `Read`; PDFs / text → text; pasted text) used as example
+  questions or as the quiz material (a quiz can be made from context alone). Below Latest / Due next, quizzes are
+  browsed by **topic** (Library folders, `ui['quiz.folder']`) like supersets. Recent results: click → retake.
 
 ## Claude
 
+- **Connector rule:** whenever a feature is added or changed (any feature, not only flashcards), update the my-study
+  connector in the same change: `INSTRUCTIONS`, `study_overview` and the tools in `mcp/server.ts`, the table in
+  `docs/CONNECTOR.md`, and `src/lib/formatGuide.ts` + `docs/CARD_FORMAT.md` for format changes.
 - Deck Tailor (`server/claude.ts`, `POST /api/claude/tailor`): Claude Code CLI on this Mac first (`claude -p`, override
   `CLAUDE_BIN`), else the Claude API with a key saved in Settings — stored server-side in
   `~/Library/Application Support/MyStudy/secrets.json` (0600), never sent to the browser or put in git.

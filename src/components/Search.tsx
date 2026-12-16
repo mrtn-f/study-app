@@ -62,8 +62,9 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
     } else if (h.actionId) ACTIONS.find((a) => a.id === h.actionId)?.run(ctx);
     else if (h.itemId) nav.openItem(h.itemId, h.anchor);
     else if (h.deckId) {
-      pendingSession.v = { kind: 'review', deckId: h.deckId };
-      nav.go('flashcards');
+      const quiz = h.deckId.startsWith('qz:');
+      pendingSession.v = { kind: quiz ? 'quiz' : 'review', deckId: h.deckId };
+      nav.go(quiz ? 'quizzes' : 'flashcards');
     }
     setQ('');
     onDone?.();

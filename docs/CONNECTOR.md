@@ -9,18 +9,29 @@ few seconds.
 
 ## Tools
 
+The server also sends **instructions** (`INSTRUCTIONS` in `mcp/server.ts`) that every Claude chat gets when it
+connects: what MyStudy is, that cards and quiz questions are written in Card Markdown (read the format guide first),
+the language rule (write in the language of the source material, keywords stay English) and how to file sets into
+supersets.
+
 | Tool | What it does |
 | --- | --- |
-| `study_overview` | Folders, notes, PDFs and sets with card counts. |
-| `flashcards_format_guide` | The Card Markdown reference. Claude reads it before writing a set. |
-| `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `note`: a lecture note in Markdown that is imported too, with every `[[#Section]]` link pointing into it. |
-| `notes_import_markdown` | Imports a Markdown note into a folder. |
+| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive) and quizzes. |
+| `flashcards_format_guide` | The Card Markdown reference incl. the language rule. Claude reads it before writing cards or quiz questions. |
+| `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `lecture`: a note imported too, with every `[[#Section]]` link pointing into it. `superset`: a path like `Uni / Semester 3 / Algorithms` (created if missing); `inactive`. |
+| `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged between the Active and Inactive sections.) |
+| `quiz_create` | Creates a quiz from Card Markdown, linked to the notes / PDFs it covers and filed under their folder. |
+| `notes_import_markdown` | Imports a Markdown note into a Library folder, or into the Notes section (`space: "pages"`). |
 | `notes_write_note` | Writes a note into the Notes section (quick notes), optionally into a collection (made if missing) and pinned. |
 | `notes_read` | Reads a note with its headings, to link new cards to an existing note. For a PDF it returns the excerpts and notes from its workspace; for a notebook its typed text boxes and which PDF pages / images it holds (handwriting itself is not readable). |
 | `flashcards_export_set` | Exports a set as Card Markdown. |
 
-Example prompt: *"Here are my lecture slides on photosynthesis. Write a lecture note and a flashcard set linked to it
-and import both into MyStudy, folder Biology."*
+**Keep the connector in step with the app:** whenever the app gets a feature, update `INSTRUCTIONS`, the overview and
+the tools here (and this table) in the same change — not only for flashcard features.
+
+Example prompts: *"Here are my lecture slides on photosynthesis. Write a lecture note and a flashcard set linked to it
+and import both into MyStudy, folder Biology, superset Uni / Winter term / Biology."* · *"Make a 15-question quiz on
+my Lecture 4 notes."*
 
 ## Claude desktop app
 

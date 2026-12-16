@@ -18,7 +18,8 @@ import { navKeyLabel } from './shortcuts';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
-import { pendingSession } from '../pages/Practise';
+import { openCreateQuiz, pendingCreate, pendingSession } from '../pages/Practise';
+import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog } from '../components/Backup';
 import { openImport } from '../components/ImportDialog';
 import { syncNow } from './syncClient';
@@ -172,6 +173,52 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'quiz', title: 'Start a quiz', icon: 'quiz', keywords: 'test exam', run: (c) => c.nav.go('quizzes') },
+  {
+    id: 'create-quiz',
+    title: 'Create a quiz',
+    hint: 'Claude writes one from documents or a folder',
+    icon: 'sparkle',
+    keywords: 'quiz claude ai generate test exam questions lecture folder',
+    run: (c) => {
+      pendingCreate.v = true;
+      c.nav.go('quizzes');
+      openCreateQuiz();
+    },
+  },
+  {
+    id: 'new-superset',
+    title: 'New flashcard superset',
+    hint: 'Group sets: Languages › Spanish, Uni › Semester › Course',
+    icon: 'folderPlus',
+    keywords: 'group collection nest deck folder course semester language',
+    run: (c) => {
+      const g = newGroup(c.data, 'New superset', null);
+      c.update((d) => ({ ...d, deckGroups: [...d.deckGroups, g] }));
+      c.setUi('cards.group', g.id);
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'review-selected',
+    title: 'Review the selected sets',
+    hint: 'The sets quick-selected on the Flashcards page',
+    icon: 'cards',
+    keywords: 'selection picked review all study',
+    when: (c) => pickedDeckIds(c.data).length > 0 && queueFor(c.data, 'sel').length > 0,
+    run: (c) => {
+      pendingSession.v = { kind: 'review', deckId: 'sel' };
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'clear-selection',
+    title: 'Clear the flashcard selection',
+    hint: '“Review all” studies every active set again',
+    icon: 'x',
+    keywords: 'selection picked reset',
+    when: (c) => pickedDeckIds(c.data).length > 0,
+    run: (c) => c.setUi(PICK_KEY, '[]'),
+  },
   { id: 'new-set', title: 'New flashcard set', hint: 'Write cards in the Workshop', icon: 'cards', keywords: 'create deck cards', run: (c) => c.nav.openWorkshop({ panel: 'new' }) },
   { id: 'import-cards', title: 'Import flashcards', hint: 'Card Markdown, CSV or Anki', icon: 'upload', keywords: 'anki csv apkg deck', run: (c) => c.nav.openWorkshop({ panel: 'import' }) },
   { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },

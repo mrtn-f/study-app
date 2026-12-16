@@ -2,11 +2,13 @@
  * Quiz from a card set: up to 10 random cards, scored. Basic cards become multiple choice with the answers of other
  * cards of the set as distractors (when the set has enough of them); otherwise they are self-checked.
  * Progress is saved as a QuizResult, so an unfinished quiz shows in "Continue" on the start page.
+ * `deckId` 'qz:<id>' runs a QuizSet instead (a quiz Claude made from documents): all its questions, shuffled.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Card, CardSource, QuizResult } from '../types';
 import { useStore } from '../store';
 import { uid } from '../lib/ids';
+import { newSrs } from '../lib/importers';
 import { plainText } from '../lib/markdown';
 import { CardView, type Outcome } from './CardView';
 import { Icon } from './Icon';
@@ -35,18 +37,28 @@ export function Quiz({
   embedded?: boolean;
 }) {
   const { data, update } = useStore();
-  const deck = data.decks.find((d) => d.id === deckId);
-  const pool = useMemo(() => data.cards.filter((c) => c.deckId === deckId), [data.cards, deckId]);
+  const quizId = deckId.startsWith('qz:') ? deckId.slice(3) : undefined;
+  const set = quizId ? data.quizSets.find((z) => z.id === quizId) : undefined;
+  const deck = quizId ? undefined : data.decks.find((d) => d.id === deckId);
+  const pool = useMemo<Card[]>(
+    () => (quizId ? (set?.questions ?? []).map((q) => ({ ...q, deckId: '', srs: newSrs(), createdAt: 0 }) as Card) : data.cards.filter((c) => c.deckId === deckId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.cards, deckId, set?.updatedAt],
+  );
+  const mine = (q: QuizResult) => (quizId ? q.quizId === quizId : !q.quizId && q.deckId === deckId);
 
   // resume an unfinished quiz of this set, else start a new one
   const [quiz, setQuiz] = useState<QuizResult>(() => {
-    const open = data.quizzes.filter((q) => q.deckId === deckId && q.answered < q.total).sort((a, b) => b.at - a.at)[0];
+    const open = data.quizzes.filter((q) => mine(q) && q.answered < q.total).sort((a, b) => b.at - a.at)[0];
     if (open && open.cardIds.every((id) => pool.some((c) => c.id === id))) return open;
     return fresh();
   });
   function fresh(): QuizResult {
-    const ids = [...pool].sort(() => Math.random() - 0.5).slice(0, 10).map((c) => c.id);
-    return { id: uid('q'), deckId, at: Date.now(), total: ids.length, correct: 0, answered: 0, cardIds: ids };
+    const ids = [...pool]
+      .sort(() => Math.random() - 0.5)
+      .slice(0, quizId ? pool.length : 10)
+      .map((c) => c.id);
+    return { id: uid('q'), deckId: quizId ? '' : deckId, quizId, at: Date.now(), total: ids.length, correct: 0, answered: 0, cardIds: ids };
   }
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [wrong, setWrong] = useState<string[]>([]);
@@ -55,7 +67,7 @@ export function Quiz({
     const m = new Map<string, Card>();
     for (const id of quiz.cardIds) {
       const c = pool.find((x) => x.id === id);
-      if (c) m.set(id, toQuizCard(c, pool));
+      if (c) m.set(id, quizId ? c : toQuizCard(c, pool));
     }
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -63,7 +75,7 @@ export function Quiz({
 
   const save = (q: QuizResult) => {
     setQuiz(q);
-    update((d) => ({ ...d, quizzes: [...d.quizzes.filter((x) => x.id !== q.id), q].slice(-60) }));
+    update((d) => ({ ...d, quizzes: [...d.quizzes.filter((x) => x.id !== q.id), q].slice(-200) }));
   };
 
   const card = quizCards.get(quiz.cardIds[quiz.answered]);
@@ -91,7 +103,7 @@ export function Quiz({
     return (
       <div className={`review empty ${embedded ? 'embedded' : ''}`}>
         <div className="review-done">
-          <h2>This set has no cards yet</h2>
+          <h2>{quizId ? (set ? 'This quiz has no questions' : 'This quiz was deleted') : 'This set has no cards yet'}</h2>
           {onClose && <button className="btn" onClick={onClose}>Back</button>}
         </div>
       </div>
@@ -126,7 +138,7 @@ export function Quiz({
                 save(fresh());
               }}
             >
-              New quiz
+              {quizId ? 'Take it again' : 'New quiz'}
             </button>
             {onClose && (
               <button className="btn" onClick={onClose}>
@@ -143,7 +155,7 @@ export function Quiz({
     <div className={`review quiz ${embedded ? 'embedded' : ''}`}>
       <div className="review-top">
         <span className="review-deck">
-          <Icon name="quiz" size={15} /> {deck?.title} · quiz
+          <Icon name="quiz" size={15} /> {set ? set.title : `${deck?.title} · quiz`}
         </span>
         <span className="review-left">
           {quiz.answered + 1} / {quiz.total}

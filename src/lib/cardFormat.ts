@@ -50,6 +50,8 @@ export interface SetMeta {
   deck?: string;
   description?: string;
   folder?: string;
+  /** superset path, e.g. "Uni / Semester 3 / Algorithms" (lib/supersets.ts) */
+  superset?: string;
   source?: string;
   tags?: string[];
 }
@@ -119,6 +121,7 @@ export function parseCardMarkdown(text: string): ParseResult {
       if (k === 'deck' || k === 'set' || k === 'title') meta.deck = v;
       else if (k === 'description') meta.description = v;
       else if (k === 'folder' || k === 'course') meta.folder = v;
+      else if (k === 'superset' || k === 'group') meta.superset = v;
       else if (k === 'source' || k === 'lecture') meta.source = v.replace(/^\[\[|\]\]$/g, '');
       else if (k === 'tags') meta.tags = parseList(v);
     }
@@ -259,6 +262,7 @@ export function toCardMarkdown(
   if (meta.deck) fm.push(`deck: ${meta.deck}`);
   if (meta.description) fm.push(`description: ${meta.description}`);
   if (meta.folder) fm.push(`folder: ${meta.folder}`);
+  if (meta.superset) fm.push(`superset: ${meta.superset}`);
   if (meta.source) fm.push(`source: ${meta.source}`);
   if (meta.tags?.length) fm.push(`tags: [${meta.tags.join(', ')}]`);
   fm.push('---', '');
