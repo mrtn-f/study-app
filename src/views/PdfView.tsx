@@ -63,10 +63,18 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    // debounced: the hover navigator pushes this view aside frame by frame; re-render the pages once it settles
+    let t = 0;
+    const ro = new ResizeObserver(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setWidth(el.clientWidth), 140);
+    });
     ro.observe(el);
     setWidth(el.clientWidth);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(t);
+    };
   }, []);
 
   const baseW = sizes[0]?.w ?? 600;

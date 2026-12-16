@@ -7,6 +7,7 @@
  * - A pointer crossing the right edge breaks the surface only where it touches: a small dent at the contact point
  *   that heals quickly, plus a soft ripple ring running a short way up and down from it and fading out. Ripples are
  *   computed from time (not a spring chain), so the rest of the edge stays perfectly still.
+ * - The bar's own width follows the liquid, so the content to its right is pushed aside (not covered).
  * - The wrapper draws the background and is shaped with `clip-path: path()` every frame (clip also limits hit-testing,
  *   so the hidden part of the panel can't be clicked); the panel inside is transparent and fades in with `--p`.
  */
@@ -59,6 +60,8 @@ export function LiquidNav({ children, hold }: { children: ReactNode; hold: boole
     if (!el) return;
     const { w, d, h } = st;
     const p = Math.max(0, Math.min(1, (w - SLIM) / (FULL - SLIM)));
+    // the bar takes up its real width in the layout, so the page beside it moves aside instead of being covered
+    if (host.current) host.current.style.width = `${Math.round(Math.max(SLIM, Math.min(FULL, w)))}px`;
     const r = 9 + (R - 9) * p;
     const xs = (i: number) => Math.max(r, w + d[i]);
     const y = (i: number) => r + ((h - 2 * r) * i) / (N - 1);
