@@ -142,6 +142,8 @@ export interface Item {
   floats?: NoteFloat[];
   /** Notes: drawing on the page; points are CSS px of the note page (x, y, pressure) */
   sketch?: InkStroke[];
+  /** Notes: the title comes from the first line (none typed) — a "# …" first line then stays in the text */
+  autoTitle?: boolean;
   /** Notes: made by the ⌘P quick note and not kept yet — removed (not binned) when it is still empty */
   draft?: boolean;
 }

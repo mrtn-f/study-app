@@ -41,6 +41,7 @@ const PATHS: Record<string, string> = {
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   columns: 'M3 4h18v16H3z M9 4v16 M15 4v16',
   menu: 'M4 7h16 M4 12h16 M4 17h16',
+  more: 'M5 12h.01 M12 12h.01 M19 12h.01',
   wand: 'M5 19L17 7 M15 5l4 4 M8 4v2 M4 8h2 M18 14v2 M14 18h2',
   undo: 'M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3',
   notebook: 'M6 3h12v18H6z M9 3v18 M4 7h3 M4 12h3 M4 17h3 M12 8h4',

@@ -2,13 +2,14 @@
  * A page (Markdown note): Read, Edit or Split view, an outline of its headings, [[links]] to other pages, math and
  * ==highlights==. Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
-import React, { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { useStore, useUi } from '../store';
 import { headingsOf, todayKey } from '../lib/ids';
 import { Md } from '../components/CardView';
 import { Icon } from '../components/Icon';
 import { RichEditor } from '../components/RichEditor';
+import { HeadingFolds } from '../components/HeadingFolds';
 import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
 import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
@@ -210,7 +211,7 @@ export function NoteView({
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} aria-label="Page title" />
             </div>
-            <RichEditor key={item.id} value={body} onChange={setBody} pages={pages} onWiki={(t) => onWiki(t, item.id)} />
+            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onWiki={(t) => onWiki(t, item.id)} />
           </div>
         )}
         {((mode === 'edit' && editor === 'markdown') || mode === 'split') && (
@@ -252,7 +253,9 @@ export function NoteView({
                 </div>
               )}
             </div>
-            <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />
+            <ReadFolds id={item.id}>
+              <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />
+            </ReadFolds>
           </div>
         )}
         {mode !== 'edit' && showOutline && headings.length > 1 && !narrow && (
@@ -275,4 +278,17 @@ function stripTitle(md: string, title: string) {
   const m = /^\s*#\s+(.+)\n/.exec(md);
   if (m && m[1].trim().toLowerCase() === title.trim().toLowerCase()) return md.slice(m[0].length);
   return md;
+}
+
+/** the rendered page with fold arrows next to its headings */
+function ReadFolds({ id, children }: { id: string; children: React.ReactNode }) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setRoot(box?.querySelector<HTMLElement>('.note-md') ?? null));
+  return (
+    <div className="hf-host" ref={setBox}>
+      {children}
+      <HeadingFolds root={root} id={id} />
+    </div>
+  );
 }

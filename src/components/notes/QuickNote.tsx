@@ -159,7 +159,14 @@ export function QuickNoteHost() {
       <ConfirmHost />
       <CollectionListHost />
       {item && shown && (
-        <aside ref={boxRef} className={`qn ${closing ? 'closing' : ''} ${focused ? 'focused' : 'away'}`} aria-label="Quick note" onPointerDown={() => setFocused(true)}>
+        <aside ref={boxRef} className={`qn ${closing ? 'closing' : ''} ${focused ? 'focused' : 'away'}`} aria-label="Quick note" onPointerDown={() => setFocused(true)} onKeyDown={(e) => {
+            // ⌘↵ = ✓ keep it
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              keep();
+            }
+          }}>
           <header className="qn-head">
             <span className="qn-k">
               <Icon name="page" size={14} /> Quick note <kbd>{MOD}N</kbd>
@@ -171,7 +178,7 @@ export function QuickNoteHost() {
             <button className="qn-round discard" onClick={() => void discard()} title="Discard the note" aria-label="Discard the note">
               <Icon name="x" size={15} stroke={2.4} />
             </button>
-            <button className="qn-round keep" onClick={keep} title="Keep the note and close" aria-label="Keep the note and close">
+            <button className="qn-round keep" onClick={keep} title={`Keep the note and close  ${MOD}↵`} aria-label="Keep the note and close">
               <Icon name="check" size={16} stroke={2.4} />
             </button>
           </header>

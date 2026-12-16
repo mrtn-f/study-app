@@ -21,10 +21,11 @@ export const isCollection = (f: Folder) => f.space === 'pages';
 /** colours a collection can have */
 export const COLLECTION_COLORS = ['#a896f5', '#f5a3c7', '#7fd1a8', '#8fb8ff', '#ffc38a', '#f28b82', '#9be0e8', '#d8c27a'];
 
-/** the first "# Title" line repeats the title shown above the text — the editor hides it */
-export function splitTitleLine(content: string, title: string): { body: string; join: (body: string) => string } {
+/** the first "# Title" line repeats the title shown above the text — the editor hides it (not when the title was
+ *  only taken from that line: then it is a heading the user wrote in the text) */
+export function splitTitleLine(content: string, title: string, auto = false): { body: string; join: (body: string) => string } {
   const m = /^\s*#\s+(.+)\n/.exec(content);
-  if (m && m[1].trim().toLowerCase() === title.trim().toLowerCase()) {
+  if (m && !auto && m[1].trim().toLowerCase() === title.trim().toLowerCase()) {
     const head = m[0];
     return { body: content.slice(head.length).replace(/^\n+/, ''), join: (b) => `${head}\n${b}` };
   }
@@ -42,8 +43,8 @@ export const titleFrom = (md: string) =>
     .slice(0, 60) || UNTITLED;
 
 /** text of a note for previews: no title line, no Markdown marks */
-export function snippet(md = '', title = '', len = 160): string {
-  return splitTitleLine(md, title)
+export function snippet(md = '', title = '', len = 160, auto = false): string {
+  return splitTitleLine(md, title, auto)
     .body.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
     .replace(/^#{1,6}\s+/gm, '')
@@ -57,7 +58,7 @@ export function snippet(md = '', title = '', len = 160): string {
 
 /** nothing written, drawn or placed (the title alone doesn't count when it was never typed) */
 export function isEmptyNote(i: Item): boolean {
-  const body = splitTitleLine(i.content ?? '', i.title).body.trim();
+  const body = splitTitleLine(i.content ?? '', i.title, i.autoTitle).body.trim();
   return !body && !i.floats?.length && !i.sketch?.length && (i.title === UNTITLED || !i.title.trim());
 }
 

@@ -50,15 +50,16 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   const itemRef = useRef(item);
   itemRef.current = item;
 
-  const { body } = splitTitleLine(item.content ?? '', item.title);
+  const { body } = splitTitleLine(item.content ?? '', item.title, item.autoTitle);
   // no title typed: the first line names the note (shown greyed in the title field)
-  const auto = item.title === UNTITLED || item.title === titleFrom(body);
+  const auto = !!item.autoTitle || item.title === UNTITLED || item.title === titleFrom(body);
   const set = (patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }));
   const setBody = (md: string) => {
     const cur = itemRef.current;
-    const t = splitTitleLine(cur.content ?? '', cur.title);
-    const wasAuto = cur.title === UNTITLED || cur.title === titleFrom(t.body);
-    set(wasAuto ? { content: md, title: titleFrom(md) } : { content: t.join(md) });
+    const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
+    const wasAuto = !!cur.autoTitle || cur.title === UNTITLED || cur.title === titleFrom(t.body);
+    // a "# Heading" typed as the first line stays in the text (autoTitle keeps splitTitleLine off it)
+    set(wasAuto ? { content: md, title: titleFrom(md), autoTitle: true } : { content: t.join(md) });
   };
 
   const links = useMemo(
@@ -96,6 +97,36 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     return () => window.clearTimeout(t);
   }, [autoFocus, item.id]);
 
+  // Backspace (or ↑) at the very start of the text goes up into the title row; an empty first line goes with it
+  const toTitle = (e: React.KeyboardEvent) => {
+    if ((e.key !== 'Backspace' && e.key !== 'ArrowUp') || e.metaKey || e.altKey || e.shiftKey) return;
+    const root = api.current?.root;
+    const sel = window.getSelection();
+    if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return;
+    const before = document.createRange();
+    before.setStart(root, 0);
+    before.setEnd(sel.anchorNode!, sel.anchorOffset);
+    const frag = before.cloneContents();
+    if (frag.textContent?.replace(/\u200b/g, '') || frag.querySelector?.('img, .math, .wiki, input, hr')) return;
+    // only from the first line
+    const top = root.firstElementChild;
+    if (top && !top.contains(sel.anchorNode) && sel.anchorNode !== root) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Backspace') {
+      const first = root.firstElementChild;
+      if (first && root.childElementCount > 1 && !first.textContent?.replace(/\u200b/g, '').trim() && !first.querySelector('img, .math, input, hr')) {
+        first.remove();
+        api.current?.save();
+      }
+    }
+    const t = titleRef.current;
+    if (t) {
+      t.focus();
+      t.setSelectionRange(t.value.length, t.value.length);
+    }
+  };
+
   /* ------------------------------------------------------------------ pictures */
   const addFloat = async (file: File, x?: number, y?: number) => {
     const src = await storeImage(file);
@@ -112,7 +143,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   };
   const floatToText = (f: NoteFloat) => {
     const cur = itemRef.current;
-    const t = splitTitleLine(cur.content ?? '', cur.title);
+    const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
     const md = `${t.body.replace(/\s+$/, '')}\n\n![|${Math.round(f.w)}](${f.src})\n`;
     update((d) => ({
       ...d,
@@ -235,13 +266,14 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
         </div>
       </div>
       <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
-        <OverlayScroll target={scrollRef} />
+        <OverlayScroll target={scrollRef} bar={false} />
         <div
           className="ne-page"
           ref={pageRef}
           style={{ minHeight: minH }}
           onClick={(e) => pickInline(e.target)}
           onKeyDown={() => img && setImg(null)}
+          onKeyDownCapture={toTitle}
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         >
           <input
@@ -249,7 +281,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
             className="ne-title"
             value={auto ? '' : item.title}
             placeholder={auto && item.title !== UNTITLED ? item.title : 'Title'}
-            onChange={(e) => set({ title: e.target.value.trim() ? e.target.value : body.trim() ? titleFrom(body) : UNTITLED, content: body })}
+            onChange={(e) => (e.target.value.trim() ? set({ title: e.target.value, content: body, autoTitle: false }) : set({ title: body.trim() ? titleFrom(body) : UNTITLED, content: body, autoTitle: true }))}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === 'ArrowDown') {
                 e.preventDefault();
@@ -258,7 +290,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
             }}
             aria-label="Note title"
           />
-          <RichEditor key={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
+          <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
           <NoteCanvas
             floats={floats}
             sketch={sketch}

@@ -15,7 +15,7 @@ import { Glyph } from './glyphs';
 
 /** the note as text for messages: title + its Markdown without pictures */
 export function shareText(item: Item): string {
-  const body = splitTitleLine(item.content ?? '', item.title)
+  const body = splitTitleLine(item.content ?? '', item.title, item.autoTitle)
     .body.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
     .replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')
     .trim();
@@ -48,8 +48,8 @@ export function printNote(page: HTMLElement | null, title: string, addTitle = fa
 export function printMarkdown(item: Item) {
   const div = document.createElement('div');
   div.className = 'ne-page md';
-  div.innerHTML = renderMarkdown(splitTitleLine(item.content ?? '', item.title).body);
-  printNote(div, item.title, true);
+  div.innerHTML = renderMarkdown(splitTitleLine(item.content ?? '', item.title, item.autoTitle).body);
+  printNote(div, item.title, !item.autoTitle);
 }
 
 export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at: DOMRect; page: HTMLElement | null; onClose: () => void; onMoved?: () => void }) {
@@ -63,7 +63,7 @@ export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at
     try {
       const md = item.content ?? '';
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
-        const html = `<h1>${item.title}</h1>${renderMarkdown(splitTitleLine(md, item.title).body)}`;
+        const html = `${item.autoTitle ? '' : `<h1>${item.title}</h1>`}${renderMarkdown(splitTitleLine(md, item.title, item.autoTitle).body)}`;
         await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
       } else await navigator.clipboard.writeText(text);
       toast('Copied. Paste it anywhere');

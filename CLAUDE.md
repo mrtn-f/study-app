@@ -128,18 +128,32 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   starts in its title. Top right while open: temporary (can be changed after writing), collection, Open (also when
   empty), Done (keeps the note, empties and folds the box); "Saved" bottom right; a slim pill at the bottom centre
   (`FormatIsland.tsx`) stretches into the format bar on hover.
-- Scrollbars on the Notes screen, in notes and in the "All n" window are `OverlayScroll.tsx`: only a slim white
-  rounded bar at the right edge that fades in while scrolling (native one hidden with `.ovs-host`).
-- Section knob (`Shelf.tsx`) beside Pinned / Latest / Collections: a lying pill slider like MyCalendar's Today page, but
-  it stays where it's sent and keeps the swipe's momentum (spring in `glide`). Right → the section pours out into rows
-  that scroll sideways through every entry (two rows only with more than 4 entries; Latest then shows all notes), left →
-  as before (`ui['notes.shelf.<name>']`). Collection stacks: their hover row rises above the stack (no reserved space);
-  in the sideways rows it lines up over the stack instead.
+- No visible scrollbars on the Notes screen, in notes or in the "All n" window (`OverlayScroll.tsx` with `bar={false}`
+  only hides the native one; `bar` brings back a slim white overlay thumb). Only an opened shelf has a small one.
+- Section knob (`Shelf.tsx`) beside Pinned / Latest / Collections: a lying pill slider like MyCalendar's Today page. Any
+  pull towards the other side sends the knob there (accelerating, clamped inside the track, a small squash on arrival);
+  window-level pointerup / blur end a drag even outside the slider. Off: Pinned and Collections show one row, Latest two
+  (`ShelfBox rows`, counted from the grid's measured columns; the New collection tile keeps the last slot). On: every
+  entry, scrolling **vertically** (mouse wheel) in a box two rows high (`ui['notes.shelf.<name>']`). Collection stacks:
+  hover lines the notes up in a row above the stack — the second and third note plus "All n" for 3+, the top note and
+  the second for 2, the note itself for 1.
+- Note menu (`NoteMenu.tsx`, `useNoteMenu`): right-click a note card or temporary row on the Notes screen, or a note in
+  a collection view / "All n" window: open, rename, pin, copy, export Markdown / PDF, share, move / take out, delete.
+  In collection views and the window, hovering a note blends in ⋯ (the same menu) and a bin button (asks first).
+  Collection view (`cv`) has the same views as the window: big previews | grid | list (`ui['notes.cvView']`).
+- ⌘↵ (Ctrl+Enter) = Done in the New note box and ✓ in the ⌘N side window (RichEditor lets ⌘↵ through).
+- Title: a note whose title was never typed has `autoTitle: true` (title = first line). Then a "# Heading" first line
+  stays in the text (`splitTitleLine(…, auto)` only hides a first heading that repeats a typed title). Backspace or ↑ at
+  the very start of the text jumps into the title row (an empty first line goes with Backspace).
+- Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView read mode): an arrow left of the page beside every
+  h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
+  into a folded section opens it. Fold state per note while the app runs. Actions "Fold / Unfold all sections".
 - "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
-  page previews (default) | grid | list (`ui['notes.collView']`); right-click a note for open, pin, copy, export
-  Markdown / PDF (`printMarkdown`), share, move, take out, delete. In the Notes sidebar a click on a collection opens it, only
-  the arrow folds it open; "‹ All notes" sits above Pinned (not on the Notes start page itself). "+ Note" there opens a new note at once with the cursor in
-  its title (`focusTitle`). Moving a note that is already in a collection to another one (or out) asks first.
+  page previews (default) | grid | list (`ui['notes.collView']`); right-click / ⋯ opens the note menu. In the Notes
+  sidebar a click on a collection opens it, only the arrow folds it open; "‹ All notes" sits above Pinned (not on the
+  Notes start page itself). "+ Note" there opens a new note at once with the cursor in its title (`focusTitle`). Moving
+  a note that is already in a collection to another one (or out) asks first.
+- Design A (dusk) draws light check boxes in notes and pages (end of notes.css).
 - To-dos have no bullet in front of the box (notes.css); Enter in a to-do makes the next to-do, Enter on an empty one
   leaves the list (RichEditor).
 ## Flashcards

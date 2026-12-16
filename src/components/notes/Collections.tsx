@@ -10,13 +10,8 @@ import { createPortal } from 'react-dom';
 import type { Folder, Item } from '../../types';
 import { Icon } from '../Icon';
 import { ITEM_MIME } from '../WindowManager';
-import { isCollection, isEmptyNote, isNote, notesIn, snippet } from '../../lib/notes';
-import { ContextMenu, Popover, type MenuItem } from '../FolderPicker';
-import { ShareMenu, shareText, printMarkdown } from './ShareMenu';
-import { confirmNote } from './Confirm';
-import { toast } from '../Toast';
-import { downloadText } from '../../lib/api';
-import { deleteItem } from '../../lib/actions';
+import { isEmptyNote, isNote, notesIn, snippet } from '../../lib/notes';
+import { useNoteMenu } from './NoteMenu';
 import { timeAgo } from '../../lib/actions';
 import { useStore, useUi } from '../../store';
 import { useNav } from '../../nav';
@@ -28,7 +23,7 @@ function Mini({ n, className, style, onClick }: { n?: Item; className: string; s
       {n && (
         <>
           <b>{n.title}</b>
-          <span>{snippet(n.content, n.title, 220) || 'Empty note'}</span>
+          <span>{snippet(n.content, n.title, 220, n.autoTitle) || 'Empty note'}</span>
         </>
       )}
     </div>
@@ -64,7 +59,7 @@ export function CollectionStack({
   return (
     <div
       className={`cstack n${Math.min(3, notes.length)} ${over ? 'over' : ''}`}
-      style={{ '--cc': c.color, '--i': i } as CSSProperties}
+      style={{ '--cc': c.color, '--i': i, '--k': Math.min(3, Math.max(1, notes.length)) } as CSSProperties}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(ITEM_MIME)) {
           e.preventDefault();
@@ -75,19 +70,21 @@ export function CollectionStack({
       onDrop={drop}
     >
       <div className="cs-stage">
-        {notes.length > 1 && (
-          <button className="cs-card cs-more" onClick={() => setList(true)} title={`All notes in ${c.name}`}>
+        {/* the row that rises on hover: up to two notes behind the top one + "All n"; with one or two notes, just those */}
+        {notes.length > 2 && (
+          <button className="cs-card cs-more" style={{ '--j': 2 } as CSSProperties} onClick={() => setList(true)} title={`All notes in ${c.name}`}>
             <Icon name="menu" size={16} />
             <b>All {notes.length}</b>
           </button>
         )}
-        {third && <Mini n={third} className="cs-b2" onClick={() => onOpenNote(third.id)} />}
-        {second && <Mini n={second} className="cs-b1" onClick={() => onOpenNote(second.id)} />}
+        {notes.length <= 2 && top && <Mini n={top} className="cs-r0" style={{ '--j': 0 } as CSSProperties} onClick={() => onOpenNote(top.id)} />}
+        {third && <Mini n={third} className="cs-b2" style={{ '--j': 1 } as CSSProperties} onClick={() => onOpenNote(third.id)} />}
+        {second && <Mini n={second} className="cs-b1" style={{ '--j': notes.length > 2 ? 0 : 1 } as CSSProperties} onClick={() => onOpenNote(second.id)} />}
         <button className="cs-card cs-top" onClick={onOpen} aria-label={`Open the collection ${c.name}`}>
           {top ? (
             <>
               <b>{top.title}</b>
-              <span>{snippet(top.content, top.title, 260) || 'Empty note'}</span>
+              <span>{snippet(top.content, top.title, 260, top.autoTitle) || 'Empty note'}</span>
             </>
           ) : (
             <span className="cs-empty">Empty. Drop notes here</span>
@@ -104,7 +101,7 @@ export function CollectionStack({
   );
 }
 
-type View = 'large' | 'grid' | 'list';
+export type View = 'large' | 'grid' | 'list';
 const VIEWS: { id: View; label: string }[] = [
   { id: 'large', label: 'Big previews' },
   { id: 'grid', label: 'Grid' },
@@ -135,6 +132,57 @@ function ViewIcon({ v }: { v: View }) {
   );
 }
 
+/** list / grid / big previews of notes, each with the hover buttons (⋯ and delete) and the right-click menu */
+export function NoteTiles({ notes, view, onPick, nm }: { notes: Item[]; view: View; onPick: (id: string) => void; nm: ReturnType<typeof useNoteMenu> }) {
+  return (
+    <>
+      {notes.map((n) =>
+        view === 'list' ? (
+          <div key={n.id} className="nl-item row" onContextMenu={(e) => nm.menuFor(e, n)}>
+            <button className="cl-row" onClick={() => onPick(n.id)} draggable onDragStart={(e) => e.dataTransfer.setData(ITEM_MIME, n.id)}>
+              <b>{n.title}</b>
+              <span>{snippet(n.content, n.title, 120, n.autoTitle) || 'Empty note'}</span>
+              <small className="muted">{timeAgo(n.updatedAt)}</small>
+            </button>
+            {nm.hover(n)}
+          </div>
+        ) : (
+          <div key={n.id} className={`nl-item tile ${view}`} onContextMenu={(e) => nm.menuFor(e, n)}>
+            <button className="cl-tile" onClick={() => onPick(n.id)} draggable onDragStart={(e) => e.dataTransfer.setData(ITEM_MIME, n.id)}>
+              {view === 'large' ? (
+                <div className="cl-thumb">
+                  <Md className="cl-page" src={`# ${n.title}\n\n${(n.content ?? '').replace(/^#\s+.*\n+/, '').slice(0, 900)}`} />
+                </div>
+              ) : (
+                <span className="cl-snip">{snippet(n.content, n.title, 160, n.autoTitle) || 'Empty note'}</span>
+              )}
+              <span className="cl-tile-text">
+                <b>{n.title}</b>
+                <small className="muted">{timeAgo(n.updatedAt)}</small>
+              </span>
+            </button>
+            {nm.hover(n)}
+          </div>
+        ),
+      )}
+    </>
+  );
+}
+
+/** the three view buttons */
+export function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+  return (
+    <div className="seg cl-views" role="group" aria-label="View">
+      {VIEWS.map((v) => (
+        <button key={v.id} className={`tb-seg ${view === v.id ? 'on' : ''}`} title={v.label} aria-label={v.label} aria-pressed={view === v.id} onClick={() => onChange(v.id)}>
+          <ViewIcon v={v.id} />
+        </button>
+      ))}
+    </div>
+  );
+}
+export const viewOf = (v: string | undefined): View => (VIEWS.some((x) => x.id === v) ? (v as View) : 'large');
+
 /**
  * Every note of a collection in a window: big previews of the note pages (default), a grid of cards or a plain list
  * (`ui['notes.collView']`). Pick one to open it.
@@ -151,39 +199,7 @@ export function CollectionList({ c, notes, onPick, onClose, onOpen }: { c: Folde
   }, [onClose]);
   const shown = q.trim() ? notes.filter((n) => `${n.title} ${n.content ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : notes;
 
-  // right-click a note: open, pin, copy, export, share, move, delete
-  const { data, update } = useStore();
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [sub, setSub] = useState<{ kind: 'share' | 'move'; n: Item; at: DOMRect } | null>(null);
-  const set = (id: string, patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
-  const menuFor = (e: React.MouseEvent, n: Item) => {
-    e.preventDefault();
-    const at = new DOMRect(e.clientX, e.clientY, 0, 0);
-    const others = data.folders.filter((f) => isCollection(f) && f.id !== n.folderId);
-    setMenu({
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        { label: 'Open', icon: 'page', run: () => onPick(n.id) },
-        { label: n.pinned ? 'Unpin' : 'Pin to the top of Notes', icon: 'pin', run: () => set(n.id, { pinned: !n.pinned }) },
-        { label: 'Copy text', icon: 'copy', run: () => void navigator.clipboard?.writeText(shareText(n)).then(() => toast('Copied. Paste it anywhere'), () => toast('Copying isn’t allowed here')) },
-        { label: 'Export Markdown', icon: 'download', run: () => downloadText(`${(n.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Note').slice(0, 80)}.md`, n.content ?? '') },
-        { label: 'Export PDF', icon: 'pdf', run: () => printMarkdown(n) },
-        { label: 'Share…', icon: 'upload', run: () => setSub({ kind: 'share', n, at }) },
-        ...(others.length ? [{ label: 'Move to another collection…', icon: 'folder', run: () => setSub({ kind: 'move', n, at }) }] : []),
-        { label: `Take out of “${c.name}”`, icon: 'x', run: () => (set(n.id, { folderId: null }), toast(`“${n.title}” is no longer in ${c.name}`)) },
-        {
-          label: 'Delete',
-          icon: 'trash',
-          danger: true,
-          run: async () => {
-            if (!isEmptyNote(n) && !(await confirmNote({ title: `Delete “${n.title}”?`, text: 'It goes to the Bin for 14 days.', yes: 'Delete', danger: true }))) return;
-            deleteItem(update, n.id, n.title);
-          },
-        },
-      ],
-    });
-  };
+  const nm = useNoteMenu(onPick);
   return createPortal(
     <div className="nc-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`cl-win v-${view}`} role="dialog" aria-label={`Notes in ${c.name}`} style={{ '--cc': c.color } as CSSProperties}>
@@ -194,13 +210,7 @@ export function CollectionList({ c, notes, onPick, onClose, onOpen }: { c: Folde
             {notes.length} note{notes.length === 1 ? '' : 's'}
           </span>
           <span className="flex1" />
-          <div className="seg cl-views" role="group" aria-label="View">
-            {VIEWS.map((v) => (
-              <button key={v.id} className={`tb-seg ${view === v.id ? 'on' : ''}`} title={v.label} aria-label={v.label} aria-pressed={view === v.id} onClick={() => setUi('notes.collView', v.id)}>
-                <ViewIcon v={v.id} />
-              </button>
-            ))}
-          </div>
+          <ViewSwitch view={view} onChange={(v) => setUi('notes.collView', v)} />
           <button className="btn ghost small" onClick={onOpen}>
             Open collection
           </button>
@@ -210,49 +220,12 @@ export function CollectionList({ c, notes, onPick, onClose, onOpen }: { c: Folde
         </header>
         {notes.length > 6 && <input className="cl-q" autoFocus placeholder="Find a note" value={q} onChange={(e) => setQ(e.target.value)} />}
         <div className={`cl-list ${view}`} ref={listRef}>
-          <OverlayScroll target={listRef} />
-          {shown.map((n) =>
-            view === 'list' ? (
-              <button key={n.id} className="cl-row" onClick={() => onPick(n.id)} onContextMenu={(e) => menuFor(e, n)}>
-                <b>{n.title}</b>
-                <span>{snippet(n.content, n.title, 120) || 'Empty note'}</span>
-                <small className="muted">{timeAgo(n.updatedAt)}</small>
-              </button>
-            ) : (
-              <button key={n.id} className="cl-tile" onClick={() => onPick(n.id)} onContextMenu={(e) => menuFor(e, n)}>
-                {view === 'large' ? (
-                  <div className="cl-thumb">
-                    <Md className="cl-page" src={`# ${n.title}\n\n${(n.content ?? '').replace(/^#\s+.*\n+/, '').slice(0, 900)}`} />
-                  </div>
-                ) : (
-                  <span className="cl-snip">{snippet(n.content, n.title, 160) || 'Empty note'}</span>
-                )}
-                <span className="cl-tile-text">
-                  <b>{n.title}</b>
-                  <small className="muted">{timeAgo(n.updatedAt)}</small>
-                </span>
-              </button>
-            ),
-          )}
+          <OverlayScroll target={listRef} bar={false} />
+          <NoteTiles notes={shown} view={view} onPick={onPick} nm={nm} />
           {!shown.length && <p className="muted cl-none">{q ? 'Nothing matches.' : 'No notes in this collection yet.'}</p>}
         </div>
       </div>
-      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
-      {sub?.kind === 'share' && <ShareMenu item={sub.n} at={sub.at} page={null} onClose={() => setSub(null)} />}
-      {sub?.kind === 'move' && (
-        <Popover at={sub.at} onClose={() => setSub(null)} width={240}>
-          <p className="fp-k">Move “{sub.n.title}” to</p>
-          <div className="fp-list">
-            {data.folders
-              .filter((f) => isCollection(f) && f.id !== sub.n.folderId)
-              .map((f) => (
-                <button key={f.id} className="fp-row" onClick={() => (set(sub.n.id, { folderId: f.id }), setSub(null), toast(`Moved to ${f.name}`))}>
-                  <span className="dot" style={{ background: f.color }} /> {f.name}
-                </button>
-              ))}
-          </div>
-        </Popover>
-      )}
+      {nm.node}
     </div>,
     document.body,
   );

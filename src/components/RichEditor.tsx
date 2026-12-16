@@ -13,6 +13,7 @@ import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
 import { htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
+import { HeadingFolds } from './HeadingFolds';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -100,7 +101,10 @@ export function RichEditor({
   apiRef,
   placeholder,
   onImage,
+  foldId,
 }: {
+  /** remembers which headings are folded (the note's id) */
+  foldId?: string;
   /** filled with the editor's commands (Notes: format bar + insert menu) */
   apiRef?: React.MutableRefObject<RichApi | null>;
   placeholder?: string;
@@ -113,6 +117,8 @@ export function RichEditor({
   onWiki?: (target: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => setRootEl(ref.current), []);
   const last = useRef<string | null>(null);
   const timer = useRef(0);
   const savedRange = useRef<Range | null>(null);
@@ -646,7 +652,7 @@ export function RichEditor({
       }
     }
     if (e.key === ' ' && markdownShortcut()) e.preventDefault();
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       // "```" + Enter → code block, "$$" + Enter → math block, "---" + Enter → divider
       const s = window.getSelection();
       const blk = blockOf(s?.anchorNode ?? null);
@@ -849,6 +855,7 @@ export function RichEditor({
         aria-multiline="true"
         aria-label="Page text"
       />
+      <HeadingFolds root={rootEl} id={foldId ?? ''} />
 
       {createPortal(<>
       {bubble && !math && !link && (

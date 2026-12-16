@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Folder, Item } from '../types';
-import { useStore } from '../store';
+import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { Navigator } from '../components/Navigator';
 import { resolveWiki } from '../components/WindowManager';
@@ -24,7 +24,8 @@ import { headingsOf, uid } from '../lib/ids';
 import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
 import { NoteEditor } from '../components/notes/NoteEditor';
 import { ShareMenu } from '../components/notes/ShareMenu';
-import { COLLECTION_EVENT, CollectionStack } from '../components/notes/Collections';
+import { COLLECTION_EVENT, CollectionStack, NoteTiles, ViewSwitch, viewOf } from '../components/notes/Collections';
+import { useNoteMenu } from '../components/notes/NoteMenu';
 import { confirmNote } from '../components/notes/Confirm';
 import { FRESH_EVENT } from '../components/notes/QuickNote';
 import { OverlayScroll } from '../components/notes/OverlayScroll';
@@ -217,6 +218,10 @@ function NotesHome({ preview }: { preview?: boolean }) {
     return () => window.removeEventListener(COLLECTION_EVENT, go);
   }, []);
   const homeRef = useRef<HTMLDivElement>(null);
+  const { ui, setUi } = useUi();
+  const cvView = viewOf(ui['notes.cvView']);
+  // right-click (or ⋯ on hover) on any note here
+  const nm = useNoteMenu((id) => nav.openPage(id));
   const colls = data.folders.filter(isCollection);
   const cur = colls.find((f) => f.id === coll);
   useEffect(() => {
@@ -229,7 +234,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
   const [shelfLatest, setShelfLatest] = useShelf('latest');
   const [shelfColls, setShelfColls] = useShelf('collections');
   const pinned = shown.filter((p) => p.pinned);
-  const latest = shown.filter((p) => !p.pinned).slice(0, shelfLatest ? undefined : 9);
+  const latest = shown.filter((p) => !p.pinned);
   const temp = shown.filter((p) => p.expiresAt).sort((a, b) => a.expiresAt! - b.expiresAt!);
   const subColls = colls.filter((f) => f.parentId === (cur?.id ?? null)).sort((a, b) => a.name.localeCompare(b.name));
   const put = (noteId: string, collectionId: string | null) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === noteId ? { ...i, folderId: collectionId } : i)) }));
@@ -239,18 +244,17 @@ function NotesHome({ preview }: { preview?: boolean }) {
       <ShelfHead on={shelfColls} onChange={setShelfColls} label="Collections">
         {cur ? 'INSIDE' : 'COLLECTIONS'}
       </ShelfHead>
-      <ShelfBox on={shelfColls} className="cs-grid" count={subColls.length + (preview ? 0 : 1)}>
+      <ShelfBox on={shelfColls} className="cs-grid" rows={1} tail={!preview && <NewCollection parentId={cur?.id ?? null} />}>
         {subColls.map((c, i) => (
           <CollectionStack key={c.id} i={i} c={c} notes={notesIn(data, c.id).filter(listed)} onOpen={() => setColl(c.id)} onOpenNote={(id) => nav.openPage(id)} onDropNote={(id) => put(id, c.id)} />
         ))}
-        {!preview && <NewCollection parentId={cur?.id ?? null} />}
       </ShelfBox>
     </>
   );
 
   return (
     <div className="lib-home pages-home" ref={homeRef}>
-      <OverlayScroll target={homeRef} />
+      <OverlayScroll target={homeRef} bar={false} />
       {cur ? <CollectionHead c={cur} count={shown.length} onBack={() => setColl(cur.parentId)} /> : (
         <div className="ph-head">
           <div>
@@ -266,19 +270,12 @@ function NotesHome({ preview }: { preview?: boolean }) {
       {cur ? (
         <>
           {subColls.length > 0 && stacks}
-          <div className="cv-list">
-            {shown.map((p) => (
-              <button key={p.id} className="cv-row" onClick={() => nav.openPage(p.id)} draggable onDragStart={(e) => e.dataTransfer.setData(ITEM_MIME, p.id)}>
-                <span className="cv-bar" />
-                <span className="cv-txt">
-                  <b>
-                    {p.pinned && <Icon name="pin" size={12} />} {p.title}
-                  </b>
-                  <span>{snippet(p.content, p.title, 200) || 'Empty note'}</span>
-                </span>
-                <span className="muted cv-time">{timeAgo(p.updatedAt)}</span>
-              </button>
-            ))}
+          <div className="cv-bar-row">
+            <p className="eyebrow">NOTES</p>
+            <ViewSwitch view={cvView} onChange={(v) => setUi('notes.cvView', v)} />
+          </div>
+          <div className={`cl-list cv-notes ${cvView}`}>
+            <NoteTiles notes={shown} view={cvView} onPick={(id) => nav.openPage(id)} nm={nm} />
             {!shown.length && <p className="muted cv-none">No notes in {cur.name} yet. Write one above, or drop notes onto the collection.</p>}
           </div>
           {!subColls.length && !preview && (
@@ -294,9 +291,9 @@ function NotesHome({ preview }: { preview?: boolean }) {
               <ShelfHead on={shelfPinned} onChange={setShelfPinned} label="Pinned">
                 <Icon name="pin" size={12} /> PINNED
               </ShelfHead>
-              <ShelfBox on={shelfPinned} className="ph-grid" count={pinned.length}>
+              <ShelfBox on={shelfPinned} className="ph-grid" rows={1}>
                 {pinned.map((p, i) => (
-                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} />
+                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
                 ))}
               </ShelfBox>
             </>
@@ -309,7 +306,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
               </p>
               <div className="ph-temp">
                 {temp.map((p) => (
-                  <div key={p.id} className="ph-temp-row">
+                  <div key={p.id} className="ph-temp-row" onContextMenu={(e) => nm.menuFor(e, p)}>
                     <button className="ph-temp-open" onClick={() => nav.openPage(p.id)}>
                       <b>{p.title}</b>
                       <span className="muted">goes to the Bin {leftLabel(p.expiresAt!)}</span>
@@ -331,9 +328,9 @@ function NotesHome({ preview }: { preview?: boolean }) {
               <ShelfHead on={shelfLatest} onChange={setShelfLatest} label="Latest">
                 LATEST
               </ShelfHead>
-              <ShelfBox on={shelfLatest} className="ph-grid" count={latest.length}>
+              <ShelfBox on={shelfLatest} className="ph-grid" rows={2}>
                 {latest.map((p, i) => (
-                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} />
+                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
                 ))}
               </ShelfBox>
             </>
@@ -342,6 +339,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
           {stacks}
         </>
       )}
+      {nm.node}
     </div>
   );
 }
@@ -426,13 +424,13 @@ function NewCollection({ parentId, label = 'New collection' }: { parentId: strin
   );
 }
 
-function NoteCard({ p, onOpen, i = 0 }: { p: Item; onOpen: () => void; i?: number }) {
+function NoteCard({ p, onOpen, onMenu, i = 0 }: { p: Item; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; i?: number }) {
   const { data } = useStore();
   const coll = data.folders.find((f) => f.id === p.folderId);
   return (
-    <button className="ph-card" style={{ '--i': i } as CSSProperties} onClick={onOpen} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
+    <button className="ph-card" style={{ '--i': i } as CSSProperties} onClick={onOpen} onContextMenu={onMenu} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
       <b>{p.title}</b>
-      <span className="ph-snip">{snippet(p.content, p.title) || 'Empty note'}</span>
+      <span className="ph-snip">{snippet(p.content, p.title, 160, p.autoTitle) || 'Empty note'}</span>
       <span className="muted ph-meta">
         {coll && (
           <>
@@ -530,6 +528,14 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
       className={`ph-fresh fn ${isOpen ? 'open' : `shut ${opened.current ? 'was' : ''}`} ${item ? 'live' : ''}`}
       onFocus={() => setOpen(true)}
       onBlur={onBlur}
+      onKeyDown={(e) => {
+        // ⌘↵ = Done
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (item) done();
+        }
+      }}
       onClick={(e) => {
         if (!isOpen || (e.target as HTMLElement).classList.contains('fn-body')) {
           setOpen(true);
@@ -546,7 +552,7 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
           onChange={(e) => {
             const v = e.target.value;
             setOwnTitle(!!v.trim());
-            change({ title: v.trim() ? v : item?.content?.trim() ? titleFrom(item.content) : UNTITLED });
+            change({ title: v.trim() ? v : item?.content?.trim() ? titleFrom(item.content) : UNTITLED, autoTitle: !v.trim() });
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -612,7 +618,7 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
             </button>
             {item && (
               <button className="btn small primary" onClick={done}>
-                <Icon name="check" size={13} /> Done
+                <Icon name="check" size={13} /> Done <kbd className="fn-kbd">{MOD}↵</kbd>
               </button>
             )}
           </div>
@@ -623,7 +629,7 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
           key={round}
           apiRef={api}
           value={item?.content ?? ''}
-          onChange={(md) => change(ownTitle ? { content: md } : { content: md, title: titleFrom(md) })}
+          onChange={(md) => change(ownTitle ? { content: md } : { content: md, title: titleFrom(md), autoTitle: true })}
           pages={links}
           onImage={storeImage}
           placeholder="Start writing… type “/” for headings, lists, code and math"

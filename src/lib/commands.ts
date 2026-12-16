@@ -34,6 +34,8 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
   c.nav.openPage(n.id);
 };
 
+import { foldAll } from '../components/HeadingFolds';
+
 export interface ActionCtx {
   data: Dataset;
   update: (fn: (d: Dataset) => Dataset) => void;
@@ -118,6 +120,8 @@ export const ACTIONS: Action[] = [
       },
     }),
   ),
+  { id: 'fold-all', title: 'Fold all sections', hint: 'Collapse every heading of the open note or page (or click the arrow beside a heading)', icon: 'chevronDown', keywords: 'collapse headings outline hide sections', run: () => foldAll(true) },
+  { id: 'unfold-all', title: 'Unfold all sections', hint: 'Show every section of the open note or page again', icon: 'chevronDown', keywords: 'expand headings outline show sections', run: () => foldAll(false) },
   {
     id: 'notes-collection-window',
     title: 'Show all notes of a collection',
