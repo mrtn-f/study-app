@@ -80,9 +80,11 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   `nav.openPage(id)`; `openTab` sends pages-space items there.
 - `src/components/Navigator.tsx` (`space` prop, ui prefix `nav` / `pnav`): nested folder tree (drag folders into folders),
   search, New page (`NewPagePop` in `FolderPicker.tsx`: title + where it goes), right-click menus (`ContextMenu`),
-  ⌫ deletes, F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Open on hover" (`ui['nav.mode'] =
-  'hover'`): `LiquidNav.tsx`, the slim bar stretches open as liquid (spring width + a damped string for the edge,
-  clip-path), the cursor crossing the edge makes a wave, a quick pass reverses before it finishes.
+  ⌫ deletes (after asking), F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Open on hover" (`ui['nav.mode'] =
+  'hover'`): `LiquidNav.tsx`, the slim bar stretches open as liquid (well-damped spring width, clip-path); the cursor
+  crossing the edge breaks the surface only there (a dent + a short ripple, computed from time); a quick pass reverses
+  before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
+  Deleting asks first (`confirmDialog`).
 - **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
   subfolders (kept as folders) or only their direct files, destination picker; card files go to the Workshop.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
