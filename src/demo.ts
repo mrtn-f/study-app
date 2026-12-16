@@ -171,6 +171,15 @@ function demoDataset(): Dataset {
     pg('Reading list', '# Reading list\n\n1. Axler, *Linear Algebra Done Right*\n2. Strang, *Introduction to Linear Algebra*\n', { folderId: uniC.id, updatedAt: now - 8e5 }),
     pg('Pasta al limone', '# Pasta al limone\n\nZest of 2 lemons, butter, parmesan, pasta water. 10 minutes.\n', { folderId: cook.id, updatedAt: now - 2e6 }),
     pg('Overnight oats', '# Overnight oats\n\nOats, milk, yoghurt, a spoon of honey. Fridge overnight.\n', { folderId: cook.id, updatedAt: now - 3e6 }),
+    // loose notes, so Latest has more than fits in two rows
+    pg('Gift ideas', '# Gift ideas\n\n- Mum: the blue scarf from the market\n- Jonas: board game *Cascadia*\n', { updatedAt: now - 1.2e6 }),
+    pg('Wi-Fi at the library', '# Wi-Fi at the library\n\nNetwork **eduroam**, log in with the uni account. Quiet floor is the 3rd.\n', { updatedAt: now - 1.5e6 }),
+    pg('Podcast notes', '# Podcast notes\n\n“Habits are the compound interest of self-improvement.” Try the 2-minute rule.\n', { updatedAt: now - 2.4e6 }),
+    pg('Bike repair', '# Bike repair\n\n- [ ] New brake pads (front)\n- [ ] Pump the tyres to 4 bar\n', { updatedAt: now - 2.8e6 }),
+    pg('Weekend trip', '# Weekend trip\n\nTrain to Cologne Sat 9:12, back Sun evening. Book the hostel by Friday.\n', { updatedAt: now - 3.4e6 }),
+    pg('Movie list', '# Movie list\n\n1. *Past Lives*\n2. *Perfect Days*\n3. *Aftersun*\n', { updatedAt: now - 4.1e6 }),
+    pg('Meeting with Prof. Weber', '# Meeting with Prof. Weber\n\nAsk about the seminar topic and whether the thesis can start in April.\n', { folderId: ideas.id, updatedAt: now - 4.6e6 }),
+    pg('Flat chores', '# Flat chores\n\nBins on Tuesday, bathroom this week, plants every Sunday.\n', { updatedAt: now - 5.2e6 }),
   );
   const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, note, sheet, ...pages] };
   const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });

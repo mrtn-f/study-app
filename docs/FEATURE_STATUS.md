@@ -1,7 +1,7 @@
 # MyStudy: what works, what is only partly there
 
 State of `main` plus the "polish" branch, Dec 16 2026. Checked by reading the code, not by running every feature on
-your Mac. Things other threads are building right now (Notes rework, collections, ⌘P quick note, supersets,
+your Mac. Things other threads are building right now (supersets,
 Claude quiz creation, iPhone / iPad apps) are listed so the gaps are in one place; their threads will change this.
 
 ## Shown or promised, but not (fully) working
@@ -17,7 +17,7 @@ Claude quiz creation, iPhone / iPad apps) are listed so the gaps are in one plac
 | **iPhone / iPad apps** | The web app works in Safari over your home network while the Mac runs `npm run dev`. | No native app yet (being built in the iOS / iPadOS thread). |
 | **Apple Pencil / LiquidText-style PDF work** | PDF pen, marker and eraser use pointer events with pressure, so a pencil should draw. | Never tried on an iPad. No excerpts pulled out of a PDF, no linked workspace like LiquidText, no notebook pages / templates like GoodNotes, no text highlights on the PDF text itself (only marker ink). |
 | **Comments on notes** | The data type exists (`NoteComment` in `types.ts`). | No way to add, show or resolve a comment in the app. |
-| **Images in notes** | `![alt](url)` in Markdown renders. | You can't insert, upload, move or resize an image from the editor, or draw on a note (Notes thread). |
+| **Images in notes** | Notes (the Notes section): paste, drop or insert pictures, resize them, set them free, draw on the page. | Library pages (NoteView) still only render `![alt](url)`; no picture tools there yet. Never tried with Apple Pencil on the note drawing. |
 | **Monthly backup** | Copies everything to a folder or drive on the Mac. | Mac only. There is no restore button: to restore, copy a backup's `study-data.json` + `files/` back by hand. |
 | **Mac app** | Builds and installs with `npm run app:release`. | Unsigned, so macOS warns on first open; no automatic updates (`git pull && npm run app:release`). |
 

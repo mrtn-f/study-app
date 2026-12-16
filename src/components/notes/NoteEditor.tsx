@@ -18,6 +18,7 @@ import { imageSize, imageUrl, splitTitleLine, storeImage, titleFrom, UNTITLED } 
 import { MOD } from '../Search';
 import { Glyph } from './glyphs';
 import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
+import { OverlayScroll } from './OverlayScroll';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -80,6 +81,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
 
   // a note made with "+ Note" starts with the cursor in its title
   const titleRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (titleFocus !== item.id) return;
     titleFocus = '';
@@ -87,19 +89,10 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     return () => window.clearTimeout(t);
   }, [item.id]);
 
+  // the quick note starts in its title row
   useEffect(() => {
     if (!autoFocus) return;
-    const t = window.setTimeout(() => {
-      const root = api.current?.root;
-      if (!root) return;
-      root.focus();
-      const r = document.createRange();
-      r.selectNodeContents(root);
-      r.collapse(false);
-      const s = window.getSelection();
-      s?.removeAllRanges();
-      s?.addRange(r);
-    }, 60);
+    const t = window.setTimeout(() => titleRef.current?.focus(), 60);
     return () => window.clearTimeout(t);
   }, [autoFocus, item.id]);
 
@@ -241,7 +234,8 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
           </button>
         </div>
       </div>
-      <div className="ne-scroll" onScroll={() => img && setImg(null)}>
+      <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
+        <OverlayScroll target={scrollRef} />
         <div
           className="ne-page"
           ref={pageRef}
@@ -329,7 +323,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
 }
 
 /** list buttons: three markers stacked, each with a line beside it (dots / 1 2 3 / boxes) */
-function ListGlyph({ kind }: { kind: 'ul' | 'ol' | 'todo' }) {
+export function ListGlyph({ kind }: { kind: 'ul' | 'ol' | 'todo' }) {
   const line = { stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const };
   return (
     <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true" className="nfb-list">

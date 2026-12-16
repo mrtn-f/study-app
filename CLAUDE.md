@@ -84,7 +84,7 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 
 - `src/components/Navigator.tsx` (`space` prop, ui prefix `nav` / `pnav`): nested folder tree (drag folders into folders),
   search, New page (`NewPagePop` in `FolderPicker.tsx`: title + where it goes), right-click menus (`ContextMenu`),
-  ⌫ deletes (after asking), F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Open on hover" (`ui['nav.mode'] =
+  ⌫ deletes (after asking), F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Auto minimize" (`ui['nav.mode'] =
   'hover'`): `LiquidNav.tsx`, the slim bar stretches open as liquid (well-damped spring width, clip-path) and pushes the content beside it aside (PdfView re-renders once it settles); the cursor
   crossing the edge breaks the surface only there (a dent + a short ripple, computed from time); a quick pass reverses
   before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
@@ -120,17 +120,25 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - **⌘N** anywhere (`QuickNote.tsx`, mounted in App): on the Start page it goes to Notes and opens the New note box, on
   the Notes screen it opens that box, elsewhere a side window on the right with a `draft` note (saves live and is listed
   in Notes right away; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes
-  it after a confirmation, ✓ keeps it and closes, so the next ⌘N starts empty; "Notes" continues there; clicking
+  it after a confirmation, ✓ keeps it and closes, so the next ⌘N starts empty; "Open" continues in Notes; clicking
   outside only dims it). A draft with text left when the app closed comes back on the next ⌘N; empty ones are dropped
   on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. `confirmNote` (`Confirm.tsx`) is the small
   confirmation dialog.
-- New note box: shows its ghost second line while closed, flows down a little on hover, all the way on click.
-- Section knob (`Shelf.tsx`) beside Pinned / Latest / Collections: swipe right (or click) → the section pours out into
-  two rows that scroll sideways through every entry (Latest then shows all notes), swipe back → as before
-  (`ui['notes.shelf.<name>']`).
-- "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): big page
-  previews (default) | grid | list (`ui['notes.collView']`). In the Notes sidebar a click on a collection opens it, only
-  the arrow folds it open; "‹ All notes" sits above Pinned. "+ Note" there opens a new note at once with the cursor in
+- New note box: shows its ghost second line while closed, flows down a little on hover, all the way on click. ⌘N
+  starts in its title. Top right while open: temporary (can be changed after writing), collection, Open (also when
+  empty), Done (keeps the note, empties and folds the box); "Saved" bottom right; a slim pill at the bottom centre
+  (`FormatIsland.tsx`) stretches into the format bar on hover.
+- Scrollbars on the Notes screen, in notes and in the "All n" window are `OverlayScroll.tsx`: only a slim white
+  rounded bar at the right edge that fades in while scrolling (native one hidden with `.ovs-host`).
+- Section knob (`Shelf.tsx`) beside Pinned / Latest / Collections: a lying pill slider like MyCalendar's Today page, but
+  it stays where it's sent and keeps the swipe's momentum (spring in `glide`). Right → the section pours out into rows
+  that scroll sideways through every entry (two rows only with more than 4 entries; Latest then shows all notes), left →
+  as before (`ui['notes.shelf.<name>']`). Collection stacks: their hover row rises above the stack (no reserved space);
+  in the sideways rows it lines up over the stack instead.
+- "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
+  page previews (default) | grid | list (`ui['notes.collView']`); right-click a note for open, pin, copy, export
+  Markdown / PDF (`printMarkdown`), share, move, take out, delete. In the Notes sidebar a click on a collection opens it, only
+  the arrow folds it open; "‹ All notes" sits above Pinned (not on the Notes start page itself). "+ Note" there opens a new note at once with the cursor in
   its title (`focusTitle`). Moving a note that is already in a collection to another one (or out) asks first.
 - To-dos have no bullet in front of the box (notes.css); Enter in a to-do makes the next to-do, Enter on an empty one
   leaves the list (RichEditor).

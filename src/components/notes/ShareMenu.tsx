@@ -25,7 +25,7 @@ export function shareText(item: Item): string {
 const fileName = (t: string) => (t.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Note').slice(0, 80);
 
 /** print the note page (its live DOM: text, free images, drawing) — the system dialog offers "Save as PDF" */
-export function printNote(page: HTMLElement | null, title: string) {
+export function printNote(page: HTMLElement | null, title: string, addTitle = false) {
   if (!page) return;
   const w = window.open('', '_blank', 'width=900,height=1100');
   if (!w) return toast('The print window was blocked');
@@ -33,6 +33,7 @@ export function printNote(page: HTMLElement | null, title: string) {
     .map((n) => n.outerHTML)
     .join('\n');
   const clone = page.cloneNode(true) as HTMLElement;
+  if (addTitle) clone.prepend(Object.assign(document.createElement('h1'), { className: 'ne-print-title', textContent: title }));
   clone.querySelectorAll('[contenteditable]').forEach((n) => n.removeAttribute('contenteditable'));
   clone.querySelectorAll('input.ne-title').forEach((n) => n.replaceWith(Object.assign(document.createElement('h1'), { className: 'ne-print-title', textContent: title })));
   w.document.write(`<!DOCTYPE html><html data-design="launcher"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title>${styles}
@@ -41,6 +42,14 @@ export function printNote(page: HTMLElement | null, title: string) {
   w.document.close();
   w.focus();
   window.setTimeout(() => w.print(), 400);
+}
+
+/** print a note that isn't open (from its Markdown) */
+export function printMarkdown(item: Item) {
+  const div = document.createElement('div');
+  div.className = 'ne-page md';
+  div.innerHTML = renderMarkdown(splitTitleLine(item.content ?? '', item.title).body);
+  printNote(div, item.title, true);
 }
 
 export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at: DOMRect; page: HTMLElement | null; onClose: () => void; onMoved?: () => void }) {
@@ -75,7 +84,7 @@ export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at
         onClose();
       },
     },
-    { id: 'pdf', label: 'Export PDF', glyph: 'pdf', run: () => (printNote(page, item.title), onClose()) },
+    { id: 'pdf', label: 'Export PDF', glyph: 'pdf', run: () => (page ? printNote(page, item.title) : printMarkdown(item), onClose()) },
     {
       id: 'share',
       label: 'Share…',

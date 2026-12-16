@@ -69,7 +69,7 @@ export function QuickNoteHost() {
         setClosing(false);
         setFocused(true);
         setShown(true);
-        window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.rt')?.focus(), 60);
+        window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.ne-title')?.focus(), 60);
       }
       return;
     }
@@ -165,8 +165,8 @@ export function QuickNoteHost() {
               <Icon name="page" size={14} /> Quick note <kbd>{MOD}N</kbd>
             </span>
             <span className="flex1" />
-            <button className="qn-btn" onClick={toNotes} title="Continue in Notes">
-              <Icon name="chevronRight" size={14} stroke={2.2} /> Notes
+            <button className="qn-btn" onClick={toNotes} title="Open it in Notes">
+              <Icon name="chevronRight" size={14} stroke={2.2} /> Open
             </button>
             <button className="qn-round discard" onClick={() => void discard()} title="Discard the note" aria-label="Discard the note">
               <Icon name="x" size={15} stroke={2.4} />

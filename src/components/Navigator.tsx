@@ -2,7 +2,7 @@
  * The file navigator from slide 3: search field, nested folders with their files, unsorted files. Used by the Library
  * (space 'library') and by Pages (space 'pages', with Pinned and Temporary on top) — the two never share documents.
  *
- * - Collapses to a slim bar (17 px), or "Open on hover" (LiquidNav): the bar stretches out while pointed at.
+ * - Collapses to a slim bar (17 px), or "Auto minimize" (LiquidNav): the bar stretches out while pointed at.
  * - Folders nest: "Folder" creates one inside the selected folder, folders can be dragged into folders.
  * - Files and folders: drag to move, double-click / F2 renames, Delete / ⌫ or the trash button asks, then moves to the Bin,
  *   right-click for Open, Rename, Move to…, Pin, Copy to Library, Delete.
@@ -387,9 +387,9 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             </>
           ) : (
             <>
-              {isPages && (
+              {isPages && !(nav.page === 'pages' && !nav.pageId && !sessionStorage.getItem('mystudy/collection')) && (
                 <button
-                  className={`nav-back ${nav.page === 'pages' && !nav.pageId && !sessionStorage.getItem('mystudy/collection') ? 'here' : ''}`}
+                  className="nav-back"
                   onClick={() => {
                     sessionStorage.setItem('mystudy/collection', '');
                     window.dispatchEvent(new CustomEvent(COLLECTION_EVENT, { detail: '' }));
@@ -428,10 +428,10 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
               setUi(`${prefix}.mode`, hoverMode ? 'static' : 'hover');
               setUi(`${prefix}.collapsed`, '0');
             }}
-            title={hoverMode ? 'Now: opens when you point at it. Click to keep it open.' : 'Now: stays open. Click to open it on hover instead.'}
+            title={hoverMode ? 'Now: opens when you point at it. Click to keep it open.' : 'Now: stays open. Click to minimize it automatically (it opens when you point at it).'}
           >
             <span className={`nm-switch ${hoverMode ? 'on' : ''}`} aria-hidden="true" />
-            Open on hover
+            Auto minimize
           </button>
         </div>
         {newPage && <NewPagePop at={newPage} space={space} label={isPages ? undefined : 'New file'} folderId={selFolder} onClose={() => setNewPage(null)} onCreate={createPage} />}

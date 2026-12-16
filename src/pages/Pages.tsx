@@ -14,7 +14,7 @@ import { useStore } from '../store';
 import { useNav } from '../nav';
 import { Navigator } from '../components/Navigator';
 import { resolveWiki } from '../components/WindowManager';
-import { RichEditor } from '../components/RichEditor';
+import { RichEditor, type RichApi } from '../components/RichEditor';
 import { Icon } from '../components/Icon';
 import { Popover } from '../components/FolderPicker';
 import { toast } from '../components/Toast';
@@ -27,6 +27,8 @@ import { ShareMenu } from '../components/notes/ShareMenu';
 import { COLLECTION_EVENT, CollectionStack } from '../components/notes/Collections';
 import { confirmNote } from '../components/notes/Confirm';
 import { FRESH_EVENT } from '../components/notes/QuickNote';
+import { OverlayScroll } from '../components/notes/OverlayScroll';
+import { FormatIsland } from '../components/notes/FormatIsland';
 import { ShelfBox, ShelfHead, useShelf } from '../components/notes/Shelf';
 import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
@@ -214,6 +216,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
     window.addEventListener(COLLECTION_EVENT, go);
     return () => window.removeEventListener(COLLECTION_EVENT, go);
   }, []);
+  const homeRef = useRef<HTMLDivElement>(null);
   const colls = data.folders.filter(isCollection);
   const cur = colls.find((f) => f.id === coll);
   useEffect(() => {
@@ -236,7 +239,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
       <ShelfHead on={shelfColls} onChange={setShelfColls} label="Collections">
         {cur ? 'INSIDE' : 'COLLECTIONS'}
       </ShelfHead>
-      <ShelfBox on={shelfColls} className="cs-grid">
+      <ShelfBox on={shelfColls} className="cs-grid" count={subColls.length + (preview ? 0 : 1)}>
         {subColls.map((c, i) => (
           <CollectionStack key={c.id} i={i} c={c} notes={notesIn(data, c.id).filter(listed)} onOpen={() => setColl(c.id)} onOpenNote={(id) => nav.openPage(id)} onDropNote={(id) => put(id, c.id)} />
         ))}
@@ -246,7 +249,8 @@ function NotesHome({ preview }: { preview?: boolean }) {
   );
 
   return (
-    <div className="lib-home pages-home">
+    <div className="lib-home pages-home" ref={homeRef}>
+      <OverlayScroll target={homeRef} />
       {cur ? <CollectionHead c={cur} count={shown.length} onBack={() => setColl(cur.parentId)} /> : (
         <div className="ph-head">
           <div>
@@ -290,7 +294,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
               <ShelfHead on={shelfPinned} onChange={setShelfPinned} label="Pinned">
                 <Icon name="pin" size={12} /> PINNED
               </ShelfHead>
-              <ShelfBox on={shelfPinned} className="ph-grid">
+              <ShelfBox on={shelfPinned} className="ph-grid" count={pinned.length}>
                 {pinned.map((p, i) => (
                   <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} />
                 ))}
@@ -327,7 +331,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
               <ShelfHead on={shelfLatest} onChange={setShelfLatest} label="Latest">
                 LATEST
               </ShelfHead>
-              <ShelfBox on={shelfLatest} className="ph-grid">
+              <ShelfBox on={shelfLatest} className="ph-grid" count={latest.length}>
                 {latest.map((p, i) => (
                   <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} />
                 ))}
@@ -458,9 +462,13 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
   const [id, setId] = useState('');
   const [round, setRound] = useState(0);
   const [temp, setTemp] = useState(0);
+  const [coll, setColl] = useState<string | null>(collectionId);
+  useEffect(() => setColl(collectionId), [collectionId]);
   const [open, setOpen] = useState(false);
   const [ownTitle, setOwnTitle] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const api = useRef<RichApi | null>(null);
+  const colls = data.folders.filter(isCollection).sort((a, b) => a.name.localeCompare(b.name));
   const item = id ? data.items.find((i) => i.id === id) : undefined;
   const links = data.items.filter((i) => i.kind === 'note' && i.id !== id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) }));
 
@@ -468,7 +476,7 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
   useEffect(() => {
     const go = () => {
       setOpen(true);
-      window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.rt')?.focus(), 80);
+      window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.ph-fresh-title')?.focus(), 80);
     };
     window.addEventListener(FRESH_EVENT, go);
     return () => window.removeEventListener(FRESH_EVENT, go);
@@ -479,8 +487,16 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
     setOwnTitle(false);
     setRound((r) => r + 1);
   };
+  const setItem = (patch: Partial<Item>) => item && update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)) }));
+  /** finished: the note stays in Notes, the box empties and folds closed */
+  const done = () => {
+    reset();
+    setTemp(0);
+    setOpen(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+  };
   const change = (patch: Partial<Item>) => {
-    const next = { ...(item ?? newNote({ folderId: collectionId, ...(temp ? { expiresAt: Date.now() + temp } : {}) })), ...patch };
+    const next = { ...(item ?? newNote({ folderId: coll, ...(temp ? { expiresAt: Date.now() + temp } : {}) })), ...patch };
     if (isEmptyNote(next)) {
       // everything deleted again: the note never existed
       if (item) update((d) => uncreate(d, item.id));
@@ -540,39 +556,72 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
           }}
           aria-label="Title of a new note"
         />
-        <div className="ph-fresh-acts">
-          {item ? (
-            <>
-              <span className="muted page-saved">
-                <Icon name="check" size={12} /> Saved
-              </span>
-              <button className="btn ghost small" onClick={() => nav.openPage(item.id)}>
-                Open
-              </button>
-              <button className="btn ghost small" onClick={reset}>
-                <Icon name="plus" size={13} /> Another
-              </button>
-            </>
-          ) : (
-            isOpen && (
-              <label className="ph-temp-pick" title="A temporary note goes to the Bin after this time">
-                <Icon name="clock" size={13} />
-                <select value={temp} onChange={(e) => setTemp(Number(e.target.value))} aria-label="Temporary">
-                  <option value={0}>Keep</option>
-                  {TEMP_CHOICES.map((c) => (
-                    <option key={c.ms} value={c.ms}>
-                      Delete after {c.label}
+        {isOpen && (
+          <div className="ph-fresh-acts">
+            <label className="ph-temp-pick" title="A temporary note goes to the Bin after this time">
+              <Icon name="clock" size={13} />
+              <select
+                value={temp}
+                onChange={(e) => {
+                  const ms = Number(e.target.value);
+                  setTemp(ms);
+                  if (item) setItem({ expiresAt: ms ? Date.now() + ms : undefined });
+                }}
+                aria-label="Temporary"
+              >
+                <option value={0}>Keep</option>
+                {TEMP_CHOICES.map((c) => (
+                  <option key={c.ms} value={c.ms}>
+                    Delete after {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {colls.length > 0 && (
+              <label className="ph-temp-pick ph-coll-pick" style={{ '--cc': colls.find((c) => c.id === coll)?.color ?? 'transparent' } as CSSProperties} title="Put it straight into a collection">
+                <span className="dot" />
+                <select
+                  value={coll ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value || null;
+                    setColl(v);
+                    if (item) setItem({ folderId: v });
+                  }}
+                  aria-label="Collection"
+                >
+                  <option value="">No collection</option>
+                  {colls.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
                     </option>
                   ))}
                 </select>
               </label>
-            )
-          )}
-        </div>
+            )}
+            <button
+              className="btn ghost small"
+              onClick={() => {
+                // open it in the editor, also before anything was written
+                if (item) return nav.openPage(item.id);
+                const n = newNote({ folderId: coll, ...(temp ? { expiresAt: Date.now() + temp } : {}) });
+                update((d) => ({ ...d, items: [...d.items, n] }));
+                nav.openPage(n.id);
+              }}
+            >
+              Open
+            </button>
+            {item && (
+              <button className="btn small primary" onClick={done}>
+                <Icon name="check" size={13} /> Done
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="fn-body">
         <RichEditor
           key={round}
+          apiRef={api}
           value={item?.content ?? ''}
           onChange={(md) => change(ownTitle ? { content: md } : { content: md, title: titleFrom(md) })}
           pages={links}
@@ -584,6 +633,12 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
           }}
         />
       </div>
+      {isOpen && <FormatIsland api={api} />}
+      {item && (
+        <span className="muted page-saved fn-saved">
+          <Icon name="check" size={12} /> Saved
+        </span>
+      )}
     </div>
   );
 }

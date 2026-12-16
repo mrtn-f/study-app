@@ -254,10 +254,10 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'nav-mode',
-    title: 'Navigator: open on hover',
-    hint: 'Or switch back to opening it with the button',
+    title: 'Sidebar: auto minimize',
+    hint: 'Opens when you point at it; run again to keep it open',
     icon: 'columns',
-    keywords: 'sidebar dynamic static pin hover',
+    keywords: 'navigator sidebar dynamic static pin hover open on hover minimise minimize',
     run: (c) => c.setUi('nav.mode', c.data.settings.ui['nav.mode'] === 'hover' ? 'static' : 'hover'),
   },
   {
