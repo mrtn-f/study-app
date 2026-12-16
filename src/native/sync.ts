@@ -10,6 +10,7 @@
  * Offline nothing breaks: the device copy is the working copy, and the next round catches up.
  */
 import { merge3 } from '../lib/merge';
+import { fileIdsOf } from '../lib/files';
 import { deviceStore } from './storage';
 
 export interface Conf {
@@ -126,17 +127,7 @@ const call = async (path: string, init: RequestInit = {}) => {
   return res;
 };
 
-export function fileIds(d: Doc): Set<string> {
-  const ids = new Set<string>();
-  for (const i of [...(d.items ?? []), ...(d.bin ?? []).flatMap((e) => e.items ?? [])]) {
-    if (i.fileId) ids.add(i.fileId);
-    for (const s of i.sheets ?? []) {
-      if (s.bg?.fileId) ids.add(s.bg.fileId);
-      for (const im of s.images ?? []) if (im.fileId) ids.add(im.fileId);
-    }
-  }
-  return ids;
-}
+export const fileIds = (d: Doc): Set<string> => fileIdsOf(d);
 
 /** one file the app wants to show right now: fetch it from the cloud if it isn't here yet */
 const pending = new Map<string, Promise<boolean>>();

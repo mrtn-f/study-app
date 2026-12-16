@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { APP_SUPPORT_DIR, DATA_DIR, DATA_FILE } from './paths';
 import { filePath, saveFile } from './store';
 import { merge3 } from '../src/lib/merge';
+import { fileIdsOf } from '../src/lib/files';
 
 const CONF_FILE = process.env.MYSTUDY_SYNC_FILE ?? join(APP_SUPPORT_DIR, 'sync.json');
 const STATE_FILE = join(APP_SUPPORT_DIR, 'sync-state.json');
@@ -145,7 +146,7 @@ async function round(log: (m: string) => void, force = false) {
     saveBase(doc);
     return true;
   };
-  const fileIds = (d: Doc) => new Set([...(d.items ?? []), ...(d.bin ?? []).flatMap((e) => e.items ?? [])].map((i) => i.fileId).filter((x): x is string => !!x));
+  const fileIds = (d: Doc) => fileIdsOf(d as Parameters<typeof fileIdsOf>[0]); // notebook pages' files too
 
   const pushFiles = async (doc: Doc) => {
     const done = new Set(state.uploaded ?? []);
