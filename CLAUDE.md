@@ -5,6 +5,10 @@ React 18 + TypeScript + Vite, no UI libraries. `npm install`, then `npm run dev`
 Browser preview with sample data and no server: `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API).
 **macOS app** (Electron, `electron/main.ts`): `npm run app:release` builds and installs it into /Applications; details in
 `docs/MACOS_APP.md`.
+**iPad / iPhone app** (Capacitor, `ios/`, `capacitor.config.ts`): `npm run ios:open` → Xcode → ▶ Run (free Apple ID:
+reinstall every 7 days); `npm run ios:preview` runs the native build in a browser. iOS-only code is in `src/native/`
+(on-device `/api`, storage, Azure sync with the Mac's connection code, iPhone tab bar) + `src/styles/mobile.css`; the
+shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Details: **`docs/IOS_APP.md`**.
 
 ## Data
 
@@ -79,7 +83,12 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   are notes, PDFs, review / quiz sessions or decks. Drag a tab (or a library item) onto a group's edges to split, onto
   its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.
 - Views: `NoteView.tsx` (Read / Edit / Split, outline, ⌘E highlight), `PdfView.tsx` (pdf.js, text layer, ink pen /
-  marker / eraser, anchors `p12`).
+  marker / eraser, anchors `p12`, pinch zoom, LiquidText-style workspace: `item.excerpts` = excerpt cards + notes on a
+  canvas beside the PDF, marks in the PDF), `NotebookView.tsx` (kind `notebook`, `item.sheets`: paper templates, PDF
+  pages / images as pages, placed images, text boxes; `src/lib/notebook.ts`).
+- Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, coalesced
+  points, drag eraser). Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
+  file clean-up and both sync engines rely on it, so add new file references there.
 
 ## Flashcards
 

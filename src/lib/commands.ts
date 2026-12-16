@@ -10,6 +10,7 @@ import type { useNav } from '../nav';
 import type { useWorkspace } from '../workspace';
 import { createFolder, createNote, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
+import { createNotebook } from './notebook';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { pendingImport } from '../components/Workshop';
@@ -87,6 +88,14 @@ export const ACTIONS: Action[] = [
       createFolder(c.update, 'New folder', null, DECK_COLORS[c.data.folders.length % DECK_COLORS.length]);
       c.nav.go('library');
     },
+  },
+  {
+    id: 'new-notebook',
+    title: 'New notebook',
+    hint: 'Handwriting on paper, PDF pages or images — made for the Apple Pencil',
+    icon: 'notebook',
+    keywords: 'handwriting pencil draw sketch paper goodnotes ink lined grid',
+    run: (c) => c.nav.openItem(createNotebook(c.update)),
   },
   { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: () => openImport() },
   { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => openImport() },

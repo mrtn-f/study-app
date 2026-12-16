@@ -1,0 +1,225 @@
+/*
+ * iPad / iPhone app only (loaded by src/native/boot.ts; <html data-native data-device="phone|tablet">).
+ * Safe areas, touch sizes, the iPhone tab bar (native/PhoneShell.tsx) and phone layouts of the pages.
+ */
+
+:root[data-native] {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+:root[data-native] body {
+  overscroll-behavior: none;
+}
+:root[data-native] button,
+:root[data-native] .rb,
+:root[data-native] .tab {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* the frame stays clear of the notch, the home indicator and the iPad's rounded corners */
+:root[data-native] .shell:not(.phone) {
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+:root[data-native] .toasts {
+  bottom: calc(70px + env(safe-area-inset-bottom));
+}
+
+/* bigger targets for fingers on the iPad */
+:root[data-native][data-device='tablet'] .tb-btn {
+  min-width: 38px;
+  min-height: 38px;
+}
+:root[data-native][data-device='tablet'] .swatch {
+  width: 26px;
+  height: 26px;
+}
+
+/* ------------------------------------------------------------------ iPhone: frame + tab bar */
+.shell.phone {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: env(safe-area-inset-top) 0 0;
+}
+.shell.phone .stage {
+  border-radius: 0;
+  flex: 1;
+}
+.phone-tabs {
+  flex: none;
+  display: flex;
+  justify-content: space-around;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: var(--rail-bg);
+  box-shadow: 0 -1px 0 var(--line);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  z-index: 50;
+}
+.pt {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 0 4px;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--rail-ink);
+  border-radius: 14px;
+}
+.pt.on {
+  color: var(--text);
+  background: var(--btn-bg);
+}
+.pt-badge {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 6px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--badge-bg);
+  color: var(--badge-ink);
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.phone-more {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #0006;
+  display: flex;
+  align-items: flex-end;
+  animation: pmFade 0.18s ease-out;
+}
+.pm-sheet {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 14px calc(76px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--panel-solid, var(--stage-solid, #fff));
+  box-shadow: 0 -18px 50px -20px #000a;
+  animation: pmUp 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.pm-grab {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 38px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  margin-bottom: 6px;
+}
+.pm-sheet button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 6px;
+  border-radius: 18px;
+  background: var(--btn-bg);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pm-sheet button.on {
+  outline: 2px solid var(--accent, var(--text));
+}
+@keyframes pmFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pmUp {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* ------------------------------------------------------------------ iPhone: pages */
+@media (max-width: 760px) {
+  :root[data-native] .shell.phone .page-head,
+  :root[data-native] .shell.phone .start-a,
+  :root[data-native] .shell.phone .lib-hero {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  :root[data-native] .shell.phone h1 {
+    font-size: 30px;
+  }
+  /* the Glass start page's own sidebar and the launcher's top bar make no sense on a phone */
+  :root[data-native] .shell.phone .b-side,
+  :root[data-native] .shell.phone .lbar {
+    display: none;
+  }
+}
+
+/* iPhone Library: the files fill the screen until something is open; then the open file does, and tapping the
+   Library tab again lays the files over it (PhoneShell's show-files) */
+.shell.phone .library {
+  --lib-pad: 8px;
+  position: relative;
+}
+.shell.phone .navigator {
+  width: auto;
+  flex: 1;
+}
+.shell.phone .navigator.slim {
+  display: none;
+}
+.shell.phone .library:has(.lib-home) .library-main {
+  display: none;
+}
+.shell.phone .library:not(:has(.lib-home)) .navigator {
+  display: none;
+}
+.shell.phone.show-files .library:not(:has(.lib-home)) .navigator {
+  display: flex;
+  position: absolute;
+  inset: 8px;
+  z-index: 40;
+  box-shadow: 0 20px 60px -10px #000c;
+}
+/* one file at a time: splits stack, no split / float buttons */
+.shell.phone .wm-split.row {
+  flex-direction: column;
+}
+.shell.phone .wm-split > .wm-divider,
+.shell.phone .wm-actions .wm-act:not([aria-label='Close window']) {
+  display: none;
+}
+.shell.phone .wm-float {
+  left: 8px !important;
+  right: 8px;
+  width: auto !important;
+}
+.shell.phone .view-toolbar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.shell.phone .note-outline {
+  display: none;
+}
+/* settings rows stack on the phone */
+.shell.phone .set-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.shell.phone .key-field {
+  display: flex;
+  gap: 6px;
+}
+.shell.phone .key-field input {
+  flex: 1;
+  min-width: 0;
+}

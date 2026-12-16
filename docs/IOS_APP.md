@@ -1,0 +1,114 @@
+# MyStudy on the iPad and iPhone
+
+The iPad / iPhone app is the same React app as the Mac version, wrapped with **Capacitor** (`capacitor.config.ts`,
+`ios/` = the Xcode project). It is built from the same source, so every feature that lands in `main` is in the next
+iPad / iPhone build — nothing has to be ported by hand.
+
+```
+iPad / iPhone app ──HTTPS + key──▶ Azure Function ◀──sync engine── Mac app (data folder, Claude connector, MyCalendar)
+ (data + PDFs on the device,        (Blob Storage)
+  works offline, catches up later)
+```
+
+## How it is put together
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Native shell | `ios/`, `capacitor.config.ts` | Xcode project (Swift Package Manager, UIScene lifecycle for the iOS 27 SDK), icon, Info.plist |
+| Native build | `npm run ios:build` → `dist-ios/` | `VITE_NATIVE=1` build of the normal app |
+| On-device API | `src/native/api.ts` | answers the app's `/api/...` calls on the device (there is no local server), like `src/demo.ts` does for the browser preview — so the store and every page work unchanged |
+| Storage | `src/native/storage.ts` | the dataset + PDFs / images in the app's Documents folder (Capacitor Filesystem). iOS never clears it like web storage, and it is in the device backup. Files are shown straight from disk |
+| Sync | `src/native/sync.ts` | the same rules as the Mac's `server/sync.ts`: push / pull every few seconds, item-wise merge (`src/lib/merge.ts`) when both sides changed, files uploaded once and downloaded when needed |
+| Start-up | `src/native/boot.ts` | device class on `<html data-native data-device>`, no page zoom, keyboard, long-press menus |
+| iPhone frame | `src/native/PhoneShell.tsx`, `src/styles/mobile.css` | tab bar (Start + the first three sections + More), Library one file at a time |
+
+Everything iOS-only lives in `src/native/` and `src/styles/mobile.css`; the shared code only checks `NATIVE` in a few
+places (`src/lib/api.ts` file URLs, Settings → Sync, the navigator's hover mode, the Start page's calendar card).
+
+### Why the data works this way
+
+The Mac keeps the main copy in `~/Library/Application Support/MyStudy`, and the Claude connector and MyCalendar link
+read it there. An iPad can't reach that folder, and the Mac isn't always on, so each device keeps **its own full copy**
+and they meet in the **Azure backend you already have** (`azure/functions`, the same one the Mac's sync uses):
+
+- **Works offline:** everything is on the device. Changes made offline are uploaded when the connection is back.
+- **Both changed:** merged item by item — a page edited on the iPad and a set edited on the Mac both survive; the same
+  item changed on both sides → the newer one.
+- **PDFs and images** are uploaded once and downloaded the first time another device opens them (or in the
+  background after a sync).
+- **Without sync** the iPad / iPhone app works on its own (data only on that device). Settings → Backups → "Back up now"
+  opens the share sheet with the data file.
+
+## Features on the iPad / iPhone
+
+- **Apple Pencil** (`src/components/InkSurface.tsx`, used by PDFs and notebooks): the Pencil always draws — even in
+  select mode — and never scrolls; once a Pencil was used, fingers scroll and pinch (palm rejection). Pressure and every
+  Pencil sample (240 / s) are used. The eraser removes strokes it touches while you drag. Pinch zooms PDFs and
+  notebooks.
+- **PDF workspace (LiquidText-style)**: select text → **Excerpt** (or drag the selection into the workspace). The
+  excerpt becomes a card on a free canvas beside the PDF and the passage stays marked in the PDF. Tap a card → the PDF
+  jumps to the passage and it flashes; tap the tab beside a marked passage → its card. Cards can be moved anywhere, get
+  your own note, and free notes can go between them (+ or double-tap the canvas). Undo with ⌘Z.
+- **Notebooks (GoodNotes-style)**: Library → **New notebook** (or ⌘K → "New notebook"). Paper: blank, lined,
+  squared, dotted, Cornell. **+ Page** adds a page; each page's ☰ menu changes its paper, duplicates, moves or deletes
+  it. **Insert**: an image or photo onto the page (move with the hand tool, resize with the round handle), an image as a
+  new page, **PDF pages** from the device or from a PDF in the Library (all, or a range like `1-3, 5`) as pages you
+  write on. Text boxes with the T tool. Undo / redo.
+- **Touch**: hold a row in the file navigator (or anything with a right-click menu) for its menu; the navigator's
+  "open on hover" mode is off on touch screens.
+- **iPhone**: tab bar at the bottom; Library shows the files until you open one, then the file fills the screen — tap
+  Library again for the files. Splits stack.
+
+### Not on the iPad / iPhone (they run on the Mac)
+
+- **Deck Tailor / Claude features** run Claude Code or the API key on the Mac. Their results sync to the iPad.
+- **Today in MyCalendar** and ticking the review habit read MyCalendar's file on the Mac.
+- **The Claude connector** (`my-study`) writes the Mac's data; it reaches the iPad through sync.
+- **Backups** to folders / drives: the iPad shares the data file instead.
+
+## Install with a free Apple ID (re-install every 7 days)
+
+One-time setup on the Mac (Xcode is already installed for MyCalendar):
+
+1. Get the code: `cd ~/Documents/Coding/MyStudy/study-app && git pull && npm install`
+2. `npm run ios:open` — builds the app for iOS, copies it into `ios/` and opens Xcode. The first time Xcode fetches the
+   Capacitor packages (a minute; see the progress at the top).
+3. Xcode → **Settings → Accounts**: your Apple ID should already be there from MyCalendar (else **+** → Apple ID).
+4. In the left sidebar click **App** (blue icon) → target **App** → **Signing & Capabilities** → Team:
+   *your name (Personal Team)*, "Automatically manage signing" on. Bundle identifier `app.mystudy.personal186389` — if
+   Xcode says it is taken, change the ending (e.g. `…personal186389b`) and also in `capacitor.config.ts`.
+5. Connect the iPad with a cable and unlock it, tap **Trust**. If it's the first app you install on this iPad:
+   **Settings → Privacy & Security → Developer Mode → On** (it restarts).
+6. At the top of Xcode pick the iPad (next to ▶), press **▶ Run** (⌘R).
+7. The first time the iPad says "Untrusted Developer": **Settings → General → VPN & Device Management → your Apple ID →
+   Trust**, then open MyStudy again.
+8. Same for the iPhone: connect it, pick it at the top, ▶ Run (steps 5 + 7 on the iPhone).
+
+Connect it to your Mac's data (once per device):
+
+1. On the Mac (once): set up sync if you haven't — `npm run azure:deploy`, then MyStudy → Settings → Sync → switch it on.
+   The deploy also allows the iPad app to call the backend (CORS for `capacitor://localhost`) — run it again once if
+   your backend was deployed before this version.
+2. Mac: Settings → Sync → **Copy connection code** (it lands on the iPad's clipboard via Universal Clipboard, or AirDrop
+   it to yourself).
+3. iPad / iPhone: More → Settings → Sync → paste into **Connection code** → **Connect**. Your library appears within a
+   few seconds; PDFs follow as they download.
+
+**Every 7 days** a free-account app stops opening. Connect the device (or use Wi-Fi: Xcode → Window → Devices and
+Simulators → your iPad → "Connect via network"), `npm run ios:open`, ▶ Run. Your data stays — re-installing over the
+app keeps its storage.
+
+Free-account limits: up to 3 self-signed apps per device (MyCalendar + MyStudy = 2), 10 app IDs per week. The paid Apple
+Developer Program ($99 / year) removes the 7-day limit and allows TestFlight.
+
+## Updating
+
+Pull, then `npm run ios:open` → ▶ Run. The iOS build always uses the current code, so features merged into `main`
+(by any change) are included. Changes to your **data** never need a re-install.
+
+Test without Xcode: `npm run ios:preview` → http://localhost:5184 runs the native build in a desktop browser (data in
+the browser's IndexedDB, no sync to the real Mac data unless you connect it). In Chrome's device toolbar pick an iPad or
+iPhone to see the touch layouts.
+
+If `ios/` is ever regenerated (`npx cap add ios`), re-add `App/SceneDelegate.swift`, the scene manifest + usage
+strings in `App/Info.plist`, the iOS 15 deployment target and the icon (`build/icon-ios.svg`).

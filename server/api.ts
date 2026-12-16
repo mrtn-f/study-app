@@ -11,6 +11,7 @@
  *   GET     /api/info            data folder + connector path (Settings)
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
  *   GET     /api/sync/status     cloud sync state;  POST /api/sync/config {url?, token?, enabled?};  POST /api/sync/now
+ *   GET     /api/sync/code       connection code for the iPad / iPhone app (url + token, this Mac only)
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -20,7 +21,7 @@ import { currentRev, filePath, readData, saveFile, writeData } from './store';
 import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
 import { backupNow, DEFAULT_BACKUP_DIR, listVolumes } from './backup';
-import { kick, saveSyncConf, startSync, syncStatus } from './sync';
+import { kick, readSyncConf, saveSyncConf, startSync, syncStatus } from './sync';
 
 startSync();
 
@@ -134,6 +135,13 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { url?: string; token?: string; enabled?: boolean };
     saveSyncConf({ url: b.url, token: b.token, enabled: b.enabled === undefined ? undefined : !!b.enabled });
     return json(res, syncStatus());
+  }
+  if (path === '/api/sync/code') {
+    // the iPad / iPhone app connects with this (Settings → Sync → Copy connection code); only from this Mac
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    const c = readSyncConf();
+    if (!c?.url || !c.token) return json(res, { error: 'Set up sync first.' }, 400);
+    return json(res, { code: 'mystudy1:' + Buffer.from(JSON.stringify({ url: c.url, token: c.token })).toString('base64') });
   }
   if (path === '/api/sync/now' && req.method === 'POST') {
     await kick();
