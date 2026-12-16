@@ -4,7 +4,7 @@
  *   B  Glass     sidebar with folders, a "Start something" drop zone, Continue; Today + Flashcards on the right
  *   C  Launcher  one question, a search / create field, side tiles, Pick up where you left off + Up next (drifting blob)
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { continueList, greeting, longDate, partOfDay, queueFor, reviewMinutes, todoList, type ContinueEntry, type TodoEntry } from '../lib/derived';
@@ -14,6 +14,7 @@ import { DECK_COLORS } from '../lib/palette';
 import { Icon, itemIcon } from '../components/Icon';
 import { pendingImport } from '../components/Workshop';
 import { pendingSession } from './Practise';
+import { SearchBox, SearchButton } from '../components/Search';
 
 function useStart() {
   const { data, update } = useStore();
@@ -299,6 +300,10 @@ export function StartB() {
           )}
         </div>
         <div className="flex1" />
+        <SearchButton className="tr dim sb-search" />
+        <button className="tr dim" onClick={() => nav.go('bin')}>
+          Bin {data.bin.length > 0 && <span className="cnt">{data.bin.length}</span>}
+        </button>
         <button className="tr dim" onClick={() => nav.go('settings')}>
           Settings
         </button>
@@ -426,20 +431,9 @@ export function StartB() {
 
 /* ================================================================== C · Launcher */
 
-export function StartC() {
+export function StartC({ preview }: { preview?: boolean } = {}) {
   const s = useStart();
   const { data, nav } = s;
-  const [q, setQ] = useState('');
-  const [sel, setSel] = useState(0);
-  const hits = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return [];
-    return data.items.filter((i) => i.title.toLowerCase().includes(t)).slice(0, 6);
-  }, [q, data.items]);
-  const submit = () => {
-    if (hits[sel]) nav.openItem(hits[sel].id);
-    else s.newPage(q.trim() || undefined);
-  };
   const tile = (icon: string, title: string, sub: string, onClick: () => void, badge?: ReactNode) => (
     <button className="sc-tile" onClick={onClick}>
       <Icon name={icon} size={20} stroke={1.6} />
@@ -455,46 +449,15 @@ export function StartC() {
   return (
     <div className="start start-c">
       {s.input}
-      <div className="sc-blob" aria-hidden="true" />
       <section className="sc-center">
+        <div className="sc-blob" aria-hidden="true" />
         <p className="sc-when">{partOfDay()}</p>
         <h1>
           What are you
           <br />
           learning today?
         </h1>
-        <div className="sc-search-wrap">
-          <label className="sc-search">
-            <Icon name="search" size={18} stroke={2} />
-            <input
-              placeholder="Search your library, or name a new page"
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setSel(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') submit();
-                if (e.key === 'ArrowDown') setSel((n) => Math.min(hits.length, n + 1));
-                if (e.key === 'ArrowUp') setSel((n) => Math.max(0, n - 1));
-                if (e.key === 'Escape') setQ('');
-              }}
-            />
-            <button onClick={() => s.newPage(q.trim() || undefined)}>Create page</button>
-          </label>
-          {q.trim() && (
-            <div className="sc-results">
-              {hits.map((i, n) => (
-                <button key={i.id} className={n === sel ? 'on' : ''} onMouseEnter={() => setSel(n)} onClick={() => nav.openItem(i.id)}>
-                  <Icon name={itemIcon(i.kind)} size={15} /> {i.title}
-                </button>
-              ))}
-              <button className={sel === hits.length ? 'on' : ''} onMouseEnter={() => setSel(hits.length)} onClick={() => s.newPage(q.trim())}>
-                <Icon name="plus" size={15} /> Create page “{q.trim()}”
-              </button>
-            </div>
-          )}
-        </div>
+        <SearchBox variant="launcher" autoFocus={!preview} />
         <p className="sc-links">
           or <button onClick={() => s.pick('.pdf')}>import a PDF</button>·<button onClick={() => nav.openWorkshop({ panel: 'new' })}>start a flashcard deck</button>·
           <button onClick={() => nav.openWorkshop({ panel: 'tailor' })}>make cards from a file</button>

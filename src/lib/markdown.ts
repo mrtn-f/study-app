@@ -11,6 +11,8 @@ import katex from 'katex';
 import { slugify } from './ids';
 
 let hlIndex = 0;
+/** rendering for the rich text editor: math and page links become non-editable atoms that keep their source */
+let editable = false;
 let slugCount = new Map<string, number>();
 
 const HL_COLORS = new Set(['yellow', 'green', 'blue', 'pink', 'orange', 'purple']);
@@ -41,7 +43,10 @@ const mathBlock: TokenizerAndRendererExtension = {
     if (!m) return undefined;
     return { type: 'mathBlock', raw: m[0], text: m[1].trim() };
   },
-  renderer: (t) => `<div class="math-block">${tex(t.text, true)}</div>`,
+  renderer: (t) =>
+    editable
+      ? `<div class="math-block math-atom" contenteditable="false" data-tex="${escapeHtml(t.text)}" data-display="1">${tex(t.text, true)}</div>`
+      : `<div class="math-block">${tex(t.text, true)}</div>`,
 };
 
 const mathInline: TokenizerAndRendererExtension = {
@@ -55,7 +60,10 @@ const mathInline: TokenizerAndRendererExtension = {
     if (!m) return undefined;
     return { type: 'mathInline', raw: m[0], text: m[1], display: false };
   },
-  renderer: (t) => tex(t.text, !!t.display),
+  renderer: (t) =>
+    editable
+      ? `<span class="math-atom" contenteditable="false" data-tex="${escapeHtml(t.text)}" data-display="${t.display ? 1 : 0}">${tex(t.text, !!t.display)}</span>`
+      : tex(t.text, !!t.display),
 };
 
 const wiki: TokenizerAndRendererExtension = {
@@ -71,7 +79,7 @@ const wiki: TokenizerAndRendererExtension = {
     const [target, alias] = String(t.target).split('|');
     const [note, section] = target.split('#');
     const label = alias ?? (note ? (section ? `${note} › ${section}` : note) : section);
-    return `<a class="wiki" href="#" data-wiki="${escapeHtml(target)}">${escapeHtml(label ?? target)}</a>`;
+    return `<a class="wiki" href="#" data-wiki="${escapeHtml(String(t.target))}"${editable ? ' contenteditable="false"' : ''}>${escapeHtml(label ?? target)}</a>`;
   },
 };
 
@@ -104,12 +112,19 @@ const md = new Marked({
   },
 });
 
-export function renderMarkdown(src: string, opts: { inline?: boolean } = {}): string {
+export function renderMarkdown(src: string, opts: { inline?: boolean; editable?: boolean } = {}): string {
   hlIndex = 0;
   slugCount = new Map();
-  const html = opts.inline ? (md.parseInline(src, { async: false }) as string) : (md.parse(src, { async: false }) as string);
-  return sanitize(html);
+  editable = !!opts.editable;
+  try {
+    const html = opts.inline ? (md.parseInline(src, { async: false }) as string) : (md.parse(src, { async: false }) as string);
+    return sanitize(html);
+  } finally {
+    editable = false;
+  }
 }
+
+export { tex as renderTex };
 
 /** removes scripts, frames, event handlers and javascript: urls */
 export function sanitize(html: string): string {

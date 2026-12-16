@@ -1,0 +1,680 @@
+/*
+ * The "Text" way of editing a page: edit the rendered page directly (Notion-like). The page stays Markdown underneath
+ * (htmlToMarkdown turns the edited DOM back into it), so the Markdown view and the Claude connector see the same text.
+ *   select text  → a menu above it: block type, bold, italic, underline, strike, code, highlight (colours), link, math
+ *   type "/"     → the block menu (headings, lists, to-dos, quote, code, math, divider, link to a page …), filter by typing
+ *   ⌘B ⌘I ⌘U ⌘⇧X ⌘E (highlight) ⌘⇧M (math);  "# ", "- ", "1. ", "> ", "[] ", "```" at the start of a line turn into blocks
+ *   click a formula to edit it
+ */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { renderMarkdown, renderTex } from '../lib/markdown';
+import { htmlToMarkdown } from '../lib/htmlToMarkdown';
+import { Icon } from './Icon';
+import { MOD } from './Search';
+
+type Pos = { x: number; y: number; below?: number };
+/** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
+const popAt = (x: number, y: number) =>
+  y > window.innerHeight * 0.58 ? { left: x, bottom: window.innerHeight - y + 38 } : { left: x, top: y };
+interface SlashItem {
+  id: string;
+  label: string;
+  hint?: string;
+  icon: string;
+  keys?: string;
+  group: 'Suggested' | 'Basic blocks' | 'Inline';
+  run: () => void;
+}
+
+const HL_COLORS = ['yellow', 'green', 'blue', 'pink', 'orange', 'purple'] as const;
+const BLOCK_TYPES = [
+  { tag: 'p', label: 'Text', icon: 'T' },
+  { tag: 'h1', label: 'Heading 1', icon: 'H1' },
+  { tag: 'h2', label: 'Heading 2', icon: 'H2' },
+  { tag: 'h3', label: 'Heading 3', icon: 'H3' },
+  { tag: 'ul', label: 'Bulleted list', icon: '•' },
+  { tag: 'ol', label: 'Numbered list', icon: '1.' },
+  { tag: 'blockquote', label: 'Quote', icon: '❝' },
+  { tag: 'pre', label: 'Code', icon: '</>' },
+] as const;
+
+const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, value);
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const mathAtom = (texSrc: string, display: boolean) =>
+  display
+    ? `<div class="math-block math-atom" contenteditable="false" data-tex="${esc(texSrc)}" data-display="1">${renderTex(texSrc, true)}</div>`
+    : `<span class="math-atom" contenteditable="false" data-tex="${esc(texSrc)}" data-display="0">${renderTex(texSrc, false)}</span>`;
+
+export function RichEditor({
+  value,
+  onChange,
+  pages,
+  onWiki,
+}: {
+  value: string;
+  onChange: (md: string) => void;
+  /** page titles (with their headings) for "link to a page" */
+  pages: { title: string; headings: string[] }[];
+  onWiki?: (target: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const last = useRef<string | null>(null);
+  const timer = useRef(0);
+  const savedRange = useRef<Range | null>(null);
+  const [bubble, setBubble] = useState<Pos | null>(null);
+  const [blockMenu, setBlockMenu] = useState(false);
+  const [hlMenu, setHlMenu] = useState(false);
+  const [slash, setSlash] = useState<(Pos & { q: string; sel: number }) | null>(null);
+  const [math, setMath] = useState<(Pos & { tex: string; display: boolean; atom: HTMLElement | null }) | null>(null);
+  const [link, setLink] = useState<(Pos & { q: string; sel: number }) | null>(null);
+  const [active, setActive] = useState({ b: false, i: false, u: false, s: false, block: 'p' });
+
+  // (re)render when the page changes from outside (another view, the connector, undo in Markdown view)
+  useLayoutEffect(() => {
+    if (!ref.current || value === last.current) return;
+    ref.current.innerHTML = renderMarkdown(value, { editable: true }) || '<p><br></p>';
+    ref.current.querySelectorAll('input[type=checkbox]').forEach((b) => b.removeAttribute('disabled'));
+    last.current = value;
+  }, [value]);
+
+  useEffect(() => {
+    document.execCommand('defaultParagraphSeparator', false, 'p');
+    document.execCommand('styleWithCSS', false, 'false');
+  }, []);
+
+  const save = useCallback(
+    (now = false) => {
+      window.clearTimeout(timer.current);
+      const run = () => {
+        if (!ref.current) return;
+        const md = htmlToMarkdown(ref.current);
+        if (md === last.current) return;
+        last.current = md;
+        onChange(md);
+      };
+      if (now) run();
+      else timer.current = window.setTimeout(run, 250);
+    },
+    [onChange],
+  );
+  useEffect(() => () => save(true), [save]);
+
+  /* ---------------------------------------------------------- selection */
+  const inEditor = (n: Node | null) => !!n && !!ref.current?.contains(n);
+  const caretRect = (): DOMRect | null => {
+    const s = window.getSelection();
+    if (!s?.rangeCount) return null;
+    const r = s.getRangeAt(0).cloneRange();
+    let rect = r.getBoundingClientRect();
+    if (!rect.width && !rect.height) {
+      const span = document.createElement('span');
+      span.textContent = '​';
+      r.insertNode(span);
+      rect = span.getBoundingClientRect();
+      span.remove();
+    }
+    return rect;
+  };
+  const blockOf = (n: Node | null): HTMLElement | null => {
+    let el = n && (n.nodeType === 1 ? (n as HTMLElement) : n.parentElement);
+    while (el && el !== ref.current) {
+      if (/^(P|H[1-6]|LI|BLOCKQUOTE|PRE|DIV)$/.test(el.tagName)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    const onSel = () => {
+      const s = window.getSelection();
+      if (!s?.rangeCount || !inEditor(s.anchorNode)) {
+        if (!document.activeElement?.closest('.rt-pop')) setBubble(null);
+        return;
+      }
+      const blk = blockOf(s.anchorNode);
+      const list = blk?.closest('ul,ol');
+      setActive({
+        b: document.queryCommandState('bold'),
+        i: document.queryCommandState('italic'),
+        u: document.queryCommandState('underline'),
+        s: document.queryCommandState('strikeThrough'),
+        block: list ? list.tagName.toLowerCase() : blk?.tagName.toLowerCase() ?? 'p',
+      });
+      if (s.isCollapsed) {
+        setBubble(null);
+        setBlockMenu(false);
+        setHlMenu(false);
+        return;
+      }
+      const r = s.getRangeAt(0).getBoundingClientRect();
+      setBubble({ x: r.left + r.width / 2, y: r.top, below: r.bottom });
+    };
+    document.addEventListener('selectionchange', onSel);
+    return () => document.removeEventListener('selectionchange', onSel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const keepRange = () => {
+    const s = window.getSelection();
+    savedRange.current = s?.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+  };
+  const restoreRange = () => {
+    ref.current?.focus();
+    const s = window.getSelection();
+    if (savedRange.current && s) {
+      s.removeAllRanges();
+      s.addRange(savedRange.current);
+    }
+  };
+  const after = () => {
+    save();
+    document.dispatchEvent(new Event('selectionchange'));
+  };
+
+  /* ---------------------------------------------------------- formatting */
+  const fmt = (cmd: 'bold' | 'italic' | 'underline' | 'strikeThrough') => {
+    exec(cmd);
+    after();
+  };
+  const wrapInline = (tag: 'code' | 'mark', cls = '') => {
+    const s = window.getSelection();
+    if (!s?.rangeCount || s.isCollapsed) return;
+    // already inside one → unwrap
+    const inside = (s.anchorNode?.parentElement?.closest(tag) ?? null) as HTMLElement | null;
+    if (inside && ref.current?.contains(inside)) {
+      if (tag === 'mark' && cls && !inside.classList.contains(cls)) {
+        inside.className = `hl ${cls}`;
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(inside);
+        s.removeAllRanges();
+        s.addRange(range);
+        exec('insertHTML', inside.innerHTML);
+      }
+      return after();
+    }
+    const text = s.toString();
+    const frag = s.getRangeAt(0).cloneContents();
+    const div = document.createElement('div');
+    div.appendChild(frag);
+    const inner = tag === 'code' ? esc(text) : div.innerHTML;
+    exec('insertHTML', tag === 'mark' ? `<mark class="hl ${cls || 'hl-yellow'}">${inner}</mark>` : `<code>${inner}</code>`);
+    after();
+  };
+  const setBlock = (tag: string) => {
+    restoreRange();
+    const cur = active.block;
+    if (tag === 'ul' || tag === 'ol') {
+      if (cur !== tag) {
+        if (cur === 'ul' || cur === 'ol') exec(cur === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
+        exec(tag === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
+      }
+    } else {
+      if (cur === 'ul' || cur === 'ol') exec(cur === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
+      exec('formatBlock', tag === cur && tag !== 'p' ? 'p' : tag);
+    }
+    setBlockMenu(false);
+    after();
+  };
+
+  const openMath = (display: boolean, atom: HTMLElement | null = null) => {
+    keepRange();
+    const s = window.getSelection();
+    const sel = !atom && s && !s.isCollapsed ? s.toString() : '';
+    const r = atom?.getBoundingClientRect() ?? caretRect();
+    setMath({ x: r?.left ?? 200, y: (r?.bottom ?? 200) + 8, tex: atom?.dataset.tex ?? sel, display: atom ? atom.dataset.display === '1' : display, atom });
+    setBubble(null);
+  };
+  const finishMath = (texSrc: string) => {
+    const m = math;
+    setMath(null);
+    if (!m) return;
+    if (m.atom) {
+      if (!texSrc.trim()) m.atom.remove();
+      else m.atom.outerHTML = mathAtom(texSrc.trim(), m.display);
+      return save();
+    }
+    restoreRange();
+    if (texSrc.trim()) exec('insertHTML', mathAtom(texSrc.trim(), m.display) + (m.display ? '<p><br></p>' : '&nbsp;'));
+    after();
+  };
+
+  const openLink = () => {
+    keepRange();
+    const r = caretRect();
+    setLink({ x: r?.left ?? 200, y: (r?.bottom ?? 200) + 8, q: window.getSelection()?.toString().startsWith('http') ? window.getSelection()!.toString() : '', sel: 0 });
+    setBubble(null);
+  };
+  const linkHits = useMemo(() => {
+    if (!link) return [];
+    const q = link.q.trim().toLowerCase();
+    if (/^(https?:|mailto:)/.test(q)) return [];
+    const out: { label: string; target: string; sub?: string }[] = [];
+    for (const p of pages) {
+      if (!q || p.title.toLowerCase().includes(q)) out.push({ label: p.title, target: p.title, sub: 'Page' });
+      for (const h of p.headings) if (q && h.toLowerCase().includes(q)) out.push({ label: h, target: `${p.title}#${h}`, sub: `in ${p.title}` });
+    }
+    return out.slice(0, 8);
+  }, [link, pages]);
+  const finishLink = (target: string, wiki: boolean) => {
+    setLink(null);
+    restoreRange();
+    const s = window.getSelection();
+    const text = s && !s.isCollapsed ? s.toString() : '';
+    if (wiki) {
+      const [note, section] = target.split('#');
+      const label = text || (section ? `${note} › ${section}` : note);
+      const t = text ? `${target}|${text}` : target;
+      exec('insertHTML', `<a class="wiki" href="#" contenteditable="false" data-wiki="${esc(t)}">${esc(label)}</a>&nbsp;`);
+    } else if (target) {
+      if (text) exec('createLink', target);
+      else exec('insertHTML', `<a href="${esc(target)}">${esc(target)}</a>&nbsp;`);
+    }
+    after();
+  };
+
+  /* ---------------------------------------------------------- slash menu */
+  const removeSlashText = () => {
+    const s = window.getSelection();
+    if (!slash || !s?.rangeCount) return;
+    const node = s.anchorNode;
+    if (node?.nodeType !== 3) return;
+    const t = node.textContent ?? '';
+    const off = s.anchorOffset;
+    const start = t.lastIndexOf('/', off - 1);
+    if (start < 0) return;
+    const r = document.createRange();
+    r.setStart(node, start);
+    r.setEnd(node, off);
+    s.removeAllRanges();
+    s.addRange(r);
+    exec('delete');
+  };
+  const slashItems: SlashItem[] = useMemo(
+    () => [
+      { id: 'h1', label: 'Heading 1', icon: 'H1', keys: '#', group: 'Suggested', run: () => setBlock('h1') },
+      { id: 'math', label: 'Math block', hint: 'A formula on its own line', icon: '∑', keys: '$$', group: 'Suggested', run: () => openMath(true) },
+      { id: 'page', label: 'Link to a page', hint: 'Or a section of one', icon: '↗', keys: '[[', group: 'Suggested', run: () => openLink() },
+      { id: 'p', label: 'Text', icon: 'T', group: 'Basic blocks', run: () => setBlock('p') },
+      { id: 'h1b', label: 'Heading 1', icon: 'H1', keys: '#', group: 'Basic blocks', run: () => setBlock('h1') },
+      { id: 'h2', label: 'Heading 2', icon: 'H2', keys: '##', group: 'Basic blocks', run: () => setBlock('h2') },
+      { id: 'h3', label: 'Heading 3', icon: 'H3', keys: '###', group: 'Basic blocks', run: () => setBlock('h3') },
+      { id: 'ul', label: 'Bulleted list', icon: '•', keys: '-', group: 'Basic blocks', run: () => setBlock('ul') },
+      { id: 'ol', label: 'Numbered list', icon: '1.', keys: '1.', group: 'Basic blocks', run: () => setBlock('ol') },
+      {
+        id: 'todo',
+        label: 'To-do list',
+        icon: '☐',
+        keys: '[]',
+        group: 'Basic blocks',
+        run: () => {
+          exec('insertHTML', '<ul><li><input type="checkbox">&nbsp;</li></ul>');
+          after();
+        },
+      },
+      { id: 'quote', label: 'Quote', icon: '❝', keys: '>', group: 'Basic blocks', run: () => setBlock('blockquote') },
+      { id: 'code', label: 'Code block', icon: '</>', keys: '```', group: 'Basic blocks', run: () => setBlock('pre') },
+      { id: 'mathb', label: 'Math block', icon: '∑', keys: '$$', group: 'Basic blocks', run: () => openMath(true) },
+      {
+        id: 'hr',
+        label: 'Divider',
+        icon: '—',
+        keys: '---',
+        group: 'Basic blocks',
+        run: () => {
+          exec('insertHTML', '<hr><p><br></p>');
+          after();
+        },
+      },
+      { id: 'mathi', label: 'Inline math', icon: '√x', keys: `${MOD}⇧M`, group: 'Inline', run: () => openMath(false) },
+      {
+        id: 'hl',
+        label: 'Highlight',
+        hint: 'Sweeps in on flashcards',
+        icon: '🖍',
+        keys: `${MOD}E`,
+        group: 'Inline',
+        run: () => {
+          exec('insertHTML', '<mark class="hl hl-yellow">​</mark>');
+          after();
+        },
+      },
+      { id: 'link', label: 'Link', icon: '🔗', group: 'Inline', run: () => openLink() },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [active, pages],
+  );
+  const slashHits = useMemo(() => {
+    if (!slash) return [];
+    const q = slash.q.toLowerCase();
+    if (!q) return slashItems;
+    const seen = new Set<string>();
+    return slashItems.filter((i) => {
+      const hit = i.label.toLowerCase().includes(q) || i.id.startsWith(q) || i.keys === q;
+      if (!hit || seen.has(i.label)) return false;
+      seen.add(i.label);
+      return true;
+    });
+  }, [slash, slashItems]);
+  const runSlash = (item: SlashItem | undefined) => {
+    if (!item) return setSlash(null);
+    removeSlashText();
+    setSlash(null);
+    keepRange();
+    item.run();
+  };
+
+  /* ---------------------------------------------------------- typing */
+  const markdownShortcut = (): boolean => {
+    const s = window.getSelection();
+    const blk = blockOf(s?.anchorNode ?? null);
+    if (!s?.isCollapsed || !blk || blk.tagName === 'PRE') return false;
+    const before = (blk.textContent ?? '').slice(0, s.anchorOffset);
+    if (s.anchorNode?.nodeType !== 3 || blk.firstChild !== s.anchorNode && blk.firstChild?.firstChild !== s.anchorNode) return false;
+    const map: Record<string, () => void> = {
+      '#': () => setBlock('h1'),
+      '##': () => setBlock('h2'),
+      '###': () => setBlock('h3'),
+      '-': () => setBlock('ul'),
+      '*': () => setBlock('ul'),
+      '1.': () => setBlock('ol'),
+      '>': () => setBlock('blockquote'),
+      '[]': () => exec('insertHTML', '<input type="checkbox">&nbsp;'),
+    };
+    const fn = map[before];
+    if (!fn || blk.tagName === 'LI' && before !== '[]') return false;
+    const r = document.createRange();
+    r.setStart(s.anchorNode, 0);
+    r.setEnd(s.anchorNode, s.anchorOffset);
+    s.removeAllRanges();
+    s.addRange(r);
+    exec('delete');
+    keepRange();
+    fn();
+    return true;
+  };
+
+  const onKeyDown = (e: RKeyboardEvent<HTMLDivElement>) => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (slash) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const n = slashHits.length;
+        setSlash({ ...slash, sel: (slash.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % Math.max(1, n) });
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        return runSlash(slashHits[slash.sel]);
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        return setSlash(null);
+      }
+    }
+    if (mod && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'b' || k === 'i' || k === 'u') {
+        e.preventDefault();
+        return fmt(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline');
+      }
+      if (k === 'x' && e.shiftKey) {
+        e.preventDefault();
+        return fmt('strikeThrough');
+      }
+      if (k === 'e') {
+        e.preventDefault();
+        return wrapInline('mark', 'hl-yellow');
+      }
+      if (k === 'm' && e.shiftKey) {
+        e.preventDefault();
+        return openMath(false);
+      }
+    }
+    if (e.key === ' ' && markdownShortcut()) e.preventDefault();
+    if (e.key === 'Enter' && !e.shiftKey) {
+      // "```" + Enter → code block, "$$" + Enter → math block, "---" + Enter → divider
+      const s = window.getSelection();
+      const blk = blockOf(s?.anchorNode ?? null);
+      const t = blk?.textContent?.trim();
+      if (blk && (t === '```' || t === '$$' || t === '---') && blk.tagName === 'P') {
+        e.preventDefault();
+        blk.textContent = '';
+        const r = document.createRange();
+        r.setStart(blk, 0);
+        s!.removeAllRanges();
+        s!.addRange(r);
+        keepRange();
+        if (t === '```') setBlock('pre');
+        else if (t === '$$') openMath(true);
+        else {
+          exec('insertHTML', '<hr><p><br></p>');
+          after();
+        }
+      }
+    }
+  };
+
+  const onInput = () => {
+    save();
+    const s = window.getSelection();
+    if (!s?.isCollapsed || s.anchorNode?.nodeType !== 3) return setSlash(null);
+    const t = (s.anchorNode.textContent ?? '').slice(0, s.anchorOffset);
+    const m = /(^|\s)\/([\w ]{0,20})$/.exec(t);
+    if (m && !/ {2}$/.test(m[2])) {
+      const r = caretRect();
+      setSlash((cur) => ({ x: r?.left ?? 0, y: (r?.bottom ?? 0) + 6, q: m[2], sel: cur && cur.q === m[2] ? cur.sel : 0 }));
+    } else if (slash) setSlash(null);
+  };
+
+  const onClick = (e: React.MouseEvent) => {
+    const el = e.target as HTMLElement;
+    const atom = el.closest('.math-atom') as HTMLElement | null;
+    if (atom && ref.current?.contains(atom)) return openMath(atom.dataset.display === '1', atom);
+    const a = el.closest('a') as HTMLAnchorElement | null;
+    if (a && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      if (a.classList.contains('wiki')) onWiki?.((a.dataset.wiki ?? '').split('|')[0]);
+      else window.open(a.href, '_blank', 'noreferrer');
+    }
+    if (el instanceof HTMLInputElement && el.type === 'checkbox') {
+      if (el.checked) el.setAttribute('checked', '');
+      else el.removeAttribute('checked');
+      save();
+    }
+  };
+
+  const onPaste = (e: React.ClipboardEvent) => {
+    // paste as plain text, but Markdown in it becomes formatting
+    const text = e.clipboardData.getData('text/plain');
+    if (!text) return;
+    e.preventDefault();
+    const html = /\n/.test(text) || /[*_=$#`[]/.test(text) ? renderMarkdown(text, { editable: true, inline: !/\n/.test(text) }) : esc(text);
+    exec('insertHTML', html);
+    save();
+  };
+
+  const blockLabel = BLOCK_TYPES.find((b) => b.tag === active.block)?.label ?? 'Text';
+  let lastGroup = '';
+
+  return (
+    <div className="rt-wrap">
+      <div
+        ref={ref}
+        className="rt note-md md"
+        contentEditable
+        suppressContentEditableWarning
+        spellCheck
+        onInput={onInput}
+        onKeyDown={onKeyDown}
+        onClick={onClick}
+        onPaste={onPaste}
+        onBlur={() => save(true)}
+        data-placeholder="Write, or type “/” for blocks"
+        role="textbox"
+        aria-multiline="true"
+        aria-label="Page text"
+      />
+
+      {createPortal(<>
+      {bubble && !math && !link && (
+        <div
+          className="rt-pop rt-bubble"
+          style={{ left: bubble.x, top: bubble.y < 120 ? (bubble.below ?? 0) + 10 : bubble.y - 10, transform: bubble.y < 120 ? 'translate(-50%, 0)' : 'translate(-50%, -100%)' }}
+          onMouseDown={(e) => {
+            if (!(e.target as HTMLElement).closest('input')) e.preventDefault();
+          }}
+        >
+          <div className="rt-row">
+            <button className="rt-type" onClick={() => (keepRange(), setBlockMenu(!blockMenu), setHlMenu(false))}>
+              {blockLabel} <Icon name="chevronDown" size={12} stroke={2.2} />
+            </button>
+            <span className="rt-sep" />
+            <button className={active.b ? 'on' : ''} onClick={() => fmt('bold')} title={`Bold  ${MOD}B`}>
+              <b>B</b>
+            </button>
+            <button className={active.i ? 'on' : ''} onClick={() => fmt('italic')} title={`Italic  ${MOD}I`}>
+              <i>I</i>
+            </button>
+            <button className={active.u ? 'on' : ''} onClick={() => fmt('underline')} title={`Underline  ${MOD}U`}>
+              <u>U</u>
+            </button>
+            <button className={active.s ? 'on' : ''} onClick={() => fmt('strikeThrough')} title={`Strikethrough  ${MOD}⇧X`}>
+              <s>S</s>
+            </button>
+            <button onClick={() => wrapInline('code')} title="Code">
+              {'</>'}
+            </button>
+            <span className="rt-sep" />
+            <button className="rt-hl" onClick={() => (setHlMenu(!hlMenu), setBlockMenu(false))} title={`Highlight  ${MOD}E`}>
+              <span className="rt-hl-swatch" />
+            </button>
+            <button onClick={openLink} title="Link to a page or website">
+              <Icon name="link" size={15} />
+            </button>
+            <button onClick={() => openMath(false)} title={`Math  ${MOD}⇧M`}>
+              √x
+            </button>
+          </div>
+          {blockMenu && (
+            <div className="rt-menu">
+              <p className="rt-k">Turn into</p>
+              {BLOCK_TYPES.map((b) => (
+                <button key={b.tag} className={active.block === b.tag ? 'on' : ''} onClick={() => setBlock(b.tag)}>
+                  <span className="rt-ico">{b.icon}</span>
+                  {b.label}
+                  {active.block === b.tag && <Icon name="check" size={14} />}
+                </button>
+              ))}
+            </div>
+          )}
+          {hlMenu && (
+            <div className="rt-menu rt-colors">
+              <p className="rt-k">Highlight</p>
+              <div className="rt-swatches">
+                {HL_COLORS.map((c) => (
+                  <button key={c} className={`sw hl-${c}`} aria-label={c} title={c} onClick={() => (wrapInline('mark', `hl-${c}`), setHlMenu(false))} />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {slash && slashHits.length > 0 && (
+        <div className="rt-pop rt-slash" style={popAt(slash.x, slash.y)} onMouseDown={(e) => e.preventDefault()}>
+          <div className="rt-slash-list">
+            {slashHits.map((it, n) => {
+              const head = !slash.q && it.group !== lastGroup ? it.group : '';
+              lastGroup = it.group;
+              return (
+                <div key={it.id}>
+                  {head && <p className="rt-k">{head}</p>}
+                  <button className={n === slash.sel ? 'on' : ''} onMouseMove={() => n !== slash.sel && setSlash({ ...slash, sel: n })} onClick={() => runSlash(it)} ref={(b) => n === slash.sel && b?.scrollIntoView({ block: 'nearest' })}>
+                    <span className="rt-ico">{it.icon}</span>
+                    <span className="rt-lab">
+                      {it.label}
+                      {it.hint && <small>{it.hint}</small>}
+                    </span>
+                    {it.keys && <kbd>{it.keys}</kbd>}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <button className="rt-close" onClick={() => setSlash(null)}>
+            Close menu <kbd>esc</kbd>
+          </button>
+        </div>
+      )}
+
+      {math && <MathPop pos={math} onDone={finishMath} onCancel={() => setMath(null)} />}
+
+      {link && (
+        <div className="rt-pop rt-link" style={popAt(link.x, link.y)}>
+          <input
+            autoFocus
+            value={link.q}
+            placeholder="Search a page, or paste a link"
+            onChange={(e) => setLink({ ...link, q: e.target.value, sel: 0 })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setLink(null);
+              if (e.key === 'ArrowDown') setLink({ ...link, sel: Math.min(linkHits.length - 1, link.sel + 1) });
+              if (e.key === 'ArrowUp') setLink({ ...link, sel: Math.max(0, link.sel - 1) });
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (/^(https?:|mailto:)/i.test(link.q.trim())) finishLink(link.q.trim(), false);
+                else if (linkHits[link.sel]) finishLink(linkHits[link.sel].target, true);
+              }
+            }}
+          />
+          {linkHits.map((h, n) => (
+            <button key={h.target} className={n === link.sel ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => finishLink(h.target, true)}>
+              <Icon name="page" size={14} />
+              <span className="rt-lab">
+                {h.label}
+                {h.sub && <small>{h.sub}</small>}
+              </span>
+            </button>
+          ))}
+          {/^(https?:|mailto:)/i.test(link.q.trim()) && <p className="rt-hint">↵ to link to this address</p>}
+        </div>
+      )}
+      </>, document.body)}
+    </div>
+  );
+}
+
+function MathPop({ pos, onDone, onCancel }: { pos: { x: number; y: number; tex: string; display: boolean }; onDone: (t: string) => void; onCancel: () => void }) {
+  const [t, setT] = useState(pos.tex);
+  const preview = useMemo(() => (t.trim() ? renderTex(t, pos.display) : ''), [t, pos.display]);
+  return (
+    <div className="rt-pop rt-math" style={popAt(Math.min(pos.x, window.innerWidth - 380), pos.y)}>
+      <p className="rt-k">{pos.display ? 'Math block' : 'Inline math'} · LaTeX</p>
+      <textarea
+        autoFocus
+        rows={pos.display ? 3 : 1}
+        value={t}
+        onChange={(e) => setT(e.target.value)}
+        placeholder="e.g. \\chi(t) = \\det(A - tI)"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (!pos.display || e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            onDone(t);
+          }
+          if (e.key === 'Escape') onCancel();
+        }}
+      />
+      <div className="rt-math-prev" dangerouslySetInnerHTML={{ __html: preview || '<span class="muted">Preview</span>' }} />
+      <div className="rt-math-acts">
+        <button className="btn ghost small" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="btn primary small" onClick={() => onDone(t)}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}

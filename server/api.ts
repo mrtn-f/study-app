@@ -9,6 +9,8 @@
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
  *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
  *   GET     /api/info            data folder + connector path (Settings)
+ *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
+ *   GET     /api/sync/status     cloud sync state;  POST /api/sync/config {url?, token?, enabled?};  POST /api/sync/now
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -17,6 +19,10 @@ import { calendarToday, tickHabit } from './calendar';
 import { currentRev, filePath, readData, saveFile, writeData } from './store';
 import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
+import { backupNow, DEFAULT_BACKUP_DIR, listVolumes } from './backup';
+import { kick, saveSyncConf, startSync, syncStatus } from './sync';
+
+startSync();
 
 type Next = () => void;
 
@@ -111,6 +117,27 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     } catch (e) {
       return json(res, { error: (e as Error).message }, 502);
     }
+  }
+  if (path === '/api/backup' && req.method === 'GET') return json(res, { defaultDir: DEFAULT_BACKUP_DIR, volumes: listVolumes() });
+  if (path === '/api/backup' && req.method === 'POST') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    const { dir } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+    try {
+      return json(res, backupNow(typeof dir === 'string' ? dir : undefined));
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 400);
+    }
+  }
+  if (path === '/api/sync/status') return json(res, syncStatus());
+  if (path === '/api/sync/config' && req.method === 'POST') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { url?: string; token?: string; enabled?: boolean };
+    saveSyncConf({ url: b.url, token: b.token, enabled: b.enabled === undefined ? undefined : !!b.enabled });
+    return json(res, syncStatus());
+  }
+  if (path === '/api/sync/now' && req.method === 'POST') {
+    await kick();
+    return json(res, syncStatus());
   }
   res.statusCode = 404;
   res.end();

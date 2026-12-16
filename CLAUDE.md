@@ -2,6 +2,7 @@
 
 React 18 + TypeScript + Vite, no UI libraries. `npm install`, then `npm run dev` → http://localhost:5183
 (preview 4183, both fixed). Check with `npx tsc --noEmit -p .`, `npm test` (vitest, `tests/`) and `npm run build`.
+Browser preview with sample data and no server: `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API).
 
 ## Data
 
@@ -19,11 +20,46 @@ React 18 + TypeScript + Vite, no UI libraries. `npm install`, then `npm run dev`
 rail + file navigator in the library) or `launcher` (C2: centred search, side tiles, Pick up / Up next, drifting colour
 blob `.sc-blob`). Set as `html[data-design]`; variables and the three start pages in `src/styles/designs.css`,
 `src/pages/Start.tsx`. Shell per design in `src/App.tsx`. ⌘1–6 switch pages.
+C2 always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
+(search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. B: moving between the
+start page and the rest morphs the sidebar into the rail (View Transitions, `show()` in nav.tsx, names in features.css).
+
+## Search + actions (⌘K)
+
+- One search for every design: `src/components/Search.tsx` (`SearchBox`: the C2 start-page bar, and the ⌘K spotlight
+  in A / B / other C2 pages; Search buttons at the bottom of the rail / B sidebar / C2 top bar). Ranking + filters in
+  `src/lib/search.ts`: All / Pages / Files / Sets / Actions, Tab / ⇧Tab cycle, ⌘1–5 pick one, `>` prefix = actions.
+- **Every user-facing feature must be an action in `src/lib/commands.ts` (`ACTIONS`)** so search can run it. Add one
+  whenever a feature is built (label, keywords, optional `when`).
+
+## Editing pages
+
+NoteView Edit has **Text | Markdown** (`ui['note.editor']`, default Text). Text = `RichEditor.tsx` (contentEditable on
+the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; selection menu with block type, B I U S,
+code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
+`[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`).
+Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`). The round trip
+Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
+
+## Bin, backups, sync
+
+- **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): deleting a page / folder / set moves it to `data.bin` with an Undo toast;
+  entries are purged after 14 days (`purgeBin` in the store's normalise) or by Empty the Bin. Unreferenced files in
+  `files/` are removed a day later (`gcFiles` in server/store.ts).
+- **Monthly backup** (`components/Backup.tsx`, `server/backup.ts`): a nudge every 30 days (Back up now / Remind me
+  later / Skip this month; off in Settings → Backups). Copies the data file + `files/` into a dated folder in
+  `~/Documents/MyStudy Backups` (override `MYSTUDY_BACKUP_DIR`), on a drive under `/Volumes`, or a typed path.
+  `POST /api/backup` is local-only.
+- **Azure sync** (`server/sync.ts`, backend `azure/functions`, `npm run azure:deploy`): off by default. Config + token in
+  `~/Library/Application Support/MyStudy/sync.json` (0600, never in git or the browser). Pushes local changes every 2 s,
+  polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.
+  Other devices get changes through the normal rev polling. Settings → Sync.
 
 ## Library + window manager
 
 - `src/components/Navigator.tsx`: folder tree, search, new page / folder / import, drag to move, double-click renames.
-  Collapses to a slim 17 px bar (`ui['nav.collapsed']`).
+  Collapses to a slim 17 px bar (`ui['nav.collapsed']`). Footer switch "Open on hover" (`ui['nav.mode'] = 'hover'`):
+  slim bar that opens as an overlay while pointed at; footer also links the Bin.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
   are notes, PDFs, review / quiz sessions or decks. Drag a tab (or a library item) onto a group's edges to split, onto
   its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.

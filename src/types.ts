@@ -166,6 +166,20 @@ export interface Dataset {
   reviews: ReviewLog[];
   quizzes: QuizResult[];
   settings: Settings;
+  /** deleted things, kept BIN_DAYS days (lib/bin.ts) */
+  bin: BinEntry[];
+}
+
+/** one deleted thing with everything that went with it (a folder takes its sub-folders, files and sets) */
+export interface BinEntry {
+  id: string;
+  kind: 'item' | 'folder' | 'deck';
+  title: string;
+  deletedAt: number;
+  folders: Folder[];
+  items: Item[];
+  decks: Deck[];
+  cards: Card[];
 }
 
 export const emptyDataset = (): Dataset => ({
@@ -177,4 +191,5 @@ export const emptyDataset = (): Dataset => ({
   reviews: [],
   quizzes: [],
   settings: { design: 'dusk', ui: {}, newPerDay: 20 },
+  bin: [],
 });

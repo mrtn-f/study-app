@@ -4,3 +4,5 @@ mcp/study-mcp.mjs
 *.tsbuildinfo
 .DS_Store
 dist-demo
+azure/functions/dist/
+azure/functions/release.zip

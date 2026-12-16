@@ -132,7 +132,11 @@ function demoDataset(): Dataset {
   const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });
   // two cards already learned and due again, so "Up next" has reviews
   const learned = cards.map((c, i) => (i < 2 ? { ...c, seenAt: now - 864e5, srs: { due: now - 36e5, interval: 1, ease: 2.5, reps: 1, lapses: 0, last: now - 864e5 } } : c));
-  return { ...base, decks: [...base.decks, deck], cards: [...base.cards, ...learned] };
+  // something in the Bin, and a backup that is "due", so both features show in the preview
+  const old: Item = { id: uid('i'), kind: 'note', title: 'Old draft', folderId: null, createdAt: now - 9e8, updatedAt: now - 9e8, content: '# Old draft\n\nNotes from last term.\n' };
+  const bin = [{ id: uid('bin'), kind: 'item' as const, title: old.title, deletedAt: now - 3 * 864e5, folders: [], items: [old], decks: [], cards: [] }];
+  const settings = { ...base.settings, ui: { ...base.settings.ui, 'backup.since': String(now - 40 * 864e5) } };
+  return { ...base, settings, bin, decks: [...base.decks, deck], cards: [...base.cards, ...learned] };
 }
 
 /* ---------------------------------------------------------------- fake API */
@@ -178,6 +182,8 @@ const NO_CLAUDE = {
   reason: 'Not available in this browser preview. On your Mac it uses Claude Code or an API key.',
 };
 
+let sync = { configured: false, enabled: false, url: '', host: null as string | null, hasToken: false, lastSync: null, lastError: null as string | null };
+
 const reply = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -206,6 +212,15 @@ if (DEMO) {
     if (path === '/api/calendar/tick') return reply({ ok: true });
     if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);
     if (path === '/api/claude/tailor') return reply({ error: NO_CLAUDE.reason }, 502);
+    if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: '~/Documents/MyStudy Backups', volumes: [{ name: 'USB Stick', path: '/Volumes/USB Stick' }] });
+    if (path === '/api/backup' && method === 'POST') {
+      const dir = (body?.dir as string) || '~/Documents/MyStudy Backups';
+      return reply({ path: `${dir}/MyStudy Backup ${new Date().toISOString().slice(0, 10)} (preview — nothing was copied)`, at: Date.now() });
+    }
+    if (path.startsWith('/api/sync/')) {
+      if (path === '/api/sync/config') sync = { ...sync, ...(body?.url ? { url: body.url, host: String(body.url).replace(/^https?:\/\//, '').split('/')[0], configured: true } : {}), ...(body?.token ? { hasToken: true } : {}), ...(body?.enabled !== undefined ? { enabled: !!body.enabled && !!sync.url } : {}) };
+      return reply({ ...sync, lastError: sync.enabled ? 'not available in the browser preview' : null });
+    }
     if (path === '/api/info')
       return reply({ dataDir: '~/Library/Application Support/MyStudy/data', mcp: '/path/to/study-app/mcp/study-mcp.mjs', node: '/opt/homebrew/bin/node', mcpBuilt: true });
     return reply({ error: 'not in preview' }, 404);

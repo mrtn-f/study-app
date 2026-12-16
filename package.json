@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "MyStudy \u2014 library, PDF reader, notes, flashcards and quizzes, connected to MyCalendar",
+  "description": "MyStudy — library, PDF reader, notes, flashcards and quizzes, connected to MyCalendar",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && npm run build:mcp",
@@ -11,7 +11,9 @@
     "test": "vitest run",
     "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/study-mcp.mjs --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\"",
     "postinstall": "npm run build:mcp",
-    "build:demo": "VITE_DEMO=1 vite build --outDir dist-demo"
+    "build:demo": "VITE_DEMO=1 vite build --outDir dist-demo",
+    "azure:build": "esbuild azure/functions/src/index.ts --bundle --platform=node --format=cjs --target=node22 --external:@azure/functions-core --outfile=azure/functions/dist/index.js",
+    "azure:deploy": "bash azure/deploy.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -24,7 +26,10 @@
     "sql.js": "^1.17.0"
   },
   "devDependencies": {
+    "@azure/functions": "^4.17.1",
+    "@azure/storage-blob": "^12.34.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/jsdom": "^30.0.0",
     "@types/katex": "^0.16.8",
     "@types/node": "^22.20.8",
     "@types/react": "^18.3.33",
@@ -32,6 +37,7 @@
     "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-react": "^4.7.0",
     "esbuild": "^0.28.2",
+    "jsdom": "^25.0.1",
     "typescript": "~5.6",
     "vite": "^6.4.6",
     "vitest": "^3.2.7",

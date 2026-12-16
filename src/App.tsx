@@ -4,7 +4,7 @@
  *   glass     the start page has its own sidebar; other pages get the slide-3 rail; the Library adds the navigator
  *   launcher  a light top bar with the wordmark and links
  */
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
 import { NavProvider, useNav, type Page } from './nav';
 import { Icon } from './components/Icon';
@@ -13,6 +13,10 @@ import { LibraryPage } from './pages/Library';
 import { PractisePage } from './pages/Practise';
 import { Workshop } from './components/Workshop';
 import { SettingsPage } from './pages/Settings';
+import { BinPage } from './pages/Bin';
+import { SearchButton, SpotlightProvider, MOD, useSpotlight } from './components/Search';
+import { ToastHost } from './components/Toast';
+import { BackupHost } from './components/Backup';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
@@ -23,8 +27,12 @@ export function App() {
   if (!loaded) return <div className="boot">MyStudy</div>;
   return (
     <NavProvider>
-      <Shell />
-      {DEMO && <DemoBar />}
+      <SpotlightProvider>
+        <Shell />
+        <BackupHost />
+        <ToastHost />
+        {DEMO && <DemoBar />}
+      </SpotlightProvider>
     </NavProvider>
   );
 }
@@ -62,16 +70,7 @@ function Shell() {
     return () => window.removeEventListener('keydown', key);
   }, [nav]);
 
-  const page = (
-    <>
-      {nav.page === 'start' && (design === 'dusk' ? <StartA /> : design === 'glass' ? <StartB /> : <StartC />)}
-      {nav.page === 'library' && <LibraryPage />}
-      {nav.page === 'flashcards' && <PractisePage mode="flashcards" />}
-      {nav.page === 'quizzes' && <PractisePage mode="quizzes" />}
-      {nav.page === 'workshop' && <Workshop />}
-      {nav.page === 'settings' && <SettingsPage />}
-    </>
-  );
+  const page = <PageView page={nav.page} design={design} />;
 
   if (design === 'launcher')
     return (
@@ -87,6 +86,20 @@ function Shell() {
       {!bare && <Rail />}
       <main className="stage">{page}</main>
     </div>
+  );
+}
+
+function PageView({ page, design, preview }: { page: Page; design: Design; preview?: boolean }) {
+  return (
+    <>
+      {page === 'start' && (design === 'dusk' ? <StartA /> : design === 'glass' ? <StartB /> : <StartC preview={preview} />)}
+      {page === 'library' && <LibraryPage />}
+      {page === 'flashcards' && <PractisePage mode="flashcards" />}
+      {page === 'quizzes' && <PractisePage mode="quizzes" />}
+      {page === 'workshop' && <Workshop />}
+      {page === 'settings' && <SettingsPage />}
+      {page === 'bin' && <BinPage />}
+    </>
   );
 }
 
@@ -114,6 +127,11 @@ function Rail() {
         </button>
       ))}
       <div className="flex1" />
+      <SearchButton className="rb rb-search" />
+      <button className={`rb ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')} title="Deleted things, kept 14 days">
+        <Icon name="trash" size={20} stroke={2} />
+        Bin
+      </button>
       <button className={`rb ${nav.page === 'settings' ? 'on' : ''}`} onClick={() => nav.go('settings')}>
         <Icon name="settings" size={20} stroke={2} />
         Settings
@@ -136,9 +154,7 @@ function LauncherBar() {
   ];
   return (
     <header className="lbar">
-      <button className="wordmark" onClick={() => nav.go('start')}>
-        mystudy
-      </button>
+      <Wordmark />
       {nav.page !== 'start' && (
         <nav className="lbar-links">
           {links.map(([p, label]) => {
@@ -153,6 +169,7 @@ function LauncherBar() {
         </nav>
       )}
       <div className="lbar-right">
+        {nav.page !== 'start' && <LbarSearch />}
         <span className="lbar-cal">
           <span className={`dot ${cal?.connected ? 'on' : ''}`} />
           {cal?.connected ? 'Connected to MyCalendar' : 'MyCalendar not connected'}
@@ -162,6 +179,67 @@ function LauncherBar() {
         </button>
       </div>
     </header>
+  );
+}
+
+function LbarSearch() {
+  const { open } = useSpotlight();
+  return (
+    <button className="lbar-search" onClick={open} title="Search pages, files and actions">
+      <Icon name="search" size={15} stroke={2} /> Search <kbd>{MOD}K</kbd>
+    </button>
+  );
+}
+
+/*
+ * The launcher's wordmark switches between the search screen and the last other page. Pointing at it shows a
+ * small live preview of the page it leads to, growing from the cursor towards the bottom right.
+ */
+function Wordmark() {
+  const nav = useNav();
+  const { data } = useStore();
+  const target: Page = nav.page === 'start' ? nav.lastOther : 'start';
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const timer = useRef(0);
+  const go = () => {
+    window.clearTimeout(timer.current);
+    setAt(null);
+    nav.go(target);
+  };
+  const W = 440;
+  const scale = W / window.innerWidth;
+  const H = Math.round(window.innerHeight * scale);
+  const label: Record<Page, string> = { start: 'Search', library: 'Library', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcard Workshop', settings: 'Settings', bin: 'Bin' };
+  return (
+    <div
+      className="wordmark-wrap"
+      onMouseEnter={(e) => {
+        const { clientX: x, clientY: y } = e;
+        timer.current = window.setTimeout(() => setAt({ x, y }), 280);
+      }}
+      onMouseLeave={() => {
+        window.clearTimeout(timer.current);
+        setAt(null);
+      }}
+    >
+      <button className="wordmark" onClick={go} aria-label={`mystudy — go to ${label[target]}`}>
+        mystudy
+      </button>
+      {at && (
+        <div className="page-peek" role="link" tabIndex={-1} style={{ left: at.x - 6, top: at.y - 6, width: W, height: H + 34 }} onClick={go} aria-label={`Go to ${label[target]}`}>
+          <span className="pp-label">
+            {label[target]} <span>↵ click to switch</span>
+          </span>
+          <span className="pp-frame" style={{ height: H }} {...({ inert: '' } as object)}>
+            <span className={`pp-inner shell launcher page-${target}`} style={{ width: window.innerWidth, height: window.innerHeight, transform: `scale(${scale})` }}>
+              <main className="stage">
+                <PageView page={target} design={data.settings.design} preview />
+              </main>
+            </span>
+          </span>
+        </div>
+      )}
+    </div>
   );
 }
 

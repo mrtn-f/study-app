@@ -1,0 +1,157 @@
+/*
+ * The rich text editor's DOM → MyStudy Markdown (the reverse of renderMarkdown(…, {editable: true})).
+ * Blocks: headings, paragraphs, lists (nested, numbered, to-dos), quotes, code blocks, math blocks, dividers,
+ * tables, images. Inline: **bold**, *italic*, <u>underline</u>, ~~strike~~, `code`, ==highlight== (with colour),
+ * $math$, [[page links]], [links](…). Unknown wrappers (spans, fonts) keep their text.
+ */
+
+const HL = /\bhl-(\w+)\b/;
+
+function inline(node: Node): string {
+  let out = '';
+  node.childNodes.forEach((n) => (out += inlineNode(n)));
+  return out;
+}
+
+const wrap = (s: string, mark: string) => {
+  // keep spaces outside the markers: "** bold **" isn't bold in Markdown
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s)!;
+  return m[2] ? `${m[1]}${mark}${m[2]}${mark}${m[3]}` : s;
+};
+
+function inlineNode(n: Node): string {
+  if (n.nodeType === 3) return (n.textContent ?? '').replace(/ /g, ' ').replace(/​/g, '');
+  if (n.nodeType !== 1) return '';
+  const el = n as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+  if (el.classList.contains('math-atom')) {
+    const t = el.dataset.tex ?? '';
+    return el.dataset.display === '1' ? `$$${t}$$` : `$${t}$`;
+  }
+  if (el.classList.contains('katex')) return '';
+  switch (tag) {
+    case 'br':
+      return '\n';
+    case 'strong':
+    case 'b':
+      return wrap(inline(el), '**');
+    case 'em':
+    case 'i':
+      return wrap(inline(el), '*');
+    case 'u':
+      return inline(el).trim() ? `<u>${inline(el)}</u>` : inline(el);
+    case 's':
+    case 'del':
+    case 'strike':
+      return wrap(inline(el), '~~');
+    case 'code':
+      return el.textContent ? `\`${el.textContent}\`` : '';
+    case 'mark': {
+      const c = HL.exec(el.className)?.[1];
+      const body = inline(el);
+      if (!body.trim()) return body;
+      return c && c !== 'yellow' ? `=={${c}}${body}==` : `==${body}==`;
+    }
+    case 'a': {
+      if (el.classList.contains('wiki')) return `[[${el.dataset.wiki ?? el.textContent ?? ''}]]`;
+      const href = el.getAttribute('href') ?? '';
+      const text = inline(el);
+      return href && href !== '#' ? `[${text}](${href})` : text;
+    }
+    case 'img':
+      return `![${el.getAttribute('alt') ?? ''}](${el.getAttribute('src') ?? ''})`;
+    case 'input':
+      return '';
+    case 'span':
+      // execCommand can leave style spans behind
+      if (/font-weight:\s*(bold|[6-9]00)/.test(el.getAttribute('style') ?? '')) return wrap(inline(el), '**');
+      if (/font-style:\s*italic/.test(el.getAttribute('style') ?? '')) return wrap(inline(el), '*');
+      return inline(el);
+    default:
+      return inline(el);
+  }
+}
+
+const BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote', 'pre', 'hr', 'table', 'figure']);
+const isBlock = (n: Node) => n.nodeType === 1 && (BLOCK.has((n as HTMLElement).tagName.toLowerCase()) || (n as HTMLElement).classList.contains('math-block'));
+
+function list(el: HTMLElement, depth: number): string[] {
+  const ordered = el.tagName.toLowerCase() === 'ol';
+  const lines: string[] = [];
+  let n = Number(el.getAttribute('start') ?? 1);
+  for (const li of Array.from(el.children)) {
+    if (li.tagName.toLowerCase() !== 'li') continue;
+    const box = li.querySelector(':scope > input[type=checkbox], :scope > p > input[type=checkbox]') as HTMLInputElement | null;
+    const marker = ordered ? `${n++}. ` : '- ';
+    const task = box ? `[${box.checked || box.hasAttribute('checked') ? 'x' : ' '}] ` : '';
+    const pad = '  '.repeat(depth);
+    const textParts: string[] = [];
+    const nested: string[] = [];
+    li.childNodes.forEach((c) => {
+      if (c.nodeType === 1 && /^(ul|ol)$/i.test((c as HTMLElement).tagName)) nested.push(...list(c as HTMLElement, depth + 1));
+      else if (c.nodeType === 1 && (c as HTMLElement).tagName.toLowerCase() === 'p') textParts.push(inline(c));
+      else textParts.push(inlineNode(c));
+    });
+    const text = textParts.join('').replace(/\n+/g, ' ').trim();
+    lines.push(`${pad}${marker}${task}${text}`, ...nested);
+  }
+  return lines;
+}
+
+function table(el: HTMLElement): string {
+  const rows = Array.from(el.querySelectorAll('tr')).map((tr) => Array.from(tr.children).map((td) => inline(td).replace(/\|/g, '\\|').replace(/\n/g, ' ').trim()));
+  if (!rows.length) return '';
+  const w = Math.max(...rows.map((r) => r.length));
+  const line = (r: string[]) => `| ${Array.from({ length: w }, (_, i) => r[i] ?? '').join(' | ')} |`;
+  return [line(rows[0]), `| ${Array.from({ length: w }, () => '---').join(' | ')} |`, ...rows.slice(1).map(line)].join('\n');
+}
+
+function block(el: HTMLElement): string {
+  const tag = el.tagName.toLowerCase();
+  if (el.classList.contains('math-atom') || el.classList.contains('math-block')) return `$$\n${el.dataset.tex ?? ''}\n$$`;
+  if (/^h[1-6]$/.test(tag)) return `${'#'.repeat(Number(tag[1]))} ${inline(el).replace(/\n/g, ' ').trim()}`;
+  if (tag === 'ul' || tag === 'ol') return list(el, 0).join('\n');
+  if (tag === 'hr') return '---';
+  if (tag === 'pre') {
+    const code = el.querySelector('code');
+    const lang = /language-(\S+)/.exec(code?.className ?? '')?.[1] ?? '';
+    return `\`\`\`${lang}\n${(code ?? el).textContent?.replace(/\n$/, '') ?? ''}\n\`\`\``;
+  }
+  if (tag === 'blockquote') {
+    const inner = blocks(el);
+    return inner
+      .split('\n')
+      .map((l) => (l ? `> ${l}` : '>'))
+      .join('\n');
+  }
+  if (tag === 'table') return table(el);
+  if (tag === 'div' && Array.from(el.childNodes).some(isBlock)) return blocks(el);
+  // paragraph: a line break inside is a hard break
+  return inline(el)
+    .replace(/[ \t]+\n/g, '\n')
+    .trim()
+    .replace(/\n/g, '  \n');
+}
+
+/** children of a container → blocks separated by blank lines */
+export function blocks(root: Node): string {
+  const out: string[] = [];
+  let loose = '';
+  const flush = () => {
+    if (loose.trim()) out.push(loose.trim());
+    loose = '';
+  };
+  root.childNodes.forEach((n) => {
+    if (isBlock(n)) {
+      flush();
+      const b = block(n as HTMLElement);
+      if (b.trim() || (n as HTMLElement).tagName === 'HR') out.push(b);
+    } else loose += inlineNode(n);
+  });
+  flush();
+  return out.join('\n\n');
+}
+
+export function htmlToMarkdown(root: Node): string {
+  return blocks(root).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}

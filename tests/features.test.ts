@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { binOf, purgeBin, restoreOf } from '../src/lib/bin';
+import { merge3 } from '../src/lib/merge';
+import { searchAll } from '../src/lib/search';
+import { htmlToMarkdown } from '../src/lib/htmlToMarkdown';
+import { renderMarkdown } from '../src/lib/markdown';
+import { emptyDataset, type Dataset } from '../src/types';
+
+const base = (): Dataset => ({
+  ...emptyDataset(),
+  folders: [
+    { id: 'f1', name: 'Maths', parentId: null, color: '#000', createdAt: 0 },
+    { id: 'f2', name: 'Sub', parentId: 'f1', color: '#000', createdAt: 0 },
+  ],
+  items: [
+    { id: 'i1', kind: 'note', title: 'Eigenvalues', folderId: 'f2', createdAt: 0, updatedAt: 0, content: '# Eigenvalues\n\n## Characteristic polynomial\n' },
+    { id: 'i2', kind: 'pdf', title: 'Slides.pdf', folderId: null, createdAt: 0, updatedAt: 0, fileId: 'b1' },
+  ],
+  decks: [{ id: 'd1', title: 'Cards', folderId: 'f1', color: '#000', createdAt: 0, updatedAt: 0, sourceItemId: 'i1' }],
+  cards: [{ id: 'c1', deckId: 'd1', type: 'basic', front: 'a', back: 'b', srs: { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0 }, createdAt: 0 }],
+});
+
+describe('bin', () => {
+  it('moves a folder with everything inside and restores it', () => {
+    const { data, entryId } = binOf(base(), 'folder', 'f1', 1000);
+    expect(data.folders).toEqual([]);
+    expect(data.items.map((i) => i.id)).toEqual(['i2']);
+    expect(data.cards).toEqual([]);
+    expect(data.bin[0]).toMatchObject({ kind: 'folder', title: 'Maths' });
+    const back = restoreOf(data, entryId);
+    expect(back.folders).toHaveLength(2);
+    expect(back.items).toHaveLength(2);
+    expect(back.decks[0].folderId).toBe('f1');
+    expect(back.bin).toEqual([]);
+  });
+  it('restores into the top level when the old folder is gone', () => {
+    const one = binOf(base(), 'item', 'i1');
+    const both = binOf(one.data, 'folder', 'f1');
+    expect(restoreOf(both.data, one.entryId).items.find((i) => i.id === 'i1')?.folderId).toBeNull();
+  });
+  it('drops entries after 14 days', () => {
+    const { data } = binOf(base(), 'item', 'i2', 0);
+    expect(purgeBin(data.bin, 13 * 864e5)).toHaveLength(1);
+    expect(purgeBin(data.bin, 15 * 864e5)).toHaveLength(0);
+  });
+});
+
+describe('merge3', () => {
+  it('keeps changes from both sides item by item', () => {
+    const b = base();
+    const local = { ...b, items: [...b.items.map((i) => (i.id === 'i1' ? { ...i, title: 'Eigen (local)', updatedAt: 5 } : i)), { ...b.items[1], id: 'i3', title: 'New here' }] };
+    const remote = { ...b, items: b.items.filter((i) => i.id !== 'i2') };
+    const m = merge3(b, local, remote);
+    expect(m.items.map((i) => i.title)).toEqual(['Eigen (local)', 'New here']);
+  });
+  it('an edit wins over a delete', () => {
+    const b = base();
+    const local = { ...b, items: b.items.map((i) => (i.id === 'i2' ? { ...i, title: 'Renamed' } : i)) };
+    const remote = { ...b, items: b.items.filter((i) => i.id !== 'i2') };
+    expect(merge3(b, local, remote).items.map((i) => i.title)).toContain('Renamed');
+  });
+});
+
+describe('search', () => {
+  const actions = [{ id: 'new-page', title: 'New page', icon: 'page', keywords: 'create note' }];
+  it('finds pages, headings, files, sets and actions', () => {
+    const d = base();
+    expect(searchAll(d, actions, 'eig', 'all')[0]).toMatchObject({ itemId: 'i1', group: 'pages' });
+    expect(searchAll(d, actions, 'charact', 'pages')[0]).toMatchObject({ itemId: 'i1', anchor: 'characteristic-polynomial' });
+    expect(searchAll(d, actions, 'slides', 'files')[0].itemId).toBe('i2');
+    expect(searchAll(d, actions, 'slides', 'pages')).toEqual([]);
+    expect(searchAll(d, actions, 'create', 'actions')[0].actionId).toBe('new-page');
+    expect(searchAll(d, actions, '> new', 'all').every((h) => h.group === 'actions')).toBe(true);
+  });
+});
+
+describe('rich editor round trip', () => {
+  const md = [
+    '## Definition 4.3',
+    '',
+    'A **vector** $v \\neq 0$ with ==Av = λv== and =={green}more==, <u>underlined</u>, ~~gone~~, `code` and [[Lecture 4#Rotations]].',
+    '',
+    '- one',
+    '  - nested',
+    '- [x] done',
+    '',
+    '1. first',
+    '2. second',
+    '',
+    '> quoted',
+    '',
+    '$$',
+    '\\det(A - tI)',
+    '$$',
+    '',
+    '```python',
+    'print(1)',
+    '```',
+    '',
+    '---',
+    '',
+    '[site](https://example.com)',
+    '',
+  ].join('\n');
+  it('renders editable and serialises back to the same Markdown', () => {
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(md, { editable: true });
+    expect(htmlToMarkdown(div)).toBe(md);
+  });
+});

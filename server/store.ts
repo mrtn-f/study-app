@@ -2,7 +2,7 @@
  * Reading and writing study-data.json (atomic rename, `rev` bumped on every save) and the files/ folder.
  * Used by the local API (server/api.ts) and the Claude connector (mcp/server.ts).
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { emptyDataset, type Dataset } from '../src/types';
 import { DATA_FILE, FILES_DIR } from './paths';
@@ -32,7 +32,25 @@ export function writeData(data: Dataset): number {
   mkdirSync(dirname(DATA_FILE), { recursive: true });
   writeFileSync(DATA_FILE + '.tmp', JSON.stringify({ ...data, rev }, null, 1));
   renameSync(DATA_FILE + '.tmp', DATA_FILE);
+  gcFiles(data);
   return rev;
+}
+
+let lastGc = 0;
+/** removes binaries no item (or Bin entry) uses any more — at most hourly, only files older than a day (a fresh
+ *  upload may not be in the dataset yet) */
+export function gcFiles(data: Dataset, now = Date.now()) {
+  if (now - lastGc < 3_600_000 || !existsSync(FILES_DIR)) return;
+  lastGc = now;
+  const used = new Set([...data.items, ...(data.bin ?? []).flatMap((e) => e.items)].map((i) => i.fileId).filter(Boolean));
+  for (const name of readdirSync(FILES_DIR)) {
+    const p = join(FILES_DIR, name);
+    try {
+      if (!used.has(name) && now - statSync(p).mtimeMs > 86_400_000) unlinkSync(p);
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 /** read → change → write in one go (the connector's way of editing) */

@@ -8,6 +8,7 @@ import { useStore, useUi } from '../store';
 import { headingsOf, todayKey } from '../lib/ids';
 import { Md } from '../components/CardView';
 import { Icon } from '../components/Icon';
+import { RichEditor } from '../components/RichEditor';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -36,6 +37,16 @@ export function NoteView({
 
   const setContent = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, content: v, updatedAt: Date.now() } : i)) }));
   const setTitle = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, title: v, updatedAt: Date.now() } : i)) }));
+  // Edit shows the page as text you edit directly (rich) or as its Markdown source
+  const editor = ui['note.editor'] === 'markdown' ? 'markdown' : 'text';
+  const pages = useMemo(
+    () => data.items.filter((i) => i.kind === 'note' && i.id !== item.id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) })),
+    [data.items, item.id],
+  );
+  const titleLine = /^\s*#\s+(.+)\n/.exec(content);
+  const hasTitleLine = !!titleLine && titleLine[1].trim().toLowerCase() === item.title.trim().toLowerCase();
+  const body = hasTitleLine ? content.slice(titleLine![0].length).replace(/^\n+/, '') : content;
+  const setBody = (md: string) => setContent(hasTitleLine ? `${titleLine![0]}\n${md}` : md);
   const changeMode = (m: Mode) => {
     setMode(m);
     setUi(`note.mode.${item.id}`, m);
@@ -99,6 +110,16 @@ export function NoteView({
             </button>
           ))}
         </div>
+        {mode === 'edit' && (
+          <div className="tb-group seg small" title="Edit the page as text, or its Markdown source">
+            <button className={`tb-seg ${editor === 'text' ? 'on' : ''}`} onClick={() => setUi('note.editor', 'text')}>
+              Text
+            </button>
+            <button className={`tb-seg ${editor === 'markdown' ? 'on' : ''}`} onClick={() => setUi('note.editor', 'markdown')}>
+              Markdown
+            </button>
+          </div>
+        )}
         <div className="tb-group">
           <button
             className={`tb-chip ${item.reviewDue ? 'on' : ''}`}
@@ -125,7 +146,16 @@ export function NoteView({
         </div>
       </div>
       <div className="note-body">
-        {(mode === 'edit' || mode === 'split') && (
+        {mode === 'edit' && editor === 'text' && (
+          <div className="note-read note-rich">
+            <div className="note-head">
+              <p className="crumb">{folder ? folder.name : 'Library'} /</p>
+              <input className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} aria-label="Page title" />
+            </div>
+            <RichEditor key={item.id} value={body} onChange={setBody} pages={pages} onWiki={(t) => onWiki(t, item.id)} />
+          </div>
+        )}
+        {((mode === 'edit' && editor === 'markdown') || mode === 'split') && (
           <div className="note-edit">
             <textarea value={content} onChange={(e) => setContent(e.target.value)} onKeyDown={onKey} spellCheck placeholder="Write in Markdown…  # heading, **bold**, ==highlight== (⌘E), $math$, [[Other page#Section]]" />
           </div>

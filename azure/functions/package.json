@@ -1,0 +1,7 @@
+{
+  "name": "mystudy-sync",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MyStudy sync backend (deployed as a zip; bundled into dist/index.js by `npm run azure:build`)",
+  "main": "dist/index.js"
+}

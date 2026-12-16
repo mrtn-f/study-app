@@ -30,7 +30,7 @@ export function Md({ src, className, animate, onWiki, inline }: { src: string; c
     const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
     if (a) {
       e.preventDefault();
-      onWiki?.(a.dataset.wiki ?? '');
+      onWiki?.((a.dataset.wiki ?? '').split('|')[0]);
     }
   };
   const Tag = inline ? 'span' : 'div';
@@ -250,7 +250,7 @@ function GapText({
     const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
     if (a) {
       e.preventDefault();
-      onWiki?.(a.dataset.wiki ?? '');
+      onWiki?.((a.dataset.wiki ?? '').split('|')[0]);
     }
   };
 

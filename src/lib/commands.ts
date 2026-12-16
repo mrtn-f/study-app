@@ -1,0 +1,150 @@
+/*
+ * Everything the app can DO, as searchable actions — shown in the launcher search (design C) and the ⌘K spotlight
+ * (all designs) under the "Actions" filter.
+ *
+ * ⚠ When you add a feature, add its actions here (title in the words a user would type, keywords for other words they
+ * might use). The search picks them up automatically; `when` hides an action that doesn't apply right now.
+ */
+import type { Dataset, Design } from '../types';
+import type { useNav } from '../nav';
+import type { useWorkspace } from '../workspace';
+import { createFolder, createNote, importLibraryFiles, isCardFile } from './actions';
+import { DECK_COLORS } from './palette';
+import { queueFor } from './derived';
+import { emptyBin } from './bin';
+import { pendingImport } from '../components/Workshop';
+import { pendingSession } from '../pages/Practise';
+import { openBackupDialog } from '../components/Backup';
+import { syncNow } from './syncClient';
+
+export interface ActionCtx {
+  data: Dataset;
+  update: (fn: (d: Dataset) => Dataset) => void;
+  nav: ReturnType<typeof useNav>;
+  ws: ReturnType<typeof useWorkspace>;
+  setUi: (key: string, value: string) => void;
+}
+
+export interface Action {
+  id: string;
+  title: string;
+  /** one short line under the title */
+  hint?: string;
+  icon: string;
+  keywords?: string;
+  /** shortcut shown on the right */
+  keys?: string;
+  when?: (c: ActionCtx) => boolean;
+  run: (c: ActionCtx) => void;
+}
+
+/** opens the system file picker (must run inside a click / key handler) */
+export function pickFiles(accept = ''): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    if (accept) input.accept = accept;
+    input.onchange = () => resolve(Array.from(input.files ?? []));
+    input.click();
+  });
+}
+
+/** library files go to the Library, card files to the Workshop's import */
+export async function importAny(c: Pick<ActionCtx, 'update' | 'nav'>, files: File[]) {
+  const cards = files.filter((f) => isCardFile(f.name));
+  const lib = files.filter((f) => !isCardFile(f.name));
+  if (lib.length) {
+    const ids = await importLibraryFiles(c.update, lib, null);
+    if (ids[0]) c.nav.openItem(ids[0]);
+  }
+  if (cards.length) {
+    pendingImport.files = cards;
+    c.nav.openWorkshop({ panel: 'import' });
+  }
+}
+
+const design = (id: Design, name: string): Action => ({
+  id: `design-${id}`,
+  title: `Switch to design ${name}`,
+  icon: 'sparkle',
+  keywords: 'theme look appearance design style',
+  when: (c) => c.data.settings.design !== id,
+  run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: id } })),
+});
+
+export const ACTIONS: Action[] = [
+  { id: 'new-page', title: 'New page', hint: 'A blank page for notes', icon: 'page', keywords: 'create write note document', run: (c) => c.nav.openItem(createNote(c.update)) },
+  {
+    id: 'new-folder',
+    title: 'New folder',
+    icon: 'folder',
+    keywords: 'create directory',
+    run: (c) => {
+      createFolder(c.update, 'New folder', null, DECK_COLORS[c.data.folders.length % DECK_COLORS.length]);
+      c.nav.go('library');
+    },
+  },
+  { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: (c) => void pickFiles().then((f) => importAny(c, f)) },
+  { id: 'import-pdf', title: 'Import a PDF', icon: 'pdf', keywords: 'slides script upload', run: (c) => void pickFiles('.pdf').then((f) => importAny(c, f)) },
+  {
+    id: 'review',
+    title: 'Review due flashcards',
+    icon: 'cards',
+    keywords: 'study practise learn start session',
+    when: (c) => queueFor(c.data, '').length > 0,
+    run: (c) => {
+      pendingSession.v = { kind: 'review', deckId: '' };
+      c.nav.go('flashcards');
+    },
+  },
+  { id: 'quiz', title: 'Start a quiz', icon: 'quiz', keywords: 'test exam', run: (c) => c.nav.go('quizzes') },
+  { id: 'new-set', title: 'New flashcard set', hint: 'Write cards in the Workshop', icon: 'cards', keywords: 'create deck cards', run: (c) => c.nav.openWorkshop({ panel: 'new' }) },
+  { id: 'import-cards', title: 'Import flashcards', hint: 'Card Markdown, CSV or Anki', icon: 'upload', keywords: 'anki csv apkg deck', run: (c) => c.nav.openWorkshop({ panel: 'import' }) },
+  { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
+  { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
+  { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: '⌘1', run: (c) => c.nav.go('start') },
+  { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: '⌘2', run: (c) => c.nav.go('library') },
+  { id: 'go-pages', title: 'Go to Pages', icon: 'page', keywords: 'notes', keys: '⌘3', run: (c) => c.nav.setLibFilter('note') },
+  { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: '⌘4', run: (c) => c.nav.go('flashcards') },
+  { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: '⌘5', run: (c) => c.nav.go('quizzes') },
+  { id: 'go-workshop', title: 'Go to Flashcard Workshop', icon: 'wand', keys: '⌘6', run: (c) => c.nav.openWorkshop({ panel: 'sets' }) },
+  { id: 'go-settings', title: 'Open Settings', icon: 'settings', keywords: 'preferences options', run: (c) => c.nav.go('settings') },
+  { id: 'go-bin', title: 'Open the Bin', hint: 'Restore deleted things', icon: 'trash', keywords: 'trash deleted restore recycle', run: (c) => c.nav.go('bin') },
+  {
+    id: 'empty-bin',
+    title: 'Empty the Bin',
+    icon: 'trash',
+    keywords: 'trash delete forever',
+    when: (c) => c.data.bin.length > 0,
+    run: (c) => emptyBin(c.update),
+  },
+  { id: 'backup', title: 'Back up now', hint: 'Copy everything to a folder or drive', icon: 'download', keywords: 'backup export save drive copy', run: () => openBackupDialog() },
+  {
+    id: 'sync',
+    title: 'Sync now',
+    icon: 'undo',
+    keywords: 'cloud azure upload',
+    when: (c) => c.data.settings.ui['sync.enabled'] === '1',
+    run: () => void syncNow(),
+  },
+  {
+    id: 'nav-toggle',
+    title: 'Show or hide the file navigator',
+    icon: 'columns',
+    keywords: 'sidebar collapse expand',
+    run: (c) => c.setUi('nav.collapsed', c.data.settings.ui['nav.collapsed'] === '1' ? '0' : '1'),
+  },
+  {
+    id: 'nav-mode',
+    title: 'Navigator: open on hover',
+    hint: 'Or switch back to opening it with the button',
+    icon: 'columns',
+    keywords: 'sidebar dynamic static pin hover',
+    run: (c) => c.setUi('nav.mode', c.data.settings.ui['nav.mode'] === 'hover' ? 'static' : 'hover'),
+  },
+  { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
+  design('dusk', 'A · Dusk'),
+  design('glass', 'B · Glass'),
+  design('launcher', 'C · Launcher'),
+];

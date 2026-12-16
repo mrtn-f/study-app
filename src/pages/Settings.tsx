@@ -7,6 +7,12 @@ import type { Design } from '../types';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
 import { useCalendarToday } from '../lib/useCalendar';
+import { useNav } from '../nav';
+import { useUi } from '../store';
+import { saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { openBackupDialog } from '../components/Backup';
+import { timeAgo } from '../lib/actions';
+import { BIN_DAYS } from '../lib/bin';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
   { id: 'dusk', letter: 'A', name: 'Dusk', desc: 'MyCalendar’s Dusk look: violet glass, a warm glow at the horizon, a rail on the left.' },
@@ -174,6 +180,10 @@ export function SettingsPage() {
           )}
         </section>
 
+        <SyncSettings />
+
+        <BackupSettings />
+
         <section className="set-group">
           <h2>Data</h2>
           <p className="muted">
@@ -182,5 +192,150 @@ export function SettingsPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+/** Settings → Sync: Azure cloud sync (server/sync.ts). Off until switched on here; the token never reaches the page. */
+function SyncSettings() {
+  const [st, setSt] = useState<SyncStatus | null>(null);
+  const [url, setUrl] = useState('');
+  const [token, setToken] = useState('');
+  const [err, setErr] = useState('');
+  const { setUi } = useUi();
+  useEffect(() => {
+    const load = () =>
+      syncStatus()
+        .then((x) => {
+          setSt(x);
+          setUrl((u) => u || x.url);
+        })
+        .catch(() => setSt(null));
+    void load();
+    const t = window.setInterval(load, 5000);
+    return () => window.clearInterval(t);
+  }, []);
+  const save = async (patch: Parameters<typeof saveSync>[0]) => {
+    setErr('');
+    try {
+      const x = await saveSync(patch);
+      setSt(x);
+      setUi('sync.enabled', x.enabled ? '1' : '0');
+      if (patch.token) setToken('');
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  return (
+    <section className="set-group">
+      <h2>Sync</h2>
+      <p className="muted">
+        Keeps MyStudy the same on all your devices through your own Azure storage. Changes show up on the other devices within a few seconds. Set up the backend once with{' '}
+        <code>npm run azure:deploy</code> (fills in the address and key below).
+      </p>
+      <div className="set-row">
+        <div>
+          <b>Sync with the cloud</b>
+          <p className="muted">
+            {!st
+              ? 'The local server is not running.'
+              : !st.configured
+                ? 'Add the backend address and access key first.'
+                : st.enabled
+                  ? st.lastError
+                    ? `Can’t reach the cloud: ${st.lastError}`
+                    : st.lastSync
+                      ? `On · last synced ${timeAgo(st.lastSync)} with ${st.host}`
+                      : `On · connecting to ${st.host}…`
+                  : 'Off'}
+          </p>
+        </div>
+        <button
+          role="switch"
+          aria-checked={!!st?.enabled}
+          className={`switch ${st?.enabled ? 'on' : ''}`}
+          disabled={!st?.configured}
+          onClick={() => void save({ enabled: !st?.enabled })}
+          aria-label="Sync with the cloud"
+        />
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Backend address</b>
+          <p className="muted">Your Azure Function, e.g. https://mystudy-sync-1a2b3c.azurewebsites.net</p>
+        </div>
+        <div className="key-field">
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…azurewebsites.net" disabled={!st} />
+          <button className="btn" disabled={!st || !url.trim() || url.trim() === st?.url} onClick={() => void save({ url })}>
+            Save
+          </button>
+        </div>
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Access key</b>
+          <p className="muted">Kept in MyStudy’s folder on this Mac only.</p>
+        </div>
+        <div className="key-field">
+          <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={st?.hasToken ? 'A key is saved' : 'Paste the key'} disabled={!st} />
+          <button className="btn" disabled={!token.trim()} onClick={() => void save({ token: token.trim() })}>
+            Save
+          </button>
+        </div>
+      </div>
+      {st?.enabled && (
+        <button className="btn small" onClick={() => void syncNow().then(setSt)}>
+          Sync now
+        </button>
+      )}
+      {err && <p className="err">{err}</p>}
+    </section>
+  );
+}
+
+/** Settings → Backups and Bin */
+function BackupSettings() {
+  const { ui, setUi } = useUi();
+  const nav = useNav();
+  const { data } = useStore();
+  const last = Number(ui['backup.last'] || 0);
+  return (
+    <section className="set-group">
+      <h2>Backups and Bin</h2>
+      <div className="set-row">
+        <div>
+          <b>Monthly backup reminder</b>
+          <p className="muted">
+            Once a month MyStudy offers to copy everything to a folder or an external drive. {last ? `Last backup ${timeAgo(last)}.` : 'No backup yet.'}
+          </p>
+        </div>
+        <button
+          role="switch"
+          aria-checked={ui['backup.remind'] !== '0'}
+          className={`switch ${ui['backup.remind'] !== '0' ? 'on' : ''}`}
+          onClick={() => setUi('backup.remind', ui['backup.remind'] === '0' ? '1' : '0')}
+          aria-label="Monthly backup reminder"
+        />
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Back up now</b>
+          <p className="muted">{ui['backup.dir'] ? `Last place: ${ui['backup.dir']}` : 'Default: Documents → MyStudy Backups.'}</p>
+        </div>
+        <button className="btn" onClick={openBackupDialog}>
+          Back up…
+        </button>
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Bin</b>
+          <p className="muted">
+            Deleted things are kept {BIN_DAYS} days. {data.bin.length ? `${data.bin.length} in the Bin now.` : 'The Bin is empty.'}
+          </p>
+        </div>
+        <button className="btn" onClick={() => nav.go('bin')}>
+          Open the Bin
+        </button>
+      </div>
+    </section>
   );
 }

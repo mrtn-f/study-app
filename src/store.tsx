@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { emptyDataset, type Dataset } from './types';
 import { api } from './lib/api';
 import { seedDataset } from './lib/seed';
+import { purgeBin } from './lib/bin';
 
 const LS = 'mystudy/data';
 
@@ -37,6 +38,7 @@ function normalise(d: Partial<Dataset> | undefined): Dataset {
     cards: d.cards ?? [],
     reviews: d.reviews ?? [],
     quizzes: d.quizzes ?? [],
+    bin: purgeBin(d.bin ?? []),
   };
 }
 

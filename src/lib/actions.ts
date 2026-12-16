@@ -4,6 +4,8 @@ import { uid } from './ids';
 import { uploadFile } from './api';
 import { parseAnyCardText } from './importers';
 import type { ParseResult } from './cardFormat';
+import { moveToBin, restore } from './bin';
+import { toast } from '../components/Toast';
 
 type Update = (fn: (d: Dataset) => Dataset) => void;
 
@@ -72,35 +74,14 @@ export async function readCardFile(f: File): Promise<ParseResult> {
   return parseAnyCardText(f.name, await f.text());
 }
 
-export function deleteItem(update: Update, id: string) {
-  update((d) => ({
-    ...d,
-    items: d.items.filter((i) => i.id !== id),
-    decks: d.decks.map((k) => (k.sourceItemId === id ? { ...k, sourceItemId: undefined } : k)),
-  }));
+/** deleting moves things to the Bin (lib/bin.ts) and offers Undo */
+function binWithUndo(update: Update, kind: 'item' | 'folder' | 'deck', id: string, title: string) {
+  const entryId = moveToBin(update, kind, id);
+  if (entryId) toast(`“${title}” moved to the Bin`, { label: 'Undo', run: () => restore(update, entryId) });
 }
-
-export function deleteFolder(update: Update, id: string) {
-  update((d) => {
-    const parent = d.folders.find((f) => f.id === id)?.parentId ?? null;
-    return {
-      ...d,
-      folders: d.folders.filter((f) => f.id !== id).map((f) => (f.parentId === id ? { ...f, parentId: parent } : f)),
-      items: d.items.map((i) => (i.folderId === id ? { ...i, folderId: parent } : i)),
-      decks: d.decks.map((k) => (k.folderId === id ? { ...k, folderId: parent } : k)),
-    };
-  });
-}
-
-export function deleteDeck(update: Update, id: string) {
-  update((d) => ({
-    ...d,
-    decks: d.decks.filter((k) => k.id !== id),
-    cards: d.cards.filter((c) => c.deckId !== id),
-    reviews: d.reviews.filter((r) => r.deckId !== id),
-    quizzes: d.quizzes.filter((q) => q.deckId !== id),
-  }));
-}
+export const deleteItem = (update: Update, id: string, title = 'Page') => binWithUndo(update, 'item', id, title);
+export const deleteFolder = (update: Update, id: string, title = 'Folder') => binWithUndo(update, 'folder', id, title);
+export const deleteDeck = (update: Update, id: string, title = 'Set') => binWithUndo(update, 'deck', id, title);
 
 export const timeAgo = (t?: number) => {
   if (!t) return '';

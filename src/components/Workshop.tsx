@@ -166,7 +166,7 @@ function SetList() {
                   className="icon-btn"
                   title="Delete set"
                   aria-label="Delete set"
-                  onClick={() => window.confirm(`Delete the set “${deck.title}” and its ${s.total} cards?`) && deleteDeck(update, deck.id)}
+                  onClick={() => deleteDeck(update, deck.id, deck.title)}
                 >
                   <Icon name="trash" size={15} />
                 </button>

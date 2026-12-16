@@ -24,6 +24,8 @@ export function Navigator() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const collapsed = ui['nav.collapsed'] === '1';
+  const [peek, setPeek] = useState(false);
+  const peekTimer = useRef(0);
   const open = useMemo(() => new Set((ui['nav.open'] ?? '').split(',').filter(Boolean)), [ui]);
   const toggle = (id: string) => {
     const s = new Set(open);
@@ -76,14 +78,41 @@ export function Navigator() {
     }
   };
 
+  // static: open / closed with the button; hover: a slim bar that opens over the workspace while the pointer is on it
+  const hoverMode = ui['nav.mode'] === 'hover';
+  const peekOpen = () => {
+    window.clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(() => setPeek(true), 120);
+  };
+  const peekClose = () => {
+    window.clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(() => !renaming && setPeek(false), 350);
+  };
+
+  if (hoverMode)
+    return (
+      <div className={`nav-hover ${peek ? 'open' : ''}`} onMouseEnter={peekOpen} onMouseLeave={peekClose} onFocus={() => setPeek(true)}>
+        <button className="navigator slim" onClick={() => setPeek(true)} aria-label="Open the file navigator" title="Opens when you point at it">
+          <Icon name="chevronRight" size={12} stroke={2.4} />
+        </button>
+        {peek && panel('overlay')}
+      </div>
+    );
+
   if (collapsed)
     return (
       <button className="navigator slim" onClick={() => setUi('nav.collapsed', '0')} aria-label="Open the file navigator" title="Open the file navigator">
         <Icon name="chevronRight" size={12} stroke={2.4} />
       </button>
     );
+  return panel('');
 
-  const renderItem = (i: Item, depth: number) => (
+  function panel(extra: string) {
+    return full(extra);
+  }
+
+  function renderItem(i: Item, depth: number) {
+    return (
     <div
       key={i.id}
       className={`tr file ${activeItem === i.id ? 'on' : ''}`}
@@ -122,15 +151,16 @@ export function Navigator() {
         aria-label={`Delete ${i.title}`}
         onClick={(e) => {
           e.stopPropagation();
-          if (window.confirm(`Delete “${i.title}”?`)) deleteItem(update, i.id);
+          deleteItem(update, i.id, i.title);
         }}
       >
         <Icon name="trash" size={13} />
       </button>
     </div>
   );
+  }
 
-  const renderFolder = (f: Folder, depth: number) => {
+  function renderFolder(f: Folder, depth: number) {
     const isOpen = open.has(f.id) || !!query;
     return (
       <div key={f.id}>
@@ -171,7 +201,7 @@ export function Navigator() {
             aria-label={`Delete folder ${f.name}`}
             onClick={(e) => {
               e.stopPropagation();
-              if (window.confirm(`Delete the folder “${f.name}”? Its files move up one level.`)) deleteFolder(update, f.id);
+              deleteFolder(update, f.id, f.name);
             }}
           >
             <Icon name="trash" size={13} />
@@ -185,11 +215,12 @@ export function Navigator() {
         )}
       </div>
     );
-  };
+  }
 
+  function full(extra: string) {
   return (
     <aside
-      className="navigator"
+      className={`navigator ${extra}`}
       onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={(e) => {
         if (e.dataTransfer.files.length) {
@@ -203,9 +234,11 @@ export function Navigator() {
           <Icon name="search" size={14} stroke={2.2} />
           <input placeholder={nav.libFilter === 'note' ? 'Find a page' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
-        <button className="nav-collapse" onClick={() => setUi('nav.collapsed', '1')} aria-label="Collapse the navigator" title="Collapse">
-          <Icon name="chevronLeft" size={14} stroke={2.2} />
-        </button>
+        {!hoverMode && (
+          <button className="nav-collapse" onClick={() => setUi('nav.collapsed', '1')} aria-label="Collapse the navigator" title="Collapse">
+            <Icon name="chevronLeft" size={14} stroke={2.2} />
+          </button>
+        )}
       </div>
       <div className="nav-actions">
         <button
@@ -257,6 +290,24 @@ export function Navigator() {
           </>
         )}
       </div>
+      <div className="nav-foot">
+        <button
+          className="nav-mode"
+          onClick={() => {
+            setUi('nav.mode', hoverMode ? 'static' : 'hover');
+            setUi('nav.collapsed', '0');
+            setPeek(false);
+          }}
+          title={hoverMode ? 'Now: opens when you point at it. Click to keep it open.' : 'Now: stays open. Click to open it on hover instead.'}
+        >
+          <span className={`nm-switch ${hoverMode ? 'on' : ''}`} aria-hidden="true" />
+          Open on hover
+        </button>
+        <button className="nav-bin" onClick={() => nav.go('bin')} title="Deleted things, kept 14 days">
+          <Icon name="trash" size={14} /> Bin{data.bin.length > 0 && <span className="cnt">{data.bin.length}</span>}
+        </button>
+      </div>
     </aside>
   );
+  }
 }

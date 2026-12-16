@@ -2019,3 +2019,11 @@ body.resizing * {
 .demo-bar button { border: 0; border-radius: 999px; padding: 8px 12px; min-width: 40px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .demo-bar button:hover { background: rgba(255, 255, 255, .12); }
 .demo-bar button.on { background: #fff; color: #1d1a33; }
+
+/* toasts (components/Toast.tsx) */
+.toasts { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 9000; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 16px; border-radius: 14px; background: #1b1930f2; color: #fff;
+  font-size: 13.5px; box-shadow: 0 14px 40px -12px #0008; animation: toastIn .25s ease-out; }
+.toast button { color: #c9c0ff; font-weight: 600; padding: 4px 8px; border-radius: 8px; }
+.toast button:hover { background: #ffffff14; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(8px); } }
