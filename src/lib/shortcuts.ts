@@ -1,7 +1,7 @@
 /*
  * Keyboard shortcuts.
- * - Navigation uses letters: ⌘H Start (home), ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
- *   ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings. (The Mac app moves the system's Hide from ⌘H to ⌃⌘H.)
+ * - Navigation uses letters: ⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
+ *   ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings. (⌘H stays the system's Hide.)
  * - ⌘1 … ⌘9, ⌘0 run up to 10 favourite actions (search actions from lib/commands.ts). Star an action in the ⌘K
  *   search or in Settings → Shortcuts; the order there is the number order. Stored as `ui['cmd.favorites']` (JSON).
  */
@@ -12,7 +12,7 @@ export const MAX_FAVORITES = 10;
 
 /** page shortcuts: `code` is KeyboardEvent.code (⌥ changes e.key on a Mac) */
 export const NAV_KEYS: { page: Page; code: string; alt: boolean; label: string }[] = [
-  { page: 'start', code: 'KeyH', alt: false, label: 'Start' },
+  { page: 'start', code: 'KeyS', alt: true, label: 'Start' },
   { page: 'library', code: 'KeyL', alt: true, label: 'Library' },
   { page: 'pages', code: 'KeyN', alt: true, label: 'Notes' },
   { page: 'flashcards', code: 'KeyF', alt: true, label: 'Flashcards' },

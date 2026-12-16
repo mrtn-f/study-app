@@ -156,21 +156,7 @@ if (!app.requestSingleInstanceLock()) {
 function buildMenu() {
   const dataDir = process.env.MYSTUDY_DATA_DIR ?? join(APP_SUPPORT_DIR, 'data');
   return Menu.buildFromTemplate([
-    // like the standard app menu, but ⌘H belongs to the app (Go to Start), so Hide moves to ⌃⌘H
-    {
-      label: app.name,
-      submenu: [
-        { role: 'about' },
-        { type: 'separator' },
-        { role: 'services' },
-        { type: 'separator' },
-        { role: 'hide', accelerator: 'Control+Command+H' },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
-        { type: 'separator' },
-        { role: 'quit' },
-      ],
-    },
+    { role: 'appMenu' },
     {
       label: 'File',
       submenu: [

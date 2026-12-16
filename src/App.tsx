@@ -62,7 +62,7 @@ function Shell() {
     document.documentElement.dataset.design = design;
   }, [design]);
 
-  // keyboard: letters switch pages (⌘H Start, ⌥⌘L Library …, lib/shortcuts.ts); ⌘1 … ⌘0 run favourite actions
+  // keyboard: letters switch pages (⌥⌘S Start, ⌥⌘L Library …, lib/shortcuts.ts); ⌘1 … ⌘0 run favourite actions
   const ctx = useActionCtx();
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;

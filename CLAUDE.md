@@ -22,8 +22,8 @@ Browser preview with sample data and no server: `npm run build:demo` → `dist-d
 rail + file navigator in the library) or `launcher` (C2: centred search, side tiles, Pick up / Up next, drifting colour
 blob `.sc-blob`). Set as `html[data-design]`; variables and the three start pages in `src/styles/designs.css`,
 `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
-**Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌘H Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
-⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; the Mac app moves Hide to ⌃⌘H). ⌘1 … ⌘0 run up to 10 favourite actions
+**Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
+⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
 C2 always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
 (search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. B: moving between the
