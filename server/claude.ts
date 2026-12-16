@@ -178,3 +178,38 @@ export function cleanMarkdown(s: string): string {
   const m = /^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/.exec(s.trim());
   return (m ? m[1] : s).trim() + '\n';
 }
+
+/* ------------------------------------------------------------------ Quizzes → Create quiz */
+
+export interface QuizRequestBody {
+  docs: { title: string; kind: 'note' | 'pdf'; text: string }[];
+  count?: number;
+  /** '' = the documents' language */
+  language?: string;
+  extra?: string;
+  title?: string;
+}
+
+export function quizPrompt(r: QuizRequestBody): { system: string; prompt: string } {
+  const n = Math.min(40, Math.max(3, Math.round(r.count ?? 10)));
+  const system = `You write exam-style quizzes inside MyStudy, a study app. You get one or more documents (lecture notes,
+slides, scripts) and write a quiz that checks real understanding of them. Answer with ONLY the finished quiz in MyStudy
+Card Markdown (front matter + questions), no commentary, no code fences around the whole document.
+
+${CARD_FORMAT_GUIDE}`;
+  const single = r.docs.length === 1 ? r.docs[0] : undefined;
+  const asks = [
+    `Write exactly ${n} questions covering the most important ideas of ALL the documents (spread them fairly).`,
+    'Mix the types: mostly MC (4 options, plausible distractors from the same topic), some TF and GAP, and a few Q cards for explanations. Every question must be answerable from the documents.',
+    r.language?.trim() ? `Write the quiz in ${r.language.trim()}.` : 'Write the quiz in the language of the documents.',
+    'Add a short "? explanation" to every question saying why the answer is right.',
+    `Put "deck: <a short quiz title>" in the front matter${r.title ? ` (use: ${r.title})` : ''}.`,
+    single
+      ? `Set "source: ${single.title}" and add "@source [[#Section]]" (a heading of the note) or "@source [[${single.title}#pN]]" (a PDF page, from the [page N] markers) where the answer is explained.`
+      : 'Add "@source [[Document title#Section]]" (or #pN for PDF pages, from the [page N] markers) where the answer is explained.',
+    'Do not use ==highlights== in questions or options.',
+  ];
+  if (r.extra?.trim()) asks.push(`The user adds: "${r.extra.trim().slice(0, 1500)}"`);
+  const docs = r.docs.map((d) => `<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${d.text}\n</document>`).join('\n\n');
+  return { system, prompt: `Make a quiz:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n${docs.slice(0, 200_000)}` };
+}

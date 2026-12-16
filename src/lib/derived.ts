@@ -2,6 +2,7 @@
 import type { Card, Dataset, Deck, Item } from '../types';
 import { dueQueue } from './srs';
 import { startOfDay } from './ids';
+import { decksInGroup, decksInScope } from './supersets';
 
 /** new cards still allowed today (settings.newPerDay minus cards first reviewed today) */
 export function newLeftToday(d: Dataset, now = Date.now()): number {
@@ -13,9 +14,24 @@ export function newLeftToday(d: Dataset, now = Date.now()): number {
   return Math.max(0, d.settings.newPerDay - n);
 }
 
-export function queueFor(d: Dataset, deckId: string | '', now = Date.now()): Card[] {
-  const cards = deckId ? d.cards.filter((c) => c.deckId === deckId) : d.cards;
-  return dueQueue(cards, newLeftToday(d, now), now);
+/** today's queue for a scope: '' = all active sets, 'sel' = the quick selection, 'g:<id>' = a superset, else one set
+ *  (lib/supersets.ts) */
+export function queueFor(d: Dataset, scope: string, now = Date.now()): Card[] {
+  const ids = new Set(decksInScope(d, scope).map((k) => k.id));
+  return dueQueue(d.cards.filter((c) => ids.has(c.deckId)), newLeftToday(d, now), now);
+}
+
+/** cards, due and learned counts of a superset (all levels below it) */
+export function groupStats(d: Dataset, groupId: string, now = Date.now()) {
+  const decks = decksInGroup(d, groupId);
+  const ids = new Set(decks.map((k) => k.id));
+  const cards = d.cards.filter((c) => ids.has(c.deckId));
+  return {
+    sets: decks.length,
+    total: cards.length,
+    due: queueFor(d, `g:${groupId}`, now).length,
+    mature: cards.filter((c) => c.srs.interval >= 21).length,
+  };
 }
 
 export function deckStats(d: Dataset, deck: Deck, now = Date.now()) {
@@ -62,15 +78,15 @@ export function continueList(d: Dataset, max = 3): ContinueEntry[] {
       at: i.lastOpenedAt!,
     }));
   const quizzes: ContinueEntry[] = d.quizzes
-    .filter((q) => q.answered < q.total)
+    .filter((q) => q.answered < q.total && (!q.quizId || d.quizSets.some((z) => z.id === q.quizId)))
     .map((q) => ({
       key: q.id,
       kind: 'quiz',
-      title: `${d.decks.find((k) => k.id === q.deckId)?.title ?? 'Quiz'} quiz`,
+      title: q.quizId ? (d.quizSets.find((z) => z.id === q.quizId)?.title ?? 'Quiz') : `${d.decks.find((k) => k.id === q.deckId)?.title ?? 'Quiz'} quiz`,
       detail: `${q.answered} of ${q.total} answered`,
       progress: q.answered / q.total,
       color: '#3fb37f',
-      deckId: q.deckId,
+      deckId: q.quizId ? `qz:${q.quizId}` : q.deckId,
       at: q.at,
     }));
   return [...items, ...quizzes].sort((a, b) => b.at - a.at).slice(0, max);
@@ -110,6 +126,7 @@ export function todoList(d: Dataset, max = 3): TodoEntry[] {
       sort: new Date(i.reviewDue! + 'T12:00:00').getTime(),
     }));
   const decks = d.decks
+    .filter((k) => !k.inactive)
     .map((k) => ({ k, due: queueFor(d, k.id).length }))
     .filter((x) => x.due > 0)
     .map((x) => ({

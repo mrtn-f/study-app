@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, CardSource, ReviewLog } from '../types';
 import { useStore } from '../store';
 import { queueFor } from '../lib/derived';
+import { scopeTitle } from '../lib/supersets';
 import { previewLabel, schedule, type Grade } from '../lib/srs';
 import { api } from '../lib/api';
 import { CardView, type Outcome } from './CardView';
@@ -41,7 +42,9 @@ export function Review({
   const firstSeen = useRef(new Map<string, boolean>());
 
   const card: Card | undefined = data.cards.find((c) => c.id === queue[pos]);
-  const deck = deckId ? data.decks.find((d) => d.id === deckId) : undefined;
+  // deckId is a scope: one set, 'g:<superset>', 'sel' (quick selection) or '' (all active sets) — lib/supersets.ts
+  const deck = deckId && !deckId.startsWith('g:') && deckId !== 'sel' ? data.decks.find((d) => d.id === deckId) : undefined;
+  const scopeName = deckId.startsWith('g:') || deckId === 'sel' ? scopeTitle(data, deckId) : deck?.title;
 
   // play the highlight animation only the very first time a card is shown
   const animate = useMemo(() => {
@@ -106,7 +109,7 @@ export function Review({
           <span className="big-check">
             <Icon name="check" size={30} stroke={2.4} />
           </span>
-          <h2>Nothing due{deck ? ` in “${deck.title}”` : ''}</h2>
+          <h2>Nothing due{scopeName ? ` in “${scopeName}”` : ''}</h2>
           <p>All caught up. New cards come in each day (Settings → new cards per day).</p>
           {onClose && (
             <button className="btn" onClick={onClose}>
@@ -156,7 +159,10 @@ export function Review({
   return (
     <div className={`review ${embedded ? 'embedded' : ''}`}>
       <div className="review-top">
-        <span className="review-deck">{deck?.title ?? data.decks.find((d) => d.id === card.deckId)?.title}</span>
+        <span className="review-deck">
+          {scopeName && !deck ? `${scopeName} · ` : ''}
+          {deck?.title ?? data.decks.find((d) => d.id === card.deckId)?.title}
+        </span>
         <span className="review-left">{left} left</span>
         {onClose && (
           <button className="icon-btn" onClick={onClose} aria-label="Close review">

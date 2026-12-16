@@ -85,7 +85,17 @@ export function searchAll(
   if (want('sets'))
     for (const d of data.decks) {
       const s = score(d.title, q);
-      if (s) hits.push({ key: d.id, group: 'sets', title: d.title, sub: `${data.cards.filter((c) => c.deckId === d.id).length} cards`, icon: 'cards', score: s, deckId: d.id });
+      if (s) hits.push({ key: d.id, group: 'sets', title: d.title, sub: `${data.cards.filter((c) => c.deckId === d.id).length} cards${d.inactive ? ' · inactive' : ''}`, icon: 'cards', score: s, deckId: d.id });
+    }
+  if (want('sets'))
+    for (const g of data.deckGroups ?? []) {
+      const s = score(g.title, q);
+      if (s) hits.push({ key: `g:${g.id}`, group: 'sets', title: g.title, sub: 'Superset · study every set in it', icon: 'folder', score: s, deckId: `g:${g.id}` });
+    }
+  if (want('sets'))
+    for (const z of data.quizSets ?? []) {
+      const s = score(z.title, q);
+      if (s) hits.push({ key: `qz:${z.id}`, group: 'sets', title: z.title, sub: `Quiz · ${z.questions.length} questions`, icon: 'quiz', score: s, deckId: `qz:${z.id}` });
     }
   if (want('actions'))
     for (const a of actions) {

@@ -10,6 +10,7 @@ A set is one Markdown file: optional front matter, then one card per "## " headi
 deck: Eigenvalues                     # set title (required when importing as a new set)
 description: Linear Algebra, lecture 4
 folder: Linear Algebra                # library folder (created if missing)
+superset: Uni / Semester 3 / Linear Algebra   # where the set sits on the Flashcards page (nested supersets, created if missing)
 source: Lecture 4 – Eigenvalues       # default note for [[#Section]] links
 tags: [linear-algebra, exam]
 ---
@@ -48,6 +49,9 @@ $x^2$ inline math, $$\\int_0^1 f(x)\\,dx$$ display math (KaTeX / LaTeX)
 \`\`\`python … \`\`\` code blocks,  ![alt](image-url) images,  [text](https://…) links
 
 ## Rules
+- Language: write the cards in the language of the source material (German notes → German cards), unless the user
+  asks for another language. Keep technical terms as the source uses them. Card keywords (Q, A, MC, GAP, TF, true,
+  false, @source …) always stay in English.
 - Write "## Q:", "## MC:", "## GAP", "## TF:" exactly like this (case does not matter).
 - Highlight only the 1–3 words that matter, never whole sentences.
 - Don't highlight inside MC options, TF statements or gaps (it would give the answer away); highlight in answers and explanations.

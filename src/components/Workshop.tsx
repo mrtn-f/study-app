@@ -17,6 +17,7 @@ import { headingsOf, uid } from '../lib/ids';
 import { plainText } from '../lib/markdown';
 import { api, downloadText, type ClaudeStatus } from '../lib/api';
 import { DECK_COLORS } from '../lib/palette';
+import { pathLabel, setActive } from '../lib/supersets';
 import { CardView } from './CardView';
 import { Icon } from './Icon';
 
@@ -31,7 +32,7 @@ export function deckMarkdown(d: Dataset, deck: Deck) {
   const cards = d.cards.filter((c) => c.deckId === deck.id);
   const source = deck.sourceItemId ? d.items.find((i) => i.id === deck.sourceItemId)?.title : undefined;
   return toCardMarkdown(
-    { deck: deck.title, description: deck.description, folder: d.folders.find((f) => f.id === deck.folderId)?.name, source },
+    { deck: deck.title, description: deck.description, folder: d.folders.find((f) => f.id === deck.folderId)?.name, superset: pathLabel(d, deck.groupId).replace(/ › /g, ' / ') || undefined, source },
     cards,
     titleOfFn(d),
   );
@@ -141,8 +142,9 @@ function SetList() {
                 <span className="deck-stripe" />
                 <b>{deck.title}</b>
                 <span className="muted">
-                  {s.total} cards · {s.due} due{deck.origin ? ` · ${deck.origin}` : ''}
+                  {s.total} cards · {s.due} due{deck.inactive ? ' · inactive' : ''}{deck.origin ? ` · ${deck.origin}` : ''}
                 </span>
+                {deck.groupId && <span className="deck-path">{pathLabel(data, deck.groupId)}</span>}
                 {src && (
                   <span className="deck-src">
                     <Icon name="link" size={12} /> {src.title}
@@ -152,9 +154,6 @@ function SetList() {
               <div className="deck-actions">
                 <button className="btn small primary" disabled={!s.due} onClick={() => nav.openTab('review', deck.id)}>
                   Review
-                </button>
-                <button className="btn small" disabled={!s.total} onClick={() => nav.openTab('quiz', deck.id)}>
-                  Quiz
                 </button>
                 <button className="icon-btn" title="Edit" aria-label="Edit" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
                   <Icon name="edit" size={15} />
@@ -233,6 +232,23 @@ export function DeckEditor({
             </select>
           </label>
           <label>
+            Superset{' '}
+            <select value={deck.groupId ?? ''} onChange={(e) => setDeck({ groupId: e.target.value || null })}>
+              <option value="">— (top level)</option>
+              {data.deckGroups
+                .map((g) => ({ g, label: pathLabel(data, g.id) }))
+                .sort((a, b) => a.label.localeCompare(b.label))
+                .map(({ g, label }) => (
+                  <option key={g.id} value={g.id}>
+                    {label}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="de-active">
+            <input type="checkbox" checked={!deck.inactive} onChange={(e) => update((d) => setActive(d, [deck.id], e.target.checked))} /> Active
+          </label>
+          <label>
             Lecture note{' '}
             <select value={deck.sourceItemId ?? ''} onChange={(e) => setDeck({ sourceItemId: e.target.value || undefined })}>
               <option value="">—</option>
@@ -251,10 +267,7 @@ export function DeckEditor({
         </div>
         <div className="cv-row">
           <button className="btn primary" disabled={!s.due} onClick={() => nav.openTab('review', deck.id, { where: embedded ? 'right' : 'focus' })}>
-            <Icon name="play" size={14} /> Review {s.due}
-          </button>
-          <button className="btn" disabled={!s.total} onClick={() => nav.openTab('quiz', deck.id, { where: embedded ? 'right' : 'focus' })}>
-            <Icon name="quiz" size={14} /> Quiz
+            <Icon name="play" size={14} /> Review
           </button>
           {!embedded && (
             <button className="btn" onClick={() => nav.openTab('deck', deck.id, { where: 'right' })} title="Open this set in the Library workspace, next to your notes">
@@ -620,7 +633,7 @@ function NewSet() {
     update((d) => {
       const r = importParsed(d, parsed, { folderId: folderId || null, sourceItemId: sourceId || undefined, origin: 'Workshop' });
       id = r.deck.id;
-      return { ...d, folders: r.folders, decks: [...d.decks, r.deck], cards: [...d.cards, ...r.cards] };
+      return { ...d, folders: r.folders, deckGroups: r.deckGroups, decks: [...d.decks, r.deck], cards: [...d.cards, ...r.cards] };
     });
     nav.openWorkshop({ panel: 'sets', deckId: id });
   };
@@ -696,7 +709,7 @@ function ImportPreview({ parsed, initialTitle, origin, onImported }: { parsed: P
       const r = importParsed(d, parsed, { title, folderId: folderId || null, sourceItemId: sourceId || undefined, origin, intoDeckId: into || undefined });
       id = r.deck.id;
       const decks = into ? d.decks.map((k) => (k.id === into ? r.deck : k)) : [...d.decks, r.deck];
-      return { ...d, folders: r.folders, decks, cards: [...d.cards, ...r.cards] };
+      return { ...d, folders: r.folders, deckGroups: r.deckGroups, decks, cards: [...d.cards, ...r.cards] };
     });
     onImported?.();
     nav.openWorkshop({ panel: 'sets', deckId: id });

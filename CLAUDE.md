@@ -96,8 +96,30 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   **Deck Tailor** (Claude upgrades a CSV / Anki / text file: highlights, MC / gap cards, links into a note; then import
   or download).
 
+## Flashcard supersets + active sets
+
+- `Deck.groupId` → `DeckGroup` (`data.deckGroups`, nested via `parentId`), helpers in `src/lib/supersets.ts`. The
+  Flashcards page browses them like folders (`ui['cards.group']`, breadcrumb = drop target; drag sets / supersets onto
+  a superset to move them). Every level can be studied: review **scopes** are `''` (all active sets), `'sel'` (the
+  quick selection, `ui['cards.pick']`), `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`.
+- `Deck.inactive`: listed below the active sets, left out of `''` (Review all), supersets and Up next.
+- Card Markdown front matter `superset: Uni / Semester 3 / Algorithms` files an imported set (created if missing).
+
+## Quizzes
+
+- `QuizSet` (`data.quizSets`): questions in Card Markdown (parsed by `quizFromMarkdown` in `src/lib/quizzes.ts`,
+  pure), `sourceItemIds`, `folderId` (common Library folder of its documents → section on the Quizzes page).
+  Attempts are `QuizResult`s with `quizId`; the `Quiz` component runs a QuizSet when given `'qz:<id>'`.
+- Quizzes page: Continue / latest row, Due next (`quizDue`: never taken → now, then 1 / 3 / 7 / 14 days by score),
+  sections by folder. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
+  `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
+  in the background; running / failed jobs show as cards. The demo build answers with a sample quiz.
+
 ## Claude
 
+- **Connector rule:** whenever a feature is added or changed (any feature, not only flashcards), update the my-study
+  connector in the same change: `INSTRUCTIONS`, `study_overview` and the tools in `mcp/server.ts`, the table in
+  `docs/CONNECTOR.md`, and `src/lib/formatGuide.ts` + `docs/CARD_FORMAT.md` for format changes.
 - Deck Tailor (`server/claude.ts`, `POST /api/claude/tailor`): Claude Code CLI on this Mac first (`claude -p`, override
   `CLAUDE_BIN`), else the Claude API with a key saved in Settings — stored server-side in
   `~/Library/Application Support/MyStudy/secrets.json` (0600), never sent to the browser or put in git.

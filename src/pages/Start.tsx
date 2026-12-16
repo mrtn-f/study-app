@@ -219,7 +219,7 @@ export function StartA() {
               ['page', 'Blank page', 'Notes with math, code and links', () => s.newPage()],
               ['pdf', 'Read a PDF', 'Import it, read and write on it', () => s.pick('.pdf')],
               ['cards', 'Flashcard deck', 'Write, import or tailor a set', () => nav.openWorkshop({ panel: 'new' })],
-              ['quiz', 'Quiz', 'Test yourself on a set', () => nav.go('quizzes')],
+              ['quiz', 'Quiz', 'Claude quizzes you on your notes', () => nav.go('quizzes')],
             ] as const
           ).map(([icon, title, sub, fn]) => (
             <button key={title} className="act" onClick={fn}>
@@ -484,7 +484,7 @@ export function StartC({ preview }: { preview?: boolean } = {}) {
           () => nav.go('flashcards'),
           s.due ? <span className="due">{s.due} due</span> : undefined,
         )}
-        {tile('quiz', 'Quizzes', 'Test yourself on any card set.', () => nav.go('quizzes'))}
+        {tile('quiz', 'Quizzes', 'Claude writes quizzes from your notes and PDFs.', () => nav.go('quizzes'))}
         {tile('calendar', 'Today', s.cal?.connected ? `From MyCalendar: ${calendarLine(s.cal)}` : 'Connect MyCalendar to see your day here.', () => nav.go('settings'))}
       </nav>
 

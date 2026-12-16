@@ -6,6 +6,7 @@
 import type { Card, CardOption, CardSource, Dataset, Deck, Item } from '../types';
 import { parseCardMarkdown, parseSourceRef, type ParseResult, type ParsedCard, type SetMeta } from './cardFormat';
 import { headingsOf, slugify, uid } from './ids';
+import { ensureGroupPath } from './supersets';
 import { DECK_COLORS } from './palette';
 
 /* ------------------------------------------------------------------ CSV */
@@ -202,6 +203,8 @@ export interface ImportOptions {
   origin?: string;
   /** add to this deck instead of making a new one */
   intoDeckId?: string;
+  /** superset for a new set (else meta.superset is used) */
+  groupId?: string | null;
 }
 
 const findNote = (items: Item[], title: string) => {
@@ -234,8 +237,15 @@ export function importParsed(
   data: Dataset,
   parsed: { meta: SetMeta; cards: ParsedCard[] },
   opts: ImportOptions = {},
-): { deck: Deck; cards: Card[]; folders: Dataset['folders'] } {
+): { deck: Deck; cards: Card[]; folders: Dataset['folders']; deckGroups: Dataset['deckGroups'] } {
   const now = Date.now();
+  let deckGroups = data.deckGroups ?? [];
+  let groupId = opts.groupId ?? null;
+  if (!opts.groupId && parsed.meta.superset) {
+    const r = ensureGroupPath({ ...data, deckGroups }, parsed.meta.superset);
+    deckGroups = r.d.deckGroups;
+    groupId = r.id;
+  }
   let folders = data.folders;
   let folderId = opts.folderId ?? null;
   if (folderId === null && parsed.meta.folder) {
@@ -263,6 +273,7 @@ export function importParsed(
     createdAt: now,
     updatedAt: now,
     origin: opts.origin,
+    ...(groupId ? { groupId } : {}),
   };
   const cards: Card[] = parsed.cards.map((p, i) => ({
     id: uid('c'),
@@ -279,5 +290,5 @@ export function importParsed(
     srs: newSrs(),
     createdAt: now + i,
   }));
-  return { deck: { ...deck, updatedAt: now }, cards, folders };
+  return { deck: { ...deck, updatedAt: now }, cards, folders, deckGroups };
 }
