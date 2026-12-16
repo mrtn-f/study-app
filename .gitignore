@@ -8,3 +8,4 @@ azure/functions/dist/
 azure/functions/release.zip
 release
 electron/dist
+dist-ios

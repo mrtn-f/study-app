@@ -17,7 +17,7 @@ export interface Folder {
   space?: 'pages';
 }
 
-export type ItemKind = 'note' | 'pdf' | 'image' | 'file';
+export type ItemKind = 'note' | 'pdf' | 'image' | 'file' | 'notebook';
 
 export interface InkStroke {
   /** pen = opaque line, marker = translucent highlighter */
@@ -26,6 +26,62 @@ export interface InkStroke {
   width: number;
   /** points in page coordinates (0..1 of the page width / height) with pressure */
   pts: [number, number, number][];
+}
+
+/**
+ * PDF workspace (LiquidText-style): excerpts pulled out of the PDF and free notes, laid out on a canvas beside it.
+ * An excerpt remembers where it came from (page + text rectangles in page coordinates 0..1), so tapping it jumps back.
+ */
+export interface Excerpt {
+  id: string;
+  kind: 'excerpt' | 'note';
+  text: string;
+  page?: number;
+  rects?: [number, number, number, number][];
+  /** position on the workspace canvas (px) */
+  x: number;
+  y: number;
+  color: string;
+  /** your own words under an excerpt */
+  note?: string;
+  createdAt: number;
+}
+
+/** notebook page backgrounds (GoodNotes-style paper) */
+export type SheetTemplate = 'blank' | 'lined' | 'grid' | 'dotted' | 'cornell';
+
+/** an image placed on a notebook page; position and size in page coordinates (x, w: 0..1 of the width; y, h: of the height) */
+export interface PlacedImage {
+  id: string;
+  fileId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** typed text on a notebook page (same coordinates as PlacedImage, h unused) */
+export interface SheetText {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  text: string;
+  size?: number;
+  color?: string;
+}
+
+/** one page of a notebook */
+export interface Sheet {
+  id: string;
+  template: SheetTemplate;
+  /** height / width (A4 portrait = 1.414; an imported PDF page keeps its own) */
+  ratio: number;
+  /** an imported PDF page or image as the paper */
+  bg?: { fileId: string; kind: 'pdf' | 'image'; page?: number };
+  ink: InkStroke[];
+  images?: PlacedImage[];
+  texts?: SheetText[];
 }
 
 export interface NoteComment {
@@ -56,6 +112,12 @@ export interface Item {
   pages?: number;
   /** pdf ink per page number (1-based) */
   ink?: Record<string, InkStroke[]>;
+  /** pdf: excerpts + notes on the workspace beside it */
+  excerpts?: Excerpt[];
+  /** notebook: its pages */
+  sheets?: Sheet[];
+  /** notebook: cover colour */
+  cover?: string;
   comments?: NoteComment[];
   /** marked "review this" — shows in Up next */
   reviewDue?: string;

@@ -9,7 +9,8 @@ import { api, type ClaudeStatus } from '../lib/api';
 import { useCalendarToday } from '../lib/useCalendar';
 import { useNav } from '../nav';
 import { useUi } from '../store';
-import { saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { connectionCode, connectWithCode, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { NATIVE } from '../native/platform';
 import { openBackupDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
 import { BIN_DAYS } from '../lib/bin';
@@ -209,6 +210,8 @@ function SyncSettings() {
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
   const [err, setErr] = useState('');
+  const [code, setCode] = useState('');
+  const [copied, setCopied] = useState(false);
   const { setUi } = useUi();
   useEffect(() => {
     const load = () =>
@@ -266,6 +269,57 @@ function SyncSettings() {
           aria-label="Sync with the cloud"
         />
       </div>
+      {NATIVE ? (
+        <div className="set-row">
+          <div>
+            <b>Connection code</b>
+            <p className="muted">On your Mac: MyStudy → Settings → Sync → Copy connection code. Paste it here to sync this device with the Mac.</p>
+          </div>
+          <div className="key-field">
+            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="mystudy1:…" autoCapitalize="off" autoCorrect="off" />
+            <button
+              className="btn"
+              disabled={!code.trim()}
+              onClick={async () => {
+                setErr('');
+                try {
+                  setSt(await connectWithCode(code));
+                  setUi('sync.enabled', '1');
+                  setCode('');
+                } catch (e) {
+                  setErr((e as Error).message);
+                }
+              }}
+            >
+              Connect
+            </button>
+          </div>
+        </div>
+      ) : (
+        st?.configured && (
+          <div className="set-row">
+            <div>
+              <b>iPad and iPhone</b>
+              <p className="muted">Copy the connection code and paste it in MyStudy on your iPad or iPhone (Settings → Sync). It contains the access key — keep it to yourself.</p>
+            </div>
+            <button
+              className="btn"
+              onClick={async () => {
+                setErr('');
+                try {
+                  await navigator.clipboard.writeText(await connectionCode());
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 2000);
+                } catch (e) {
+                  setErr((e as Error).message);
+                }
+              }}
+            >
+              {copied ? 'Copied' : 'Copy connection code'}
+            </button>
+          </div>
+        )
+      )}
       <div className="set-row">
         <div>
           <b>Backend address</b>
@@ -281,7 +335,7 @@ function SyncSettings() {
       <div className="set-row">
         <div>
           <b>Access key</b>
-          <p className="muted">Kept in MyStudy’s folder on this Mac only.</p>
+          <p className="muted">{NATIVE ? 'Kept in the MyStudy app on this device only.' : 'Kept in MyStudy’s folder on this Mac only.'}</p>
         </div>
         <div className="key-field">
           <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={st?.hasToken ? 'A key is saved' : 'Paste the key'} disabled={!st} />

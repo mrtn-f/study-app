@@ -43,6 +43,11 @@ const PATHS: Record<string, string> = {
   menu: 'M4 7h16 M4 12h16 M4 17h16',
   wand: 'M5 19L17 7 M15 5l4 4 M8 4v2 M4 8h2 M18 14v2 M14 18h2',
   undo: 'M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3',
+  notebook: 'M6 3h12v18H6z M9 3v18 M4 7h3 M4 12h3 M4 17h3 M12 8h4',
+  text: 'M5 6V4h14v2 M12 4v16 M9 20h6',
+  lasso: 'M12 5c5 0 8 2 8 5s-3 5-8 5-8-2-8-5 3-5 8-5z M7 14c-1 2 0 4 2 5',
+  layers: 'M12 3l9 5-9 5-9-5z M3 13l9 5 9-5',
+  camera: 'M4 7h4l2-3h4l2 3h4v13H4z M12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7',
   zoomIn: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5 M11 8v6 M8 11h6',
   zoomOut: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5 M8 11h6',
 };
@@ -68,4 +73,4 @@ export function Icon({ name, size = 18, stroke = 1.8, className }: { name: IconN
   );
 }
 
-export const itemIcon = (kind: string) => (kind === 'note' ? 'page' : kind === 'pdf' ? 'pdf' : kind === 'image' ? 'image' : 'file');
+export const itemIcon = (kind: string) => (kind === 'note' ? 'page' : kind === 'pdf' ? 'pdf' : kind === 'image' ? 'image' : kind === 'notebook' ? 'notebook' : 'file');

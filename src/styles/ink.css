@@ -1,0 +1,600 @@
+/* PDF ink + workspace (views/PdfView.tsx), ink on any page (components/InkSurface.tsx), notebooks (views/NotebookView.tsx) */
+
+.ink-layer.ink-surface {
+  touch-action: auto; /* the page decides (InkSurface sets touch-action on it while a finger may draw) */
+}
+.tool-eraser .ink-layer {
+  pointer-events: all;
+  cursor: cell;
+}
+.tool-eraser .ink-layer .stroke:hover {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------------ PDF layout with the workspace */
+.pdf-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+.pdf-body .pdf-scroll {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: fit-content;
+  min-width: 100%;
+  margin: 0 auto;
+  will-change: transform;
+}
+.ws-toggle {
+  position: relative;
+}
+.ws-count {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  border-radius: 8px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  background: var(--badge-bg);
+  color: var(--badge-ink);
+}
+
+/* excerpt marks in the PDF */
+.xmarks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.xmark {
+  position: absolute;
+  background: color-mix(in srgb, var(--xc) 55%, transparent);
+  mix-blend-mode: multiply;
+  border-radius: 2px;
+}
+.xmark.flash {
+  animation: xflash 1.4s ease-out;
+}
+@keyframes xflash {
+  0%,
+  30% {
+    background: color-mix(in srgb, var(--xc) 100%, #f5a623 40%);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--xc) 70%, transparent);
+  }
+}
+.xmark-tab {
+  position: absolute;
+  right: -10px;
+  width: 8px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--xc);
+  box-shadow: 0 0 0 1px #0002;
+  z-index: 3;
+  cursor: pointer;
+}
+.xmark-tab::before {
+  content: '';
+  position: absolute;
+  inset: -8px -10px;
+}
+
+.excerpt-pop {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 70;
+  animation: toastIn 0.16s ease-out;
+}
+.excerpt-pop .btn {
+  box-shadow: 0 10px 30px -8px #0008;
+  cursor: grab;
+}
+
+/* the workspace canvas */
+.pdf-ws {
+  width: min(380px, 42%);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--panel, var(--stage-bg));
+  min-height: 0;
+}
+.ws-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.ws-head .muted {
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 14%, transparent) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+.ws-scroll.over {
+  outline: 2px dashed var(--text);
+  outline-offset: -6px;
+}
+.ws-canvas {
+  position: relative;
+}
+.ws-card {
+  position: absolute;
+  width: 220px;
+  padding: 10px 12px 6px;
+  border-radius: 12px;
+  background: var(--xc);
+  color: #2a2536;
+  box-shadow: 0 6px 18px -8px #0007, 0 0 0 1px #0001;
+  font-size: 12.5px;
+  line-height: 1.45;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: box-shadow 0.15s;
+}
+.ws-card.note {
+  background: #fffef8;
+  border-top: 4px solid #c9b6f2;
+}
+.ws-card.dragging {
+  cursor: grabbing;
+  box-shadow: 0 18px 40px -10px #0009;
+  z-index: 5;
+}
+.ws-card.pulse {
+  animation: wsPulse 1s ease-out;
+}
+@keyframes wsPulse {
+  0%,
+  40% {
+    box-shadow: 0 0 0 4px #f5a623, 0 10px 30px -8px #0008;
+  }
+}
+.ws-quote {
+  margin: 0 0 6px;
+  max-height: 180px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 85%, transparent);
+  mask-image: linear-gradient(#000 85%, transparent);
+}
+.ws-note {
+  width: 100%;
+  resize: none;
+  border: 0;
+  border-radius: 6px;
+  background: #ffffff8c;
+  color: inherit;
+  font: inherit;
+  padding: 4px 6px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ws-note.free {
+  background: transparent;
+  padding: 0;
+  font-size: 13px;
+}
+.ws-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  opacity: 0.62;
+  margin-top: 4px;
+}
+.ws-foot button {
+  padding: 4px;
+  border-radius: 6px;
+  color: inherit;
+}
+.ws-empty {
+  position: absolute;
+  left: 20px;
+  top: 30px;
+  width: 300px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .pdf-body {
+    flex-direction: column;
+  }
+  .pdf-ws {
+    width: auto;
+    height: 46%;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* ------------------------------------------------------------------ notebooks */
+.nb-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.nb-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--pdf-bg);
+}
+.nb-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 16px 60px;
+  width: fit-content;
+  min-width: 100%;
+  margin: 0 auto;
+  will-change: transform;
+}
+.nb-sheet-wrap {
+  flex: none;
+}
+.nb-sheet {
+  position: relative;
+  background-color: #fffefb;
+  border-radius: 6px;
+  box-shadow: 0 10px 30px -12px #0008, 0 0 0 1px #0001;
+  overflow: hidden;
+  --rule: #c3cfe4;
+}
+.nbt-text .nb-sheet {
+  cursor: text;
+}
+.nbt-pen .nb-sheet,
+.nbt-marker .nb-sheet {
+  cursor: crosshair;
+}
+.nbt-pen .nb-sheet .ink-layer,
+.nbt-marker .nb-sheet .ink-layer {
+  pointer-events: all;
+}
+/* paper */
+.paper-lined {
+  background-image: linear-gradient(to right, transparent calc(var(--u) * 90), #f0a3a3 calc(var(--u) * 90), #f0a3a3 calc(var(--u) * 91.5), transparent calc(var(--u) * 91.5)),
+    repeating-linear-gradient(to bottom, transparent 0 calc(var(--u) * 34 - 1px), var(--rule) calc(var(--u) * 34 - 1px) calc(var(--u) * 34));
+  background-position: 0 0, 0 calc(var(--u) * 110);
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 100% 100%;
+}
+.paper-grid {
+  background-image: linear-gradient(to right, var(--rule) 1px, transparent 1px), linear-gradient(to bottom, var(--rule) 1px, transparent 1px);
+  background-size: calc(var(--u) * 28) calc(var(--u) * 28);
+  background-position: calc(var(--u) * 6) calc(var(--u) * 6);
+}
+.paper-dotted {
+  background-image: radial-gradient(circle, #9aa7c0 calc(var(--u) * 1.6), transparent calc(var(--u) * 1.8));
+  background-size: calc(var(--u) * 30) calc(var(--u) * 30);
+  background-position: calc(var(--u) * 5) calc(var(--u) * 5);
+}
+.paper-cornell {
+  background-image: linear-gradient(to right, transparent 28%, #9db0d6 28%, #9db0d6 calc(28% + 1.5px), transparent calc(28% + 1.5px)),
+    linear-gradient(to bottom, transparent 80%, #9db0d6 80%, #9db0d6 calc(80% + 1.5px), transparent calc(80% + 1.5px)),
+    linear-gradient(to bottom, transparent 7%, #9db0d6 7%, #9db0d6 calc(7% + 1.5px), transparent calc(7% + 1.5px)),
+    repeating-linear-gradient(to bottom, transparent 0 calc(var(--u) * 34 - 1px), var(--rule) calc(var(--u) * 34 - 1px) calc(var(--u) * 34));
+}
+.nb-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+.nb-loading {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(45deg, #0000 0 10px, #0000000a 10px 20px);
+}
+.nb-obj {
+  position: absolute;
+  z-index: 1;
+}
+.nb-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nbt-hand .nb-img {
+  cursor: move;
+  touch-action: none;
+}
+.nb-obj.on {
+  outline: 2px solid #4f7cff;
+  outline-offset: 2px;
+}
+.nb-handle {
+  position: absolute;
+  right: -11px;
+  bottom: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #4f7cff;
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 3;
+}
+.nb-text {
+  min-height: 1em;
+}
+.nb-textarea {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  resize: none;
+  overflow: hidden;
+  padding: 0;
+  outline: none;
+}
+.nb-text:not(.on) .nb-textarea::placeholder {
+  color: transparent;
+}
+.nb-grip {
+  position: absolute;
+  left: -14px;
+  top: 2px;
+  width: 10px;
+  height: 18px;
+  border-radius: 3px;
+  background: radial-gradient(circle, #8892a8 1.2px, transparent 1.6px) 0 0 / 5px 5px;
+  cursor: move;
+  touch-action: none;
+  opacity: 0;
+}
+.nb-text.on .nb-grip,
+.nbt-hand .nb-text:hover .nb-grip,
+.nbt-text .nb-text:hover .nb-grip {
+  opacity: 1;
+}
+/* drawing tools: objects stay under the ink and don't take the pointer */
+.nbt-pen .nb-obj,
+.nbt-marker .nb-obj,
+.nbt-eraser .nb-obj {
+  pointer-events: none;
+}
+.nb-sheet .ink-layer {
+  z-index: 2;
+}
+.nb-objbar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+}
+.nb-sheet-foot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.nb-menu-wrap {
+  position: relative;
+}
+.nb-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 230px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--panel-solid, var(--stage-solid, #fff));
+  color: var(--text);
+  box-shadow: 0 18px 50px -12px #0009, 0 0 0 1px var(--line);
+}
+.nb-pop.up {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+.nb-pop > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 13.5px;
+  color: inherit;
+}
+.nb-pop > button:hover {
+  background: var(--btn-bg);
+}
+.nb-pop > button:disabled {
+  opacity: 0.45;
+}
+.nb-pop > button.danger {
+  color: #d6453d;
+}
+.nb-pop.papers {
+  min-width: 170px;
+}
+.nb-pop-papers {
+  display: flex;
+  gap: 6px;
+  padding: 4px 4px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.nb-pop-papers button {
+  padding: 3px;
+  border-radius: 6px;
+}
+.nb-pop-papers button.on {
+  outline: 2px solid #4f7cff;
+}
+.nb-paper-mini {
+  --u: 0.06px;
+  --rule: #b7c4dd;
+  display: inline-block;
+  width: 26px;
+  height: 34px;
+  border-radius: 3px;
+  background-color: #fffefb;
+  box-shadow: 0 0 0 1px #0002;
+  flex: none;
+}
+.nb-paper-mini.paper-lined,
+.nb-paper-mini.paper-cornell {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 4px, var(--rule) 4px 5px);
+}
+.nb-paper-mini.paper-grid {
+  background-image: linear-gradient(to right, var(--rule) 1px, transparent 1px), linear-gradient(to bottom, var(--rule) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+.nb-paper-mini.paper-dotted {
+  background-image: radial-gradient(circle, #8a98b4 0.8px, transparent 1px);
+  background-size: 4px 4px;
+}
+.rot90 {
+  transform: rotate(90deg);
+}
+.tb-btn.flip svg {
+  transform: scaleX(-1);
+}
+.nb-sizes {
+  display: inline-flex;
+  gap: 2px;
+}
+.nb-size {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+.nb-size span {
+  border-radius: 50%;
+  background: currentColor;
+}
+.nb-size.on {
+  background: var(--seg-on, var(--btn-bg));
+}
+.nb-add-end {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--line);
+  color: var(--muted);
+  font-weight: 600;
+}
+.nb-add-end:hover {
+  color: var(--text);
+}
+.nb-dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #0007;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.nb-dialog {
+  width: min(440px, 100%);
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--panel-solid, var(--stage-solid, #fff));
+  color: var(--text);
+  box-shadow: 0 30px 80px -20px #000a;
+}
+.nb-dialog h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.nb-range {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  font-weight: 600;
+}
+.nb-range input {
+  flex: 1;
+}
+.nb-dialog-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.nb-liblist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 50vh;
+  overflow: auto;
+  margin-top: 10px;
+}
+.nb-liblist button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: left;
+  color: inherit;
+}
+.nb-liblist button span {
+  flex: 1;
+}
+.nb-liblist button small {
+  color: var(--muted);
+}
+.nb-liblist button:hover {
+  background: var(--btn-bg);
+}

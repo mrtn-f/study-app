@@ -13,6 +13,7 @@ import { useNav } from '../nav';
 import type { CardSource, Dataset } from '../types';
 import { Icon, itemIcon } from './Icon';
 import { NoteView } from '../views/NoteView';
+import { NotebookView } from '../views/NotebookView';
 import { PdfView } from '../views/PdfView';
 import { Review } from './Review';
 import { Quiz } from './Quiz';
@@ -377,6 +378,7 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
       />
     );
   if (item.kind === 'pdf') return <PdfView item={item} anchor={tab.anchor} nonce={tab.nonce} active={active} />;
+  if (item.kind === 'notebook') return <NotebookView item={item} active={active} />;
   if (item.kind === 'image')
     return (
       <div className="image-view">

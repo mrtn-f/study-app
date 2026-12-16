@@ -8,6 +8,7 @@
  *   right-click for Open, Rename, Move to…, Pin, Copy to Library, Delete.
  */
 import { useMemo, useState, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
+import { NATIVE } from '../native/platform';
 import type { Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
@@ -191,7 +192,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   };
 
   // static: open / closed with the button; hover: the slim bar stretches into the navigator while pointed at
-  const hoverMode = ui[`${prefix}.mode`] === 'hover';
+  const hoverMode = ui[`${prefix}.mode`] === 'hover' && !NATIVE; // touch screens have no hover
   const busy = asking || !!renaming || !!newPage || !!menu || !!moving || !!copying;
   if (hoverMode) return <LiquidNav hold={busy}>{full('overlay')}</LiquidNav>;
   if (collapsed)
