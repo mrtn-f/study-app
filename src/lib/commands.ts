@@ -22,6 +22,7 @@ import { syncNow } from './syncClient';
 import { HOUR } from './spaces';
 import { newNote } from './notes';
 import { openQuickNote } from '../components/notes/QuickNote';
+import { openCollectionList } from '../components/notes/Collections';
 
 const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
   const n = newNote(patch);
@@ -87,7 +88,7 @@ const design = (id: Design, name: string): Action => ({
 
 export const ACTIONS: Action[] = [
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
-  { id: 'quick-note', title: 'Quick note', hint: 'A new note in a window on the right, from anywhere', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘P', run: () => openQuickNote() },
+  { id: 'quick-note', title: 'Quick note', hint: 'A new note in a window on the right (⌘N again tucks it away)', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘N', run: () => openQuickNote() },
   {
     id: 'new-collection',
     title: 'New collection',
@@ -97,6 +98,32 @@ export const ACTIONS: Action[] = [
     run: (c) => {
       c.update((d) => ({ ...d, folders: [...d.folders, { id: `f${Date.now().toString(36)}`, name: 'New collection', parentId: null, color: DECK_COLORS[d.folders.length % DECK_COLORS.length], createdAt: Date.now(), space: 'pages' }] }));
       c.nav.go('pages');
+    },
+  },
+  ...(['pinned', 'latest', 'collections'] as const).map(
+    (k): Action => ({
+      id: `notes-shelf-${k}`,
+      title: `${k === 'pinned' ? 'Pinned' : k === 'latest' ? 'Latest' : 'Collections'} in Notes: show all in two rows`,
+      hint: 'Same as swiping the knob beside the heading; run it again to go back',
+      icon: 'columns',
+      keywords: 'notes expand more scroll rows shelf knob swipe all',
+      run: (c) => {
+        const key = `notes.shelf.${k}`;
+        c.setUi(key, c.data.settings.ui[key] === '1' ? '' : '1');
+        c.nav.openPage('');
+      },
+    }),
+  ),
+  {
+    id: 'notes-collection-window',
+    title: 'Show all notes of a collection',
+    hint: 'Click a collection in the Notes sidebar, or “All n” on its stack',
+    icon: 'folder',
+    keywords: 'collection notes list previews window open',
+    when: (c) => c.data.folders.some((f) => f.space === 'pages'),
+    run: (c) => {
+      const f = c.data.folders.find((x) => x.space === 'pages');
+      if (f) openCollectionList(f.id);
     },
   },
   { id: 'note-share', title: 'Share a note', hint: 'Open a note, then the share button: Library, copy, export, WhatsApp, mail', icon: 'upload', keywords: 'send export pdf markdown whatsapp mail copy move library', run: (c) => c.nav.go('pages') },

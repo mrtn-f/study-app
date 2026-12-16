@@ -22,6 +22,8 @@ import { LiquidNav } from './LiquidNav';
 import { ContextMenu, FolderList, NewPagePop, Popover, type MenuItem, type Space } from './FolderPicker';
 import { openImport } from './ImportDialog';
 import { toast } from './Toast';
+import { COLLECTION_EVENT, openCollectionList } from './notes/Collections';
+import { focusTitle } from './notes/NoteEditor';
 
 const FOLDER_MIME = 'application/x-mystudy-folder';
 
@@ -250,9 +252,11 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             e.dataTransfer.setData(FOLDER_MIME, f.id);
             e.dataTransfer.effectAllowed = 'move';
           }}
-          onClick={() => {
-            toggle(f.id);
+          onClick={(e) => {
             setSelFolder(f.id);
+            // Notes: a click shows the collection's notes in the big window, only the arrow folds it open here
+            if (isPages && !(e.target as HTMLElement).closest('.tr-caret')) openCollectionList(f.id);
+            else toggle(f.id);
           }}
           onDoubleClick={() => setRenaming(f.id)}
           onContextMenu={(e) => folderMenu(e, f)}
@@ -320,7 +324,17 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           )}
         </div>
         <div className="nav-actions">
-          <button onClick={(e) => setNewPage(e.currentTarget.getBoundingClientRect())}>
+          <button
+            onClick={(e) => {
+              // Notes: a new note opens straight away, the title typed first becomes its name; a collection can be
+              // chosen later in the note's top bar
+              if (isPages) {
+                const id = createNote(update, { space: 'pages' });
+                focusTitle(id);
+                nav.openPage(id);
+              } else setNewPage(e.currentTarget.getBoundingClientRect());
+            }}
+          >
             <Icon name="plus" size={14} /> {isPages ? 'Note' : 'Page'}
           </button>
           <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'}>
@@ -345,6 +359,18 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             </>
           ) : (
             <>
+              {isPages && (
+                <button
+                  className={`nav-back ${nav.page === 'pages' && !nav.pageId && !sessionStorage.getItem('mystudy/collection') ? 'here' : ''}`}
+                  onClick={() => {
+                    sessionStorage.setItem('mystudy/collection', '');
+                    window.dispatchEvent(new CustomEvent(COLLECTION_EVENT, { detail: '' }));
+                    nav.openPage('');
+                  }}
+                >
+                  <Icon name="chevronLeft" size={13} stroke={2.2} /> All notes
+                </button>
+              )}
               {pinned.length > 0 && (
                 <>
                   <p className="k">PINNED</p>

@@ -104,10 +104,23 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
-- **⌘P** anywhere (`QuickNote.tsx`, mounted in App): on the Notes screen it opens the New note box, elsewhere a side
-  window on the right with a `draft` note (saves live; ✓ keeps it, ✕ discards after a confirmation, "Notes" continues
-  there; clicking outside only dims it). Empty drafts left behind are dropped on start (`dropEmptyDrafts`). Leaving an
-  empty note also uncreates it. `confirmNote` (`Confirm.tsx`) is the small confirmation dialog.
+- **⌘N** anywhere (`QuickNote.tsx`, mounted in App): on the Start page it goes to Notes and opens the New note box, on
+  the Notes screen it opens that box, elsewhere a side window on the right with a `draft` note (saves live and is listed
+  in Notes right away; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes
+  it after a confirmation, ✓ keeps it and closes, so the next ⌘N starts empty; "Notes" continues there; clicking
+  outside only dims it). A draft with text left when the app closed comes back on the next ⌘N; empty ones are dropped
+  on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. `confirmNote` (`Confirm.tsx`) is the small
+  confirmation dialog.
+- New note box: shows its ghost second line while closed, flows down a little on hover, all the way on click.
+- Section knob (`Shelf.tsx`) beside Pinned / Latest / Collections: swipe right (or click) → the section pours out into
+  two rows that scroll sideways through every entry (Latest then shows all notes), swipe back → as before
+  (`ui['notes.shelf.<name>']`).
+- "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): big page
+  previews (default) | grid | list (`ui['notes.collView']`). In the Notes sidebar a click on a collection opens it, only
+  the arrow folds it open; "‹ All notes" sits above Pinned. "+ Note" there opens a new note at once with the cursor in
+  its title (`focusTitle`). Moving a note that is already in a collection to another one (or out) asks first.
+- To-dos have no bullet in front of the box (notes.css); Enter in a to-do makes the next to-do, Enter on an empty one
+  leaves the list (RichEditor).
 ## Flashcards
 
 - Format: **MyStudy Card Markdown** (`.cards.md`) + CSV, parser/serialiser in `src/lib/cardFormat.ts` and

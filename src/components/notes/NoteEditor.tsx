@@ -31,6 +31,10 @@ function pickImage(): Promise<File | null> {
   });
 }
 
+let titleFocus = '';
+/** the next editor that shows this note puts the cursor into its title */
+export const focusTitle = (id: string) => void (titleFocus = id);
+
 export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { item: Item; variant?: 'page' | 'side'; actions?: ReactNode; autoFocus?: boolean }) {
   const { data, update } = useStore();
   const nav = useNav();
@@ -73,6 +77,15 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     document.addEventListener('selectionchange', on);
     return () => document.removeEventListener('selectionchange', on);
   }, []);
+
+  // a note made with "+ Note" starts with the cursor in its title
+  const titleRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (titleFocus !== item.id) return;
+    titleFocus = '';
+    const t = window.setTimeout(() => titleRef.current?.focus(), 80);
+    return () => window.clearTimeout(t);
+  }, [item.id]);
 
   useEffect(() => {
     if (!autoFocus) return;
@@ -215,9 +228,9 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
             {fmtBtn(<u>U</u>, `Underline  ${MOD}U`, act.u, () => api.current?.fmt('underline'))}
             {fmtBtn(<s>S</s>, `Strikethrough  ${MOD}⇧X`, act.s, () => api.current?.fmt('strikeThrough'))}
             <span className="nfb-sep" />
-            {fmtBtn('•', 'Bulleted list', blk === 'ul', () => api.current?.block('ul'))}
-            {fmtBtn('1.', 'Numbered list', blk === 'ol', () => api.current?.block('ol'))}
-            {fmtBtn(<span className="nfb-box" />, 'To-do', false, () => api.current?.run('todo'))}
+            {fmtBtn(<ListGlyph kind="ul" />, 'Bulleted list', blk === 'ul', () => api.current?.block('ul'))}
+            {fmtBtn(<ListGlyph kind="ol" />, 'Numbered list', blk === 'ol', () => api.current?.block('ol'))}
+            {fmtBtn(<ListGlyph kind="todo" />, 'To-do list', false, () => api.current?.run('todo'))}
             {fmtBtn(<span className="nfb-hl">ab</span>, `Highlight  ${MOD}E`, false, () => api.current?.highlight('yellow'))}
           </div>
         )}
@@ -238,6 +251,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         >
           <input
+            ref={titleRef}
             className="ne-title"
             value={auto ? '' : item.title}
             placeholder={auto && item.title !== UNTITLED ? item.title : 'Title'}
@@ -312,4 +326,25 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     const r = resolveWiki(data, target, item.id);
     if (r) nav.openItem(r.itemId, r.anchor);
   }
+}
+
+/** list buttons: three markers stacked, each with a line beside it (dots / 1 2 3 / boxes) */
+function ListGlyph({ kind }: { kind: 'ul' | 'ol' | 'todo' }) {
+  const line = { stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const };
+  return (
+    <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true" className="nfb-list">
+      {[3.5, 9, 14.5].map((y, n) => (
+        <g key={y}>
+          {kind === 'ul' && <circle cx="3" cy={y} r="1.6" fill="currentColor" />}
+          {kind === 'ol' && (
+            <text x="3" y={y + 2.6} textAnchor="middle" fontSize="7.4" fontWeight="700" fill="currentColor" fontFamily="system-ui, sans-serif">
+              {n + 1}
+            </text>
+          )}
+          {kind === 'todo' && <rect x="0.9" y={y - 2.2} width="4.4" height="4.4" rx="1.1" fill={n === 0 ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.2" />}
+          <line x1="8" x2="19" y1={y} y2={y} {...line} />
+        </g>
+      ))}
+    </svg>
+  );
 }

@@ -24,9 +24,10 @@ import { headingsOf, uid } from '../lib/ids';
 import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
 import { NoteEditor } from '../components/notes/NoteEditor';
 import { ShareMenu } from '../components/notes/ShareMenu';
-import { CollectionStack } from '../components/notes/Collections';
+import { COLLECTION_EVENT, CollectionStack } from '../components/notes/Collections';
 import { confirmNote } from '../components/notes/Confirm';
 import { FRESH_EVENT } from '../components/notes/QuickNote';
+import { ShelfBox, ShelfHead, useShelf } from '../components/notes/Shelf';
 import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
 import '../styles/notes.css';
@@ -66,6 +67,20 @@ function PageEditor({ item }: { item: Item }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [item.id],
   );
+  // moving a note out of the collection it is in asks first; putting a loose note into one doesn't
+  const moveTo = async (id: string | null, name?: string) => {
+    if (id === item.folderId) return;
+    if (coll) {
+      const to = id ? { name: name ?? data.folders.find((f) => f.id === id)?.name ?? 'the collection' } : undefined;
+      const ok = await confirmNote({
+        title: to ? `Move to “${to.name}”?` : `Take it out of “${coll.name}”?`,
+        text: to ? `“${item.title}” leaves “${coll.name}”.` : 'The note stays in Notes, just not in a collection.',
+        yes: to ? 'Move' : 'Take out',
+      });
+      if (!ok) return;
+    }
+    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, folderId: id } : i)) }));
+  };
   const back = sessionStorage.getItem(SS) ? data.folders.find((f) => f.id === sessionStorage.getItem(SS)) : undefined;
   return (
     <div className="wm-group page-pane">
@@ -83,13 +98,13 @@ function PageEditor({ item }: { item: Item }) {
         </span>
       </div>
       <NoteEditor key={item.id} item={item} actions={<PageActions item={item} onGone={() => nav.openPage('')} />} />
-      {pick && <CollectionPicker at={pick} value={item.folderId} onClose={() => setPick(null)} onPick={(id) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, folderId: id } : i)) }))} />}
+      {pick && <CollectionPicker at={pick} value={item.folderId} onClose={() => setPick(null)} onPick={(id, name) => void moveTo(id, name)} />}
     </div>
   );
 }
 
 /** choose (or make) the collection a note is in */
-function CollectionPicker({ at, value, onPick, onClose }: { at: DOMRect; value: string | null; onPick: (id: string | null) => void; onClose: () => void }) {
+function CollectionPicker({ at, value, onPick, onClose }: { at: DOMRect; value: string | null; onPick: (id: string | null, name?: string) => void; onClose: () => void }) {
   const { data, update } = useStore();
   const [name, setName] = useState('');
   const colls = data.folders.filter(isCollection).sort((a, b) => a.name.localeCompare(b.name));
@@ -97,18 +112,18 @@ function CollectionPicker({ at, value, onPick, onClose }: { at: DOMRect; value: 
     if (!name.trim()) return;
     const id = uid('f');
     update((d) => ({ ...d, folders: [...d.folders, { id, name: name.trim(), parentId: null, color: COLLECTION_COLORS[colls.length % COLLECTION_COLORS.length], createdAt: Date.now(), space: 'pages' }] }));
-    onPick(id);
     onClose();
+    onPick(id, name.trim());
   };
   return (
     <Popover at={at} onClose={onClose} width={260}>
       <p className="fp-k">Collection</p>
       <div className="fp-list">
-        <button className={`fp-row ${value === null ? 'on' : ''}`} onClick={() => (onPick(null), onClose())}>
+        <button className={`fp-row ${value === null ? 'on' : ''}`} onClick={() => (onClose(), onPick(null))}>
           <Icon name="x" size={13} /> None
         </button>
         {colls.map((c) => (
-          <button key={c.id} className={`fp-row ${value === c.id ? 'on' : ''}`} onClick={() => (onPick(c.id), onClose())}>
+          <button key={c.id} className={`fp-row ${value === c.id ? 'on' : ''}`} onClick={() => (onClose(), onPick(c.id, c.name))}>
             <span className="dot" style={{ background: c.color }} /> {c.name}
           </button>
         ))}
@@ -194,6 +209,11 @@ function NotesHome({ preview }: { preview?: boolean }) {
     sessionStorage.setItem(SS, id ?? '');
     setCollState(id);
   };
+  useEffect(() => {
+    const go = (e: Event) => setColl((e as CustomEvent<string>).detail || null);
+    window.addEventListener(COLLECTION_EVENT, go);
+    return () => window.removeEventListener(COLLECTION_EVENT, go);
+  }, []);
   const colls = data.folders.filter(isCollection);
   const cur = colls.find((f) => f.id === coll);
   useEffect(() => {
@@ -202,21 +222,26 @@ function NotesHome({ preview }: { preview?: boolean }) {
   }, [coll, cur]);
   const notes = data.items.filter(listed);
   const shown = (cur ? notesIn(data, cur.id) : notes.slice().sort((a, b) => b.updatedAt - a.updatedAt)).filter(listed);
+  const [shelfPinned, setShelfPinned] = useShelf('pinned');
+  const [shelfLatest, setShelfLatest] = useShelf('latest');
+  const [shelfColls, setShelfColls] = useShelf('collections');
   const pinned = shown.filter((p) => p.pinned);
-  const latest = shown.filter((p) => !p.pinned).slice(0, 9);
+  const latest = shown.filter((p) => !p.pinned).slice(0, shelfLatest ? undefined : 9);
   const temp = shown.filter((p) => p.expiresAt).sort((a, b) => a.expiresAt! - b.expiresAt!);
   const subColls = colls.filter((f) => f.parentId === (cur?.id ?? null)).sort((a, b) => a.name.localeCompare(b.name));
   const put = (noteId: string, collectionId: string | null) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === noteId ? { ...i, folderId: collectionId } : i)) }));
 
   const stacks = (
     <>
-      <p className="eyebrow">{cur ? 'INSIDE' : 'COLLECTIONS'}</p>
-      <div className="cs-grid">
-        {subColls.map((c) => (
-          <CollectionStack key={c.id} c={c} notes={notesIn(data, c.id).filter(listed)} onOpen={() => setColl(c.id)} onOpenNote={(id) => nav.openPage(id)} onDropNote={(id) => put(id, c.id)} />
+      <ShelfHead on={shelfColls} onChange={setShelfColls} label="Collections">
+        {cur ? 'INSIDE' : 'COLLECTIONS'}
+      </ShelfHead>
+      <ShelfBox on={shelfColls} className="cs-grid">
+        {subColls.map((c, i) => (
+          <CollectionStack key={c.id} i={i} c={c} notes={notesIn(data, c.id).filter(listed)} onOpen={() => setColl(c.id)} onOpenNote={(id) => nav.openPage(id)} onDropNote={(id) => put(id, c.id)} />
         ))}
         {!preview && <NewCollection parentId={cur?.id ?? null} />}
-      </div>
+      </ShelfBox>
     </>
   );
 
@@ -227,7 +252,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
           <div>
             <p className="eyebrow">NOTES</p>
             <h1>Notes</h1>
-            <p className="muted">Notes for anything. Everything saves as you type. {MOD}P makes a new one from anywhere.</p>
+            <p className="muted">Notes for anything. Everything saves as you type. {MOD}N makes a new one from anywhere.</p>
           </div>
         </div>
       )}
@@ -262,14 +287,14 @@ function NotesHome({ preview }: { preview?: boolean }) {
         <>
           {pinned.length > 0 && (
             <>
-              <p className="eyebrow">
+              <ShelfHead on={shelfPinned} onChange={setShelfPinned} label="Pinned">
                 <Icon name="pin" size={12} /> PINNED
-              </p>
-              <div className="ph-grid">
-                {pinned.map((p) => (
-                  <NoteCard key={p.id} p={p} onOpen={() => nav.openPage(p.id)} />
+              </ShelfHead>
+              <ShelfBox on={shelfPinned} className="ph-grid">
+                {pinned.map((p, i) => (
+                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} />
                 ))}
-              </div>
+              </ShelfBox>
             </>
           )}
 
@@ -299,12 +324,14 @@ function NotesHome({ preview }: { preview?: boolean }) {
 
           {latest.length > 0 && (
             <>
-              <p className="eyebrow">LATEST</p>
-              <div className="ph-grid">
-                {latest.map((p) => (
-                  <NoteCard key={p.id} p={p} onOpen={() => nav.openPage(p.id)} />
+              <ShelfHead on={shelfLatest} onChange={setShelfLatest} label="Latest">
+                LATEST
+              </ShelfHead>
+              <ShelfBox on={shelfLatest} className="ph-grid">
+                {latest.map((p, i) => (
+                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} />
                 ))}
-              </div>
+              </ShelfBox>
             </>
           )}
 
@@ -395,11 +422,11 @@ function NewCollection({ parentId, label = 'New collection' }: { parentId: strin
   );
 }
 
-function NoteCard({ p, onOpen }: { p: Item; onOpen: () => void }) {
+function NoteCard({ p, onOpen, i = 0 }: { p: Item; onOpen: () => void; i?: number }) {
   const { data } = useStore();
   const coll = data.folders.find((f) => f.id === p.folderId);
   return (
-    <button className="ph-card" onClick={onOpen} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
+    <button className="ph-card" style={{ '--i': i } as CSSProperties} onClick={onOpen} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
       <b>{p.title}</b>
       <span className="ph-snip">{snippet(p.content, p.title) || 'Empty note'}</span>
       <span className="muted ph-meta">

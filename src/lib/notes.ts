@@ -3,7 +3,7 @@
  *
  * - Collections are the Notes section's folders (Folder.space = 'pages'): same data, a colour, shown as fanned stacks.
  * - A note that ends up empty again is "uncreated": removed outright, not put in the Bin (`uncreate`).
- * - ⌘P quick notes are created as `draft` and lose the flag when kept; an empty draft left behind (app closed while it
+ * - ⌘N quick notes are created as `draft` and lose the flag when kept; an empty draft left behind (app closed while it
  *   was open) is removed the next time the app starts (`dropEmptyDrafts`).
  * - Images in the text are Markdown `![alt|width](file:<fileId>)`; free images and the drawing live on the item
  *   (`floats`, `sketch`). `noteFileIds` lists every binary a note uses, so the server's file clean-up keeps them.

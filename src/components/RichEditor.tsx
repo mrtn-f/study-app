@@ -486,6 +486,43 @@ export function RichEditor({
       const s = window.getSelection();
       const blk = blockOf(s?.anchorNode ?? null);
       const t = blk?.textContent?.trim();
+      // to-do lists: Enter makes the next to-do (with its own box); Enter on an empty one leaves the list
+      const an = s?.anchorNode ?? null;
+      const li = (an instanceof Element ? an : an?.parentElement)?.closest('li');
+      if (li && ref.current?.contains(li) && li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]')) {
+        if (!(li.textContent ?? '').replace(/\u00a0/g, ' ').trim()) {
+          e.preventDefault();
+          const list = li.parentElement!;
+          const p = document.createElement('p');
+          p.appendChild(document.createElement('br'));
+          li.remove();
+          list.after(p);
+          if (!list.children.length) list.remove();
+          const r = document.createRange();
+          r.setStart(p, 0);
+          s!.removeAllRanges();
+          s!.addRange(r);
+          save();
+          return;
+        }
+        window.setTimeout(() => {
+          const s2 = window.getSelection();
+          const n2 = s2?.anchorNode ?? null;
+          const li2 = (n2 instanceof Element ? n2 : n2?.parentElement)?.closest('li');
+          if (!li2 || li2 === li || li2.querySelector('input[type=checkbox]')) return;
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          const first = li2.firstChild;
+          if (first && first.nodeName === 'BR') first.remove();
+          li2.prepend(box, document.createTextNode('\u00a0'));
+          const r = document.createRange();
+          r.setStart(li2.childNodes[1], 1);
+          s2!.removeAllRanges();
+          s2!.addRange(r);
+          save();
+        }, 0);
+        return;
+      }
       if (blk && (t === '```' || t === '$$' || t === '---') && blk.tagName === 'P') {
         e.preventDefault();
         blk.textContent = '';
