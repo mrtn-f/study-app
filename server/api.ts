@@ -15,7 +15,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { askClaude, claudeStatus, cleanMarkdown, quizPrompt, saveKey, tailorPrompt, type QuizRequestBody, type TailorRequest } from './claude';
+import { askClaude, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type QuizRequestBody, type TailorRequest } from './claude';
 import { calendarToday, tickHabit } from './calendar';
 import { currentRev, filePath, readData, saveFile, writeData } from './store';
 import { resolve } from 'node:path';
@@ -120,10 +120,10 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     }
   }
   if (path === '/api/claude/quiz' && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as QuizRequestBody;
+    const r = JSON.parse((await readBody(req, 60 * 1024 * 1024)).toString('utf8')) as QuizRequestBody;
     const { system, prompt } = quizPrompt(r);
     try {
-      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt)) });
+      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt, quizImages(r))) });
     } catch (e) {
       return json(res, { error: (e as Error).message }, 502);
     }

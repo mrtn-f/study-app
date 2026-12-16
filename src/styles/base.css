@@ -397,6 +397,7 @@ body.resizing * {
   overflow: hidden;
 }
 .deck-main {
+  flex: 1;
   text-align: left;
   display: flex;
   flex-direction: column;

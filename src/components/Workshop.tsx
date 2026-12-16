@@ -155,10 +155,11 @@ function SetList() {
                 <button className="btn small primary" disabled={!s.due} onClick={() => nav.openTab('review', deck.id)}>
                   Review
                 </button>
-                <button className="icon-btn" title="Edit" aria-label="Edit" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
-                  <Icon name="edit" size={15} />
-                </button>
-                <button className="icon-btn" title="Download as Card Markdown" aria-label="Download" onClick={() => downloadText(`${fileName(deck.title)}.cards.md`, deckMarkdown(data, deck))}>
+                <span className="deck-tools">
+                  <button className="icon-btn" title="Edit" aria-label="Edit" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
+                    <Icon name="edit" size={15} />
+                  </button>
+                  <button className="icon-btn" title="Download as Card Markdown" aria-label="Download" onClick={() => downloadText(`${fileName(deck.title)}.cards.md`, deckMarkdown(data, deck))}>
                   <Icon name="download" size={15} />
                 </button>
                 <button
@@ -169,6 +170,7 @@ function SetList() {
                 >
                   <Icon name="trash" size={15} />
                 </button>
+                </span>
               </div>
             </div>
           );

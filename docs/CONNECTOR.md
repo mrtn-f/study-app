@@ -19,7 +19,7 @@ supersets.
 | `study_overview` | Library folders, notes, PDFs (with sections), Pages, supersets, sets (due today, active / inactive) and quizzes. |
 | `flashcards_format_guide` | The Card Markdown reference incl. the language rule. Claude reads it before writing cards or quiz questions. |
 | `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `lecture`: a note imported too, with every `[[#Section]]` link pointing into it. `superset`: a path like `Uni / Semester 3 / Algorithms` (created if missing); `inactive`. |
-| `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. |
+| `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged between the Active and Inactive sections.) |
 | `quiz_create` | Creates a quiz from Card Markdown, linked to the notes / PDFs it covers and filed under their folder. |
 | `notes_import_markdown` | Imports a Markdown note into a Library folder, or into Pages (`space: "pages"`). |
 | `notes_read` | Reads a note with its headings, to link new cards to an existing note. |

@@ -11,10 +11,14 @@ import { commonFolder, quizFromMarkdown } from './quizzes';
 
 async function pdfText(item: Item, maxChars: number): Promise<string> {
   if (!item.fileId) return '';
+  return pdfSourceText({ url: fileUrl(item.fileId, item.mime) }, maxChars);
+}
+
+async function pdfSourceText(src: { url: string } | { data: ArrayBuffer }, maxChars: number): Promise<string> {
   const pdfjs = await import('pdfjs-dist');
   const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
   pdfjs.GlobalWorkerOptions.workerSrc ||= worker;
-  const doc = await pdfjs.getDocument({ url: fileUrl(item.fileId, item.mime) }).promise;
+  const doc = await pdfjs.getDocument(src).promise;
   let out = '';
   for (let p = 1; p <= doc.numPages && out.length < maxChars; p++) {
     const page = await doc.getPage(p);
@@ -47,6 +51,47 @@ export async function readDocs(items: Item[], budget = 160_000): Promise<QuizDoc
   return out;
 }
 
+/* ------------------------------------------------------------------ context dropped into Create quiz */
+
+/** a file or text the user adds as context: example questions to imitate, or the material itself */
+export interface QuizContext {
+  id: string;
+  name: string;
+  kind: 'text' | 'image';
+  text?: string;
+  mime?: string;
+  /** image: base64 without the data: prefix */
+  data?: string;
+  /** image: data URL for the thumbnail */
+  preview?: string;
+}
+
+const MAX_IMAGE = 4.5 * 1024 * 1024;
+
+/** reads a dropped / chosen file: images as base64, PDFs and text files as text; null = can't be used */
+export async function readContextFile(file: File): Promise<QuizContext | { error: string }> {
+  const id = uid('ctx');
+  if (file.type.startsWith('image/')) {
+    if (!/^image\/(png|jpe?g|gif|webp)$/.test(file.type)) return { error: `${file.name}: use PNG, JPEG, GIF or WebP images` };
+    if (file.size > MAX_IMAGE) return { error: `${file.name} is larger than 4.5 MB` };
+    const url = await new Promise<string>((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result));
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(file);
+    });
+    return { id, name: file.name, kind: 'image', mime: file.type, data: url.split(',')[1], preview: url };
+  }
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    const text = await pdfSourceText({ data: await file.arrayBuffer() }, 40_000).catch(() => '');
+    return text.trim() ? { id, name: file.name, kind: 'text', text } : { error: `${file.name} has no readable text` };
+  }
+  if (file.type.startsWith('text/') || /\.(md|markdown|txt|csv|tsv|json|tex)$/i.test(file.name)) {
+    return { id, name: file.name, kind: 'text', text: (await file.text()).slice(0, 40_000) };
+  }
+  return { error: `${file.name}: only images, PDFs and text files can be used as context` };
+}
+
 /* ------------------------------------------------------------------ background jobs */
 
 export interface QuizRequest {
@@ -56,6 +101,7 @@ export interface QuizRequest {
   language: string;
   extra: string;
   title?: string;
+  context?: QuizContext[];
 }
 
 export interface QuizJob {
@@ -93,7 +139,9 @@ export async function createQuiz(
   const folderId = commonFolder(data, items);
   const job: QuizJob = {
     id: uid('job'),
-    title: req.title || (items.length === 1 ? `${items[0].title.replace(/\.pdf$/i, '')} quiz` : `Quiz on ${items.length} documents`),
+    title:
+      req.title ||
+      (items.length === 1 ? `${items[0].title.replace(/\.pdf$/i, '')} quiz` : items.length ? `Quiz on ${items.length} documents` : 'Quiz from your context'),
     folderId,
     state: 'running',
     startedAt: Date.now(),
@@ -102,10 +150,11 @@ export async function createQuiz(
   emit();
   try {
     const docs = await readDocs(items);
-    if (!docs.some((x) => x.text.trim())) throw new Error('These documents have no readable text (scanned PDFs need text to make a quiz).');
+    const context = (req.context ?? []).map(({ name, kind, text, mime, data }) => ({ name, kind, text, mime, data }));
+    if (!docs.some((x) => x.text.trim()) && !context.length) throw new Error('These documents have no readable text (scanned PDFs need text to make a quiz).');
     const r = await api<{ markdown?: string; error?: string }>('/api/claude/quiz', {
       method: 'POST',
-      json: { docs, count: req.count, language: req.language, extra: req.extra, title: req.title },
+      json: { docs, context, count: req.count, language: req.language, extra: req.extra, title: req.title },
     });
     if (!r.markdown) throw new Error(r.error || 'Claude sent no quiz.');
     let made: QuizSet | undefined;

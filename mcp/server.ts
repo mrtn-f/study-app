@@ -35,7 +35,8 @@ unless the user asks for another language; the Card Markdown keywords themselves
 
 Organising: put new sets where they belong — pass "superset" (a path like "Uni / Winter term / Linear Algebra", created
 if missing) to flashcards_import_set, or move sets later with flashcards_organize. Sets the user is not studying right
-now can be made inactive (they stay out of "Review all"). Use study_overview first to see the existing folders,
+now can be made inactive (they stay out of "Review all"; in the app they sit in the Inactive section). Quizzes are shown
+by topic = the Library folder of their documents, so link quizzes to their documents. Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.`;
 
 const server = new McpServer({ name: 'my-study', version: '0.2.0' }, { instructions: INSTRUCTIONS });

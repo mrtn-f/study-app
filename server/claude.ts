@@ -9,8 +9,8 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { SECRETS_FILE } from './paths';
@@ -71,9 +71,29 @@ export async function claudeStatus(): Promise<ClaudeStatus> {
 
 /* ------------------------------------------------------------------ calls */
 
-function runCli(prompt: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const p = spawn(CLAUDE_BIN, ['-p', '--output-format', 'json', '--model', CLI_MODEL, '--tools', '', '--permission-mode', 'dontAsk'], {
+/** images handed to Claude with a request (quiz context): base64 data + MIME type */
+export interface ClaudeImage {
+  name: string;
+  mime: string;
+  data: string;
+}
+
+function runCli(prompt: string, images: ClaudeImage[] = []): Promise<string> {
+  // images: written to a private temp folder that Claude may only Read from
+  let dir = '';
+  if (images.length) {
+    dir = mkdtempSync(join(tmpdir(), 'mystudy-ctx-'));
+    const paths = images.map((im, i) => {
+      const ext = (im.mime.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'png';
+      const p = join(dir, `context-${i + 1}.${ext}`);
+      writeFileSync(p, Buffer.from(im.data, 'base64'));
+      return `${p} (${im.name})`;
+    });
+    prompt += `\n\nThe user also attached these images as context — look at each with the Read tool:\n${paths.map((p) => `- ${p}`).join('\n')}`;
+  }
+  const tools = images.length ? ['--tools', 'Read', '--allowedTools', 'Read', '--add-dir', dir] : ['--tools', ''];
+  return new Promise<string>((resolve, reject) => {
+    const p = spawn(CLAUDE_BIN, ['-p', '--output-format', 'json', '--model', CLI_MODEL, ...tools, '--permission-mode', 'dontAsk'], {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let out = '';
@@ -99,10 +119,10 @@ function runCli(prompt: string): Promise<string> {
       }
     });
     p.stdin.end(prompt);
-  });
+  }).finally(() => dir && rmSync(dir, { recursive: true, force: true }));
 }
 
-async function runApi(system: string, prompt: string): Promise<string> {
+async function runApi(system: string, prompt: string, images: ClaudeImage[] = []): Promise<string> {
   const client = new Anthropic({ apiKey: readKey() });
   // streaming + finalMessage: long sets can take a while; server-side fallback answers when a request is declined
   const stream = client.beta.messages.stream({
@@ -113,18 +133,29 @@ async function runApi(system: string, prompt: string): Promise<string> {
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     system,
-    messages: [{ role: 'user', content: prompt }],
+    messages: [
+      {
+        role: 'user',
+        content: [
+          ...images.flatMap((im) => [
+            { type: 'text' as const, text: `Context image: ${im.name}` },
+            { type: 'image' as const, source: { type: 'base64' as const, media_type: im.mime as 'image/png', data: im.data } },
+          ]),
+          { type: 'text' as const, text: prompt },
+        ],
+      },
+    ],
   });
   const msg = await stream.finalMessage();
   if (msg.stop_reason === 'refusal') throw new Error('Claude declined this request.');
   return msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
 }
 
-export async function askClaude(system: string, prompt: string): Promise<string> {
+export async function askClaude(system: string, prompt: string, images: ClaudeImage[] = []): Promise<string> {
   const st = await claudeStatus();
   if (!st.available) throw new Error(st.reason);
-  if (st.via === 'cli') return runCli(`${system}\n\n${prompt}`);
-  return runApi(system, prompt);
+  if (st.via === 'cli') return runCli(`${system}\n\n${prompt}`, images);
+  return runApi(system, prompt, images);
 }
 
 /* ------------------------------------------------------------------ Deck Tailor */
@@ -188,7 +219,15 @@ export interface QuizRequestBody {
   language?: string;
   extra?: string;
   title?: string;
+  /** extra material dropped into Create quiz: example questions to imitate, or facts the quiz should use */
+  context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; data?: string }[];
 }
+
+export const quizImages = (r: QuizRequestBody): ClaudeImage[] =>
+  (r.context ?? [])
+    .filter((c) => c.kind === 'image' && c.data && /^image\/(png|jpe?g|gif|webp)$/.test(c.mime ?? ''))
+    .slice(0, 8)
+    .map((c) => ({ name: c.name, mime: c.mime === 'image/jpg' ? 'image/jpeg' : c.mime!, data: c.data! }));
 
 export function quizPrompt(r: QuizRequestBody): { system: string; prompt: string } {
   const n = Math.min(40, Math.max(3, Math.round(r.count ?? 10)));
@@ -209,7 +248,16 @@ ${CARD_FORMAT_GUIDE}`;
       : 'Add "@source [[Document title#Section]]" (or #pN for PDF pages, from the [page N] markers) where the answer is explained.',
     'Do not use ==highlights== in questions or options.',
   ];
+  const ctx = r.context ?? [];
+  if (ctx.length)
+    asks.push(
+      'The user attached extra context (below as <context>, images attached separately). Follow what the user says about it: e.g. write questions in the same style as example questions, or use the information it contains. Without such a note, use it as additional material for the quiz.',
+    );
   if (r.extra?.trim()) asks.push(`The user adds: "${r.extra.trim().slice(0, 1500)}"`);
-  const docs = r.docs.map((d) => `<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${d.text}\n</document>`).join('\n\n');
+  const ctxText = ctx
+    .filter((c) => c.kind === 'text' && c.text?.trim())
+    .map((c) => `<context name="${c.name.replace(/"/g, "'")}">\n${c.text!.slice(0, 40_000)}\n</context>`)
+    .join('\n\n');
+  const docs = (ctxText ? ctxText + '\n\n' : '') + r.docs.map((d) => `<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${d.text}\n</document>`).join('\n\n');
   return { system, prompt: `Make a quiz:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n${docs.slice(0, 200_000)}` };
 }

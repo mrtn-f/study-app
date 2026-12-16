@@ -218,7 +218,8 @@ The enzyme {{RuBisCO}} fixes CO₂.
 `;
 
 /** the browser preview has no Claude: "Create quiz" answers with a small quiz built from the documents' headings */
-function sampleQuiz(docs: { title: string; text: string }[]): string {
+function sampleQuiz(docs0: { title: string; text: string }[], context: { name: string; text?: string }[] = []): string {
+  const docs = docs0.length ? docs0 : context.map((c) => ({ title: c.name, text: c.text ?? '' }));
   const heads = docs.flatMap((d) => [...d.text.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => ({ doc: d.title, h: m[1].trim() })));
   const all = heads.length ? heads : docs.map((d) => ({ doc: d.title, h: d.title }));
   const fakes = ['Historical background', 'Summary of results', 'Open problems', 'Further reading'];
@@ -361,7 +362,7 @@ if (DEMO) {
     if (path === '/api/claude/tailor') return reply({ error: NO_CLAUDE.reason }, 502);
     if (path === '/api/claude/quiz') {
       await new Promise((r) => setTimeout(r, 2500));
-      return reply({ markdown: sampleQuiz(body?.docs ?? []) });
+      return reply({ markdown: sampleQuiz(body?.docs ?? [], body?.context ?? []) });
     }
     if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: '~/Documents/MyStudy Backups', volumes: [{ name: 'USB Stick', path: '/Volumes/USB Stick' }] });
     if (path === '/api/backup' && method === 'POST') {

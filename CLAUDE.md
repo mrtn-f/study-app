@@ -102,7 +102,14 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   Flashcards page browses them like folders (`ui['cards.group']`, breadcrumb = drop target; drag sets / supersets onto
   a superset to move them). Every level can be studied: review **scopes** are `''` (all active sets), `'sel'` (the
   quick selection, `ui['cards.pick']`), `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`.
-- `Deck.inactive`: listed below the active sets, left out of `''` (Review all), supersets and Up next.
+- The page has two sections, **Active** and **Inactive** (supersets and sets in each; a superset is inactive when all its
+  sets are). Drag a set / superset onto a section to switch it, onto a superset to move it. `Deck.inactive` sets are left
+  out of `''` (Review all), supersets and Up next. The toggle is a crossed-out eye (`ActiveToggle`: the slash is drawn /
+  wiped on hover, `pathLength` 1 + dash offset).
+- Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); cards
+  carry `view-transition-name` `fcd-<deck>` / `fcg-<superset>` (the card morphs into the superset's header bar), and
+  fade in staggered right after a level opens (`.entering .fc-in`, `--i`). Select sets expands every active superset
+  into a tree down to its last level (`GroupTree`).
 - Card Markdown front matter `superset: Uni / Semester 3 / Algorithms` files an imported set (created if missing).
 
 ## Quizzes
@@ -114,6 +121,11 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   sections by folder. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
   `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
   in the background; running / failed jobs show as cards. The demo build answers with a sample quiz.
+- Create quiz: a search over Library folders + documents (an arrow on a result opens `LibraryPicker`, a small file
+  explorer, at that folder / the file's folder; Browse… opens it at the root) and a **context** drop zone (images → sent
+  as images: API image blocks, or temp files the CLI may `Read`; PDFs / text → text; pasted text) used as example
+  questions or as the quiz material (a quiz can be made from context alone). Below Latest / Due next, quizzes are
+  browsed by **topic** (Library folders, `ui['quiz.folder']`) like supersets. Recent results: click → retake.
 
 ## Claude
 
