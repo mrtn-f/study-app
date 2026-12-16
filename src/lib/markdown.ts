@@ -84,6 +84,11 @@ const wiki: TokenizerAndRendererExtension = {
   },
 };
 
+/** image sources: 'file:<id>' is a binary in files/ (Notes images) */
+let resolveImage: (src: string) => string = (s) => s;
+export const setImageResolver = (fn: (src: string) => string) => (resolveImage = fn);
+export const imageSrc = (src: string) => resolveImage(src);
+
 function tex(src: string, display: boolean) {
   try {
     return katex.renderToString(src, { displayMode: display, throwOnError: false, output: 'html', strict: 'ignore' });
@@ -108,6 +113,13 @@ const md = new Marked({
       const l = (lang ?? '').trim().split(/\s+/)[0];
       const html = highlightCode(text, l) ?? escapeHtml(text);
       return `<pre${l ? ` data-lang="${escapeHtml(l)}"` : ''}><code class="hljs${l ? ` language-${escapeHtml(l)}` : ''}">${html}\n</code></pre>\n`;
+    },
+    image({ href, text }: Tokens.Image) {
+      // ![alt|320](src) = 320 px wide (as in Obsidian)
+      const m = /^(.*?)\|(\d{2,4})$/.exec(text ?? '');
+      const alt = m ? m[1] : (text ?? '');
+      const safe = /^(https?:|data:image\/|file:|blob:|\/)/i.test(href) ? href : '';
+      return `<img class="note-img" src="${escapeHtml(resolveImage(safe))}" data-src="${escapeHtml(safe)}" alt="${escapeHtml(alt)}"${m ? ` width="${m[2]}"` : ''}${editable ? ' draggable="false"' : ''}>`;
     },
     link({ href, title, tokens }: Tokens.Link) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

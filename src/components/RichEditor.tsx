@@ -6,13 +6,14 @@
  *   ⌘B ⌘I ⌘U ⌘⇧X ⌘E (highlight) ⌘⇧M (math);  "# ", "- ", "1. ", "> ", "[] ", "```" at the start of a line turn into blocks
  *   click a formula to edit it
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { renderMarkdown, renderTex } from '../lib/markdown';
+import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
 import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
 import { htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
+import { HeadingFolds } from './HeadingFolds';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -39,6 +40,21 @@ const BLOCK_TYPES = [
   { tag: 'blockquote', label: 'Quote', icon: '❝' },
   { tag: 'pre', label: 'Code', icon: '</>' },
 ] as const;
+
+/** what the Notes editor (format bar, insert menu) can ask the editor to do; see `apiRef` */
+export interface RichApi {
+  root: HTMLDivElement | null;
+  /** run a "/" menu entry by id (h1, ul, todo, code, mathb, mathi, page, hr, quote …) at the last caret position */
+  run: (id: string) => void;
+  fmt: (cmd: 'bold' | 'italic' | 'underline' | 'strikeThrough') => void;
+  block: (tag: string) => void;
+  highlight: (color?: string) => void;
+  /** insert HTML at the last caret position */
+  insertHtml: (html: string) => void;
+  /** write the DOM back to Markdown now */
+  save: () => void;
+  active: () => { b: boolean; i: boolean; u: boolean; s: boolean; block: string };
+}
 
 const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, value);
 /** 'green' for <mark class="hl hl-green">, '' for none */
@@ -82,7 +98,18 @@ export function RichEditor({
   onChange,
   pages,
   onWiki,
+  apiRef,
+  placeholder,
+  onImage,
+  foldId,
 }: {
+  /** remembers which headings are folded (the note's id) */
+  foldId?: string;
+  /** filled with the editor's commands (Notes: format bar + insert menu) */
+  apiRef?: React.MutableRefObject<RichApi | null>;
+  placeholder?: string;
+  /** pasted / dropped image files: store them and return their src ('file:<id>'); without it images aren't accepted */
+  onImage?: (f: File) => Promise<string>;
   value: string;
   onChange: (md: string) => void;
   /** page titles (with their headings) for "link to a page" */
@@ -90,6 +117,8 @@ export function RichEditor({
   onWiki?: (target: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(() => setRootEl(ref.current), []);
   const last = useRef<string | null>(null);
   const timer = useRef(0);
   const savedRange = useRef<Range | null>(null);
@@ -231,6 +260,31 @@ export function RichEditor({
   const after = () => {
     save();
     document.dispatchEvent(new Event('selectionchange'));
+  };
+  // the last caret position inside the editor, so buttons outside it (format bar, insert menu) act where you were
+  const lastRange = useRef<Range | null>(null);
+  useEffect(() => {
+    const track = () => {
+      const s = window.getSelection();
+      if (s?.rangeCount && inEditor(s.anchorNode)) lastRange.current = s.getRangeAt(0).cloneRange();
+    };
+    document.addEventListener('selectionchange', track);
+    return () => document.removeEventListener('selectionchange', track);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toLast = () => {
+    const s = window.getSelection();
+    if (s?.rangeCount && inEditor(s.anchorNode)) return;
+    ref.current?.focus();
+    if (!s) return;
+    s.removeAllRanges();
+    if (lastRange.current && ref.current?.contains(lastRange.current.startContainer)) s.addRange(lastRange.current);
+    else {
+      const r = document.createRange();
+      r.selectNodeContents(ref.current!);
+      r.collapse(false);
+      s.addRange(r);
+    }
   };
 
   /* ---------------------------------------------------------- formatting */
@@ -598,11 +652,48 @@ export function RichEditor({
       }
     }
     if (e.key === ' ' && markdownShortcut()) e.preventDefault();
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       // "```" + Enter → code block, "$$" + Enter → math block, "---" + Enter → divider
       const s = window.getSelection();
       const blk = blockOf(s?.anchorNode ?? null);
       const t = blk?.textContent?.trim();
+      // to-do lists: Enter makes the next to-do (with its own box); Enter on an empty one leaves the list
+      const an = s?.anchorNode ?? null;
+      const li = (an instanceof Element ? an : an?.parentElement)?.closest('li');
+      if (li && ref.current?.contains(li) && li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]')) {
+        if (!(li.textContent ?? '').replace(/\u00a0/g, ' ').trim()) {
+          e.preventDefault();
+          const list = li.parentElement!;
+          const p = document.createElement('p');
+          p.appendChild(document.createElement('br'));
+          li.remove();
+          list.after(p);
+          if (!list.children.length) list.remove();
+          const r = document.createRange();
+          r.setStart(p, 0);
+          s!.removeAllRanges();
+          s!.addRange(r);
+          save();
+          return;
+        }
+        window.setTimeout(() => {
+          const s2 = window.getSelection();
+          const n2 = s2?.anchorNode ?? null;
+          const li2 = (n2 instanceof Element ? n2 : n2?.parentElement)?.closest('li');
+          if (!li2 || li2 === li || li2.querySelector('input[type=checkbox]')) return;
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          const first = li2.firstChild;
+          if (first && first.nodeName === 'BR') first.remove();
+          li2.prepend(box, document.createTextNode('\u00a0'));
+          const r = document.createRange();
+          r.setStart(li2.childNodes[1], 1);
+          s2!.removeAllRanges();
+          s2!.addRange(r);
+          save();
+        }, 0);
+        return;
+      }
       if (blk && (t === '```' || t === '$$' || t === '---') && blk.tagName === 'P') {
         e.preventDefault();
         blk.textContent = '';
@@ -667,7 +758,40 @@ export function RichEditor({
     }
   };
 
+  const insertImages = async (files: File[]) => {
+    if (!onImage) return false;
+    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    if (!imgs.length) return false;
+    keepRange();
+    for (const f of imgs) {
+      const src = await onImage(f);
+      restoreRange();
+      exec('insertHTML', `<img class="note-img" src="${esc(imageSrc(src))}" data-src="${esc(src)}" alt="">`);
+      keepRange();
+    }
+    after();
+    return true;
+  };
+  const onDrop = (e: React.DragEvent) => {
+    const files = Array.from(e.dataTransfer.files);
+    if (!onImage || !files.some((f) => f.type.startsWith('image/'))) return;
+    e.preventDefault();
+    const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
+    const r = doc.caretRangeFromPoint?.(e.clientX, e.clientY);
+    if (r) {
+      const s = window.getSelection();
+      s?.removeAllRanges();
+      s?.addRange(r);
+    }
+    void insertImages(files);
+  };
   const onPaste = (e: React.ClipboardEvent) => {
+    const pics = Array.from(e.clipboardData.files ?? []);
+    if (onImage && pics.some((f) => f.type.startsWith('image/'))) {
+      e.preventDefault();
+      void insertImages(pics);
+      return;
+    }
     // paste as plain text, but Markdown in it becomes formatting
     const text = e.clipboardData.getData('text/plain');
     if (!text) return;
@@ -676,6 +800,38 @@ export function RichEditor({
     exec('insertHTML', html);
     save();
   };
+
+  if (apiRef)
+    apiRef.current = {
+      get root() {
+        return ref.current;
+      },
+      run: (id) => {
+        toLast();
+        keepRange();
+        slashItems.find((i) => i.id === id)?.run();
+      },
+      fmt: (cmd) => {
+        toLast();
+        fmt(cmd);
+      },
+      block: (tag) => {
+        toLast();
+        keepRange();
+        setBlock(tag);
+      },
+      highlight: (color = 'yellow') => {
+        toLast();
+        wrapInline('mark', `hl-${color}`);
+      },
+      insertHtml: (html) => {
+        toLast();
+        exec('insertHTML', html);
+        after();
+      },
+      save: () => save(true),
+      active: () => active,
+    };
 
   const blockLabel = BLOCK_TYPES.find((b) => b.tag === active.block)?.label ?? 'Text';
   let lastGroup = '';
@@ -692,12 +848,14 @@ export function RichEditor({
         onKeyDown={onKeyDown}
         onClick={onClick}
         onPaste={onPaste}
+        onDrop={onDrop}
         onBlur={() => save(true)}
-        data-placeholder="Write, or type “/” for blocks"
+        data-placeholder={placeholder ?? 'Write, or type “/” for blocks'}
         role="textbox"
         aria-multiline="true"
         aria-label="Page text"
       />
+      <HeadingFolds root={rootEl} id={foldId ?? ''} />
 
       {createPortal(<>
       {bubble && !math && !link && (

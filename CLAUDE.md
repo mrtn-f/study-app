@@ -75,17 +75,16 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.
   Other devices get changes through the normal rev polling. Settings → Sync.
 
-## Library + Pages (two spaces)
+## Library + Notes (two spaces)
 
-- **Library** = files and notes for courses; **Pages** = quick notes (`Item.space` / `Folder.space = 'pages'`). They never
-  mix (`inLibrary` / `inPages` in `src/lib/spaces.ts`); "Copy to Library" makes an independent copy (`copyToLibrary`).
-  Pages page (`src/pages/Pages.tsx`): a fresh-page box (typing creates the page, title = first line unless typed),
-  folders, Pinned, Temporary, Latest; an open page is always in edit mode and saves as you type. Temporary pages
-  (`expiresAt`, `TEMP_CHOICES`) go to the Bin when due (`expirePages`, store: on load + every 30 s); +time / Keep.
-  `nav.openPage(id)`; `openTab` sends pages-space items there.
+- **Library** = files and notes for courses; **Notes** (was "Pages"; ids, nav page and data keep `'pages'`) = quick notes
+  (`Item.space` / `Folder.space = 'pages'`). They never mix (`inLibrary` / `inPages` in `src/lib/spaces.ts`).
+  Temporary notes (`expiresAt`, `TEMP_CHOICES`) go to the Bin when due (`expirePages`). `nav.openPage(id)`; `openTab`
+  sends notes-space items there. Helpers in **`src/lib/notes.ts`**.
+
 - `src/components/Navigator.tsx` (`space` prop, ui prefix `nav` / `pnav`): nested folder tree (drag folders into folders),
   search, New page (`NewPagePop` in `FolderPicker.tsx`: title + where it goes), right-click menus (`ContextMenu`),
-  ⌫ deletes (after asking), F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Open on hover" (`ui['nav.mode'] =
+  ⌫ deletes (after asking), F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Auto minimize" (`ui['nav.mode'] =
   'hover'`): `LiquidNav.tsx`, the slim bar stretches open as liquid (well-damped spring width, clip-path) and pushes the content beside it aside (PdfView re-renders once it settles); the cursor
   crossing the edge breaks the surface only there (a dent + a short ripple, computed from time); a quick pass reverses
   before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
@@ -103,6 +102,60 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   points, drag eraser). Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
   file clean-up and both sync engines rely on it, so add new file references there.
 
+## Notes (src/pages/Pages.tsx, src/components/notes/, src/styles/notes.css)
+
+- Notes screen: a "New note" box that flows open (liquid, `.fn`) on click; typing creates the note (title = first line
+  unless typed), deleting everything **uncreates** it (`uncreate`, no Bin), clicking away while empty folds it back.
+  Then Pinned, Temporary, Latest, and **collections** (= the Notes section's folders, with a colour) as fanned stacks
+  (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
+  opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
+- A note is always editing (`NoteEditor.tsx`, no Read / Markdown / Split): format bar (H1–H3, B I U S, lists, to-do,
+  highlight) + **Insert** top right (big tiles: code, math, inline math, picture, free picture, drawing, table, to-do,
+  quote, divider, link). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
+  as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
+  "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
+  `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
+- Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
+  window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
+- **⌘N** anywhere (`QuickNote.tsx`, mounted in App): on the Start page it goes to Notes and opens the New note box, on
+  the Notes screen it opens that box, elsewhere a side window on the right with a `draft` note (saves live and is listed
+  in Notes right away; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes
+  it after a confirmation, ✓ keeps it and closes, so the next ⌘N starts empty; "Open" continues in Notes; clicking
+  outside only dims it). A draft with text left when the app closed comes back on the next ⌘N; empty ones are dropped
+  on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. `confirmNote` (`Confirm.tsx`) is the small
+  confirmation dialog.
+- New note box: shows its ghost second line while closed, flows down a little on hover, all the way on click. ⌘N
+  starts in its title. Top right while open: temporary (can be changed after writing), collection, Open (also when
+  empty), Done (keeps the note, empties and folds the box); "Saved" bottom right; a slim pill at the bottom centre
+  (`FormatIsland.tsx`) stretches into the format bar on hover.
+- No visible scrollbars on the Notes screen, in notes or in the "All n" window (`OverlayScroll.tsx` with `bar={false}`
+  only hides the native one; `bar` brings back a slim white overlay thumb). Only an opened shelf has a small one.
+- Section knob (`Shelf.tsx`) beside Pinned / Latest / Collections: a lying pill slider like MyCalendar's Today page. Any
+  pull towards the other side sends the knob there (accelerating, clamped inside the track, a small squash on arrival);
+  window-level pointerup / blur end a drag even outside the slider. Off: Pinned and Collections show one row, Latest two
+  (`ShelfBox rows`, counted from the grid's measured columns; the New collection tile keeps the last slot). On: every
+  entry, scrolling **vertically** (mouse wheel) in a box two rows high (`ui['notes.shelf.<name>']`). Collection stacks:
+  hover lines the notes up in a row above the stack — the second and third note plus "All n" for 3+, the top note and
+  the second for 2, the note itself for 1.
+- Note menu (`NoteMenu.tsx`, `useNoteMenu`): right-click a note card or temporary row on the Notes screen, or a note in
+  a collection view / "All n" window: open, rename, pin, copy, export Markdown / PDF, share, move / take out, delete.
+  In collection views and the window, hovering a note blends in ⋯ (the same menu) and a bin button (asks first).
+  Collection view (`cv`) has the same views as the window: big previews | grid | list (`ui['notes.cvView']`).
+- ⌘↵ (Ctrl+Enter) = Done in the New note box and ✓ in the ⌘N side window (RichEditor lets ⌘↵ through).
+- Title: a note whose title was never typed has `autoTitle: true` (title = first line). Then a "# Heading" first line
+  stays in the text (`splitTitleLine(…, auto)` only hides a first heading that repeats a typed title). Backspace or ↑ at
+  the very start of the text jumps into the title row (an empty first line goes with Backspace).
+- Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView read mode): an arrow left of the page beside every
+  h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
+  into a folded section opens it. Fold state per note while the app runs. Actions "Fold / Unfold all sections".
+- "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
+  page previews (default) | grid | list (`ui['notes.collView']`); right-click / ⋯ opens the note menu. In the Notes
+  sidebar a click on a collection opens it, only the arrow folds it open; "‹ All notes" sits above Pinned (not on the
+  Notes start page itself). "+ Note" there opens a new note at once with the cursor in its title (`focusTitle`). Moving
+  a note that is already in a collection to another one (or out) asks first.
+- Design A (dusk) draws light check boxes in notes and pages (end of notes.css).
+- To-dos have no bullet in front of the box (notes.css); Enter in a to-do makes the next to-do, Enter on an empty one
+  leaves the list (RichEditor).
 ## Flashcards
 
 - Format: **MyStudy Card Markdown** (`.cards.md`) + CSV, parser/serialiser in `src/lib/cardFormat.ts` and

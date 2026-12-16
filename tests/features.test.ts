@@ -147,3 +147,13 @@ describe('code highlighting', () => {
     expect(html).toContain('&lt;b&gt;');
   });
 });
+
+import { splitTitleLine } from '../src/lib/notes';
+describe('note title line', () => {
+  it('hides a first "# Title" line that repeats a typed title', () => {
+    expect(splitTitleLine('# Plan\n\ntext', 'Plan').body).toBe('text');
+  });
+  it('keeps a heading written in the text when the title only comes from it', () => {
+    expect(splitTitleLine('# Plan\n\ntext', 'Plan', true).body).toBe('# Plan\n\ntext');
+  });
+});

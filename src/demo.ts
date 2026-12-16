@@ -161,7 +161,27 @@ function demoDataset(): Dataset {
     pg('Python snippets', PY_NOTE, { pinned: true, updatedAt: now - 3e5 }),
     pg('Shopping list', '# Shopping list\n\n- [ ] Coffee\n- [ ] Index cards\n- [x] Highlighters\n', { expiresAt: now + 2.5 * 36e5, updatedAt: now - 6e5 }),
   ];
-  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas], items: [...items, pdf, note, sheet, ...pages] };
+  // collections of notes (fanned stacks on the Notes screen)
+  const uniC = { id: uid('f'), name: 'Uni', parentId: null, color: '#8fb8ff', createdAt: now, space: 'pages' as const };
+  const cook = { id: uid('f'), name: 'Recipes', parentId: null, color: '#ffc38a', createdAt: now, space: 'pages' as const };
+  pages.push(
+    pg('Exam plan', '# Exam plan\n\n- Linear Algebra: **Feb 12**, sheets 1–9\n- Analysis: Feb 19\n- [ ] Book a study room\n', { folderId: uniC.id, updatedAt: now - 1e5 }),
+    pg('Questions for the tutorial', '# Questions for the tutorial\n\nWhy is $\\det(A - \\lambda I) = 0$ exactly the condition for an eigenvalue?\n', { folderId: uniC.id, updatedAt: now - 4e5 }),
+    pg('Group project', '# Group project\n\nMeet Thursdays 16:00. Slides due in two weeks.\n', { folderId: uniC.id, updatedAt: now - 7e5 }),
+    pg('Reading list', '# Reading list\n\n1. Axler, *Linear Algebra Done Right*\n2. Strang, *Introduction to Linear Algebra*\n', { folderId: uniC.id, updatedAt: now - 8e5 }),
+    pg('Pasta al limone', '# Pasta al limone\n\nZest of 2 lemons, butter, parmesan, pasta water. 10 minutes.\n', { folderId: cook.id, updatedAt: now - 2e6 }),
+    pg('Overnight oats', '# Overnight oats\n\nOats, milk, yoghurt, a spoon of honey. Fridge overnight.\n', { folderId: cook.id, updatedAt: now - 3e6 }),
+    // loose notes, so Latest has more than fits in two rows
+    pg('Gift ideas', '# Gift ideas\n\n- Mum: the blue scarf from the market\n- Jonas: board game *Cascadia*\n', { updatedAt: now - 1.2e6 }),
+    pg('Wi-Fi at the library', '# Wi-Fi at the library\n\nNetwork **eduroam**, log in with the uni account. Quiet floor is the 3rd.\n', { updatedAt: now - 1.5e6 }),
+    pg('Podcast notes', '# Podcast notes\n\n“Habits are the compound interest of self-improvement.” Try the 2-minute rule.\n', { updatedAt: now - 2.4e6 }),
+    pg('Bike repair', '# Bike repair\n\n- [ ] New brake pads (front)\n- [ ] Pump the tyres to 4 bar\n', { updatedAt: now - 2.8e6 }),
+    pg('Weekend trip', '# Weekend trip\n\nTrain to Cologne Sat 9:12, back Sun evening. Book the hostel by Friday.\n', { updatedAt: now - 3.4e6 }),
+    pg('Movie list', '# Movie list\n\n1. *Past Lives*\n2. *Perfect Days*\n3. *Aftersun*\n', { updatedAt: now - 4.1e6 }),
+    pg('Meeting with Prof. Weber', '# Meeting with Prof. Weber\n\nAsk about the seminar topic and whether the thesis can start in April.\n', { folderId: ideas.id, updatedAt: now - 4.6e6 }),
+    pg('Flat chores', '# Flat chores\n\nBins on Tuesday, bathroom this week, plants every Sunday.\n', { updatedAt: now - 5.2e6 }),
+  );
+  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, note, sheet, ...pages] };
   const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });
   // two cards already learned and due again, so "Up next" has reviews
   const learned = cards.map((c, i) => (i < 2 ? { ...c, seenAt: now - 864e5, srs: { due: now - 36e5, interval: 1, ease: 2.5, reps: 1, lapses: 0, last: now - 864e5 } } : c));

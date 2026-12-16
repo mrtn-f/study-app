@@ -23,6 +23,7 @@ import { toast } from './components/Toast';
 import { ToastHost } from './components/Toast';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
+import { QuickNoteHost } from './components/notes/QuickNote';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
@@ -38,6 +39,7 @@ export function App() {
         <Shell />
         <BackupHost />
         <ImportHost />
+        <QuickNoteHost />
         <ToastHost />
         <ConfirmHost />
         {DEMO && <DemoBar />}
@@ -49,7 +51,7 @@ export function App() {
 export const RAIL: { page: Page; label: string; icon: string }[] = [
   { page: 'start', label: 'Start', icon: 'home' },
   { page: 'library', label: 'Library', icon: 'folder' },
-  { page: 'pages', label: 'Pages', icon: 'page' },
+  { page: 'pages', label: 'Notes', icon: 'page' },
   { page: 'flashcards', label: 'Cards', icon: 'cards' },
   { page: 'quizzes', label: 'Quizzes', icon: 'quiz' },
   { page: 'workshop', label: 'Workshop', icon: 'wand' },
@@ -172,7 +174,7 @@ function LauncherBar() {
   const due = queueFor(data, '').length;
   const links: [Page, string][] = [
     ['library', 'Library'],
-    ['pages', 'Pages'],
+    ['pages', 'Notes'],
     ['flashcards', 'Flashcards'],
     ['quizzes', 'Quizzes'],
     ['workshop', 'Workshop'],
@@ -210,7 +212,7 @@ function LauncherBar() {
 function LbarSearch() {
   const { open } = useSpotlight();
   return (
-    <button className="lbar-search" onClick={open} title="Search pages, files and actions">
+    <button className="lbar-search" onClick={open} title="Search notes, files and actions">
       <Icon name="search" size={15} stroke={2} /> Search <kbd>{MOD}K</kbd>
     </button>
   );
@@ -234,7 +236,7 @@ function Wordmark() {
   const W = 440;
   const scale = W / window.innerWidth;
   const H = Math.round(window.innerHeight * scale);
-  const label: Record<Page, string> = { start: 'Search', library: 'Library', pages: 'Pages', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcard Workshop', settings: 'Settings', bin: 'Bin' };
+  const label: Record<Page, string> = { start: 'Search', library: 'Library', pages: 'Notes', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcard Workshop', settings: 'Settings', bin: 'Bin' };
   return (
     <div
       className="wordmark-wrap"

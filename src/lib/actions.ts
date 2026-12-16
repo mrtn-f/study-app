@@ -12,7 +12,7 @@ type Update = (fn: (d: Dataset) => Dataset) => void;
 export function createNote(update: Update, opts: { title?: string; folderId?: string | null; content?: string; space?: 'pages'; expiresAt?: number } = {}): string {
   const id = uid('i');
   const now = Date.now();
-  const title = opts.title?.trim() || 'Untitled page';
+  const title = opts.title?.trim() || (opts.space ? 'Untitled note' : 'Untitled page');
   const item: Item = {
     id,
     kind: 'note',
@@ -21,7 +21,7 @@ export function createNote(update: Update, opts: { title?: string; folderId?: st
     createdAt: now,
     updatedAt: now,
     lastOpenedAt: now,
-    content: opts.content ?? `# ${title}\n\n`,
+    content: opts.content ?? (opts.space && !opts.title?.trim() ? '' : `# ${title}\n\n`),
     ...(opts.space ? { space: opts.space } : {}),
     ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
   };

@@ -1,0 +1,136 @@
+/*
+ * The share button of a note: move it to the Library, copy it, export it (Markdown / PDF), or send it (system share
+ * sheet where the platform has one, WhatsApp, mail).
+ */
+import { useState } from 'react';
+import type { Item } from '../../types';
+import { useStore } from '../../store';
+import { useNav } from '../../nav';
+import { FolderList, Popover } from '../FolderPicker';
+import { toast } from '../Toast';
+import { downloadText } from '../../lib/api';
+import { moveToLibrary, splitTitleLine } from '../../lib/notes';
+import { renderMarkdown } from '../../lib/markdown';
+import { Glyph } from './glyphs';
+
+/** the note as text for messages: title + its Markdown without pictures */
+export function shareText(item: Item): string {
+  const body = splitTitleLine(item.content ?? '', item.title, item.autoTitle)
+    .body.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
+    .replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')
+    .trim();
+  return `${item.title}\n\n${body}`.trim();
+}
+
+const fileName = (t: string) => (t.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Note').slice(0, 80);
+
+/** print the note page (its live DOM: text, free images, drawing) — the system dialog offers "Save as PDF" */
+export function printNote(page: HTMLElement | null, title: string, addTitle = false) {
+  if (!page) return;
+  const w = window.open('', '_blank', 'width=900,height=1100');
+  if (!w) return toast('The print window was blocked');
+  const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+    .map((n) => n.outerHTML)
+    .join('\n');
+  const clone = page.cloneNode(true) as HTMLElement;
+  if (addTitle) clone.prepend(Object.assign(document.createElement('h1'), { className: 'ne-print-title', textContent: title }));
+  clone.querySelectorAll('[contenteditable]').forEach((n) => n.removeAttribute('contenteditable'));
+  clone.querySelectorAll('input.ne-title').forEach((n) => n.replaceWith(Object.assign(document.createElement('h1'), { className: 'ne-print-title', textContent: title })));
+  w.document.write(`<!DOCTYPE html><html data-design="launcher"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title>${styles}
+<style>body{background:#fff;color:#15161c;margin:0;padding:32px}.ne-page{box-shadow:none!important;background:none!important;margin:0 auto}.nf-bar,.nf-size{display:none}.ne-print-title{font-size:30px;margin:0 0 12px}@media print{body{padding:0}}</style></head>
+<body>${clone.outerHTML}</body></html>`);
+  w.document.close();
+  w.focus();
+  window.setTimeout(() => w.print(), 400);
+}
+
+/** print a note that isn't open (from its Markdown) */
+export function printMarkdown(item: Item) {
+  const div = document.createElement('div');
+  div.className = 'ne-page md';
+  div.innerHTML = renderMarkdown(splitTitleLine(item.content ?? '', item.title, item.autoTitle).body);
+  printNote(div, item.title, !item.autoTitle);
+}
+
+export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at: DOMRect; page: HTMLElement | null; onClose: () => void; onMoved?: () => void }) {
+  const { update } = useStore();
+  const nav = useNav();
+  const [step, setStep] = useState<'main' | 'library'>('main');
+  const text = shareText(item);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const copy = async () => {
+    try {
+      const md = item.content ?? '';
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+        const html = `${item.autoTitle ? '' : `<h1>${item.title}</h1>`}${renderMarkdown(splitTitleLine(md, item.title, item.autoTitle).body)}`;
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+      } else await navigator.clipboard.writeText(text);
+      toast('Copied. Paste it anywhere');
+    } catch {
+      toast('Copying isn’t allowed here');
+    }
+    onClose();
+  };
+  const tiles: { id: string; label: string; glyph: string; run: () => void; hide?: boolean }[] = [
+    { id: 'lib', label: 'Move to Library', glyph: 'library', run: () => setStep('library') },
+    { id: 'copy', label: 'Copy', glyph: 'clipboard', run: () => void copy() },
+    {
+      id: 'md',
+      label: 'Export Markdown',
+      glyph: 'export',
+      run: () => {
+        downloadText(`${fileName(item.title)}.md`, item.content ?? '');
+        onClose();
+      },
+    },
+    { id: 'pdf', label: 'Export PDF', glyph: 'pdf', run: () => (page ? printNote(page, item.title) : printMarkdown(item), onClose()) },
+    {
+      id: 'share',
+      label: 'Share…',
+      glyph: 'share',
+      hide: !canShare,
+      run: () => {
+        void navigator.share({ title: item.title, text }).catch(() => undefined);
+        onClose();
+      },
+    },
+    { id: 'wa', label: 'WhatsApp', glyph: 'whatsapp', run: () => (window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noreferrer'), onClose()) },
+    { id: 'mail', label: 'Mail', glyph: 'mail', run: () => ((window.location.href = `mailto:?subject=${encodeURIComponent(item.title)}&body=${encodeURIComponent(text)}`), onClose()) },
+    { id: 'sms', label: 'Message', glyph: 'message', run: () => ((window.location.href = `sms:?&body=${encodeURIComponent(text)}`), onClose()) },
+  ];
+
+  return (
+    <Popover at={at} onClose={onClose} width={step === 'main' ? 330 : 280}>
+      {step === 'main' ? (
+        <>
+          <p className="fp-k">Share “{item.title}”</p>
+          <div className="nt-grid share">
+            {tiles
+              .filter((t) => !t.hide)
+              .map((t) => (
+                <button key={t.id} className="nt-tile" onClick={t.run}>
+                  <Glyph name={t.glyph} size={26} />
+                  <span>{t.label}</span>
+                </button>
+              ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="fp-k">Move into which Library folder?</p>
+          <FolderList
+            space="library"
+            value={null}
+            onPick={(f) => {
+              update((d) => moveToLibrary(d, item.id, f));
+              onClose();
+              onMoved?.();
+              toast(`“${item.title}” is in the Library now`, { label: 'Open', run: () => nav.openItem(item.id) });
+            }}
+          />
+        </>
+      )}
+    </Popover>
+  );
+}

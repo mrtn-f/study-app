@@ -59,8 +59,10 @@ function inlineNode(n: Node): string {
       const text = inline(el);
       return href && href !== '#' ? `[${text}](${href})` : text;
     }
-    case 'img':
-      return `![${el.getAttribute('alt') ?? ''}](${el.getAttribute('src') ?? ''})`;
+    case 'img': {
+      const w = el.getAttribute('width');
+      return `![${el.getAttribute('alt') ?? ''}${w ? `|${Math.round(Number(w))}` : ''}](${el.getAttribute('data-src') || el.getAttribute('src') || ''})`;
+    }
     case 'input':
       return '';
     case 'span':

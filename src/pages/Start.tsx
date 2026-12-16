@@ -257,7 +257,7 @@ export function StartB() {
         </div>
         <button className="tr on">Start</button>
         <button className="tr" onClick={() => nav.go('pages')}>
-          Pages
+          Notes
         </button>
         <button className="tr between" onClick={() => nav.go('flashcards')}>
           Flashcards {s.due > 0 && <span className="badge">{s.due}</span>}
@@ -475,7 +475,7 @@ export function StartC({ preview }: { preview?: boolean } = {}) {
 
       <nav className="sc-side left" aria-label="Your files">
         {tile('folder', 'Library', `All your files and pages, in folders. ${libItems(data).length} files.`, () => nav.go('library'))}
-        {tile('page', 'Pages', 'Write notes with math, code, images and links.', () => nav.go('pages'))}
+        {tile('page', 'Notes', 'Quick notes with math, code, pictures and drawings, in coloured collections.', () => nav.go('pages'))}
       </nav>
       <nav className="sc-side right" aria-label="Practise and plan">
         {tile(
