@@ -4,7 +4,7 @@
  *
  * - Collapses to a slim bar (17 px), or "Open on hover" (LiquidNav): the bar stretches out while pointed at.
  * - Folders nest: "Folder" creates one inside the selected folder, folders can be dragged into folders.
- * - Files and folders: drag to move, double-click / F2 renames, Delete / ⌫ or the trash button moves to the Bin,
+ * - Files and folders: drag to move, double-click / F2 renames, Delete / ⌫ or the trash button asks, then moves to the Bin,
  *   right-click for Open, Rename, Move to…, Pin, Copy to Library, Delete.
  */
 import { useMemo, useState, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
@@ -22,6 +22,7 @@ import { LiquidNav } from './LiquidNav';
 import { ContextMenu, FolderList, NewPagePop, Popover, type MenuItem, type Space } from './FolderPicker';
 import { openImport } from './ImportDialog';
 import { toast } from './Toast';
+import { confirmDialog } from './Confirm';
 
 const FOLDER_MIME = 'application/x-mystudy-folder';
 
@@ -119,6 +120,33 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     setSelFolder(id);
     setRenaming(id);
   };
+  // deleting from the navigator always asks first (it still goes to the Bin, with Undo)
+  const [asking, setAsking] = useState(false);
+  const ask = async (a: Parameters<typeof confirmDialog>[0]) => {
+    setAsking(true);
+    const ok = await confirmDialog(a);
+    setAsking(false);
+    return ok;
+  };
+  const askDeleteItem = async (i: Item) => {
+    const ok = await ask({
+      title: `Delete “${i.title}”?`,
+      body: `It moves to the Bin, where it stays for 14 days.`,
+      ok: 'Delete',
+      danger: true,
+    });
+    if (ok) deleteItem(update, i.id, i.title);
+  };
+  const askDeleteFolder = async (f: Folder) => {
+    const n = countIn(f.id);
+    const ok = await ask({
+      title: `Delete the folder “${f.name}”?`,
+      body: n ? `Everything inside (${n} file${n === 1 ? '' : 's'}) moves to the Bin with it, for 14 days.` : 'It moves to the Bin, where it stays for 14 days.',
+      ok: 'Delete',
+      danger: true,
+    });
+    if (ok) deleteFolder(update, f.id, f.name);
+  };
   const setItem = (id: string, patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
 
   const itemMenu = (e: RMouseEvent, i: Item) => {
@@ -131,7 +159,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
       list.push({ label: i.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => setItem(i.id, { pinned: !i.pinned }) });
       list.push({ label: 'Copy to Library…', icon: 'copy', run: () => setCopying({ at, id: i.id }) });
     }
-    list.push({ label: 'Delete', icon: 'trash', danger: true, run: () => deleteItem(update, i.id, i.title) });
+    list.push({ label: 'Delete', icon: 'trash', danger: true, run: () => void askDeleteItem(i) });
     setMenu({ x: e.clientX, y: e.clientY, items: list });
   };
   const folderMenu = (e: RMouseEvent, f: Folder) => {
@@ -141,11 +169,11 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { label: 'New page here', icon: 'plus', run: () => createPage('', f.id) },
+        { label: isPages ? 'New page here' : 'New file here', icon: 'plus', run: () => createPage('', f.id) },
         { label: 'New folder inside', icon: 'folderPlus', run: () => newFolder(f.id) },
         { label: 'Rename', icon: 'edit', run: () => setRenaming(f.id) },
         { label: 'Move to…', icon: 'folder', run: () => setMoving({ at, kind: 'folder', id: f.id }) },
-        { label: 'Delete folder', icon: 'trash', danger: true, run: () => deleteFolder(update, f.id, f.name) },
+        { label: 'Delete folder', icon: 'trash', danger: true, run: () => void askDeleteFolder(f) },
       ],
     });
   };
@@ -165,7 +193,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
 
   // static: open / closed with the button; hover: the slim bar stretches into the navigator while pointed at
   const hoverMode = ui[`${prefix}.mode`] === 'hover' && !NATIVE; // touch screens have no hover
-  const busy = !!renaming || !!newPage || !!menu || !!moving || !!copying;
+  const busy = asking || !!renaming || !!newPage || !!menu || !!moving || !!copying;
   if (hoverMode) return <LiquidNav hold={busy}>{full('overlay')}</LiquidNav>;
   if (collapsed)
     return (
@@ -212,7 +240,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
         onClick={() => openIt(i)}
         onDoubleClick={() => setRenaming(i.id)}
         onContextMenu={(e) => itemMenu(e, i)}
-        onKeyDown={(e) => rowKeys(e, () => deleteItem(update, i.id, i.title), () => setRenaming(i.id), () => openIt(i))}
+        onKeyDown={(e) => rowKeys(e, () => void askDeleteItem(i), () => setRenaming(i.id), () => openIt(i))}
         title={i.title}
       >
         <Icon name={i.pinned ? 'pin' : itemIcon(i.kind)} size={14} />
@@ -228,7 +256,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           title="Move to the Bin (⌫)"
           onClick={(e) => {
             e.stopPropagation();
-            deleteItem(update, i.id, i.title);
+            void askDeleteItem(i);
           }}
         >
           <Icon name="trash" size={13} />
@@ -256,7 +284,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           }}
           onDoubleClick={() => setRenaming(f.id)}
           onContextMenu={(e) => folderMenu(e, f)}
-          onKeyDown={(e) => rowKeys(e, () => deleteFolder(update, f.id, f.name), () => setRenaming(f.id), () => toggle(f.id))}
+          onKeyDown={(e) => rowKeys(e, () => void askDeleteFolder(f), () => setRenaming(f.id), () => toggle(f.id))}
           onDragOver={canDrop}
           onDrop={(e) => dropOn(e, f.id)}
         >
@@ -276,7 +304,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             title="Move to the Bin (⌫)"
             onClick={(e) => {
               e.stopPropagation();
-              deleteFolder(update, f.id, f.name);
+              void askDeleteFolder(f);
             }}
           >
             <Icon name="trash" size={13} />
@@ -321,7 +349,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
         </div>
         <div className="nav-actions">
           <button onClick={(e) => setNewPage(e.currentTarget.getBoundingClientRect())}>
-            <Icon name="plus" size={14} /> Page
+            <Icon name="plus" size={14} /> {isPages ? 'Page' : 'File'}
           </button>
           <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'}>
             <Icon name="folder" size={14} /> Folder
@@ -379,11 +407,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             <span className={`nm-switch ${hoverMode ? 'on' : ''}`} aria-hidden="true" />
             Open on hover
           </button>
-          <button className="nav-bin" onClick={() => nav.go('bin')} title="Deleted things, kept 14 days">
-            <Icon name="trash" size={14} /> Bin{data.bin.length > 0 && <span className="cnt">{data.bin.length}</span>}
-          </button>
         </div>
-        {newPage && <NewPagePop at={newPage} space={space} folderId={selFolder} onClose={() => setNewPage(null)} onCreate={createPage} />}
+        {newPage && <NewPagePop at={newPage} space={space} label={isPages ? undefined : 'New file'} folderId={selFolder} onClose={() => setNewPage(null)} onCreate={createPage} />}
         {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
         {moving && (
           <Popover at={moving.at} onClose={() => setMoving(null)}>

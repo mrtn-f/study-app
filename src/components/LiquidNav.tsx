@@ -2,9 +2,12 @@
  * The navigator's "open on hover" mode: the slim bar itself stretches out into the full navigator like a liquid.
  *
  * - Opening starts the moment the pointer touches the bar and reverses the moment it leaves, so sweeping across the bar
- *   only makes it swell a little and fall back.
- * - The right edge is a damped 1-D string (N points): while the bar grows its middle leads (a soft bulge), and a pointer
- *   crossing the edge pushes it like a finger pressing into a water surface, sending a wave up and down.
+ *   only makes it swell a little and fall back. The width follows a well-damped spring (no wobble).
+ * - While it grows or shrinks the middle of the edge leads a little (a smooth bow that relaxes, never oscillates).
+ * - A pointer crossing the right edge breaks the surface only where it touches: a small dent at the contact point
+ *   that heals quickly, plus a soft ripple ring running a short way up and down from it and fading out. Ripples are
+ *   computed from time (not a spring chain), so the rest of the edge stays perfectly still.
+ * - The bar's own width follows the liquid, so the content to its right is pushed aside (not covered).
  * - The wrapper draws the background and is shaped with `clip-path: path()` every frame (clip also limits hit-testing,
  *   so the hidden part of the panel can't be clicked); the panel inside is transparent and fades in with `--p`.
  */
@@ -13,9 +16,24 @@ import { Icon } from './Icon';
 
 const SLIM = 17;
 const FULL = 248;
-const ROOM = 64; // extra width so bulges and overshoot are not cut off
-const N = 56;
+const ROOM = 64; // extra width so bulges are not cut off
+const N = 140; // edge points (fine enough for a ~40 px ripple)
 const R = 20; // corner radius when open (9 when slim)
+
+/* ripple shape (px, seconds) */
+const DENT_W = 11; // half-width of the dent at the contact point
+const DENT_T = 0.16; // dent heals in ~this long
+const RING_SPEED = 150; // how fast the ring travels away from the contact point
+const RING_W = 16; // width of the ring
+const RING_T = 0.42; // ring fades in ~this long
+const REACH = 70; // ripples die out within ~this distance
+const LIFE = 1.4;
+
+interface Ripple {
+  y: number;
+  t0: number;
+  amp: number;
+}
 
 export function LiquidNav({ children, hold }: { children: ReactNode; hold: boolean }) {
   const host = useRef<HTMLDivElement>(null);
@@ -25,7 +43,8 @@ export function LiquidNav({ children, hold }: { children: ReactNode; hold: boole
     v: 0,
     target: SLIM,
     d: new Float32Array(N),
-    vel: new Float32Array(N),
+    bow: 0,
+    ripples: [] as Ripple[],
     h: 600,
     raf: 0,
     px: -1,
@@ -41,6 +60,8 @@ export function LiquidNav({ children, hold }: { children: ReactNode; hold: boole
     if (!el) return;
     const { w, d, h } = st;
     const p = Math.max(0, Math.min(1, (w - SLIM) / (FULL - SLIM)));
+    // the bar takes up its real width in the layout, so the page beside it moves aside instead of being covered
+    if (host.current) host.current.style.width = `${Math.round(Math.max(SLIM, Math.min(FULL, w)))}px`;
     const r = 9 + (R - 9) * p;
     const xs = (i: number) => Math.max(r, w + d[i]);
     const y = (i: number) => r + ((h - 2 * r) * i) / (N - 1);
@@ -62,27 +83,37 @@ export function LiquidNav({ children, hold }: { children: ReactNode; hold: boole
 
   const step = () => {
     const st = s.current;
-    const { d, vel } = st;
-    // width: a slightly under-damped spring → a small overshoot, like a liquid settling
+    const { d } = st;
+    const now = performance.now() / 1000;
+    // width: a well-damped spring (settles without overshoot)
     const prevW = st.w;
-    st.v += (st.target - st.w) * 0.085;
-    st.v *= 0.76;
+    st.v += (st.target - st.w) * 0.075;
+    st.v *= 0.66;
     st.w += st.v;
     const grow = st.w - prevW;
-    // edge string: neighbours pull together, a weak spring pulls back to straight, damping calms it
+    // the middle leads while the bar grows or shrinks, then relaxes back to straight
+    st.bow += (grow * 0.45 - st.bow) * 0.2;
+    st.ripples = st.ripples.filter((r) => now - r.t0 < LIFE);
+    const dy = (st.h - 2 * R) / (N - 1);
     for (let i = 0; i < N; i++) {
-      const l = i > 0 ? d[i - 1] : 0;
-      const rr = i < N - 1 ? d[i + 1] : 0;
-      // the middle leads while the bar grows or shrinks
-      const lead = grow * 0.42 * Math.sin((Math.PI * (i + 0.5)) / N);
-      vel[i] += (l + rr - 2 * d[i]) * 0.3 - d[i] * 0.03 + lead * 0.25;
-      vel[i] *= 0.93;
+      let v = st.bow * Math.sin((Math.PI * (i + 0.5)) / N);
+      const y = R + i * dy;
+      for (const r of st.ripples) {
+        const t = now - r.t0;
+        const dist = Math.abs(y - r.y);
+        if (dist > REACH * 1.6) continue;
+        const reach = Math.exp(-dist / REACH);
+        // the dent where the pointer broke through
+        const dent = Math.exp(-(dist * dist) / (2 * DENT_W * DENT_W)) * Math.exp(-t / DENT_T);
+        // a ring travelling outwards: a smooth crest followed by a gentle trough
+        const x = dist - RING_SPEED * t;
+        const ring = Math.exp(-(x * x) / (2 * RING_W * RING_W)) * Math.cos((x / RING_W) * 1.4) * Math.exp(-t / RING_T) * Math.min(1, t / 0.05);
+        v += r.amp * reach * (dent - 0.45 * ring);
+      }
+      d[i] = v;
     }
-    let busy = Math.abs(st.target - st.w) > 0.3 || Math.abs(st.v) > 0.05;
-    for (let i = 0; i < N; i++) {
-      d[i] += vel[i];
-      if (Math.abs(d[i]) > 0.05 || Math.abs(vel[i]) > 0.05) busy = true;
-    }
+    const busy = Math.abs(st.target - st.w) > 0.3 || Math.abs(st.v) > 0.05 || Math.abs(st.bow) > 0.05 || st.ripples.length > 0;
+    if (!busy) d.fill(0);
     draw();
     st.raf = busy ? requestAnimationFrame(step) : 0;
   };
@@ -125,14 +156,14 @@ export function LiquidNav({ children, hold }: { children: ReactNode; hold: boole
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hold]);
 
-  // a pointer crossing the right edge presses into it and sends a wave along the edge
+  // a pointer crossing the right edge breaks the surface there: a local dent + a short ripple
   useEffect(() => {
     const move = (e: PointerEvent) => {
       const st = s.current;
       const el = host.current;
       if (!el) return;
       const box = el.getBoundingClientRect();
-      const { px, py } = st;
+      const { px } = st;
       st.px = e.clientX;
       st.py = e.clientY;
       if (px < 0 || e.clientY < box.top || e.clientY > box.bottom) return;
@@ -140,17 +171,18 @@ export function LiquidNav({ children, hold }: { children: ReactNode; hold: boole
       const i = Math.round((yRel / Math.max(1, st.h)) * (N - 1));
       const edge = box.left + st.w + st.d[Math.max(0, Math.min(N - 1, i))];
       const was = px - edge;
-      const now = e.clientX - edge;
-      if (was * now > 0) return; // did not cross the edge
+      const is = e.clientX - edge;
+      if (was * is > 0) return; // did not cross the edge
       const dx = e.clientX - px;
-      const dy = e.clientY - py;
-      const speed = Math.max(-26, Math.min(26, dx)) * 0.55 + Math.sign(dx) * Math.min(6, Math.abs(dy) * 0.1);
       // push the edge the way the pointer moves: inward when entering from the right, outward when leaving
-      for (let k = -6; k <= 6; k++) {
-        const j = i + k;
-        if (j < 0 || j >= N) continue;
-        st.vel[j] += speed * Math.exp(-(k * k) / 8);
-      }
+      const amp = Math.max(-9, Math.min(9, dx * 0.45));
+      if (Math.abs(amp) < 0.6) return;
+      // a second crossing close by refreshes the ripple instead of stacking a new one on top
+      const now = performance.now() / 1000;
+      const near = st.ripples.find((r) => Math.abs(r.y - yRel) < DENT_W * 2 && now - r.t0 < 0.12);
+      if (near) near.amp = amp;
+      else st.ripples.push({ y: yRel, t0: now, amp });
+      if (st.ripples.length > 6) st.ripples.shift();
       kick();
     };
     window.addEventListener('pointermove', move, { passive: true });

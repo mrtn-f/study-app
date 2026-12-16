@@ -104,7 +104,9 @@ export function NewPagePop({
   folderId,
   onClose,
   onCreate,
+  label = 'New page',
 }: {
+  label?: string;
   at: DOMRect;
   space: Space;
   folderId: string | null;
@@ -119,7 +121,7 @@ export function NewPagePop({
   };
   return (
     <Popover at={at} onClose={onClose}>
-      <p className="fp-k">New page</p>
+      <p className="fp-k">{label}</p>
       <input
         className="fp-title"
         autoFocus

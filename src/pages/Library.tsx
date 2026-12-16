@@ -60,7 +60,7 @@ function LibraryHome() {
         </p>
         <div className="cv-row">
           <button className="btn primary" onClick={(e) => setNewAt(e.currentTarget.getBoundingClientRect())}>
-            <Icon name="plus" size={15} /> New page
+            <Icon name="plus" size={15} /> New file
           </button>
           <button className="btn" onClick={() => nav.openItem(createNotebook(update))} title="Handwritten notes on paper, PDF pages or images (Apple Pencil)">
             <Icon name="notebook" size={15} /> New notebook
@@ -75,6 +75,7 @@ function LibraryHome() {
             <NewPagePop
               at={newAt}
               space="library"
+              label="New file"
               folderId={null}
               onClose={() => setNewAt(null)}
               onCreate={(title, folderId) => nav.openItem(createNote(update, { title: title || undefined, folderId }))}
