@@ -1,3 +1,4 @@
+import './polyfills';
 import './demo';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

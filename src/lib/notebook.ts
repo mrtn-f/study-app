@@ -92,9 +92,7 @@ export async function loadPdf(fileId: string) {
   let p = docs.get(fileId);
   if (!p) {
     p = (async () => {
-      const pdfjs = await import('pdfjs-dist');
-      const { default: workerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-      pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+      const { pdfjs } = await import('./pdfjs');
       const { ensureFile, fileUrl } = await import('./api');
       await ensureFile(fileId);
       return pdfjs.getDocument({ url: fileUrl(fileId) }).promise;

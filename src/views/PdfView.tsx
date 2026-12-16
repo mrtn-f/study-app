@@ -11,9 +11,8 @@
  * and free notes can be added between them.
  */
 import { forwardRef, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
-import * as pdfjs from 'pdfjs-dist';
+import { pdfjs } from '../lib/pdfjs';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { Excerpt, InkStroke, Item } from '../types';
 import { useStore } from '../store';
@@ -23,7 +22,6 @@ import { Icon } from '../components/Icon';
 import { InkSurface, type InkTool } from '../components/InkSurface';
 import { usePinchZoom } from '../lib/pinch';
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 type Tool = 'select' | 'pen' | 'marker' | 'eraser';
 const PEN_COLORS = ['#1f2340', '#d6453d', '#2f6fdb', '#2b9a66'];
