@@ -572,7 +572,7 @@ body.resizing * {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
 }
 .nav-tree .k {
   margin: 10px 10px 4px;
@@ -589,7 +589,10 @@ body.resizing * {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  /* a little air above and below every row (also the ones nested in folders), so a hovered row never touches the
+     open file's highlight */
+  margin: 2px 0;
+  padding: 6px 10px;
   border-radius: 10px;
   font-size: 13px;
   color: var(--nav-ink);
@@ -602,7 +605,8 @@ body.resizing * {
 .tr.file {
   color: var(--nav-ink-2);
 }
-.tr.on {
+.tr.on,
+.tr.on:hover {
   background: var(--nav-on);
   color: var(--text);
   font-weight: 600;

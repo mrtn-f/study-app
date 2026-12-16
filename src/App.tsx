@@ -15,7 +15,11 @@ import { PractisePage } from './pages/Practise';
 import { Workshop } from './components/Workshop';
 import { SettingsPage } from './pages/Settings';
 import { BinPage } from './pages/Bin';
-import { SearchButton, SpotlightProvider, MOD, useSpotlight } from './components/Search';
+import { SearchButton, SpotlightProvider, MOD, useSpotlight, useActionCtx } from './components/Search';
+import { ConfirmHost } from './components/Confirm';
+import { ACTIONS } from './lib/commands';
+import { favIndexFor, navKeyLabel, navPageFor, parseFavorites, favKeyLabel } from './lib/shortcuts';
+import { toast } from './components/Toast';
 import { ToastHost } from './components/Toast';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
@@ -34,6 +38,7 @@ export function App() {
         <BackupHost />
         <ImportHost />
         <ToastHost />
+        <ConfirmHost />
         {DEMO && <DemoBar />}
       </SpotlightProvider>
     </NavProvider>
@@ -57,15 +62,29 @@ function Shell() {
     document.documentElement.dataset.design = design;
   }, [design]);
 
-  // keyboard: ⌘1–6 switch pages
+  // keyboard: letters switch pages (⌘H Start, ⌥⌘L Library …, lib/shortcuts.ts); ⌘1 … ⌘0 run favourite actions
+  const ctx = useActionCtx();
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
-      const n = Number(e.key);
-      if (n >= 1 && n <= RAIL.length) {
+      if (e.defaultPrevented) return;
+      const p = navPageFor(e);
+      if (p) {
         e.preventDefault();
-        nav.go(RAIL[n - 1].page);
+        if (p === 'workshop') ctxRef.current.nav.openWorkshop({ panel: 'sets' });
+        else nav.go(p);
+        return;
       }
+      const n = favIndexFor(e);
+      if (n < 0) return;
+      e.preventDefault();
+      const c = ctxRef.current;
+      const id = parseFavorites(c.data.settings.ui['cmd.favorites'])[n];
+      const a = id ? ACTIONS.find((x) => x.id === id) : undefined;
+      if (!a) return toast(`No favourite on ${favKeyLabel(n)} yet. Star an action in the search (${MOD}K) to put it here.`);
+      if (a.when && !a.when(c)) return toast(`“${a.title}” can’t run right now`);
+      a.run(c);
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -122,6 +141,7 @@ function Rail() {
           className={`rb ${isOn(r.page) ? 'on' : ''}`}
           onClick={() => nav.go(r.page)}
           aria-current={isOn(r.page) ? 'page' : undefined}
+          title={`${r.label}  ${navKeyLabel(r.page)}`}
         >
           <Icon name={r.icon} size={20} stroke={2} />
           {r.label}
@@ -130,7 +150,7 @@ function Rail() {
       ))}
       <div className="flex1" />
       <SearchButton className="rb rb-search" />
-      <button className={`rb ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')} title="Deleted things, kept 14 days">
+      <button className={`rb ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')} title={`Deleted things, kept 14 days  ${navKeyLabel('bin')}`}>
         <Icon name="trash" size={20} stroke={2} />
         Bin
       </button>

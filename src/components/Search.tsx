@@ -1,6 +1,7 @@
 /*
  * Search UI: <SearchBox> (the field + filter chips + results, used by the launcher start page) and <Spotlight> (the
- * ⌘K overlay, every design). Filters: Tab / ⇧Tab cycle, ⌘1–5 pick one, "> " searches actions only.
+ * ⌘K overlay, every design). Filters: Tab / ⇧Tab cycle, ⌥1–5 pick one,
+ * (⌘1 … ⌘0 run favourite actions everywhere: the star on an action row adds it, lib/shortcuts.ts), "> " searches actions only.
  * ⌘K anywhere: on the launcher start page it focuses the big field, everywhere else it opens the spotlight.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -12,12 +13,14 @@ import { FILTERS, searchAll, type Filter, type Hit } from '../lib/search';
 import { createNote } from '../lib/actions';
 import { pendingSession } from '../pages/Practise';
 import { Icon } from './Icon';
+import { MAX_FAVORITES, favKeyLabel, parseFavorites } from '../lib/shortcuts';
+import { toast } from './Toast';
 
 const GROUP_LABEL: Record<Hit['group'], string> = { pages: 'Pages', files: 'Files', sets: 'Flashcard sets', actions: 'Actions' };
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? '⌘' : 'Ctrl ';
 
-function useActionCtx(): ActionCtx {
+export function useActionCtx(): ActionCtx {
   const { data, update } = useStore();
   const nav = useNav();
   const ws = useWorkspace();
@@ -66,6 +69,16 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
     onDone?.();
   };
 
+  // favourite actions (⌘1 … ⌘0): the star on an action row
+  const favs = parseFavorites(data.settings.ui['cmd.favorites']);
+  const toggleFav = (id: string) => {
+    const has = favs.includes(id);
+    if (!has && favs.length >= MAX_FAVORITES) return toast(`You already have ${MAX_FAVORITES} favourites. Remove one in Settings → Shortcuts first.`);
+    const next = has ? favs.filter((f) => f !== id) : [...favs, id];
+    ctx.setUi('cmd.favorites', JSON.stringify(next));
+    if (!has) toast(`Favourite added: ${favKeyLabel(next.length - 1)} runs “${ACTIONS.find((a) => a.id === id)?.title}”`);
+  };
+
   const cycle = (dir: number) => {
     const i = FILTERS.findIndex((f) => f.id === filter);
     setFilter(FILTERS[(i + dir + FILTERS.length) % FILTERS.length].id);
@@ -75,10 +88,9 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
     if (e.key === 'Tab') {
       e.preventDefault();
       cycle(e.shiftKey ? -1 : 1);
-    } else if ((e.metaKey || e.ctrlKey) && /^[1-5]$/.test(e.key)) {
+    } else if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-5]$/.test(e.code)) {
       e.preventDefault();
-      e.stopPropagation();
-      setFilter(FILTERS[Number(e.key) - 1].id);
+      setFilter(FILTERS[Number(e.code.slice(5)) - 1].id);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSel((n) => Math.min(total - 1, n + 1));
@@ -105,8 +117,10 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
         const head = filter === 'all' && g !== lastGroup ? (g === 'recent' ? 'Recent' : GROUP_LABEL[h.group]) : '';
         lastGroup = g;
         const a = h.actionId ? ACTIONS.find((x) => x.id === h.actionId) : undefined;
+        const fav = a ? favs.indexOf(a.id) : -1;
+        const keys = fav >= 0 ? favKeyLabel(fav) : a?.keys?.replace('⌘', MOD);
         return (
-          <div key={h.key}>
+          <div key={h.key} className={`sr-item ${a ? 'has-star' : ''}`}>
             {head && <p className="sr-group">{head}</p>}
             <button role="option" aria-selected={n === sel} className={n === sel ? 'on' : ''} onMouseMove={() => setSel(n)} onClick={() => run(h)}>
               <span className="sr-ico">
@@ -116,9 +130,20 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
                 <b>{h.title}</b>
                 {h.sub && <span>{h.sub}</span>}
               </span>
-              {a?.keys && <kbd>{a.keys.replace('⌘', MOD)}</kbd>}
+              {keys && <kbd className={fav >= 0 ? 'fav' : ''}>{keys}</kbd>}
               {n === sel && <span className="sr-enter">↵</span>}
             </button>
+            {a && (
+              <button
+                className={`sr-star ${fav >= 0 ? 'on' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => toggleFav(a.id)}
+                aria-label={fav >= 0 ? `Remove “${a.title}” from favourites` : `Add “${a.title}” to favourites`}
+                title={fav >= 0 ? `Favourite on ${favKeyLabel(fav)} — click to remove` : `Favourite: run it with ${MOD}1 … ${MOD}0`}
+              >
+                <StarIcon filled={fav >= 0} />
+              </button>
+            )}
           </div>
         );
       })}
@@ -142,12 +167,12 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
         <button key={f.id} role="tab" aria-selected={filter === f.id} className={filter === f.id ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => setFilter(f.id)}>
           {f.label}
           <kbd>
-            {MOD}
+            {isMac ? '⌥' : 'Alt '}
             {i + 1}
           </kbd>
         </button>
       ))}
-      <span className="sr-tip">Tab switches · “&gt;” for actions</span>
+      <span className="sr-tip">Tab switches · “&gt;” for actions · ☆ = {MOD}1–0</span>
     </div>
   );
 
@@ -240,5 +265,19 @@ export function SearchButton({ className = 'rail-btn', label = 'Search' }: { cla
       <span>{label}</span>
       <kbd>{MOD}K</kbd>
     </button>
+  );
+}
+
+function StarIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 3.2l2.6 5.5 6 .8-4.4 4.1 1.1 5.9L12 16.6l-5.3 2.9 1.1-5.9L3.4 9.5l6-.8z"
+        fill={filled ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

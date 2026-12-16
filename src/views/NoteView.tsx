@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon';
 import { RichEditor } from '../components/RichEditor';
 import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
+import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -54,8 +55,8 @@ export function NoteView({
   const hasTitleLine = !!titleLine && titleLine[1].trim().toLowerCase() === item.title.trim().toLowerCase();
   const body = hasTitleLine ? content.slice(titleLine![0].length).replace(/^\n+/, '') : content;
   const setBody = (md: string) => setContent(hasTitleLine ? `${titleLine![0]}\n${md}` : md);
-  // Markdown source on screen: hold ⌘/ for the cheat sheet, or pin it open with "?"
-  const sourceShown = (mode === 'edit' && editor === 'markdown') || mode === 'split';
+  // editing (Text, Markdown or Split): hold ⌘/ for the cheat sheet, or pin it open with "?"
+  const sourceShown = mode !== 'read';
   const held = useHeldCheatsheet(sourceShown);
   const [sheet, setSheet] = useState(false);
   // Split: drag the line between source and page (share of the source, 0.2–0.8)
@@ -113,23 +114,41 @@ export function NoteView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce, anchor]);
 
+  // edits made from the keyboard go through execCommand('insertText') so the textarea's own undo (⌘Z) keeps them
+  const typeInto = (ta: HTMLTextAreaElement, from: number, to: number, text: string, selFrom: number, selTo: number) => {
+    ta.focus();
+    ta.setSelectionRange(from, to);
+    if (!document.execCommand('insertText', false, text)) {
+      // very old engines: fall back to a plain change (not undoable)
+      const v = ta.value;
+      setContent(v.slice(0, from) + text + v.slice(to));
+    }
+    requestAnimationFrame(() => ta.setSelectionRange(selFrom, selTo));
+  };
+  const taRef = useRef<HTMLTextAreaElement | null>(null);
+  const textareaGone = () => {
+    if (taRef.current) clearActiveEditor(taRef.current);
+    taRef.current = null;
+  };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const ta = e.currentTarget;
+    const { selectionStart: s, selectionEnd: en, value: v } = ta;
     if (e.key === 'Tab') {
       e.preventDefault();
-      const { selectionStart: s, selectionEnd: en } = ta;
-      const v = ta.value;
-      const next = v.slice(0, s) + '  ' + v.slice(en);
-      setContent(next);
-      requestAnimationFrame(() => ta.setSelectionRange(s + 2, s + 2));
+      typeInto(ta, s, en, '  ', s + 2, s + 2);
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
-      // ⌘E: wrap the selection in ==highlight==
+      // ⌘E: wrap the selection in ==highlight==, or remove the highlight around it
       e.preventDefault();
-      const { selectionStart: s, selectionEnd: en } = ta;
-      const v = ta.value;
-      setContent(v.slice(0, s) + '==' + v.slice(s, en) + '==' + v.slice(en));
-      requestAnimationFrame(() => ta.setSelectionRange(s + 2, en + 2));
+      const m = /==(\{\w+\})?$/.exec(v.slice(0, s));
+      if (m && v.slice(en, en + 2) === '==') {
+        typeInto(ta, s - m[0].length, en + 2, v.slice(s, en), s - m[0].length, en - m[0].length);
+      } else if (/^==(\{\w+\})?[\s\S]*==$/.test(v.slice(s, en))) {
+        const inner = v.slice(s, en).replace(/^==(\{\w+\})?/, '').slice(0, -2);
+        typeInto(ta, s, en, inner, s, s + inner.length);
+      } else {
+        typeInto(ta, s, en, '==' + v.slice(s, en) + '==', s + 2, en + 2);
+      }
     }
   };
 
@@ -196,10 +215,27 @@ export function NoteView({
         )}
         {((mode === 'edit' && editor === 'markdown') || mode === 'split') && (
           <div className="note-edit">
-            <textarea value={content} onChange={(e) => setContent(e.target.value)} onKeyDown={onKey} spellCheck placeholder={`Write in Markdown…  hold ${MOD}/ for the cheat sheet`} />
+            <textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              onKeyDown={onKey}
+              onFocus={(e) => {
+                const ta = e.currentTarget;
+                setActiveEditor(ta, (c) => {
+                  const { selectionStart: s, selectionEnd: en, value: v } = ta;
+                  const sel = v.slice(s, en);
+                  if (c === 'math-inline') typeInto(ta, s, en, `$${sel || 'x'}$`, s + 1, s + 1 + (sel || 'x').length);
+                  else if (c === 'math-block') typeInto(ta, s, en, `\n$$\n${sel || 'x'}\n$$\n`, s + 4, s + 4 + (sel || 'x').length);
+                  else typeInto(ta, s, en, `==${sel}==`, s + 2, en + 2);
+                });
+              }}
+              ref={(ta) => {
+                if (!ta) textareaGone();
+                else taRef.current = ta;
+              }} spellCheck placeholder={`Write in Markdown…  hold ${MOD}/ for the cheat sheet`} />
           </div>
         )}
-        {sourceShown && (held || sheet) && <Cheatsheet onClose={sheet ? () => setSheet(false) : undefined} />}
+        {sourceShown && (held || sheet) && <Cheatsheet text={mode === 'edit' && editor === 'text'} onClose={sheet ? () => setSheet(false) : undefined} />}
         {mode === 'split' && <div className="note-split" role="separator" aria-orientation="vertical" aria-label="Drag to resize" onPointerDown={dragSplit} onDoubleClick={() => (setSplit(0.5), setUi('note.split', '0.5'))} />}
         {(mode === 'read' || mode === 'split') && (
           <div className="note-read" ref={readRef}>

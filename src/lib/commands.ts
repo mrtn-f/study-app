@@ -12,6 +12,10 @@ import { createFolder, createNote, importLibraryFiles, isCardFile } from './acti
 import { DECK_COLORS } from './palette';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
+import { hasEditor, runEditorCmd } from './editorBus';
+import { navKeyLabel } from './shortcuts';
+import { confirmDialog } from '../components/Confirm';
+import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
 import { pendingSession } from '../pages/Practise';
 import { openBackupDialog } from '../components/Backup';
@@ -109,21 +113,69 @@ export const ACTIONS: Action[] = [
   { id: 'import-cards', title: 'Import flashcards', hint: 'Card Markdown, CSV or Anki', icon: 'upload', keywords: 'anki csv apkg deck', run: (c) => c.nav.openWorkshop({ panel: 'import' }) },
   { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
-  { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: '⌘1', run: (c) => c.nav.go('start') },
-  { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: '⌘2', run: (c) => c.nav.go('library') },
-  { id: 'go-pages', title: 'Go to Pages', icon: 'page', keywords: 'notes', keys: '⌘3', run: (c) => c.nav.go('pages') },
-  { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: '⌘4', run: (c) => c.nav.go('flashcards') },
-  { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: '⌘5', run: (c) => c.nav.go('quizzes') },
-  { id: 'go-workshop', title: 'Go to Flashcard Workshop', icon: 'wand', keys: '⌘6', run: (c) => c.nav.openWorkshop({ panel: 'sets' }) },
-  { id: 'go-settings', title: 'Open Settings', icon: 'settings', keywords: 'preferences options', run: (c) => c.nav.go('settings') },
-  { id: 'go-bin', title: 'Open the Bin', hint: 'Restore deleted things', icon: 'trash', keywords: 'trash deleted restore recycle', run: (c) => c.nav.go('bin') },
+  { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },
+  { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: navKeyLabel('library'), run: (c) => c.nav.go('library') },
+  { id: 'go-pages', title: 'Go to Pages', icon: 'page', keywords: 'notes', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
+  { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: navKeyLabel('flashcards'), run: (c) => c.nav.go('flashcards') },
+  { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: navKeyLabel('quizzes'), run: (c) => c.nav.go('quizzes') },
+  { id: 'go-workshop', title: 'Go to Flashcard Workshop', icon: 'wand', keys: navKeyLabel('workshop'), run: (c) => c.nav.openWorkshop({ panel: 'sets' }) },
+  { id: 'go-settings', title: 'Open Settings', icon: 'settings', keywords: 'preferences options', keys: navKeyLabel('settings'), run: (c) => c.nav.go('settings') },
+  { id: 'go-bin', title: 'Open the Bin', hint: 'Restore deleted things', icon: 'trash', keywords: 'trash deleted restore recycle', keys: navKeyLabel('bin'), run: (c) => c.nav.go('bin') },
   {
     id: 'empty-bin',
     title: 'Empty the Bin',
     icon: 'trash',
     keywords: 'trash delete forever',
     when: (c) => c.data.bin.length > 0,
-    run: (c) => emptyBin(c.update),
+    run: (c) =>
+      void confirmDialog({ title: 'Empty the whole Bin?', body: `All ${c.data.bin.length} entries are deleted for good. This can’t be undone.`, ok: 'Empty', danger: true }).then(
+        (ok) => ok && emptyBin(c.update),
+      ),
+  },
+  {
+    id: 'math-inline',
+    title: 'Insert inline math',
+    hint: 'A formula inside the line you are writing (or type $x^2$)',
+    icon: 'edit',
+    keywords: 'formula equation latex tex katex math inline maths',
+    keys: '⌘⇧M',
+    run: () => {
+      if (!runEditorCmd('math-inline')) toast('Click into a page you are editing first, then run it again');
+    },
+  },
+  {
+    id: 'math-block',
+    title: 'Insert math block',
+    hint: 'A formula on its own line',
+    icon: 'edit',
+    keywords: 'formula equation latex tex katex display block maths',
+    run: () => {
+      if (!runEditorCmd('math-block')) toast('Click into a page you are editing first, then run it again');
+    },
+  },
+  {
+    id: 'highlight',
+    title: 'Highlight the selection',
+    hint: 'Or remove the highlight it is in',
+    icon: 'marker',
+    keywords: 'mark marker colour color highlight unhighlight',
+    keys: '⌘E',
+    when: () => hasEditor(),
+    run: () => void runEditorCmd('highlight'),
+  },
+  { id: 'shortcuts', title: 'Keyboard shortcuts and favourites', hint: `Star actions to run them with ⌘1 … ⌘0`, icon: 'settings', keywords: 'keys hotkeys favourite favorites star shortcut', run: (c) => c.nav.go('settings') },
+  {
+    id: 'bin-view',
+    title: 'Bin: switch list or grid view',
+    hint: 'List, grid, or large grid with previews',
+    icon: 'trash',
+    keywords: 'trash grid thumbnails preview view layout',
+    run: (c) => {
+      const order = ['list', 'grid', 'large'];
+      const cur = order.indexOf(c.data.settings.ui['bin.view'] || 'list');
+      c.setUi('bin.view', order[(cur + 1) % 3]);
+      c.nav.go('bin');
+    },
   },
   { id: 'backup', title: 'Back up now', hint: 'Copy everything to a folder or drive', icon: 'download', keywords: 'backup export save drive copy', run: () => openBackupDialog() },
   {

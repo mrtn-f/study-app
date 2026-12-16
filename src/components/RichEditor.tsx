@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown, renderTex } from '../lib/markdown';
+import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
 import { htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
@@ -40,6 +41,8 @@ const BLOCK_TYPES = [
 ] as const;
 
 const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, value);
+/** 'green' for <mark class="hl hl-green">, '' for none */
+const hlColorOf = (m: HTMLElement | null) => (m ? (/\bhl-(\w+)/.exec(m.className)?.[1] ?? 'yellow') : '');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const mathAtom = (texSrc: string, display: boolean) =>
   display
@@ -68,7 +71,7 @@ export function RichEditor({
   const [slash, setSlash] = useState<(Pos & { q: string; sel: number }) | null>(null);
   const [math, setMath] = useState<(Pos & { tex: string; display: boolean; atom: HTMLElement | null }) | null>(null);
   const [link, setLink] = useState<(Pos & { q: string; sel: number }) | null>(null);
-  const [active, setActive] = useState({ b: false, i: false, u: false, s: false, block: 'p' });
+  const [active, setActive] = useState({ b: false, i: false, u: false, s: false, block: 'p', hl: '' });
 
   // (re)render when the page changes from outside (another view, the connector, undo in Markdown view)
   useLayoutEffect(() => {
@@ -77,6 +80,35 @@ export function RichEditor({
     ref.current.querySelectorAll('input[type=checkbox]').forEach((b) => b.removeAttribute('disabled'));
     last.current = value;
   }, [value]);
+
+  // search actions (Insert inline math …) act on the editor used last
+  const cmdRef = useRef<(c: string) => void>(() => {});
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const focus = () =>
+      setActiveEditor(el, (c) => {
+        if (!savedRange.current) {
+          // no caret yet: put it at the end
+          el.focus();
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          r.collapse(false);
+          savedRange.current = r;
+        }
+        restoreRange();
+        cmdRef.current(c);
+      });
+    const blur = () => keepRange();
+    el.addEventListener('focus', focus);
+    el.addEventListener('blur', blur);
+    return () => {
+      el.removeEventListener('focus', focus);
+      el.removeEventListener('blur', blur);
+      clearActiveEditor(el);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     document.execCommand('defaultParagraphSeparator', false, 'p');
@@ -140,6 +172,7 @@ export function RichEditor({
         u: document.queryCommandState('underline'),
         s: document.queryCommandState('strikeThrough'),
         block: list ? list.tagName.toLowerCase() : blk?.tagName.toLowerCase() ?? 'p',
+        hl: hlColorOf(markAt(s)),
       });
       if (s.isCollapsed) {
         setBubble(null);
@@ -177,29 +210,61 @@ export function RichEditor({
     exec(cmd);
     after();
   };
+  /** the highlight (or code span) the selection is in, or that the selection covers exactly */
+  const markAt = (sel: Selection | null, tag = 'mark'): HTMLElement | null => {
+    if (!sel?.rangeCount) return null;
+    const within = (n: Node | null) => {
+      const el = (n?.nodeType === 1 ? (n as HTMLElement) : n?.parentElement)?.closest(tag) as HTMLElement | null;
+      return el && ref.current?.contains(el) ? el : null;
+    };
+    const a = within(sel.anchorNode);
+    if (a && a === within(sel.focusNode)) return a;
+    // selected from just outside the highlight: take it when the selection is exactly its text
+    const r = sel.getRangeAt(0);
+    const box = r.commonAncestorContainer.nodeType === 1 ? (r.commonAncestorContainer as HTMLElement) : r.commonAncestorContainer.parentElement;
+    const text = sel.toString().trim();
+    const hit = Array.from(box?.querySelectorAll<HTMLElement>(tag) ?? []).filter((m) => r.intersectsNode(m));
+    if (hit.length === 1 && hit[0].textContent?.trim() === text) return hit[0];
+    return a ?? within(sel.focusNode);
+  };
+  /** replace a node through execCommand, so ⌘Z can undo it */
+  const replaceNode = (node: HTMLElement, html: string) => {
+    const s = window.getSelection();
+    if (!s) return;
+    const range = document.createRange();
+    range.selectNode(node);
+    s.removeAllRanges();
+    s.addRange(range);
+    exec('insertHTML', html);
+  };
+  /**
+   * Highlight / code. Every change goes through execCommand('insertHTML') so it is part of the editor's undo (⌘Z).
+   * Highlight: a different colour recolours, the same colour (or ⌘E with no colour) removes the highlight.
+   */
   const wrapInline = (tag: 'code' | 'mark', cls = '') => {
     const s = window.getSelection();
-    if (!s?.rangeCount || s.isCollapsed) return;
-    // already inside one → unwrap
-    const inside = (s.anchorNode?.parentElement?.closest(tag) ?? null) as HTMLElement | null;
-    if (inside && ref.current?.contains(inside)) {
+    if (!s?.rangeCount) return;
+    const inside = markAt(s, tag);
+    if (inside) {
       if (tag === 'mark' && cls && !inside.classList.contains(cls)) {
-        inside.className = `hl ${cls}`;
+        replaceNode(inside, `<mark class="hl ${cls}">${inside.innerHTML}</mark>&#8203;`);
       } else {
-        const range = document.createRange();
-        range.selectNodeContents(inside);
-        s.removeAllRanges();
-        s.addRange(range);
-        exec('insertHTML', inside.innerHTML);
+        // a plain-text insert would inherit the highlight again; a wrapper Chrome dissolves does not
+        replaceNode(inside, `<span>${inside.innerHTML}</span>&#8203;`);
       }
       return after();
     }
+    if (s.isCollapsed) return;
     const text = s.toString();
     const frag = s.getRangeAt(0).cloneContents();
     const div = document.createElement('div');
     div.appendChild(frag);
+    // highlights inside the selection are merged into the new one
+    div.querySelectorAll('mark').forEach((m) => m.replaceWith(...Array.from(m.childNodes)));
     const inner = tag === 'code' ? esc(text) : div.innerHTML;
-    exec('insertHTML', tag === 'mark' ? `<mark class="hl ${cls || 'hl-yellow'}">${inner}</mark>` : `<code>${inner}</code>`);
+    // the trailing zero-width space stops Chrome from dissolving a lone inline element into a styled <span>
+    // (htmlToMarkdown drops it again)
+    exec('insertHTML', (tag === 'mark' ? `<mark class="hl ${cls || 'hl-yellow'}">${inner}</mark>` : `<code>${inner}</code>`) + '&#8203;');
     after();
   };
   const setBlock = (tag: string) => {
@@ -327,7 +392,7 @@ export function RichEditor({
           after();
         },
       },
-      { id: 'mathi', label: 'Inline math', icon: '√x', keys: `${MOD}⇧M`, group: 'Inline', run: () => openMath(false) },
+      { id: 'mathi', label: 'Inline math', hint: 'A formula inside the line, or type $x^2$', icon: '√x', keys: `${MOD}⇧M`, group: 'Inline', run: () => openMath(false) },
       {
         id: 'hl',
         label: 'Highlight',
@@ -395,6 +460,12 @@ export function RichEditor({
     return true;
   };
 
+  cmdRef.current = (c) => {
+    if (c === 'math-inline') openMath(false);
+    else if (c === 'math-block') openMath(true);
+    else if (c === 'highlight') wrapInline('mark', markAt(window.getSelection()) ? '' : 'hl-yellow');
+  };
+
   const onKeyDown = (e: RKeyboardEvent<HTMLDivElement>) => {
     const mod = e.metaKey || e.ctrlKey;
     if (slash) {
@@ -424,8 +495,9 @@ export function RichEditor({
         return fmt('strikeThrough');
       }
       if (k === 'e') {
+        // ⌘E: highlight in yellow, or remove the highlight the selection is in
         e.preventDefault();
-        return wrapInline('mark', 'hl-yellow');
+        return wrapInline('mark', markAt(window.getSelection()) ? '' : 'hl-yellow');
       }
       if (k === 'm' && e.shiftKey) {
         e.preventDefault();
@@ -456,8 +528,27 @@ export function RichEditor({
     }
   };
 
+  /** typing "$x^2$" in a line turns it into inline math as soon as the closing $ is typed */
+  const inlineMathShortcut = (): boolean => {
+    const s = window.getSelection();
+    if (!s?.isCollapsed || s.anchorNode?.nodeType !== 3 || blockOf(s.anchorNode)?.tagName === 'PRE') return false;
+    if (s.anchorNode.parentElement?.closest('code,.math-atom')) return false;
+    const t = (s.anchorNode.textContent ?? '').slice(0, s.anchorOffset);
+    const m = /(^|[^$\\])\$([^$\s](?:[^$]*[^$\s])?)\$$/.exec(t);
+    if (!m) return false;
+    const r = document.createRange();
+    r.setStart(s.anchorNode, s.anchorOffset - m[2].length - 2);
+    r.setEnd(s.anchorNode, s.anchorOffset);
+    s.removeAllRanges();
+    s.addRange(r);
+    exec('insertHTML', mathAtom(m[2], false) + '&nbsp;');
+    after();
+    return true;
+  };
+
   const onInput = () => {
     save();
+    if (inlineMathShortcut()) return setSlash(null);
     const s = window.getSelection();
     if (!s?.isCollapsed || s.anchorNode?.nodeType !== 3) return setSlash(null);
     const t = (s.anchorNode.textContent ?? '').slice(0, s.anchorOffset);
@@ -548,7 +639,7 @@ export function RichEditor({
             </button>
             <span className="rt-sep" />
             <button className="rt-hl" onClick={() => (setHlMenu(!hlMenu), setBlockMenu(false))} title={`Highlight  ${MOD}E`}>
-              <span className="rt-hl-swatch" />
+              <span className={`rt-hl-swatch ${active.hl ? `hl-${active.hl} on` : ''}`} />
             </button>
             <button onClick={openLink} title="Link to a page or website">
               <Icon name="link" size={15} />
@@ -574,7 +665,14 @@ export function RichEditor({
               <p className="rt-k">Highlight</p>
               <div className="rt-swatches">
                 {HL_COLORS.map((c) => (
-                  <button key={c} className={`sw hl-${c}`} aria-label={c} title={c} onClick={() => (wrapInline('mark', `hl-${c}`), setHlMenu(false))} />
+                  <button
+                    key={c}
+                    className={`sw hl-${c} ${active.hl === c ? 'on' : ''}`}
+                    aria-label={active.hl === c ? `Remove the ${c} highlight` : c}
+                    aria-pressed={active.hl === c}
+                    title={active.hl === c ? 'Click again to remove the highlight' : c}
+                    onClick={() => (wrapInline('mark', `hl-${c}`), setHlMenu(false))}
+                  />
                 ))}
               </div>
             </div>

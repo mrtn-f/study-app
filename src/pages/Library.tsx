@@ -59,7 +59,7 @@ function LibraryHome() {
         </p>
         <div className="cv-row">
           <button className="btn primary" onClick={(e) => setNewAt(e.currentTarget.getBoundingClientRect())}>
-            <Icon name="plus" size={15} /> New page
+            <Icon name="plus" size={15} /> New file
           </button>
           <button className="btn" onClick={() => openImport()}>
             <Icon name="upload" size={15} /> Import files
@@ -71,6 +71,7 @@ function LibraryHome() {
             <NewPagePop
               at={newAt}
               space="library"
+              label="New file"
               folderId={null}
               onClose={() => setNewAt(null)}
               onCreate={(title, folderId) => nav.openItem(createNote(update, { title: title || undefined, folderId }))}

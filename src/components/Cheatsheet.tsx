@@ -1,28 +1,29 @@
 /*
  * The Markdown cheat sheet: shows while ⌘ / (Ctrl / elsewhere) is held in the Markdown editor, or stays open with
- * the "?" button. Every row is the syntax and what it turns into. Keep it in step with lib/markdown.ts.
+ * the "?" button. Every row is what it looks like (left) and how to write it (right). Also shown in the Text editor, where the same
+ * syntax works as shortcuts while typing. Keep it in step with lib/markdown.ts.
  */
 import { useEffect, useState } from 'react';
 import { Md } from './CardView';
 import { MOD } from './Search';
 
+/** [what it looks like (Markdown, rendered), how to write it] */
 const ROWS: [string, string][] = [
-  ['# Heading 1', ''],
-  ['## Heading 2 · ### Heading 3', ''],
+  ['# Heading 1', '# Heading 1'],
+  ['## Heading 2', '## Heading 2 · ### Heading 3'],
   ['**bold** · *italic* · <u>underline</u>', '**bold** · *italic* · <u>underline</u>'],
   ['~~strike~~ · `code`', '~~strike~~ · `code`'],
-  ['==highlight==', '==highlight=='],
-  ['=={green}colour== (yellow green blue pink orange purple)', '=={green}colour=='],
-  ['$e^{i\\pi}+1=0$', '$e^{i\\pi}+1=0$'],
-  ['$$ … $$ (formula on its own line)', ''],
-  ['[[Page]] · [[Page#Section]]', ''],
-  ['[text](https://…)', '[text](https://example.com)'],
-  ['- item · 1. item', ''],
-  ['- [ ] task · - [x] done', ''],
-  ['> quote', ''],
-  ['```python … ``` (code with colours)', ''],
-  ['| a | b | table rows', ''],
-  ['![alt](image url) · --- line', ''],
+  ['==highlight== =={green}colour==', '==highlight== · =={green}colour=='],
+  ['$e^{i\\pi}+1=0$ inside a line', '$e^{i\\pi}+1=0$ inside a line'],
+  ['$$\\int_0^1 x\\,dx$$', '$$ … $$ on its own line'],
+  ['[[Page]]', '[[Page]] · [[Page#Section]]'],
+  ['[text](https://example.com)', '[text](https://…)'],
+  ['- item\n1. item', '- item · 1. item'],
+  ['- [ ] task\n- [x] done', '- [ ] task · - [x] done'],
+  ['> quote', '> quote'],
+  ['```python\nprint("hi")\n```', '```python … ```'],
+  ['| a | b |\n|---|---|\n| 1 | 2 |', '| a | b | rows'],
+  ['---', '![alt](image url) · --- line'],
 ];
 
 export function useHeldCheatsheet(enabled: boolean) {
@@ -52,7 +53,7 @@ export function useHeldCheatsheet(enabled: boolean) {
   return held;
 }
 
-export function Cheatsheet({ onClose }: { onClose?: () => void }) {
+export function Cheatsheet({ onClose, text }: { onClose?: () => void; text?: boolean }) {
   return (
     <div className="cheatsheet" role="dialog" aria-label="Markdown cheat sheet">
       <div className="cs-head">
@@ -60,7 +61,7 @@ export function Cheatsheet({ onClose }: { onClose?: () => void }) {
         <span className="muted">
           hold <kbd>{MOD}</kbd>
           <kbd>/</kbd> to peek · <kbd>{MOD}</kbd>
-          <kbd>E</kbd> highlights the selection
+          <kbd>E</kbd> highlights the selection{text ? ' · in Text mode type these as you write' : ''}
         </span>
         {onClose && (
           <button className="cs-x" onClick={onClose} aria-label="Close">
@@ -69,10 +70,10 @@ export function Cheatsheet({ onClose }: { onClose?: () => void }) {
         )}
       </div>
       <div className="cs-grid">
-        {ROWS.map(([src, show]) => (
+        {ROWS.map(([show, src]) => (
           <div key={src} className="cs-row">
+            <Md className="cs-prev" src={show} />
             <code>{src}</code>
-            {show ? <Md inline src={show} /> : <span />}
           </div>
         ))}
       </div>

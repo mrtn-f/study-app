@@ -15,6 +15,9 @@ import { timeAgo } from '../lib/actions';
 import { BIN_DAYS } from '../lib/bin';
 import { useHighlightPrefs } from '../components/HighlightSweep';
 import { CardView } from '../components/CardView';
+import { ACTIONS } from '../lib/commands';
+import { MOD } from '../components/Search';
+import { MAX_FAVORITES, NAV_KEYS, favKeyLabel, navKeyLabel, parseFavorites } from '../lib/shortcuts';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
   { id: 'dusk', letter: 'A', name: 'Dusk', desc: 'MyCalendar’s Dusk look: violet glass, a warm glow at the horizon, a rail on the left.' },
@@ -94,6 +97,8 @@ export function SettingsPage() {
           </div>
           <HighlightSettings />
         </section>
+
+        <ShortcutSettings />
 
         <section className="set-group">
           <h2>MyCalendar</h2>
@@ -291,6 +296,79 @@ function SyncSettings() {
         </button>
       )}
       {err && <p className="err">{err}</p>}
+    </section>
+  );
+}
+
+/** Settings → Shortcuts: page letters and the favourite actions on ⌘1 … ⌘0 (lib/shortcuts.ts) */
+function ShortcutSettings() {
+  const { ui, setUi } = useUi();
+  const favs = parseFavorites(ui['cmd.favorites']);
+  const save = (list: string[]) => setUi('cmd.favorites', JSON.stringify(list.slice(0, MAX_FAVORITES)));
+  const move = (i: number, d: number) => {
+    const l = [...favs];
+    const j = i + d;
+    if (j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+    save(l);
+  };
+  const free = ACTIONS.filter((a) => !favs.includes(a.id)).sort((a, b) => a.title.localeCompare(b.title));
+  return (
+    <section className="set-group" id="shortcuts">
+      <h2>Shortcuts</h2>
+      <p className="muted">
+        Up to {MAX_FAVORITES} favourite actions run with {favKeyLabel(0)} … {favKeyLabel(9)}. Add one here or with the star next to an action in the search ({MOD}K).
+      </p>
+      <div className="fav-list">
+        {favs.map((id, i) => {
+          const a = ACTIONS.find((x) => x.id === id);
+          return (
+            <div key={id} className="fav-row">
+              <kbd>{favKeyLabel(i)}</kbd>
+              <span className="fav-name">{a ? a.title : `${id} (no longer exists)`}</span>
+              <button className="btn ghost small icon-only" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" title="Move up">
+                ↑
+              </button>
+              <button className="btn ghost small icon-only" onClick={() => move(i, 1)} disabled={i === favs.length - 1} aria-label="Move down" title="Move down">
+                ↓
+              </button>
+              <button className="btn ghost small icon-only" onClick={() => save(favs.filter((f) => f !== id))} aria-label="Remove" title="Remove">
+                ×
+              </button>
+            </div>
+          );
+        })}
+        {favs.length < MAX_FAVORITES && (
+          <div className="fav-row add">
+            <kbd>{favKeyLabel(favs.length)}</kbd>
+            <select
+              value=""
+              onChange={(e) => e.target.value && save([...favs, e.target.value])}
+              aria-label="Add a favourite action"
+            >
+              <option value="">Add a favourite action…</option>
+              {free.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <div className="set-row col">
+        <div>
+          <b>Go to a page</b>
+          <p className="muted">Letters, so the number keys stay free for your favourites.</p>
+        </div>
+        <div className="nav-keys">
+          {NAV_KEYS.map((k) => (
+            <span key={k.page}>
+              <kbd>{navKeyLabel(k.page)}</kbd> {k.label}
+            </span>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }
