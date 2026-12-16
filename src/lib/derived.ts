@@ -40,11 +40,12 @@ export interface ContinueEntry {
   at: number;
 }
 
-const KIND_LABEL: Record<string, string> = { note: 'Page', pdf: 'PDF', image: 'Image', file: 'File' };
-const KIND_COLOR: Record<string, string> = { note: '#8b7cf0', pdf: '#e9a05a', image: '#5b9df0', file: '#8b8e99' };
+const KIND_LABEL: Record<string, string> = { note: 'Page', pdf: 'PDF', image: 'Image', file: 'File', notebook: 'Notebook' };
+const KIND_COLOR: Record<string, string> = { note: '#8b7cf0', pdf: '#e9a05a', image: '#5b9df0', file: '#8b8e99', notebook: '#4fb99f' };
 
 export function itemDetail(i: Item) {
   if (i.kind === 'pdf' && i.pages) return `PDF · page ${i.page ?? 1} of ${i.pages}`;
+  if (i.kind === 'notebook') return `Notebook · ${i.sheets?.length ?? 0} page${i.sheets?.length === 1 ? '' : 's'}`;
   return KIND_LABEL[i.kind];
 }
 
