@@ -21,6 +21,7 @@ import { ensureFile, fileUrl } from '../lib/api';
 import { uid } from '../lib/ids';
 import { Icon } from '../components/Icon';
 import { InkSurface, type InkTool } from '../components/InkSurface';
+import { usePinchZoom } from '../lib/pinch';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -206,57 +207,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
   };
 
   /* ---------------------------------------------------------------- pinch zoom */
-  useEffect(() => {
-    const el = scroller.current;
-    const inner = pagesEl.current;
-    if (!el || !inner) return;
-    let start: { d: number; z: number; mx: number; my: number } | null = null;
-    let f = 1;
-    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    const ts = (e: TouchEvent) => {
-      if (e.touches.length !== 2) return;
-      const r = el.getBoundingClientRect();
-      start = { d: dist(e.touches), z: zoomRef.current, mx: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, my: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top };
-      f = 1;
-    };
-    const tm = (e: TouchEvent) => {
-      if (!start || e.touches.length !== 2) return;
-      e.preventDefault();
-      f = Math.max(0.5 / start.z, Math.min(4 / start.z, dist(e.touches) / start.d));
-      inner.style.transformOrigin = `${el.scrollLeft + start.mx}px ${el.scrollTop + start.my}px`;
-      inner.style.transform = `scale(${f})`;
-    };
-    const te = () => {
-      if (!start) return;
-      const s = start;
-      start = null;
-      inner.style.transform = '';
-      if (Math.abs(f - 1) < 0.02) return;
-      const top = el.scrollTop;
-      setZoom(+(s.z * f).toFixed(2));
-      requestAnimationFrame(() => requestAnimationFrame(() => (el.scrollTop = (top + s.my) * f - s.my)));
-    };
-    // trackpad pinch on the Mac (ctrl + wheel)
-    const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      setZoom((z) => Math.max(0.5, Math.min(4, +(z * Math.exp(-e.deltaY / 200)).toFixed(2))));
-    };
-    el.addEventListener('touchstart', ts, { passive: true });
-    el.addEventListener('touchmove', tm, { passive: false });
-    el.addEventListener('touchend', te);
-    el.addEventListener('touchcancel', te);
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => {
-      el.removeEventListener('touchstart', ts);
-      el.removeEventListener('touchmove', tm);
-      el.removeEventListener('touchend', te);
-      el.removeEventListener('touchcancel', te);
-      el.removeEventListener('wheel', wheel);
-    };
-  }, [doc]);
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
+  usePinchZoom(scroller, pagesEl, zoom, setZoom, [doc]);
 
   if (!item.fileId) return <div className="view-empty">This PDF has no file.</div>;
 

@@ -8,6 +8,7 @@ import { App as CapApp } from '@capacitor/app';
 import { installNativeApi } from './api';
 import { deviceClass, IN_SHELL } from './platform';
 import { kick } from './sync';
+import { installLongPress } from './longPress';
 import '../styles/mobile.css';
 
 export async function bootNative() {
@@ -19,6 +20,7 @@ export async function bootNative() {
   // the web view never zooms as a whole (no double-tap zoom, no pinch on the page)
   document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
   for (const ev of ['gesturestart', 'gesturechange'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  installLongPress();
   await installNativeApi();
   if (IN_SHELL) {
     void Keyboard.setAccessoryBarVisible({ isVisible: true }).catch(() => undefined);
