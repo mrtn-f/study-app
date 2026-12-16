@@ -144,11 +144,25 @@ server.registerTool(
 
 server.registerTool(
   'notes_read',
-  { description: 'Read a note from MyStudy (Markdown) by title or id — to write flashcards about it.', inputSchema: { note: z.string() } },
+  { description: 'Read a note from MyStudy (Markdown) by title or id — to write flashcards about it. For a PDF it returns the excerpts and notes from its workspace; for a handwritten notebook its typed text boxes and which PDF pages / images it holds.', inputSchema: { note: z.string() } },
   async (a) => {
     const d = readData();
     const i = findItem(d, a.note);
     if (!i) return text(`No note called "${a.note}". Use study_overview to see the titles.`);
+    if (i.kind === 'pdf' && i.excerpts?.length)
+      return text(
+        `# ${i.title} — workspace\n\n` +
+          i.excerpts.map((e) => (e.kind === 'excerpt' ? `> ${e.text}${e.page ? ` (p. ${e.page})` : ''}${e.note ? `\n\n${e.note}` : ''}` : `Note: ${e.text}`)).join('\n\n'),
+      );
+    if (i.kind === 'notebook') {
+      const pages = (i.sheets ?? []).map((s, n) => {
+        const bits = [s.bg ? (s.bg.kind === 'pdf' ? `PDF page ${s.bg.page}` : 'an image as paper') : `${s.template} paper`, `${s.ink.length} handwritten strokes`];
+        if (s.images?.length) bits.push(`${s.images.length} image(s)`);
+        const typed = (s.texts ?? []).map((t) => t.text.trim()).filter(Boolean);
+        return `## Page ${n + 1} (${bits.join(', ')})${typed.length ? `\n${typed.join('\n')}` : ''}`;
+      });
+      return text(`# ${i.title} (notebook — handwriting can't be read here, only typed text)\n\n${pages.join('\n\n')}`);
+    }
     if (i.kind !== 'note') return text(`"${i.title}" is a ${i.kind}; only notes can be read here.`);
     return text(`# ${i.title}\n\n${i.content ?? ''}`);
   },

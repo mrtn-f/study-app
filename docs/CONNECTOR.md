@@ -16,7 +16,7 @@ few seconds.
 | `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `note`: a lecture note in Markdown that is imported too, with every `[[#Section]]` link pointing into it. |
 | `notes_import_markdown` | Imports a Markdown note into a folder. |
 | `notes_write_note` | Writes a note into the Notes section (quick notes), optionally into a collection (made if missing) and pinned. |
-| `notes_read` | Reads a note with its headings, to link new cards to an existing note. |
+| `notes_read` | Reads a note with its headings, to link new cards to an existing note. For a PDF it returns the excerpts and notes from its workspace; for a notebook its typed text boxes and which PDF pages / images it holds (handwriting itself is not readable). |
 | `flashcards_export_set` | Exports a set as Card Markdown. |
 
 Example prompt: *"Here are my lecture slides on photosynthesis. Write a lecture note and a flashcard set linked to it

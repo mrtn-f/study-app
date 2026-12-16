@@ -6,6 +6,7 @@ import { Navigator } from '../components/Navigator';
 import { WindowManager, ITEM_MIME } from '../components/WindowManager';
 import { Icon, itemIcon } from '../components/Icon';
 import { createNote, timeAgo } from '../lib/actions';
+import { createNotebook } from '../lib/notebook';
 import { itemDetail } from '../lib/derived';
 import { inLibrary } from '../lib/spaces';
 import { openImport } from '../components/ImportDialog';
@@ -60,6 +61,9 @@ function LibraryHome() {
         <div className="cv-row">
           <button className="btn primary" onClick={(e) => setNewAt(e.currentTarget.getBoundingClientRect())}>
             <Icon name="plus" size={15} /> New page
+          </button>
+          <button className="btn" onClick={() => nav.openItem(createNotebook(update))} title="Handwritten notes on paper, PDF pages or images (Apple Pencil)">
+            <Icon name="notebook" size={15} /> New notebook
           </button>
           <button className="btn" onClick={() => openImport()}>
             <Icon name="upload" size={15} /> Import files

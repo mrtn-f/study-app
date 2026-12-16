@@ -23,6 +23,7 @@ import { QuickNoteHost } from './components/notes/QuickNote';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
+import { PhoneShell, usePhone } from './native/PhoneShell';
 import type { Design } from './types';
 
 export function App() {
@@ -42,7 +43,7 @@ export function App() {
   );
 }
 
-const RAIL: { page: Page; label: string; icon: string }[] = [
+export const RAIL: { page: Page; label: string; icon: string }[] = [
   { page: 'start', label: 'Start', icon: 'home' },
   { page: 'library', label: 'Library', icon: 'folder' },
   { page: 'pages', label: 'Notes', icon: 'page' },
@@ -74,6 +75,8 @@ function Shell() {
   }, [nav]);
 
   const page = <PageView page={nav.page} design={design} />;
+  const phone = usePhone();
+  if (phone) return <PhoneShell rail={RAIL}>{page}</PhoneShell>;
 
   if (design === 'launcher')
     return (

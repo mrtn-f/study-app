@@ -19,10 +19,22 @@
     "app:serve": "npm run build && npm run build:electron && electron .",
     "app:build": "npm run build && npm run build:electron && electron-builder --mac --publish never",
     "app:install": "sh scripts/install-app.sh",
-    "app:release": "npm run app:build && npm run app:install"
+    "app:release": "npm run app:build && npm run app:install",
+    "ios:build": "tsc -b && VITE_NATIVE=1 vite build --outDir dist-ios",
+    "ios:sync": "npm run ios:build && cap sync ios",
+    "ios:open": "npm run ios:sync && cap open ios",
+    "ios:run": "npm run ios:sync && cap run ios",
+    "ios:preview": "VITE_NATIVE=1 vite --port 5184 --strictPort"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/ios": "^7.6.11",
+    "@capacitor/keyboard": "^7.0.6",
+    "@capacitor/share": "^7.0.4",
+    "core-js": "^3.51.0",
     "highlight.js": "^11.13.0",
     "jszip": "^3.10.2",
     "katex": "^0.19.1",
@@ -35,6 +47,7 @@
   "devDependencies": {
     "@azure/functions": "^4.17.1",
     "@azure/storage-blob": "^12.34.0",
+    "@capacitor/cli": "^7.6.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/jsdom": "^30.0.0",
     "@types/katex": "^0.16.8",

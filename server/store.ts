@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { emptyDataset, type Dataset } from '../src/types';
+import { fileIdsOf } from '../src/lib/files';
 import { DATA_FILE, FILES_DIR } from './paths';
 
 export function readData(): Dataset {
@@ -42,9 +43,7 @@ let lastGc = 0;
 export function gcFiles(data: Dataset, now = Date.now()) {
   if (now - lastGc < 3_600_000 || !existsSync(FILES_DIR)) return;
   lastGc = now;
-  const all = [...data.items, ...(data.bin ?? []).flatMap((e) => e.items)];
-  // notes keep pictures as 'file:<id>' in their text and in their free images
-  const used = new Set([...all.map((i) => i.fileId), ...all.flatMap((i) => [i.content ?? '', ...(i.floats ?? []).map((f) => f.src)].flatMap((t) => [...t.matchAll(/file:([A-Za-z0-9_-]{4,64})/g)].map((m) => m[1])))].filter(Boolean));
+  const used = fileIdsOf(data); // notebook pages' PDFs and images count too
   for (const name of readdirSync(FILES_DIR)) {
     const p = join(FILES_DIR, name);
     try {

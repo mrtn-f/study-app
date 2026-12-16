@@ -18,6 +18,7 @@ import { DECK_COLORS } from '../lib/palette';
 import { Icon, itemIcon } from '../components/Icon';
 import { pendingImport } from '../components/Workshop';
 import { pendingSession } from './Practise';
+import { NATIVE } from '../native/platform';
 import { SearchBox, SearchButton } from '../components/Search';
 
 const libItems = (d: Dataset) => d.items.filter(inLibrary);
@@ -163,7 +164,7 @@ export function StartA() {
             </div>
             <Icon name="calendar" size={20} />
           </div>
-          <TodayEvents cal={s.cal} empty={<p className="sub">MyCalendar wasn’t found on this Mac.</p>} />
+          <TodayEvents cal={s.cal} empty={<p className="sub">{NATIVE ? 'Shown in MyStudy on your Mac, where MyCalendar lives.' : 'MyCalendar wasn’t found on this Mac.'}</p>} />
         </section>
 
         <section className="card sa-library">
