@@ -287,7 +287,7 @@ function demoDataset(): Dataset {
 }
 
 /* ---------------------------------------------------------------- fake API */
-const LS = 'mystudy-demo/data';
+const LS = 'mystudy-demo/data-v2'; // bump when the sample data gains features, so old previews reload it
 let data: Dataset | null = null;
 function load(): Dataset {
   if (data) return data;
