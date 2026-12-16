@@ -294,24 +294,27 @@
 .cs-head kbd { font: 600 11px/1 var(--mono, ui-monospace, monospace); padding: 3px 5px; border-radius: 5px; background: var(--btn-bg); margin: 0 1px; }
 .cs-x { margin-left: auto; font-size: 18px; line-height: 1; color: var(--muted); width: 26px; height: 26px; border-radius: 7px; }
 .cs-x:hover { background: var(--btn-bg); }
-.cs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 2px 22px; }
-.cs-prev li:has(> input[type="checkbox"]) { list-style: none; margin-left: -16px; }
-.cs-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
-.cs-row code { font: 11.5px/1.4 var(--mono, ui-monospace, monospace); background: none; padding: 0; color: var(--muted); white-space: pre-wrap; text-align: right; justify-self: end; }
-/* the rendered preview, left-aligned and squeezed into one compact cell */
-.cs-prev { text-align: left; min-width: 0; font-size: 12.5px; line-height: 1.35; }
+.cs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 22px; align-items: start; }
+.cs-k { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--faint, var(--muted)); }
+.cs-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 34px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.cs-row code { font: 11.5px/1.4 var(--mono, ui-monospace, monospace); font-variant-ligatures: none; font-feature-settings: 'liga' 0, 'calt' 0; background: none; padding: 0; color: var(--muted); white-space: nowrap; text-align: right; }
+/* the rendered preview, left-aligned, one compact cell, never scrolls */
+.cs-prev { text-align: left; min-width: 0; font-size: 12.5px; line-height: 1.35; overflow: hidden; }
 .cs-prev > * { margin: 0 !important; }
-.cs-prev > * + * { margin-top: 2px !important; }
 .cs-prev h1 { font-size: 17px; line-height: 1.2; }
 .cs-prev h2 { font-size: 14.5px; line-height: 1.2; }
+.cs-prev h3 { font-size: 13px; line-height: 1.2; }
 .cs-prev ul, .cs-prev ol { padding-left: 18px; }
+.cs-prev li:has(> input[type='checkbox']) { list-style: none; margin-left: -16px; }
 .cs-prev blockquote { padding: 0 0 0 8px; border-left: 2px solid var(--line-strong); }
-.cs-prev pre { padding: 4px 8px !important; font-size: 11px; border-radius: 6px; }
+.cs-prev pre { padding: 3px 8px !important; font-size: 11px; border-radius: 6px; overflow: hidden !important; }
 .cs-prev pre[data-lang]::after { display: none; }
-.cs-prev table { font-size: 11.5px; border-collapse: collapse; }
-.cs-prev td, .cs-prev th { padding: 1px 8px !important; }
-.cs-prev hr { margin: 6px 0 !important; }
-.cs-prev .math-block, .cs-prev .katex-display { margin: 0 !important; text-align: left; }
+.cs-prev table { font-size: 11px; border-collapse: collapse; }
+.cs-prev td, .cs-prev th { padding: 0 7px !important; }
+.cs-prev hr { margin: 8px 0 !important; }
+.cs-prev img { height: 22px; width: auto; border-radius: 4px; vertical-align: middle; }
+.cs-prev .math-block, .cs-prev .katex-display { margin: 0 !important; text-align: left; overflow: hidden !important; font-size: 0.95em; }
+.cs-prev .katex-display > .katex { text-align: left; }
 
 /* ------------------------------------------------------------------ code blocks: language tag + colours */
 .md pre[data-lang], .note-md pre[data-lang] { position: relative; }
