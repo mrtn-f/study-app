@@ -19,7 +19,12 @@
     "app:serve": "npm run build && npm run build:electron && electron .",
     "app:build": "npm run build && npm run build:electron && electron-builder --mac --publish never",
     "app:install": "sh scripts/install-app.sh",
-    "app:release": "npm run app:build && npm run app:install"
+    "app:release": "npm run app:build && npm run app:install",
+    "ios:build": "tsc -b && VITE_NATIVE=1 vite build --outDir dist-ios",
+    "ios:sync": "npm run ios:build && cap sync ios",
+    "ios:open": "npm run ios:sync && cap open ios",
+    "ios:run": "npm run ios:sync && cap run ios",
+    "ios:preview": "VITE_NATIVE=1 vite --port 5184 --strictPort"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

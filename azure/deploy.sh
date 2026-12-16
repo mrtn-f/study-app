@@ -48,6 +48,12 @@ CONN=$(az storage account show-connection-string -n "$SA" -g "$RG" --query conne
 az functionapp config appsettings set -n "$APP" -g "$RG" -o none \
   --settings "DATA_STORAGE=$CONN" "MYSTUDY_TOKEN=$TOKEN"
 
+# the iPad / iPhone app calls the backend from its web view (origin capacitor://localhost)
+if ! az functionapp cors show -n "$APP" -g "$RG" --query allowedOrigins -o tsv 2>/dev/null | grep -qx 'capacitor://localhost'; then
+  echo "• CORS for the iPad / iPhone app"
+  az functionapp cors add -n "$APP" -g "$RG" --allowed-origins "capacitor://localhost" -o none
+fi
+
 URL="https://$(az functionapp show -n "$APP" -g "$RG" --query "properties.defaultHostName || defaultHostName" -o tsv)"
 
 # save config for the sync engine — merge, keep other fields

@@ -1,0 +1,103 @@
+/*
+ * The iPad / iPhone app has no local server. This answers the app's /api calls (src/lib/api.ts) on the device, the
+ * same way src/demo.ts does for the browser preview, so the shared UI and store work unchanged:
+ *   /api/data, /api/data/rev   the dataset in the app's Documents folder (rev + 409 exactly like server/api.ts)
+ *   /api/files                 PDFs / images on the device (storage.ts), fetched from the cloud when missing
+ *   /api/sync/*                cloud sync with the Azure backend (sync.ts), set up with the Mac's connection code
+ *   /api/backup                "Back up now" = the share sheet with the data file (save it to Files, AirDrop …)
+ *   /api/calendar, /api/claude not on the device: answered with "available on your Mac"
+ * Installed by main.tsx before the app renders (only in the native build).
+ */
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import { IN_SHELL } from './platform';
+import { openDeviceStore, deviceStore } from './storage';
+import { decodeCode, ensureFile, kick, loadSync, localDoc, markSeeded, saveConf, saveLocal, syncStatus, type Doc } from './sync';
+
+const reply = (body: unknown, status = 200) =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const ON_MAC = 'This runs on your Mac (Claude Code or your API key there). Use it in MyStudy on the Mac — the result syncs here.';
+
+async function backupShare() {
+  const name = `MyStudy backup ${new Date().toISOString().slice(0, 10)}.json`;
+  const text = JSON.stringify(localDoc ?? {}, null, 1);
+  if (!IN_SHELL) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    a.click();
+    return { path: name, at: Date.now() };
+  }
+  const { uri } = await Filesystem.writeFile({ path: name, directory: Directory.Cache, data: text, encoding: Encoding.UTF8 });
+  await Share.share({ title: name, files: [uri] });
+  return { path: 'the place you picked in the share sheet', at: Date.now() };
+}
+
+export async function installNativeApi() {
+  await openDeviceStore();
+  await loadSync();
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const m = /^(?:\.?\/|capacitor:\/\/localhost\/|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/)?(api\/[^?]*)/.exec(url);
+    if (!m || /^(blob|data):/.test(url) || /^https?:\/\/(?!localhost|127\.0\.0\.1)/.test(url)) return realFetch(input, init);
+    const path = '/' + m[1];
+    const q = new URLSearchParams(url.split('?')[1] ?? '');
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const body = () => (typeof init?.body === 'string' ? JSON.parse(init.body) : {});
+    try {
+      if (path === '/api/data/rev') return reply({ rev: Number(localDoc?.rev ?? 0) });
+      if (path === '/api/data' && method === 'GET') {
+        // a fresh device that is already connected: wait for the first download instead of making example pages
+        if (!localDoc && syncStatus().enabled) await kick();
+        return localDoc ? reply(localDoc) : new Response(null, { status: 204 });
+      }
+      if (path === '/api/data' && method === 'PUT') {
+        const { baseRev, data } = body() as { baseRev?: number; data: Doc };
+        const cur = Number(localDoc?.rev ?? 0);
+        if (localDoc && baseRev !== undefined && cur > baseRev) return reply(localDoc, 409);
+        const first = !localDoc;
+        await saveLocal({ ...data, rev: cur + 1 });
+        if (first) markSeeded(cur + 1);
+        return reply({ rev: cur + 1 });
+      }
+      if (path === '/api/files' && method === 'POST') {
+        const id = q.get('id') ?? '';
+        const b = init?.body;
+        await deviceStore().saveFile(id, b instanceof Blob ? b : new Blob([b as BlobPart]));
+        return reply({ ok: true });
+      }
+      if (path.startsWith('/api/files/')) {
+        const id = decodeURIComponent(path.slice('/api/files/'.length));
+        await ensureFile(id);
+        const blob = await deviceStore().fileBlob(id);
+        return blob ? new Response(blob, { status: 200 }) : new Response(null, { status: 404 });
+      }
+      if (path === '/api/calendar/today') return reply({ connected: false, reason: 'MyCalendar is read on your Mac. Open MyStudy there to see today’s appointments.', events: [], habits: [] });
+      if (path === '/api/calendar/tick') return reply({ ok: false });
+      if (path === '/api/claude/status' || path === '/api/claude/key') return reply({ available: false, hasKey: false, reason: ON_MAC });
+      if (path === '/api/claude/tailor') return reply({ error: ON_MAC }, 502);
+      if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: 'Share sheet (Files, iCloud Drive, AirDrop …)', volumes: [], device: true });
+      if (path === '/api/backup' && method === 'POST') return reply(await backupShare());
+      if (path === '/api/sync/status') return reply(syncStatus());
+      if (path === '/api/sync/config' && method === 'POST') {
+        const b = body() as { url?: string; token?: string; enabled?: boolean; code?: string };
+        if (b.code !== undefined) {
+          const c = decodeCode(b.code);
+          if (!c) return reply({ error: 'That is not a MyStudy connection code.' }, 400);
+          await saveConf({ ...c, enabled: true });
+        } else await saveConf({ url: b.url, token: b.token, enabled: b.enabled === undefined ? undefined : !!b.enabled });
+        return reply(syncStatus());
+      }
+      if (path === '/api/sync/now' && method === 'POST') {
+        await kick();
+        return reply(syncStatus());
+      }
+      if (path === '/api/info') return reply({ dataDir: 'In the MyStudy app on this device', mcp: '', node: '', mcpBuilt: false, device: true });
+      return reply({ error: 'not available on this device' }, 404);
+    } catch (e) {
+      return reply({ error: (e as Error).message }, 500);
+    }
+  };
+}
