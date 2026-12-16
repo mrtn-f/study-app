@@ -1,0 +1,64 @@
+/**
+ * The reference for MyStudy Card Markdown — shown in the Workshop's "Format guide", given to Claude by the Deck
+ * Tailor and returned by the connector's flashcards_format_guide tool. docs/CARD_FORMAT.md is the long version.
+ */
+export const CARD_FORMAT_GUIDE = `# MyStudy Card Markdown (.cards.md)
+
+A set is one Markdown file: optional front matter, then one card per "## " heading.
+
+---
+deck: Eigenvalues                     # set title (required when importing as a new set)
+description: Linear Algebra, lecture 4
+folder: Linear Algebra                # library folder (created if missing)
+source: Lecture 4 – Eigenvalues       # default note for [[#Section]] links
+tags: [linear-algebra, exam]
+---
+
+## Card types
+
+## Q: question text                   basic card. More question lines may follow; the answer starts at a line "A: …".
+A: answer text                        (without an "A:" line, all lines under the heading are the answer)
+
+## MC: question text                  multiple choice; one or more options marked [x]
+- [ ] wrong option
+- [x] right option
+
+## GAP                                gap text; each {{…}} becomes a blank to fill in
+The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ(t)}}.
+    {{answer}}           one blank
+    {{answer|hint}}      blank with a hint shown inside it
+    {{colour/color}}     several accepted answers
+
+## TF: statement                      true / false
+= false
+
+## Lines every card may have
+? explanation shown after answering (several "? " lines are joined)
+@source [[Note title#Section heading]]   link to where the answer is explained — the card gets a "Show in notes" button
+@source [[#Section heading]]             the same, in the set's default source note
+@source [[Script.pdf#p12]]               a PDF page
+@hint short hint shown on request
+@tags definition, proof
+
+## Inline formatting (front, answers, options, explanations)
+==key words==            highlight — sweeps in like a marker (left to right, with a shimmer) the first time the card is seen
+=={green}key words==     coloured highlight: yellow (default), green, blue, pink, orange
+**bold**  *italic*  \`code\`
+$x^2$ inline math, $$\\int_0^1 f(x)\\,dx$$ display math (KaTeX / LaTeX)
+\`\`\`python … \`\`\` code blocks,  ![alt](image-url) images,  [text](https://…) links
+
+## Rules
+- Write "## Q:", "## MC:", "## GAP", "## TF:" exactly like this (case does not matter).
+- Highlight only the 1–3 words that matter, never whole sentences.
+- Don't highlight inside MC options, TF statements or gaps (it would give the answer away); highlight in answers and explanations.
+- MC: 3–4 options, plausible distractors from the same topic, at least one [x].
+- Keep each card about one fact. Prefer GAP for definitions, MC for "which of these", Q for explanations.
+
+## CSV alternative (one card per row, header required)
+type,front,back,options,explanation,source,hint,tags
+basic,What is an eigenvalue?,A scalar λ with ==Av = λv==,,,[[#Definition 4.3]],,definition
+mc,Eigenvalues of (2 1; 1 2)?,,*1 and 3|2 and 2|0 and 4,χ(t)=(t−1)(t−3),,,
+gap,The eigenvalues are the {{roots}} of χ(t).,,,,,,
+tf,Every real 2×2 matrix has a real eigenvalue.,false,,The 90° rotation has none.,,,
+(options: separated by |, mark the right ones with a leading or trailing *; tf: back = true/false. A sheet without this header is read as front,back.)
+`;

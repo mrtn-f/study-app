@@ -1,0 +1,329 @@
+/*
+ * MyStudy Card Markdown — the text format for flashcard sets (docs/CARD_FORMAT.md is the guide).
+ *
+ *   ---
+ *   deck: Eigenvalues
+ *   source: Lecture 4 – Eigenvalues        ← default note for [[#Section]] links
+ *   ---
+ *   ## Q: What is an eigenvalue?            ← basic card (question on the heading line, more lines before "A:")
+ *   A: A scalar λ with ==Av = λv== …        ← answer (everything after "A:")
+ *   @source [[#Definition 4.3]]
+ *
+ *   ## MC: Which are eigenvalues of …?     ← multiple choice
+ *   - [ ] 2 and 2
+ *   - [x] 1 and 3
+ *   ? explanation
+ *
+ *   ## GAP                                 ← gap text: {{answer}} / {{answer|hint}} / {{a/b}} alternatives
+ *   The eigenvalues are the {{roots}} of …
+ *
+ *   ## TF: Every 2×2 matrix has a real eigenvalue.
+ *   = false
+ *
+ * Pure TypeScript (no DOM): used by the app, the Claude connector and the tests.
+ */
+import type { Card, CardOption, CardSource, CardType } from '../types';
+
+export interface ParsedSourceRef {
+  /** note title ('' = the set's default source) */
+  title: string;
+  /** section text after # */
+  section?: string;
+  page?: number;
+}
+
+export interface ParsedCard {
+  type: CardType;
+  front: string;
+  back?: string;
+  options?: CardOption[];
+  truth?: boolean;
+  explanation?: string;
+  hint?: string;
+  tags?: string[];
+  sourceRef?: ParsedSourceRef;
+  /** 1-based line of the card heading */
+  line: number;
+}
+
+export interface SetMeta {
+  deck?: string;
+  description?: string;
+  folder?: string;
+  source?: string;
+  tags?: string[];
+}
+
+export interface ParseResult {
+  meta: SetMeta;
+  cards: ParsedCard[];
+  errors: { line: number; message: string }[];
+}
+
+const TYPE_WORDS: Record<string, CardType> = {
+  q: 'basic',
+  qa: 'basic',
+  basic: 'basic',
+  card: 'basic',
+  mc: 'mc',
+  choice: 'mc',
+  quiz: 'mc',
+  gap: 'gap',
+  cloze: 'gap',
+  tf: 'tf',
+  truefalse: 'tf',
+};
+
+function parseList(v: string): string[] {
+  const s = v.trim().replace(/^\[|\]$/g, '');
+  return s
+    .split(',')
+    .map((x) => x.trim().replace(/^["']|["']$/g, ''))
+    .filter(Boolean);
+}
+
+/** "[[Lecture 4#Satz 4.5]]", "[[#Satz 4.5]]", "p. 12", "[[Script.pdf#p12]]" */
+export function parseSourceRef(raw: string): ParsedSourceRef | undefined {
+  const s = raw.trim();
+  if (!s) return undefined;
+  const wiki = /\[\[([^\]#|]*)(?:#([^\]|]*))?(?:\|[^\]]*)?\]\]/.exec(s);
+  const pageOf = (x?: string) => {
+    const m = x ? /^(?:p\.?|page|s\.?|seite)\s*(\d+)$/i.exec(x.trim()) : null;
+    return m ? Number(m[1]) : undefined;
+  };
+  if (wiki) {
+    const title = wiki[1].trim();
+    const sec = wiki[2]?.trim();
+    const page = pageOf(sec);
+    return page ? { title, page } : { title, section: sec || undefined };
+  }
+  const page = pageOf(s);
+  if (page) return { title: '', page };
+  return { title: '', section: s.replace(/^#/, '') };
+}
+
+const FRONT_MATTER = /^---\s*\n([\s\S]*?)\n---\s*(?:\n|$)/;
+
+export function parseCardMarkdown(text: string): ParseResult {
+  const errors: ParseResult['errors'] = [];
+  const meta: SetMeta = {};
+  let src = text.replace(/\r\n?/g, '\n');
+  let lineOffset = 0;
+  const fm = FRONT_MATTER.exec(src);
+  if (fm) {
+    for (const l of fm[1].split('\n')) {
+      const m = /^\s*([A-Za-z_]+)\s*:\s*(.*)$/.exec(l);
+      if (!m) continue;
+      const k = m[1].toLowerCase();
+      const v = m[2].trim().replace(/^["']|["']$/g, '');
+      if (k === 'deck' || k === 'set' || k === 'title') meta.deck = v;
+      else if (k === 'description') meta.description = v;
+      else if (k === 'folder' || k === 'course') meta.folder = v;
+      else if (k === 'source' || k === 'lecture') meta.source = v.replace(/^\[\[|\]\]$/g, '');
+      else if (k === 'tags') meta.tags = parseList(v);
+    }
+    lineOffset = fm[0].split('\n').length - 1;
+    src = src.slice(fm[0].length);
+  }
+
+  const lines = src.split('\n');
+  const blocks: { header: string; body: string[]; line: number }[] = [];
+  let cur: { header: string; body: string[]; line: number } | null = null;
+  let fence = false;
+  lines.forEach((l, i) => {
+    if (/^\s*```/.test(l)) fence = !fence;
+    const h = !fence && /^##\s+(.*)$/.exec(l);
+    if (h) {
+      cur = { header: h[1], body: [], line: i + 1 + lineOffset };
+      blocks.push(cur);
+    } else if (cur) cur.body.push(l);
+    else if (l.trim() && !/^#\s/.test(l) && !/^<!--/.test(l.trim()))
+      errors.push({ line: i + 1 + lineOffset, message: 'Text outside a card (cards start with "## Q:", "## MC:", "## GAP" or "## TF:")' });
+  });
+
+  const cards: ParsedCard[] = [];
+  for (const b of blocks) {
+    const hm = /^([A-Za-z]+)\s*(?::\s*(.*))?$/.exec(b.header.trim());
+    const type = hm ? TYPE_WORDS[hm[1].toLowerCase()] : undefined;
+    if (!type) {
+      errors.push({ line: b.line, message: `Unknown card type "${b.header.split(':')[0]}" — use Q, MC, GAP or TF` });
+      continue;
+    }
+    const headText = (hm?.[2] ?? '').trim();
+    const card: ParsedCard = { type, front: '', line: b.line };
+    const plain: string[] = [];
+    const answer: string[] = [];
+    const expl: string[] = [];
+    const options: CardOption[] = [];
+    let inAnswer = false;
+    let inExpl = false;
+    let fenced = false;
+    for (const raw of b.body) {
+      const l = raw.replace(/\s+$/, '');
+      if (/^\s*```/.test(l)) fenced = !fenced;
+      if (!fenced) {
+        const opt = /^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/.exec(l);
+        if (opt && (type === 'mc' || type === 'basic')) {
+          if (card.type === 'basic') card.type = 'mc';
+          options.push({ text: opt[2].trim(), correct: opt[1].toLowerCase() === 'x' });
+          inExpl = false;
+          continue;
+        }
+        const ex = /^\?\s?(.*)$/.exec(l);
+        if (ex) {
+          expl.push(ex[1]);
+          inExpl = true;
+          continue;
+        }
+        const at = /^@(source|src|see|hint|tags|page)\b\s*:?\s*(.*)$/i.exec(l);
+        if (at) {
+          const key = at[1].toLowerCase();
+          if (key === 'hint') card.hint = at[2].trim();
+          else if (key === 'tags') card.tags = parseList(at[2]);
+          else if (key === 'page') card.sourceRef = { title: card.sourceRef?.title ?? '', page: Number(at[2]) || undefined };
+          else card.sourceRef = parseSourceRef(at[2]);
+          inExpl = false;
+          continue;
+        }
+        const tf = /^=\s*(true|false|wahr|falsch|yes|no|richtig)\s*$/i.exec(l);
+        if (tf && type === 'tf') {
+          card.truth = /^(true|wahr|yes|richtig)$/i.test(tf[1]);
+          continue;
+        }
+        const a = /^A:\s?(.*)$/.exec(l);
+        if (a && type === 'basic' && !inAnswer) {
+          inAnswer = true;
+          inExpl = false;
+          if (a[1]) answer.push(a[1]);
+          continue;
+        }
+      }
+      if (inExpl && l.trim()) {
+        expl.push(l);
+        continue;
+      }
+      inExpl = false;
+      if (inAnswer) answer.push(raw);
+      else plain.push(raw);
+    }
+    const join = (xs: string[]) => xs.join('\n').replace(/^\n+|\n+$/g, '');
+    if (expl.length) card.explanation = join(expl);
+
+    if (card.type === 'basic') {
+      if (inAnswer) {
+        card.front = join([headText, ...plain]);
+        card.back = join(answer);
+      } else {
+        card.front = headText;
+        card.back = join(plain);
+      }
+      if (!card.front) errors.push({ line: b.line, message: 'Question is empty' });
+      if (!card.back) errors.push({ line: b.line, message: 'Answer is empty (write it below the question or after "A:")' });
+    } else if (card.type === 'mc') {
+      card.front = join([headText, ...plain]);
+      card.options = options;
+      if (options.length < 2) errors.push({ line: b.line, message: 'A choice card needs at least two "- [ ]" options' });
+      else if (!options.some((o) => o.correct)) errors.push({ line: b.line, message: 'Mark the correct option(s) with "- [x]"' });
+    } else if (card.type === 'gap') {
+      card.front = join([headText, ...plain]);
+      if (!/\{\{[^}]+\}\}/.test(card.front)) errors.push({ line: b.line, message: 'A gap card needs at least one {{gap}}' });
+    } else if (card.type === 'tf') {
+      card.front = join([headText, ...plain]);
+      if (card.truth === undefined) errors.push({ line: b.line, message: 'Add "= true" or "= false"' });
+    }
+    if (!card.front) continue;
+    cards.push(card);
+  }
+  if (!cards.length && !errors.length) errors.push({ line: 1, message: 'No cards found' });
+  return { meta, cards, errors };
+}
+
+/* ------------------------------------------------------------------ serialise */
+
+function sourceToRef(s: CardSource | undefined, defaultTitle: string | undefined, titleOf: (id: string) => string | undefined): string | undefined {
+  if (!s) return undefined;
+  const t = (s.itemId && titleOf(s.itemId)) || s.title || '';
+  const title = t && t === defaultTitle ? '' : t;
+  if (s.page) return `[[${title}#p${s.page}]]`;
+  if (s.label || s.anchor) return `[[${title}#${s.label ?? s.anchor}]]`;
+  return title ? `[[${title}]]` : undefined;
+}
+
+/** cards → Card Markdown (download / export / Deck Tailor round trip) */
+export function toCardMarkdown(
+  meta: SetMeta,
+  cards: Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint' | 'tags' | 'source'>[],
+  titleOf: (id: string) => string | undefined = () => undefined,
+): string {
+  const fm: string[] = ['---'];
+  if (meta.deck) fm.push(`deck: ${meta.deck}`);
+  if (meta.description) fm.push(`description: ${meta.description}`);
+  if (meta.folder) fm.push(`folder: ${meta.folder}`);
+  if (meta.source) fm.push(`source: ${meta.source}`);
+  if (meta.tags?.length) fm.push(`tags: [${meta.tags.join(', ')}]`);
+  fm.push('---', '');
+  const out = [fm.join('\n')];
+  for (const c of cards) {
+    const lines: string[] = [];
+    const firstLine = (s: string) => {
+      const [head, ...rest] = s.split('\n');
+      return { head, rest };
+    };
+    if (c.type === 'basic') {
+      const { head, rest } = firstLine(c.front);
+      lines.push(`## Q: ${head}`, ...rest, `A: ${c.back ?? ''}`);
+    } else if (c.type === 'mc') {
+      const { head, rest } = firstLine(c.front);
+      lines.push(`## MC: ${head}`, ...rest);
+      for (const o of c.options ?? []) lines.push(`- [${o.correct ? 'x' : ' '}] ${o.text}`);
+    } else if (c.type === 'gap') {
+      lines.push('## GAP', c.front);
+    } else {
+      const { head, rest } = firstLine(c.front);
+      lines.push(`## TF: ${head}`, ...rest, `= ${c.truth ? 'true' : 'false'}`);
+    }
+    if (c.explanation) lines.push(...c.explanation.split('\n').map((l) => `? ${l}`));
+    if (c.hint) lines.push(`@hint ${c.hint}`);
+    const ref = sourceToRef(c.source, meta.source, titleOf);
+    if (ref) lines.push(`@source ${ref}`);
+    if (c.tags?.length) lines.push(`@tags ${c.tags.join(', ')}`);
+    out.push(lines.join('\n') + '\n');
+  }
+  return out.join('\n');
+}
+
+/* ------------------------------------------------------------------ gaps */
+
+export interface Gap {
+  answers: string[];
+  hint?: string;
+}
+
+/** split a gap text into text and gaps: "a {{b|hint}} c" → ["a ", {answers:[b],hint}, " c"] */
+export function splitGaps(s: string): (string | Gap)[] {
+  const out: (string | Gap)[] = [];
+  let last = 0;
+  const re = /\{\{([^}]+)\}\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s))) {
+    if (m.index > last) out.push(s.slice(last, m.index));
+    const [ans, hint] = m[1].split('|');
+    out.push({ answers: ans.split('/').map((x) => x.trim()).filter(Boolean), hint: hint?.trim() || undefined });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return out;
+}
+
+/** lenient answer check for gaps (case, accents, surrounding spaces and punctuation don't matter) */
+export function gapMatches(given: string, answers: string[]): boolean {
+  const norm = (x: string) =>
+    x
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[\s.,;:!?"'()]+/g, ' ')
+      .trim();
+  const g = norm(given);
+  return answers.some((a) => norm(a) === g);
+}

@@ -1,0 +1,117 @@
+/*
+ * MyStudy's local API (relative URLs under /api, called by src/lib/api.ts). Mounted by the Vite dev/preview server
+ * (vite.config.ts); a Mac app shell would mount the same handler.
+ *   GET/PUT /api/data            the dataset (PUT {baseRev, data} → 409 when Claude/the connector saved in between)
+ *   GET     /api/data/rev        cheap change check (the app polls it)
+ *   POST    /api/files?id=…      upload bytes of an imported file;  GET /api/files/<id> serves it
+ *   GET     /api/calendar/today  MyCalendar's appointments + habits for today
+ *   POST    /api/calendar/tick   tick the chosen review habit in MyCalendar
+ *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
+ *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
+ *   GET     /api/info            data folder + connector path (Settings)
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { askClaude, claudeStatus, cleanMarkdown, saveKey, tailorPrompt, type TailorRequest } from './claude';
+import { calendarToday, tickHabit } from './calendar';
+import { currentRev, filePath, readData, saveFile, writeData } from './store';
+import { resolve } from 'node:path';
+import { DATA_DIR, DATA_FILE } from './paths';
+
+type Next = () => void;
+
+function readBody(req: IncomingMessage, limit = 300 * 1024 * 1024): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let n = 0;
+    req.on('data', (c: Buffer) => {
+      n += c.length;
+      if (n > limit) {
+        reject(new Error('too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function json(res: ServerResponse, body: unknown, status = 200) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(body));
+}
+
+const isLocal = (req: IncomingMessage) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+
+export function apiHandler(req: IncomingMessage, res: ServerResponse, next: Next) {
+  const url = req.url ?? '';
+  if (!url.startsWith('/api/')) return next();
+  void route(req, res, url).catch((e) => json(res, { error: (e as Error).message }, 500));
+}
+
+async function route(req: IncomingMessage, res: ServerResponse, url: string) {
+  const path = url.split('?')[0];
+  const q = new URLSearchParams(url.split('?')[1] ?? '');
+
+  if (path === '/api/data/rev') return json(res, { rev: currentRev() });
+  if (path === '/api/data' && req.method === 'GET') {
+    if (!existsSync(DATA_FILE)) {
+      res.statusCode = 204;
+      return void res.end();
+    }
+    return json(res, readData());
+  }
+  if (path === '/api/data' && req.method === 'PUT') {
+    const { baseRev, data } = JSON.parse((await readBody(req)).toString('utf8'));
+    const rev = currentRev();
+    if (baseRev !== undefined && rev > baseRev) return json(res, readData(), 409);
+    return json(res, { rev: writeData(data) });
+  }
+
+  if (path === '/api/files' && req.method === 'POST') {
+    const id = q.get('id') ?? '';
+    if (!filePath(id)) return json(res, { error: 'bad id' }, 400);
+    saveFile(id, await readBody(req));
+    return json(res, { ok: true });
+  }
+  if (path.startsWith('/api/files/') && req.method === 'GET') {
+    const p = filePath(decodeURIComponent(path.slice('/api/files/'.length)));
+    if (!p || !existsSync(p)) {
+      res.statusCode = 404;
+      return void res.end();
+    }
+    res.setHeader('Content-Length', String(statSync(p).size));
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    const mime = q.get('type');
+    if (mime && /^[\w.+-]+\/[\w.+-]+$/.test(mime)) res.setHeader('Content-Type', mime);
+    return void createReadStream(p).pipe(res);
+  }
+
+  if (path === '/api/info')
+    return json(res, { dataDir: DATA_DIR, mcp: resolve(process.cwd(), 'mcp/study-mcp.mjs'), node: process.execPath, mcpBuilt: existsSync(resolve(process.cwd(), 'mcp/study-mcp.mjs')) });
+  if (path === '/api/calendar/today') return json(res, calendarToday());
+  if (path === '/api/calendar/tick' && req.method === 'POST') {
+    const { habitId } = JSON.parse((await readBody(req)).toString('utf8'));
+    return json(res, { ok: tickHabit(String(habitId)) });
+  }
+
+  if (path === '/api/claude/status') return json(res, await claudeStatus());
+  if (path === '/api/claude/key' && req.method === 'POST') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    const { key } = JSON.parse((await readBody(req)).toString('utf8'));
+    saveKey(String(key ?? '').trim());
+    return json(res, await claudeStatus());
+  }
+  if (path === '/api/claude/tailor' && req.method === 'POST') {
+    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as TailorRequest;
+    const { system, prompt } = tailorPrompt(r);
+    try {
+      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt)) });
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 502);
+    }
+  }
+  res.statusCode = 404;
+  res.end();
+}

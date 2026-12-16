@@ -1,0 +1,305 @@
+/*
+ * One flashcard, answerable: basic (reveal), multiple choice, gap text (type into the blanks) and true / false.
+ * `animate` plays the highlight sweep (marker from left to right, then a shimmer) — the parent passes it only the first
+ * time a card is ever shown (card.seenAt unset). The source button opens the note section that explains the answer.
+ */
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
+import type { Card, CardSource } from '../types';
+import { renderMarkdown } from '../lib/markdown';
+import { gapMatches, splitGaps, type Gap } from '../lib/cardFormat';
+import { Icon } from './Icon';
+
+export type Outcome = 'right' | 'wrong' | 'revealed';
+
+interface Props {
+  card: Card;
+  animate?: boolean;
+  /** quiz mode: no "show answer" for basic cards (they come in as MC) */
+  onAnswered?: (o: Outcome) => void;
+  onSource?: (s: CardSource) => void;
+  onWiki?: (target: string) => void;
+  /** start already answered (card list previews) */
+  showAnswer?: boolean;
+  compact?: boolean;
+}
+
+export function Md({ src, className, animate, onWiki, inline }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean }) {
+  const html = useMemo(() => renderMarkdown(src, { inline }), [src, inline]);
+  const click = (e: MouseEvent) => {
+    const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
+    if (a) {
+      e.preventDefault();
+      onWiki?.(a.dataset.wiki ?? '');
+    }
+  };
+  const Tag = inline ? 'span' : 'div';
+  return <Tag className={`md ${animate ? 'anim' : ''} ${className ?? ''}`} onClick={click} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+const shuffle = <T,>(a: T[], seed: string) => {
+  // stable per card so a re-render doesn't reorder the options
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  const out = [...a];
+  for (let i = out.length - 1; i > 0; i--) {
+    h = (h * 1103515245 + 12345) | 0;
+    const j = Math.abs(h) % (i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+
+export function sourceLabel(s: CardSource) {
+  const where = s.label ?? (s.page ? `page ${s.page}` : '');
+  return [s.title, where].filter(Boolean).join(' › ') || 'Source';
+}
+
+export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, compact }: Props) {
+  const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : null);
+  const [picked, setPicked] = useState<number[]>([]);
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    setDone(showAnswer ? 'revealed' : null);
+    setPicked([]);
+    setHint(false);
+  }, [card.id, showAnswer]);
+
+  const finish = (o: Outcome) => {
+    setDone(o);
+    onAnswered?.(o);
+  };
+
+  const options = useMemo(() => (card.options ? shuffle(card.options.map((o, i) => ({ ...o, i })), card.id) : []), [card.id, card.options]);
+  const multi = (card.options?.filter((o) => o.correct).length ?? 0) > 1;
+
+  const checkMc = (sel: number[]) => {
+    const want = new Set(card.options!.map((o, i) => (o.correct ? i : -1)).filter((i) => i >= 0));
+    const ok = sel.length === want.size && sel.every((i) => want.has(i));
+    finish(ok ? 'right' : 'wrong');
+  };
+
+  // keyboard: Space reveals a basic card, A–D pick an MC option, T / F answer true / false
+  useEffect(() => {
+    if (done || compact || !onAnswered) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input,textarea,[contenteditable]') || e.metaKey || e.ctrlKey) return;
+      const k = e.key.toLowerCase();
+      if (card.type === 'basic' && (k === ' ' || k === 'enter')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        finish('revealed');
+      } else if (card.type === 'tf' && (k === 't' || k === 'f')) {
+        setPicked([k === 't' ? 1 : 0]);
+        finish(card.truth === (k === 't') ? 'right' : 'wrong');
+      } else if (card.type === 'mc' && !multi && /^[a-h]$/.test(k)) {
+        const o = options[k.charCodeAt(0) - 97];
+        if (o) {
+          setPicked([o.i]);
+          checkMc([o.i]);
+        }
+      }
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  });
+
+  const label = { basic: 'Question', mc: multi ? 'Choose all that apply' : 'Multiple choice', gap: 'Fill the gaps', tf: 'True or false?' }[card.type];
+
+  return (
+    <div className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''}`}>
+      <div className="cv-kicker">
+        <span>{label}</span>
+        {card.hint && !done && (
+          <button className="cv-hint-btn" onClick={() => setHint(true)} disabled={hint}>
+            {hint ? 'Hint' : 'Show hint'}
+          </button>
+        )}
+      </div>
+      {hint && card.hint && !done && <Md className="cv-hint" src={card.hint} />}
+
+      {card.type === 'gap' ? (
+        <GapText card={card} animate={animate} done={done} onCheck={(ok) => finish(ok ? 'right' : 'wrong')} onReveal={() => finish('revealed')} onWiki={onWiki} />
+      ) : (
+        <Md className="cv-front" src={card.front} animate={animate} onWiki={onWiki} />
+      )}
+
+      {card.type === 'basic' &&
+        (done ? (
+          <div className="cv-answer">
+            <Md src={card.back || '_(no answer written)_'} animate={animate} onWiki={onWiki} />
+          </div>
+        ) : (
+          <button className="btn primary cv-reveal" onClick={() => finish('revealed')}>
+            Show answer <kbd>Space</kbd>
+          </button>
+        ))}
+
+      {card.type === 'mc' && (
+        <div className="cv-options">
+          {options.map((o, n) => {
+            const sel = picked.includes(o.i);
+            const cls = done ? (o.correct ? 'right' : sel ? 'wrong' : 'dim') : sel ? 'sel' : '';
+            return (
+              <button
+                key={o.i}
+                className={`cv-option ${cls}`}
+                disabled={!!done}
+                onClick={() => {
+                  if (multi) setPicked((p) => (p.includes(o.i) ? p.filter((x) => x !== o.i) : [...p, o.i]));
+                  else {
+                    setPicked([o.i]);
+                    checkMc([o.i]);
+                  }
+                }}
+              >
+                <span className="cv-key">{multi ? (sel || (done && o.correct) ? '✓' : '') : String.fromCharCode(65 + n)}</span>
+                {/* highlights in options would give the answer away: only after answering */}
+                <Md inline src={done ? o.text : o.text.replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')} animate={animate && !!done} onWiki={onWiki} />
+              </button>
+            );
+          })}
+          {multi && !done && (
+            <button className="btn primary" disabled={!picked.length} onClick={() => checkMc(picked)}>
+              Check
+            </button>
+          )}
+        </div>
+      )}
+
+      {card.type === 'tf' && (
+        <div className="cv-tf">
+          {[true, false].map((v) => {
+            const sel = picked[0] === (v ? 1 : 0);
+            const cls = done ? (card.truth === v ? 'right' : sel ? 'wrong' : 'dim') : '';
+            return (
+              <button
+                key={String(v)}
+                className={`cv-option ${cls}`}
+                disabled={!!done}
+                onClick={() => {
+                  setPicked([v ? 1 : 0]);
+                  finish(card.truth === v ? 'right' : 'wrong');
+                }}
+              >
+                {v ? 'True' : 'False'}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {done && (card.type !== 'basic' || card.explanation) && (
+        <div className={`cv-feedback ${done}`}>
+          {card.type !== 'basic' && <b>{done === 'right' ? 'Correct!' : done === 'wrong' ? 'Not quite.' : 'Answer'}</b>}
+          {card.type !== 'basic' && card.back && <Md src={card.back} animate={animate} onWiki={onWiki} />}
+          {card.explanation && <Md className="cv-expl" src={card.explanation} animate={animate} onWiki={onWiki} />}
+        </div>
+      )}
+
+      {done && card.source && (card.source.itemId || card.source.title) && (
+        <button className="cv-source" onClick={() => onSource?.(card.source!)} disabled={!card.source.itemId || !onSource}>
+          <Icon name="link" size={15} />
+          <span>
+            {card.source.itemId ? 'Show in notes' : 'Links to'}: <i>{sourceLabel(card.source)}</i>
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ gap text */
+
+function GapText({
+  card,
+  animate,
+  done,
+  onCheck,
+  onReveal,
+  onWiki,
+}: {
+  card: Card;
+  animate?: boolean;
+  done: Outcome | null;
+  onCheck: (ok: boolean) => void;
+  onReveal: () => void;
+  onWiki?: (t: string) => void;
+}) {
+  const parts = useMemo(() => splitGaps(card.front), [card.front]);
+  const gaps = parts.filter((p): p is Gap => typeof p !== 'string');
+  const src = useMemo(() => {
+    let n = 0;
+    return parts.map((p) => (typeof p === 'string' ? p : `GAPSLOT${n++}X`)).join('');
+  }, [parts]);
+  const html = useMemo(() => renderMarkdown(src).replace(/GAPSLOT(\d+)X/g, '<span class="gap-slot" data-gap="$1"></span>'), [src]);
+  const ref = useRef<HTMLDivElement>(null);
+  const [slots, setSlots] = useState<HTMLElement[]>([]);
+  const [vals, setVals] = useState<string[]>([]);
+  useEffect(() => {
+    setVals(gaps.map(() => ''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.id]);
+  useEffect(() => {
+    if (!ref.current) return;
+    setSlots(Array.from(ref.current.querySelectorAll<HTMLElement>('.gap-slot')).sort((a, b) => Number(a.dataset.gap) - Number(b.dataset.gap)));
+  }, [html]);
+
+  const check = () => onCheck(gaps.every((g, i) => gapMatches(vals[i] ?? '', g.answers)));
+  const click = (e: MouseEvent) => {
+    const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
+    if (a) {
+      e.preventDefault();
+      onWiki?.(a.dataset.wiki ?? '');
+    }
+  };
+
+  return (
+    <>
+      <div ref={ref} className={`md cv-front ${animate ? 'anim' : ''}`} onClick={click} dangerouslySetInnerHTML={{ __html: html }} />
+      {slots.map((el, i) => {
+        const g = gaps[i];
+        if (!g) return null;
+        const ok = done && gapMatches(vals[i] ?? '', g.answers);
+        const w = Math.max(4, ...g.answers.map((a) => a.length), (g.hint ?? '').length) + 1;
+        return createPortal(
+          done ? (
+            <span className={`gap-done ${ok ? 'right' : 'wrong'}`}>
+              {!ok && vals[i] && <s>{vals[i]}</s>}
+              <span>{ok ? vals[i] : g.answers[0]}</span>
+            </span>
+          ) : (
+            <input
+              className="gap-input"
+              style={{ width: `${w}ch` }}
+              value={vals[i] ?? ''}
+              placeholder={g.hint ?? ''}
+              autoFocus={i === 0}
+              onChange={(e) => setVals((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const next = slots[i + 1]?.querySelector('input');
+                  if (next && !e.metaKey) next.focus();
+                  else check();
+                }
+              }}
+            />
+          ),
+          el,
+          `g${i}`,
+        );
+      })}
+      {!done && (
+        <div className="cv-row">
+          <button className="btn primary" onClick={check}>
+            Check <kbd>↵</kbd>
+          </button>
+          <button className="btn ghost" onClick={onReveal}>
+            Show answers
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

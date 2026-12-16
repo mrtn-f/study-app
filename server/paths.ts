@@ -1,0 +1,21 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+/*
+ * Where MyStudy keeps its data — shared by the dev/preview server (vite.config.ts) and the Claude connector
+ * (mcp/server.ts):
+ *   ~/Library/Application Support/MyStudy/data/study-data.json   folders, notes, decks, cards, reviews, settings
+ *   ~/Library/Application Support/MyStudy/data/files/<id>        PDFs, images and other imported files
+ *   ~/Library/Application Support/MyStudy/secrets.json           Claude API key (never synced, never in git)
+ * Override the data folder with MYSTUDY_DATA_DIR.
+ *
+ * MyCalendar's data file is read for "Today in MyCalendar" (and written only to tick the review habit you chose):
+ *   ~/Library/Application Support/MyCalendar/data/calendar-data.json   (override MYCALENDAR_DATA_FILE)
+ */
+export const APP_SUPPORT_DIR = join(homedir(), 'Library', 'Application Support', 'MyStudy');
+export const DATA_DIR = process.env.MYSTUDY_DATA_DIR ?? join(APP_SUPPORT_DIR, 'data');
+export const DATA_FILE = join(DATA_DIR, 'study-data.json');
+export const FILES_DIR = join(DATA_DIR, 'files');
+export const SECRETS_FILE = process.env.MYSTUDY_SECRETS_FILE ?? join(APP_SUPPORT_DIR, 'secrets.json');
+export const CALENDAR_FILE =
+  process.env.MYCALENDAR_DATA_FILE ?? join(homedir(), 'Library', 'Application Support', 'MyCalendar', 'data', 'calendar-data.json');

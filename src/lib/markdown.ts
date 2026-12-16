@@ -1,0 +1,138 @@
+/*
+ * Markdown → HTML for notes and cards (marked + KaTeX), with the MyStudy additions:
+ *   ==highlight== / =={green}highlight==   <mark class="hl hl-green" style="--i:n">   (n = order, for the sweep delay)
+ *   $inline$ / $$display$$                 KaTeX
+ *   [[Note#Section]]                       <a class="wiki" data-wiki="Note#Section">
+ *   headings get ids = slugify(text) with -2, -3 … for repeats (same as headingsOf in ids.ts, which card links use)
+ * The HTML is sanitised (no scripts, event attributes or javascript: links) because imported decks come from anywhere.
+ */
+import { Marked, type Tokens, type TokenizerAndRendererExtension } from 'marked';
+import katex from 'katex';
+import { slugify } from './ids';
+
+let hlIndex = 0;
+let slugCount = new Map<string, number>();
+
+const HL_COLORS = new Set(['yellow', 'green', 'blue', 'pink', 'orange', 'purple']);
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+const highlight: TokenizerAndRendererExtension = {
+  name: 'hl',
+  level: 'inline',
+  start: (src) => src.indexOf('=='),
+  tokenizer(src) {
+    const m = /^==(?:\{(\w+)\})?(?=\S)([\s\S]*?\S)==/.exec(src);
+    if (!m) return undefined;
+    return { type: 'hl', raw: m[0], color: m[1], tokens: this.lexer.inlineTokens(m[2]) };
+  },
+  renderer(t) {
+    const color = HL_COLORS.has((t.color ?? '').toLowerCase()) ? t.color.toLowerCase() : 'yellow';
+    return `<mark class="hl hl-${color}" style="--i:${hlIndex++}">${this.parser.parseInline(t.tokens ?? [])}</mark>`;
+  },
+};
+
+const mathBlock: TokenizerAndRendererExtension = {
+  name: 'mathBlock',
+  level: 'block',
+  start: (src) => src.indexOf('$$'),
+  tokenizer(src) {
+    const m = /^\$\$([\s\S]+?)\$\$[^\S\n]*(?:\n|$)/.exec(src);
+    if (!m) return undefined;
+    return { type: 'mathBlock', raw: m[0], text: m[1].trim() };
+  },
+  renderer: (t) => `<div class="math-block">${tex(t.text, true)}</div>`,
+};
+
+const mathInline: TokenizerAndRendererExtension = {
+  name: 'mathInline',
+  level: 'inline',
+  start: (src) => src.indexOf('$'),
+  tokenizer(src) {
+    const d = /^\$\$([\s\S]+?)\$\$/.exec(src);
+    if (d) return { type: 'mathInline', raw: d[0], text: d[1].trim(), display: true };
+    const m = /^\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\s)\$(?!\d)/.exec(src);
+    if (!m) return undefined;
+    return { type: 'mathInline', raw: m[0], text: m[1], display: false };
+  },
+  renderer: (t) => tex(t.text, !!t.display),
+};
+
+const wiki: TokenizerAndRendererExtension = {
+  name: 'wiki',
+  level: 'inline',
+  start: (src) => src.indexOf('[['),
+  tokenizer(src) {
+    const m = /^\[\[([^\]\n]+)\]\]/.exec(src);
+    if (!m) return undefined;
+    return { type: 'wiki', raw: m[0], target: m[1].trim() };
+  },
+  renderer(t) {
+    const [target, alias] = String(t.target).split('|');
+    const [note, section] = target.split('#');
+    const label = alias ?? (note ? (section ? `${note} › ${section}` : note) : section);
+    return `<a class="wiki" href="#" data-wiki="${escapeHtml(target)}">${escapeHtml(label ?? target)}</a>`;
+  },
+};
+
+function tex(src: string, display: boolean) {
+  try {
+    return katex.renderToString(src, { displayMode: display, throwOnError: false, output: 'html', strict: 'ignore' });
+  } catch {
+    return `<code>${escapeHtml(src)}</code>`;
+  }
+}
+
+const md = new Marked({
+  gfm: true,
+  breaks: false,
+  extensions: [mathBlock, mathInline, highlight, wiki],
+  renderer: {
+    heading(this: { parser: { parseInline: (t: Tokens.Generic[]) => string } }, { tokens, depth, text }: Tokens.Heading) {
+      const base = slugify(text) || 'section';
+      const n = (slugCount.get(base) ?? 0) + 1;
+      slugCount.set(base, n);
+      const id = n > 1 ? `${base}-${n}` : base;
+      return `<h${depth} id="h-${id}" data-anchor="${id}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+    },
+    link({ href, title, tokens }: Tokens.Link) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const inner = (this as any).parser.parseInline(tokens);
+      const safe = /^(https?:|mailto:|#|\/)/i.test(href) ? href : '#';
+      return `<a href="${escapeHtml(safe)}" target="_blank" rel="noreferrer"${title ? ` title="${escapeHtml(title)}"` : ''}>${inner}</a>`;
+    },
+  },
+});
+
+export function renderMarkdown(src: string, opts: { inline?: boolean } = {}): string {
+  hlIndex = 0;
+  slugCount = new Map();
+  const html = opts.inline ? (md.parseInline(src, { async: false }) as string) : (md.parse(src, { async: false }) as string);
+  return sanitize(html);
+}
+
+/** removes scripts, frames, event handlers and javascript: urls */
+export function sanitize(html: string): string {
+  if (typeof DOMParser === 'undefined') return html;
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  doc.querySelectorAll('script,iframe,object,embed,style,link,meta,form').forEach((n) => n.remove());
+  doc.querySelectorAll('*').forEach((el) => {
+    for (const a of Array.from(el.attributes)) {
+      const name = a.name.toLowerCase();
+      if (name.startsWith('on')) el.removeAttribute(a.name);
+      else if ((name === 'href' || name === 'src' || name === 'xlink:href') && /^\s*(javascript|vbscript|data:text)/i.test(a.value)) el.removeAttribute(a.name);
+    }
+  });
+  return doc.body.innerHTML;
+}
+
+/** plain text of a card field (for lists, search, distractors) */
+export function plainText(src: string): string {
+  return src
+    .replace(/\{\{([^}|/]+)[^}]*\}\}/g, '$1')
+    .replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')
+    .replace(/\[\[([^\]|#]*)#?([^\]|]*)\|?([^\]]*)\]\]/g, (_, a, b, c) => c || b || a)
+    .replace(/[*_`#>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

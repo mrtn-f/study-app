@@ -1,0 +1,171 @@
+/*
+ * A page (Markdown note): Read, Edit or Split view, an outline of its headings, [[links]] to other pages, math and
+ * ==highlights==. Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
+ */
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { Item } from '../types';
+import { useStore, useUi } from '../store';
+import { headingsOf, todayKey } from '../lib/ids';
+import { Md } from '../components/CardView';
+import { Icon } from '../components/Icon';
+
+type Mode = 'read' | 'edit' | 'split';
+
+export function NoteView({
+  item,
+  anchor,
+  nonce,
+  onWiki,
+  narrow,
+}: {
+  item: Item;
+  anchor?: string;
+  nonce?: number;
+  onWiki: (target: string, fromItemId: string) => void;
+  narrow?: boolean;
+}) {
+  const { data, update } = useStore();
+  const { ui, setUi } = useUi();
+  const [mode, setMode] = useState<Mode>(() => (ui[`note.mode.${item.id}`] as Mode) || (item.content && item.content.length > 40 ? 'read' : 'edit'));
+  const readRef = useRef<HTMLDivElement>(null);
+  const [showOutline, setShowOutline] = useState(ui['note.outline'] !== '0');
+  const content = item.content ?? '';
+  const headings = useMemo(() => headingsOf(content), [content]);
+  const folder = data.folders.find((f) => f.id === item.folderId);
+  const linkedDecks = data.decks.filter((d) => d.sourceItemId === item.id || data.cards.some((c) => c.deckId === d.id && c.source?.itemId === item.id));
+
+  const setContent = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, content: v, updatedAt: Date.now() } : i)) }));
+  const setTitle = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, title: v, updatedAt: Date.now() } : i)) }));
+  const changeMode = (m: Mode) => {
+    setMode(m);
+    setUi(`note.mode.${item.id}`, m);
+  };
+
+  const jump = (slug: string) => {
+    const el = readRef.current?.querySelector<HTMLElement>(`#h-${CSS.escape(slug)}`);
+    if (!el) return false;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // flash the heading and the text up to the next heading
+    const els: HTMLElement[] = [el];
+    let n = el.nextElementSibling as HTMLElement | null;
+    while (n && !/^H[1-6]$/.test(n.tagName)) {
+      els.push(n);
+      n = n.nextElementSibling as HTMLElement | null;
+    }
+    els.forEach((x) => {
+      x.classList.remove('flash');
+      void x.offsetWidth;
+      x.classList.add('flash');
+    });
+    return true;
+  };
+
+  // open at a section (card source)
+  useEffect(() => {
+    if (!anchor || /^p\d+$/.test(anchor)) return;
+    if (mode === 'edit') setMode('read');
+    const t = window.setTimeout(() => jump(anchor), 80);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nonce, anchor]);
+
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const ta = e.currentTarget;
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const { selectionStart: s, selectionEnd: en } = ta;
+      const v = ta.value;
+      const next = v.slice(0, s) + '  ' + v.slice(en);
+      setContent(next);
+      requestAnimationFrame(() => ta.setSelectionRange(s + 2, s + 2));
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
+      // ⌘E: wrap the selection in ==highlight==
+      e.preventDefault();
+      const { selectionStart: s, selectionEnd: en } = ta;
+      const v = ta.value;
+      setContent(v.slice(0, s) + '==' + v.slice(s, en) + '==' + v.slice(en));
+      requestAnimationFrame(() => ta.setSelectionRange(s + 2, en + 2));
+    }
+  };
+
+  return (
+    <div className={`note-view mode-${mode} ${narrow ? 'narrow' : ''}`}>
+      <div className="view-toolbar">
+        <div className="tb-group seg">
+          {(['read', 'edit', 'split'] as Mode[]).map((m) => (
+            <button key={m} className={`tb-seg ${mode === m ? 'on' : ''}`} onClick={() => changeMode(m)}>
+              {m === 'read' ? 'Read' : m === 'edit' ? 'Edit' : 'Split'}
+            </button>
+          ))}
+        </div>
+        <div className="tb-group">
+          <button
+            className={`tb-chip ${item.reviewDue ? 'on' : ''}`}
+            title="Shows in Up next on the start page"
+            onClick={() =>
+              update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, reviewDue: i.reviewDue ? undefined : todayKey() } : i)) }))
+            }
+          >
+            <Icon name="check" size={14} /> {item.reviewDue ? 'Marked for review' : 'Mark for review'}
+          </button>
+          {headings.length > 1 && !narrow && (
+            <button
+              className={`tb-btn ${showOutline ? 'on' : ''}`}
+              title="Outline"
+              aria-label="Outline"
+              onClick={() => {
+                setShowOutline(!showOutline);
+                setUi('note.outline', showOutline ? '0' : '1');
+              }}
+            >
+              <Icon name="menu" size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="note-body">
+        {(mode === 'edit' || mode === 'split') && (
+          <div className="note-edit">
+            <textarea value={content} onChange={(e) => setContent(e.target.value)} onKeyDown={onKey} spellCheck placeholder="Write in Markdown…  # heading, **bold**, ==highlight== (⌘E), $math$, [[Other page#Section]]" />
+          </div>
+        )}
+        {(mode === 'read' || mode === 'split') && (
+          <div className="note-read" ref={readRef}>
+            <div className="note-head">
+              <p className="crumb">{folder ? folder.name : 'Library'} /</p>
+              <input className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} aria-label="Page title" />
+              {linkedDecks.length > 0 && (
+                <div className="chips">
+                  {linkedDecks.map((d) => (
+                    <span key={d.id} className="chip">
+                      <Icon name="cards" size={13} /> {d.title}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />
+          </div>
+        )}
+        {mode !== 'edit' && showOutline && headings.length > 1 && !narrow && (
+          <nav className="note-outline">
+            <p className="eyebrow">ON THIS PAGE</p>
+            {headings.map((h) => (
+              <button key={h.slug} style={{ paddingLeft: 8 + (h.level - 1) * 10 }} onClick={() => jump(h.slug)}>
+                {h.text.replace(/[$=*`]/g, '')}
+              </button>
+            ))}
+          </nav>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** the page title is shown in the header — drop a first "# Title" line that repeats it */
+function stripTitle(md: string, title: string) {
+  const m = /^\s*#\s+(.+)\n/.exec(md);
+  if (m && m[1].trim().toLowerCase() === title.trim().toLowerCase()) return md.slice(m[0].length);
+  return md;
+}

@@ -1,0 +1,184 @@
+/*
+ * A review session: today's queue of one set ('' = all sets). After answering, rate the card (Again / Hard / Good /
+ * Easy, keys 1–4; for MC / gap / TF the matching rating is suggested). "Again" brings the card back in this session.
+ * When the queue is empty and a MyCalendar habit is chosen in Settings, it gets ticked.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Card, CardSource, ReviewLog } from '../types';
+import { useStore } from '../store';
+import { queueFor } from '../lib/derived';
+import { previewLabel, schedule, type Grade } from '../lib/srs';
+import { api } from '../lib/api';
+import { CardView, type Outcome } from './CardView';
+import { Icon } from './Icon';
+
+const GRADES: { g: Grade; label: string; cls: string }[] = [
+  { g: 1, label: 'Again', cls: 'again' },
+  { g: 2, label: 'Hard', cls: 'hard' },
+  { g: 3, label: 'Good', cls: 'good' },
+  { g: 4, label: 'Easy', cls: 'easy' },
+];
+
+export function Review({
+  deckId,
+  onSource,
+  onWiki,
+  onClose,
+  embedded,
+}: {
+  deckId: string;
+  onSource?: (s: CardSource) => void;
+  onWiki?: (t: string) => void;
+  onClose?: () => void;
+  embedded?: boolean;
+}) {
+  const { data, update } = useStore();
+  const [queue, setQueue] = useState<string[]>(() => queueFor(data, deckId).map((c) => c.id));
+  const [pos, setPos] = useState(0);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [stats, setStats] = useState({ done: 0, right: 0, again: 0 });
+  const [ticked, setTicked] = useState<string | null>(null);
+  const firstSeen = useRef(new Map<string, boolean>());
+
+  const card: Card | undefined = data.cards.find((c) => c.id === queue[pos]);
+  const deck = deckId ? data.decks.find((d) => d.id === deckId) : undefined;
+
+  // play the highlight animation only the very first time a card is shown
+  const animate = useMemo(() => {
+    if (!card) return false;
+    if (!firstSeen.current.has(card.id)) firstSeen.current.set(card.id, !card.seenAt);
+    return firstSeen.current.get(card.id)!;
+  }, [card]);
+  useEffect(() => {
+    if (card && !card.seenAt) {
+      const id = card.id;
+      const t = window.setTimeout(() => update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === id ? { ...c, seenAt: Date.now() } : c)) })), 300);
+      return () => window.clearTimeout(t);
+    }
+  }, [card, update]);
+
+  useEffect(() => setOutcome(null), [pos, queue]);
+
+  const rate = (g: Grade) => {
+    if (!card) return;
+    const now = Date.now();
+    const srs = schedule(card.srs, g, now);
+    const log: ReviewLog = { cardId: card.id, deckId: card.deckId, at: now, grade: g };
+    update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, srs } : c)), reviews: [...d.reviews, log] }));
+    setStats((s) => ({ done: s.done + 1, right: s.right + (g >= 3 ? 1 : 0), again: s.again + (g === 1 ? 1 : 0) }));
+    if (g === 1 || srs.due - now < 15 * 60_000) setQueue((q) => [...q, card.id]);
+    setPos((p) => p + 1);
+  };
+
+  const finished = pos >= queue.length;
+
+  // all due cards done → tick the MyCalendar habit
+  useEffect(() => {
+    if (!finished || stats.done === 0 || ticked !== null) return;
+    const habit = data.settings.reviewHabitId;
+    if (!habit || queueFor(data, '').length > 0) return setTicked('');
+    api<{ ok: boolean }>('/api/calendar/tick', { method: 'POST', json: { habitId: habit } })
+      .then((r) => setTicked(r.ok ? 'Ticked your habit in MyCalendar' : ''))
+      .catch(() => setTicked(''));
+  }, [finished, stats.done, ticked, data]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input,textarea')) return;
+      if (outcome && ['1', '2', '3', '4'].includes(e.key)) {
+        e.preventDefault();
+        rate(Number(e.key) as Grade);
+      } else if (outcome && (e.key === ' ' || e.key === 'Enter')) {
+        e.preventDefault();
+        rate(outcome === 'wrong' ? 1 : 3);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+
+  const left = queue.length - pos;
+
+  if (!queue.length)
+    return (
+      <div className={`review empty ${embedded ? 'embedded' : ''}`}>
+        <div className="review-done">
+          <span className="big-check">
+            <Icon name="check" size={30} stroke={2.4} />
+          </span>
+          <h2>Nothing due{deck ? ` in “${deck.title}”` : ''}</h2>
+          <p>All caught up. New cards come in each day (Settings → new cards per day).</p>
+          {onClose && (
+            <button className="btn" onClick={onClose}>
+              Back
+            </button>
+          )}
+        </div>
+      </div>
+    );
+
+  if (finished || !card)
+    return (
+      <div className={`review ${embedded ? 'embedded' : ''}`}>
+        <div className="review-done">
+          <span className="big-check">
+            <Icon name="check" size={30} stroke={2.4} />
+          </span>
+          <h2>Session done</h2>
+          <p>
+            {stats.done} reviews · {stats.right} remembered · {stats.again} again
+          </p>
+          {ticked && <p className="ok-note">✓ {ticked}</p>}
+          <div className="cv-row">
+            <button
+              className="btn"
+              onClick={() => {
+                setQueue(queueFor(data, deckId).map((c) => c.id));
+                setPos(0);
+                setStats({ done: 0, right: 0, again: 0 });
+                setTicked(null);
+              }}
+            >
+              Check again
+            </button>
+            {onClose && (
+              <button className="btn primary" onClick={onClose}>
+                Done
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+
+  const suggested: Grade | null = outcome === 'wrong' ? 1 : outcome === 'right' ? 3 : null;
+
+  return (
+    <div className={`review ${embedded ? 'embedded' : ''}`}>
+      <div className="review-top">
+        <span className="review-deck">{deck?.title ?? data.decks.find((d) => d.id === card.deckId)?.title}</span>
+        <span className="review-left">{left} left</span>
+        {onClose && (
+          <button className="icon-btn" onClick={onClose} aria-label="Close review">
+            <Icon name="x" size={16} />
+          </button>
+        )}
+      </div>
+      <div className="review-bar">
+        <span style={{ width: `${(pos / queue.length) * 100}%` }} />
+      </div>
+      <div className="review-stage">
+        <CardView key={card.id + pos} card={card} animate={animate} onAnswered={setOutcome} onSource={onSource} onWiki={onWiki} />
+      </div>
+      <div className={`grade-row ${outcome ? 'show' : ''}`}>
+        {GRADES.map(({ g, label, cls }) => (
+          <button key={g} className={`grade ${cls} ${suggested === g ? 'suggested' : ''}`} disabled={!outcome} onClick={() => rate(g)}>
+            <b>{label}</b>
+            <span>{previewLabel(card.srs, g)}</span>
+            <kbd>{g}</kbd>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

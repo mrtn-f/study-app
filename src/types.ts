@@ -1,0 +1,180 @@
+/*
+ * MyStudy data model. Everything lives in one JSON file (server/paths.ts → study-data.json) plus the binary files
+ * (PDFs, images) in the files/ folder next to it. The app, the Claude connector (mcp/server.ts) and the dev server
+ * share these types. Every save bumps `rev`; the app polls it and reloads when Claude changed something.
+ */
+
+export type Design = 'dusk' | 'glass' | 'launcher';
+
+export interface Folder {
+  id: string;
+  name: string;
+  parentId: string | null;
+  /** one of the palette colours (lib/palette.ts) */
+  color: string;
+  createdAt: number;
+}
+
+export type ItemKind = 'note' | 'pdf' | 'image' | 'file';
+
+export interface InkStroke {
+  /** pen = opaque line, marker = translucent highlighter */
+  tool: 'pen' | 'marker';
+  color: string;
+  width: number;
+  /** points in page coordinates (0..1 of the page width / height) with pressure */
+  pts: [number, number, number][];
+}
+
+export interface NoteComment {
+  id: string;
+  /** the text the comment is attached to (first match in the page) */
+  quote: string;
+  text: string;
+  createdAt: number;
+  resolved?: boolean;
+}
+
+export interface Item {
+  id: string;
+  kind: ItemKind;
+  title: string;
+  folderId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  lastOpenedAt?: number;
+  /** note: markdown text */
+  content?: string;
+  /** pdf / image / file: id of the binary in files/ */
+  fileId?: string;
+  mime?: string;
+  size?: number;
+  /** pdf reading position */
+  page?: number;
+  pages?: number;
+  /** pdf ink per page number (1-based) */
+  ink?: Record<string, InkStroke[]>;
+  comments?: NoteComment[];
+  /** marked "review this" — shows in Up next */
+  reviewDue?: string;
+  tags?: string[];
+}
+
+/* ---------------------------------------------------------------- flashcards */
+
+export type CardType = 'basic' | 'mc' | 'gap' | 'tf';
+
+/** where the answer is explained: a note (or pdf) and a heading anchor inside it */
+export interface CardSource {
+  itemId?: string;
+  /** shown when the item is missing (e.g. "Lecture 4") */
+  title?: string;
+  /** heading slug inside a note (lib/slug.ts) */
+  anchor?: string;
+  /** readable label of the section (the heading text) */
+  label?: string;
+  /** pdf page */
+  page?: number;
+}
+
+export interface CardOption {
+  text: string;
+  correct: boolean;
+}
+
+export interface Srs {
+  /** epoch ms when it is due again; 0 = new */
+  due: number;
+  /** days */
+  interval: number;
+  ease: number;
+  reps: number;
+  lapses: number;
+  last?: number;
+}
+
+export interface Card {
+  id: string;
+  deckId: string;
+  type: CardType;
+  /** markdown with MyStudy inline syntax (==highlight==, {{gap}}, $math$ …) */
+  front: string;
+  /** basic: the answer. gap: unused (gaps live in front). mc/tf: optional extra text after answering */
+  back?: string;
+  options?: CardOption[];
+  /** tf: the correct answer */
+  truth?: boolean;
+  explanation?: string;
+  hint?: string;
+  source?: CardSource;
+  tags?: string[];
+  srs: Srs;
+  createdAt: number;
+  /** set the first time the card was shown — highlights play their marker animation only before that */
+  seenAt?: number;
+}
+
+export interface Deck {
+  id: string;
+  title: string;
+  description?: string;
+  folderId: string | null;
+  /** default source note for cards without their own */
+  sourceItemId?: string;
+  color: string;
+  createdAt: number;
+  updatedAt: number;
+  /** "Deck Tailor" / import provenance */
+  origin?: string;
+}
+
+export interface ReviewLog {
+  cardId: string;
+  deckId: string;
+  at: number;
+  /** 1 again · 2 hard · 3 good · 4 easy */
+  grade: 1 | 2 | 3 | 4;
+}
+
+export interface QuizResult {
+  id: string;
+  deckId: string;
+  at: number;
+  total: number;
+  correct: number;
+  /** answered so far — an unfinished quiz shows in Continue */
+  answered: number;
+  cardIds: string[];
+}
+
+export interface Settings {
+  design: Design;
+  /** small UI state (navigator open, …), shared between devices */
+  ui: Record<string, string>;
+  /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */
+  reviewHabitId?: string;
+  newPerDay: number;
+}
+
+export interface Dataset {
+  version: 1;
+  rev?: number;
+  folders: Folder[];
+  items: Item[];
+  decks: Deck[];
+  cards: Card[];
+  reviews: ReviewLog[];
+  quizzes: QuizResult[];
+  settings: Settings;
+}
+
+export const emptyDataset = (): Dataset => ({
+  version: 1,
+  folders: [],
+  items: [],
+  decks: [],
+  cards: [],
+  reviews: [],
+  quizzes: [],
+  settings: { design: 'dusk', ui: {}, newPerDay: 20 },
+});

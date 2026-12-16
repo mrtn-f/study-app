@@ -1,0 +1,59 @@
+/*
+ * Spaced repetition (an SM-2 variant with Anki-like steps): new cards and lapses come back within the session
+ * (1 / 8 minutes), then the interval grows with the card's ease. Pure functions.
+ */
+import type { Card, Srs } from '../types';
+import { DAY, startOfDay } from './ids';
+
+export type Grade = 1 | 2 | 3 | 4;
+const MIN = 60_000;
+
+export function schedule(s: Srs, grade: Grade, now = Date.now()): Srs {
+  let { interval, ease, reps, lapses } = s;
+  if (grade === 1) {
+    lapses += reps > 0 ? 1 : 0;
+    reps = 0;
+    ease = Math.max(1.3, ease - 0.2);
+    return { due: now + MIN, interval: 0, ease, reps, lapses, last: now };
+  }
+  if (reps === 0) {
+    // learning step
+    if (grade === 2) return { due: now + 8 * MIN, interval: 0, ease, reps: 0, lapses, last: now };
+    interval = grade === 4 ? 4 : 1;
+  } else if (reps === 1 && interval < 2) {
+    interval = grade === 2 ? 1.2 : grade === 3 ? 3 : 5;
+  } else {
+    const mult = grade === 2 ? 1.2 : grade === 3 ? ease : ease * 1.3;
+    interval = Math.max(interval + 1, interval * mult);
+  }
+  if (grade === 2) ease = Math.max(1.3, ease - 0.15);
+  if (grade === 4) ease += 0.15;
+  reps += 1;
+  interval = Math.round(interval * 10) / 10;
+  return { due: startOfDay(now) + Math.round(interval) * DAY + 4 * 3_600_000, interval, ease, reps, lapses, last: now };
+}
+
+/** "1 min", "8 min", "3 days" … — shown under the rating buttons */
+export function previewLabel(s: Srs, grade: Grade, now = Date.now()): string {
+  const n = schedule(s, grade, now);
+  const ms = n.due - now;
+  if (ms < 3_600_000) return `${Math.max(1, Math.round(ms / MIN))} min`;
+  const days = Math.max(1, Math.round(n.interval));
+  if (days < 31) return `${days} day${days === 1 ? '' : 's'}`;
+  if (days < 365) return `${Math.round(days / 30)} mo`;
+  return `${(days / 365).toFixed(1)} y`;
+}
+
+export const isNew = (c: Card) => c.srs.reps === 0 && !c.srs.last;
+export const isDue = (c: Card, now = Date.now()) => !isNew(c) && c.srs.due <= now;
+
+/** today's queue: due cards first (oldest due first), then up to `newLimit` new cards in creation order */
+export function dueQueue(cards: Card[], newLimit: number, now = Date.now()): Card[] {
+  const due = cards.filter((c) => isDue(c, now)).sort((a, b) => a.srs.due - b.srs.due);
+  const fresh = cards.filter(isNew).sort((a, b) => a.createdAt - b.createdAt).slice(0, newLimit);
+  return [...due, ...fresh];
+}
+
+export function dueCount(cards: Card[], newLimit: number, now = Date.now()) {
+  return dueQueue(cards, newLimit, now).length;
+}

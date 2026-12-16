@@ -1,0 +1,67 @@
+/** line icons on a 24 × 24 grid (stroke = currentColor) */
+const PATHS: Record<string, string> = {
+  home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
+  folder: 'M3 6h7l2 2h9v11H3z',
+  page: 'M6 3h9l4 4v14H6z M9 12h7 M9 16h5',
+  cards: 'M3 6h14v14H3z M7 3h12a2 2 0 0 1 2 2v12',
+  quiz: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7 M12 17h.01',
+  settings:
+    'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9 7 7 M17 17l2.1 2.1 M4.9 19.1 7 17 M17 7l2.1-2.1',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5',
+  plus: 'M12 5v14 M5 12h14',
+  calendar: 'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4',
+  x: 'M6 6l12 12 M18 6 6 18',
+  splitRight: 'M3 4h18v16H3z M12 4v16',
+  splitDown: 'M3 4h18v16H3z M3 12h18',
+  float: 'M3 4h18v16H3z M12 11h7v7h-7z',
+  dock: 'M3 4h18v16H3z M14 4v16 M7 10l3 2-3 2',
+  chevronLeft: 'M15 5l-7 7 7 7',
+  chevronRight: 'M9 5l7 7-7 7',
+  chevronDown: 'M5 9l7 7 7-7',
+  upload: 'M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4',
+  download: 'M12 4v12 M7 11l5 5 5-5 M4 20h16',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z',
+  book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5',
+  trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
+  edit: 'M4 20h4L19 9l-4-4L4 16z M14 6l4 4',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  pdf: 'M6 3h9l4 4v14H6z M9 13h1.5a1.5 1.5 0 0 0 0-3H9v6 M14 10v6',
+  image: 'M3 5h18v14H3z M8 10a1.5 1.5 0 1 0 0-.01 M21 16l-5-5-9 8',
+  file: 'M6 3h9l4 4v14H6z M15 3v4h4',
+  pen: 'M4 20l4-1L19 8l-3-3L5 16z',
+  marker: 'M9 15l-4 5h6l2-2 M9 15l7-11 4 3-7 11z',
+  eraser: 'M8 20h12 M5 15l9-9 5 5-8 8H8z',
+  hand: 'M8 13V5a1.5 1.5 0 0 1 3 0v6 M11 11V4a1.5 1.5 0 0 1 3 0v7 M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.5-1.5L8 13',
+  check: 'M5 12l5 5 9-10',
+  play: 'M7 4l13 8-13 8z',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  columns: 'M3 4h18v16H3z M9 4v16 M15 4v16',
+  menu: 'M4 7h16 M4 12h16 M4 17h16',
+  wand: 'M5 19L17 7 M15 5l4 4 M8 4v2 M4 8h2 M18 14v2 M14 18h2',
+  undo: 'M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3',
+  zoomIn: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5 M11 8v6 M8 11h6',
+  zoomOut: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5 M8 11h6',
+};
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 18, stroke = 1.8, className }: { name: IconName | string; size?: number; stroke?: number; className?: string }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={PATHS[name] ?? PATHS.file} />
+    </svg>
+  );
+}
+
+export const itemIcon = (kind: string) => (kind === 'note' ? 'page' : kind === 'pdf' ? 'pdf' : kind === 'image' ? 'image' : 'file');

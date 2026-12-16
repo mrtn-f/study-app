@@ -1,0 +1,139 @@
+# MyStudy Card Markdown
+
+A plain-text format for flashcard sets. Write it by hand, ask Claude for it, or export a set from the app.
+Files end in `.cards.md` (or `.csv`, see the end). Import them in **Flashcard Workshop → Import**, through the
+Claude connector (`flashcards_import_set`), or let **Deck Tailor** convert an existing CSV / Anki / text file into it.
+
+The short reference that the app, Deck Tailor and the connector use lives in `src/lib/formatGuide.ts`.
+This page is the long version with examples.
+
+## A whole set
+
+```markdown
+---
+deck: Eigenvalues
+description: Linear Algebra, lecture 4
+folder: Linear Algebra
+source: Lecture 4 – Eigenvalues
+tags: [linear-algebra, exam]
+---
+
+## Q: What is an ==eigenvector== of a matrix $A$?
+A: A vector $v \neq 0$ with $Av = \lambda v$ for some scalar $\lambda$.
+? $A$ only stretches it: the =={green}direction== stays the same.
+@source [[#Definition 4.3]]
+
+## MC: Which matrices always have only real eigenvalues?
+- [x] Symmetric matrices
+- [ ] Rotation matrices
+- [ ] Upper triangular complex matrices
+- [ ] Every 2×2 matrix
+? Spectral theorem.
+@source [[#Rotations]]
+
+## GAP
+The eigenvalues of $A$ are the roots of the {{characteristic polynomial|χ(t)}} $\det(A - tI)$.
+@source [[#The characteristic polynomial]]
+
+## TF: Every real 2×2 matrix has a real eigenvalue.
+= false
+? The 90° rotation has none.
+```
+
+## Front matter
+
+All keys are optional.
+
+| Key | Meaning |
+| --- | --- |
+| `deck` | Title of the set. Falls back to the file name. |
+| `description` | One line shown under the title. |
+| `folder` | Library folder. It is created if it does not exist yet. |
+| `source` | Default note for `[[#Section]]` links (matched by title, case does not matter, `.md` / `.pdf` may be left out). |
+| `tags` | Tags for every card that has no `@tags` line of its own. |
+
+## Card types
+
+Each card starts with a `## ` heading. Case does not matter (`## mc:` works).
+
+| Heading | Card | Body |
+| --- | --- | --- |
+| `## Q: question` | Basic: reveal the answer, then grade yourself | More question lines, then `A: answer` (more answer lines may follow). Without an `A:` line, everything below the heading is the answer. |
+| `## MC: question` | Multiple choice | `- [ ] option` / `- [x] option`. Several `[x]` → the card asks for all of them and shows a Check button. |
+| `## GAP` | Gap text | The text, with `{{answer}}` blanks. |
+| `## TF: statement` | True / false | `= true` or `= false`. |
+
+### Gaps
+
+| Write | Means |
+| --- | --- |
+| `{{roots}}` | one blank |
+| `{{roots\|starts with r}}` | a blank with a hint shown inside it |
+| `{{colour/color}}` | several accepted answers |
+
+Answers are checked leniently: case, accents, surrounding spaces and punctuation don't matter.
+
+## Lines every card may have
+
+| Line | Meaning |
+| --- | --- |
+| `? text` | Explanation shown after answering. Several `?` lines are joined. |
+| `@source [[Note#Section]]` | Where the answer is explained. The card gets a **Show in notes** button that opens the note beside the card, scrolled to that heading. |
+| `@source [[#Section]]` | The same, in the set's `source` note. |
+| `@source [[Script.pdf#p12]]` | A page in a PDF from the library. |
+| `@hint text` | Hint shown on request. |
+| `@tags a, b` | Tags for this card. |
+
+Section names are matched forgivingly: the exact heading first, then a heading that starts with the text, then one that
+contains it. `[[#characteristic poly]]` finds "The characteristic polynomial".
+
+## Inline formatting
+
+Works in questions, answers, options and explanations.
+
+| Write | Shows |
+| --- | --- |
+| `==key word==` | A highlight that sweeps in like a marker, left to right with a shimmer, the first time the card is seen. |
+| `=={green}key word==` | Coloured highlight: `yellow` (default), `green`, `blue`, `pink`, `orange`. |
+| `**bold**`, `*italic*`, `` `code` `` | as usual |
+| `$x^2$`, `$$\int_0^1 f\,dx$$` | math (KaTeX) |
+| ```` ```python ```` blocks, `![alt](url)`, `[text](url)` | code, images, links |
+
+## Writing good cards
+
+- One fact per card. Pick the type that fits the fact instead of writing two cards about it.
+- GAP for definitions and formulas, MC for "which of these", TF for common misconceptions, Q for explanations.
+- Highlight only the 1–3 words that matter. Never highlight inside MC options, TF statements or gaps: it gives the answer away.
+- MC: 3–4 options, plausible distractors from the same topic.
+- Link every card to its section with `@source` when there is a lecture note.
+
+## Lecture notes with linked cards
+
+The connector tool `flashcards_import_set` takes an optional `note` (title + Markdown). The note is imported first, the
+set's `source` is set to it, and every `@source [[#Section]]` link points into it. In the note, use normal Markdown
+headings (`## Definition 4.3`) for the sections the cards link to.
+
+## CSV
+
+One card per row. The header row is required for anything but plain front/back sheets.
+
+```csv
+type,front,back,options,explanation,source,hint,tags
+basic,What is an eigenvalue?,A scalar λ with ==Av = λv==,,,[[#Definition 4.3]],,definition
+mc,Eigenvalues of (2 1; 1 2)?,,*1 and 3|2 and 2|0 and 4,χ(t)=(t−1)(t−3),,,
+gap,The eigenvalues are the {{roots}} of χ(t).,,,,,,
+tf,Every real 2×2 matrix has a real eigenvalue.,false,,The 90° rotation has none.,,,
+```
+
+- `type`: `basic` / `q`, `mc`, `gap` / `cloze`, `tf`. Left empty, it is guessed (options → mc, `{{…}}` → gap, else basic).
+- `options`: separated by `|`; mark the right ones with a leading or trailing `*`. For mc cards, `back` may instead name the right option or its number.
+- `tf`: `back` is `true` or `false`.
+- A sheet without this header is read as `front,back[,tags]`.
+- Quote cells that contain commas or line breaks (`"a, b"`); double quotes inside are doubled (`""`).
+
+## Other imports
+
+- **Anki**: `.apkg` packages (older collection format) and "Notes in Plain Text" exports (`.txt`, tab separated). Cloze
+  deletions become gaps, MathJax becomes `$…$`.
+- **Deck Tailor** (Workshop) upgrades any of these with Claude: highlights, choice and gap cards, explanations, and
+  links into a lecture note. You can edit the result before importing it or download it as `.cards.md`.

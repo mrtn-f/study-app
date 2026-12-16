@@ -1,0 +1,180 @@
+/*
+ * Claude inside MyStudy — the "Deck Tailor" in the Flashcard Workshop.
+ *
+ * Two ways to reach Claude, picked automatically (Settings → Claude shows which one is active):
+ *   1. the Claude Code CLI on this Mac (`claude -p`, uses your Claude subscription, like MyCalendar's "Ask Claude")
+ *   2. the Claude API with a key saved in Settings (kept in ~/Library/Application Support/MyStudy/secrets.json,
+ *      never sent to the browser)
+ * Claude gets no tools here: text in, Card Markdown out. Nothing is imported until you press Import in the app.
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
+import { SECRETS_FILE } from './paths';
+
+const CLAUDE_BIN =
+  process.env.CLAUDE_BIN ?? [join(homedir(), '.local/bin/claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude'].find((p) => existsSync(p)) ?? 'claude';
+const API_MODEL = 'claude-opus-5-5';
+const CLI_MODEL = process.env.MYSTUDY_CLAUDE_MODEL ?? 'opus';
+const TIMEOUT_MS = 6 * 60_000;
+
+/* ------------------------------------------------------------------ key + status */
+
+function readKey(): string | undefined {
+  if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY;
+  try {
+    return (JSON.parse(readFileSync(SECRETS_FILE, 'utf8')) as { anthropicApiKey?: string }).anthropicApiKey || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveKey(key: string) {
+  mkdirSync(dirname(SECRETS_FILE), { recursive: true });
+  let cur: Record<string, unknown> = {};
+  try {
+    cur = JSON.parse(readFileSync(SECRETS_FILE, 'utf8'));
+  } catch {
+    /* new file */
+  }
+  if (key) cur.anthropicApiKey = key;
+  else delete cur.anthropicApiKey;
+  writeFileSync(SECRETS_FILE, JSON.stringify(cur, null, 1), { mode: 0o600 });
+}
+
+let cliCheck: Promise<string | null> | null = null;
+function cliVersion(): Promise<string | null> {
+  cliCheck ??= new Promise((resolve) => {
+    execFile(CLAUDE_BIN, ['--version'], { timeout: 15_000 }, (err, out) => resolve(err ? null : out.trim()));
+  });
+  return cliCheck;
+}
+
+export interface ClaudeStatus {
+  available: boolean;
+  via?: 'cli' | 'api';
+  cli?: string;
+  hasKey: boolean;
+  reason?: string;
+}
+
+export async function claudeStatus(): Promise<ClaudeStatus> {
+  const cli = await cliVersion();
+  const hasKey = !!readKey();
+  if (cli) return { available: true, via: 'cli', cli, hasKey };
+  if (hasKey) return { available: true, via: 'api', hasKey };
+  return { available: false, hasKey, reason: 'Install the Claude Code CLI and log in, or add a Claude API key in Settings → Claude.' };
+}
+
+/* ------------------------------------------------------------------ calls */
+
+function runCli(prompt: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const p = spawn(CLAUDE_BIN, ['-p', '--output-format', 'json', '--model', CLI_MODEL, '--tools', '', '--permission-mode', 'dontAsk'], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let out = '';
+    let err = '';
+    const t = setTimeout(() => {
+      p.kill('SIGTERM');
+      reject(new Error('Claude took too long (6 min) — try a smaller file.'));
+    }, TIMEOUT_MS);
+    p.stdout.on('data', (c) => (out += c));
+    p.stderr.on('data', (c) => (err += c));
+    p.on('error', (e) => {
+      clearTimeout(t);
+      reject(e);
+    });
+    p.on('close', (code) => {
+      clearTimeout(t);
+      try {
+        const j = JSON.parse(out) as { result?: string; is_error?: boolean };
+        if (j.is_error || typeof j.result !== 'string') reject(new Error(j.result || err || `claude exited with ${code}`));
+        else resolve(j.result);
+      } catch {
+        reject(new Error(err.trim() || `claude exited with ${code}`));
+      }
+    });
+    p.stdin.end(prompt);
+  });
+}
+
+async function runApi(system: string, prompt: string): Promise<string> {
+  const client = new Anthropic({ apiKey: readKey() });
+  // streaming + finalMessage: long sets can take a while; server-side fallback answers when a request is declined
+  const stream = client.beta.messages.stream({
+    model: API_MODEL,
+    max_tokens: 64000,
+    thinking: { type: 'adaptive' },
+    output_config: { effort: 'medium' },
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system,
+    messages: [{ role: 'user', content: prompt }],
+  });
+  const msg = await stream.finalMessage();
+  if (msg.stop_reason === 'refusal') throw new Error('Claude declined this request.');
+  return msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+}
+
+export async function askClaude(system: string, prompt: string): Promise<string> {
+  const st = await claudeStatus();
+  if (!st.available) throw new Error(st.reason);
+  if (st.via === 'cli') return runCli(`${system}\n\n${prompt}`);
+  return runApi(system, prompt);
+}
+
+/* ------------------------------------------------------------------ Deck Tailor */
+
+export interface TailorRequest {
+  /** the uploaded / pasted text (CSV, Anki export, our markdown, or plain lecture notes) */
+  text: string;
+  fileName?: string;
+  /** what to do */
+  highlights: boolean;
+  choice: boolean;
+  gaps: boolean;
+  /** make new cards when the input is notes rather than cards */
+  generate: boolean;
+  /** title of a note in the library the cards should link to ([[#Section]]) */
+  sourceTitle?: string;
+  /** that note's headings, so links point at real sections */
+  sourceHeadings?: string[];
+  language?: string;
+  extra?: string;
+}
+
+export function tailorPrompt(r: TailorRequest): { system: string; prompt: string } {
+  const system = `You are the Deck Tailor inside MyStudy, a study app. You turn flashcard-like data into excellent flashcards
+written in MyStudy Card Markdown. Answer with ONLY the finished Card Markdown document (front matter + cards), no
+commentary, no code fences around the whole document.
+
+${CARD_FORMAT_GUIDE}`;
+  const asks: string[] = [];
+  asks.push('Keep every fact of the input. Keep the language of the input' + (r.language ? ` (${r.language})` : '') + '.');
+  asks.push('Make ONE card per fact: pick the best card type for it instead of adding a second card about the same fact.');
+  if (r.highlights) asks.push('Mark the one to three key words of each answer or explanation with ==highlight== (never whole sentences, never inside MC options or gaps — that would give the answer away).');
+  if (r.choice)
+    asks.push('Turn cards with one short, clear answer into MC cards (3–4 options, plausible distractors taken from the same topic; keep the original answer as the correct option). Keep cards with long answers as Q cards.');
+  if (r.gaps) asks.push('Turn definitions and fact sentences into GAP cards where a key term can be blanked ({{term}}, with a |hint where the gap would be ambiguous).');
+  if (r.generate) asks.push('If the input is notes or a lecture text rather than cards, write a good set of cards covering its key ideas (aim for 1 card per important fact, mix Q, MC, GAP and TF).');
+  if (r.sourceTitle) {
+    asks.push(
+      `Set "source: ${r.sourceTitle}" in the front matter and add "@source [[#Section]]" to each card, naming the section that explains the answer.` +
+        (r.sourceHeadings?.length ? ` Use exactly these section names: ${r.sourceHeadings.slice(0, 200).join(' | ')}` : ''),
+    );
+  }
+  asks.push('Add a short "? explanation" line where it helps understanding. Give the deck a short title in the front matter.');
+  if (r.extra?.trim()) asks.push(`The user adds: "${r.extra.trim().slice(0, 1500)}"`);
+  const prompt = `Upgrade this ${r.fileName ? `file (${r.fileName})` : 'text'}:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n<input>\n${r.text.slice(0, 180_000)}\n</input>`;
+  return { system, prompt };
+}
+
+/** strips a ``` fence if Claude wrapped the answer anyway */
+export function cleanMarkdown(s: string): string {
+  const m = /^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/.exec(s.trim());
+  return (m ? m[1] : s).trim() + '\n';
+}

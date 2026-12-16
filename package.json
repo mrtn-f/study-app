@@ -1,0 +1,39 @@
+{
+  "name": "mystudy",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MyStudy — library, PDF reader, notes, flashcards and quizzes, connected to MyCalendar",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build && npm run build:mcp",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/study-mcp.mjs --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\"",
+    "postinstall": "npm run build:mcp"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "jszip": "^3.10.2",
+    "katex": "^0.19.1",
+    "marked": "^18.4.2",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/katex": "^0.16.8",
+    "@types/node": "^22.20.8",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^4.7.0",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.6",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7",
+    "zod": "^3.25.76"
+  }
+}

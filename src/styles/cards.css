@@ -1,0 +1,540 @@
+/* Flashcards: the card, the highlight marker animation, answers, review / quiz layout */
+
+/* ------------------------------------------------------------------ highlights
+   ==text== → <mark class="hl hl-yellow" style="--i:n">. Normally a plain highlight. Inside .anim (the card is shown
+   for the very first time) it is drawn in like a marker from left to right, one after another (--i), then a light
+   shimmer runs over it once. */
+mark.hl {
+  --hl: var(--hl-yellow);
+  color: inherit;
+  background: linear-gradient(var(--hl), var(--hl)) no-repeat left center / 100% 88%;
+  border-radius: 0.28em 0.18em 0.32em 0.2em;
+  padding: 0 0.12em;
+  margin: 0 -0.04em;
+  position: relative;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+mark.hl-green {
+  --hl: var(--hl-green);
+}
+mark.hl-blue {
+  --hl: var(--hl-blue);
+}
+mark.hl-pink {
+  --hl: var(--hl-pink);
+}
+mark.hl-orange {
+  --hl: var(--hl-orange);
+}
+mark.hl-purple {
+  --hl: var(--hl-purple);
+}
+.anim mark.hl {
+  background-size: 0% 88%;
+  animation: hlSweep 0.75s cubic-bezier(0.45, 0.05, 0.25, 1) forwards;
+  animation-delay: calc(0.35s + var(--i, 0) * 0.42s);
+}
+.anim mark.hl::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 20%, var(--shimmer) 48%, transparent 76%) no-repeat;
+  background-size: 60% 100%;
+  background-position: -120% 0;
+  opacity: 0;
+  animation: hlShimmer 0.9s ease-in-out forwards;
+  animation-delay: calc(1.05s + var(--i, 0) * 0.42s);
+}
+@keyframes hlSweep {
+  0% {
+    background-size: 0% 88%;
+  }
+  100% {
+    background-size: 100% 88%;
+  }
+}
+@keyframes hlShimmer {
+  0% {
+    opacity: 1;
+    background-position: -120% 0;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    background-position: 220% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim mark.hl {
+    animation: none;
+    background-size: 100% 88%;
+  }
+  .anim mark.hl::after {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ card */
+.card-view {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 30px 34px;
+  border-radius: 26px;
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  color: var(--card-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: cardIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes cardIn {
+  from {
+    transform: translateY(14px) scale(0.985);
+    opacity: 0;
+  }
+}
+.card-view.compact {
+  max-width: none;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  gap: 8px;
+  animation: none;
+  color: var(--text);
+}
+.card-view.compact .cv-kicker {
+  display: none;
+}
+.card-view.compact .md {
+  font-size: 14px;
+}
+.card-view.compact .cv-front {
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.cv-kicker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--card-faint);
+}
+.cv-hint-btn {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--link);
+  font-weight: 500;
+}
+.cv-hint {
+  font-size: 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--card-soft);
+  color: var(--card-muted);
+}
+.cv-front {
+  font-size: 21px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+.cv-front.md p {
+  margin: 0.3em 0;
+}
+.cv-reveal {
+  align-self: flex-start;
+}
+.cv-answer {
+  padding-top: 16px;
+  border-top: 1px dashed var(--card-line);
+  font-size: 17px;
+  animation: answerIn 0.35s ease-out;
+}
+.card-view.compact .cv-answer {
+  padding-top: 6px;
+  font-size: 14px;
+}
+@keyframes answerIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.cv-options,
+.cv-tf {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cv-tf {
+  flex-direction: row;
+}
+.cv-tf .cv-option {
+  flex: 1;
+  justify-content: center;
+  font-weight: 600;
+}
+.cv-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--card-soft);
+  box-shadow: inset 0 0 0 1px var(--card-line);
+  font-size: 15.5px;
+  transition: background 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+.cv-option:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.cv-option:disabled {
+  opacity: 1;
+}
+.cv-option.sel {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.cv-option.right {
+  background: var(--good-soft);
+  box-shadow: inset 0 0 0 2px var(--good);
+}
+.cv-option.wrong {
+  background: var(--bad-soft);
+  box-shadow: inset 0 0 0 2px var(--bad);
+  animation: shake 0.35s;
+}
+.cv-option.dim {
+  opacity: 0.55;
+}
+.card-view.compact .cv-option {
+  min-height: 0;
+  padding: 5px 10px;
+  font-size: 13.5px;
+}
+.cv-key {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--card-bg);
+  box-shadow: inset 0 0 0 1px var(--card-line);
+  color: var(--card-muted);
+}
+.card-view.compact .cv-key {
+  width: 20px;
+  height: 20px;
+  font-size: 10.5px;
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+.cv-feedback {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--card-soft);
+  font-size: 15px;
+  animation: answerIn 0.3s ease-out;
+}
+.cv-feedback b {
+  display: block;
+  margin-bottom: 2px;
+}
+.cv-feedback.right b {
+  color: var(--good);
+}
+.cv-feedback.wrong b {
+  color: var(--bad);
+}
+.cv-feedback .md {
+  font-size: 15px;
+}
+.card-view.compact .cv-feedback {
+  background: var(--btn-bg);
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.card-view.compact .cv-feedback .md {
+  font-size: 13px;
+}
+.cv-expl {
+  color: var(--card-muted);
+}
+.cv-source {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--card-ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+.card-view.compact .cv-source {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--text);
+}
+.cv-source:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.cv-source i {
+  font-style: normal;
+  opacity: 0.8;
+}
+
+/* gaps */
+.gap-slot {
+  display: inline;
+}
+.gap-input {
+  display: inline-block;
+  height: 1.6em;
+  padding: 0 6px;
+  margin: 0 2px;
+  border: 0;
+  border-bottom: 2px solid var(--accent);
+  border-radius: 6px 6px 2px 2px;
+  background: var(--card-soft);
+  font-size: 0.92em;
+  vertical-align: baseline;
+  text-align: center;
+  max-width: 100%;
+  color: var(--card-ink);
+}
+.gap-input:focus {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.gap-input::placeholder {
+  color: var(--card-faint);
+  font-style: italic;
+}
+.gap-done {
+  display: inline-flex;
+  gap: 5px;
+  align-items: baseline;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.gap-done.right {
+  background: var(--good-soft);
+  color: var(--good);
+}
+.gap-done.wrong {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.done.revealed .gap-done.wrong {
+  background: var(--accent-soft);
+  color: inherit;
+}
+.gap-done s {
+  opacity: 0.6;
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------------------ review / quiz */
+.review {
+  flex: 1;
+  min-height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 36px 30px;
+  gap: 16px;
+}
+.review.embedded {
+  padding: 16px 18px 20px;
+  overflow-y: auto;
+}
+.review.embedded .card-view {
+  padding: 22px 24px;
+}
+.review.embedded .cv-front {
+  font-size: 18px;
+}
+.review-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.review-deck {
+  flex: 1;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.review-bar {
+  height: 4px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.review-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width 0.4s;
+}
+.review-stage {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 3vh;
+}
+.grade-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+.grade-row.show {
+  opacity: 1;
+}
+.grade {
+  position: relative;
+  min-width: 120px;
+  padding: 10px 18px;
+  border-radius: 16px;
+  background: var(--btn-bg);
+  box-shadow: var(--btn-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 14px;
+}
+.grade span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.grade kbd {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  margin: 0;
+  font-size: 10px;
+}
+.grade.again b {
+  color: var(--bad);
+}
+.grade.hard b {
+  color: var(--warn);
+}
+.grade.good b {
+  color: var(--good);
+}
+.grade.easy b {
+  color: var(--link);
+}
+.grade.suggested {
+  box-shadow: var(--btn-shadow), 0 0 0 2px var(--accent);
+}
+.grade:hover:not(:disabled) {
+  background: var(--btn-hover);
+}
+.review-done {
+  margin: auto;
+  max-width: 560px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.review-done h2 {
+  margin: 8px 0 0;
+}
+.review-done p {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+.ok-note {
+  color: var(--good) !important;
+  font-weight: 600;
+}
+.big-check {
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--good-soft);
+  color: var(--good);
+  animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.score-ring {
+  --p: 0;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--line) 0);
+  animation: pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.score-ring b {
+  width: 94px;
+  height: 94px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--stage-solid);
+  font-size: 24px;
+}
+.quiz-wrong {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0;
+}
+.quiz-wrong .card-view {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+}
