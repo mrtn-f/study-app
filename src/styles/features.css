@@ -455,3 +455,13 @@
 .fav-row.add select { flex: 1; height: 32px; font-size: 13px; padding: 0 8px; line-height: 1; }
 .nav-keys { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; }
 .nav-keys span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ------------------------------------------------------------------ inline math: a chip in the line + a small input below */
+.rt .math-atom[data-display='0'] { display: inline-block; padding: 0 3px; margin: 0 1px; vertical-align: baseline; line-height: 1.3; }
+.rt .math-atom.editing { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.math-ph { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 6px; font-size: 0.9em; color: var(--muted); background: var(--btn-bg); }
+.rt-math.inline { width: min(400px, 92vw); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; }
+.rt-math.inline input { flex: 1; min-width: 0; border: 0; background: none; outline: none; box-shadow: none; padding: 6px 0; font: 13.5px/1.3 var(--mono, ui-monospace, monospace); color: var(--text); }
+.rt-math-done { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+  background: var(--accent); color: var(--accent-ink, #fff); }
+.rt-math-done:hover { filter: brightness(1.08); }

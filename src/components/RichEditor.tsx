@@ -49,6 +49,34 @@ const mathAtom = (texSrc: string, display: boolean) =>
     ? `<div class="math-block math-atom" contenteditable="false" data-tex="${esc(texSrc)}" data-display="1">${renderTex(texSrc, true)}</div>`
     : `<span class="math-atom" contenteditable="false" data-tex="${esc(texSrc)}" data-display="0">${renderTex(texSrc, false)}</span>`;
 
+/** an empty inline equation while it is being written (Notion-like chip) */
+const MATH_PLACEHOLDER = '<span class="math-ph">√x New equation</span>';
+
+/**
+ * Put an inline element at a range by hand. execCommand('insertHTML') pushes a contenteditable=false span out of its
+ * paragraph when the caret is at the end of a line, so inline math is placed with the DOM instead. The caret goes
+ * right after it (on a zero-width space when nothing follows, which htmlToMarkdown drops).
+ */
+function placeInline(range: Range, html: string): HTMLElement {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html.trim();
+  const node = tpl.content.firstElementChild as HTMLElement;
+  range.deleteContents();
+  range.insertNode(node);
+  let next = node.nextSibling;
+  if (!next || next.nodeType !== 3) {
+    next = document.createTextNode('\u200b');
+    node.after(next);
+  }
+  const s = window.getSelection();
+  const r = document.createRange();
+  r.setStart(next, next.textContent?.startsWith('\u200b') ? 1 : 0);
+  r.collapse(true);
+  s?.removeAllRanges();
+  s?.addRange(r);
+  return node;
+}
+
 export function RichEditor({
   value,
   onChange,
@@ -69,7 +97,7 @@ export function RichEditor({
   const [blockMenu, setBlockMenu] = useState(false);
   const [hlMenu, setHlMenu] = useState(false);
   const [slash, setSlash] = useState<(Pos & { q: string; sel: number }) | null>(null);
-  const [math, setMath] = useState<(Pos & { tex: string; display: boolean; atom: HTMLElement | null }) | null>(null);
+  const [math, setMath] = useState<(Pos & { tex: string; display: boolean; atom: HTMLElement | null; isNew?: boolean }) | null>(null);
   const [link, setLink] = useState<(Pos & { q: string; sel: number }) | null>(null);
   const [active, setActive] = useState({ b: false, i: false, u: false, s: false, block: 'p', hl: '' });
 
@@ -287,22 +315,87 @@ export function RichEditor({
     keepRange();
     const s = window.getSelection();
     const sel = !atom && s && !s.isCollapsed ? s.toString() : '';
+    if (!display && !atom) {
+      // inline: the chip goes into the line at once and shows the formula live while it is written
+      const range = savedRange.current ?? (s?.rangeCount ? s.getRangeAt(0) : null);
+      if (!range || !ref.current?.contains(range.commonAncestorContainer)) return;
+      atom = placeInline(range, sel.trim() ? mathAtom(sel.trim(), false) : `<span class="math-atom" contenteditable="false" data-tex="" data-display="0">${MATH_PLACEHOLDER}</span>`);
+      atom.classList.add('editing');
+      keepRange();
+      const r = atom.getBoundingClientRect();
+      setMath({ x: r.left, y: r.bottom + 8, tex: sel.trim(), display: false, atom, isNew: true });
+      setBubble(null);
+      return;
+    }
+    atom?.classList.add('editing');
     const r = atom?.getBoundingClientRect() ?? caretRect();
     setMath({ x: r?.left ?? 200, y: (r?.bottom ?? 200) + 8, tex: atom?.dataset.tex ?? sel, display: atom ? atom.dataset.display === '1' : display, atom });
     setBubble(null);
+  };
+  /** live preview inside the chip while an inline equation is written */
+  const liveMath = (texSrc: string) => {
+    const a = math?.atom;
+    if (!a || math?.display) return;
+    a.innerHTML = texSrc.trim() ? renderTex(texSrc.trim(), false) : MATH_PLACEHOLDER;
+  };
+  /** caret right after an inline chip */
+  const caretAfter = (node: HTMLElement) => {
+    ref.current?.focus();
+    let next = node.nextSibling;
+    if (!next || next.nodeType !== 3) {
+      next = document.createTextNode('\u200b');
+      node.after(next);
+    }
+    const r = document.createRange();
+    r.setStart(next, next.textContent?.startsWith('\u200b') ? 1 : 0);
+    r.collapse(true);
+    const s = window.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
   };
   const finishMath = (texSrc: string) => {
     const m = math;
     setMath(null);
     if (!m) return;
+    const t = texSrc.trim();
     if (m.atom) {
-      if (!texSrc.trim()) m.atom.remove();
-      else m.atom.outerHTML = mathAtom(texSrc.trim(), m.display);
+      m.atom.classList.remove('editing');
+      if (!t) {
+        const prev = m.atom.previousSibling;
+        m.atom.remove();
+        ref.current?.focus();
+        if (prev) {
+          const r = document.createRange();
+          r.setStartAfter(prev);
+          r.collapse(true);
+          window.getSelection()?.removeAllRanges();
+          window.getSelection()?.addRange(r);
+        }
+        return save();
+      }
+      const tpl = document.createElement('template');
+      tpl.innerHTML = mathAtom(t, m.display);
+      const fresh = tpl.content.firstElementChild as HTMLElement;
+      m.atom.replaceWith(fresh);
+      if (!m.display) caretAfter(fresh);
       return save();
     }
     restoreRange();
-    if (texSrc.trim()) exec('insertHTML', mathAtom(texSrc.trim(), m.display) + (m.display ? '<p><br></p>' : '&nbsp;'));
+    if (t) exec('insertHTML', mathAtom(t, m.display) + (m.display ? '<p><br></p>' : '&nbsp;'));
     after();
+  };
+  const cancelMath = () => {
+    const m = math;
+    setMath(null);
+    if (!m?.atom) return;
+    if (m.isNew) {
+      // nothing was confirmed: take the chip out again (or keep a formula that came from selected text)
+      if (!m.tex) return finishMath('');
+      return finishMath(m.tex);
+    }
+    m.atom.classList.remove('editing');
+    m.atom.innerHTML = renderTex(m.tex, m.display);
+    if (!m.display) caretAfter(m.atom);
   };
 
   const openLink = () => {
@@ -539,9 +632,7 @@ export function RichEditor({
     const r = document.createRange();
     r.setStart(s.anchorNode, s.anchorOffset - m[2].length - 2);
     r.setEnd(s.anchorNode, s.anchorOffset);
-    s.removeAllRanges();
-    s.addRange(r);
-    exec('insertHTML', mathAtom(m[2], false) + '&nbsp;');
+    placeInline(r, mathAtom(m[2], false));
     after();
     return true;
   };
@@ -707,7 +798,7 @@ export function RichEditor({
         </div>
       )}
 
-      {math && <MathPop pos={math} onDone={finishMath} onCancel={() => setMath(null)} />}
+      {math && <MathPop pos={math} onDone={finishMath} onCancel={cancelMath} onLive={liveMath} />}
 
       {link && (
         <div className="rt-pop rt-link" style={popAt(link.x, link.y)}>
@@ -744,20 +835,68 @@ export function RichEditor({
   );
 }
 
-function MathPop({ pos, onDone, onCancel }: { pos: { x: number; y: number; tex: string; display: boolean }; onDone: (t: string) => void; onCancel: () => void }) {
+function MathPop({
+  pos,
+  onDone,
+  onCancel,
+  onLive,
+}: {
+  pos: { x: number; y: number; tex: string; display: boolean };
+  onDone: (t: string) => void;
+  onCancel: () => void;
+  onLive: (t: string) => void;
+}) {
   const [t, setT] = useState(pos.tex);
-  const preview = useMemo(() => (t.trim() ? renderTex(t, pos.display) : ''), [t, pos.display]);
+  const preview = useMemo(() => (pos.display && t.trim() ? renderTex(t, true) : ''), [t, pos.display]);
+  const box = useRef<HTMLDivElement>(null);
+  // a click anywhere outside confirms, like Notion
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) onDone(t);
+    };
+    document.addEventListener('mousedown', down, true);
+    return () => document.removeEventListener('mousedown', down, true);
+  }, [t, onDone]);
+  if (!pos.display)
+    return (
+      <div ref={box} className="rt-pop rt-math inline" style={popAt(Math.min(pos.x, window.innerWidth - 400), pos.y)}>
+        <input
+          autoFocus
+          value={t}
+          spellCheck={false}
+          onChange={(e) => {
+            setT(e.target.value);
+            onLive(e.target.value);
+          }}
+          placeholder="E = mc^2"
+          aria-label="Inline equation (LaTeX)"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onDone(t);
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              onCancel();
+            }
+          }}
+        />
+        <button className="rt-math-done" onMouseDown={(e) => e.preventDefault()} onClick={() => onDone(t)}>
+          Done <span aria-hidden="true">↵</span>
+        </button>
+      </div>
+    );
   return (
-    <div className="rt-pop rt-math" style={popAt(Math.min(pos.x, window.innerWidth - 380), pos.y)}>
-      <p className="rt-k">{pos.display ? 'Math block' : 'Inline math'} · LaTeX</p>
+    <div ref={box} className="rt-pop rt-math" style={popAt(Math.min(pos.x, window.innerWidth - 380), pos.y)}>
+      <p className="rt-k">Math block · LaTeX</p>
       <textarea
         autoFocus
-        rows={pos.display ? 3 : 1}
+        rows={3}
         value={t}
         onChange={(e) => setT(e.target.value)}
         placeholder="e.g. \\chi(t) = \\det(A - tI)"
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (!pos.display || e.metaKey || e.ctrlKey)) {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
             onDone(t);
           }

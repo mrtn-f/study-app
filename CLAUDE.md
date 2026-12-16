@@ -44,7 +44,8 @@ start page and the rest morphs the sidebar into the rail (View Transitions, `sho
 NoteView Edit has **Text | Markdown** (`ui['note.editor']`, default Text). Text = `RichEditor.tsx` (contentEditable on
 the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; selection menu with block type, B I U S,
 code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
-`[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math.
+`[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
+non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
 Highlights: every change goes through `execCommand('insertHTML')` (so ⌘Z undoes it) with a trailing zero-width space,
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
