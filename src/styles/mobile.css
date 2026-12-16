@@ -209,3 +209,17 @@
 .shell.phone .note-outline {
   display: none;
 }
+/* settings rows stack on the phone */
+.shell.phone .set-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.shell.phone .key-field {
+  display: flex;
+  gap: 6px;
+}
+.shell.phone .key-field input {
+  flex: 1;
+  min-width: 0;
+}
