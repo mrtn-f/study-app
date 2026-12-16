@@ -25,7 +25,10 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
 `settings.design` = `dusk` (A, MyCalendar style: rail + cards), `glass` (B, slide-3 style: own sidebar on the start page,
 rail + file navigator in the library) or `launcher` (C2: centred search, side tiles, Pick up / Up next, drifting colour
 blob `.sc-blob`). Set as `html[data-design]`; variables and the three start pages in `src/styles/designs.css`,
-`src/pages/Start.tsx`. Shell per design in `src/App.tsx`. ⌘1–6 switch pages.
+`src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
+**Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
+⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
+(`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
 C2 always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
 (search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. B: moving between the
 start page and the rest morphs the sidebar into the rail (View Transitions, `show()` in nav.tsx, names in features.css).
@@ -34,7 +37,9 @@ start page and the rest morphs the sidebar into the rail (View Transitions, `sho
 
 - One search for every design: `src/components/Search.tsx` (`SearchBox`: the C2 start-page bar, and the ⌘K spotlight
   in A / B / other C2 pages; Search buttons at the bottom of the rail / B sidebar / C2 top bar). Ranking + filters in
-  `src/lib/search.ts`: All / Pages / Files / Sets / Actions, Tab / ⇧Tab cycle, ⌘1–5 pick one, `>` prefix = actions.
+  `src/lib/search.ts`: All / Pages / Files / Sets / Actions, Tab / ⇧Tab cycle, ⌥1–5 pick one, `>` prefix = actions. The star on an action row
+  makes it a favourite. Actions that act on the editor in use (inline math, math block, highlight) go through
+  `src/lib/editorBus.ts`.
 - **Every user-facing feature must be an action in `src/lib/commands.ts` (`ACTIONS`)** so search can run it. Add one
   whenever a feature is built (label, keywords, optional `when`).
 
@@ -43,16 +48,22 @@ start page and the rest morphs the sidebar into the rail (View Transitions, `sho
 NoteView Edit has **Text | Markdown** (`ui['note.editor']`, default Text). Text = `RichEditor.tsx` (contentEditable on
 the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; selection menu with block type, B I U S,
 code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
-`[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`).
+`[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
+non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
+Highlights: every change goes through `execCommand('insertHTML')` (so ⌘Z undoes it) with a trailing zero-width space,
+because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
-Markdown mode: holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button); hides on release (macOS sends no keyup
+While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
+syntax right); hides on release (macOS sends no keyup
 for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
 resets). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
 ## Bin, backups, sync
 
-- **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): deleting a page / folder / set moves it to `data.bin` with an Undo toast;
+- **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): tabs Library / Notes / Flashcard decks (`ui['bin.tab']`), list / grid /
+  large grid with previews (`ui['bin.view']`); Restore all, Empty and Delete now ask first (`components/Confirm.tsx`,
+  `confirmDialog`). Deleting from the navigator asks too. Deleting a page / folder / set moves it to `data.bin` with an Undo toast;
   entries are purged after 14 days (`purgeBin` in the store's normalise) or by Empty the Bin. Unreferenced files in
   `files/` are removed a day later (`gcFiles` in server/store.ts).
 - **Monthly backup** (`components/Backup.tsx`, `server/backup.ts`): a nudge every 30 days (Back up now / Remind me
@@ -73,9 +84,11 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 
 - `src/components/Navigator.tsx` (`space` prop, ui prefix `nav` / `pnav`): nested folder tree (drag folders into folders),
   search, New page (`NewPagePop` in `FolderPicker.tsx`: title + where it goes), right-click menus (`ContextMenu`),
-  ⌫ deletes, F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Open on hover" (`ui['nav.mode'] =
-  'hover'`): `LiquidNav.tsx`, the slim bar stretches open as liquid (spring width + a damped string for the edge,
-  clip-path), the cursor crossing the edge makes a wave, a quick pass reverses before it finishes.
+  ⌫ deletes (after asking), F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Open on hover" (`ui['nav.mode'] =
+  'hover'`): `LiquidNav.tsx`, the slim bar stretches open as liquid (well-damped spring width, clip-path) and pushes the content beside it aside (PdfView re-renders once it settles); the cursor
+  crossing the edge breaks the surface only there (a dent + a short ripple, computed from time); a quick pass reverses
+  before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
+  Deleting asks first (`confirmDialog`).
 - **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
   subfolders (kept as folders) or only their direct files, destination picker; card files go to the Workshop.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
@@ -135,6 +148,10 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - **Flashcard Workshop** (`Workshop.tsx`): sets, deck editor, new set in Card Markdown, import, format guide and
   **Deck Tailor** (Claude upgrades a CSV / Anki / text file: highlights, MC / gap cards, links into a note; then import
   or download).
+
+## Feature status
+
+`docs/FEATURE_STATUS.md`: what the app shows but doesn't (fully) do yet. Keep it current.
 
 ## Claude
 

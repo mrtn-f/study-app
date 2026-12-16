@@ -26,6 +26,7 @@ function inlineNode(n: Node): string {
   const tag = el.tagName.toLowerCase();
   if (el.classList.contains('math-atom')) {
     const t = el.dataset.tex ?? '';
+    if (!t.trim()) return ''; // an equation still being written
     return el.dataset.display === '1' ? `$$${t}$$` : `$${t}$`;
   }
   if (el.classList.contains('katex')) return '';
