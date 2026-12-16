@@ -6,3 +6,5 @@ mcp/study-mcp.mjs
 dist-demo
 azure/functions/dist/
 azure/functions/release.zip
+release
+electron/dist

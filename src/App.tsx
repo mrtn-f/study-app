@@ -10,6 +10,7 @@ import { NavProvider, useNav, type Page } from './nav';
 import { Icon } from './components/Icon';
 import { StartA, StartB, StartC } from './pages/Start';
 import { LibraryPage } from './pages/Library';
+import { PagesPage } from './pages/Pages';
 import { PractisePage } from './pages/Practise';
 import { Workshop } from './components/Workshop';
 import { SettingsPage } from './pages/Settings';
@@ -17,6 +18,7 @@ import { BinPage } from './pages/Bin';
 import { SearchButton, SpotlightProvider, MOD, useSpotlight } from './components/Search';
 import { ToastHost } from './components/Toast';
 import { BackupHost } from './components/Backup';
+import { ImportHost } from './components/ImportDialog';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
@@ -30,6 +32,7 @@ export function App() {
       <SpotlightProvider>
         <Shell />
         <BackupHost />
+        <ImportHost />
         <ToastHost />
         {DEMO && <DemoBar />}
       </SpotlightProvider>
@@ -37,7 +40,7 @@ export function App() {
   );
 }
 
-const RAIL: { page: Page | 'pages'; label: string; icon: string }[] = [
+const RAIL: { page: Page; label: string; icon: string }[] = [
   { page: 'start', label: 'Start', icon: 'home' },
   { page: 'library', label: 'Library', icon: 'folder' },
   { page: 'pages', label: 'Pages', icon: 'page' },
@@ -61,9 +64,7 @@ function Shell() {
       const n = Number(e.key);
       if (n >= 1 && n <= RAIL.length) {
         e.preventDefault();
-        const r = RAIL[n - 1];
-        if (r.page === 'pages') nav.setLibFilter('note');
-        else nav.go(r.page);
+        nav.go(RAIL[n - 1].page);
       }
     };
     window.addEventListener('keydown', key);
@@ -94,6 +95,7 @@ function PageView({ page, design, preview }: { page: Page; design: Design; previ
     <>
       {page === 'start' && (design === 'dusk' ? <StartA /> : design === 'glass' ? <StartB /> : <StartC preview={preview} />)}
       {page === 'library' && <LibraryPage />}
+      {page === 'pages' && <PagesPage preview={preview} />}
       {page === 'flashcards' && <PractisePage mode="flashcards" />}
       {page === 'quizzes' && <PractisePage mode="quizzes" />}
       {page === 'workshop' && <Workshop />}
@@ -107,7 +109,7 @@ function Rail() {
   const { data } = useStore();
   const nav = useNav();
   const due = queueFor(data, '').length;
-  const isOn = (p: Page | 'pages') => (p === 'pages' ? nav.page === 'library' && nav.libFilter === 'note' : p === 'library' ? nav.page === 'library' && nav.libFilter !== 'note' : nav.page === p);
+  const isOn = (p: Page) => nav.page === p;
   return (
     <nav className="rail" aria-label="Sections">
       <button className="rail-logo" onClick={() => nav.go('start')} aria-label="MyStudy start">
@@ -118,7 +120,7 @@ function Rail() {
         <button
           key={r.page}
           className={`rb ${isOn(r.page) ? 'on' : ''}`}
-          onClick={() => (r.page === 'pages' ? nav.setLibFilter('note') : nav.go(r.page))}
+          onClick={() => nav.go(r.page)}
           aria-current={isOn(r.page) ? 'page' : undefined}
         >
           <Icon name={r.icon} size={20} stroke={2} />
@@ -145,7 +147,7 @@ function LauncherBar() {
   const nav = useNav();
   const cal = useCalendarToday();
   const due = queueFor(data, '').length;
-  const links: [Page | 'pages', string][] = [
+  const links: [Page, string][] = [
     ['library', 'Library'],
     ['pages', 'Pages'],
     ['flashcards', 'Flashcards'],
@@ -158,9 +160,9 @@ function LauncherBar() {
       {nav.page !== 'start' && (
         <nav className="lbar-links">
           {links.map(([p, label]) => {
-            const on = p === 'pages' ? nav.page === 'library' && nav.libFilter === 'note' : p === 'library' ? nav.page === 'library' && nav.libFilter !== 'note' : nav.page === p;
+            const on = nav.page === p;
             return (
-              <button key={p} className={on ? 'on' : ''} onClick={() => (p === 'pages' ? nav.setLibFilter('note') : nav.go(p))}>
+              <button key={p} className={on ? 'on' : ''} onClick={() => nav.go(p)}>
                 {label}
                 {p === 'flashcards' && due > 0 && <span className="lbar-badge">{due}</span>}
               </button>
@@ -209,7 +211,7 @@ function Wordmark() {
   const W = 440;
   const scale = W / window.innerWidth;
   const H = Math.round(window.innerHeight * scale);
-  const label: Record<Page, string> = { start: 'Search', library: 'Library', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcard Workshop', settings: 'Settings', bin: 'Bin' };
+  const label: Record<Page, string> = { start: 'Search', library: 'Library', pages: 'Pages', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcard Workshop', settings: 'Settings', bin: 'Bin' };
   return (
     <div
       className="wordmark-wrap"

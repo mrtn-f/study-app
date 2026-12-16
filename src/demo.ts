@@ -118,6 +118,29 @@ A: ==Glucose== and =={green}oxygen==.
 @source [[#Overview]]
 `;
 
+const PY_NOTE = `# Python snippets
+
+## Power iteration
+
+\`\`\`python
+import numpy as np
+
+def power_iteration(A, steps=100):
+    """Largest eigenvalue of A."""
+    v = np.random.rand(A.shape[0])
+    for _ in range(steps):
+        v = A @ v
+        v /= np.linalg.norm(v)
+    return v @ A @ v  # Rayleigh quotient
+\`\`\`
+
+## Shell
+
+\`\`\`bash
+npm run dev -- --port 5183
+\`\`\`
+`;
+
 function demoDataset(): Dataset {
   const d = seedDataset();
   const now = Date.now();
@@ -128,7 +151,17 @@ function demoDataset(): Dataset {
   const pdf: Item = { id: uid('i'), kind: 'pdf', title: 'Lecture 4 slides.pdf', folderId: la.id, createdAt: now - 3e6, updatedAt: now - 3e6, lastOpenedAt: now - 2e6, fileId: pdfId, mime: 'application/pdf', page: 2, pages: 4 };
   const note: Item = { id: uid('i'), kind: 'note', title: 'Photosynthesis', folderId: bio.id, createdAt: now - 5e6, updatedAt: now - 5e6, lastOpenedAt: now - 4e6, content: BIO_NOTE };
   const items = d.items.map((i) => (i.kind === 'note' && i.folderId ? { ...i, lastOpenedAt: now - 1e6 } : i));
-  const base: Dataset = { ...d, folders: [...d.folders, bio], items: [...items, pdf, note] };
+  // a nested Library folder, and Pages of their own (folder, pinned, temporary, code)
+  const ex = { id: uid('f'), name: 'Exercises', parentId: la.id, color: '#8fb8ff', createdAt: now };
+  const sheet: Item = { id: uid('i'), kind: 'note', title: 'Exercise sheet 4', folderId: ex.id, createdAt: now - 7e6, updatedAt: now - 7e6, content: '# Exercise sheet 4\n\n1. Find the eigenvalues of $A = \\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}$.\n2. Show that $\\det(A - \\lambda I) = 0$ has at most $n$ roots.\n' };
+  const ideas = { id: uid('f'), name: 'Ideas', parentId: null, color: '#f5a3c7', createdAt: now, space: 'pages' as const };
+  const pg = (title: string, content: string, extra: Partial<Item> = {}): Item => ({ id: uid('i'), kind: 'note', space: 'pages', title, folderId: null, createdAt: now - 2e6, updatedAt: now - 2e6, content, ...extra });
+  const pages: Item[] = [
+    pg('Thesis topics', '# Thesis topics\n\n- Spectral methods for graph clustering\n- ==Eigenvalue bounds== for random matrices\n', { folderId: ideas.id, updatedAt: now - 9e5 }),
+    pg('Python snippets', PY_NOTE, { pinned: true, updatedAt: now - 3e5 }),
+    pg('Shopping list', '# Shopping list\n\n- [ ] Coffee\n- [ ] Index cards\n- [x] Highlighters\n', { expiresAt: now + 2.5 * 36e5, updatedAt: now - 6e5 }),
+  ];
+  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas], items: [...items, pdf, note, sheet, ...pages] };
   const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });
   // two cards already learned and due again, so "Up next" has reviews
   const learned = cards.map((c, i) => (i < 2 ? { ...c, seenAt: now - 864e5, srs: { due: now - 36e5, interval: 1, ease: 2.5, reps: 1, lapses: 0, last: now - 864e5 } } : c));

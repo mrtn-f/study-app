@@ -9,6 +9,7 @@
 import { Marked, type Tokens, type TokenizerAndRendererExtension } from 'marked';
 import katex from 'katex';
 import { slugify } from './ids';
+import { highlightCode } from './highlight';
 
 let hlIndex = 0;
 /** rendering for the rich text editor: math and page links become non-editable atoms that keep their source */
@@ -102,6 +103,11 @@ const md = new Marked({
       slugCount.set(base, n);
       const id = n > 1 ? `${base}-${n}` : base;
       return `<h${depth} id="h-${id}" data-anchor="${id}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+    },
+    code({ text, lang }: Tokens.Code) {
+      const l = (lang ?? '').trim().split(/\s+/)[0];
+      const html = highlightCode(text, l) ?? escapeHtml(text);
+      return `<pre${l ? ` data-lang="${escapeHtml(l)}"` : ''}><code class="hljs${l ? ` language-${escapeHtml(l)}` : ''}">${html}\n</code></pre>\n`;
     },
     link({ href, title, tokens }: Tokens.Link) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -9,7 +9,7 @@ import { toast } from '../components/Toast';
 
 type Update = (fn: (d: Dataset) => Dataset) => void;
 
-export function createNote(update: Update, opts: { title?: string; folderId?: string | null; content?: string } = {}): string {
+export function createNote(update: Update, opts: { title?: string; folderId?: string | null; content?: string; space?: 'pages'; expiresAt?: number } = {}): string {
   const id = uid('i');
   const now = Date.now();
   const title = opts.title?.trim() || 'Untitled page';
@@ -22,14 +22,16 @@ export function createNote(update: Update, opts: { title?: string; folderId?: st
     updatedAt: now,
     lastOpenedAt: now,
     content: opts.content ?? `# ${title}\n\n`,
+    ...(opts.space ? { space: opts.space } : {}),
+    ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
   };
   update((d) => ({ ...d, items: [...d.items, item] }));
   return id;
 }
 
-export function createFolder(update: Update, name: string, parentId: string | null = null, color = '#a896f5'): string {
+export function createFolder(update: Update, name: string, parentId: string | null = null, color = '#a896f5', space?: 'pages'): string {
   const id = uid('f');
-  update((d) => ({ ...d, folders: [...d.folders, { id, name: name.trim() || 'New folder', parentId, color, createdAt: Date.now() }] }));
+  update((d) => ({ ...d, folders: [...d.folders, { id, name: name.trim() || 'New folder', parentId, color, createdAt: Date.now(), ...(space ? { space } : {}) }] }));
   return id;
 }
 

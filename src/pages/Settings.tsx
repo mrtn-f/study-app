@@ -2,7 +2,7 @@
  * Settings: the design (A Dusk · B Glass · C Launcher), flashcards per day, the MyCalendar habit that gets ticked after
  * reviews, the way to Claude (Claude Code login or an API key, kept on this Mac only) and the Claude connector setup.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Design } from '../types';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
@@ -13,6 +13,8 @@ import { saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClien
 import { openBackupDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
 import { BIN_DAYS } from '../lib/bin';
+import { useHighlightPrefs } from '../components/HighlightSweep';
+import { CardView } from '../components/CardView';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
   { id: 'dusk', letter: 'A', name: 'Dusk', desc: 'MyCalendar’s Dusk look: violet glass, a warm glow at the horizon, a rail on the left.' },
@@ -90,6 +92,7 @@ export function SettingsPage() {
             </div>
             <input type="number" min={0} max={500} value={data.settings.newPerDay} onChange={(e) => set({ newPerDay: Math.max(0, Number(e.target.value) || 0) })} />
           </div>
+          <HighlightSettings />
         </section>
 
         <section className="set-group">
@@ -337,5 +340,69 @@ function BackupSettings() {
         </button>
       </div>
     </section>
+  );
+}
+
+/** Settings → Flashcards: how ==highlights== appear on cards (components/HighlightSweep.tsx) */
+function HighlightSettings() {
+  const { ui, setUi } = useUi();
+  const { style, stretch, speed } = useHighlightPrefs();
+  return (
+    <>
+      <div className="set-row">
+        <div>
+          <b>Highlights</b>
+          <p className="muted">
+            {style === 'marker'
+              ? 'Marker: highlights are drawn in like a marker the first time you see a card.'
+              : 'Reveal: highlights start hidden; an invisible cursor reads through the card and colours each highlighted word with a shimmer.'}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Highlight style">
+          {(['marker', 'reveal'] as const).map((s) => (
+            <button key={s} role="radio" aria-checked={style === s} className={style === s ? 'on' : ''} onClick={() => setUi('cards.hlStyle', s)}>
+              {s === 'marker' ? 'Marker' : 'Reveal'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {style === 'reveal' && (
+        <>
+          <div className="set-row">
+            <div>
+              <b>Stretch letters</b>
+              <p className="muted">The letter under the cursor is pulled up and squeezed a little, then springs back.</p>
+            </div>
+            <button role="switch" aria-checked={stretch} aria-label="Stretch letters" className={`switch ${stretch ? 'on' : ''}`} onClick={() => setUi('cards.hlStretch', stretch ? '0' : '1')} />
+          </div>
+          <div className="set-row">
+            <div>
+              <b>Cursor speed</b>
+              <p className="muted">{speed} letters per second{ui['cards.hlSpeed'] ? '' : ' (default)'}.</p>
+            </div>
+            <input className="set-range" type="range" min={15} max={180} step={5} value={speed} onChange={(e) => setUi('cards.hlSpeed', e.target.value)} aria-label="Cursor speed" />
+          </div>
+          <div className="set-row col">
+            <HighlightPreview key={`${stretch}-${speed}`} />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function HighlightPreview() {
+  const [n, setN] = useState(0);
+  const card = useMemo(
+    () => ({ id: `preview-${n}`, deckId: '', type: 'basic' as const, front: 'The enzyme =={green}RuBisCO== fixes ==carbon dioxide== in the ==Calvin cycle==.', srs: { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0 }, createdAt: 0 }),
+    [n],
+  );
+  return (
+    <div className="hl-preview">
+      <CardView card={card} />
+      <button className="btn ghost small" onClick={() => setN(n + 1)}>
+        Play again
+      </button>
+    </div>
   );
 }

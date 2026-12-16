@@ -4,17 +4,18 @@ import { flushSync } from 'react-dom';
 import { useWorkspace, type TabKind, type Where } from './workspace';
 import { useStore } from './store';
 
-export type Page = 'start' | 'library' | 'flashcards' | 'quizzes' | 'workshop' | 'settings' | 'bin';
+export type Page = 'start' | 'library' | 'pages' | 'flashcards' | 'quizzes' | 'workshop' | 'settings' | 'bin';
 
 interface Nav {
   page: Page;
   /** the last page that wasn't Start (the launcher's wordmark switches between the two) */
   lastOther: Page;
   go: (p: Page) => void;
-  /** Library filter: all files or only pages (notes) */
-  libFilter: 'all' | 'note';
-  setLibFilter: (f: 'all' | 'note') => void;
-  /** open in the workspace and switch to the Library */
+  /** Pages: the open page ('' = the Pages screen) */
+  pageId: string;
+  openPage: (id: string, anchor?: string) => void;
+  pageAnchor?: { anchor: string; nonce: number };
+  /** open in the workspace and switch to the Library (a page of the Pages section opens there instead) */
   openTab: (kind: TabKind, ref: string, opts?: { anchor?: string; where?: Where; stay?: boolean }) => void;
   openItem: (itemId: string, anchor?: string, where?: Where) => void;
   /** Workshop: which set is being edited ('' = overview) and which panel */
@@ -28,7 +29,10 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const { update, data } = useStore();
   // the launcher design always opens on its search screen; the others come back to the page you were on
   const [page, setPage] = useState<Page>(() => (data.settings.design === 'launcher' ? 'start' : (sessionStorage.getItem('mystudy/page') as Page) || 'start'));
-  const [libFilter, setLibFilter] = useState<'all' | 'note'>('all');
+  const [pageId, setPageId] = useState(() => sessionStorage.getItem('mystudy/pageId') ?? '');
+  const [pageAnchor, setPageAnchor] = useState<{ anchor: string; nonce: number } | undefined>();
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const [workshop, setWorkshop] = useState<Nav['workshop']>({ deckId: '', panel: 'sets' });
   const { open } = useWorkspace();
   const [lastOther, setLastOther] = useState<Page>(() => {
@@ -59,10 +63,26 @@ export function NavProvider({ children }: { children: ReactNode }) {
     else apply();
   }, []);
 
-  const go = useCallback((p: Page) => show(p, () => p === 'library' && setLibFilter('all')), [show]);
+  const openPage = useCallback(
+    (id: string, anchor?: string) => {
+      sessionStorage.setItem('mystudy/pageId', id);
+      if (id) {
+        const now = Date.now();
+        update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, lastOpenedAt: now } : i)) }));
+      }
+      show('pages', () => {
+        setPageId(id);
+        setPageAnchor(anchor ? { anchor, nonce: Date.now() } : undefined);
+      });
+    },
+    [show, update],
+  );
+
+  const go = useCallback((p: Page) => show(p, () => p === 'pages' && (setPageId(''), sessionStorage.setItem('mystudy/pageId', ''))), [show]);
 
   const openTab = useCallback(
     (kind: TabKind, ref: string, opts: { anchor?: string; where?: Where; stay?: boolean } = {}) => {
+      if (kind === 'item' && dataRef.current.items.find((i) => i.id === ref)?.space === 'pages') return openPage(ref, opts.anchor);
       const doOpen = () => open({ kind, ref, anchor: opts.anchor }, opts.where ?? 'focus');
       if (kind === 'item' && ref) {
         const now = Date.now();
@@ -71,7 +91,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
       if (opts.stay) doOpen();
       else show('library', doOpen);
     },
-    [open, update, show],
+    [open, update, show, openPage],
   );
 
   const openItem = useCallback((itemId: string, anchor?: string, where?: Where) => openTab('item', itemId, { anchor, where }), [openTab]);
@@ -88,14 +108,15 @@ export function NavProvider({ children }: { children: ReactNode }) {
       page,
       lastOther,
       go,
-      libFilter,
-      setLibFilter: (f: 'all' | 'note') => show('library', () => setLibFilter(f)),
+      pageId,
+      openPage,
+      pageAnchor,
       openTab,
       openItem,
       workshop,
       openWorkshop,
     }),
-    [page, lastOther, go, show, libFilter, openTab, openItem, workshop, openWorkshop],
+    [page, lastOther, go, pageId, openPage, pageAnchor, openTab, openItem, workshop, openWorkshop],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

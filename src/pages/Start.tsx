@@ -10,11 +10,18 @@ import { useNav } from '../nav';
 import { continueList, greeting, longDate, partOfDay, queueFor, reviewMinutes, todoList, type ContinueEntry, type TodoEntry } from '../lib/derived';
 import { calendarLine, fmtTime, useCalendarToday } from '../lib/useCalendar';
 import { createFolder, createNote, importLibraryFiles, isCardFile } from '../lib/actions';
+import { openImport } from '../components/ImportDialog';
+import { inLibrary } from '../lib/spaces';
+import type { Dataset } from '../types';
+
 import { DECK_COLORS } from '../lib/palette';
 import { Icon, itemIcon } from '../components/Icon';
 import { pendingImport } from '../components/Workshop';
 import { pendingSession } from './Practise';
 import { SearchBox, SearchButton } from '../components/Search';
+
+const libItems = (d: Dataset) => d.items.filter(inLibrary);
+const libFolders = (d: Dataset) => d.folders.filter(inLibrary);
 
 function useStart() {
   const { data, update } = useStore();
@@ -38,8 +45,9 @@ function useStart() {
     if (t.itemId) update((d) => ({ ...d, items: d.items.map((i) => (i.id === t.itemId ? { ...i, reviewDue: undefined } : i)) }));
     else openTodo(t);
   };
-  const newPage = (title?: string) => nav.openItem(createNote(update, { title }));
+  const newPage = (title?: string) => nav.openPage(createNote(update, { title, space: 'pages' }));
   const pick = (acc: string) => {
+    if (!acc) return openImport();
     setAccept(acc);
     requestAnimationFrame(() => fileInput.current?.click());
   };
@@ -163,7 +171,7 @@ export function StartA() {
             <div>
               <h2 className="h2">Library</h2>
               <p className="sub">
-                {data.items.length} file{data.items.length === 1 ? '' : 's'} in {data.folders.length} folder{data.folders.length === 1 ? '' : 's'}
+                {libItems(data).length} file{libItems(data).length === 1 ? '' : 's'} in {libFolders(data).length} folder{libFolders(data).length === 1 ? '' : 's'}
               </p>
             </div>
             <button className="link" onClick={() => nav.go('library')}>
@@ -171,7 +179,7 @@ export function StartA() {
             </button>
           </div>
           <div className="sa-folders">
-            {data.folders.slice(0, 6).map((f) => (
+            {libFolders(data).slice(0, 6).map((f) => (
               <button key={f.id} className="act" onClick={() => nav.go('library')}>
                 <span className="ico" style={{ color: f.color }}>
                   <Icon name="folder" size={18} />
@@ -182,7 +190,7 @@ export function StartA() {
                 </span>
               </button>
             ))}
-            {!data.folders.length && <p className="sub">Folders you make show up here.</p>}
+            {!libFolders(data).length && <p className="sub">Folders you make show up here.</p>}
           </div>
         </section>
 
@@ -247,7 +255,7 @@ export function StartB() {
           <b>MyStudy</b>
         </div>
         <button className="tr on">Start</button>
-        <button className="tr" onClick={() => nav.setLibFilter('note')}>
+        <button className="tr" onClick={() => nav.go('pages')}>
           Pages
         </button>
         <button className="tr between" onClick={() => nav.go('flashcards')}>
@@ -272,7 +280,7 @@ export function StartB() {
           </button>
         </div>
         <div className="sb-tree">
-          {data.folders
+          {libFolders(data)
             .filter((f) => !f.parentId)
             .map((f) => (
               <div key={f.id}>
@@ -283,7 +291,7 @@ export function StartB() {
                   {f.name}
                   <span className="cnt">{s.folderCount(f.id)}</span>
                 </button>
-                {data.items
+                {libItems(data)
                   .filter((i) => i.folderId === f.id)
                   .slice(0, 3)
                   .map((i) => (
@@ -293,9 +301,9 @@ export function StartB() {
                   ))}
               </div>
             ))}
-          {data.items.some((i) => !i.folderId) && (
+          {libItems(data).some((i) => !i.folderId) && (
             <button className="tr dim" onClick={() => nav.go('library')}>
-              <Icon name="folder" size={15} /> Unsorted <span className="cnt">{data.items.filter((i) => !i.folderId).length}</span>
+              <Icon name="folder" size={15} /> Unsorted <span className="cnt">{libItems(data).filter((i) => !i.folderId).length}</span>
             </button>
           )}
         </div>
@@ -324,7 +332,7 @@ export function StartB() {
           onDrop={(e) => {
             e.preventDefault();
             setOver(false);
-            void s.importFiles(Array.from(e.dataTransfer.files));
+            openImport({ dropped: e.dataTransfer });
           }}
         >
           <div className="sb-drop-head">
@@ -465,8 +473,8 @@ export function StartC({ preview }: { preview?: boolean } = {}) {
       </section>
 
       <nav className="sc-side left" aria-label="Your files">
-        {tile('folder', 'Library', `All your files and pages, in folders. ${data.items.length} files.`, () => nav.go('library'))}
-        {tile('page', 'Pages', 'Write notes with math, code, images and links.', () => nav.setLibFilter('note'))}
+        {tile('folder', 'Library', `All your files and pages, in folders. ${libItems(data).length} files.`, () => nav.go('library'))}
+        {tile('page', 'Pages', 'Write notes with math, code, images and links.', () => nav.go('pages'))}
       </nav>
       <nav className="sc-side right" aria-label="Practise and plan">
         {tile(

@@ -2012,10 +2012,11 @@ body.resizing * {
 }
 
 /* preview build only (src/demo.ts) */
-.demo-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 4px;
+.demo-bar { position: fixed; left: 50%; top: 6px; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 4px;
   padding: 5px 5px 5px 14px; border-radius: 999px; background: rgba(20, 18, 34, .88); color: #fff; font: 600 12.5px/1 'Plus Jakarta Sans', system-ui, sans-serif;
   box-shadow: 0 8px 28px rgba(0, 0, 0, .28); backdrop-filter: blur(12px); white-space: nowrap; }
 .demo-bar span { margin-right: 8px; opacity: .75; }
+.demo-bar { opacity: .55; transition: opacity .2s; } .demo-bar:hover { opacity: 1; }
 .demo-bar button { border: 0; border-radius: 999px; padding: 8px 12px; min-width: 40px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .demo-bar button:hover { background: rgba(255, 255, 255, .12); }
 .demo-bar button.on { background: #fff; color: #1d1a33; }

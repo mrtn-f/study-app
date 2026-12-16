@@ -15,7 +15,10 @@ import { emptyBin } from './bin';
 import { pendingImport } from '../components/Workshop';
 import { pendingSession } from '../pages/Practise';
 import { openBackupDialog } from '../components/Backup';
+import { openImport } from '../components/ImportDialog';
 import { syncNow } from './syncClient';
+
+import { HOUR } from './spaces';
 
 export interface ActionCtx {
   data: Dataset;
@@ -74,7 +77,7 @@ const design = (id: Design, name: string): Action => ({
 });
 
 export const ACTIONS: Action[] = [
-  { id: 'new-page', title: 'New page', hint: 'A blank page for notes', icon: 'page', keywords: 'create write note document', run: (c) => c.nav.openItem(createNote(c.update)) },
+  { id: 'new-page', title: 'New page', hint: 'A blank page for notes', icon: 'page', keywords: 'create write note document', run: (c) => c.nav.openPage(createNote(c.update, { space: 'pages' })) },
   {
     id: 'new-folder',
     title: 'New folder',
@@ -85,7 +88,10 @@ export const ACTIONS: Action[] = [
       c.nav.go('library');
     },
   },
-  { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: (c) => void pickFiles().then((f) => importAny(c, f)) },
+  { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: () => openImport() },
+  { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => openImport() },
+  { id: 'new-temp-page', title: 'New temporary page', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer', run: (c) => c.nav.openPage(createNote(c.update, { space: 'pages', expiresAt: Date.now() + 24 * HOUR })) },
+  { id: 'new-library-page', title: 'New page in the Library', hint: 'Choose its folder in the Library', icon: 'page', keywords: 'create note file folder', run: (c) => c.nav.go('library') },
   { id: 'import-pdf', title: 'Import a PDF', icon: 'pdf', keywords: 'slides script upload', run: (c) => void pickFiles('.pdf').then((f) => importAny(c, f)) },
   {
     id: 'review',
@@ -105,7 +111,7 @@ export const ACTIONS: Action[] = [
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: '⌘1', run: (c) => c.nav.go('start') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: '⌘2', run: (c) => c.nav.go('library') },
-  { id: 'go-pages', title: 'Go to Pages', icon: 'page', keywords: 'notes', keys: '⌘3', run: (c) => c.nav.setLibFilter('note') },
+  { id: 'go-pages', title: 'Go to Pages', icon: 'page', keywords: 'notes', keys: '⌘3', run: (c) => c.nav.go('pages') },
   { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: '⌘4', run: (c) => c.nav.go('flashcards') },
   { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: '⌘5', run: (c) => c.nav.go('quizzes') },
   { id: 'go-workshop', title: 'Go to Flashcard Workshop', icon: 'wand', keys: '⌘6', run: (c) => c.nav.openWorkshop({ panel: 'sets' }) },
@@ -143,6 +149,15 @@ export const ACTIONS: Action[] = [
     keywords: 'sidebar dynamic static pin hover',
     run: (c) => c.setUi('nav.mode', c.data.settings.ui['nav.mode'] === 'hover' ? 'static' : 'hover'),
   },
+  {
+    id: 'hl-style',
+    title: 'Flashcard highlights: marker or reveal',
+    hint: 'Reveal lights highlighted words one by one when a card flips',
+    icon: 'cards',
+    keywords: 'highlight shimmer sweep cursor stretch animation style',
+    run: (c) => c.setUi('cards.hlStyle', c.data.settings.ui['cards.hlStyle'] === 'reveal' ? 'marker' : 'reveal'),
+  },
+  { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => c.nav.go('settings') },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
   design('dusk', 'A · Dusk'),
   design('glass', 'B · Glass'),

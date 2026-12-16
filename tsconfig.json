@@ -17,5 +17,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["node"]
   },
-  "include": ["src", "server", "mcp", "tests", "vite.config.ts"]
+  "include": ["src", "server", "mcp", "tests", "electron", "vite.config.ts"]
 }

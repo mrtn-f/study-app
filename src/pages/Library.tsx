@@ -1,13 +1,15 @@
 /** Library: the file navigator on the left, the window manager (tabs, splits, floating windows) on the right */
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { Navigator } from '../components/Navigator';
 import { WindowManager, ITEM_MIME } from '../components/WindowManager';
 import { Icon, itemIcon } from '../components/Icon';
-import { createNote, importLibraryFiles, isCardFile, timeAgo } from '../lib/actions';
+import { createNote, timeAgo } from '../lib/actions';
 import { itemDetail } from '../lib/derived';
-import { pendingImport } from '../components/Workshop';
+import { inLibrary } from '../lib/spaces';
+import { openImport } from '../components/ImportDialog';
+import { NewPagePop } from '../components/FolderPicker';
 
 export function LibraryPage() {
   return (
@@ -23,26 +25,13 @@ export function LibraryPage() {
 function LibraryHome() {
   const { data, update } = useStore();
   const nav = useNav();
-  const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
+  const [newAt, setNewAt] = useState<DOMRect | null>(null);
   const recent = data.items
-    .filter((i) => (nav.libFilter === 'note' ? i.kind === 'note' : true))
+    .filter(inLibrary)
     .slice()
     .sort((a, b) => (b.lastOpenedAt ?? b.updatedAt) - (a.lastOpenedAt ?? a.updatedAt))
     .slice(0, 12);
-
-  const importFiles = async (files: File[]) => {
-    const cards = files.filter((f) => isCardFile(f.name));
-    const lib = files.filter((f) => !isCardFile(f.name));
-    if (lib.length) {
-      const ids = await importLibraryFiles(update, lib, null);
-      if (ids[0]) nav.openItem(ids[0]);
-    }
-    if (cards.length) {
-      pendingImport.files = cards;
-      nav.openWorkshop({ panel: 'import' });
-    }
-  };
 
   return (
     <div
@@ -58,37 +47,35 @@ function LibraryHome() {
         setOver(false);
         if (e.dataTransfer.files.length) {
           e.preventDefault();
-          void importFiles(Array.from(e.dataTransfer.files));
+          openImport({ dropped: e.dataTransfer });
         }
       }}
     >
       <div className="lib-hero">
-        <p className="eyebrow">{nav.libFilter === 'note' ? 'PAGES' : 'LIBRARY'}</p>
-        <h1>{nav.libFilter === 'note' ? 'Your pages' : 'Your library'}</h1>
+        <p className="eyebrow">LIBRARY</p>
+        <h1>Your library</h1>
         <p className="muted">
           Open files from the navigator — several at once. Drag a tab to the edge of a window to place it side by side, or float it as a window in the window.
         </p>
         <div className="cv-row">
-          <button className="btn primary" onClick={() => nav.openItem(createNote(update))}>
+          <button className="btn primary" onClick={(e) => setNewAt(e.currentTarget.getBoundingClientRect())}>
             <Icon name="plus" size={15} /> New page
           </button>
-          <button className="btn" onClick={() => input.current?.click()}>
+          <button className="btn" onClick={() => openImport()}>
             <Icon name="upload" size={15} /> Import files
           </button>
           <button className="btn" onClick={() => nav.openTab('review', '', { where: 'right' })}>
             <Icon name="cards" size={15} /> Flashcards beside
           </button>
-          <input
-            ref={input}
-            type="file"
-            multiple
-            hidden
-            accept=".pdf,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg,.csv,.tsv,.apkg,.colpkg"
-            onChange={(e) => {
-              void importFiles(Array.from(e.target.files ?? []));
-              e.target.value = '';
-            }}
-          />
+          {newAt && (
+            <NewPagePop
+              at={newAt}
+              space="library"
+              folderId={null}
+              onClose={() => setNewAt(null)}
+              onCreate={(title, folderId) => nav.openItem(createNote(update, { title: title || undefined, folderId }))}
+            />
+          )}
         </div>
       </div>
       {recent.length > 0 && (

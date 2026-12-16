@@ -94,10 +94,13 @@ export function seedDataset(): Dataset {
     kind: 'note',
     title: 'Welcome to MyStudy',
     folderId: null,
+    space: 'pages',
+    pinned: true,
     createdAt: now - 1000,
     updatedAt: now - 1000,
     content: `# Welcome to MyStudy
 
+- **Pages**: quick notes for anything. They save by themselves; pin the ones you need, or make one temporary.
 - **Library**: import PDFs, images and Markdown, or write pages. Open several side by side: drag a tab to an edge of a window, or use the window buttons (split, float, dock).
 - **Flashcards**: review what's due. Cards can be questions, multiple choice, gap texts or true / false, with ==highlights== and links back to your notes.
 - **Flashcard Workshop**: create sets, import CSV / Anki / Card Markdown files, and let the **Deck Tailor** upgrade old decks with Claude.

@@ -54,7 +54,7 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
 
   const run = (h: Hit | undefined) => {
     if (!h) {
-      if (canCreate) nav.openItem(createNote(ctx.update, { title: q.trim() }));
+      if (canCreate) nav.openPage(createNote(ctx.update, { title: q.trim(), space: 'pages' }));
       else return;
     } else if (h.actionId) ACTIONS.find((a) => a.id === h.actionId)?.run(ctx);
     else if (h.itemId) nav.openItem(h.itemId, h.anchor);
@@ -178,7 +178,7 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
           aria-label="Search"
         />
         <kbd className="sc-k">{MOD}K</kbd>
-        <button onClick={() => nav.openItem(createNote(ctx.update, { title: q.trim() || undefined }))}>Create page</button>
+        <button onClick={() => nav.openPage(createNote(ctx.update, { title: q.trim() || undefined, space: 'pages' }))}>Create page</button>
       </label>
       {open && (
         <div className="sc-results">

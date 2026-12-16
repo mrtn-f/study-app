@@ -9,6 +9,7 @@ import { emptyDataset, type Dataset } from './types';
 import { api } from './lib/api';
 import { seedDataset } from './lib/seed';
 import { purgeBin } from './lib/bin';
+import { expirePages } from './lib/spaces';
 
 const LS = 'mystudy/data';
 
@@ -127,6 +128,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // temporary pages whose time is up go to the Bin
+  useEffect(() => {
+    const t = window.setInterval(() => update((d) => expirePages(d)), 30_000);
+    const first = window.setTimeout(() => update((d) => expirePages(d)), 1500);
+    return () => (window.clearInterval(t), window.clearTimeout(first));
+  }, [update]);
 
   // someone else (the Claude connector) saved → reload
   useEffect(() => {

@@ -3,6 +3,8 @@
 React 18 + TypeScript + Vite, no UI libraries. `npm install`, then `npm run dev` → http://localhost:5183
 (preview 4183, both fixed). Check with `npx tsc --noEmit -p .`, `npm test` (vitest, `tests/`) and `npm run build`.
 Browser preview with sample data and no server: `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API).
+**macOS app** (Electron, `electron/main.ts`): `npm run app:release` builds and installs it into /Applications; details in
+`docs/MACOS_APP.md`.
 
 ## Data
 
@@ -38,7 +40,10 @@ NoteView Edit has **Text | Markdown** (`ui['note.editor']`, default Text). Text 
 the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; selection menu with block type, B I U S,
 code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
 `[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`).
-Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`). The round trip
+Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
+Markdown mode: holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button); hides on release (macOS sends no keyup
+for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
+resets). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
 ## Bin, backups, sync
@@ -55,11 +60,21 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.
   Other devices get changes through the normal rev polling. Settings → Sync.
 
-## Library + window manager
+## Library + Pages (two spaces)
 
-- `src/components/Navigator.tsx`: folder tree, search, new page / folder / import, drag to move, double-click renames.
-  Collapses to a slim 17 px bar (`ui['nav.collapsed']`). Footer switch "Open on hover" (`ui['nav.mode'] = 'hover'`):
-  slim bar that opens as an overlay while pointed at; footer also links the Bin.
+- **Library** = files and notes for courses; **Pages** = quick notes (`Item.space` / `Folder.space = 'pages'`). They never
+  mix (`inLibrary` / `inPages` in `src/lib/spaces.ts`); "Copy to Library" makes an independent copy (`copyToLibrary`).
+  Pages page (`src/pages/Pages.tsx`): a fresh-page box (typing creates the page, title = first line unless typed),
+  folders, Pinned, Temporary, Latest; an open page is always in edit mode and saves as you type. Temporary pages
+  (`expiresAt`, `TEMP_CHOICES`) go to the Bin when due (`expirePages`, store: on load + every 30 s); +time / Keep.
+  `nav.openPage(id)`; `openTab` sends pages-space items there.
+- `src/components/Navigator.tsx` (`space` prop, ui prefix `nav` / `pnav`): nested folder tree (drag folders into folders),
+  search, New page (`NewPagePop` in `FolderPicker.tsx`: title + where it goes), right-click menus (`ContextMenu`),
+  ⌫ deletes, F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Open on hover" (`ui['nav.mode'] =
+  'hover'`): `LiquidNav.tsx`, the slim bar stretches open as liquid (spring width + a damped string for the edge,
+  clip-path), the cursor crossing the edge makes a wave, a quick pass reverses before it finishes.
+- **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
+  subfolders (kept as folders) or only their direct files, destination picker; card files go to the Workshop.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
   are notes, PDFs, review / quiz sessions or decks. Drag a tab (or a library item) onto a group's edges to split, onto
   its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.
@@ -72,6 +87,9 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   `src/lib/importers.ts` (also Anki text + `.apkg` via `src/lib/apkg.ts`). Short reference `src/lib/formatGuide.ts`,
   long guide `docs/CARD_FORMAT.md` — keep both in step with the parser.
 - Card types: basic, mc, gap, tf; highlights `==…==` sweep in with a shimmer only while `card.seenAt` is unset.
+  Settings → Flashcards → Highlight style (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
+  invisible cursor reads the card and lights highlighted letters as it passes), `cards.hlStretch` (letters stretch
+  as it passes), `cards.hlSpeed` (chars/s). Rating buttons are milky glass (`.grade` in features.css).
   `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
 - SRS: SM-2 variant in `src/lib/srs.ts`. Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
 - **Flashcard Workshop** (`Workshop.tsx`): sets, deck editor, new set in Card Markdown, import, format guide and

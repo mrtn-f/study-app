@@ -2,13 +2,15 @@
  * A page (Markdown note): Read, Edit or Split view, an outline of its headings, [[links]] to other pages, math and
  * ==highlights==. Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { useStore, useUi } from '../store';
 import { headingsOf, todayKey } from '../lib/ids';
 import { Md } from '../components/CardView';
 import { Icon } from '../components/Icon';
 import { RichEditor } from '../components/RichEditor';
+import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
+import { MOD } from '../components/Search';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -18,7 +20,12 @@ export function NoteView({
   nonce,
   onWiki,
   narrow,
+  extra,
+  defaultMode,
 }: {
+  /** more toolbar buttons (Pages: pin, temporary, copy, delete) */
+  extra?: ReactNode;
+  defaultMode?: Mode;
   item: Item;
   anchor?: string;
   nonce?: number;
@@ -27,7 +34,7 @@ export function NoteView({
 }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
-  const [mode, setMode] = useState<Mode>(() => (ui[`note.mode.${item.id}`] as Mode) || (item.content && item.content.length > 40 ? 'read' : 'edit'));
+  const [mode, setMode] = useState<Mode>(() => (ui[`note.mode.${item.id}`] as Mode) || defaultMode || (item.content && item.content.length > 40 ? 'read' : 'edit'));
   const readRef = useRef<HTMLDivElement>(null);
   const [showOutline, setShowOutline] = useState(ui['note.outline'] !== '0');
   const content = item.content ?? '';
@@ -47,6 +54,32 @@ export function NoteView({
   const hasTitleLine = !!titleLine && titleLine[1].trim().toLowerCase() === item.title.trim().toLowerCase();
   const body = hasTitleLine ? content.slice(titleLine![0].length).replace(/^\n+/, '') : content;
   const setBody = (md: string) => setContent(hasTitleLine ? `${titleLine![0]}\n${md}` : md);
+  // Markdown source on screen: hold ⌘/ for the cheat sheet, or pin it open with "?"
+  const sourceShown = (mode === 'edit' && editor === 'markdown') || mode === 'split';
+  const held = useHeldCheatsheet(sourceShown);
+  const [sheet, setSheet] = useState(false);
+  // Split: drag the line between source and page (share of the source, 0.2–0.8)
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [split, setSplit] = useState(() => Number(ui['note.split']) || 0.5);
+  const dragSplit = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const box = bodyRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    let last = split;
+    const move = (ev: PointerEvent) => {
+      last = Math.min(0.8, Math.max(0.2, (ev.clientX - box.left) / box.width));
+      setSplit(last);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      setUi('note.split', last.toFixed(3));
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
   const changeMode = (m: Mode) => {
     setMode(m);
     setUi(`note.mode.${item.id}`, m);
@@ -121,6 +154,12 @@ export function NoteView({
           </div>
         )}
         <div className="tb-group">
+          {sourceShown && (
+            <button className={`tb-btn ${sheet ? 'on' : ''}`} title={`Markdown cheat sheet (hold ${MOD}/)`} aria-label="Markdown cheat sheet" onClick={() => setSheet(!sheet)}>
+              ?
+            </button>
+          )}
+          {extra}
           <button
             className={`tb-chip ${item.reviewDue ? 'on' : ''}`}
             title="Shows in Up next on the start page"
@@ -145,11 +184,11 @@ export function NoteView({
           )}
         </div>
       </div>
-      <div className="note-body">
+      <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
         {mode === 'edit' && editor === 'text' && (
           <div className="note-read note-rich">
             <div className="note-head">
-              <p className="crumb">{folder ? folder.name : 'Library'} /</p>
+              <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} aria-label="Page title" />
             </div>
             <RichEditor key={item.id} value={body} onChange={setBody} pages={pages} onWiki={(t) => onWiki(t, item.id)} />
@@ -157,13 +196,15 @@ export function NoteView({
         )}
         {((mode === 'edit' && editor === 'markdown') || mode === 'split') && (
           <div className="note-edit">
-            <textarea value={content} onChange={(e) => setContent(e.target.value)} onKeyDown={onKey} spellCheck placeholder="Write in Markdown…  # heading, **bold**, ==highlight== (⌘E), $math$, [[Other page#Section]]" />
+            <textarea value={content} onChange={(e) => setContent(e.target.value)} onKeyDown={onKey} spellCheck placeholder={`Write in Markdown…  hold ${MOD}/ for the cheat sheet`} />
           </div>
         )}
+        {sourceShown && (held || sheet) && <Cheatsheet onClose={sheet ? () => setSheet(false) : undefined} />}
+        {mode === 'split' && <div className="note-split" role="separator" aria-orientation="vertical" aria-label="Drag to resize" onPointerDown={dragSplit} onDoubleClick={() => (setSplit(0.5), setUi('note.split', '0.5'))} />}
         {(mode === 'read' || mode === 'split') && (
           <div className="note-read" ref={readRef}>
             <div className="note-head">
-              <p className="crumb">{folder ? folder.name : 'Library'} /</p>
+              <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} aria-label="Page title" />
               {linkedDecks.length > 0 && (
                 <div className="chips">

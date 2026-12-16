@@ -13,10 +13,17 @@
     "postinstall": "npm run build:mcp",
     "build:demo": "VITE_DEMO=1 vite build --outDir dist-demo",
     "azure:build": "esbuild azure/functions/src/index.ts --bundle --platform=node --format=cjs --target=node22 --external:@azure/functions-core --outfile=azure/functions/dist/index.js",
-    "azure:deploy": "bash azure/deploy.sh"
+    "azure:deploy": "bash azure/deploy.sh",
+    "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=electron/dist/main.cjs",
+    "app:dev": "npm run build:electron && MYSTUDY_DEV_URL=http://localhost:5183 electron .",
+    "app:serve": "npm run build && npm run build:electron && electron .",
+    "app:build": "npm run build && npm run build:electron && electron-builder --mac --publish never",
+    "app:install": "sh scripts/install-app.sh",
+    "app:release": "npm run app:build && npm run app:install"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
+    "highlight.js": "^11.13.0",
     "jszip": "^3.10.2",
     "katex": "^0.19.1",
     "marked": "^18.4.2",
@@ -36,11 +43,52 @@
     "@types/react-dom": "^18.3.7",
     "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^38.8.6",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "jsdom": "^25.0.1",
     "typescript": "~5.6",
     "vite": "^6.4.6",
     "vitest": "^3.2.7",
     "zod": "^3.25.76"
+  },
+  "main": "electron/dist/main.cjs",
+  "build": {
+    "appId": "app.mystudy.desktop",
+    "productName": "MyStudy",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/dist/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "mcp/study-mcp.mjs",
+        "to": "mcp/study-mcp.mjs"
+      }
+    ],
+    "asar": true,
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.education",
+      "icon": "build/icon.png",
+      "identity": null,
+      "extendInfo": {
+        "NSDocumentsFolderUsageDescription": "MyStudy saves monthly backups to Documents/MyStudy Backups.",
+        "NSRemovableVolumesUsageDescription": "MyStudy can save backups to an external drive.",
+        "LSApplicationCategoryType": "public.app-category.education"
+      }
+    }
   }
 }

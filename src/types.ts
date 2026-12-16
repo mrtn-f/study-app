@@ -13,6 +13,8 @@ export interface Folder {
   /** one of the palette colours (lib/palette.ts) */
   color: string;
   createdAt: number;
+  /** 'pages' = a folder of the Pages section (its own file system, separate from the Library) */
+  space?: 'pages';
 }
 
 export type ItemKind = 'note' | 'pdf' | 'image' | 'file';
@@ -58,6 +60,12 @@ export interface Item {
   /** marked "review this" — shows in Up next */
   reviewDue?: string;
   tags?: string[];
+  /** 'pages' = lives in the Pages section, not in the Library (lib/spaces.ts) */
+  space?: 'pages';
+  /** Pages: pinned to the top of the Pages screen */
+  pinned?: boolean;
+  /** Pages: a temporary page goes to the Bin at this time (epoch ms) */
+  expiresAt?: number;
 }
 
 /* ---------------------------------------------------------------- flashcards */

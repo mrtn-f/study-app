@@ -14,7 +14,7 @@ const base = (): Dataset => ({
     { id: 'f2', name: 'Sub', parentId: 'f1', color: '#000', createdAt: 0 },
   ],
   items: [
-    { id: 'i1', kind: 'note', title: 'Eigenvalues', folderId: 'f2', createdAt: 0, updatedAt: 0, content: '# Eigenvalues\n\n## Characteristic polynomial\n' },
+    { id: 'i1', kind: 'note', space: 'pages', title: 'Eigenvalues', folderId: 'f2', createdAt: 0, updatedAt: 0, content: '# Eigenvalues\n\n## Characteristic polynomial\n' },
     { id: 'i2', kind: 'pdf', title: 'Slides.pdf', folderId: null, createdAt: 0, updatedAt: 0, fileId: 'b1' },
   ],
   decks: [{ id: 'd1', title: 'Cards', folderId: 'f1', color: '#000', createdAt: 0, updatedAt: 0, sourceItemId: 'i1' }],
@@ -107,5 +107,43 @@ describe('rich editor round trip', () => {
     const div = document.createElement('div');
     div.innerHTML = renderMarkdown(md, { editable: true });
     expect(htmlToMarkdown(div)).toBe(md);
+  });
+});
+
+describe('pages space', () => {
+  it('moves expired temporary pages to the Bin without their timer', async () => {
+    const { expirePages } = await import('../src/lib/spaces');
+    const d = base();
+    d.items = d.items.map((i) => (i.id === 'i1' ? { ...i, expiresAt: 1000 } : i));
+    const kept = expirePages(d, 500);
+    expect(kept.items.some((i) => i.id === 'i1')).toBe(true);
+    const out = expirePages(d, 2000);
+    expect(out.items.some((i) => i.id === 'i1')).toBe(false);
+    expect(JSON.stringify(out.bin)).toContain('i1');
+    expect(JSON.stringify(out.bin)).not.toContain('"expiresAt":1000');
+  });
+  it('copies a page into the Library as an independent copy', async () => {
+    const { copyToLibrary, inLibrary } = await import('../src/lib/spaces');
+    const d = base();
+    d.items = d.items.map((i) => (i.id === 'i1' ? { ...i, pinned: true } : i));
+    const { data, id } = copyToLibrary(d, 'i1', null);
+    const copy = data.items.find((i) => i.id === id)!;
+    expect(copy.title).toBe('Eigenvalues');
+    expect(inLibrary(copy)).toBe(true);
+    expect(copy.pinned).toBeUndefined();
+    expect(data.items.find((i) => i.id === 'i1')!.space).toBe('pages');
+  });
+});
+
+describe('code highlighting', () => {
+  it('colours known languages and tags the block', () => {
+    const html = renderMarkdown('```python\ndef f(x):\n    return x\n```');
+    expect(html).toContain('hljs');
+    expect(html).toContain('data-lang');
+    expect(html).toMatch(/hljs-keyword/);
+  });
+  it('leaves unknown languages as plain escaped code', () => {
+    const html = renderMarkdown('```nope\n<b>x</b>\n```');
+    expect(html).toContain('&lt;b&gt;');
   });
 });

@@ -1,20 +1,30 @@
 /*
- * The file navigator from slide 3: search field, folders with their files, unsorted files. Collapses to a slim bar
- * (full height, about 17 px wide = 1.4 × the search field's 12 px inner padding); click the bar to open it again.
- * Files can be dragged onto a window of the workspace or onto a folder (moves them).
+ * The file navigator from slide 3: search field, nested folders with their files, unsorted files. Used by the Library
+ * (space 'library') and by Pages (space 'pages', with Pinned and Temporary on top) — the two never share documents.
+ *
+ * - Collapses to a slim bar (17 px), or "Open on hover" (LiquidNav): the bar stretches out while pointed at.
+ * - Folders nest: "Folder" creates one inside the selected folder, folders can be dragged into folders.
+ * - Files and folders: drag to move, double-click / F2 renames, Delete / ⌫ or the trash button moves to the Bin,
+ *   right-click for Open, Rename, Move to…, Pin, Copy to Library, Delete.
  */
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useMemo, useState, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
 import type { Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { useWorkspace } from '../workspace';
-import { createFolder, createNote, deleteFolder, deleteItem, importLibraryFiles, isCardFile } from '../lib/actions';
+import { createFolder, createNote, deleteFolder, deleteItem } from '../lib/actions';
 import { DECK_COLORS } from '../lib/palette';
+import { copyToLibrary, inLibrary, inPages, leftLabel } from '../lib/spaces';
 import { Icon, itemIcon } from './Icon';
 import { ITEM_MIME } from './WindowManager';
-import { pendingImport } from './Workshop';
+import { LiquidNav } from './LiquidNav';
+import { ContextMenu, FolderList, NewPagePop, Popover, type MenuItem, type Space } from './FolderPicker';
+import { openImport } from './ImportDialog';
+import { toast } from './Toast';
 
-export function Navigator() {
+const FOLDER_MIME = 'application/x-mystudy-folder';
+
+export function Navigator({ space = 'library' }: { space?: Space }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const nav = useNav();
@@ -22,20 +32,24 @@ export function Navigator() {
   const [q, setQ] = useState('');
   const [selFolder, setSelFolder] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const collapsed = ui['nav.collapsed'] === '1';
-  const [peek, setPeek] = useState(false);
-  const peekTimer = useRef(0);
-  const open = useMemo(() => new Set((ui['nav.open'] ?? '').split(',').filter(Boolean)), [ui]);
-  const toggle = (id: string) => {
+  const [newPage, setNewPage] = useState<DOMRect | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [moving, setMoving] = useState<{ at: DOMRect; kind: 'item' | 'folder'; id: string } | null>(null);
+  const [copying, setCopying] = useState<{ at: DOMRect; id: string } | null>(null);
+  const isPages = space === 'pages';
+  const prefix = isPages ? 'pnav' : 'nav';
+  const collapsed = ui[`${prefix}.collapsed`] === '1';
+  const open = useMemo(() => new Set((ui[`${prefix}.open`] ?? '').split(',').filter(Boolean)), [ui, prefix]);
+  const toggle = (id: string, force?: boolean) => {
     const s = new Set(open);
-    if (s.has(id)) s.delete(id);
-    else s.add(id);
-    setUi('nav.open', [...s].join(','));
+    if (force ?? !s.has(id)) s.add(id);
+    else s.delete(id);
+    setUi(`${prefix}.open`, [...s].join(','));
   };
 
-  // the item shown in the focused window is highlighted
+  // the item shown in the focused window (Library) or the open page (Pages) is highlighted
   const activeItem = useMemo(() => {
+    if (isPages) return nav.pageId;
     const groups = [ws.root, ...ws.floats.map((f) => f.group)];
     const find = (n: typeof ws.root): string | undefined => {
       if (!n) return undefined;
@@ -47,117 +61,179 @@ export function Navigator() {
       if (r) return r;
     }
     return undefined;
-  }, [ws]);
+  }, [ws, isPages, nav.pageId]);
 
-  const items = data.items.filter((i) => (nav.libFilter === 'note' ? i.kind === 'note' : true));
+  const mine = isPages ? inPages : inLibrary;
+  const items = data.items.filter(mine);
+  const folders = data.folders.filter(mine);
   const query = q.trim().toLowerCase();
   const hits = query ? items.filter((i) => i.title.toLowerCase().includes(query) || (i.kind === 'note' && i.content?.toLowerCase().includes(query))) : [];
 
-  const children = (parent: string | null) => data.folders.filter((f) => f.parentId === parent).sort((a, b) => a.name.localeCompare(b.name));
-  const itemsIn = (folderId: string | null) => items.filter((i) => i.folderId === folderId).sort((a, b) => a.title.localeCompare(b.title));
+  const children = (parent: string | null) => folders.filter((f) => f.parentId === parent).sort((a, b) => a.name.localeCompare(b.name));
+  const itemsIn = (folderId: string | null) =>
+    items.filter((i) => i.folderId === folderId).sort((a, b) => (isPages ? (b.updatedAt ?? 0) - (a.updatedAt ?? 0) : a.title.localeCompare(b.title)));
   const countIn = (folderId: string): number => itemsIn(folderId).length + children(folderId).reduce((n, f) => n + countIn(f.id), 0);
+  const isInside = (folderId: string | null, ancestor: string): boolean => {
+    let cur = folderId;
+    while (cur) {
+      if (cur === ancestor) return true;
+      cur = folders.find((f) => f.id === cur)?.parentId ?? null;
+    }
+    return false;
+  };
 
-  const moveTo = (e: DragEvent, folderId: string | null) => {
-    const id = e.dataTransfer.getData(ITEM_MIME);
-    if (id) {
+  const moveItem = (id: string, folderId: string | null) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, folderId, updatedAt: Date.now() } : i)) }));
+  const moveFolder = (id: string, parentId: string | null) => {
+    if (parentId && (parentId === id || isInside(parentId, id))) return toast('A folder can’t go inside itself');
+    update((d) => ({ ...d, folders: d.folders.map((f) => (f.id === id ? { ...f, parentId } : f)) }));
+    if (parentId) toggle(parentId, true);
+  };
+  const dropOn = (e: DragEvent, folderId: string | null) => {
+    const item = e.dataTransfer.getData(ITEM_MIME);
+    const folder = e.dataTransfer.getData(FOLDER_MIME);
+    if (item && items.some((i) => i.id === item)) {
       e.preventDefault();
-      update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, folderId } : i)) }));
+      e.stopPropagation();
+      moveItem(item, folderId);
+    } else if (folder) {
+      e.preventDefault();
+      e.stopPropagation();
+      moveFolder(folder, folderId);
+    }
+  };
+  const canDrop = (e: DragEvent) => {
+    if (e.dataTransfer.types.includes(ITEM_MIME) || e.dataTransfer.types.includes(FOLDER_MIME)) e.preventDefault();
+  };
+
+  const openIt = (i: Item) => (isPages ? nav.openPage(i.id) : nav.openItem(i.id));
+  const createPage = (title: string, folderId: string | null) => {
+    const id = createNote(update, { title: title || undefined, folderId, space: isPages ? 'pages' : undefined });
+    if (folderId) toggle(folderId, true);
+    if (isPages) nav.openPage(id);
+    else nav.openItem(id);
+  };
+  const newFolder = (parent: string | null) => {
+    const id = createFolder(update, 'New folder', parent, DECK_COLORS[folders.length % DECK_COLORS.length], isPages ? 'pages' : undefined);
+    if (parent) toggle(parent, true);
+    setSelFolder(id);
+    setRenaming(id);
+  };
+  const setItem = (id: string, patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
+
+  const itemMenu = (e: RMouseEvent, i: Item) => {
+    e.preventDefault();
+    const at = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const list: MenuItem[] = [{ label: 'Open', icon: 'page', run: () => openIt(i) }];
+    if (!isPages) list.push({ label: 'Open beside', icon: 'splitRight', run: () => nav.openItem(i.id, undefined, 'right') });
+    list.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(i.id) }, { label: 'Move to…', icon: 'folder', run: () => setMoving({ at, kind: 'item', id: i.id }) });
+    if (isPages) {
+      list.push({ label: i.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => setItem(i.id, { pinned: !i.pinned }) });
+      list.push({ label: 'Copy to Library…', icon: 'copy', run: () => setCopying({ at, id: i.id }) });
+    }
+    list.push({ label: 'Delete', icon: 'trash', danger: true, run: () => deleteItem(update, i.id, i.title) });
+    setMenu({ x: e.clientX, y: e.clientY, items: list });
+  };
+  const folderMenu = (e: RMouseEvent, f: Folder) => {
+    e.preventDefault();
+    const at = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: 'New page here', icon: 'plus', run: () => createPage('', f.id) },
+        { label: 'New folder inside', icon: 'folderPlus', run: () => newFolder(f.id) },
+        { label: 'Rename', icon: 'edit', run: () => setRenaming(f.id) },
+        { label: 'Move to…', icon: 'folder', run: () => setMoving({ at, kind: 'folder', id: f.id }) },
+        { label: 'Delete folder', icon: 'trash', danger: true, run: () => deleteFolder(update, f.id, f.name) },
+      ],
+    });
+  };
+  const rowKeys = (e: KeyboardEvent, del: () => void, rename: () => void, enter: () => void) => {
+    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      del();
+    } else if (e.key === 'F2') {
+      e.preventDefault();
+      rename();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      enter();
     }
   };
 
-  const importFiles = async (files: File[]) => {
-    const cardFiles = files.filter((f) => isCardFile(f.name));
-    const lib = files.filter((f) => !isCardFile(f.name));
-    if (lib.length) {
-      const ids = await importLibraryFiles(update, lib, selFolder);
-      if (ids[0]) nav.openItem(ids[0]);
-    }
-    if (cardFiles.length) {
-      pendingImport.files = cardFiles;
-      nav.openWorkshop({ panel: 'import' });
-    }
-  };
-
-  // static: open / closed with the button; hover: a slim bar that opens over the workspace while the pointer is on it
-  const hoverMode = ui['nav.mode'] === 'hover';
-  const peekOpen = () => {
-    window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeek(true), 120);
-  };
-  const peekClose = () => {
-    window.clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => !renaming && setPeek(false), 350);
-  };
-
-  if (hoverMode)
-    return (
-      <div className={`nav-hover ${peek ? 'open' : ''}`} onMouseEnter={peekOpen} onMouseLeave={peekClose} onFocus={() => setPeek(true)}>
-        <button className="navigator slim" onClick={() => setPeek(true)} aria-label="Open the file navigator" title="Opens when you point at it">
-          <Icon name="chevronRight" size={12} stroke={2.4} />
-        </button>
-        {peek && panel('overlay')}
-      </div>
-    );
-
+  // static: open / closed with the button; hover: the slim bar stretches into the navigator while pointed at
+  const hoverMode = ui[`${prefix}.mode`] === 'hover';
+  const busy = !!renaming || !!newPage || !!menu || !!moving || !!copying;
+  if (hoverMode) return <LiquidNav hold={busy}>{full('overlay')}</LiquidNav>;
   if (collapsed)
     return (
-      <button className="navigator slim" onClick={() => setUi('nav.collapsed', '0')} aria-label="Open the file navigator" title="Open the file navigator">
+      <button className="navigator slim" onClick={() => setUi(`${prefix}.collapsed`, '0')} aria-label="Open the navigator" title="Open the navigator">
         <Icon name="chevronRight" size={12} stroke={2.4} />
       </button>
     );
-  return panel('');
+  return full('');
 
-  function panel(extra: string) {
-    return full(extra);
+  function renameInput(value: string, save: (v: string) => void) {
+    return (
+      <input
+        autoFocus
+        className="tr-rename"
+        defaultValue={value}
+        onFocus={(e) => e.target.select()}
+        onClick={(e) => e.stopPropagation()}
+        onBlur={(e) => {
+          const v = e.target.value.trim();
+          if (v) save(v);
+          setRenaming(null);
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') setRenaming(null);
+        }}
+      />
+    );
   }
 
   function renderItem(i: Item, depth: number) {
     return (
-    <div
-      key={i.id}
-      className={`tr file ${activeItem === i.id ? 'on' : ''}`}
-      style={{ paddingLeft: 10 + depth * 18 }}
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData(ITEM_MIME, i.id);
-        e.dataTransfer.effectAllowed = 'copyMove';
-      }}
-      onClick={() => nav.openItem(i.id)}
-      onDoubleClick={() => setRenaming(i.id)}
-      title={i.title}
-    >
-      <Icon name={itemIcon(i.kind)} size={14} />
-      {renaming === i.id ? (
-        <input
-          autoFocus
-          className="tr-rename"
-          defaultValue={i.title}
-          onClick={(e) => e.stopPropagation()}
-          onBlur={(e) => {
-            const v = e.target.value.trim();
-            if (v) update((d) => ({ ...d, items: d.items.map((x) => (x.id === i.id ? { ...x, title: v } : x)) }));
-            setRenaming(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            if (e.key === 'Escape') setRenaming(null);
-          }}
-        />
-      ) : (
-        <span className="tr-label">{i.title}</span>
-      )}
-      <button
-        className="tr-x"
-        aria-label={`Delete ${i.title}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          deleteItem(update, i.id, i.title);
+      <div
+        key={i.id}
+        className={`tr file ${activeItem === i.id ? 'on' : ''}`}
+        style={{ paddingLeft: 10 + depth * 16 }}
+        tabIndex={0}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData(ITEM_MIME, i.id);
+          e.dataTransfer.effectAllowed = 'copyMove';
         }}
+        onClick={() => openIt(i)}
+        onDoubleClick={() => setRenaming(i.id)}
+        onContextMenu={(e) => itemMenu(e, i)}
+        onKeyDown={(e) => rowKeys(e, () => deleteItem(update, i.id, i.title), () => setRenaming(i.id), () => openIt(i))}
+        title={i.title}
       >
-        <Icon name="trash" size={13} />
-      </button>
-    </div>
-  );
+        <Icon name={i.pinned ? 'pin' : itemIcon(i.kind)} size={14} />
+        {renaming === i.id ? renameInput(i.title, (v) => setItem(i.id, { title: v, updatedAt: Date.now() })) : <span className="tr-label">{i.title}</span>}
+        {i.expiresAt && (
+          <span className="tr-temp" title={`Temporary — goes to the Bin ${leftLabel(i.expiresAt)}`}>
+            <Icon name="clock" size={12} />
+          </span>
+        )}
+        <button
+          className="tr-x"
+          aria-label={`Delete ${i.title}`}
+          title="Move to the Bin (⌫)"
+          onClick={(e) => {
+            e.stopPropagation();
+            deleteItem(update, i.id, i.title);
+          }}
+        >
+          <Icon name="trash" size={13} />
+        </button>
+      </div>
+    );
   }
 
   function renderFolder(f: Folder, depth: number) {
@@ -166,32 +242,29 @@ export function Navigator() {
       <div key={f.id}>
         <div
           className={`tr folder ${selFolder === f.id ? 'sel' : ''}`}
-          style={{ paddingLeft: 10 + depth * 18 }}
+          style={{ paddingLeft: 10 + depth * 16 }}
+          tabIndex={0}
+          draggable={renaming !== f.id}
+          onDragStart={(e) => {
+            e.dataTransfer.setData(FOLDER_MIME, f.id);
+            e.dataTransfer.effectAllowed = 'move';
+          }}
           onClick={() => {
             toggle(f.id);
             setSelFolder(f.id);
           }}
           onDoubleClick={() => setRenaming(f.id)}
-          onDragOver={(e) => e.dataTransfer.types.includes(ITEM_MIME) && e.preventDefault()}
-          onDrop={(e) => moveTo(e, f.id)}
+          onContextMenu={(e) => folderMenu(e, f)}
+          onKeyDown={(e) => rowKeys(e, () => deleteFolder(update, f.id, f.name), () => setRenaming(f.id), () => toggle(f.id))}
+          onDragOver={canDrop}
+          onDrop={(e) => dropOn(e, f.id)}
         >
+          <span className={`tr-caret ${isOpen ? 'open' : ''}`}>
+            <Icon name="chevronRight" size={11} stroke={2.4} />
+          </span>
           <span className="dot" style={{ background: f.color }} />
           {renaming === f.id ? (
-            <input
-              autoFocus
-              className="tr-rename"
-              defaultValue={f.name}
-              onClick={(e) => e.stopPropagation()}
-              onBlur={(e) => {
-                const v = e.target.value.trim();
-                if (v) update((d) => ({ ...d, folders: d.folders.map((x) => (x.id === f.id ? { ...x, name: v } : x)) }));
-                setRenaming(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                if (e.key === 'Escape') setRenaming(null);
-              }}
-            />
+            renameInput(f.name, (v) => update((d) => ({ ...d, folders: d.folders.map((x) => (x.id === f.id ? { ...x, name: v } : x)) })))
           ) : (
             <span className="tr-label">{f.name}</span>
           )}
@@ -199,6 +272,7 @@ export function Navigator() {
           <button
             className="tr-x"
             aria-label={`Delete folder ${f.name}`}
+            title="Move to the Bin (⌫)"
             onClick={(e) => {
               e.stopPropagation();
               deleteFolder(update, f.id, f.name);
@@ -218,96 +292,129 @@ export function Navigator() {
   }
 
   function full(extra: string) {
-  return (
-    <aside
-      className={`navigator ${extra}`}
-      onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
-      onDrop={(e) => {
-        if (e.dataTransfer.files.length) {
-          e.preventDefault();
-          void importFiles(Array.from(e.dataTransfer.files));
-        }
-      }}
-    >
-      <div className="nav-top">
-        <label className="nav-search">
-          <Icon name="search" size={14} stroke={2.2} />
-          <input placeholder={nav.libFilter === 'note' ? 'Find a page' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        {!hoverMode && (
-          <button className="nav-collapse" onClick={() => setUi('nav.collapsed', '1')} aria-label="Collapse the navigator" title="Collapse">
-            <Icon name="chevronLeft" size={14} stroke={2.2} />
+    const pinned = isPages ? items.filter((i) => i.pinned) : [];
+    const temp = isPages ? items.filter((i) => i.expiresAt && !i.pinned).sort((a, b) => a.expiresAt! - b.expiresAt!) : [];
+    // pages without a folder that are already listed under Pinned / Temporary aren't repeated
+    const loose = itemsIn(null).filter((i) => !i.pinned && !i.expiresAt);
+    return (
+      <aside
+        className={`navigator ${extra} ${isPages ? 'pages-nav' : ''}`}
+        onDragOver={(e) => !isPages && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+        onDrop={(e) => {
+          if (!isPages && e.dataTransfer.files.length) {
+            e.preventDefault();
+            openImport({ folderId: selFolder, dropped: e.dataTransfer });
+          }
+        }}
+      >
+        <div className="nav-top">
+          <label className="nav-search">
+            <Icon name="search" size={14} stroke={2.2} />
+            <input placeholder={isPages ? 'Find a page' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          {!hoverMode && (
+            <button className="nav-collapse" onClick={() => setUi(`${prefix}.collapsed`, '1')} aria-label="Collapse the navigator" title="Collapse">
+              <Icon name="chevronLeft" size={14} stroke={2.2} />
+            </button>
+          )}
+        </div>
+        <div className="nav-actions">
+          <button onClick={(e) => setNewPage(e.currentTarget.getBoundingClientRect())}>
+            <Icon name="plus" size={14} /> Page
           </button>
+          <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'}>
+            <Icon name="folder" size={14} /> Folder
+          </button>
+          {!isPages && (
+            <button onClick={() => openImport({ folderId: selFolder })}>
+              <Icon name="upload" size={14} /> Import
+            </button>
+          )}
+        </div>
+        <div
+          className="nav-tree"
+          onClick={(e) => e.target === e.currentTarget && setSelFolder(null)}
+          onDragOver={canDrop}
+          onDrop={(e) => dropOn(e, null)}
+        >
+          {query ? (
+            <>
+              <p className="k">RESULTS</p>
+              {hits.length ? hits.map((i) => renderItem(i, 0)) : <p className="nav-none">Nothing matches “{q}”.</p>}
+            </>
+          ) : (
+            <>
+              {pinned.length > 0 && (
+                <>
+                  <p className="k">PINNED</p>
+                  {pinned.map((i) => renderItem(i, 0))}
+                </>
+              )}
+              {temp.length > 0 && (
+                <>
+                  <p className="k">TEMPORARY</p>
+                  {temp.map((i) => renderItem(i, 0))}
+                </>
+              )}
+              {folders.length > 0 && <p className="k">FOLDERS</p>}
+              {children(null).map((f) => renderFolder(f, 0))}
+              <div className="nav-unsorted" onClick={() => setSelFolder(null)}>
+                {loose.length > 0 && <p className="k">{isPages ? 'PAGES' : 'UNSORTED'}</p>}
+                {loose.map((i) => renderItem(i, 0))}
+              </div>
+              {!folders.length && !items.length && <p className="nav-none">{isPages ? 'No pages yet.' : 'No files yet. Import or drop files here.'}</p>}
+            </>
+          )}
+        </div>
+        <div className="nav-foot">
+          <button
+            className="nav-mode"
+            onClick={() => {
+              setUi(`${prefix}.mode`, hoverMode ? 'static' : 'hover');
+              setUi(`${prefix}.collapsed`, '0');
+            }}
+            title={hoverMode ? 'Now: opens when you point at it. Click to keep it open.' : 'Now: stays open. Click to open it on hover instead.'}
+          >
+            <span className={`nm-switch ${hoverMode ? 'on' : ''}`} aria-hidden="true" />
+            Open on hover
+          </button>
+          <button className="nav-bin" onClick={() => nav.go('bin')} title="Deleted things, kept 14 days">
+            <Icon name="trash" size={14} /> Bin{data.bin.length > 0 && <span className="cnt">{data.bin.length}</span>}
+          </button>
+        </div>
+        {newPage && <NewPagePop at={newPage} space={space} folderId={selFolder} onClose={() => setNewPage(null)} onCreate={createPage} />}
+        {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+        {moving && (
+          <Popover at={moving.at} onClose={() => setMoving(null)}>
+            <p className="fp-k">Move to</p>
+            <FolderList
+              space={space}
+              value={moving.kind === 'item' ? (items.find((i) => i.id === moving.id)?.folderId ?? null) : (folders.find((f) => f.id === moving.id)?.parentId ?? null)}
+              noneLabel={moving.kind === 'folder' ? 'Top level' : undefined}
+              onPick={(id) => {
+                if (moving.kind === 'item') moveItem(moving.id, id);
+                else moveFolder(moving.id, id);
+                setMoving(null);
+              }}
+            />
+          </Popover>
         )}
-      </div>
-      <div className="nav-actions">
-        <button
-          onClick={() => {
-            const id = createNote(update, { folderId: selFolder });
-            nav.openItem(id);
-          }}
-        >
-          <Icon name="plus" size={14} /> Page
-        </button>
-        <button
-          onClick={() => {
-            const id = createFolder(update, 'New folder', null, DECK_COLORS[data.folders.length % DECK_COLORS.length]);
-            setRenaming(id);
-          }}
-        >
-          <Icon name="folder" size={14} /> Folder
-        </button>
-        <button onClick={() => fileInput.current?.click()}>
-          <Icon name="upload" size={14} /> Import
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          hidden
-          accept=".pdf,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg,.csv,.tsv,.apkg,.colpkg"
-          onChange={(e) => {
-            void importFiles(Array.from(e.target.files ?? []));
-            e.target.value = '';
-          }}
-        />
-      </div>
-      <div className="nav-tree">
-        {query ? (
-          <>
-            <p className="k">RESULTS</p>
-            {hits.length ? hits.map((i) => renderItem(i, 0)) : <p className="nav-none">Nothing matches “{q}”.</p>}
-          </>
-        ) : (
-          <>
-            <p className="k">{nav.libFilter === 'note' ? 'PAGES' : 'FOLDERS'}</p>
-            {children(null).map((f) => renderFolder(f, 0))}
-            <div className="nav-unsorted" onDragOver={(e) => e.dataTransfer.types.includes(ITEM_MIME) && e.preventDefault()} onDrop={(e) => moveTo(e, null)}>
-              {itemsIn(null).length > 0 && <p className="k">UNSORTED</p>}
-              {itemsIn(null).map((i) => renderItem(i, 0))}
-            </div>
-            {!data.folders.length && !items.length && <p className="nav-none">No files yet. Import or drop files here.</p>}
-          </>
+        {copying && (
+          <Popover at={copying.at} onClose={() => setCopying(null)}>
+            <p className="fp-k">Copy to which Library folder?</p>
+            <FolderList
+              space="library"
+              value={null}
+              onPick={(id) => {
+                const src = items.find((i) => i.id === copying.id);
+                update((d) => copyToLibrary(d, copying.id, id).data);
+                setCopying(null);
+                toast(`A copy of “${src?.title ?? 'the page'}” is in the Library`);
+              }}
+            />
+          </Popover>
         )}
-      </div>
-      <div className="nav-foot">
-        <button
-          className="nav-mode"
-          onClick={() => {
-            setUi('nav.mode', hoverMode ? 'static' : 'hover');
-            setUi('nav.collapsed', '0');
-            setPeek(false);
-          }}
-          title={hoverMode ? 'Now: opens when you point at it. Click to keep it open.' : 'Now: stays open. Click to open it on hover instead.'}
-        >
-          <span className={`nm-switch ${hoverMode ? 'on' : ''}`} aria-hidden="true" />
-          Open on hover
-        </button>
-        <button className="nav-bin" onClick={() => nav.go('bin')} title="Deleted things, kept 14 days">
-          <Icon name="trash" size={14} /> Bin{data.bin.length > 0 && <span className="cnt">{data.bin.length}</span>}
-        </button>
-      </div>
-    </aside>
-  );
+      </aside>
+    );
   }
 }

@@ -9,6 +9,7 @@ import type { Card, CardSource } from '../types';
 import { renderMarkdown } from '../lib/markdown';
 import { gapMatches, splitGaps, type Gap } from '../lib/cardFormat';
 import { Icon } from './Icon';
+import { useHighlightSweep } from './HighlightSweep';
 
 export type Outcome = 'right' | 'wrong' | 'revealed';
 
@@ -65,6 +66,10 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
     setHint(false);
   }, [card.id, showAnswer]);
 
+  // "Reveal" highlight style: an invisible cursor lights the highlights up as it reads through each new side
+  const rootRef = useRef<HTMLDivElement>(null);
+  useHighlightSweep(rootRef, `${card.id}:${done ?? ''}`, !compact && !showAnswer);
+
   const finish = (o: Outcome) => {
     setDone(o);
     onAnswered?.(o);
@@ -107,7 +112,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
   const label = { basic: 'Question', mc: multi ? 'Choose all that apply' : 'Multiple choice', gap: 'Fill the gaps', tf: 'True or false?' }[card.type];
 
   return (
-    <div className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''}`}>
+    <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''}`}>
       <div className="cv-kicker">
         <span>{label}</span>
         {card.hint && !done && (

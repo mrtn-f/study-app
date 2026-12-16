@@ -7,7 +7,7 @@
  *   - floating windows: drag by the tab bar, resize from the corner
  */
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import { useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
+import { groupsOf, useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import type { CardSource, Dataset } from '../types';
@@ -18,6 +18,7 @@ import { Review } from './Review';
 import { Quiz } from './Quiz';
 import { DeckEditor } from './Workshop';
 import { fileUrl } from '../lib/api';
+import { deleteItem } from '../lib/actions';
 
 const TAB_MIME = 'application/x-mystudy-tab';
 export const ITEM_MIME = 'application/x-mystudy-item';
@@ -62,8 +63,17 @@ export const sourceAnchor = (s: CardSource) => (s.page ? `p${s.page}` : s.anchor
 
 export function WindowManager({ empty }: { empty: ReactNode }) {
   const w = useWorkspace();
-  const { data } = useStore();
+  const { data, loaded } = useStore();
   const [dragging, setDragging] = useState(false);
+
+  // a file moved to the Bin closes its tabs (Undo brings the file back, not the tab)
+  useEffect(() => {
+    if (!loaded) return;
+    const ids = new Set(data.items.map((i) => i.id));
+    const groups = [...groupsOf(w.ws.root), ...w.ws.floats.flatMap((f) => groupsOf(f.group))];
+    for (const g of groups) for (const t of g.tabs) if (t.kind === 'item' && !ids.has(t.ref)) w.close(t.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.items, loaded]);
 
   useEffect(() => {
     const end = () => {
@@ -331,7 +341,7 @@ function FloatWindow({ f }: { f: Float }) {
 }
 
 function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow: boolean }) {
-  const { data } = useStore();
+  const { data, update } = useStore();
   const w = useWorkspace();
   const { openWorkshop } = useNav();
 
@@ -351,7 +361,21 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
     );
   const item = data.items.find((i) => i.id === tab.ref);
   if (!item) return <div className="view-empty">This file was deleted.</div>;
-  if (item.kind === 'note') return <NoteView item={item} anchor={tab.anchor} nonce={tab.nonce} onWiki={onWiki} narrow={narrow} />;
+  if (item.kind === 'note')
+    return (
+      <NoteView
+        item={item}
+        anchor={tab.anchor}
+        nonce={tab.nonce}
+        onWiki={onWiki}
+        narrow={narrow}
+        extra={
+          <button className="tb-btn" title="Move to the Bin" aria-label="Delete page" onClick={() => deleteItem(update, item.id, item.title)}>
+            <Icon name="trash" size={15} />
+          </button>
+        }
+      />
+    );
   if (item.kind === 'pdf') return <PdfView item={item} anchor={tab.anchor} nonce={tab.nonce} active={active} />;
   if (item.kind === 'image')
     return (
