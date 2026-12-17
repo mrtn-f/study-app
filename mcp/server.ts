@@ -279,7 +279,7 @@ server.registerTool(
   'notes_write_note',
   {
     description:
-      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes, and an empty ```linegen (or ```linegen todo / ul / ol) fence for a line generator under a list (only when asked). Replaces a Notes note with the same title.',
+      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes, and an empty ```linegen (or ```linegen todo / ul / ol) fence for a line generator under a list or between its items (only when asked). Replaces a Notes note with the same title.',
     inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional() },
   },
   async (a) => {
