@@ -11,7 +11,7 @@ import { useNav } from '../nav';
 import { useUi } from '../store';
 import { connectionCode, connectWithCode, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
 import { NATIVE } from '../native/platform';
-import { openBackupDialog } from '../components/Backup';
+import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
 import { BIN_DAYS } from '../lib/bin';
 import { useHighlightPrefs } from '../components/HighlightSweep';
@@ -466,6 +466,17 @@ function BackupSettings() {
           Back up…
         </button>
       </div>
+      {!NATIVE && (
+        <div className="set-row">
+          <div>
+            <b>Restore from a backup</b>
+            <p className="muted">Puts a backup’s pages, PDFs and flashcards back in place. Your current data is saved as a backup first.</p>
+          </div>
+          <button className="btn" onClick={openRestoreDialog}>
+            Restore…
+          </button>
+        </div>
+      )}
       <div className="set-row">
         <div>
           <b>Bin</b>

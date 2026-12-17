@@ -33,6 +33,7 @@ supersets, and how to change and delete things (only when asked; quizzes only af
 | `bin_list` | What is in the Bin and how many days each entry has left. |
 | `bin_move` | Moves a note, file, folder / Notes collection (with everything inside) or set (with its cards) to the Bin, like deleting in the app. |
 | `bin_restore` | Puts a Bin entry back in its old place (top level if that is gone). |
+| `backups_list` | Lists the backups on this Mac and connected drives (date, place, pages / sets / cards / files). Read-only: restoring is done in the app (Settings → Backups and Bin → Restore…). |
 
 Names are matched case-insensitively; when two things share a name the tool lists their ids and asks for one. Emptying
 the Bin or deleting an entry for good is only possible in the app. The pure logic behind the newer tools lives in

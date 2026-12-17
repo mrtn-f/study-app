@@ -3,11 +3,18 @@
  * folder to <dir>/MyStudy Backup <YYYY-MM-DD HH-MM>/. <dir> is any folder, e.g. on an external drive
  * (/Volumes/<drive>/…); the default is ~/Documents/MyStudy Backups (override MYSTUDY_BACKUP_DIR).
  * All backups are kept; the app only remembers when the last one was made.
+ *
+ * Restore (Settings → Backups → Restore…): listBackups finds the dated folders in the default folder, on connected
+ * drives and in any folder you name; restoreBackup first saves the current data as "MyStudy Before restore <date>"
+ * in the default folder, then copies the backup's files/ in and writes its study-data.json with a new `rev`, so the
+ * open app (and the connector, and sync) pick it up like any other change.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
+import type { Dataset } from '../src/types';
 import { DATA_FILE, FILES_DIR } from './paths';
+import { writeData } from './store';
 
 export const DEFAULT_BACKUP_DIR = process.env.MYSTUDY_BACKUP_DIR ?? join(homedir(), 'Documents', 'MyStudy Backups');
 
@@ -28,16 +35,105 @@ export function listVolumes(): { name: string; path: string; free?: number }[] {
 
 const expand = (p: string) => (p.startsWith('~/') ? join(homedir(), p.slice(2)) : p);
 
-export function backupNow(dir = DEFAULT_BACKUP_DIR): { path: string; at: number } {
+export function backupNow(dir = DEFAULT_BACKUP_DIR, label = 'MyStudy Backup'): { path: string; at: number } {
   const target = resolve(expand(dir.trim() || DEFAULT_BACKUP_DIR));
   if (!isAbsolute(target)) throw new Error('Choose a full folder path');
   if (target.startsWith('/Volumes/') && !existsSync(target.split('/').slice(0, 3).join('/'))) throw new Error('That drive is not connected');
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
-  const name = `MyStudy Backup ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}-${pad(now.getMinutes())}`;
-  const out = join(target, name);
+  const name = `${label} ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}-${pad(now.getMinutes())}`;
+  let out = join(target, name);
+  for (let n = 2; existsSync(out); n++) out = join(target, `${name} (${n})`);
   mkdirSync(out, { recursive: true });
   if (existsSync(DATA_FILE)) cpSync(DATA_FILE, join(out, 'study-data.json'));
   if (existsSync(FILES_DIR)) cpSync(FILES_DIR, join(out, 'files'), { recursive: true });
   return { path: out, at: now.getTime() };
+}
+
+export interface BackupEntry {
+  path: string;
+  name: string;
+  /** when it was made (the data file's modification time) */
+  at: number;
+  where: string;
+  pages: number;
+  sets: number;
+  cards: number;
+  files: number;
+}
+
+function readBackupData(dir: string): Partial<Dataset> | null {
+  try {
+    const d = JSON.parse(readFileSync(join(dir, 'study-data.json'), 'utf8')) as Partial<Dataset>;
+    return d && typeof d === 'object' && Array.isArray(d.items) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+function entryOf(path: string, where: string): BackupEntry | null {
+  const d = readBackupData(path);
+  if (!d) return null;
+  let files = 0;
+  try {
+    files = existsSync(join(path, 'files')) ? readdirSync(join(path, 'files')).filter((n) => !n.startsWith('.')).length : 0;
+  } catch {
+    /* unreadable files folder: still restorable as data */
+  }
+  return {
+    path,
+    name: basename(path),
+    at: statSync(join(path, 'study-data.json')).mtimeMs,
+    where,
+    pages: (d.items ?? []).filter((i) => !i.draft).length,
+    sets: (d.decks ?? []).length,
+    cards: (d.cards ?? []).length,
+    files,
+  };
+}
+
+/** backups in the default folder, in "MyStudy Backups" on every connected drive and in `extra` folders; newest first */
+export function listBackups(extra: string[] = []): BackupEntry[] {
+  const places = [
+    { dir: DEFAULT_BACKUP_DIR, where: 'Default folder' },
+    ...listVolumes().map((v) => ({ dir: join(v.path, 'MyStudy Backups'), where: v.name })),
+    ...extra.filter((x) => x.trim()).map((x) => ({ dir: resolve(expand(x.trim())), where: x.trim() })),
+  ];
+  const seen = new Set<string>();
+  const out: BackupEntry[] = [];
+  for (const { dir, where } of places) {
+    if (!existsSync(dir)) continue;
+    // a typed path may point at one backup folder itself
+    const candidates = existsSync(join(dir, 'study-data.json')) ? [dir] : safeList(dir).map((n) => join(dir, n));
+    for (const p of candidates) {
+      if (seen.has(p)) continue;
+      seen.add(p);
+      const e = entryOf(p, where);
+      if (e) out.push(e);
+    }
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+
+function safeList(dir: string): string[] {
+  try {
+    return readdirSync(dir).filter((n) => !n.startsWith('.') && statSync(join(dir, n)).isDirectory());
+  } catch {
+    return [];
+  }
+}
+
+/** replaces the current data with a backup's; the current data is saved first. Returns where that copy went. */
+export function restoreBackup(path: string): { safety: string; rev: number } {
+  const src = resolve(expand(path.trim()));
+  const d = readBackupData(src);
+  if (!d) throw new Error('That folder holds no MyStudy backup (study-data.json is missing or unreadable)');
+  const safety = existsSync(DATA_FILE) ? backupNow(DEFAULT_BACKUP_DIR, 'MyStudy Before restore').path : '';
+  // files first, so the restored data never points at a missing file; files the backup doesn't know stay until the
+  // normal clean-up removes them (they are in the safety copy)
+  if (existsSync(join(src, 'files'))) cpSync(join(src, 'files'), FILES_DIR, { recursive: true });
+  const { rev: _old, ...data } = d as Dataset & { rev?: number };
+  void _old;
+  const rev = writeData(data as Dataset);
+  return { safety, rev };
 }

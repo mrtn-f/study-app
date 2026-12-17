@@ -20,7 +20,8 @@ import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
 import { openCreateQuiz, pendingCreate, pendingSession } from '../pages/Practise';
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
-import { openBackupDialog } from '../components/Backup';
+import { openBackupDialog, openRestoreDialog } from '../components/Backup';
+import { NATIVE } from '../native/platform';
 import { openImport } from '../components/ImportDialog';
 import { syncNow } from './syncClient';
 import { hasExamples, removeExamples } from './seed';
@@ -315,6 +316,15 @@ export const ACTIONS: Action[] = [
       c.update(removeExamples);
       toast('Examples moved to the Bin', { label: 'Open the Bin', run: () => c.nav.go('bin') });
     },
+  },
+  {
+    id: 'restore-backup',
+    title: 'Restore from a backup',
+    hint: 'Put a backup’s data back in place',
+    icon: 'undo',
+    keywords: 'backup restore recover undo old copy drive bring back',
+    when: () => !NATIVE,
+    run: () => openRestoreDialog(),
   },
   { id: 'backup', title: 'Back up now', hint: 'Copy everything to a folder or drive', icon: 'download', keywords: 'backup export save drive copy', run: () => openBackupDialog() },
   {

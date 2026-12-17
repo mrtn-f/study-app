@@ -10,6 +10,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { readData, update } from '../server/store';
+import { listBackups } from '../server/backup';
 import type { Dataset, Item } from '../src/types';
 import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
@@ -48,7 +49,11 @@ collections, makes it temporary (it goes to the Bin when the time is up) or keep
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
 results for good (quizzes have no Bin), so ask the user first and pass confirm: true only after they said yes. Emptying
-the Bin is only possible in the app.`;
+the Bin is only possible in the app.
+
+Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
+done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
+the current data as a backup first.`;
 
 const server = new McpServer({ name: 'my-study', version: '0.3.0' }, { instructions: INSTRUCTIONS });
 const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
@@ -270,6 +275,22 @@ server.registerTool(
       return { ...d, items: old ? d.items.map((i) => (i.id === item.id ? item : i)) : [...d.items, item] };
     });
     return text(msg);
+  },
+);
+
+server.registerTool(
+  'backups_list',
+  {
+    description:
+      'List the MyStudy backups on this Mac (default folder ~/Documents/MyStudy Backups, "MyStudy Backups" on connected drives, plus any folder you pass): date, place and what each holds. Read-only; the user restores one in the app (Settings → Backups and Bin → Restore…).',
+    inputSchema: { folder: z.string().optional().describe('Another folder to look in') },
+  },
+  async (a) => {
+    const list = listBackups(a.folder ? [a.folder] : []);
+    if (!list.length) return text('No backups found. The user makes one with Settings → Backups and Bin → Back up… (or ⌘K "Back up now").');
+    return text(
+      list.map((b) => `- ${new Date(b.at).toISOString().slice(0, 16).replace('T', ' ')} · ${b.where} · ${b.pages} pages, ${b.sets} sets, ${b.cards} cards, ${b.files} files · ${b.path}`).join('\n'),
+    );
   },
 );
 
