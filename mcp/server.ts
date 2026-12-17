@@ -64,6 +64,11 @@ bin_restore for 14 days; bin_list shows it). Only delete what the user asked to 
 results for good (quizzes have no Bin), so ask the user first and pass confirm: true only after they said yes. Emptying
 the Bin is only possible in the app.
 
+Notes Markdown also has picture galleries (a grid of pictures with a header and caption each):
+"::: gallery m" (s / m / l = preview size), then one "![Header](picture url) Caption" per line, then ":::". A picture
+whose preview cutout the user chose carries it as a link title, e.g. ![Leaf](file:b_x "crop:30,60,1.5") (focus at 30 % /
+60 % of the picture, zoom 1.5): keep it. Pictures already in a note use "file:<id>" sources: keep them exactly as they
+are when rewriting a note.
 Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
 that appends what the user types to the list or text above it. Keep these fences where they are when you rewrite a
 note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
@@ -290,7 +295,7 @@ server.registerTool(
   'notes_write_note',
   {
     description:
-      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes, and an empty ```linegen (or ```linegen todo / ul / ol) fence for a line generator under a list or between its items (only when asked). Replaces a Notes note with the same title.',
+      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes, picture galleries (::: gallery m … :::), and an empty ```linegen (or ```linegen todo / ul / ol) fence for a line generator under a list or between its items (only when asked). Replaces a Notes note with the same title.',
     inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional() },
   },
   async (a) => {
