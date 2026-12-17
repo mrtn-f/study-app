@@ -19,6 +19,7 @@ import { DECK_COLORS } from '../src/lib/palette';
 import { dueCount } from '../src/lib/srs';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
+import { binList, binMove, binRestore, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
@@ -37,9 +38,19 @@ Organising: put new sets where they belong — pass "superset" (a path like "Uni
 if missing) to flashcards_import_set, or move sets later with flashcards_organize. Sets the user is not studying right
 now can be made inactive (they stay out of "Review all"; in the app they sit in the Inactive section). Quizzes are shown
 by topic = the Library folder of their documents, so link quizzes to their documents. Use study_overview first to see the existing folders,
-supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.`;
+supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
-const server = new McpServer({ name: 'my-study', version: '0.2.0' }, { instructions: INSTRUCTIONS });
+Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
+questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
+(removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
+collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library.
+
+Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
+bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
+results for good (quizzes have no Bin), so ask the user first and pass confirm: true only after they said yes. Emptying
+the Bin is only possible in the app.`;
+
+const server = new McpServer({ name: 'my-study', version: '0.3.0' }, { instructions: INSTRUCTIONS });
 const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
 
 function folderByName(d: Dataset, name: string | undefined): { d: Dataset; id: string | null } {
@@ -105,7 +116,7 @@ server.registerTool(
           `${docs.length ? ` · from ${docs.join(', ')}` : ''}${last ? ` · last score ${last.correct}/${last.total}` : ' · not taken yet'}`,
       );
     }
-    if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable in the app for 14 days).`);
+    if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);
     return text(lines.join('\n'));
   },
 );
@@ -357,6 +368,96 @@ server.registerTool(
     });
     return text(msg);
   },
+);
+
+/** read → change → write, returning the tool's message */
+function change(fn: (d: Dataset) => Out) {
+  let msg = '';
+  update((d0) => {
+    const r = fn(d0);
+    msg = r.msg;
+    return r.d;
+  });
+  return text(msg);
+}
+
+server.registerTool(
+  'quiz_read',
+  { description: 'Read a quiz: its questions as Card Markdown, the documents it is linked to, when it is due and the past scores. Use it before quiz_update.', inputSchema: { quiz: z.string().describe('Title or id') } },
+  async (a) => text(quizRead(readData(), a.quiz)),
+);
+
+server.registerTool(
+  'quiz_update',
+  {
+    description: 'Change a quiz: rename it, set its description, file it under another Library folder, relink its documents, add questions or replace all questions (Card Markdown, see flashcards_format_guide). Its past scores are kept.',
+    inputSchema: {
+      quiz: z.string().describe('Title or id'),
+      rename: z.string().optional(),
+      description: z.string().optional(),
+      folder: z.string().optional().describe('Library folder name or id; "" = no folder'),
+      documents: z.array(z.string()).optional().describe('Titles or ids of the notes / PDFs it covers (replaces the list)'),
+      add_questions: z.string().optional().describe('Card Markdown questions to append'),
+      replace_questions: z.string().optional().describe('Card Markdown that replaces every question'),
+    },
+  },
+  async (a) => change((d) => quizUpdate(d, a)),
+);
+
+server.registerTool(
+  'quiz_delete',
+  {
+    description: 'Delete a quiz and all its results for good (quizzes do not go to the Bin). Ask the user first; pass confirm: true only after they agreed.',
+    inputSchema: { quiz: z.string().describe('Title or id'), confirm: z.boolean().describe('true = the user agreed to delete it for good') },
+  },
+  async (a) => (a.confirm ? change((d) => quizDelete(d, a.quiz)) : text('Not deleted: ask the user first, then call again with confirm: true.')),
+);
+
+server.registerTool(
+  'notes_organize',
+  {
+    description: `Organise a note in the Notes section (quick notes): rename, pin / unpin, move to a collection (created if missing; "" takes it out), make it temporary (${TEMP_LABELS.join(', ')}: it goes to the Bin when the time is up) or "keep" it, or copy it into a Library folder.`,
+    inputSchema: {
+      note: z.string().describe('Title or id of the note in the Notes section'),
+      rename: z.string().optional(),
+      pinned: z.boolean().optional(),
+      collection: z.string().optional().describe('Collection name; "" = no collection'),
+      temporary: z.string().optional().describe(`One of ${TEMP_LABELS.map((l) => `"${l}"`).join(', ')}, or "keep"`),
+      copy_to_library: z.string().optional().describe('Library folder name or id to copy it into ("" = Library top level); the copy is independent'),
+    },
+  },
+  async (a) => change((d) => pageOrganize(d, a)),
+);
+
+server.registerTool('bin_list', { description: 'List what is in the Bin (deleted notes, files, folders, collections and sets) and how many days each has left before it is gone for good.', inputSchema: {} }, async () => text(binList(readData())));
+
+server.registerTool(
+  'bin_move',
+  {
+    description: 'Move something to the Bin, like deleting it in the app: a note (Library or Notes section), a file (PDF, image, notebook), a folder or Notes collection with everything inside it, or a flashcard set with its cards. Restorable for 14 days. Only do this when the user asked for it.',
+    inputSchema: { kind: z.enum(['note', 'file', 'folder', 'set']), name: z.string().describe('Title / name or id') },
+  },
+  async (a) => change((d) => binMove(d, a.kind, a.name)),
+);
+
+server.registerTool(
+  'bin_restore',
+  { description: 'Restore an entry from the Bin into its old place (or the top level if that is gone).', inputSchema: { entry: z.string().describe('Title or Bin entry id (see bin_list)') } },
+  async (a) => change((d) => binRestore(d, a.entry)),
+);
+
+server.registerTool(
+  'supersets_manage',
+  {
+    description:
+      'Manage flashcard supersets (nested groups of sets): create a path, rename one, move it under another superset ("" = top level), remove it (its sets and supersets move up one level, no cards are deleted), or make every set inside it active / inactive.',
+    inputSchema: {
+      superset: z.string().describe('Path like "Uni / Semester 3", a unique title or an id'),
+      action: z.enum(['create', 'rename', 'move', 'remove', 'activate', 'deactivate']),
+      to: z.string().optional().describe('rename: the new title; move: the new parent path ("" = top level, created if missing)'),
+    },
+  },
+  async (a) => change((d) => supersetManage(d, a)),
 );
 
 await server.connect(new StdioServerTransport());

@@ -11,8 +11,8 @@ few seconds.
 
 The server also sends **instructions** (`INSTRUCTIONS` in `mcp/server.ts`) that every Claude chat gets when it
 connects: what MyStudy is, that cards and quiz questions are written in Card Markdown (read the format guide first),
-the language rule (write in the language of the source material, keywords stay English) and how to file sets into
-supersets.
+the language rule (write in the language of the source material, keywords stay English), how to file sets into
+supersets, and how to change and delete things (only when asked; quizzes only after the user confirms).
 
 | Tool | What it does |
 | --- | --- |
@@ -25,11 +25,25 @@ supersets.
 | `notes_write_note` | Writes a note into the Notes section (quick notes), optionally into a collection (made if missing) and pinned. |
 | `notes_read` | Reads a note with its headings, to link new cards to an existing note. For a PDF it returns the excerpts and notes from its workspace; for a notebook its typed text boxes and which PDF pages / images it holds (handwriting itself is not readable). |
 | `flashcards_export_set` | Exports a set as Card Markdown. |
+| `supersets_manage` | Creates a superset path, renames one, moves it under another (`""` = top level; no loops), removes it (its sets and supersets move up one level, no cards deleted), or makes every set in it active / inactive. |
+| `quiz_read` | A quiz as Card Markdown, with its documents, when it is due and past scores. |
+| `quiz_update` | Renames a quiz, sets its description, refiles it under another Library folder, relinks its documents, adds questions or replaces them all. Scores are kept. |
+| `quiz_delete` | Deletes a quiz and its results for good (quizzes have no Bin, same as in the app). Needs `confirm: true`; the instructions tell Claude to ask you first. |
+| `notes_organize` | For a note in the Notes section: rename, pin / unpin, move to a collection (made if missing) or out of one, make it temporary (`1 hour` … `1 week`, then it goes to the Bin) or `keep` it, copy it into a Library folder. |
+| `bin_list` | What is in the Bin and how many days each entry has left. |
+| `bin_move` | Moves a note, file, folder / Notes collection (with everything inside) or set (with its cards) to the Bin, like deleting in the app. |
+| `bin_restore` | Puts a Bin entry back in its old place (top level if that is gone). |
+
+Names are matched case-insensitively; when two things share a name the tool lists their ids and asks for one. Emptying
+the Bin or deleting an entry for good is only possible in the app. The pure logic behind the newer tools lives in
+`mcp/tools.ts` and is tested in `tests/connector.test.ts`.
 
 **Keep the connector in step with the app:** whenever the app gets a feature, update `INSTRUCTIONS`, the overview and
 the tools here (and this table) in the same change — not only for flashcard features.
 
-Example prompts: *"Here are my lecture slides on photosynthesis. Write a lecture note and a flashcard set linked to it
+Example prompts: *"Move my Spanish sets into Languages / Spanish and make last semester's supersets inactive."* ·
+*"Add five harder questions to my Cells quiz."* · *"Pin my shopping list and make the other quick notes temporary for a
+week."* · *"Here are my lecture slides on photosynthesis. Write a lecture note and a flashcard set linked to it
 and import both into MyStudy, folder Biology, superset Uni / Winter term / Biology."* · *"Make a 15-question quiz on
 my Lecture 4 notes."*
 

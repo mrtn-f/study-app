@@ -166,8 +166,8 @@ export function SettingsPage() {
         <section className="set-group">
           <h2>Claude connector</h2>
           <p className="muted">
-            Lets Claude create a card set and import it straight into MyStudy — optionally with the lecture note the cards link to. Then say e.g. “Make flashcards from this lecture
-            and import them into MyStudy”.
+            Lets Claude work in MyStudy: make card sets (with the lecture note they link to) and quizzes, write and organise notes, sort sets into supersets, and move
+            things to the Bin or restore them. Then say e.g. “Make flashcards from this lecture and import them into MyStudy” or “Add five questions to my Cells quiz”.
           </p>
           {info ? (
             <>
