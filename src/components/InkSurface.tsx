@@ -116,7 +116,7 @@ export function InkPaths({ s, ratio, live = false, className = '' }: { s: InkStr
 
 type Gesture =
   | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; last: [number, number, number]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
-  | { kind: 'shape'; id: number; stroke: InkStroke; from: Pt; auto: boolean }
+  | { kind: 'shape'; id: number; stroke: InkStroke; from: Pt; auto: boolean; at?: Pt }
   | { kind: 'erase'; id: number; prev: Pt; work: InkStroke[]; changed: boolean }
   | { kind: 'lasso'; id: number; poly: Pt[] }
   | { kind: 'laser'; id: number; trail: Trail };
@@ -263,7 +263,7 @@ export function InkSurface({
       if (!fit) return;
       g.snapped = true;
       g.fit = fit;
-      g.stroke = { ...g.stroke, pen: 'fineliner', shape: fit.kind, pts: toStrokePts(fingers.size >= 2 ? evenShape(fit.kind, fit.pts) : fit.pts, r) };
+      g.stroke = { ...g.stroke, pen: 'fineliner', shape: fit.kind, pts: toStrokePts(even() ? evenShape(fit.kind, fit.pts) : fit.pts, r) };
       setLive(g.stroke);
     };
 
@@ -272,6 +272,9 @@ export function InkSurface({
      * even — an oval a circle, a rectangle a square. They never scroll, zoom or count as a tap meanwhile.
      */
     const fingers = new Set<number>();
+    /** the Mac's version of the two fingers: space pressed while a shape is held */
+    let spaceEven = false;
+    const even = () => fingers.size >= 2 || spaceEven;
     const evenUp = () => {
       if (!g || g.kind !== 'draw' || !g.snapped || !g.fit) return;
       g.stroke = { ...g.stroke, pts: toStrokePts(evenShape(g.fit.kind, g.fit.pts), props.current.ratio) };
@@ -284,6 +287,19 @@ export function InkSurface({
       fingers.add(e.pointerId);
       if (fingers.size >= 2) evenUp();
       return true;
+    };
+    const keyDown = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || !g || (g.kind !== 'draw' && g.kind !== 'shape')) return;
+      // while drawing, space never scrolls or presses a button
+      e.preventDefault();
+      if (e.repeat) return;
+      spaceEven = true;
+      if (g.kind === 'draw') evenUp();
+      else if (!g.auto && g.at) {
+        // the dragged shape, even, from where the pointer is now
+        g.stroke = { ...g.stroke, pts: toStrokePts(shapeFromDrag(g.stroke.shape!, g.from, g.at, true), props.current.ratio) };
+        setLive(g.stroke);
+      }
     };
     const fingerUp = (e: PointerEvent) => {
       if (!fingers.delete(e.pointerId)) return false;
@@ -400,7 +416,8 @@ export function InkSurface({
         if (g.auto) {
           g.stroke = { ...g.stroke, pts: [...g.stroke.pts, [x, y, 0.5]] };
         } else {
-          const pts = shapeFromDrag(g.stroke.shape!, g.from, [x, y * p.ratio], e.shiftKey || fingers.size >= 2);
+          g.at = [x, y * p.ratio];
+          const pts = shapeFromDrag(g.stroke.shape!, g.from, g.at, e.shiftKey || even());
           g.stroke = { ...g.stroke, pts: toStrokePts(pts, p.ratio) };
         }
         setLive(g.stroke);
@@ -437,6 +454,7 @@ export function InkSurface({
       const cur = g;
       g = null;
       inkBusy.pen = false;
+      spaceEven = false;
       const p = props.current;
       if (cur.kind === 'erase') {
         setWork(null);
@@ -469,7 +487,7 @@ export function InkSurface({
       if (cur.kind === 'shape') {
         if (cur.auto) {
           const fit = recognizeShape(s.pts.map(([x, y]) => [x, y * p.ratio] as Pt));
-          if (fit) s = { ...s, shape: fit.kind, pts: toStrokePts(fingers.size >= 2 ? evenShape(fit.kind, fit.pts) : fit.pts, p.ratio), ...(p.opts.shapeFill && fit.kind !== 'line' && fit.kind !== 'arrow' ? { fill: true } : {}) };
+          if (fit) s = { ...s, shape: fit.kind, pts: toStrokePts(even() ? evenShape(fit.kind, fit.pts) : fit.pts, p.ratio), ...(p.opts.shapeFill && fit.kind !== 'line' && fit.kind !== 'arrow' ? { fill: true } : {}) };
           else s = { ...s, pen: p.opts.pen ?? 'ballpoint' };
         }
         if (s.pts.length < 2) return;
@@ -523,6 +541,7 @@ export function InkSurface({
       // …and fingers resting on the page while the Pencil draws neither (they can make a held shape even)
       if (stylus || (g && e.touches.length === 1) || (g && (g.kind === 'draw' || g.kind === 'shape') && e.touches.length > 1)) e.preventDefault();
     };
+    window.addEventListener('keydown', keyDown, true);
     host.addEventListener('pointerdown', down, true);
     host.addEventListener('pointermove', move);
     host.addEventListener('pointerup', up);
@@ -536,6 +555,7 @@ export function InkSurface({
       window.clearTimeout(tidy.current.timer);
       if (raf) cancelAnimationFrame(raf);
       if (anim.current) cancelAnimationFrame(anim.current.raf);
+      window.removeEventListener('keydown', keyDown, true);
       host.removeEventListener('pointerdown', down, true);
       host.removeEventListener('pointermove', move);
       host.removeEventListener('pointerup', up);

@@ -9,7 +9,7 @@
  *           rotate (ink), recolour, tidy, duplicate, copy / cut / paste (also onto other pages), delete.
  *   Pencil  double-tap (iPad app) does what the iPad's Apple Pencil setting says: eraser and back, previous tool, or
  *           the colour window (lib/pencil.ts).
- *   Touch   pinch zooms and pans with two fingers at once (lib/pinch.ts), two-finger tap = undo, three = redo.
+ *   Touch   pinch zooms and pans with two fingers at once (lib/pinch.ts), two-finger double tap = undo, three-finger double tap = redo.
  *   Pages   + Page adds a page on the default paper (no question); the Paper menu picks that default (light, dark or an
  *           imported custom paper, settings.notebook) and imports papers; each page's ⋯ menu: paper, duplicate,
  *           move, delete.
@@ -441,10 +441,10 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     >
       <div className="view-toolbar nb-toolbar">
         <div className="tb-group">
-          <button className="tb-btn" title="Undo (⌘Z, two-finger tap)" aria-label="Undo" onClick={() => undo()}>
+          <button className="tb-btn" title="Undo (⌘Z, double tap with two fingers)" aria-label="Undo" onClick={() => undo()}>
             <Icon name="undo" size={16} />
           </button>
-          <button className="tb-btn flip" title="Redo (⇧⌘Z, three-finger tap)" aria-label="Redo" onClick={() => redo()}>
+          <button className="tb-btn flip" title="Redo (⇧⌘Z, double tap with three fingers)" aria-label="Redo" onClick={() => redo()}>
             <Icon name="undo" size={16} />
           </button>
           <InkToolbar
@@ -461,8 +461,14 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
         </div>
         <div className="tb-group">
           <div className="nb-menu-wrap">
-            <button className="btn small" onClick={() => setMenu(menu === 'insert' ? null : 'insert')} aria-expanded={menu === 'insert'}>
-              <Icon name="image" size={14} /> Insert
+            <button
+              className="btn small nb-icon-btn"
+              onClick={() => setMenu(menu === 'insert' ? null : 'insert')}
+              aria-expanded={menu === 'insert'}
+              title="Insert an image, a photo or PDF pages"
+              aria-label="Insert"
+            >
+              <Icon name="image" size={17} />
             </button>
             {menu === 'insert' && (
               <div className="nb-pop" role="menu" ref={fitInView}>
@@ -482,8 +488,14 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
             )}
           </div>
           <div className="nb-menu-wrap">
-            <button className="btn small" onClick={() => setMenu(menu === 'paper' ? null : 'paper')} aria-expanded={menu === 'paper'} title="The paper for new pages and new notebooks">
-              <span className={`nb-paper-mini tiny ${pp.paper.startsWith('custom:') ? 'pp-custom' : `paper-${pp.paper.replace(/^dark:/, '')}`} ${pp.paper.startsWith('dark:') ? 'dark' : ''}`} /> Paper
+            <button
+              className="btn small nb-icon-btn"
+              onClick={() => setMenu(menu === 'paper' ? null : 'paper')}
+              aria-expanded={menu === 'paper'}
+              title="Paper for new pages and new notebooks"
+              aria-label="Paper"
+            >
+              <PaperIcon />
             </button>
             {menu === 'paper' && (
               <div className="nb-pop nb-paper-pop" role="dialog" aria-label="Paper for new pages" ref={fitInView}>
@@ -976,3 +988,14 @@ function PdfPagesDialog({ info, onClose, onInsert }: { info: { pages: number; ti
   );
 }
 
+/** the Paper button: a sheet with a dashed edge and a few lines of writing */
+function PaperIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="4.5" y="2.5" width="15" height="19" rx="2.2" strokeWidth="1.6" strokeDasharray="2.4 2.2" />
+      <path d="M8 8.2c.8-.9 1.5.6 2.3 0s1.4-.8 2.1 0 1.5.5 2.2-.2.9.1 1.4.3" strokeWidth="1.5" />
+      <path d="M8 12.2c.7-.7 1.3.5 2 0s1.6-.8 2.3 0 1.2.4 1.7 0" strokeWidth="1.5" />
+      <path d="M8 16.2c.8-.8 1.6.6 2.4 0s1.2-.4 1.6 0" strokeWidth="1.5" />
+    </svg>
+  );
+}

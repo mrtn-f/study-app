@@ -629,7 +629,7 @@ function NotebookSettings() {
         <Toggle on={ink.prefs.tidy} onChange={(v) => ink.set({ tidy: v })} label="Tidy handwriting" hint="Words you write are levelled, smoothed and set on the line a moment later (⌘Z undoes it)" />
         <Toggle on={ink.prefs.holdToShape} onChange={(v) => ink.set({ holdToShape: v })} label="Hold to make a shape" hint="Keep the pen still at the end of a line, circle or box and it becomes a perfect one" />
         <Toggle on={ink.device.finger} onChange={(v) => ink.setDevice({ finger: v })} label="Draw with a finger (this device)" hint="Off: only the Apple Pencil draws; fingers scroll, pinch and tap" />
-        <Toggle on={ink.prefs.taps} onChange={(v) => ink.set({ taps: v })} label="Two-finger tap undoes, three-finger tap redoes" />
+        <Toggle on={ink.prefs.taps} onChange={(v) => ink.set({ taps: v })} label="Double tap with two fingers undoes, with three fingers redoes" />
       </div>
     </section>
   );

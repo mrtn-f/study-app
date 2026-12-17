@@ -84,8 +84,16 @@ export function Popover({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    // pointerdown in the capture phase: drawing surfaces cancel the pointer's default, so no mousedown ever comes
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element;
+      // the button that opened it toggles it itself (closing here would let its click open it again)
+      if (t.closest?.('[data-pop-toggle]')) return;
+      if (ref.current && !ref.current.contains(t)) {
+        // a tap on a page to close the menu doesn't also draw a dot there
+        if (t.closest?.('.nb-sheet, .pdf-page')) e.stopPropagation();
+        onClose();
+      }
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -93,11 +101,11 @@ export function Popover({
         onClose();
       }
     };
-    const t = window.setTimeout(() => document.addEventListener('mousedown', down), 0);
+    const t = window.setTimeout(() => document.addEventListener('pointerdown', down, true), 0);
     window.addEventListener('keydown', key, true);
     return () => {
       window.clearTimeout(t);
-      document.removeEventListener('mousedown', down);
+      document.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key, true);
     };
   }, [onClose]);

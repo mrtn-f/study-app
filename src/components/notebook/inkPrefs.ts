@@ -40,7 +40,7 @@ export interface InkPrefs {
   eraserMarkerOnly: boolean;
   /** go back to the previous tool after one erase */
   eraserAuto: boolean;
-  /** two-finger tap = undo, three = redo */
+  /** two-finger double tap = undo, three-finger double tap = redo */
   taps: boolean;
 }
 

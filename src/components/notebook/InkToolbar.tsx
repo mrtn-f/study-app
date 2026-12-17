@@ -20,8 +20,8 @@ type PopName = null | 'pen' | 'marker' | 'eraser' | 'shape' | 'laser' | 'colors'
 const TOOLS: [NbTool, string, string, string][] = [
   ['hand', 'hand', 'Hand', 'Scroll; move images and text boxes (H)'],
   ['pen', 'pen', 'Pen', 'Pen (P) — tap again for pen tips and smoothing'],
-  ['marker', 'marker', 'Highlighter', 'Highlighter (M) — tap again for options'],
   ['eraser', 'eraser', 'Eraser', 'Eraser (E) — tap again for whole strokes or segments'],
+  ['marker', 'marker', 'Highlighter', 'Highlighter (M) — tap again for options'],
   ['shape', 'shapes', 'Shapes', 'Shapes (S) — draw roughly, get a perfect shape'],
   ['lasso', 'lasso', 'Lasso', 'Lasso (L) — circle ink, images or text to move, resize, recolour'],
   ['laser', 'laser', 'Laser pointer', 'Laser pointer (K) — a fading trail for presenting'],

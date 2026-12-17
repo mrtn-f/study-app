@@ -76,8 +76,9 @@ export function usePinchZoom(
     let pinch: { d: number; z: number; m0: [number, number]; anchor: ReturnType<typeof anchorAt>; origin: [number, number] } | null = null;
     let f = 1;
     let last: [number, number] = [0, 0];
-    // quick multi-finger taps
+    // quick multi-finger taps; two in a row with the same number of fingers = a double tap
     let tap: { n: number; t: number; start: Map<number, [number, number]>; moved: boolean } | null = null;
+    let prevTap: { n: number; t: number } | null = null;
 
     const fingers = (t: TouchList) => Array.from(t).filter((x) => (x as Touch & { touchType?: string }).touchType !== 'stylus');
     const dist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -127,7 +128,13 @@ export function usePinchZoom(
       const left = fingers(e.touches).length;
       if (tap && left === 0) {
         const quick = e.timeStamp - tap.t < 320 && !tap.moved && Math.abs(f - 1) < 0.04;
-        if (quick && (tap.n === 2 || tap.n === 3)) o.current.onTaps?.(tap.n as 2 | 3);
+        if (quick && (tap.n === 2 || tap.n === 3)) {
+          // the second tap must start soon after the first one ended, with as many fingers
+          if (prevTap && prevTap.n === tap.n && tap.t - prevTap.t < 380) {
+            prevTap = null;
+            o.current.onTaps?.(tap.n as 2 | 3);
+          } else prevTap = { n: tap.n, t: e.timeStamp };
+        } else prevTap = null;
         tap = null;
       }
       if (!pinch || left >= 2) return;

@@ -1600,3 +1600,9 @@
 .nb-pop-laser .ink-seg {
   grid-template-columns: repeat(3, 1fr);
 }
+/* Insert and Paper are icon buttons */
+.nb-toolbar .btn.small.nb-icon-btn {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
