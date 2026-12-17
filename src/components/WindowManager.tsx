@@ -20,6 +20,8 @@ import { Quiz } from './Quiz';
 import { DeckEditor } from './Workshop';
 import { fileUrl } from '../lib/api';
 import { deleteItem } from '../lib/actions';
+import { revealInNavigator } from '../lib/explorer';
+import { DocMenu } from './DocMenu';
 
 const TAB_MIME = 'application/x-mystudy-tab';
 export const ITEM_MIME = 'application/x-mystudy-item';
@@ -190,6 +192,7 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const [zone, setZone] = useState<Zone | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const focused = w.ws.focus === group.id;
+  const [docAt, setDocAt] = useState<DOMRect | null>(null);
   const active = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
 
   const zoneAt = (e: DragEvent): Zone => {
@@ -236,7 +239,11 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
                 e.dataTransfer.setData(TAB_MIME, t.id);
                 e.dataTransfer.effectAllowed = 'move';
               }}
-              onClick={() => w.activate(group.id, t.id)}
+              onClick={() => {
+                w.activate(group.id, t.id);
+                // show the file in the navigator (its folders fold open)
+                if (t.kind === 'item') revealInNavigator(t.ref);
+              }}
               onAuxClick={(e) => e.button === 1 && w.close(t.id)}
               title={tabTitle(t, data)}
             >
@@ -259,6 +266,11 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
         <div className="wm-actions" onPointerDown={(e) => e.stopPropagation()}>
           {active && (
             <>
+              {active.kind === 'item' && data.items.some((i) => i.id === active.ref) && (
+                <button className={`wm-act ${docAt ? 'on' : ''}`} title="More: rename, move, export, delete…" aria-label="Document menu" aria-expanded={!!docAt} onClick={(e) => setDocAt(docAt ? null : e.currentTarget.getBoundingClientRect())}>
+                  <Icon name="more" size={15} />
+                </button>
+              )}
               <button className="wm-act" title="Split right" aria-label="Split right" onClick={() => w.splitTab(active.id, 'right')}>
                 <Icon name="splitRight" size={15} />
               </button>
@@ -291,6 +303,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
         ))}
         {zone && <div className={`wm-drop ${zone}`} />}
       </div>
+      {docAt && active?.kind === 'item' && data.items.find((i) => i.id === active.ref) && (
+        <DocMenu item={data.items.find((i) => i.id === active.ref)!} tabId={active.id} at={docAt} root={body.current} onClose={() => setDocAt(null)} />
+      )}
     </div>
   );
 }

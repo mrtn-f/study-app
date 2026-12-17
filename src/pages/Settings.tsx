@@ -3,6 +3,8 @@
  * reviews, the way to Claude (Claude Code login or an API key, kept on this Mac only) and the Claude connector setup.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { PaperPicker, usePapers } from '../components/PaperPicker';
+import { paperLabel } from '../lib/notebook';
 import type { Design } from '../types';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
@@ -102,6 +104,8 @@ export function SettingsPage() {
           </div>
           <HighlightSettings />
         </section>
+
+        <NotebookSettings />
 
         <ShortcutSettings />
 
@@ -596,5 +600,21 @@ function HighlightPreview() {
         Play again
       </button>
     </div>
+  );
+}
+
+/** Settings → Notebooks: the paper new notebooks and "+ Page" use, and imported custom papers (lib/notebook.ts) */
+function NotebookSettings() {
+  const pp = usePapers();
+  return (
+    <section className="set-group" id="notebooks">
+      <h2>Notebooks</h2>
+      <p className="muted">
+        New notebooks and “+ Page” use this paper ({paperLabel(pp.paper, pp.papers)}). Import an image or a PDF page to use as your own paper; each page can still be changed in its ⋯ menu.
+      </p>
+      <div className="set-papers">
+        <PaperPicker value={pp.paper} papers={pp.papers} busy={pp.busy} onPick={pp.setDefault} onImport={() => void pp.importOne()} onRemove={(p) => void pp.remove(p)} />
+      </div>
+    </section>
   );
 }

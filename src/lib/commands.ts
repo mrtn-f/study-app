@@ -10,7 +10,8 @@ import type { useNav } from '../nav';
 import type { useWorkspace } from '../workspace';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
-import { createNotebook } from './notebook';
+import { addPaper, createNotebook, importPaper } from './notebook';
+import { revealInNavigator } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { hasEditor, runEditorCmd } from './editorBus';
@@ -23,6 +24,7 @@ import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
 import { openImport } from '../components/ImportDialog';
+import { newLibraryPage } from '../components/NewFileMenu';
 import { syncNow } from './syncClient';
 import { hasExamples, removeExamples } from './seed';
 import { DEMO } from '../demo';
@@ -39,6 +41,17 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 };
 
 import { foldAll } from '../components/HeadingFolds';
+
+/** the file in the focused Library window */
+const focusedItem = (c: ActionCtx): string | undefined => {
+  const { ws } = c.ws;
+  const find = (n: typeof ws.root): string | undefined => {
+    if (!n) return undefined;
+    if (n.type === 'group') return n.id === ws.focus ? n.tabs.find((t) => t.id === n.active && t.kind === 'item')?.ref : undefined;
+    return find(n.a) ?? find(n.b);
+  };
+  return [ws.root, ...ws.floats.map((f) => f.group)].map(find).find(Boolean);
+};
 
 export interface ActionCtx {
   data: Dataset;
@@ -162,10 +175,60 @@ export const ACTIONS: Action[] = [
     keywords: 'handwriting pencil draw sketch paper goodnotes ink lined grid',
     run: (c) => c.nav.openItem(createNotebook(c.update)),
   },
+  {
+    id: 'library-files',
+    title: 'Browse Library files',
+    hint: 'The file explorer on the Library page: rename, copy, move, delete, new folders',
+    icon: 'folder',
+    keywords: 'finder explorer files folders browse rename copy move duplicate paste organise organize manage',
+    run: (c) => {
+      c.nav.go('library');
+      window.setTimeout(() => document.querySelector<HTMLElement>('.fx-body')?.focus(), 120);
+    },
+  },
+  {
+    id: 'notebook-paper',
+    title: 'Notebook paper',
+    hint: 'Default paper for new notebooks and pages: light, dark or your own',
+    icon: 'notebook',
+    keywords: 'template dark paper lined grid dotted cornell custom import default page background',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    },
+  },
+  {
+    id: 'notebook-paper-import',
+    title: 'Import a notebook paper',
+    hint: 'Use an image or a PDF page as paper for notebook pages',
+    icon: 'upload',
+    keywords: 'custom template paper background notebook',
+    run: (c) => {
+      void pickFiles('image/*,.pdf,application/pdf').then(async ([f]) => {
+        if (!f) return;
+        if (c.demo) return toast('Custom papers can’t be added in demo mode');
+        const p = await importPaper(f);
+        c.update((d) => addPaper(d, p));
+        toast(`“${p.name}” is now a paper — pick it in a notebook's Paper menu`);
+      });
+    },
+  },
+  {
+    id: 'library-show-file',
+    title: 'Show this file in the navigator',
+    hint: 'Folds open the folders of the file in the focused window',
+    icon: 'folder',
+    keywords: 'reveal locate find where folder tab',
+    when: (c) => !!focusedItem(c),
+    run: (c) => {
+      const id = focusedItem(c);
+      if (id) revealInNavigator(id, true);
+    },
+  },
   { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: () => openImport() },
   { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => openImport() },
   { id: 'new-temp-page', title: 'New temporary note', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer page', run: (c) => addNote(c, { expiresAt: Date.now() + 24 * HOUR }) },
-  { id: 'new-library-page', title: 'New page in the Library', hint: 'Choose its folder in the Library', icon: 'page', keywords: 'create note file folder', run: (c) => c.nav.go('library') },
+  { id: 'new-library-page', title: 'New page in the Library', hint: 'Opens right away; type its name', icon: 'page', keywords: 'create note file folder document', run: (c) => void newLibraryPage(c.update, c.nav, null) },
   { id: 'import-pdf', title: 'Import a PDF', icon: 'pdf', keywords: 'slides script upload', run: (c) => void pickFiles('.pdf').then((f) => importAny(c, f)) },
   {
     id: 'review',
