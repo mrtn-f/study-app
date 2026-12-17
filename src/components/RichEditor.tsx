@@ -9,7 +9,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
-import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
+import { activeEditorEl, clearActiveEditor, setActiveEditor } from '../lib/editorBus';
+import { appendLine, lineGenHtml, lineGenIndexFor, lineGensIn } from '../lib/lineGen';
+import { LineGenDock, type DockEntry } from './LineGenDock';
+import { toast } from './Toast';
 import { htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
@@ -557,6 +560,7 @@ export function RichEditor({
       { id: 'quote', label: 'Quote', icon: '❝', keys: '>', group: 'Basic blocks', run: () => setBlock('blockquote') },
       { id: 'code', label: 'Code block', icon: '</>', keys: '```', group: 'Basic blocks', run: () => setBlock('pre') },
       { id: 'mathb', label: 'Math block', icon: '∑', keys: '$$', group: 'Basic blocks', run: () => openMath(true) },
+      { id: 'linegen', label: 'Line generator', hint: 'Type a line, ↵ adds it to the list or text above', icon: '↵', group: 'Basic blocks', run: () => insertLineGen() },
       {
         id: 'hr',
         label: 'Divider',
@@ -606,6 +610,130 @@ export function RichEditor({
     item.run();
   };
 
+  /* ---------------------------------------------------------- line generators (lib/lineGen.ts) */
+  /** the child of the editor that holds a node */
+  const topBlock = (n: Node | null): HTMLElement | null => {
+    let el = n && (n.nodeType === 1 ? (n as HTMLElement) : n.parentElement);
+    while (el && el.parentElement !== ref.current) el = el.parentElement;
+    return el ?? null;
+  };
+  const caretIn = (el: HTMLElement, atStart: boolean) => {
+    ref.current?.focus();
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.collapse(atStart);
+    const s = window.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+  };
+  const jumpToGen = (gen: HTMLElement) => {
+    gen.classList.remove('hf-hidden');
+    gen.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    gen.querySelector<HTMLInputElement>('.lg-input')?.focus({ preventScroll: true });
+    gen.classList.remove('lg-flash');
+    void gen.offsetWidth;
+    gen.classList.add('lg-flash');
+  };
+  /** puts a generator below the caret's block (attached to the list the caret is in; an empty line becomes it) */
+  const insertLineGen = () => {
+    const root = ref.current;
+    if (!root) return;
+    restoreRange();
+    const s = window.getSelection();
+    const at = s?.rangeCount && root.contains(s.anchorNode) ? s.anchorNode : null;
+    let blk = topBlock(at);
+    let kind = '';
+    const li = (at instanceof Element ? at : at?.parentElement)?.closest('li');
+    if (blk && li && (blk.tagName === 'UL' || blk.tagName === 'OL')) {
+      kind = li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]') ? 'todo' : blk.tagName.toLowerCase();
+      // an empty item the caret was in (typed "- /line…"): the generator makes the items instead
+      if (!(li.textContent ?? '').replace(/[\u00a0\u200b]/g, '').trim() && !li.querySelector('ul,ol,img')) {
+        li.remove();
+        if (!blk.children.length) {
+          const p = document.createElement('p');
+          blk.replaceWith(p);
+          blk = p;
+        }
+      }
+    }
+    const tmp = document.createElement('div');
+    tmp.innerHTML = lineGenHtml(kind);
+    const gen = tmp.firstElementChild as HTMLElement;
+    const empty = blk?.tagName === 'P' && !(blk.textContent ?? '').replace(/[\u00a0\u200b]/g, '').trim() && !blk.querySelector('img,input,.math-atom');
+    if (!blk) root.append(gen);
+    else if (empty) blk.replaceWith(gen);
+    else blk.after(gen);
+    // somewhere to write after it
+    if (!gen.nextElementSibling) gen.after(Object.assign(document.createElement('p'), { innerHTML: '<br>' }));
+    setSlash(null);
+    save(true);
+    jumpToGen(gen);
+  };
+  /** keys inside a generator's input: ↵ appends the line above, ↑ / ↓ / esc leave it */
+  const lineGenKey = (e: RKeyboardEvent<HTMLDivElement>) => {
+    const input = e.target as HTMLInputElement;
+    const gen = input.closest('.linegen') as HTMLElement;
+    if (!input.classList?.contains('lg-input') || e.nativeEvent.isComposing) return;
+    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      const text = input.value;
+      if (!text.trim()) return;
+      appendLine(gen, renderMarkdown(text, { editable: true, inline: true }), text);
+      input.value = '';
+      save(true);
+      gen.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const prev = gen.previousElementSibling as HTMLElement | null;
+    const next = gen.nextElementSibling as HTMLElement | null;
+    if (e.key === 'ArrowUp' && prev && input.selectionStart === 0) {
+      e.preventDefault();
+      caretIn(prev, false);
+    } else if ((e.key === 'ArrowDown' && input.selectionEnd === input.value.length) || e.key === 'Escape') {
+      e.preventDefault();
+      if (next) caretIn(next, true);
+      else input.blur();
+    }
+  };
+  // ⌃⌥1 … ⌃⌥9 (Alt+Shift+1 … elsewhere): jump into generator n of the editor in use
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const n = lineGenIndexFor(e);
+      const root = ref.current;
+      if (n < 0 || !root) return;
+      const act = activeEditorEl();
+      if (!(root.contains(document.activeElement) || act === root || (!act && document.querySelectorAll('.rt').length === 1))) return;
+      e.preventDefault();
+      const g = lineGensIn(root)[n];
+      if (g) jumpToGen(g.el);
+      else toast(`No line generator ${n + 1} in this page. Type “/line” to add one.`);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // the dock beside the editor lists them
+  const [gens, setGens] = useState<DockEntry[]>([]);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    let raf = 0;
+    const read = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const next = lineGensIn(root);
+        setGens((cur) => (cur.length === next.length && cur.every((g, i) => g.el === next[i].el && g.label === next[i].label && g.kind === next[i].kind) ? cur : next));
+      });
+    };
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      mo.disconnect();
+    };
+  }, []);
+
   /* ---------------------------------------------------------- typing */
   const markdownShortcut = (): boolean => {
     const s = window.getSelection();
@@ -640,9 +768,15 @@ export function RichEditor({
     if (c === 'math-inline') openMath(false);
     else if (c === 'math-block') openMath(true);
     else if (c === 'highlight') wrapInline('mark', markAt(window.getSelection()) ? '' : 'hl-yellow');
+    else if (c === 'linegen') insertLineGen();
+    else if (c === 'linegen-jump') {
+      const g = ref.current?.querySelector<HTMLElement>('.linegen');
+      if (g) jumpToGen(g);
+    }
   };
 
   const onKeyDown = (e: RKeyboardEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest?.('.linegen')) return lineGenKey(e);
     const mod = e.metaKey || e.ctrlKey;
     if (slash) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -763,7 +897,8 @@ export function RichEditor({
     return true;
   };
 
-  const onInput = () => {
+  const onInput = (e: React.FormEvent) => {
+    if ((e.target as HTMLElement).closest?.('.linegen')) return;
     // Chrome can leave a list inside a <p> or loose text in the editor: repair it so it saves as it looks
     if (ref.current) unnest(ref.current);
     save();
@@ -780,6 +915,16 @@ export function RichEditor({
 
   const onClick = (e: React.MouseEvent) => {
     const el = e.target as HTMLElement;
+    const gen = el.closest('.linegen') as HTMLElement | null;
+    if (gen) {
+      if (el.closest('.lg-x')) {
+        const next = gen.nextElementSibling;
+        gen.remove();
+        if (next) caretIn(next as HTMLElement, true);
+        save(true);
+      }
+      return;
+    }
     const atom = el.closest('.math-atom') as HTMLElement | null;
     if (atom && ref.current?.contains(atom)) return openMath(atom.dataset.display === '1', atom);
     const a = el.closest('a') as HTMLAnchorElement | null;
@@ -810,6 +955,7 @@ export function RichEditor({
     return true;
   };
   const onDrop = (e: React.DragEvent) => {
+    if ((e.target as HTMLElement).closest?.('.linegen')) return;
     const files = Array.from(e.dataTransfer.files);
     if (!onImage || !files.some((f) => f.type.startsWith('image/'))) return;
     e.preventDefault();
@@ -823,6 +969,7 @@ export function RichEditor({
     void insertImages(files);
   };
   const onPaste = (e: React.ClipboardEvent) => {
+    if ((e.target as HTMLElement).closest?.('.linegen')) return;
     const pics = Array.from(e.clipboardData.files ?? []);
     if (onImage && pics.some((f) => f.type.startsWith('image/'))) {
       e.preventDefault();
@@ -894,6 +1041,7 @@ export function RichEditor({
         aria-label="Page text"
       />
       <HeadingFolds root={rootEl} id={foldId ?? ''} />
+      <LineGenDock root={rootEl} gens={gens} onJump={jumpToGen} />
 
       {createPortal(<>
       {bubble && !math && !link && (

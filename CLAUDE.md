@@ -37,6 +37,8 @@ blob `.sc-blob`). Set as `html[data-design]`; variables and the three start page
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
+A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
+note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
 C2 always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
 (search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. B: moving between the
 start page and the rest morphs the sidebar into the rail (View Transitions, `show()` in nav.tsx, names in features.css).
@@ -64,7 +66,10 @@ Popovers are portalled to `<body>` (panes with backdrop-filter break `position: 
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
 syntax right); hides on release (macOS sends no keyup
 for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
-resets). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
+resets). **Line generator** (`src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line generator` puts an
+outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```linegen todo|ul|ol ````, rendered only in the editor);
+↵ appends the line to the block above (list item / to-do / paragraph). The dock beside the editor lists the page's
+generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
 ## Bin, backups, sync
