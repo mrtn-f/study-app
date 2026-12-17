@@ -3,6 +3,7 @@
  *   ==highlight== / =={green}highlight==   <mark class="hl hl-green" style="--i:n">   (n = order, for the sweep delay)
  *   $inline$ / $$display$$                 KaTeX
  *   [[Note#Section]]                       <a class="wiki" data-wiki="Note#Section">
+ *   ::: gallery m … :::                    a picture grid (lib/gallery.ts)
  *   headings get ids = slugify(text) with -2, -3 … for repeats (same as headingsOf in ids.ts, which card links use)
  * The HTML is sanitised (no scripts, event attributes or javascript: links) because imported decks come from anywhere.
  */
@@ -10,6 +11,7 @@ import { Marked, type Tokens, type TokenizerAndRendererExtension } from 'marked'
 import katex from 'katex';
 import { slugify } from './ids';
 import { highlightCode } from './highlight';
+import { GALLERY_RE, galleryHtml, parseGallery } from './gallery';
 
 let hlIndex = 0;
 /** rendering for the rich text editor: math and page links become non-editable atoms that keep their source */
@@ -67,6 +69,19 @@ const mathInline: TokenizerAndRendererExtension = {
       : tex(t.text, !!t.display),
 };
 
+/** ::: gallery m … ::: (see lib/gallery.ts) */
+const gallery: TokenizerAndRendererExtension = {
+  name: 'gallery',
+  level: 'block',
+  start: (src) => src.match(/^:::[ \t]*gallery/m)?.index,
+  tokenizer(src) {
+    const m = GALLERY_RE.exec(src);
+    if (!m) return undefined;
+    return { type: 'gallery', raw: m[0], size: m[1], body: m[2] ?? '' };
+  },
+  renderer: (t) => galleryHtml(parseGallery(t.size, t.body), resolveImage, editable),
+};
+
 const wiki: TokenizerAndRendererExtension = {
   name: 'wiki',
   level: 'inline',
@@ -100,7 +115,7 @@ function tex(src: string, display: boolean) {
 const md = new Marked({
   gfm: true,
   breaks: false,
-  extensions: [mathBlock, mathInline, highlight, wiki],
+  extensions: [gallery, mathBlock, mathInline, highlight, wiki],
   renderer: {
     heading(this: { parser: { parseInline: (t: Tokens.Generic[]) => string } }, { tokens, depth, text }: Tokens.Heading) {
       const base = slugify(text) || 'section';

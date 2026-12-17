@@ -247,3 +247,52 @@ describe('editor lists', () => {
     expect(htmlToMarkdown(d)).toBe('- [ ] a\n- [ ] b\n');
   });
 });
+
+describe('gallery block', () => {
+  const md = ['Before', '', '::: gallery l', '![Mitochondria \\] zoomed](file:b_abc123) The powerhouse, 40×', '![](https://example.com/x.png)', ':::', '', 'After', ''].join('\n');
+  it('round-trips through the editor', () => {
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(md, { editable: true });
+    const g = div.querySelector('.gallery')!;
+    expect(g.getAttribute('contenteditable')).toBe('false');
+    expect(g.querySelectorAll('figure.g-item')).toHaveLength(2);
+    expect((g.querySelector('input.g-head') as HTMLInputElement).value).toBe('Mitochondria ] zoomed');
+    expect(htmlToMarkdown(div)).toBe(md);
+  });
+  it('keeps edits made in the fields (data attributes) and the size', () => {
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown('::: gallery m\n![](file:b_1111)\n:::\n', { editable: true });
+    const f = div.querySelector('figure')!;
+    f.setAttribute('data-head', 'Cell');
+    f.setAttribute('data-cap', 'line one\nline two');
+    (div.querySelector('.gallery') as HTMLElement).dataset.size = 's';
+    expect(htmlToMarkdown(div)).toBe('::: gallery s\n![Cell](file:b_1111) line one line two\n:::\n');
+  });
+  it('renders read-only with headers and captions, and an empty gallery stays', () => {
+    const html = renderMarkdown(md);
+    expect(html).toContain('class="gallery g-l"');
+    expect(html).toContain('<figcaption class="g-cap">The powerhouse, 40×</figcaption>');
+    expect(html).not.toContain('<input');
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown('::: gallery\n:::\n', { editable: true });
+    expect(htmlToMarkdown(div)).toBe('::: gallery m\n:::\n');
+  });
+  it('does not take ::: lines that are not galleries', () => {
+    expect(renderMarkdown('::: note\ntext\n:::')).not.toContain('gallery');
+  });
+});
+
+describe('pasting pictures', () => {
+  it('keeps own pictures, web pictures and the text around them', async () => {
+    const { pastedHtmlToMarkdown, htmlHasImages } = await import('../src/lib/clipboard');
+    const html = '<meta charset="utf-8"><p>Look\n  at this:</p><p><img class="note-img" src="http://localhost:5183/api/files/b_abc1" data-src="file:b_abc1" width="320"></p><img src="https://example.com/a.png" width="100%"><p><b>bold</b></p>';
+    expect(htmlHasImages(html)).toBe(true);
+    // no store: nothing is fetched or uploaded
+    const md = await pastedHtmlToMarkdown(html);
+    expect(md).toBe('Look at this:\n\n![|320](file:b_abc1)\n\n![](https://example.com/a.png)\n\n**bold**\n');
+  });
+  it('maps a plain copy of a file URL back to the file', async () => {
+    const { pastedHtmlToMarkdown } = await import('../src/lib/clipboard');
+    expect(await pastedHtmlToMarkdown('<img src="/api/files/b_zz99?type=image%2Fpng">')).toBe('![](file:b_zz99)\n');
+  });
+});

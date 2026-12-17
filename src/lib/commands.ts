@@ -270,6 +270,16 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'gallery',
+    title: 'Insert a gallery',
+    hint: 'A grid of pictures with headers and captions (or type /gallery)',
+    icon: 'image',
+    keywords: 'gallery pictures images photos grid album insert block',
+    run: () => {
+      if (!runEditorCmd('gallery')) toast('Click into a page you are editing first, then run it again');
+    },
+  },
+  {
     id: 'highlight',
     title: 'Highlight the selection',
     hint: 'Or remove the highlight it is in',

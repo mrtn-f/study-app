@@ -51,6 +51,10 @@ bin_restore for 14 days; bin_list shows it). Only delete what the user asked to 
 results for good (quizzes have no Bin), so ask the user first and pass confirm: true only after they said yes. Emptying
 the Bin is only possible in the app.
 
+Notes Markdown also has picture galleries (a grid of pictures with a header and caption each):
+"::: gallery m" (s / m / l = preview size), then one "![Header](picture url) Caption" per line, then ":::". Pictures
+already in a note use "file:<id>" sources: keep them exactly as they are when rewriting a note.
+
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
 the current data as a backup first.`;
@@ -249,7 +253,7 @@ server.registerTool(
   'notes_write_note',
   {
     description:
-      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes. Replaces a Notes note with the same title.',
+      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes, picture galleries (::: gallery m … :::). Replaces a Notes note with the same title.',
     inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional() },
   },
   async (a) => {

@@ -2,7 +2,7 @@
  * The editor that was used last (the Text editor or a Markdown textarea) registers itself here, so search actions
  * ("Insert inline math" …) can act on it even though the search box has the focus while they run.
  */
-export type EditorCmd = 'math-inline' | 'math-block' | 'highlight';
+export type EditorCmd = 'math-inline' | 'math-block' | 'highlight' | 'gallery';
 type Handler = (cmd: EditorCmd) => void;
 
 let current: { handler: Handler; el: HTMLElement } | null = null;

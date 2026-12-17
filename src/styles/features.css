@@ -680,3 +680,39 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fc-pick-res.on .pick-box { background: var(--accent); box-shadow: none; }
 .fc-pick-res > span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .fc-pick-res b { font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- gallery block (lib/gallery.ts, "/gallery")
+   uniform previews: every picture is cropped into the same tile; s / m / l = tile width */
+.gallery { --g-w: 180px; margin: 14px 0; }
+.gallery.g-s { --g-w: 120px; }
+.gallery.g-l { --g-w: 260px; }
+.gallery:not(.g-edit), .gallery .g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--g-w)), 1fr)); gap: 12px; align-items: start; }
+.gallery .g-item { position: relative; margin: 0; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.gallery .g-frame { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--btn-bg); box-shadow: 0 0 0 1px var(--line); }
+.gallery.g-s .g-frame { aspect-ratio: 1; }
+.gallery .g-frame img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0; border-radius: 0; }
+.gallery .g-head { margin: 0; font-weight: 650; font-size: 0.95em; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+.gallery .g-cap { margin: 0; font-size: 0.85em; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.gallery.g-s .g-head { font-size: 0.85em; }
+.gallery.g-s .g-cap { font-size: 0.78em; }
+/* in the editor: the fields look like text until they are used */
+.gallery.g-edit { user-select: none; padding: 8px 10px 12px; border-radius: 14px; box-shadow: 0 0 0 1px transparent; transition: box-shadow 0.15s; }
+.gallery.g-edit:hover, .gallery.g-edit:focus-within { box-shadow: 0 0 0 1px var(--line-strong); }
+.gallery .g-bar { display: flex; align-items: center; gap: 8px; height: 26px; margin-bottom: 6px; font-size: 12px; color: var(--faint); opacity: 0; transition: opacity 0.15s; }
+.gallery.g-edit:hover .g-bar, .gallery.g-edit:focus-within .g-bar { opacity: 1; }
+.gallery .g-k { font-weight: 650; letter-spacing: 0.02em; margin-right: auto; }
+.gallery .g-sizes { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--btn-bg); }
+.gallery .g-bar button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.gallery .g-bar button:hover { color: var(--text); }
+.gallery .g-sizes button.on { background: var(--panel-solid); color: var(--text); box-shadow: 0 1px 3px #0003; }
+.gallery input.g-head, .gallery textarea.g-cap { width: 100%; border: 0; outline: none; background: none; padding: 2px 4px; margin: 0 -4px; border-radius: 6px; font-family: inherit; user-select: text; box-shadow: none; }
+.gallery textarea.g-cap { resize: none; field-sizing: content; min-height: 1.4em; overflow: hidden; }
+.gallery input.g-head:focus, .gallery textarea.g-cap:focus { background: var(--btn-bg); }
+.gallery input.g-head::placeholder, .gallery textarea.g-cap::placeholder { color: var(--faint); opacity: 0; transition: opacity 0.15s; }
+.gallery .g-item:hover ::placeholder, .gallery .g-item :focus::placeholder { opacity: 0.8; }
+.gallery .g-del { position: absolute; top: 32px; right: 6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: #000a; color: #fff; font-size: 16px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+.gallery .g-item:hover .g-del { opacity: 1; }
+.gallery .g-add { aspect-ratio: 4 / 3; margin-top: 31px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 10px; border: 1.5px dashed var(--line-strong); background: none; color: var(--faint); font-size: 12px; cursor: pointer; }
+.gallery.g-s .g-add { aspect-ratio: 1; }
+.gallery .g-add b { font-size: 22px; font-weight: 400; line-height: 1; }
+.gallery .g-add:hover { color: var(--text); border-color: var(--accent); }
