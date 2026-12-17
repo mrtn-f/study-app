@@ -113,10 +113,13 @@ export const ACTIONS: Action[] = [
       c.nav.go('pages');
     },
   },
-  ...(['pinned', 'latest', 'collections'] as const).map(
+  ...(['pinned', 'latest', 'collections', 'collection'] as const).map(
     (k): Action => ({
       id: `notes-shelf-${k}`,
-      title: `${k === 'pinned' ? 'Pinned' : k === 'latest' ? 'Latest' : 'Collections'} in Notes: show all in two rows`,
+      title:
+        k === 'collection'
+          ? 'Notes of a collection: scroll inside two rows'
+          : `${k === 'pinned' ? 'Pinned' : k === 'latest' ? 'Latest' : 'Collections'} in Notes: show all in two rows`,
       hint: 'Same as swiping the knob beside the heading; run it again to go back',
       icon: 'columns',
       keywords: 'notes expand more scroll rows shelf knob swipe all',
@@ -132,7 +135,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'notes-collection-window',
     title: 'Show all notes of a collection',
-    hint: 'Click a collection in the Notes sidebar, or “All n” on its stack',
+    hint: 'In a window; clicking a collection in the Notes sidebar opens its own view',
     icon: 'folder',
     keywords: 'collection notes list previews window open',
     when: (c) => c.data.folders.some((f) => f.space === 'pages'),

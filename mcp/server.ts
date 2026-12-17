@@ -45,6 +45,8 @@ Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, r
 questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library.
+In the app a collection opens from the Notes sidebar (one click) or its stack on the Notes screen; its notes show as big
+previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its

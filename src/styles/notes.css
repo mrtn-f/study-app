@@ -255,16 +255,10 @@
 
 .ph-grid.shelf, .cs-grid.shelf { overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scroll-snap-type: y proximity; padding: 4px 10px 4px 6px; margin-left: -6px; margin-right: -10px; }
 .shelf > * { scroll-snap-align: start; scroll-margin-top: 4px; }
-/* switching on: the list pours out to the right like a liquid, the cards drop in one after another */
-.shelf.pour { animation: shelfPour 0.95s cubic-bezier(0.2, 0.9, 0.3, 1); }
+/* switching on: the box keeps its full height from the first frame (no clip that cuts the lower notes off and slides
+   down), the cards drop in one after another */
 .shelf.pour > * { animation: shelfDrop 0.75s cubic-bezier(0.2, 1.4, 0.35, 1) backwards; animation-delay: calc(min(var(--i, 0), 14) * 28ms); }
 .unpour { animation: shelfBack 0.7s cubic-bezier(0.2, 1.2, 0.35, 1); }
-@keyframes shelfPour {
-  0% { clip-path: inset(0 0 70% 0 round 40px); }
-  45% { clip-path: inset(0 0 6% 0 round 34px 26px 40px 22px); }
-  75% { clip-path: inset(0 0 0 0 round 18px); }
-  100% { clip-path: inset(-40px round 0); }
-}
 @keyframes shelfDrop {
   0% { opacity: 0; transform: translateY(-22px) scale(0.96, 0.92); }
   60% { opacity: 1; transform: translateY(3px) scale(1, 1.02); }
@@ -277,6 +271,9 @@
 }
 
 /* ------------------------------------------------------------------ "All notes" at the top of the Notes sidebar */
+/* notes inside a collection sit further in, with a faint line down from the collection */
+.pages-nav .tr.file.in-coll { position: relative; }
+.pages-nav .tr.file.in-coll::before { content: ''; position: absolute; left: calc(var(--guide, 17px)); top: 3px; bottom: 3px; width: 1.5px; border-radius: 1px; background: var(--line); }
 .nav-back { display: flex; align-items: center; gap: 6px; width: calc(100% - 8px); margin: 2px 4px 6px; padding: 6px 10px; border-radius: 9px; font-size: 13px; color: var(--muted); text-align: left; }
 .nav-back:hover { background: var(--btn-hover); color: var(--text); }
 .nav-back.here { color: var(--text); background: var(--btn-bg); }
@@ -290,7 +287,7 @@
 .cl-views { display: flex; }
 .cl-views .tb-seg { display: grid; place-items: center; padding: 0 9px; }
 .cl-list.large, .cl-list.grid { display: grid; gap: 14px; padding: 6px 18px 18px; }
-.cl-list.large { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.cl-list.large { grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); }
 .cl-list.grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .cl-tile { display: flex; flex-direction: column; gap: 8px; text-align: left; padding: 0; border-radius: 14px; color: var(--text); }
 .cl-list.grid .cl-tile { padding: 12px 14px; background: var(--btn-bg); min-height: 110px; }
@@ -310,7 +307,7 @@
 .cl-tile-text small { font-size: 11px; flex: none; }
 .cl-none { padding: 20px; }
 @media (prefers-reduced-motion: reduce) {
-  .shelf.pour, .shelf.pour > *, .unpour, .fn.shut:hover { animation: none; }
+  .shelf.pour > *, .unpour, .fn.shut:hover { animation: none; }
 }
 
 
@@ -367,7 +364,10 @@
 .nm-btn.danger:hover { color: var(--bad, #f28b82); }
 /* the collection's own page: the same views as the "All n" window */
 .cv-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 8px; }
-.cv-bar-row .eyebrow { margin: 0; }
+.cv-bar-row .eyebrow { margin: 0; flex: 1; }
+.cv-bar-row .shelf-knob { margin-bottom: 0; }
+/* collection view with the knob on: two rows that scroll inside, like Latest */
+.cl-list.cv-notes.shelf { overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scroll-snap-type: y proximity; padding: 4px 10px 4px 6px; margin-left: -6px; margin-right: -10px; }
 .cl-list.cv-notes { overflow: visible; padding: 0; margin-bottom: 30px; }
 .cl-list.cv-notes.list { gap: 4px; }
 .cl-list.cv-notes.list .cl-row { background: var(--panel); box-shadow: var(--panel-shadow); }

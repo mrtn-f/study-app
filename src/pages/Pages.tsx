@@ -30,7 +30,7 @@ import { confirmNote } from '../components/notes/Confirm';
 import { FRESH_EVENT } from '../components/notes/QuickNote';
 import { OverlayScroll } from '../components/notes/OverlayScroll';
 import { FormatIsland } from '../components/notes/FormatIsland';
-import { ShelfBox, ShelfHead, useShelf } from '../components/notes/Shelf';
+import { ShelfBox, ShelfHead, ShelfKnob, useShelf } from '../components/notes/Shelf';
 import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
 import '../styles/notes.css';
@@ -233,6 +233,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
   const [shelfPinned, setShelfPinned] = useShelf('pinned');
   const [shelfLatest, setShelfLatest] = useShelf('latest');
   const [shelfColls, setShelfColls] = useShelf('collections');
+  const [shelfColl, setShelfColl] = useShelf('collection');
   const pinned = shown.filter((p) => p.pinned);
   const latest = shown.filter((p) => !p.pinned);
   const temp = shown.filter((p) => p.expiresAt).sort((a, b) => a.expiresAt! - b.expiresAt!);
@@ -273,11 +274,17 @@ function NotesHome({ preview }: { preview?: boolean }) {
           <div className="cv-bar-row">
             <p className="eyebrow">NOTES</p>
             <ViewSwitch view={cvView} onChange={(v) => setUi('notes.cvView', v)} />
+            {shown.length > 0 && <ShelfKnob on={shelfColl} onChange={setShelfColl} label="Notes in the collection" />}
           </div>
-          <div className={`cl-list cv-notes ${cvView}`}>
-            <NoteTiles notes={shown} view={cvView} onPick={(id) => nav.openPage(id)} nm={nm} />
-            {!shown.length && <p className="muted cv-none">No notes in {cur.name} yet. Write one above, or drop notes onto the collection.</p>}
-          </div>
+          {shown.length ? (
+            <ShelfBox key={cvView} on={shelfColl} className={`cl-list cv-notes ${cvView}`} scrollRows={cvView === 'list' ? 6 : 2}>
+              <NoteTiles notes={shown} view={cvView} onPick={(id) => nav.openPage(id)} nm={nm} />
+            </ShelfBox>
+          ) : (
+            <div className={`cl-list cv-notes ${cvView}`}>
+              <p className="muted cv-none">No notes in {cur.name} yet. Write one above, or drop notes onto the collection.</p>
+            </div>
+          )}
           {!subColls.length && !preview && (
             <div className="cs-grid compact">
               <NewCollection parentId={cur.id} label="Collection inside" />

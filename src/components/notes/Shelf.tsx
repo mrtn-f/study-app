@@ -166,10 +166,11 @@ export function ShelfHead({ children, on, onChange, label, show = true }: { chil
 
 /**
  * The entries under a heading. Off: only as many as fit in `rows` rows of the grid (the grid's own column count is
- * measured), `tail` (e.g. "New collection") always keeps its place at the end. On: all of them in a box two rows high
- * that scrolls vertically. Switching pours the box open / folds it back.
+ * measured; without `rows` all of them), `tail` (e.g. "New collection") always keeps its place at the end. On: all of
+ * them in a box `scrollRows` rows high (two by default) that scrolls vertically. Switching pours the cards in / folds
+ * the box back.
  */
-export function ShelfBox({ on, className, rows, tail, children }: { on: boolean; className: string; rows: number; tail?: ReactNode; children: ReactNode }) {
+export function ShelfBox({ on, className, rows, scrollRows = 2, tail, children }: { on: boolean; className: string; rows?: number; scrollRows?: number; tail?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(4);
   const [rowH, setRowH] = useState(0);
@@ -201,13 +202,13 @@ export function ShelfBox({ on, className, rows, tail, children }: { on: boolean;
     return () => ro.disconnect();
   });
   const all = Children.toArray(children);
-  const room = cols * rows - (tail ? 1 : 0);
+  const room = rows === undefined ? all.length : cols * rows - (tail ? 1 : 0);
   const shown = on ? all : all.slice(0, Math.max(0, room));
   return (
     <div
       ref={ref}
       className={`${className} ${on ? 'shelf' : ''} ${anim}`}
-      style={on && rowH ? ({ maxHeight: rowH * 2 - gap + 8 } as CSSProperties) : undefined}
+      style={on && rowH ? ({ maxHeight: rowH * scrollRows - gap + 8 } as CSSProperties) : undefined}
     >
       {shown}
       {tail}
