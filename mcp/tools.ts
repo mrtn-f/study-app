@@ -1,0 +1,328 @@
+/*
+ * Pure dataset changes behind the connector's tools for quizzes, the Notes section (Pages), the Bin and supersets.
+ * mcp/server.ts wires them to MCP tools; tests/connector.test.ts covers them. Each returns the new dataset (unchanged
+ * when nothing could be done) and the message Claude gets back.
+ */
+import type { BinEntry, Dataset, DeckGroup, Folder, Item, QuizSet } from '../src/types';
+import { binOf, daysLeft, restoreOf } from '../src/lib/bin';
+import { toCardMarkdown } from '../src/lib/cardFormat';
+import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
+import { decksInGroup, ensureGroupPath, groupPath, moveGroup, pathLabel, removeGroup, setActive } from '../src/lib/supersets';
+import { folderPath, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
+import { uid } from '../src/lib/ids';
+import { DECK_COLORS } from '../src/lib/palette';
+
+export interface Out {
+  d: Dataset;
+  msg: string;
+}
+
+const lc = (s: string) => s.trim().toLowerCase();
+const slash = (d: Dataset, groupId: string | null | undefined) => pathLabel(d, groupId).replace(/ › /g, ' / ');
+const fpath = (d: Dataset, id: string | null) =>
+  folderPath(d, id)
+    .map((f) => f.name)
+    .join(' / ');
+
+/** by id, else by (case-insensitive) title; an ambiguous title is an error that lists the ids */
+function pick<T extends { id: string }>(list: T[], ref: string, name: (x: T) => string, what: string): { hit?: T; err?: string } {
+  const byId = list.find((x) => x.id === ref.trim());
+  if (byId) return { hit: byId };
+  const hits = list.filter((x) => lc(name(x)) === lc(ref));
+  if (hits.length === 1) return { hit: hits[0] };
+  if (hits.length > 1) return { err: `Several ${what}s are called "${ref.trim()}": ${hits.map((x) => x.id).join(', ')}. Pass the id.` };
+  return { err: `No ${what} called "${ref.trim()}". Use study_overview to see the names.` };
+}
+
+/* ------------------------------------------------------------------------------------------------ quizzes */
+
+export function quizRead(d: Dataset, ref: string, now = Date.now()): string {
+  const { hit: z, err } = pick(d.quizSets, ref, (x) => x.title, 'quiz');
+  if (!z) return err!;
+  const docs = z.sourceItemIds.map((id) => d.items.find((i) => i.id === id)?.title).filter(Boolean) as string[];
+  const md = toCardMarkdown({ deck: z.title, description: z.description, folder: fpath(d, z.folderId) || undefined }, z.questions, (id) => d.items.find((i) => i.id === id)?.title);
+  const attempts = d.quizzes.filter((q) => q.quizId === z.id && q.total > 0).sort((a, b) => b.at - a.at);
+  const info = [
+    `Quiz "${z.title}" (${z.id}) · ${z.questions.length} questions · filed under ${fpath(d, z.folderId) || 'no folder'}`,
+    docs.length ? `Documents: ${docs.join(', ')}` : 'Documents: none linked',
+    `Next due: ${dueLabel(quizDue(d, z), now)}${openAttempt(d, z.id) ? ' · an attempt is unfinished' : ''}`,
+    attempts.length
+      ? `Attempts (newest first): ${attempts
+          .slice(0, 10)
+          .map((q) => `${new Date(q.at).toISOString().slice(0, 10)} ${q.answered >= q.total ? `${q.correct}/${q.total}` : `unfinished ${q.answered}/${q.total}`}`)
+          .join(' · ')}`
+      : 'Not taken yet.',
+  ];
+  return `${info.join('\n')}\n\n${md}`;
+}
+
+export interface QuizChange {
+  quiz: string;
+  rename?: string;
+  description?: string;
+  folder?: string;
+  documents?: string[];
+  add_questions?: string;
+  replace_questions?: string;
+}
+
+export function quizUpdate(d: Dataset, a: QuizChange): Out {
+  const { hit: z, err } = pick(d.quizSets, a.quiz, (x) => x.title, 'quiz');
+  if (!z) return { d, msg: err! };
+  let next: QuizSet = { ...z };
+  const done: string[] = [];
+  const problems: string[] = [];
+  if (a.documents) {
+    const found = a.documents.map((r) => pick(d.items, r, (i) => i.title, 'document'));
+    for (const f of found) if (f.err) problems.push(f.err);
+    next.sourceItemIds = found.flatMap((f) => (f.hit ? [f.hit.id] : []));
+    done.push(`linked to ${next.sourceItemIds.length} document(s)`);
+  }
+  const sources = next.sourceItemIds.map((id) => d.items.find((i) => i.id === id)).filter((i): i is Item => !!i);
+  const md = a.replace_questions ?? a.add_questions;
+  if (md !== undefined) {
+    const { quiz: parsed, errors } = quizFromMarkdown(d, md, { sources, folderId: next.folderId });
+    for (const e of errors) problems.push(`line ${e.line}: ${e.message}`);
+    if (!parsed.questions.length) return { d, msg: `Nothing changed — no questions found.${problems.length ? `\n${problems.map((p) => `- ${p}`).join('\n')}` : ''}` };
+    next.questions = a.replace_questions !== undefined ? parsed.questions : [...next.questions, ...parsed.questions];
+    done.push(a.replace_questions !== undefined ? `questions replaced (${parsed.questions.length})` : `${parsed.questions.length} questions added`);
+  }
+  if (a.folder !== undefined) {
+    if (!a.folder.trim()) {
+      next.folderId = null;
+      done.push('filed under no folder');
+    } else {
+      const f = pick(
+        d.folders.filter((x) => x.space !== 'pages'),
+        a.folder,
+        (x) => x.name,
+        'Library folder',
+      );
+      if (f.hit) {
+        next.folderId = f.hit.id;
+        done.push(`filed under ${fpath(d, f.hit.id)}`);
+      } else problems.push(f.err!);
+    }
+  }
+  if (a.rename?.trim()) {
+    next.title = a.rename.trim();
+    done.push(`renamed to "${next.title}"`);
+  }
+  if (a.description !== undefined) {
+    next.description = a.description.trim() || undefined;
+    done.push('description set');
+  }
+  if (!done.length) return { d, msg: `Nothing changed.${problems.length ? ` ${problems.join(' ')}` : ''}` };
+  next = { ...next, updatedAt: Date.now() };
+  return {
+    d: { ...d, quizSets: d.quizSets.map((x) => (x.id === z.id ? next : x)) },
+    msg: `Quiz "${z.title}": ${done.join(', ')}.${problems.length ? `\nProblems:\n${problems.map((p) => `- ${p}`).join('\n')}` : ''}`,
+  };
+}
+
+/** like the app's Delete: the quiz and its results go for good (quizzes have no Bin) */
+export function quizDelete(d: Dataset, ref: string): Out {
+  const { hit: z, err } = pick(d.quizSets, ref, (x) => x.title, 'quiz');
+  if (!z) return { d, msg: err! };
+  const n = d.quizzes.filter((q) => q.quizId === z.id).length;
+  return {
+    d: { ...d, quizSets: d.quizSets.filter((x) => x.id !== z.id), quizzes: d.quizzes.filter((q) => q.quizId !== z.id) },
+    msg: `Quiz "${z.title}" deleted with ${n} result(s).`,
+  };
+}
+
+/* ------------------------------------------------------------------------------------------------ Notes section */
+
+export const TEMP_LABELS = TEMP_CHOICES.map((c) => c.label);
+
+export interface PageChange {
+  note: string;
+  rename?: string;
+  pinned?: boolean;
+  /** one of TEMP_LABELS, or 'keep' to make it permanent */
+  temporary?: string;
+  collection?: string;
+  copy_to_library?: string;
+}
+
+function ensureCollection(d: Dataset, name: string): { d: Dataset; id: string } {
+  const c = d.folders.find((f) => f.space === 'pages' && lc(f.name) === lc(name));
+  if (c) return { d, id: c.id };
+  const nc: Folder = { id: uid('f'), name: name.trim(), parentId: null, color: DECK_COLORS[d.folders.length % DECK_COLORS.length], createdAt: Date.now(), space: 'pages' };
+  return { d: { ...d, folders: [...d.folders, nc] }, id: nc.id };
+}
+
+export function pageOrganize(d0: Dataset, a: PageChange, now = Date.now()): Out {
+  const { hit: page, err } = pick(
+    d0.items.filter((i) => i.space === 'pages' && !i.draft),
+    a.note,
+    (i) => i.title,
+    'note in the Notes section',
+  );
+  if (!page) return { d: d0, msg: err! };
+  let d = d0;
+  const patch: Partial<Item> = {};
+  const done: string[] = [];
+  if (a.rename?.trim()) {
+    patch.title = a.rename.trim();
+    patch.autoTitle = undefined;
+    done.push(`renamed to "${patch.title}"`);
+  }
+  if (a.pinned !== undefined) {
+    patch.pinned = a.pinned || undefined;
+    done.push(a.pinned ? 'pinned' : 'unpinned');
+  }
+  if (a.temporary !== undefined) {
+    if (lc(a.temporary) === 'keep') {
+      patch.expiresAt = undefined;
+      done.push('kept (no longer temporary)');
+    } else {
+      const c = TEMP_CHOICES.find((x) => lc(x.label) === lc(a.temporary!));
+      if (!c) return { d: d0, msg: `"${a.temporary}" is not a choice. Use one of: ${TEMP_LABELS.join(', ')}, or keep.` };
+      patch.expiresAt = now + c.ms;
+      done.push(`temporary: goes to the Bin ${leftLabel(patch.expiresAt, now)}`);
+    }
+  }
+  if (a.collection !== undefined) {
+    if (a.collection.trim()) {
+      const r = ensureCollection(d, a.collection);
+      d = r.d;
+      patch.folderId = r.id;
+      done.push(`moved to collection ${a.collection.trim()}`);
+    } else {
+      patch.folderId = null;
+      done.push('taken out of its collection');
+    }
+  }
+  if (Object.keys(patch).length) d = { ...d, items: d.items.map((i) => (i.id === page.id ? { ...i, ...patch, updatedAt: now } : i)) };
+  if (a.copy_to_library !== undefined) {
+    let folderId: string | null = null;
+    if (a.copy_to_library.trim()) {
+      const f = pick(
+        d.folders.filter((x) => x.space !== 'pages'),
+        a.copy_to_library,
+        (x) => x.name,
+        'Library folder',
+      );
+      if (!f.hit) return { d: d0, msg: f.err! };
+      folderId = f.hit.id;
+    }
+    const r = copyToLibrary(d, page.id, folderId);
+    d = r.data;
+    done.push(`copied to the Library${folderId ? ` (${fpath(d, folderId)})` : ''} as ${r.id}`);
+  }
+  if (!done.length) return { d: d0, msg: 'Nothing to change.' };
+  return { d, msg: `"${page.title}": ${done.join(', ')}.` };
+}
+
+/* ------------------------------------------------------------------------------------------------ Bin */
+
+export type BinKind = 'note' | 'file' | 'folder' | 'set';
+
+export function binList(d: Dataset, now = Date.now()): string {
+  if (!d.bin.length) return 'The Bin is empty.';
+  const what = (e: BinEntry) =>
+    e.kind === 'deck' ? `set, ${e.cards.length} cards` : e.kind === 'folder' ? `folder with ${e.items.length} item(s), ${e.decks.length} set(s)` : e.items[0]?.space === 'pages' ? 'note (Notes section)' : (e.items[0]?.kind ?? 'item');
+  return [
+    `# Bin (${d.bin.length}) — entries are removed for good after 14 days`,
+    ...d.bin.map((e) => `- ${e.title} (${e.id}) · ${what(e)} · deleted ${new Date(e.deletedAt).toISOString().slice(0, 10)} · ${daysLeft(e, now)} day(s) left`),
+  ].join('\n');
+}
+
+/** move a note / file / folder (Library folder or Notes collection) / set to the Bin, like ⌫ in the app */
+export function binMove(d: Dataset, kind: BinKind, ref: string): Out {
+  if (kind === 'set') {
+    const { hit, err } = pick(d.decks, ref, (k) => k.title, 'set');
+    if (!hit) return { d, msg: err! };
+    const r = binOf(d, 'deck', hit.id);
+    return { d: r.data, msg: `Set "${hit.title}" moved to the Bin (${r.entryId}); restorable for 14 days.` };
+  }
+  if (kind === 'folder') {
+    const { hit, err } = pick(d.folders, ref, (f) => f.name, 'folder or collection');
+    if (!hit) return { d, msg: err! };
+    const r = binOf(d, 'folder', hit.id);
+    const e = r.data.bin[0];
+    return { d: r.data, msg: `${hit.space === 'pages' ? 'Collection' : 'Folder'} "${hit.name}" moved to the Bin with ${e.items.length} item(s) and ${e.decks.length} set(s) (${r.entryId}); restorable for 14 days.` };
+  }
+  const list = d.items.filter((i) => !i.draft && (kind === 'note' ? i.kind === 'note' : i.kind !== 'note'));
+  const { hit, err } = pick(list, ref, (i) => i.title, kind);
+  if (!hit) return { d, msg: err! };
+  const r = binOf(d, 'item', hit.id);
+  return { d: r.data, msg: `"${hit.title}" moved to the Bin (${r.entryId}); restorable for 14 days.` };
+}
+
+export function binRestore(d: Dataset, ref: string): Out {
+  const { hit, err } = pick(d.bin, ref, (e) => e.title, 'Bin entry');
+  if (!hit) return { d, msg: err!.replace('Use study_overview', 'Use bin_list') };
+  return { d: restoreOf(d, hit.id), msg: `"${hit.title}" restored.` };
+}
+
+/* ------------------------------------------------------------------------------------------------ supersets */
+
+/** a superset by id, by path ("Uni / Semester 3") or by a unique title — never creates one */
+export function findGroup(d: Dataset, ref: string): { hit?: DeckGroup; err?: string } {
+  const byId = d.deckGroups.find((g) => g.id === ref.trim());
+  if (byId) return { hit: byId };
+  const parts = ref
+    .split(/\s*(?:\/|›|>)\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length > 1) {
+    let parent: string | null = null;
+    let g: DeckGroup | undefined;
+    for (const t of parts) {
+      g = d.deckGroups.find((x) => x.parentId === parent && lc(x.title) === lc(t));
+      if (!g) return { err: `No superset "${ref.trim()}". Use study_overview to see the supersets.` };
+      parent = g.id;
+    }
+    return { hit: g };
+  }
+  return pick(d.deckGroups, ref, (g) => g.title, 'superset');
+}
+
+export interface SupersetChange {
+  superset: string;
+  action: 'create' | 'rename' | 'move' | 'remove' | 'activate' | 'deactivate';
+  /** rename: the new title; move: the new parent path ("" = top level) */
+  to?: string;
+}
+
+export function supersetManage(d: Dataset, a: SupersetChange): Out {
+  if (a.action === 'create') {
+    const had = findGroup(d, a.superset).hit;
+    const r = ensureGroupPath(d, a.superset);
+    if (!r.id) return { d, msg: 'Give a superset path, e.g. "Uni / Semester 3".' };
+    return { d: r.d, msg: had ? `Superset ${slash(r.d, r.id)} already exists (${r.id}).` : `Superset ${slash(r.d, r.id)} created (${r.id}).` };
+  }
+  const { hit: g, err } = findGroup(d, a.superset);
+  if (!g) return { d, msg: err! };
+  const label = slash(d, g.id);
+  if (a.action === 'rename') {
+    const t = a.to?.trim();
+    if (!t) return { d, msg: 'rename needs "to": the new title.' };
+    if (d.deckGroups.some((x) => x.id !== g.id && x.parentId === g.parentId && lc(x.title) === lc(t))) return { d, msg: `There already is a superset "${t}" next to it.` };
+    const out = { ...d, deckGroups: d.deckGroups.map((x) => (x.id === g.id ? { ...x, title: t, updatedAt: Date.now() } : x)) };
+    return { d: out, msg: `Superset ${label} renamed to ${slash(out, g.id)}.` };
+  }
+  if (a.action === 'move') {
+    let dd = d;
+    let parentId: string | null = null;
+    if (a.to?.trim()) {
+      const p = ensureGroupPath(d, a.to);
+      dd = p.d;
+      parentId = p.id;
+    }
+    if (parentId && (parentId === g.id || groupPath(dd, parentId).some((x) => x.id === g.id))) return { d, msg: `Can't move ${label} into itself.` };
+    const out = moveGroup(dd, g.id, parentId);
+    return { d: out, msg: `Superset moved: ${label} → ${slash(out, g.id)}.` };
+  }
+  if (a.action === 'remove') {
+    const out = removeGroup(d, g.id);
+    const up = g.parentId ? slash(d, g.parentId) : 'the top level';
+    return { d: out, msg: `Superset ${label} removed; its sets and supersets moved up to ${up}. No cards were deleted.` };
+  }
+  const decks = decksInGroup(d, g.id);
+  if (!decks.length) return { d, msg: `Superset ${label} holds no sets.` };
+  const active = a.action === 'activate';
+  return { d: setActive(d, decks.map((k) => k.id), active), msg: `${decks.length} set(s) in ${label} made ${active ? 'active' : 'inactive'}.` };
+}

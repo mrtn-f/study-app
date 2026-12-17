@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import { emptyDataset, type Dataset, type Item } from '../src/types';
+import { ensureGroupPath } from '../src/lib/supersets';
+import { newSrs } from '../src/lib/importers';
+import { quizFromMarkdown } from '../src/lib/quizzes';
+import { binList, binMove, binRestore, findGroup, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage } from '../mcp/tools';
+
+const note = (id: string, title: string, folderId: string | null, extra: Partial<Item> = {}): Item => ({
+  id,
+  kind: 'note',
+  title,
+  folderId,
+  content: `# ${title}\n\n## Intro\n\ntext`,
+  createdAt: 0,
+  updatedAt: 0,
+  ...extra,
+});
+
+function sample(): Dataset {
+  let d = emptyDataset();
+  d.folders = [
+    { id: 'bio', name: 'Biology', parentId: null, color: '#000', createdAt: 0 },
+    { id: 'chem', name: 'Chemistry', parentId: null, color: '#000', createdAt: 0 },
+    { id: 'ideas', name: 'Ideas', parentId: null, color: '#000', createdAt: 0, space: 'pages' },
+  ];
+  d.items = [note('n1', 'Cells', 'bio'), note('n2', 'Atoms', 'chem'), note('p1', 'Shopping', null, { space: 'pages' })];
+  const q = quizFromMarkdown(d, '---\ndeck: Cells quiz\n---\n\n## TF: Cells have walls\n= false\n? Only plants.\n', { sources: [d.items[0]] }).quiz;
+  d.quizSets = [q];
+  d.quizzes = [{ id: 'r1', deckId: '', quizId: q.id, at: Date.UTC(2026, 11, 1), total: 1, correct: 1, answered: 1, cardIds: [] }];
+  const g = ensureGroupPath(d, 'Uni / Semester 3 / Algorithms');
+  d = g.d;
+  d.decks = [
+    { id: 'k1', title: 'Sorting', folderId: null, color: '#000', createdAt: 0, updatedAt: 0, groupId: g.id },
+    { id: 'k2', title: 'Graphs', folderId: 'bio', color: '#000', createdAt: 0, updatedAt: 0, groupId: g.id },
+  ];
+  d.cards = d.decks.map((k, i) => ({ id: `c${i}`, deckId: k.id, type: 'basic' as const, front: 'q', back: 'a', srs: newSrs(), createdAt: 0 }));
+  return d;
+}
+
+describe('connector: quizzes', () => {
+  it('reads a quiz as Card Markdown with its documents and scores', () => {
+    const d = sample();
+    const out = quizRead(d, 'cells quiz');
+    expect(out).toContain('## TF: Cells have walls');
+    expect(out).toContain('Documents: Cells');
+    expect(out).toContain('2026-12-01 1/1');
+    expect(quizRead(d, 'nope')).toContain('No quiz called');
+  });
+  it('renames, refiles, relinks and adds / replaces questions; scores stay', () => {
+    const d = sample();
+    const add = quizUpdate(d, { quiz: 'Cells quiz', add_questions: '## Q: What is a cell?\nA: The unit of life\n', rename: 'Cell basics', folder: 'Chemistry', documents: ['Cells', 'Atoms', 'Missing'] });
+    const z = add.d.quizSets[0];
+    expect(z.title).toBe('Cell basics');
+    expect(z.questions).toHaveLength(2);
+    expect(z.folderId).toBe('chem');
+    expect(z.sourceItemIds).toEqual(['n1', 'n2']);
+    expect(add.msg).toContain('No document called "Missing"');
+    expect(add.d.quizzes).toHaveLength(1);
+    const rep = quizUpdate(add.d, { quiz: z.id, replace_questions: '## TF: Atoms are small\n= true\n' });
+    expect(rep.d.quizSets[0].questions.map((q) => q.front)).toEqual(['Atoms are small']);
+    const bad = quizUpdate(d, { quiz: 'Cells quiz', replace_questions: 'no questions here' });
+    expect(bad.d).toBe(d);
+  });
+  it('deletes a quiz with its results', () => {
+    const d = sample();
+    const r = quizDelete(d, 'Cells quiz');
+    expect(r.d.quizSets).toHaveLength(0);
+    expect(r.d.quizzes).toHaveLength(0);
+  });
+});
+
+describe('connector: Notes section', () => {
+  it('pins, renames, moves into a new collection and makes temporary', () => {
+    const d = sample();
+    const r = pageOrganize(d, { note: 'shopping', pinned: true, rename: 'Groceries', collection: 'Errands', temporary: '24 hours' }, 1000);
+    const p = r.d.items.find((i) => i.id === 'p1')!;
+    expect(p).toMatchObject({ title: 'Groceries', pinned: true, expiresAt: 1000 + 24 * 3600_000 });
+    const col = r.d.folders.find((f) => f.id === p.folderId)!;
+    expect(col).toMatchObject({ name: 'Errands', space: 'pages' });
+    const kept = pageOrganize(r.d, { note: 'Groceries', temporary: 'keep', collection: '' });
+    expect(kept.d.items.find((i) => i.id === 'p1')).toMatchObject({ expiresAt: undefined, folderId: null });
+    expect(pageOrganize(d, { note: 'Shopping', temporary: '2 years' }).d).toBe(d);
+  });
+  it('only finds Notes-section notes and copies into the Library', () => {
+    const d = sample();
+    expect(pageOrganize(d, { note: 'Cells', pinned: true }).msg).toContain('No note in the Notes section');
+    const r = pageOrganize(d, { note: 'Shopping', copy_to_library: 'Biology' });
+    const copy = r.d.items.find((i) => i.title === 'Shopping' && i.space !== 'pages')!;
+    expect(copy.folderId).toBe('bio');
+    expect(r.d.items.filter((i) => i.title === 'Shopping')).toHaveLength(2);
+  });
+});
+
+describe('connector: Bin', () => {
+  it('moves notes, folders and sets to the Bin and restores them', () => {
+    let d = sample();
+    d = binMove(d, 'note', 'Cells').d;
+    d = binMove(d, 'set', 'Sorting').d;
+    expect(d.items.some((i) => i.id === 'n1')).toBe(false);
+    expect(d.cards.some((c) => c.deckId === 'k1')).toBe(false);
+    const f = binMove(d, 'folder', 'Biology');
+    expect(f.msg).toContain('1 set(s)');
+    d = f.d;
+    expect(d.decks.map((k) => k.id)).toEqual([]);
+    expect(binList(d)).toMatch(/Biology .* folder with 0 item\(s\), 1 set\(s\)/);
+    d = binRestore(d, 'Sorting').d;
+    expect(d.decks.map((k) => k.id)).toEqual(['k1']);
+    expect(d.cards.some((c) => c.deckId === 'k1')).toBe(true);
+    expect(binRestore(d, 'nothing').msg).toContain('bin_list');
+    expect(binMove(d, 'file', 'Atoms').msg).toContain('No file called');
+  });
+  it('asks for an id when titles clash', () => {
+    const d = sample();
+    d.items.push(note('n3', 'Cells', 'chem'));
+    const r = binMove(d, 'note', 'Cells');
+    expect(r.d).toBe(d);
+    expect(r.msg).toContain('n1, n3');
+    expect(binMove(d, 'note', 'n3').d.items.map((i) => i.id)).not.toContain('n3');
+  });
+});
+
+describe('connector: supersets', () => {
+  it('finds by path, creates, renames and moves without loops', () => {
+    let d = sample();
+    expect(findGroup(d, 'Uni / Semester 3').hit?.title).toBe('Semester 3');
+    expect(findGroup(d, 'Uni / Nope').err).toBeTruthy();
+    const c = supersetManage(d, { superset: 'Languages / Spanish', action: 'create' });
+    d = c.d;
+    expect(findGroup(d, 'Languages › Spanish').hit).toBeTruthy();
+    expect(supersetManage(d, { superset: 'Languages / Spanish', action: 'create' }).msg).toContain('already exists');
+    d = supersetManage(d, { superset: 'Semester 3', action: 'rename', to: 'Winter term' }).d;
+    expect(findGroup(d, 'Uni / Winter term / Algorithms').hit).toBeTruthy();
+    const loop = supersetManage(d, { superset: 'Uni', action: 'move', to: 'Uni / Winter term' });
+    expect(loop.d).toBe(d);
+    d = supersetManage(d, { superset: 'Algorithms', action: 'move', to: '' }).d;
+    expect(findGroup(d, 'Algorithms').hit?.parentId).toBeNull();
+  });
+  it('removes a superset without deleting sets and toggles all sets active', () => {
+    let d = sample();
+    d = supersetManage(d, { superset: 'Uni', action: 'deactivate' }).d;
+    expect(d.decks.every((k) => k.inactive)).toBe(true);
+    d = supersetManage(d, { superset: 'Uni', action: 'activate' }).d;
+    expect(d.decks.some((k) => k.inactive)).toBe(false);
+    const sem = findGroup(d, 'Uni / Semester 3').hit!;
+    d = supersetManage(d, { superset: 'Uni / Semester 3 / Algorithms', action: 'remove' }).d;
+    expect(d.decks.every((k) => k.groupId === sem.id)).toBe(true);
+    expect(d.cards).toHaveLength(2);
+  });
+});
