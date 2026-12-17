@@ -27,7 +27,7 @@ import { Quiz } from '../components/Quiz';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { NoteView } from '../views/NoteView';
-import { PdfView } from '../views/PdfView';
+import { PdfView } from '../views/PdfViewLazy';
 import { resolveWiki, sourceAnchor } from '../components/WindowManager';
 import { timeAgo } from '../lib/actions';
 

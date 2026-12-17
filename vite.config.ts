@@ -11,9 +11,24 @@ function localApi(): Plugin {
   };
 }
 
+/** libraries in chunks of their own: smaller main bundle, and they stay cached when only the app code changes */
+const VENDOR: [string, RegExp][] = [
+  // the polyfills share React's chunk so they still run before any library code (src/polyfills.ts)
+  ['vendor', /\/node_modules\/(react|react-dom|scheduler|core-js)\/|\/src\/polyfills\.ts$/],
+  ['katex', /\/node_modules\/katex\//],
+  ['highlight', /\/node_modules\/highlight\.js\//],
+  ['markdown', /\/node_modules\/marked\//],
+  ['capacitor', /\/node_modules\/@capacitor\//],
+];
+function manualChunks(id: string) {
+  for (const [name, re] of VENDOR) if (re.test(id)) return name;
+}
+
 export default defineConfig({
   plugins: [react(), localApi()],
   base: './',
   server: { port: 5183, strictPort: true },
   preview: { port: 4183, strictPort: true },
+  // pdf.js (~500 kB) is the largest chunk and loads only when a PDF is opened
+  build: { chunkSizeWarningLimit: 600, rollupOptions: { output: { manualChunks } } },
 });

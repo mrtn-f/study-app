@@ -6,8 +6,7 @@
  * - Restore all / Empty the Bin act on the open tab and ask first; deleting one entry for good asks too.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
 import type { BinEntry } from '../types';
 import { useStore, useUi } from '../store';
 import { BIN_DAYS, daysLeft, deleteForever, restoreOf } from '../lib/bin';
@@ -17,8 +16,6 @@ import { Icon, itemIcon } from '../components/Icon';
 import { Md } from '../components/CardView';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export type BinTab = 'library' | 'notes' | 'decks';
 type View = 'list' | 'grid' | 'large';
@@ -274,11 +271,13 @@ function PdfThumb({ fileId }: { fileId: string }) {
     const el = canvas.current;
     if (!el) return;
     let cancelled = false;
-    let task: ReturnType<typeof pdfjs.getDocument> | null = null;
+    let task: PDFDocumentLoadingTask | null = null;
     const io = new IntersectionObserver(async ([en]) => {
       if (!en.isIntersecting || task) return;
       io.disconnect();
       try {
+        const { pdfjs } = await import('../lib/pdfjs');
+        if (cancelled) return;
         task = pdfjs.getDocument({ url: fileUrl(fileId) });
         const doc = await task.promise;
         const page = await doc.getPage(1);

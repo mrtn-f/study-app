@@ -15,9 +15,7 @@ async function pdfText(item: Item, maxChars: number): Promise<string> {
 }
 
 async function pdfSourceText(src: { url: string } | { data: ArrayBuffer }, maxChars: number): Promise<string> {
-  const pdfjs = await import('pdfjs-dist');
-  const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
-  pdfjs.GlobalWorkerOptions.workerSrc ||= worker;
+  const { pdfjs } = await import('./pdfjs');
   const doc = await pdfjs.getDocument(src).promise;
   let out = '';
   for (let p = 1; p <= doc.numPages && out.length < maxChars; p++) {
