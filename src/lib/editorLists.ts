@@ -1,0 +1,236 @@
+/*
+ * Lists in the rich text editor, done by hand instead of execCommand('insertUnorderedList'): Chrome puts the new
+ * list inside the <p> it came from ("<p><ul>…</ul></p>"), which the Markdown step then read as one line, and an
+ * inserted to-do replaced the selected text.
+ *
+ * - `unnest(root)`: repairs what the browser left: lists / quotes / paragraphs inside a <p> are lifted out, loose
+ *   text straight in the editor gets a <p>, stray <li>s get a <ul>. The caret stays where it was.
+ * - `toggleList(root, range, kind)`: every line the selection touches (or the caret's line) becomes a bulleted,
+ *   numbered or to-do item, keeping its text; when all of them already are that kind, they become paragraphs again.
+ *   To-do items are `<li><input type="checkbox">&nbsp;text</li>`, as renderMarkdown makes them.
+ */
+
+export type ListKind = 'ul' | 'ol' | 'todo';
+
+const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|HR|FIGURE)$/;
+const isBlockEl = (n: Node): n is HTMLElement => n.nodeType === 1 && (BLOCK.test((n as HTMLElement).tagName) || (n as HTMLElement).classList.contains('math-block'));
+const isList = (n: Node | null): boolean => !!n && n.nodeType === 1 && /^(UL|OL)$/.test((n as HTMLElement).tagName);
+const boxOf = (li: Element) => li.querySelector<HTMLInputElement>(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+
+/** keep the selection's nodes and offsets across moves (moved nodes stay the same nodes) */
+function keepSelection<T>(root: HTMLElement, fn: () => T): T {
+  const s = window.getSelection();
+  const r = s?.rangeCount ? s.getRangeAt(0) : null;
+  const a = r && root.contains(r.startContainer) ? { sn: r.startContainer, so: r.startOffset, en: r.endContainer, eo: r.endOffset } : null;
+  const out = fn();
+  if (a && s && root.contains(a.sn) && root.contains(a.en)) {
+    try {
+      s.setBaseAndExtent(a.sn, a.so, a.en, a.eo);
+    } catch {
+      /* offsets no longer fit: leave the browser's caret */
+    }
+  }
+  return out;
+}
+
+/** lift blocks out of the <p> they ended up in; wrap loose text and stray items */
+export function unnest(root: HTMLElement): boolean {
+  let changed = false;
+  const fix = () => {
+    // loose inline content straight in the editor → <p>
+    let run: Node[] = [];
+    const flush = (before: Node | null) => {
+      if (run.some((n) => n.nodeType === 1 || (n.textContent ?? '').trim())) {
+        const p = document.createElement('p');
+        root.insertBefore(p, before);
+        run.forEach((n) => p.append(n));
+        changed = true;
+      }
+      run = [];
+    };
+    for (const n of Array.from(root.childNodes)) {
+      if (isBlockEl(n)) flush(n);
+      else run.push(n);
+    }
+    flush(null);
+    for (const el of Array.from(root.children) as HTMLElement[]) {
+      // a stray <li> at the top
+      if (el.tagName === 'LI') {
+        const prev = el.previousElementSibling;
+        if (prev?.tagName === 'UL') prev.append(el);
+        else {
+          const ul = document.createElement('ul');
+          el.before(ul);
+          ul.append(el);
+        }
+        changed = true;
+        continue;
+      }
+      if (el.tagName !== 'P' || !Array.from(el.childNodes).some(isBlockEl)) continue;
+      // <p>text<ul>…</ul>more</p> → <p>text</p><ul>…</ul><p>more</p>
+      const parts: Node[] = [];
+      let inl: Node[] = [];
+      const push = () => {
+        if (inl.some((n) => n.nodeType === 1 || (n.textContent ?? '').trim())) {
+          const p = document.createElement('p');
+          inl.forEach((n) => p.append(n));
+          parts.push(p);
+        }
+        inl = [];
+      };
+      for (const c of Array.from(el.childNodes)) {
+        if (isBlockEl(c)) {
+          push();
+          parts.push(c);
+        } else inl.push(c);
+      }
+      push();
+      el.replaceWith(...parts);
+      changed = true;
+    }
+  };
+  keepSelection(root, fix);
+  // a list inside a list's <p> etc. can need a second pass
+  if (changed) unnest(root);
+  return changed;
+}
+
+/** the lines (top-level blocks or list items) a range touches */
+function linesIn(root: HTMLElement, r: Range): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (const top of Array.from(root.children) as HTMLElement[]) {
+    if (!r.intersectsNode(top)) continue;
+    if (isList(top)) {
+      for (const li of Array.from(top.children) as HTMLElement[]) if (li.tagName === 'LI' && r.intersectsNode(li)) out.push(li);
+    } else if (/^(P|DIV|H[1-6])$/.test(top.tagName) && !top.classList.contains('math-block')) out.push(top);
+  }
+  // a range that ends at offset 0 of the next line doesn't take that line
+  if (out.length > 1 && r.endOffset === 0) {
+    const last = out[out.length - 1];
+    if (last.contains(r.endContainer) && !last.contains(r.startContainer)) {
+      const pre = document.createRange();
+      pre.selectNodeContents(last);
+      pre.setEnd(r.endContainer, r.endOffset);
+      if (!pre.toString()) out.pop();
+    }
+  }
+  return out;
+}
+
+const kindOf = (li: HTMLElement): ListKind | null => (li.tagName !== 'LI' ? null : boxOf(li) ? 'todo' : li.parentElement?.tagName === 'OL' ? 'ol' : 'ul');
+
+/** the list items, lifted out of their list as paragraphs (the list is split around them) */
+function itemsToParagraphs(lis: HTMLElement[]): HTMLElement[] {
+  const list = lis[0].parentElement!;
+  const items = Array.from(list.children) as HTMLElement[];
+  const first = items.indexOf(lis[0]);
+  const last = items.indexOf(lis[lis.length - 1]);
+  const before = items.slice(0, first);
+  const after = items.slice(last + 1);
+  const ps: Node[] = [];
+  for (const li of items.slice(first, last + 1)) {
+    const box = boxOf(li);
+    if (box) {
+      const next = box.nextSibling;
+      box.remove();
+      if (next?.nodeType === 3) next.textContent = (next.textContent ?? '').replace(/^[\u00a0 ]/, '');
+    }
+    const p = document.createElement('p');
+    const nested: Node[] = [];
+    for (const c of Array.from(li.childNodes)) {
+      if (isList(c)) nested.push(c);
+      else if (c.nodeType === 1 && (c as HTMLElement).tagName === 'P') p.append(...Array.from(c.childNodes));
+      else p.append(c);
+    }
+    if (!p.childNodes.length || !(p.textContent ?? '').replace(/\u00a0/g, '').trim() && !p.querySelector('img, .math-atom, br')) p.append(document.createElement('br'));
+    ps.push(p, ...nested);
+  }
+  const tag = list.tagName.toLowerCase();
+  const out: Node[] = [];
+  if (before.length) {
+    const l = document.createElement(tag);
+    if (tag === 'ol' && list.getAttribute('start')) l.setAttribute('start', list.getAttribute('start')!);
+    l.append(...before);
+    out.push(l);
+  }
+  out.push(...ps);
+  if (after.length) {
+    const l = document.createElement(tag);
+    l.append(...after);
+    out.push(l);
+  }
+  list.replaceWith(...out);
+  return ps.filter((n): n is HTMLElement => n.nodeType === 1 && (n as HTMLElement).tagName === 'P');
+}
+
+/** make the selected lines a list of this kind, or plain paragraphs again when they already are one */
+export function toggleList(root: HTMLElement, r: Range, kind: ListKind): void {
+  unnest(root);
+  let lines = linesIn(root, r);
+  if (!lines.length) {
+    // empty editor
+    const p = document.createElement('p');
+    p.append(document.createElement('br'));
+    root.append(p);
+    lines = [p];
+  }
+  const off = lines.every((l) => kindOf(l) === kind);
+  const s = window.getSelection();
+  const caret = { node: r.endContainer, off: r.endOffset };
+  const made: HTMLElement[] = [];
+
+  keepSelection(root, () => {
+    // first lift every touched list item out of its list, as paragraphs
+    const blocks: HTMLElement[] = [];
+    let group: HTMLElement[] = [];
+    const flushGroup = () => {
+      if (group.length) blocks.push(...itemsToParagraphs(group));
+      group = [];
+    };
+    for (const l of lines) {
+      if (l.tagName === 'LI') {
+        if (group.length && group[0].parentElement !== l.parentElement) flushGroup();
+        group.push(l);
+      } else {
+        flushGroup();
+        blocks.push(l);
+      }
+    }
+    flushGroup();
+    if (off) return void made.push(...blocks);
+    // then wrap them in one list
+    const list = document.createElement(kind === 'ol' ? 'ol' : 'ul');
+    blocks[0].before(list);
+    for (const b of blocks) {
+      const li = document.createElement('li');
+      const kids = Array.from(b.childNodes).filter((c) => !(c.nodeType === 1 && (c as HTMLElement).tagName === 'BR' && b.childNodes.length === 1));
+      if (kind === 'todo') {
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        li.append(box, document.createTextNode('\u00a0'));
+      }
+      li.append(...kids);
+      if (!kids.length && kind !== 'todo') li.append(document.createElement('br'));
+      list.append(li);
+      made.push(li);
+      b.remove();
+    }
+    // join a neighbouring list of the same kind
+    const same = (n: Element | null): boolean => !!n && isList(n) && n.tagName === list.tagName && Array.from(n.children).every((li) => kindOf(li as HTMLElement) === kind);
+    const prev = list.previousElementSibling;
+    if (same(prev)) {
+      prev!.append(...Array.from(list.childNodes));
+      list.remove();
+    }
+  });
+
+  // the caret's own node was an empty line that is gone now: put it at the end of the last new line
+  const lastLine = made[made.length - 1];
+  if (s && lastLine && !root.contains(caret.node)) {
+    const end = document.createRange();
+    end.selectNodeContents(lastLine);
+    end.collapse(false);
+    s.removeAllRanges();
+    s.addRange(end);
+  }
+}

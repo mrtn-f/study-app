@@ -14,6 +14,7 @@ import { htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
 import { HeadingFolds } from './HeadingFolds';
+import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -91,6 +92,23 @@ function placeInline(range: Range, html: string): HTMLElement {
   s?.removeAllRanges();
   s?.addRange(r);
   return node;
+}
+
+/** pasted text keeps its lines: a single line break stays a break (Markdown would join the lines), extra blank lines
+ *  stay empty lines; code blocks are left alone */
+export function keepLines(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split(/(^```[\s\S]*?^```[^\n]*$)/m)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part
+            .replace(/\n{3,}/g, (m) => `\n\n${'&nbsp;\n\n'.repeat(m.length - 2)}`)
+            // not before a list item / quote / heading / table row, which start a new block anyway
+            .replace(/([^\n])\n(?!\n|\s*(?:[-*+]\s|\d+[.)]\s|>|#|\|))/g, '$1  \n'),
+    )
+    .join('');
 }
 
 export function RichEditor({
@@ -349,18 +367,32 @@ export function RichEditor({
     exec('insertHTML', (tag === 'mark' ? `<mark class="hl ${cls || 'hl-yellow'}">${inner}</mark>` : `<code>${inner}</code>`) + '&#8203;');
     after();
   };
+  /** bulleted / numbered / to-do list from the selected lines (or back to text); see lib/editorLists.ts */
+  const listCmd = (kind: ListKind) => {
+    restoreRange();
+    const s = window.getSelection();
+    if (!ref.current || !s?.rangeCount || !ref.current.contains(s.anchorNode)) return;
+    toggleList(ref.current, s.getRangeAt(0), kind);
+    setBlockMenu(false);
+    after();
+  };
+  /** kind of the list item the caret is in */
+  const caretListKind = (): ListKind | null => {
+    const n = window.getSelection()?.anchorNode ?? null;
+    const li = (n instanceof Element ? n : n?.parentElement)?.closest('li');
+    if (!li || !ref.current?.contains(li)) return null;
+    return li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]') ? 'todo' : li.parentElement?.tagName === 'OL' ? 'ol' : 'ul';
+  };
   const setBlock = (tag: string) => {
+    if (tag === 'ul' || tag === 'ol') return listCmd(tag);
     restoreRange();
     const cur = active.block;
-    if (tag === 'ul' || tag === 'ol') {
-      if (cur !== tag) {
-        if (cur === 'ul' || cur === 'ol') exec(cur === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
-        exec(tag === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
-      }
-    } else {
-      if (cur === 'ul' || cur === 'ol') exec(cur === 'ul' ? 'insertUnorderedList' : 'insertOrderedList');
-      exec('formatBlock', tag === cur && tag !== 'p' ? 'p' : tag);
+    if (cur === 'ul' || cur === 'ol') {
+      // out of the list first, keeping the text
+      const s = window.getSelection();
+      if (ref.current && s?.rangeCount) toggleList(ref.current, s.getRangeAt(0), caretListKind() ?? cur);
     }
+    exec('formatBlock', tag === cur && tag !== 'p' ? 'p' : tag);
     setBlockMenu(false);
     after();
   };
@@ -520,10 +552,7 @@ export function RichEditor({
         icon: '☐',
         keys: '[]',
         group: 'Basic blocks',
-        run: () => {
-          exec('insertHTML', '<ul><li><input type="checkbox">&nbsp;</li></ul>');
-          after();
-        },
+        run: () => listCmd('todo'),
       },
       { id: 'quote', label: 'Quote', icon: '❝', keys: '>', group: 'Basic blocks', run: () => setBlock('blockquote') },
       { id: 'code', label: 'Code block', icon: '</>', keys: '```', group: 'Basic blocks', run: () => setBlock('pre') },
@@ -592,7 +621,7 @@ export function RichEditor({
       '*': () => setBlock('ul'),
       '1.': () => setBlock('ol'),
       '>': () => setBlock('blockquote'),
-      '[]': () => exec('insertHTML', '<input type="checkbox">&nbsp;'),
+      '[]': () => listCmd('todo'),
     };
     const fn = map[before];
     if (!fn || blk.tagName === 'LI' && before !== '[]') return false;
@@ -676,22 +705,28 @@ export function RichEditor({
           save();
           return;
         }
-        window.setTimeout(() => {
-          const s2 = window.getSelection();
-          const n2 = s2?.anchorNode ?? null;
-          const li2 = (n2 instanceof Element ? n2 : n2?.parentElement)?.closest('li');
-          if (!li2 || li2 === li || li2.querySelector('input[type=checkbox]')) return;
-          const box = document.createElement('input');
-          box.type = 'checkbox';
-          const first = li2.firstChild;
-          if (first && first.nodeName === 'BR') first.remove();
-          li2.prepend(box, document.createTextNode('\u00a0'));
-          const r = document.createRange();
-          r.setStart(li2.childNodes[1], 1);
-          s2!.removeAllRanges();
-          s2!.addRange(r);
-          save();
-        }, 0);
+        // split the item at the caret ourselves (synchronously, so fast typing can't outrun it): the rest of the
+        // line goes into a new to-do with its own box
+        e.preventDefault();
+        const r0 = s!.getRangeAt(0);
+        r0.deleteContents();
+        const tail = document.createRange();
+        tail.setStart(r0.startContainer, r0.startOffset);
+        tail.setEnd(li, li.childNodes.length);
+        const rest = tail.extractContents();
+        const nested = Array.from(rest.childNodes).filter((c) => c.nodeType === 1 && /^(UL|OL)$/.test((c as HTMLElement).tagName));
+        nested.forEach((c) => rest.removeChild(c));
+        const li2 = document.createElement('li');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        const pad = document.createTextNode('\u00a0');
+        li2.append(box, pad, rest, ...nested);
+        li.after(li2);
+        const r = document.createRange();
+        r.setStart(pad, 1);
+        s!.removeAllRanges();
+        s!.addRange(r);
+        save();
         return;
       }
       if (blk && (t === '```' || t === '$$' || t === '---') && blk.tagName === 'P') {
@@ -729,6 +764,8 @@ export function RichEditor({
   };
 
   const onInput = () => {
+    // Chrome can leave a list inside a <p> or loose text in the editor: repair it so it saves as it looks
+    if (ref.current) unnest(ref.current);
     save();
     if (inlineMathShortcut()) return setSlash(null);
     const s = window.getSelection();
@@ -796,8 +833,9 @@ export function RichEditor({
     const text = e.clipboardData.getData('text/plain');
     if (!text) return;
     e.preventDefault();
-    const html = /\n/.test(text) || /[*_=$#`[]/.test(text) ? renderMarkdown(text, { editable: true, inline: !/\n/.test(text) }) : esc(text);
-    exec('insertHTML', html);
+    const html = /\n/.test(text) || /[*_=$#`[]/.test(text) ? renderMarkdown(/\n/.test(text) ? keepLines(text) : text, { editable: true, inline: !/\n/.test(text) }) : esc(text);
+    // newlines between the rendered blocks would become empty paragraphs in the editor (not inside code blocks)
+    exec('insertHTML', html.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part : part.replace(/>\s*\n\s*</g, '><'))).join(''));
     save();
   };
 
