@@ -14,7 +14,7 @@ import type { CardSource, Dataset } from '../types';
 import { Icon, itemIcon } from './Icon';
 import { NoteView } from '../views/NoteView';
 import { NotebookView } from '../views/NotebookView';
-import { PdfView } from '../views/PdfView';
+import { PdfView } from '../views/PdfViewLazy';
 import { Review } from './Review';
 import { Quiz } from './Quiz';
 import { DeckEditor } from './Workshop';
