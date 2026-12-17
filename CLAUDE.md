@@ -162,8 +162,12 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   Notes start page itself). "+ Note" there opens a new note at once with the cursor in its title (`focusTitle`). Moving
   a note that is already in a collection to another one (or out) asks first.
 - Design A (dusk) draws light check boxes in notes and pages (end of notes.css).
-- To-dos have no bullet in front of the box (notes.css); Enter in a to-do makes the next to-do, Enter on an empty one
-  leaves the list (RichEditor).
+- To-dos have no bullet in front of the box (notes.css); Enter in a to-do makes the next to-do (split by hand,
+  synchronously), Enter on an empty one leaves the list (RichEditor).
+- Lists are built by hand (`src/lib/editorLists.ts`, not execCommand, which nests the list in the <p>): `toggleList`
+  makes every selected line a bulleted / numbered / to-do item keeping its text (or text again), `unnest` repairs a list
+  left inside a <p> on every input. htmlToMarkdown reads a <p> holding blocks as blocks, keeps empty lines as `&nbsp;`
+  and joins two lists of the same kind into one tight list. Pasted plain text keeps its lines (`keepLines`).
 ## Flashcards
 
 - Format: **MyStudy Card Markdown** (`.cards.md`) + CSV, parser/serialiser in `src/lib/cardFormat.ts` and

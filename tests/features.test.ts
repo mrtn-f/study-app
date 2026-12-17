@@ -176,3 +176,74 @@ describe('line breaks in the editor', () => {
     expect(md('a<br>b<div>c</div>')).toBe('a  \nb\n\nc\n');
   });
 });
+
+import { keepLines } from '../src/components/RichEditor';
+describe('bullet lists and pasted lines', () => {
+  const md = (html: string) => {
+    const d = document.createElement('div');
+    d.innerHTML = html;
+    return htmlToMarkdown(d);
+  };
+  it('keeps a list the editor put inside a paragraph', () => {
+    const d = document.createElement('div');
+    const p = document.createElement('p');
+    p.innerHTML = '<ul><li>milk</li><li>eggs</li></ul>';
+    d.append(p);
+    const a = document.createElement('p');
+    a.textContent = 'after';
+    d.append(a);
+    expect(htmlToMarkdown(d)).toBe('- milk\n- eggs\n\nafter\n');
+    expect(md('<p>a</p>')).toBe('a\n');
+  });
+  it('pasted text keeps single line breaks and blank lines, code stays as is', () => {
+    expect(keepLines('one\ntwo\n\n\nthree')).toBe('one  \ntwo\n\n&nbsp;\n\nthree');
+    expect(keepLines('list\n- a\n- b')).toBe('list\n- a\n- b');
+    expect(keepLines('```\nx\ny\n```')).toBe('```\nx\ny\n```');
+    expect(renderMarkdown(keepLines('one\ntwo'), { editable: true })).toContain('<br');
+  });
+});
+
+import { toggleList, unnest } from '../src/lib/editorLists';
+describe('editor lists', () => {
+  const setup = (html: string) => {
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    document.body.append(root);
+    return root;
+  };
+  it('turns the selected lines into to-dos and keeps their text', () => {
+    const root = setup('<p>one</p><p>two</p><p>three</p>');
+    const r = document.createRange();
+    r.setStart(root.children[0].firstChild!, 0);
+    r.setEnd(root.children[1].firstChild!, 3);
+    toggleList(root, r, 'todo');
+    expect(htmlToMarkdown(root)).toBe('- [ ] one\n- [ ] two\n\nthree\n');
+    root.remove();
+  });
+  it('numbered list and back to text', () => {
+    const root = setup('<p>a</p><p>b</p>');
+    const r = document.createRange();
+    r.selectNodeContents(root);
+    toggleList(root, r, 'ol');
+    expect(htmlToMarkdown(root)).toBe('1. a\n2. b\n');
+    const r2 = document.createRange();
+    r2.selectNodeContents(root);
+    toggleList(root, r2, 'ol');
+    expect(htmlToMarkdown(root)).toBe('a\n\nb\n');
+    root.remove();
+  });
+  it('lifts a list out of the paragraph Chrome put it in', () => {
+    const root = setup('');
+    const p = document.createElement('p');
+    p.innerHTML = 'x<ul><li>a</li></ul>';
+    root.append(p);
+    unnest(root);
+    expect(root.innerHTML).toBe('<p>x</p><ul><li>a</li></ul>');
+    root.remove();
+  });
+  it('two to-do lists in a row stay one tight list', () => {
+    const d = document.createElement('div');
+    d.innerHTML = '<ul><li><input type="checkbox"> a</li></ul><ul><li><input type="checkbox"> b</li></ul>';
+    expect(htmlToMarkdown(d)).toBe('- [ ] a\n- [ ] b\n');
+  });
+});

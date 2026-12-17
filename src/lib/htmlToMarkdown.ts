@@ -128,7 +128,8 @@ function block(el: HTMLElement): string {
       .join('\n');
   }
   if (tag === 'table') return table(el);
-  if (tag === 'div' && Array.from(el.childNodes).some(isBlock)) return blocks(el);
+  // the editor can leave a list or quote inside a <p> ("<p><ul>…</ul></p>"): read it as blocks, not one line
+  if ((tag === 'div' || tag === 'p') && Array.from(el.childNodes).some(isBlock)) return blocks(el);
   // paragraph: a line break inside is a hard break
   return inline(el)
     .replace(/[ \t]+\n/g, '\n')
@@ -145,15 +146,23 @@ export function blocks(root: Node): string {
     if (loose.trim()) out.push(loose.replace(/[ \t]+\n/g, '\n').trim().replace(/\n/g, '  \n'));
     loose = '';
   };
+  let prevList = '';
   root.childNodes.forEach((n) => {
     if (isBlock(n)) {
       flush();
       const el = n as HTMLElement;
       const b = block(el);
-      if (b.trim() || el.tagName === 'HR') out.push(b);
+      // two lists of the same kind in a row: one tight list (a blank line between them would make Markdown read
+      // them as one "loose" list with paragraphs in its items)
+      if (b.trim() && /^(UL|OL)$/.test(el.tagName) && prevList === el.tagName && out.length) out[out.length - 1] += `\n${b}`;
+      else if (b.trim() || el.tagName === 'HR') out.push(b);
       // an empty line the user left on purpose (Enter twice): Markdown would drop it, so it is kept as &nbsp;
       else if (/^(P|DIV)$/.test(el.tagName) && !el.querySelector('img, input, .math-atom')) out.push(EMPTY);
-    } else loose += inlineNode(n);
+      prevList = b.trim() && /^(UL|OL)$/.test(el.tagName) ? el.tagName : '';
+    } else {
+      loose += inlineNode(n);
+      if ((n.textContent ?? '').trim()) prevList = '';
+    }
   });
   flush();
   return out.join('\n\n');
