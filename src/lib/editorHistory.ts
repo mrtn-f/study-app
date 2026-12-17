@@ -10,6 +10,9 @@
 interface Snap {
   html: string;
   sel: { a: number[]; ao: number; f: number[]; fo: number } | null;
+  /** a change outside the text that belongs to this step (the title set by a paste): undone / redone with it */
+  undoX?: () => void;
+  redoX?: () => void;
 }
 
 export interface EditorHistory {
@@ -19,6 +22,9 @@ export interface EditorHistory {
   reset: () => void;
   /** the next change starts a new step (a block action right after typing) */
   cut: () => void;
+  /** the next change to the text is one step together with something outside it (e.g. the title): undo / redo
+   *  run these as well. Dropped when no change comes within a second. */
+  tagNext: (undo: () => void, redo: () => void) => void;
   stop: () => void;
 }
 
@@ -64,6 +70,7 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
   let lastKind = '';
   let lastAt = 0;
   let muted = false;
+  let tag: { undo: () => void; redo: () => void; at: number } | null = null;
 
   const typing = (t: string) => (/^insert(Text|CompositionText|ReplacementText)$/.test(t) ? 'type' : /^delete(Content|Word|SoftLine|HardLine)/.test(t) ? 'delete' : '');
 
@@ -73,9 +80,11 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
     if (html === cur.html) return;
     const now = Date.now();
     const k = typing(kind);
-    const join = !!k && k === lastKind && now - lastAt < JOIN_MS && undoStack.length > 0;
+    const tagged = tag && now - tag.at < 1000 ? tag : null;
+    tag = null;
+    const join = !tagged && !!k && k === lastKind && now - lastAt < JOIN_MS && undoStack.length > 0;
     if (!join) {
-      undoStack.push(cur);
+      undoStack.push(tagged ? { ...cur, undoX: tagged.undo, redoX: tagged.redo } : cur);
       if (undoStack.length > MAX) undoStack.shift();
     }
     redoStack.length = 0;
@@ -149,16 +158,18 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
     flush();
     const prev = undoStack.pop();
     if (!prev) return false;
-    redoStack.push({ html: root.innerHTML, sel: selOf() });
+    redoStack.push({ html: root.innerHTML, sel: selOf(), undoX: prev.undoX, redoX: prev.redoX });
     apply(prev);
+    prev.undoX?.();
     return true;
   }
   function redo(): boolean {
     flush();
     const next = redoStack.pop();
     if (!next) return false;
-    undoStack.push({ html: root.innerHTML, sel: selOf() });
+    undoStack.push({ html: root.innerHTML, sel: selOf(), undoX: next.undoX, redoX: next.redoX });
     apply(next);
+    next.redoX?.();
     return true;
   }
 
@@ -169,6 +180,10 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
       obs.takeRecords();
       cur = snap();
       lastKind = '';
+    },
+    tagNext: (undo, redo) => {
+      flush();
+      tag = { undo, redo, at: Date.now() };
     },
     cut: () => {
       flush();

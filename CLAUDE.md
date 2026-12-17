@@ -63,7 +63,9 @@ so DOM-built lists, to-dos and math undo too (typing in a row is one step). Type
 read it as syntax (`escapeText` / `escapeLineStart` in htmlToMarkdown: `\$`, `\\`, `\*`, `1\.` …); `titleFrom` / `snippet`
 unescape. Settings → Notes → Line spacing (`ui['notes.lineSpacing']`, `html[data-line-spacing]`, default tight: Enter
 lines as close as pasted `<br>` lines). Pasting several lines into a note title (`pasteIntoTitle`): first line = title,
-the rest starts the text. `toggleList` first splits `<br>` lines into paragraphs (`splitBreaks`), one item per line.
+the rest starts the text; undo takes both back (`RichApi.tagNext`). A typed title (`autoTitle: false`) stays even when
+the first line repeats it. Dragging a selection above the text, or ⌘A, takes the title along (`.ne-title.sel`: copied / cut
+with the text, cleared when typed over). `toggleList` first splits `<br>` lines into paragraphs (`splitBreaks`), one item per line.
 Highlights: every change goes through `execCommand('insertHTML')` with a trailing zero-width space,
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).

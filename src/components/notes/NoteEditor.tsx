@@ -52,12 +52,13 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
 
   const { body } = splitTitleLine(item.content ?? '', item.title, item.autoTitle);
   // no title typed: the first line names the note (shown greyed in the title field)
-  const auto = !!item.autoTitle || item.title === UNTITLED || item.title === titleFrom(body);
+  // (a typed title stays typed even when the first line says the same: only notes without the flag are guessed)
+  const auto = item.autoTitle ?? (item.title === UNTITLED || item.title === titleFrom(body));
   const set = (patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }));
   const setBody = (md: string) => {
     const cur = itemRef.current;
     const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
-    const wasAuto = !!cur.autoTitle || cur.title === UNTITLED || cur.title === titleFrom(t.body);
+    const wasAuto = cur.autoTitle ?? (cur.title === UNTITLED || cur.title === titleFrom(t.body));
     // a "# Heading" typed as the first line stays in the text (autoTitle keeps splitTitleLine off it)
     set(wasAuto ? { content: md, title: titleFrom(md), autoTitle: true } : { content: t.join(md) });
   };
@@ -124,6 +125,57 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     if (t) {
       t.focus();
       t.setSelectionRange(t.value.length, t.value.length);
+    }
+  };
+
+  /* ------------------------------------------------------------------ selecting into the title */
+  // The title is its own field, so the browser can't select from the text up into it. Dragging a selection above the
+  // text (or ⌘A in the text) takes the title along: it is shown selected, copied / cut with the text, and cleared
+  // when the selection is deleted or typed over.
+  const [titleSel, setTitleSel] = useState(false);
+  const titleSelRef = useRef(false);
+  titleSelRef.current = titleSel;
+  const dragging = useRef(false);
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const root = api.current?.root;
+      if (!dragging.current || !root || !(e.buttons & 1)) return;
+      setTitleSel(e.clientY < root.getBoundingClientRect().top);
+    };
+    const up = () => void (dragging.current = false);
+    const sel = () => {
+      const s = window.getSelection();
+      const root = api.current?.root;
+      if (titleSelRef.current && (!s?.rangeCount || s.isCollapsed || !root?.contains(s.anchorNode))) setTitleSel(false);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    document.addEventListener('selectionchange', sel);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.removeEventListener('selectionchange', sel);
+    };
+  }, []);
+  const titleText = () => (auto ? '' : item.title);
+  const clearTitle = () => set({ title: body.trim() ? titleFrom(body) : UNTITLED, autoTitle: true });
+  const copyWithTitle = (e: React.ClipboardEvent, cut: boolean) => {
+    if (!titleSel || !api.current?.root?.contains(window.getSelection()?.anchorNode ?? null)) return;
+    const t = titleText();
+    if (!t) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', `${t}\n${window.getSelection()?.toString() ?? ''}`);
+    if (cut) {
+      document.execCommand('delete');
+      clearTitle();
+      setTitleSel(false);
+    }
+  };
+  const typeOverTitle = (e: React.KeyboardEvent) => {
+    if (!titleSel || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Backspace' || e.key === 'Delete' || e.key.length === 1) {
+      clearTitle();
+      setTitleSel(false);
     }
   };
 
@@ -273,12 +325,23 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
           style={{ minHeight: minH }}
           onClick={(e) => pickInline(e.target)}
           onKeyDown={() => img && setImg(null)}
-          onKeyDownCapture={toTitle}
+          onKeyDownCapture={(e) => {
+            typeOverTitle(e);
+            toTitle(e);
+            // ⌘A in the text selects the title too
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && api.current?.root?.contains(e.target as Node)) window.setTimeout(() => setTitleSel(!!titleText()), 0);
+          }}
+          onPointerDownCapture={(e) => {
+            dragging.current = !!api.current?.root?.contains(e.target as Node);
+            if (titleSel) setTitleSel(false);
+          }}
+          onCopy={(e) => copyWithTitle(e, false)}
+          onCut={(e) => copyWithTitle(e, true)}
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         >
           <input
             ref={titleRef}
-            className="ne-title"
+            className={`ne-title ${titleSel ? 'sel' : ''}`}
             value={auto ? '' : item.title}
             placeholder={auto && item.title !== UNTITLED ? item.title : 'Title'}
             onChange={(e) => (e.target.value.trim() ? set({ title: e.target.value, content: body, autoTitle: false }) : set({ title: body.trim() ? titleFrom(body) : UNTITLED, content: body, autoTitle: true }))}
@@ -290,6 +353,9 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
             }}
             onPaste={(e) =>
               pasteIntoTitle(e, auto ? '' : item.title, (title, rest) => {
+                const was = { title: item.title, autoTitle: item.autoTitle };
+                // undo takes the pasted title back together with the pasted text
+                if (rest) api.current?.tagNext(() => set(was), () => set({ title, autoTitle: false }));
                 set({ title, content: rest ? (body.trim() ? `${rest}\n${body}` : rest) : body, autoTitle: false });
                 return api.current?.root ?? null;
               })

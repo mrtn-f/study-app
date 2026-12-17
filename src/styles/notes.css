@@ -402,3 +402,5 @@ html[data-design='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
    (<br> inside one paragraph); roomy keeps the paragraph gap. Empty lines left on purpose still show as a gap. */
 :root[data-line-spacing='tight'] .note-md p { margin-top: 0; margin-bottom: 0; }
 :root[data-line-spacing='tight'] .note-md :is(ul, ol, blockquote, pre, table, .math-block, hr) { margin-top: 0.45em; margin-bottom: 0.45em; }
+.ne-title.sel { background: var(--accent-soft); border-radius: 6px; }
+.ne-title.sel { field-sizing: content; max-width: 100%; min-width: 2ch; }

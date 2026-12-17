@@ -57,6 +57,8 @@ export interface RichApi {
   /** write the DOM back to Markdown now */
   save: () => void;
   active: () => { b: boolean; i: boolean; u: boolean; s: boolean; block: string };
+  /** the next change to the text and something outside it (the title) are one undo step */
+  tagNext: (undo: () => void, redo: () => void) => void;
 }
 
 const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, value);
@@ -929,6 +931,7 @@ export function RichEditor({
       },
       save: () => save(true),
       active: () => active,
+      tagNext: (u, r) => hist.current?.tagNext(u, r),
     };
 
   const blockLabel = BLOCK_TYPES.find((b) => b.tag === active.block)?.label ?? 'Text';

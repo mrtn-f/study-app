@@ -343,3 +343,24 @@ describe('editor undo', () => {
     root.remove();
   });
 });
+
+describe('editor undo with the title', () => {
+  it('a tagged change undoes and redoes the outside part too', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p><br></p>';
+    document.body.append(root);
+    let title = '';
+    const h = createHistory(root, () => {});
+    h.tagNext(() => (title = ''), () => (title = 'T'));
+    title = 'T';
+    root.innerHTML = '<p>pasted</p>';
+    await new Promise((r) => setTimeout(r, 0));
+    h.undo();
+    expect(title).toBe('');
+    expect(root.innerHTML).toBe('<p><br></p>');
+    h.redo();
+    expect(title).toBe('T');
+    h.stop();
+    root.remove();
+  });
+});
