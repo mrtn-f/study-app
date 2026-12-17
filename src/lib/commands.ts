@@ -507,6 +507,18 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'gallery-scroll',
+    title: 'Gallery: scroll inside (two rows high)',
+    hint: 'Switches it on / off for the gallery clicked last (or the first one), also the Scroll switch on the gallery',
+    icon: 'image',
+    keywords: 'gallery scroll scrollable two rows height limit compact',
+    run: () => {
+      const btn = document.querySelector<HTMLElement>('.gallery.g-edit.g-picked .g-scroll-t') ?? document.querySelector<HTMLElement>('.gallery.g-edit .g-scroll-t');
+      if (btn) btn.click();
+      else toast('Edit a page with a gallery first');
+    },
+  },
+  {
     id: 'gallery-crop',
     title: "Adjust a gallery picture's cutout",
     hint: 'Or double-click a gallery picture: move the dashed frame, zoom to take in more or less',

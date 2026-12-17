@@ -7,7 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { cropStyle, normCrop, Z_MAX, type GalleryCrop, type GalleryPic } from '../lib/gallery';
+import { cropStyle, FREE_MAX, normCrop, Z_MAX, type GalleryCrop, type GalleryPic } from '../lib/gallery';
 
 export interface ViewerOpts {
   pics: GalleryPic[];
@@ -74,9 +74,6 @@ function Viewer({ pics, index, resolve = (s) => s, aspect, crop: startCrop, onCr
       } else if (mode === 'crop' && e.key === 'Enter') {
         e.preventDefault();
         done();
-      } else if (mode === 'crop' && (e.key === '+' || e.key === '=' || e.key === '-')) {
-        e.preventDefault();
-        setCrop((c) => zoomBy(c, e.key === '-' ? 1 / 1.2 : 1.2));
       }
     };
     window.addEventListener('keydown', k, true);
@@ -144,78 +141,94 @@ function BigImg({ src, alt, lines }: { src: string; alt: string; lines: number }
   );
 }
 
-/** zoom around the cutout's own centre (kept inside the picture) */
-function zoomBy(c: GalleryCrop, k: number, box?: { W: number; H: number; A: number }): GalleryCrop {
-  const z = clamp(c.z * k, 1, Z_MAX);
-  if (!box) return { ...c, z };
-  const { W, H, A } = box;
-  const r0 = baseRect(W, H, A);
-  const before = rectOf(c, W, H, A);
-  const cx = before.left + before.w / 2;
-  const cy = before.top + before.h / 2;
-  const w = r0.w / z;
-  const h = r0.h / z;
-  return { z, x: W - w > 0.5 ? (clamp(cx - w / 2, 0, W - w) / (W - w)) * 100 : c.x, y: H - h > 0.5 ? (clamp(cy - h / 2, 0, H - h) / (H - h)) * 100 : c.y };
-}
 /** the biggest rectangle of the tile's shape inside the picture (what a tile shows unzoomed) */
 const baseRect = (W: number, H: number, A: number) => (W / H > A ? { w: H * A, h: H } : { w: W, h: W / A });
-/** the cutout in displayed pixels: object-position x / y, scaled by z around that point */
-function rectOf(c: GalleryCrop, W: number, H: number, A: number) {
+
+/** the cutout while it is edited: centre in fractions of the picture, s = its size against the base rectangle */
+interface Frame {
+  cx: number;
+  cy: number;
+  s: number;
+}
+function frameOf(c: GalleryCrop, W: number, H: number, A: number): Frame {
+  if (c.free) return { cx: (c.l + c.w / 2) / 100, cy: (c.t + c.h / 2) / 100, s: ((c.w / 100) * W) / baseRect(W, H, A).w };
   const r0 = baseRect(W, H, A);
   const w = r0.w / c.z;
   const h = r0.h / c.z;
-  return { w, h, left: ((W - w) * c.x) / 100, top: ((H - h) * c.y) / 100 };
+  return { cx: (((W - w) * c.x) / 100 + w / 2) / W, cy: (((H - h) * c.y) / 100 + h / 2) / H, s: 1 / c.z };
+}
+/** the size of the smallest frame that holds the whole picture */
+const wholeS = (W: number, H: number, A: number) => {
+  const r0 = baseRect(W, H, A);
+  return Math.max(W / r0.w, H / r0.h);
+};
+/** the frame kept to what is allowed: inside the picture, or (free) its centre on the picture */
+function fit(f: Frame, W: number, H: number, A: number, free: boolean): Frame {
+  const r0 = baseRect(W, H, A);
+  const s = clamp(f.s, 1 / Z_MAX, free ? Math.max(FREE_MAX, wholeS(W, H, A)) : 1);
+  if (free) return { s, cx: clamp(f.cx, 0, 1), cy: clamp(f.cy, 0, 1) };
+  const w = r0.w * s;
+  const h = r0.h * s;
+  return { s, cx: clamp(f.cx * W, w / 2, W - w / 2) / W, cy: clamp(f.cy * H, h / 2, H - h / 2) / H };
+}
+function rectPx(f: Frame, W: number, H: number, A: number) {
+  const r0 = baseRect(W, H, A);
+  const w = r0.w * f.s;
+  const h = r0.h * f.s;
+  return { w, h, left: f.cx * W - w / 2, top: f.cy * H - h / 2 };
+}
+function cropOf(f: Frame, W: number, H: number, A: number, free: boolean): GalleryCrop {
+  const r = rectPx(f, W, H, A);
+  if (free) return { free: true, l: (r.left / W) * 100, t: (r.top / H) * 100, w: (r.w / W) * 100, h: (r.h / H) * 100 };
+  return { z: 1 / f.s, x: W - r.w > 0.5 ? (r.left / (W - r.w)) * 100 : 50, y: H - r.h > 0.5 ? (r.top / (H - r.h)) * 100 : 50 };
 }
 
-function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string; aspect: number; crop: GalleryCrop; setCrop: (c: GalleryCrop | ((c: GalleryCrop) => GalleryCrop)) => void; cancel: () => void; done: () => void }) {
+function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string; aspect: number; crop: GalleryCrop; setCrop: (c: GalleryCrop) => void; cancel: () => void; done: () => void }) {
   const stage = useRef<HTMLDivElement>(null);
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
-  const [room, setRoom] = useState({ w: window.innerWidth * 0.88, h: window.innerHeight - 190 });
+  const [room, setRoom] = useState({ w: window.innerWidth * 0.88, h: window.innerHeight - 200 });
   useLayoutEffect(() => {
-    const r = () => setRoom({ w: window.innerWidth * 0.88, h: Math.max(160, window.innerHeight - 190) });
+    const r = () => setRoom({ w: window.innerWidth * 0.88, h: Math.max(160, window.innerHeight - 200) });
     window.addEventListener('resize', r);
     return () => window.removeEventListener('resize', r);
   }, []);
-  // the picture fitted into the room
-  const k = nat ? Math.min(room.w / nat.w, room.h / nat.h) : 1;
+  const [free, setFree] = useState(!!crop.free);
+  const [fr, setFr] = useState<Frame | null>(null);
+  // the picture fitted into the room; with the frame allowed past its edges it gets some margin to go into
+  const pad = free ? 0.7 : 1;
+  const k = nat ? Math.min((room.w * pad) / nat.w, (room.h * pad) / nat.h) : 1;
   const W = nat ? nat.w * k : 0;
   const H = nat ? nat.h * k : 0;
-  const box = { W, H, A };
-  const r = rectOf(crop, W, H, A);
-  const r0 = baseRect(W, H, A);
+  const frame = fr ?? (nat ? fit(frameOf(crop, W, H, A), W, H, A, free) : { cx: 0.5, cy: 0.5, s: 1 });
+  const set = (f: Frame, fl = free) => {
+    if (!W) return;
+    const n = fit(f, W, H, A, fl);
+    setFr(n);
+    setCrop(cropOf(n, W, H, A, fl));
+  };
+  const r = rectPx(frame, W, H, A);
 
-  const fromRect = (left: number, top: number, w: number, h: number): GalleryCrop => ({
-    z: crop.z,
-    x: W - w > 0.5 ? (clamp(left, 0, W - w) / (W - w)) * 100 : 50,
-    y: H - h > 0.5 ? (clamp(top, 0, H - h) / (H - h)) * 100 : 50,
-  });
-
-  /** drag the cutout (or, from outside it, centre it there first and drag on) */
+  /** drag the cutout (or, from outside it, centre it there first and drag on); a corner zooms around the centre */
   const onDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || !stage.current) return;
+    if (e.button !== 0 || !stage.current || !W) return;
     e.preventDefault();
     const s = stage.current.getBoundingClientRect();
     const corner = (e.target as HTMLElement).dataset.corner;
-    let start = r;
+    let start = frame;
     if (!corner && !(e.target as HTMLElement).closest('.gv-rect')) {
-      const c = fromRect(e.clientX - s.left - r.w / 2, e.clientY - s.top - r.h / 2, r.w, r.h);
-      setCrop(c);
-      start = rectOf(c, W, H, A);
+      start = fit({ ...frame, cx: (e.clientX - s.left) / W, cy: (e.clientY - s.top) / H }, W, H, A, free);
+      set(start);
     }
     const sx = e.clientX;
     const sy = e.clientY;
-    const cx = start.left + start.w / 2;
-    const cy = start.top + start.h / 2;
+    const r0 = baseRect(W, H, A);
     const mv = (ev: PointerEvent) => {
       if (corner) {
-        // a corner: the cutout grows / shrinks around its centre (= zoom)
         const px = ev.clientX - s.left;
         const py = ev.clientY - s.top;
-        const w = clamp(Math.max(Math.abs(px - cx) * 2, Math.abs(py - cy) * 2 * A), r0.w / Z_MAX, r0.w);
-        const z = r0.w / w;
-        const h = r0.h / z;
-        setCrop({ z, x: W - w > 0.5 ? (clamp(cx - w / 2, 0, W - w) / (W - w)) * 100 : 50, y: H - h > 0.5 ? (clamp(cy - h / 2, 0, H - h) / (H - h)) * 100 : 50 });
-      } else setCrop((c) => ({ ...fromRect(start.left + ev.clientX - sx, start.top + ev.clientY - sy, start.w, start.h), z: c.z }));
+        const w = Math.max(Math.abs(px - start.cx * W) * 2, Math.abs(py - start.cy * H) * 2 * A);
+        set({ ...start, s: w / r0.w });
+      } else set({ ...start, cx: start.cx + (ev.clientX - sx) / W, cy: start.cy + (ev.clientY - sy) / H });
     };
     const up = () => {
       window.removeEventListener('pointermove', mv);
@@ -224,22 +237,45 @@ function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string;
     window.addEventListener('pointermove', mv);
     window.addEventListener('pointerup', up);
   };
-  // wheel / trackpad pinch: zoom (a passive React wheel can't preventDefault)
+  const zoom = (kz: number) => set({ ...frame, s: frame.s / kz });
+  // wheel / trackpad pinch: zoom (a passive React wheel can't preventDefault); + / − keys
   useEffect(() => {
     const el = stage.current?.parentElement;
     if (!el) return;
     const w = (e: WheelEvent) => {
       e.preventDefault();
-      setCrop((c) => zoomBy(c, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), box));
+      zoom(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)));
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || !['+', '=', '-'].includes(e.key)) return;
+      e.preventDefault();
+      zoom(e.key === '-' ? 1 / 1.2 : 1.2);
     };
     el.addEventListener('wheel', w, { passive: false });
-    return () => el.removeEventListener('wheel', w);
+    window.addEventListener('keydown', key);
+    return () => {
+      el.removeEventListener('wheel', w);
+      window.removeEventListener('keydown', key);
+    };
   });
+  const toggleFree = () => {
+    const fl = !free;
+    setFree(fl);
+    // the picture is drawn at another size with the margin; the frame keeps its place on the picture
+    set(frame, fl);
+  };
+  // after the toggle W / H change: write the crop again in the new size (same fractions, so only free matters)
+  useEffect(() => {
+    if (W && fr) setCrop(cropOf(fr, W, H, A, free));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [W, H]);
 
-  const zoomTo = (z: number) => setCrop((c) => zoomBy(c, z / c.z, box));
+  const sMin = Math.log(1 / Z_MAX);
+  const sMax = Math.log(free ? Math.max(FREE_MAX, wholeS(W || 1, H || 1, A)) : 1);
+  const preview = normCrop(cropOf(frame, W || 1, H || 1, A, free));
   return (
     <>
-      <div className="gv-cropbox">
+      <div className={`gv-cropbox${free ? ' free' : ''}`}>
         <div ref={stage} className="gv-stage" style={{ width: W || undefined, height: H || undefined }} onPointerDown={onDown}>
           <img src={src} alt="" draggable={false} onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth || 400, h: e.currentTarget.naturalHeight || 300 })} style={nat ? { width: W, height: H } : { maxWidth: room.w, maxHeight: room.h }} />
           {nat && (
@@ -252,16 +288,30 @@ function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string;
         </div>
       </div>
       <div className="gv-tools" onPointerDown={(e) => e.stopPropagation()}>
-        <div className="gv-preview" style={{ aspectRatio: String(A) }} title="The tile">
-          <img src={src} alt="" draggable={false} style={styleOf(cropStyle(crop))} />
+        <div className={`gv-preview${preview?.free ? ' g-free' : ''}`} style={{ aspectRatio: String(A) }} title="The tile">
+          <img src={src} alt="" draggable={false} style={styleOf(cropStyle(preview))} />
         </div>
-        <span className="gv-hint">Drag the cutout · scroll or pull a corner to zoom</span>
+        <label className="gv-free" title="Let the frame go past the picture's edges; the tile shows black there">
+          <input type="checkbox" role="switch" checked={free} onChange={toggleFree} />
+          <span className="gv-switch" aria-hidden="true" />
+          Past the edges
+        </label>
         <div className="gv-zoom">
-          <button className="gv-btn" aria-label="Zoom out (take in more)" onClick={() => zoomTo(crop.z / 1.2)}>−</button>
-          <input type="range" min={0} max={1} step={0.001} aria-label="Zoom" value={Math.log(crop.z) / Math.log(Z_MAX)} onChange={(e) => zoomTo(Math.exp(+e.target.value * Math.log(Z_MAX)))} />
-          <button className="gv-btn" aria-label="Zoom in (take in less)" onClick={() => zoomTo(crop.z * 1.2)}>+</button>
+          <button className="gv-btn" aria-label="Zoom out (take in more)" onClick={() => zoom(1 / 1.2)}>−</button>
+          <input type="range" min={0} max={1} step={0.001} aria-label="Zoom" value={(sMax - Math.log(frame.s)) / (sMax - sMin)} onChange={(e) => set({ ...frame, s: Math.exp(sMax - +e.target.value * (sMax - sMin)) })} />
+          <button className="gv-btn" aria-label="Zoom in (take in less)" onClick={() => zoom(1.2)}>+</button>
         </div>
-        <button className="gv-btn" onClick={() => setCrop(DEF)}>Reset</button>
+        <button
+          className="gv-btn"
+          title="The whole picture in the tile, black around it"
+          onClick={() => {
+            setFree(true);
+            set({ cx: 0.5, cy: 0.5, s: wholeS(W, H, A) }, true);
+          }}
+        >
+          Whole picture
+        </button>
+        <button className="gv-btn" onClick={() => set({ cx: 0.5, cy: 0.5, s: 1 })}>Reset</button>
         <button className="gv-btn" onClick={cancel}>Cancel</button>
         <button className="gv-btn gv-done" onClick={done}>Done</button>
       </div>
@@ -301,3 +351,45 @@ if (typeof document !== 'undefined')
     e.preventDefault();
     openGalleryViewer({ pics, index: Math.max(0, figs.indexOf(img.closest('figure')!)), aspect: galleryAspect(g) });
   });
+
+/**
+ * Scrolling galleries ("Scroll" in the gallery's bar, `::: gallery m scroll`): at most two rows high, the rest scrolls
+ * inside. Row heights depend on the width and the captions, so the height is measured: every scrolling gallery on the
+ * page is watched and its box limited to the bottom of its second row.
+ */
+const fitted = new WeakSet<Element>();
+const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver((es) => es.forEach((e) => fitScroll(e.target.closest('.gallery')))) : null;
+function fitScroll(g: Element | null) {
+  if (!g || !g.classList.contains('g-scroll')) return;
+  const box = (g.classList.contains('g-edit') ? g.querySelector('.g-grid') : g) as HTMLElement | null;
+  if (!box) return;
+  const cells = Array.from(box.children) as HTMLElement[];
+  const tops = [...new Set(cells.map((c) => c.offsetTop))].sort((a, b) => a - b);
+  let mh = '';
+  if (tops.length > 2) {
+    const bottom = Math.max(...cells.filter((c) => c.offsetTop <= tops[1]).map((c) => c.offsetTop + c.offsetHeight));
+    mh = `${Math.ceil(bottom + 6)}px`;
+  }
+  if (box.style.maxHeight !== mh) box.style.maxHeight = mh;
+}
+function watchScrollGalleries() {
+  document.querySelectorAll('.gallery.g-scroll').forEach((g) => {
+    const box = g.classList.contains('g-edit') ? g.querySelector('.g-grid') : g;
+    if (!box) return;
+    for (const el of [box, ...Array.from(box.children)]) {
+      if (fitted.has(el)) continue;
+      fitted.add(el);
+      ro?.observe(el);
+    }
+    fitScroll(g);
+  });
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  let raf = 0;
+  const kick = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(watchScrollGalleries);
+  };
+  new MutationObserver(kick).observe(document.documentElement, { childList: true, subtree: true });
+  kick();
+}
