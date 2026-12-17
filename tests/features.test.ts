@@ -157,3 +157,22 @@ describe('note title line', () => {
     expect(splitTitleLine('# Plan\n\ntext', 'Plan', true).body).toBe('# Plan\n\ntext');
   });
 });
+
+describe('line breaks in the editor', () => {
+  const md = (html: string) => {
+    const d = document.createElement('div');
+    d.innerHTML = html;
+    return htmlToMarkdown(d);
+  };
+  it('keeps empty lines between paragraphs and survives the round trip', () => {
+    const out = md('<p>a</p><p><br></p><p><br></p><p>b</p>');
+    expect(out).toBe('a\n\n&nbsp;\n\n&nbsp;\n\nb\n');
+    expect(md(renderMarkdown(out, { editable: true }))).toBe(out);
+  });
+  it('drops empty lines at the end', () => {
+    expect(md('<p>a</p><p><br></p><p><br></p>')).toBe('a\n');
+  });
+  it('keeps line breaks in text typed straight into the editor', () => {
+    expect(md('a<br>b<div>c</div>')).toBe('a  \nb\n\nc\n');
+  });
+});

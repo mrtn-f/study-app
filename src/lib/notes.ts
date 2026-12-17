@@ -46,6 +46,7 @@ export const titleFrom = (md: string) =>
 export function snippet(md = '', title = '', len = 160, auto = false): string {
   return splitTitleLine(md, title, auto)
     .body.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/&nbsp;/g, ' ')
     .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/\$\$?([^$]*)\$\$?/g, '$1')
