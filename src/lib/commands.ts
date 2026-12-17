@@ -33,6 +33,8 @@ import { HOUR } from './spaces';
 import { newNote } from './notes';
 import { openQuickNote } from '../components/notes/QuickNote';
 import { openCollectionList } from '../components/notes/Collections';
+import { openNotebookExport } from '../components/NotebookExport';
+import { canShareFiles } from './notebookExport';
 
 const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
   const n = newNote(patch);
@@ -51,6 +53,13 @@ const focusedItem = (c: ActionCtx): string | undefined => {
     return find(n.a) ?? find(n.b);
   };
   return [ws.root, ...ws.floats.map((f) => f.group)].map(find).find(Boolean);
+};
+
+/** the notebook to export: the one in the focused window, else the one used last */
+const exportTarget = (c: ActionCtx): string | undefined => {
+  const f = focusedItem(c);
+  if (f && c.data.items.some((i) => i.id === f && i.kind === 'notebook')) return f;
+  return c.data.items.filter((i) => i.kind === 'notebook' && !i.space).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id;
 };
 
 export interface ActionCtx {
@@ -174,6 +183,33 @@ export const ACTIONS: Action[] = [
     icon: 'notebook',
     keywords: 'handwriting pencil draw sketch paper goodnotes ink lined grid',
     run: (c) => c.nav.openItem(createNotebook(c.update)),
+  },
+  {
+    id: 'notebook-export-pdf',
+    title: 'Export notebook as PDF',
+    hint: 'The open notebook (or the last one you used) as a sharp PDF: all pages or a range, with or without paper',
+    icon: 'pdf',
+    keywords: 'export save download pdf notebook handwriting pages print goodnotes',
+    when: (c) => !!exportTarget(c),
+    run: (c) => openNotebookExport(exportTarget(c)!, { format: 'pdf' }),
+  },
+  {
+    id: 'notebook-export-images',
+    title: 'Export notebook as images',
+    hint: 'Every page as a PNG or JPEG, in a zip',
+    icon: 'image',
+    keywords: 'export save download png jpeg jpg pictures zip notebook pages photos',
+    when: (c) => !!exportTarget(c),
+    run: (c) => openNotebookExport(exportTarget(c)!, { format: 'images' }),
+  },
+  {
+    id: 'notebook-share',
+    title: 'Share notebook',
+    hint: 'Send it as a PDF or images through the share sheet (Files, AirDrop, Mail …)',
+    icon: 'upload',
+    keywords: 'share send airdrop mail files icloud notebook pdf',
+    when: (c) => !!exportTarget(c) && canShareFiles(),
+    run: (c) => openNotebookExport(exportTarget(c)!),
   },
   {
     id: 'library-files',
