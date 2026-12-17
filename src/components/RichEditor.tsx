@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
 import { activeEditorEl, clearActiveEditor, setActiveEditor } from '../lib/editorBus';
-import { appendLine, lineGenHtml, lineGenIndexFor, lineGensIn } from '../lib/lineGen';
+import { appendLine, lineGenHtml, lineGenIndexFor, lineGensIn, splitListAfter } from '../lib/lineGen';
 import { LineGenDock, type DockEntry } from './LineGenDock';
 import { toast } from './Toast';
 import { htmlToMarkdown } from '../lib/htmlToMarkdown';
@@ -643,11 +643,15 @@ export function RichEditor({
     const at = s?.rangeCount && root.contains(s.anchorNode) ? s.anchorNode : null;
     let blk = topBlock(at);
     let kind = '';
+    let rest: HTMLElement | null = null;
     const li = (at instanceof Element ? at : at?.parentElement)?.closest('li');
     if (blk && li && (blk.tagName === 'UL' || blk.tagName === 'OL')) {
       kind = li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]') ? 'todo' : blk.tagName.toLowerCase();
+      // in the middle of a list: the items below the caret's item go into a list after the generator
+      rest = splitListAfter(blk, li);
       // an empty item the caret was in (typed "- /line…"): the generator makes the items instead
       if (!(li.textContent ?? '').replace(/[\u00a0\u200b]/g, '').trim() && !li.querySelector('ul,ol,img')) {
+        if (rest?.tagName === 'OL') rest.setAttribute('start', String(Number(rest.getAttribute('start')) - 1));
         li.remove();
         if (!blk.children.length) {
           const p = document.createElement('p');
@@ -663,6 +667,7 @@ export function RichEditor({
     if (!blk) root.append(gen);
     else if (empty) blk.replaceWith(gen);
     else blk.after(gen);
+    if (rest) gen.after(rest);
     // somewhere to write after it
     if (!gen.nextElementSibling) gen.after(Object.assign(document.createElement('p'), { innerHTML: '<br>' }));
     setSlash(null);

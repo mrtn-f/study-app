@@ -74,3 +74,19 @@ describe('fixed-note shortcut', () => {
     expect(noteOfFav('go-start')).toBe('');
   });
 });
+
+describe('line generator inside a list', () => {
+  it('splits the list after the item, numbered lists keep counting', async () => {
+    const { splitListAfter } = await import('../src/lib/lineGen');
+    const r = editor('1. a\n2. b\n3. c');
+    const ol = r.querySelector('ol')!;
+    const rest = splitListAfter(ol, ol.children[0])!;
+    const gen = document.createElement('div');
+    gen.className = 'linegen';
+    ol.after(gen, rest);
+    expect(htmlToMarkdown(r)).toBe('1. a\n\n```linegen\n```\n\n2. b\n3. c\n');
+    type(r, 0, 'a2');
+    expect(htmlToMarkdown(r)).toBe('1. a\n2. a2\n\n```linegen ol\n```\n\n3. b\n4. c\n');
+    expect(splitListAfter(ol, ol.lastElementChild!)).toBeNull();
+  });
+});

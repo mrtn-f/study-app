@@ -5,7 +5,7 @@
  * numbered or to-do list, a new paragraph in a quote, a new line in a code block, otherwise a new paragraph). The
  * input empties for the next line. Every generator of the page is listed in a small dock beside the editor
  * (`LineGenDock` in RichEditor.tsx) with its own shortcut: ⌃⌥1 … ⌃⌥9 on a Mac, Alt+Shift+1 … 9 elsewhere (the number
- * keys with ⌘ stay the favourite actions). Read mode, previews, exports and titles leave generators out.
+ * keys with ⌘ stay the favourite actions). Placed inside a list, it splits the list there (`splitListAfter`). Read mode, previews, exports and titles leave generators out.
  */
 import { isMacPlatform } from './platform';
 
@@ -100,6 +100,9 @@ export function appendLine(gen: HTMLElement, html: string, text: string): HTMLEl
     holder.append(...Array.from(tmp.childNodes));
     if (loose) li.append(holder);
     prev.append(li);
+    // the rest of a numbered list split by the generator counts on
+    const next = gen.nextElementSibling;
+    if (kind === 'ol' && next?.tagName === 'OL' && next.hasAttribute('start')) next.setAttribute('start', String(Number(next.getAttribute('start')) + 1));
     return li;
   }
   if (prev && kind === 'code') {
@@ -113,4 +116,18 @@ export function appendLine(gen: HTMLElement, html: string, text: string): HTMLEl
   if (prev && kind === 'quote') prev.append(p);
   else gen.before(p);
   return p;
+}
+
+/**
+ * A generator placed inside a list: the top-level items after the one holding `li` move into a new list of the same
+ * kind (numbered lists keep counting), returned so it can go after the generator. null when `li` is in the last item.
+ */
+export function splitListAfter(list: HTMLElement, li: Element): HTMLElement | null {
+  const items = Array.from(list.children);
+  const at = items.findIndex((c) => c === li || c.contains(li));
+  if (at < 0 || at === items.length - 1) return null;
+  const rest = document.createElement(list.tagName.toLowerCase());
+  if (list.tagName === 'OL') rest.setAttribute('start', String(Number(list.getAttribute('start') ?? 1) + at + 1));
+  rest.append(...items.slice(at + 1));
+  return rest;
 }
