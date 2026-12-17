@@ -1347,7 +1347,8 @@ export function RichEditor({
   };
 
   const onInput = (e: React.FormEvent) => {
-    if ((e.target as HTMLElement).closest?.('.linegen')) return;
+    // typing in a line generator: its unsent text is saved too (in the fence), so closing the note keeps it
+    if ((e.target as HTMLElement).closest?.('.linegen')) return save();
     const field = galleryField(e.target);
     if (field) {
       field.closest('figure')?.setAttribute(field.classList.contains('g-head') ? 'data-head' : 'data-cap', field.value);
