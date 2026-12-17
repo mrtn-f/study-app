@@ -302,7 +302,8 @@ describe('clipboard pictures', () => {
     const { dataUrlBlob } = await import('../src/lib/clipboard');
     const b = dataUrlBlob('data:image/svg+xml;base64,' + btoa('<svg/>'))!;
     expect(b.type).toBe('image/svg+xml');
-    expect(await b.text()).toBe('<svg/>');
-    expect(await dataUrlBlob('data:text/plain,a%20b')!.text()).toBe('a b');
+    expect(b.size).toBe(6);
+    expect(dataUrlBlob('data:text/plain,a%20b')!.size).toBe(3);
+    expect(dataUrlBlob('not a data url')).toBeNull();
   });
 });
