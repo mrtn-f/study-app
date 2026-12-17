@@ -395,7 +395,7 @@ export const ACTIONS: Action[] = [
     title: 'Insert a line generator',
     hint: `Type a line, ↵ adds it to the list or text above; ${lineGenKeyLabel(0)} … jumps to it`,
     icon: 'edit',
-    keywords: 'line generator append add lines list bullet todo to-do numbered quick entry input slash',
+    keywords: 'line generator append add lines list bullet todo to-do numbered quick entry input slash drag move grip',
     run: () => {
       if (!runEditorCmd('linegen')) toast('Click into a page or note you are editing first, then run it again');
     },

@@ -90,3 +90,21 @@ describe('line generator inside a list', () => {
     expect(splitListAfter(ol, ol.lastElementChild!)).toBeNull();
   });
 });
+
+describe('moving a line generator', () => {
+  it('joins the list it split and splits the one it is dropped into', async () => {
+    const { detachGen, placeGen } = await import('../src/lib/lineGen');
+    const r = editor('1. a\n\n```linegen ol\n```\n\n2. b\n\nText\n\n- x\n- y\n- z');
+    const gen = r.querySelector<HTMLElement>('.linegen')!;
+    detachGen(gen);
+    placeGen(r, gen, { after: r.querySelector('ul')!.children[0] });
+    expect(htmlToMarkdown(r)).toBe('1. a\n2. b\n\nText\n\n- x\n\n```linegen ul\n```\n\n- y\n- z\n');
+    detachGen(gen);
+    placeGen(r, gen, { before: r.querySelector('p')! });
+    expect(htmlToMarkdown(r)).toBe('1. a\n2. b\n\n```linegen ol\n```\n\nText\n\n- x\n- y\n- z\n');
+    detachGen(gen);
+    placeGen(r, gen, { after: r.querySelector('ol')!.children[0] });
+    type(r, 0, 'a2');
+    expect(htmlToMarkdown(r)).toBe('1. a\n2. a2\n\n```linegen ol\n```\n\n3. b\n\nText\n\n- x\n- y\n- z\n');
+  });
+});

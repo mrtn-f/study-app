@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
 import { activeEditorEl, clearActiveEditor, setActiveEditor } from '../lib/editorBus';
-import { appendLine, lineGenHtml, lineGenIndexFor, lineGensIn, splitListAfter } from '../lib/lineGen';
+import { appendLine, detachGen, genSpots, lineGenHtml, lineGenIndexFor, lineGensIn, placeGen, splitListAfter, type GenSpot } from '../lib/lineGen';
 import { LineGenDock, type DockEntry } from './LineGenDock';
 import { toast } from './Toast';
 import { htmlToMarkdown } from '../lib/htmlToMarkdown';
@@ -715,6 +715,54 @@ export function RichEditor({
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // drag a generator by its grip to another place: between blocks or between the items of a list. The dock and the
+  // numbering follow by themselves (the dock watches the DOM; a list split by the generator counts on)
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const down = (e: PointerEvent) => {
+      const grip = (e.target as HTMLElement).closest?.('.lg-grip');
+      const gen = grip?.closest('.linegen') as HTMLElement | null;
+      if (!grip || !gen || e.button !== 0) return;
+      e.preventDefault();
+      (grip as HTMLElement).setPointerCapture?.(e.pointerId);
+      const line = document.createElement('div');
+      line.className = 'lg-drop';
+      document.body.append(line);
+      gen.classList.add('lg-dragging');
+      const box = root.getBoundingClientRect();
+      const first = root.firstElementChild?.getBoundingClientRect();
+      let pick: { spot: GenSpot; y: number } | null = null;
+      const move = (ev: PointerEvent) => {
+        // spots move with scrolling: measure again
+        const now = genSpots(root, gen, (el) => el.getBoundingClientRect());
+        pick = now.reduce<{ spot: GenSpot; y: number } | null>((b, c) => (!b || Math.abs(c.y - ev.clientY) < Math.abs(b.y - ev.clientY) ? c : b), null);
+        if (!pick) return;
+        const inList = 'after' in pick.spot;
+        const left = (first?.left ?? box.left) + (inList ? 24 : 0);
+        Object.assign(line.style, { top: `${pick.y - 1}px`, left: `${left}px`, width: `${Math.max(60, (first?.right ?? box.right) - left)}px` });
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        line.remove();
+        gen.classList.remove('lg-dragging');
+        const p = pick as { spot: GenSpot } | null;
+        if (!p || ('before' in p.spot && p.spot.before === gen.nextElementSibling)) return;
+        detachGen(gen);
+        placeGen(root, gen, p.spot);
+        save(true);
+        jumpToGen(gen);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    };
+    root.addEventListener('pointerdown', down);
+    return () => root.removeEventListener('pointerdown', down);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // the dock beside the editor lists them
