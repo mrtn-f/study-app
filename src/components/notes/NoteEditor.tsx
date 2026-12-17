@@ -19,6 +19,7 @@ import { MOD } from '../Search';
 import { Glyph } from './glyphs';
 import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
 import { OverlayScroll } from './OverlayScroll';
+import { toggleList, type ListKind } from '../../lib/editorLists';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -103,6 +104,22 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     const root = api.current?.root;
     const sel = window.getSelection();
     if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return;
+    // Backspace at the start of the first item of a list on the first line takes its bullet / number / box away
+    // first (the last item left of a list being deleted from below); the next Backspace goes on into the title
+    const li = (sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement)?.closest('li');
+    const list = li?.parentElement;
+    if (e.key === 'Backspace' && li && list && list === root.firstElementChild && li === list.firstElementChild && /^(UL|OL)$/.test(list.tagName)) {
+      const inItem = document.createRange();
+      inItem.setStart(li, 0);
+      inItem.setEnd(sel.anchorNode!, sel.anchorOffset);
+      if (inItem.toString().replace(/[\u00a0\u200b\s]/g, '')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const todo = !!li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+      toggleList(root, sel.getRangeAt(0), todo ? 'todo' : (list.tagName.toLowerCase() as ListKind));
+      api.current?.save();
+      return;
+    }
     const before = document.createRange();
     before.setStart(root, 0);
     before.setEnd(sel.anchorNode!, sel.anchorOffset);
@@ -205,6 +222,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     { id: 'todo', label: 'To-do list', glyph: 'todo', hint: '[]', run: () => api.current?.run('todo') },
     { id: 'quote', label: 'Quote', glyph: 'quote', hint: '>', run: () => api.current?.block('blockquote') },
     { id: 'hr', label: 'Divider', glyph: 'divider', hint: '---', run: () => api.current?.run('hr') },
+    { id: 'linegen', label: 'Line generator', glyph: 'linegen', hint: '↵ adds lines', run: () => api.current?.run('linegen') },
     { id: 'link', label: 'Link to a note', glyph: 'link', hint: '[[', run: () => api.current?.run('page') },
   ];
 

@@ -64,6 +64,11 @@ bin_restore for 14 days; bin_list shows it). Only delete what the user asked to 
 results for good (quizzes have no Bin), so ask the user first and pass confirm: true only after they said yes. Emptying
 the Bin is only possible in the app.
 
+Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
+that appends what the user types to the list or text above it. Keep these fences where they are when you rewrite a
+note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
+notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here.
+
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
 the current data as a backup first.`;
@@ -98,7 +103,7 @@ const findDeck = (d: Dataset, ref: string) =>
 
 server.registerTool(
   'study_overview',
-  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive) and quizzes (documents, last score).', inputSchema: {} },
+  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive), quizzes (documents, last score) and the notes on a ⌘1 … ⌘0 shortcut.', inputSchema: {} },
   async () => {
     const d = readData();
     const folder = (id: string | null) => d.folders.find((f) => f.id === id)?.name ?? '—';
@@ -134,6 +139,18 @@ server.registerTool(
           `${docs.length ? ` · from ${docs.join(', ')}` : ''}${last ? ` · last score ${last.correct}/${last.total}` : ' · not taken yet'}`,
       );
     }
+    // ⌘1 … ⌘0 that open a fixed note (Settings → Shortcuts, "note:<id>" in ui['cmd.favorites'])
+    let favs: string[] = [];
+    try {
+      favs = JSON.parse(d.settings.ui?.['cmd.favorites'] || '[]');
+    } catch {
+      /* none */
+    }
+    const fixed = (Array.isArray(favs) ? favs : []).flatMap((f, n) => {
+      const it = typeof f === 'string' && f.startsWith('note:') ? d.items.find((i) => i.id === f.slice(5)) : undefined;
+      return it ? [`- ⌘${(n + 1) % 10} opens “${it.title}” (${it.id})`] : [];
+    });
+    if (fixed.length) lines.push('', '## Notes on a shortcut', ...fixed);
     const nb = d.settings.notebook;
     lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);
@@ -273,7 +290,7 @@ server.registerTool(
   'notes_write_note',
   {
     description:
-      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes. Replaces a Notes note with the same title.',
+      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes, and an empty ```linegen (or ```linegen todo / ul / ol) fence for a line generator under a list or between its items (only when asked). Replaces a Notes note with the same title.',
     inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional() },
   },
   async (a) => {

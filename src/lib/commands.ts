@@ -7,7 +7,7 @@
  */
 import type { Dataset, Design } from '../types';
 import type { useNav } from '../nav';
-import type { useWorkspace } from '../workspace';
+import type { useWorkspace, Group, Node as WsNode } from '../workspace';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
 import { addPaper, createNotebook, importPaper } from './notebook';
@@ -16,7 +16,8 @@ import { revealInNavigator } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { hasEditor, runEditorCmd } from './editorBus';
-import { navKeyLabel } from './shortcuts';
+import { MAX_FAVORITES, NOTE_FAV, favKeyLabel, navKeyLabel, noteOfFav, parseFavorites } from './shortcuts';
+import { lineGenKeyLabel } from './lineGen';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
@@ -44,6 +45,17 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 };
 
 import { foldAll } from '../components/HeadingFolds';
+
+/** the note open in front: in Notes, or the active tab of the focused Library group */
+function openNoteId(c: ActionCtx): string {
+  if (c.nav.page === 'pages') return c.nav.pageId;
+  if (c.nav.page !== 'library') return '';
+  const { root, floats, focus } = c.ws.ws;
+  const find = (n: WsNode | null): Group | null => (!n ? null : n.type === 'group' ? (n.id === focus ? n : null) : (find(n.a) ?? find(n.b)));
+  const g = find(root) ?? floats.find((f) => f.group.id === focus)?.group;
+  const tab = g?.tabs.find((t) => t.id === g.active);
+  return tab?.kind === 'item' && c.data.items.find((i) => i.id === tab.ref)?.kind === 'note' ? tab.ref : '';
+}
 
 /** the file in the focused Library window */
 /** the focused window shows a notebook */
@@ -481,6 +493,59 @@ export const ACTIONS: Action[] = [
     keys: '⌘E',
     when: () => hasEditor(),
     run: () => void runEditorCmd('highlight'),
+  },
+  {
+    id: 'linegen',
+    title: 'Insert a line generator',
+    hint: `Type a line, ↵ adds it to the list or text above; ${lineGenKeyLabel(0)} … jumps to it`,
+    icon: 'edit',
+    keywords: 'line generator append add lines list bullet todo to-do numbered quick entry input slash drag move grip',
+    run: () => {
+      if (!runEditorCmd('linegen')) toast('Click into a page or note you are editing first, then run it again');
+    },
+  },
+  {
+    id: 'linegen-jump',
+    title: 'Jump to a line generator',
+    hint: `The first one in the page you are editing (${lineGenKeyLabel(0)} … ${lineGenKeyLabel(8)} pick one)`,
+    icon: 'edit',
+    keywords: 'line generator go focus shortcut quick menu',
+    when: () => !!document.querySelector('.rt .linegen'),
+    run: () => {
+      if (!runEditorCmd('linegen-jump')) toast('Click into a page or note you are editing first, then run it again');
+    },
+  },
+  {
+    id: 'fixed-note-shortcut',
+    title: 'Open a fixed note with a shortcut',
+    hint: 'Settings → Shortcuts → “Open a fixed note…”, then pick the note',
+    icon: 'settings',
+    keywords: 'fixed note shortcut hotkey key favourite favorite pin note open quick',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('shortcuts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+    },
+  },
+  {
+    id: 'fixed-note-this',
+    title: 'Put this note on a shortcut',
+    hint: `The next free key of ${favKeyLabel(0)} … ${favKeyLabel(9)} opens the note you have open`,
+    icon: 'page',
+    keywords: 'fixed note shortcut hotkey key favourite favorite pin open quick',
+    when: (c) => !!openNoteId(c),
+    run: (c) => {
+      const id = openNoteId(c);
+      const favs = parseFavorites(c.data.settings.ui['cmd.favorites']);
+      const title = c.data.items.find((i) => i.id === id)?.title || 'This note';
+      const at = favs.findIndex((f) => noteOfFav(f) === id);
+      if (at >= 0) return toast(`${favKeyLabel(at)} already opens “${title}”`);
+      // an unpicked "Open a fixed note" row takes it first
+      const free = favs.indexOf(NOTE_FAV);
+      if (free < 0 && favs.length >= MAX_FAVORITES) return toast(`All ${MAX_FAVORITES} shortcuts are taken. Free one in Settings → Shortcuts.`);
+      const next = free >= 0 ? favs.map((f, i) => (i === free ? NOTE_FAV + id : f)) : [...favs, NOTE_FAV + id];
+      c.setUi('cmd.favorites', JSON.stringify(next));
+      toast(`${favKeyLabel(free >= 0 ? free : next.length - 1)} now opens “${title}”`);
+    },
   },
   { id: 'shortcuts', title: 'Keyboard shortcuts and favourites', hint: `Star actions to run them with ⌘1 … ⌘0`, icon: 'settings', keywords: 'keys hotkeys favourite favorites star shortcut', run: (c) => c.nav.go('settings') },
   {
