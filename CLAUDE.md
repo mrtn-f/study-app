@@ -7,7 +7,7 @@ Browser preview with sample data and no server: `npm run build:demo` → `dist-d
 `docs/MACOS_APP.md`.
 **iPad / iPhone app** (Capacitor, `ios/`, `capacitor.config.ts`): `npm run ios:open` → Xcode → ▶ Run (free Apple ID:
 reinstall every 7 days); `npm run ios:preview` runs the native build in a browser. iOS-only code is in `src/native/`
-(on-device `/api`, storage, Azure sync with the Mac's connection code, iPhone tab bar) + `src/styles/mobile.css`; the
+(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad floating tab bar ↔ sidebar `TabletShell.tsx`, iPhone floating tab bar `PhoneShell.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
 shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Details: **`docs/IOS_APP.md`**.
 
 ## Data
