@@ -78,9 +78,9 @@ const gallery: TokenizerAndRendererExtension = {
   tokenizer(src) {
     const m = GALLERY_RE.exec(src);
     if (!m) return undefined;
-    return { type: 'gallery', raw: m[0], size: m[1], body: m[2] ?? '' };
+    return { type: 'gallery', raw: m[0], size: m[1], scroll: !!m[2], body: m[3] ?? '' };
   },
-  renderer: (t) => galleryHtml(parseGallery(t.size, t.body), resolveImage, editable),
+  renderer: (t) => galleryHtml(parseGallery(t.size, t.body, t.scroll), resolveImage, editable),
 };
 
 const wiki: TokenizerAndRendererExtension = {

@@ -70,7 +70,8 @@ the Bin is only possible in the app.
 Notes Markdown also has picture galleries (a grid of pictures with a header and caption each):
 "::: gallery m" (s / m / l = preview size), then one "![Header](picture url) Caption" per line, then ":::". A picture
 whose preview cutout the user chose carries it as a link title, e.g. ![Leaf](file:b_x "crop:30,60,1.5") (focus at 30 % /
-60 % of the picture, zoom 1.5): keep it. Pictures already in a note use "file:<id>" sources: keep them exactly as they
+60 % of the picture, zoom 1.5), or "crop:free,l,t,w,h" for a frame past the picture's edges: keep it. "::: gallery m
+scroll" is a gallery two rows high that scrolls inside. Pictures already in a note use "file:<id>" sources: keep them exactly as they
 are when rewriting a note.
 Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
 that appends what the user types to the list or text above it (a line inside the fence is text typed there and not

@@ -696,8 +696,10 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .gallery.g-l { --g-w: 260px; }
 .gallery:not(.g-edit), .gallery .g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--g-w)), 1fr)); gap: 12px; align-items: start; }
 .gallery .g-item { position: relative; margin: 0; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.gallery .g-frame { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--btn-bg); box-shadow: 0 0 0 1px var(--line); }
+.gallery .g-frame { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--btn-bg); box-shadow: 0 0 0 1px var(--line); }
 .gallery.g-s .g-frame { aspect-ratio: 1; }
+/* a cutout past the picture's edges (GalleryViewer "Past the edges"): black around the picture */
+.gallery .g-frame.g-free, .gv-preview.g-free { background: #000; }
 .gallery .g-frame img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0; border-radius: 0; }
 .gallery .g-head { margin: 0; font-weight: 650; font-size: 0.95em; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
 .gallery .g-cap { margin: 0; font-size: 0.85em; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
@@ -938,10 +940,30 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .gv-corner.ne { right: -8px; top: -8px; cursor: nesw-resize; }
 .gv-corner.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
 .gv-stage { overflow: hidden; border-radius: 4px; }
-.gv-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; padding: 8px 10px; border-radius: 16px; background: #ffffff14; }
+.gv-tools { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; padding: 8px 10px; border-radius: 16px; background: #ffffff14; }
 .gv-preview { width: 84px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px #fff4; }
 .gv-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gv-hint { font-size: 12.5px; color: #fffa; margin-right: 6px; }
 .gv-zoom { display: flex; align-items: center; gap: 6px; }
 .gv-zoom input { width: 140px; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .gv, .gv-fig img { animation: none; } }
+.gv-cropbox.free .gv-stage { overflow: visible; }
+.gv-preview { position: relative; }
+.gv-free { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #fffd; cursor: pointer; user-select: none; }
+.gv-free input { position: absolute; opacity: 0; pointer-events: none; }
+.gv-switch { position: relative; width: 32px; height: 19px; border-radius: 10px; background: #ffffff33; transition: background 0.15s; }
+.gv-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform 0.18s cubic-bezier(.3,1.3,.5,1); }
+.gv-free input:checked + .gv-switch { background: var(--accent); }
+.gv-free input:checked + .gv-switch::after { transform: translateX(13px); }
+.gv-free input:focus-visible + .gv-switch { box-shadow: 0 0 0 2px #fff8; }
+/* scrolling galleries (the gallery's "Scroll" switch): two rows high (measured, GalleryViewer.tsx), the rest inside */
+.gallery.g-scroll:not(.g-edit), .gallery.g-scroll .g-grid { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 2px 6px 2px 2px; scrollbar-width: thin; }
+.gallery .g-scroll-t { display: inline-flex; align-items: center; gap: 6px; }
+.gallery .g-sw { position: relative; width: 24px; height: 14px; border-radius: 8px; background: var(--line-strong); transition: background 0.15s; }
+.gallery .g-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: transform 0.18s cubic-bezier(.3,1.3,.5,1); }
+.gallery .g-scroll-t.on { color: var(--text); }
+.gallery .g-scroll-t.on .g-sw { background: var(--accent); }
+.gallery .g-scroll-t.on .g-sw::after { transform: translateX(10px); }
+/* the gallery clicked last: ⌘V adds pasted pictures to it */
+.gallery.g-edit.g-picked { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); }
+.gallery.g-edit.g-picked .g-bar { opacity: 1; }
