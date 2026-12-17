@@ -45,6 +45,9 @@ Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, r
 questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library.
+Notes and pages can be shown full width (no centred column; "wide" in notes_write_note, "full width" in study_overview).
+In the app the user can also select text and move it to the end of another heading's section; to reorganise a note
+from here, rewrite it with notes_write_note.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
@@ -101,7 +104,7 @@ server.registerTool(
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
-    if (pages.length) lines.push('', '## Notes section (quick notes)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}`));
+    if (pages.length) lines.push('', '## Notes section (quick notes)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}`));
     lines.push('', '## Flashcard supersets', ...(d.deckGroups.length ? d.deckGroups.map((g) => `- ${pathLabel(d, g.id).replace(/ › /g, ' / ')} (${g.id})`) : ['(none)']));
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
@@ -250,7 +253,7 @@ server.registerTool(
   {
     description:
       'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes. Replaces a Notes note with the same title.',
-    inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional() },
+    inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional(), wide: z.boolean().optional().describe('Full width page instead of the centred column') },
   },
   async (a) => {
     let msg = '';
@@ -269,8 +272,8 @@ server.registerTool(
       const now = Date.now();
       const old = d.items.find((i) => i.space === 'pages' && i.title.toLowerCase() === a.title.trim().toLowerCase());
       const item: Item = old
-        ? { ...old, content: a.markdown, folderId: cid ?? old.folderId, pinned: a.pinned ?? old.pinned, updatedAt: now }
-        : { id: uid('n'), kind: 'note', space: 'pages', title: a.title.trim(), folderId: cid, content: a.markdown, pinned: a.pinned || undefined, createdAt: now, updatedAt: now };
+        ? { ...old, content: a.markdown, folderId: cid ?? old.folderId, pinned: a.pinned ?? old.pinned, wide: a.wide ?? old.wide, updatedAt: now }
+        : { id: uid('n'), kind: 'note', space: 'pages', title: a.title.trim(), folderId: cid, content: a.markdown, pinned: a.pinned || undefined, wide: a.wide || undefined, createdAt: now, updatedAt: now };
       msg = `Note "${item.title}" ${old ? 'updated' : 'added'} in Notes${a.collection ? ` (collection ${a.collection.trim()})` : ''}.`;
       return { ...d, items: old ? d.items.map((i) => (i.id === item.id ? item : i)) : [...d.items, item] };
     });

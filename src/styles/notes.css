@@ -20,6 +20,9 @@
 .ne-insert svg { transition: transform 0.2s; }
 .ne-scroll { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
 .ne-page { position: relative; max-width: 780px; margin: 0 auto; padding: 18px 36px 0; }
+.ne-page { transition: max-width 0.25s ease; }
+.ne-wide .ne-page { max-width: none; }
+.ne-widebtn { margin-right: 2px; }
 .ne-title, .ph-fresh-title, .cv-name input, .cs-new input { box-shadow: none !important; }
 .ne-title { width: 100%; border: 0; background: none; outline: none; color: var(--text); font: inherit; font-size: var(--note-title-size, 32px); font-weight: 650; letter-spacing: -0.02em; padding: 6px 0 10px; }
 .ne-title::placeholder { color: var(--faint); }

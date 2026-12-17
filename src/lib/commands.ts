@@ -13,7 +13,7 @@ import { DECK_COLORS } from './palette';
 import { createNotebook } from './notebook';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
-import { hasEditor, runEditorCmd } from './editorBus';
+import { hasEditor, runEditorCmd, toggleNoteWide } from './editorBus';
 import { navKeyLabel } from './shortcuts';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
@@ -278,6 +278,28 @@ export const ACTIONS: Action[] = [
     keys: '⌘E',
     when: () => hasEditor(),
     run: () => void runEditorCmd('highlight'),
+  },
+  {
+    id: 'move-to-section',
+    title: 'Move selection to a section',
+    hint: 'Moves the selected text to the end of another heading’s section (or the arrow button in the selection menu)',
+    icon: 'layers',
+    keywords: 'move cut paste heading section reorder selection text',
+    when: () => hasEditor(),
+    run: () => {
+      if (!runEditorCmd('move-section')) toast('Select some text in a note first, then run it again');
+    },
+  },
+  {
+    id: 'note-wide',
+    title: 'Full width page',
+    hint: 'Use the whole width for the open note or page instead of the centred column (switch it back the same way)',
+    icon: 'columns',
+    keywords: 'wide width layout margins padding column stretch full',
+    when: () => hasEditor(),
+    run: () => {
+      if (!toggleNoteWide()) toast('Click into a note or page first, then run it again');
+    },
   },
   { id: 'shortcuts', title: 'Keyboard shortcuts and favourites', hint: `Star actions to run them with ⌘1 … ⌘0`, icon: 'settings', keywords: 'keys hotkeys favourite favorites star shortcut', run: (c) => c.nav.go('settings') },
   {
