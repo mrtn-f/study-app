@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
 import { activeEditorEl, clearActiveEditor, setActiveEditor } from '../lib/editorBus';
-import { appendLine, lineGenHtml, lineGenIndexFor, lineGensIn } from '../lib/lineGen';
+import { appendLine, lineGenHtml, renumberAfter, lineGenIndexFor, lineGensIn } from '../lib/lineGen';
 import { LineGenDock, type DockEntry } from './LineGenDock';
 import { toast } from './Toast';
 import { htmlToMarkdown } from '../lib/htmlToMarkdown';
@@ -643,17 +643,30 @@ export function RichEditor({
     const at = s?.rangeCount && root.contains(s.anchorNode) ? s.anchorNode : null;
     let blk = topBlock(at);
     let kind = '';
+    // items after the caret's item move to a list of their own below the generator, so it sits inside the list
+    let rest: HTMLElement | null = null;
     const li = (at instanceof Element ? at : at?.parentElement)?.closest('li');
     if (blk && li && (blk.tagName === 'UL' || blk.tagName === 'OL')) {
       kind = li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]') ? 'todo' : blk.tagName.toLowerCase();
-      // an empty item the caret was in (typed "- /line…"): the generator makes the items instead
-      if (!(li.textContent ?? '').replace(/[\u00a0\u200b]/g, '').trim() && !li.querySelector('ul,ol,img')) {
-        li.remove();
-        if (!blk.children.length) {
-          const p = document.createElement('p');
-          blk.replaceWith(p);
-          blk = p;
+      let item: HTMLElement = li;
+      while (item.parentElement && item.parentElement !== blk) item = item.parentElement.closest('li') ?? item.parentElement;
+      // an empty item the caret was in (typed "- /line…"): the generator takes its place
+      const emptyLi = !(li.textContent ?? '').replace(/[\u00a0\u200b]/g, '').trim() && !li.querySelector('ul,ol,img');
+      let after = item.nextElementSibling as HTMLElement | null;
+      if (emptyLi) li.remove();
+      if (after) {
+        rest = document.createElement(blk.tagName.toLowerCase());
+        for (const a of Array.from(blk.attributes)) if (a.name !== 'start') rest.setAttribute(a.name, a.value);
+        while (after) {
+          const nx = after.nextElementSibling as HTMLElement | null;
+          rest.append(after);
+          after = nx;
         }
+      }
+      if (!blk.children.length) {
+        const p = document.createElement('p');
+        blk.replaceWith(p);
+        blk = p;
       }
     }
     const tmp = document.createElement('div');
@@ -663,6 +676,10 @@ export function RichEditor({
     if (!blk) root.append(gen);
     else if (empty) blk.replaceWith(gen);
     else blk.after(gen);
+    if (rest) {
+      gen.after(rest);
+      renumberAfter(gen);
+    }
     // somewhere to write after it
     if (!gen.nextElementSibling) gen.after(Object.assign(document.createElement('p'), { innerHTML: '<br>' }));
     setSlash(null);

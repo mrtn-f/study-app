@@ -17,6 +17,15 @@ const type = (root: HTMLElement, n: number, text: string) => {
 };
 
 describe('line generator', () => {
+  it('can sit inside a list: lines go to the part above, a numbered part below keeps counting', () => {
+    const ul = editor('- a\n\n```linegen ul\n```\n\n- z');
+    type(ul, 0, 'b');
+    expect(htmlToMarkdown(ul)).toBe('- a\n- b\n\n```linegen ul\n```\n\n- z\n');
+    const ol = editor('1. one\n\n```linegen ol\n```\n\n2. last');
+    type(ol, 0, 'two');
+    expect(htmlToMarkdown(ol)).toBe('1. one\n2. two\n\n```linegen ol\n```\n\n3. last\n');
+  });
+
   it('survives the editor round trip, with and without a list kind', () => {
     for (const md of ['- a\n- b\n\n```linegen\n```', 'Text\n\n```linegen todo\n```\n\nAfter']) expect(htmlToMarkdown(editor(md))).toBe(`${md}\n`);
   });

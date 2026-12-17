@@ -59,13 +59,12 @@ function PageEditor({ item }: { item: Item }) {
   const nav = useNav();
   const [pick, setPick] = useState<DOMRect | null>(null);
   const coll = data.folders.find((f) => f.id === item.folderId);
-  const latest = useRef(item);
-  latest.current = item;
-  // leaving a note that has nothing in it removes it again
+  // leaving a note that has nothing in it removes it again. The note left is the one this effect ran for, read from
+  // the store, so "+ Note" pressed in an open note keeps the new (still empty) note it opens.
   useEffect(
-    () => () => {
-      const cur = latest.current;
-      if (isEmptyNote(cur)) update((d) => (d.items.some((i) => i.id === cur.id && isEmptyNote(i)) ? uncreate(d, cur.id) : d));
+    () => {
+      const id = item.id;
+      return () => update((d) => (d.items.some((i) => i.id === id && isEmptyNote(i)) ? uncreate(d, id) : d));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [item.id],

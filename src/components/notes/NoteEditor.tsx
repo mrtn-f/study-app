@@ -113,6 +113,33 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     if (top && !top.contains(sel.anchorNode) && sel.anchorNode !== root) return;
     e.preventDefault();
     e.stopPropagation();
+    // a bullet, number or to-do in the first row: Backspace turns it into a plain line first (as anywhere else in
+    // the text); the next Backspace then goes up into the title
+    const anchorEl = sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement;
+    const li = e.key === 'Backspace' ? anchorEl?.closest('li') : null;
+    if (li && top && root.contains(li) && li.parentElement === top) {
+      const p = document.createElement('p');
+      const nested: Element[] = [];
+      for (const c of Array.from(li.childNodes)) {
+        if (c instanceof Element && /^(UL|OL)$/.test(c.tagName)) nested.push(c);
+        else if (c instanceof HTMLInputElement && c.type === 'checkbox') continue;
+        else if (c instanceof HTMLParagraphElement) p.append(...Array.from(c.childNodes).filter((n) => !(n instanceof HTMLInputElement && n.type === 'checkbox')));
+        else p.append(c);
+      }
+      // the space after a to-do's box goes with it
+      if (p.firstChild?.nodeType === 3) p.firstChild.textContent = (p.firstChild.textContent ?? '').replace(/^[\u00a0 ]/, '');
+      if (!p.textContent?.replace(/\u200b/g, '').trim() && !p.querySelector('img, .math, .math-atom, .wiki')) p.replaceChildren(document.createElement('br'));
+      top.before(p, ...nested);
+      li.remove();
+      if (!top.querySelector(':scope > li')) top.remove();
+      const r = document.createRange();
+      r.setStart(p, 0);
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      api.current?.save();
+      return;
+    }
     if (e.key === 'Backspace') {
       const first = root.firstElementChild;
       if (first && root.childElementCount > 1 && !first.textContent?.replace(/\u200b/g, '').trim() && !first.querySelector('img, .math, input, hr')) {

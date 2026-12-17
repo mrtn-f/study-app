@@ -100,6 +100,7 @@ export function appendLine(gen: HTMLElement, html: string, text: string): HTMLEl
     holder.append(...Array.from(tmp.childNodes));
     if (loose) li.append(holder);
     prev.append(li);
+    renumberAfter(gen);
     return li;
   }
   if (prev && kind === 'code') {
@@ -113,4 +114,16 @@ export function appendLine(gen: HTMLElement, html: string, text: string): HTMLEl
   if (prev && kind === 'quote') prev.append(p);
   else gen.before(p);
   return p;
+}
+
+/**
+ * A generator placed inside a numbered list splits it in two (items above, generator, items below): the part
+ * below keeps counting on from the part above.
+ */
+export function renumberAfter(gen: HTMLElement) {
+  const prev = gen.previousElementSibling;
+  const next = gen.nextElementSibling;
+  if (prev?.tagName !== 'OL' || next?.tagName !== 'OL') return;
+  const start = Number(prev.getAttribute('start') ?? 1) || 1;
+  next.setAttribute('start', String(start + prev.querySelectorAll(':scope > li').length));
 }
