@@ -59,8 +59,9 @@ export function snippet(md = '', title = '', len = 160, auto = false): string {
 
 /** nothing written, drawn or placed (the title alone doesn't count when it was never typed) */
 export function isEmptyNote(i: Item): boolean {
-  const body = splitTitleLine(i.content ?? '', i.title, i.autoTitle).body.trim();
-  return !body && !i.floats?.length && !i.sketch?.length && (i.title === UNTITLED || !i.title.trim());
+  // empty lines are kept as &nbsp; in the Markdown
+  const body = splitTitleLine(i.content ?? '', i.title, i.autoTitle).body.replace(/&nbsp;|\u00a0|\u200b/g, '').trim();
+  return !body && !i.floats?.length && !i.sketch?.length && (i.title === UNTITLED || !i.title.replace(/&nbsp;|\u00a0|\u200b/g, '').trim());
 }
 
 /** pure: remove a note completely (no Bin) */

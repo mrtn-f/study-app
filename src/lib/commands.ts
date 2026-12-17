@@ -101,7 +101,7 @@ const design = (id: Design, name: string): Action => ({
 
 export const ACTIONS: Action[] = [
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
-  { id: 'quick-note', title: 'Quick note', hint: 'A new note in a window on the right (⌘N again tucks it away)', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘N', run: () => openQuickNote() },
+  { id: 'quick-note', title: 'Quick note', hint: 'A note in a window on the right, kept once you write in it (⌘N again tucks it away; on Start and Notes it opens the New note box)', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘N', run: () => openQuickNote() },
   {
     id: 'new-collection',
     title: 'New collection',

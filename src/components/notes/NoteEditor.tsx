@@ -14,7 +14,7 @@ import { useNav } from '../../nav';
 import { Popover } from '../FolderPicker';
 import { Icon } from '../Icon';
 import { headingsOf, uid } from '../../lib/ids';
-import { imageSize, imageUrl, splitTitleLine, storeImage, titleFrom, UNTITLED } from '../../lib/notes';
+import { imageSize, imageUrl, isEmptyNote, splitTitleLine, storeImage, titleFrom, uncreate, UNTITLED } from '../../lib/notes';
 import { MOD } from '../Search';
 import { Glyph } from './glyphs';
 import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
@@ -32,11 +32,59 @@ function pickImage(): Promise<File | null> {
   });
 }
 
+/**
+ * Backspace (or ↑) with the caret at the very start of an editor's text: move into the title field instead (an empty
+ * first line goes with the Backspace). Used by the note editor, the ⌘N side window and the New note box.
+ */
+export function jumpToTitle(e: React.KeyboardEvent, api: RichApi | null, title: HTMLInputElement | null): boolean {
+  if ((e.key !== 'Backspace' && e.key !== 'ArrowUp') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !title) return false;
+  const root = api?.root;
+  const sel = window.getSelection();
+  if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return false;
+  const before = document.createRange();
+  before.setStart(root, 0);
+  before.setEnd(sel.anchorNode!, sel.anchorOffset);
+  const frag = before.cloneContents();
+  if (frag.textContent?.replace(/[\u200b\u00a0]/g, '').trim() || frag.querySelector?.('img, .math, .wiki, input, hr')) return false;
+  // only from the first line
+  const top = root.firstElementChild;
+  if (top && !top.contains(sel.anchorNode) && sel.anchorNode !== root) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === 'Backspace') {
+    const first = root.firstElementChild;
+    if (first && root.childElementCount > 1 && !first.textContent?.replace(/[\u200b\u00a0]/g, '').trim() && !first.querySelector('img, .math, input, hr')) {
+      first.remove();
+      api?.save();
+    }
+  }
+  title.focus();
+  title.setSelectionRange(title.value.length, title.value.length);
+  return true;
+}
+
 let titleFocus = '';
 /** the next editor that shows this note puts the cursor into its title */
 export const focusTitle = (id: string) => void (titleFocus = id);
 
-export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { item: Item; variant?: 'page' | 'side'; actions?: ReactNode; autoFocus?: boolean }) {
+export function NoteEditor({
+  item,
+  variant = 'page',
+  actions,
+  autoFocus,
+  onlyWithText,
+  onEmptied,
+}: {
+  item: Item;
+  variant?: 'page' | 'side';
+  actions?: ReactNode;
+  autoFocus?: boolean;
+  /** the ⌘N side window: the note is stored only while something is written in it (added at the first keystroke,
+   *  removed again when everything is deleted); `item` may be a note that isn't in the data yet */
+  onlyWithText?: boolean;
+  /** onlyWithText: the note was emptied and taken out of the data; this is what the window shows now */
+  onEmptied?: (i: Item) => void;
+}) {
   const { data, update } = useStore();
   const nav = useNav();
   const api = useRef<RichApi | null>(null);
@@ -53,7 +101,22 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   const { body } = splitTitleLine(item.content ?? '', item.title, item.autoTitle);
   // no title typed: the first line names the note (shown greyed in the title field)
   const auto = !!item.autoTitle || item.title === UNTITLED || item.title === titleFrom(body);
-  const set = (patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }));
+  /** every change to the note goes through here */
+  const patchItem = (f: (i: Item) => Item) => {
+    let emptied: Item | null = null;
+    update((d) => {
+      const stored = d.items.find((i) => i.id === item.id);
+      if (!onlyWithText) return stored ? { ...d, items: d.items.map((i) => (i.id === item.id ? f(i) : i)) } : d;
+      const next = f(stored ?? itemRef.current);
+      if (!isEmptyNote(next)) return stored ? { ...d, items: d.items.map((i) => (i.id === item.id ? next : i)) } : { ...d, items: [...d.items, next] };
+      // nothing left: the note isn't kept (the window goes on showing it, empty)
+      emptied = next;
+      itemRef.current = next;
+      return stored ? uncreate(d, item.id) : d;
+    });
+    if (emptied) onEmptied?.(emptied);
+  };
+  const set = (patch: Partial<Item>) => patchItem((i) => ({ ...i, ...patch, updatedAt: Date.now() }));
   const setBody = (md: string) => {
     const cur = itemRef.current;
     const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
@@ -98,34 +161,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   }, [autoFocus, item.id]);
 
   // Backspace (or ↑) at the very start of the text goes up into the title row; an empty first line goes with it
-  const toTitle = (e: React.KeyboardEvent) => {
-    if ((e.key !== 'Backspace' && e.key !== 'ArrowUp') || e.metaKey || e.altKey || e.shiftKey) return;
-    const root = api.current?.root;
-    const sel = window.getSelection();
-    if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return;
-    const before = document.createRange();
-    before.setStart(root, 0);
-    before.setEnd(sel.anchorNode!, sel.anchorOffset);
-    const frag = before.cloneContents();
-    if (frag.textContent?.replace(/\u200b/g, '') || frag.querySelector?.('img, .math, .wiki, input, hr')) return;
-    // only from the first line
-    const top = root.firstElementChild;
-    if (top && !top.contains(sel.anchorNode) && sel.anchorNode !== root) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.key === 'Backspace') {
-      const first = root.firstElementChild;
-      if (first && root.childElementCount > 1 && !first.textContent?.replace(/\u200b/g, '').trim() && !first.querySelector('img, .math, input, hr')) {
-        first.remove();
-        api.current?.save();
-      }
-    }
-    const t = titleRef.current;
-    if (t) {
-      t.focus();
-      t.setSelectionRange(t.value.length, t.value.length);
-    }
-  };
+  const toTitle = (e: React.KeyboardEvent) => jumpToTitle(e, api.current, titleRef.current);
 
   /* ------------------------------------------------------------------ pictures */
   const addFloat = async (file: File, x?: number, y?: number) => {
@@ -135,7 +171,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     const { w } = await imageSize(imageUrl(src), maxW);
     const scroller = page?.parentElement;
     const f: NoteFloat = { id: uid('fl'), src, x: x ?? Math.max(0, (page?.clientWidth ?? 600) - w - 40), y: y ?? (scroller ? scroller.scrollTop + 80 : 80), w: Math.round(w) };
-    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() } : i)) }));
+    patchItem((i) => ({ ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() }));
   };
   const inlineImage = async (file: File) => {
     const src = await storeImage(file);
@@ -145,10 +181,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     const cur = itemRef.current;
     const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
     const md = `${t.body.replace(/\s+$/, '')}\n\n![|${Math.round(f.w)}](${f.src})\n`;
-    update((d) => ({
-      ...d,
-      items: d.items.map((i) => (i.id === item.id ? { ...i, content: t.join(md), floats: (i.floats ?? []).filter((x) => x.id !== f.id), updatedAt: Date.now() } : i)),
-    }));
+    patchItem((i) => ({ ...i, content: t.join(md), floats: (i.floats ?? []).filter((x) => x.id !== f.id), updatedAt: Date.now() }));
   };
   // an inline picture: click it for the resize corner and "Set free"
   const pickInline = (target: EventTarget | null) => {
@@ -186,7 +219,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     img.el.remove();
     api.current?.save();
     setImg(null);
-    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() } : i)) }));
+    patchItem((i) => ({ ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() }));
   };
 
   const tiles: { id: string; label: string; glyph: string; hint?: string; run: () => void }[] = [
@@ -290,7 +323,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
             }}
             aria-label="Note title"
           />
-          <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
+          <RichEditor key={item.id} foldId={item.id} foldPlace={variant === 'side' ? 'after' : 'left'} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
           <NoteCanvas
             floats={floats}
             sketch={sketch}

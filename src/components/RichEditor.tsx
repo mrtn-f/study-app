@@ -120,9 +120,12 @@ export function RichEditor({
   placeholder,
   onImage,
   foldId,
+  foldPlace,
 }: {
   /** remembers which headings are folded (the note's id) */
   foldId?: string;
+  /** where the fold arrows sit: left of the page (default) or right after the heading once the caret left it */
+  foldPlace?: 'left' | 'after';
   /** filled with the editor's commands (Notes: format bar + insert menu) */
   apiRef?: React.MutableRefObject<RichApi | null>;
   placeholder?: string;
@@ -893,7 +896,7 @@ export function RichEditor({
         aria-multiline="true"
         aria-label="Page text"
       />
-      <HeadingFolds root={rootEl} id={foldId ?? ''} />
+      <HeadingFolds root={rootEl} id={foldId ?? ''} place={foldPlace} />
 
       {createPortal(<>
       {bubble && !math && !link && (
