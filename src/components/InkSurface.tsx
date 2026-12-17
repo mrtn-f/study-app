@@ -316,6 +316,9 @@ export function InkSurface({
       e.stopPropagation();
       host.setPointerCapture?.(e.pointerId);
       settleTidy();
+      // a toolbar button keeps the focus otherwise, and a key (Space for even shapes) would show its focus ring
+      const fe = document.activeElement as HTMLElement | null;
+      if (fe && fe !== document.body && fe.matches('button, [role="button"]')) fe.blur();
       const p = props.current;
       const pt = pc(e);
       if (t === 'eraser') {

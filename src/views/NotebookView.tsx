@@ -992,7 +992,7 @@ function PdfPagesDialog({ info, onClose, onInsert }: { info: { pages: number; ti
 function PaperIcon() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="4.5" y="2.5" width="15" height="19" rx="2.2" strokeWidth="1.6" strokeDasharray="2.4 2.2" />
+      <rect x="4.5" y="2.5" width="15" height="19" rx="2" strokeWidth="1.15" strokeDasharray="1.3 1.45" strokeLinecap="butt" />
       <path d="M8 8.2c.8-.9 1.5.6 2.3 0s1.4-.8 2.1 0 1.5.5 2.2-.2.9.1 1.4.3" strokeWidth="1.5" />
       <path d="M8 12.2c.7-.7 1.3.5 2 0s1.6-.8 2.3 0 1.2.4 1.7 0" strokeWidth="1.5" />
       <path d="M8 16.2c.8-.8 1.6.6 2.4 0s1.2-.4 1.6 0" strokeWidth="1.5" />
