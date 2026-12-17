@@ -3,25 +3,39 @@
  * dotted or Cornell — or an imported PDF page / image as the paper. Each page holds ink, placed images and text boxes,
  * all in page coordinates, so they stay in place at any size. The view is views/NotebookView.tsx.
  */
-import type { Dataset, Item, Sheet, SheetTemplate } from '../types';
+import type { Dataset, Item, PaperTemplate, Sheet } from '../types';
+import { A4, COVERS, defaultPaper, newSheet, sheetOf } from './papers';
 import { uid } from './ids';
 import { ensureFile, fileUrl, uploadFile } from './api';
 
 type Update = (fn: (d: Dataset) => Dataset) => void;
 
-export const A4 = Math.SQRT2; // height / width of A4 portrait
-export const TEMPLATES: { id: SheetTemplate; label: string }[] = [
-  { id: 'blank', label: 'Blank' },
-  { id: 'lined', label: 'Lined' },
-  { id: 'grid', label: 'Squared' },
-  { id: 'dotted', label: 'Dotted' },
-  { id: 'cornell', label: 'Cornell' },
-];
-export const COVERS = ['#4fb99f', '#8b7cf0', '#e9a05a', '#5b9df0', '#e0679a', '#3d3a52'];
+export * from './papers';
 
-export const newSheet = (template: SheetTemplate = 'lined', ratio = A4): Sheet => ({ id: uid('s'), template, ratio, ink: [] });
+/** read an image or the first page of a PDF and store it as a custom paper (Settings → Notebooks, the Paper menu) */
+export async function importPaper(f: File): Promise<PaperTemplate> {
+  const fileId = await storeFile(f);
+  const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+  let ratio = A4;
+  if (isPdf) {
+    const v = (await (await loadPdf(fileId)).getPage(1)).getViewport({ scale: 1 });
+    ratio = v.height / v.width;
+  } else {
+    const { w, h } = await imageSize(f);
+    ratio = h / w;
+  }
+  return {
+    id: uid('pp'),
+    name: f.name.replace(/\.[A-Za-z0-9]{1,5}$/, '') || 'Custom paper',
+    fileId,
+    kind: isPdf ? 'pdf' : 'image',
+    ...(isPdf ? { page: 1 } : {}),
+    ratio: Math.max(0.3, Math.min(4, ratio || A4)),
+    createdAt: Date.now(),
+  };
+}
 
-export function createNotebook(update: Update, opts: { title?: string; folderId?: string | null; template?: SheetTemplate } = {}): string {
+export function createNotebook(update: Update, opts: { title?: string; folderId?: string | null; paper?: string } = {}): string {
   const id = uid('i');
   const now = Date.now();
   update((d) => {
@@ -34,7 +48,7 @@ export function createNotebook(update: Update, opts: { title?: string; folderId?
       createdAt: now,
       updatedAt: now,
       lastOpenedAt: now,
-      sheets: [newSheet(opts.template ?? 'lined')],
+      sheets: [sheetOf(opts.paper ?? defaultPaper(d), d.settings.notebook?.papers)],
       cover: COVERS[n % COVERS.length],
     };
     return { ...d, items: [...d.items, item] };

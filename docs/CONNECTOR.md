@@ -16,7 +16,7 @@ supersets, and how to change and delete things (only when asked; quizzes only af
 
 | Tool | What it does |
 | --- | --- |
-| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive) and quizzes. |
+| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes and the notebook paper for new pages. |
 | `flashcards_format_guide` | The Card Markdown reference incl. the language rule. Claude reads it before writing cards or quiz questions. |
 | `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `lecture`: a note imported too, with every `[[#Section]]` link pointing into it. `superset`: a path like `Uni / Semester 3 / Algorithms` (created if missing); `inactive`. |
 | `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged between the Active and Inactive sections.) |
@@ -30,6 +30,7 @@ supersets, and how to change and delete things (only when asked; quizzes only af
 | `quiz_update` | Renames a quiz, sets its description, refiles it under another Library folder, relinks its documents, adds questions or replaces them all. Scores are kept. |
 | `quiz_delete` | Deletes a quiz and its results for good (quizzes have no Bin, same as in the app). Needs `confirm: true`; the instructions tell Claude to ask you first. |
 | `notes_organize` | For a note in the Notes section: rename, pin / unpin, move to a collection (made if missing) or out of one, make it temporary (`1 hour` … `1 week`, then it goes to the Bin) or `keep` it, copy it into a Library folder. |
+| `library_organize` | Like the Library's file explorer: creates a folder path, renames, moves or copies a Library file (note, PDF, image, notebook) or folder with everything inside; destinations are paths like `Uni / Algebra` (made if missing), copies get a free name (`Slides copy.pdf`). |
 | `bin_list` | What is in the Bin and how many days each entry has left. |
 | `bin_move` | Moves a note, file, folder / Notes collection (with everything inside) or set (with its cards) to the Bin, like deleting in the app. |
 | `bin_restore` | Puts a Bin entry back in its old place (top level if that is gone). |

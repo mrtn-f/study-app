@@ -20,7 +20,8 @@ import { DECK_COLORS } from '../src/lib/palette';
 import { dueCount } from '../src/lib/srs';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
-import { binList, binMove, binRestore, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
+import { defaultPaper, paperLabel } from '../src/lib/papers';
+import { binList, binMove, binRestore, libraryOrganize, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
@@ -45,6 +46,8 @@ Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, r
 questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library.
+library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
+or folder with everything inside (copies get a free name like "Notes copy"), like the file explorer on the Library page.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
@@ -121,6 +124,8 @@ server.registerTool(
           `${docs.length ? ` · from ${docs.join(', ')}` : ''}${last ? ` · last score ${last.correct}/${last.total}` : ' · not taken yet'}`,
       );
     }
+    const nb = d.settings.notebook;
+    lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);
     return text(lines.join('\n'));
   },
@@ -448,6 +453,21 @@ server.registerTool(
     },
   },
   async (a) => change((d) => pageOrganize(d, a)),
+);
+
+server.registerTool(
+  'library_organize',
+  {
+    description:
+      'Organise the Library like its file explorer: create a folder path, or rename / move / copy a Library file (note, PDF, image, notebook) or a folder with everything inside. Destination folders are paths like "Uni / Algebra" ("" = top level), created if missing. Copies get a free name ("Slides copy.pdf"). Deleting is bin_move.',
+    inputSchema: {
+      action: z.enum(['create_folder', 'rename', 'move', 'copy']),
+      kind: z.enum(['file', 'folder']).describe('What target is (ignored for create_folder)'),
+      target: z.string().optional().describe('The file title / id, or the folder path / name / id (not for create_folder)'),
+      to: z.string().describe('rename: the new name; move / copy: destination folder path ("" = top level); create_folder: the path'),
+    },
+  },
+  async (a) => change((d) => libraryOrganize(d, a)),
 );
 
 server.registerTool('bin_list', { description: 'List what is in the Bin (deleted notes, files, folders, collections and sets) and how many days each has left before it is gone for good.', inputSchema: {} }, async () => text(binList(readData())));

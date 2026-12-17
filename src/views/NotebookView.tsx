@@ -2,25 +2,27 @@
  * Notebook (GoodNotes-style, item.kind 'notebook', lib/notebook.ts): pages of paper in a scrolling column.
  *   Tools   hand (fingers scroll; tap / drag images and text boxes), pen, marker, eraser, text box. The Apple Pencil
  *           always draws (InkSurface), even with the hand tool picked; fingers scroll once a Pencil was used.
- *   Pages   + Page (paper: blank, lined, squared, dotted, Cornell), each page's ⋯ menu: paper, duplicate, move,
- *           delete.
+ *   Pages   + Page adds a page on the default paper (no question); the Paper menu picks that default (light, dark or an
+ *           imported custom paper, settings.notebook) and imports papers; each page's ⋯ menu: paper, duplicate,
+ *           move, delete.
  *   Insert  an image or photo onto the page, an image as a new page, the pages of a PDF (from the device or from a
  *           PDF in the Library, all or a range like "1-3, 5") as pages you write on.
  *   Undo / redo (⌘Z / ⇧⌘Z) for everything; pinch zooms.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
-import type { InkStroke, Item, PlacedImage, Sheet, SheetTemplate, SheetText } from '../types';
+import type { InkStroke, Item, PlacedImage, Sheet, SheetText } from '../types';
 import { useStore } from '../store';
 import { useFileUrl } from '../lib/api';
 import { uid } from '../lib/ids';
-import { imageSize, loadPdf, newSheet, parsePages, pdfSheets, pickFiles, storeFile, TEMPLATES } from '../lib/notebook';
+import { imageSize, loadPdf, NB_RENDER_ALL, newSheet, paperOf, parsePages, pdfSheets, pickFiles, sheetOf, storeFile, withPaper } from '../lib/notebook';
+import { PaperPicker, usePapers } from '../components/PaperPicker';
 import { usePinchZoom } from '../lib/pinch';
 import { Icon } from '../components/Icon';
 import { InkSurface, type InkTool } from '../components/InkSurface';
 import { toast } from '../components/Toast';
 
 type Tool = 'hand' | 'pen' | 'marker' | 'eraser' | 'text';
-const PEN_COLORS = ['#1f2340', '#d6453d', '#2f6fdb', '#2b9a66', '#8a4fd8'];
+const PEN_COLORS = ['#1f2340', '#f4f4f8', '#d6453d', '#2f6fdb', '#2b9a66', '#8a4fd8'];
 const MARKER_COLORS = ['#ffe14d', '#7ef0a8', '#7cc8ff', '#ff9ccf'];
 const SIZES = [0.6, 1, 1.8];
 type Sel = { sheet: string; kind: 'image' | 'text'; id: string } | null;
@@ -29,14 +31,16 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   const { data, update } = useStore();
   const sheets = item.sheets ?? [];
   const [tool, setTool] = useState<Tool>('pen');
-  const [penColor, setPenColor] = useState(PEN_COLORS[0]);
+  // on dark paper the pen starts white
+  const [penColor, setPenColor] = useState(() => (sheets[0]?.dark ? PEN_COLORS[1] : PEN_COLORS[0]));
+  const pp = usePapers();
   const [markerColor, setMarkerColor] = useState(MARKER_COLORS[0]);
   const [size, setSize] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [width, setWidth] = useState(800);
   const [cur, setCur] = useState(0);
   const [sel, setSel] = useState<Sel>(null);
-  const [menu, setMenu] = useState<null | 'add' | 'insert' | { sheet: string }>(null);
+  const [menu, setMenu] = useState<null | 'paper' | 'insert' | { sheet: string }>(null);
   const [pdfAsk, setPdfAsk] = useState<{ fileId: string; pages: number; title: string } | null>(null);
   const [libPick, setLibPick] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -167,7 +171,15 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   const libraryPdfs = data.items.filter((i) => i.kind === 'pdf' && i.fileId && !i.space);
 
   return (
-    <div className={`nb-view nbt-${tool}`} onPointerDown={(e) => !(e.target as HTMLElement).closest('.nb-obj, .nb-objbar, .nb-pop, .view-toolbar') && setSel(null)}>
+    <div
+      className={`nb-view nbt-${tool}`}
+      onPointerDown={(e) => {
+        const t = e.target as HTMLElement;
+        if (!t.closest('.nb-obj, .nb-objbar, .nb-pop, .view-toolbar')) setSel(null);
+        // a press anywhere outside an open menu closes it
+        if (menu && !t.closest('.nb-pop, .nb-menu-wrap')) setMenu(null);
+      }}
+    >
       <div className="view-toolbar">
         <div className="tb-group">
           {(
@@ -235,27 +247,19 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
             )}
           </div>
           <div className="nb-menu-wrap">
-            <button className="btn small primary" onClick={() => setMenu(menu === 'add' ? null : 'add')} aria-expanded={menu === 'add'}>
-              <Icon name="plus" size={14} /> Page
+            <button className="btn small" onClick={() => setMenu(menu === 'paper' ? null : 'paper')} aria-expanded={menu === 'paper'} title="The paper for new pages and new notebooks">
+              <span className={`nb-paper-mini tiny ${pp.paper.startsWith('custom:') ? 'pp-custom' : `paper-${pp.paper.replace(/^dark:/, '')}`} ${pp.paper.startsWith('dark:') ? 'dark' : ''}`} /> Paper
             </button>
-            {menu === 'add' && (
-              <div className="nb-pop papers" role="menu">
-                {TEMPLATES.map((t) => (
-                  <button
-                    key={t.id}
-                    role="menuitem"
-                    onClick={() => {
-                      setMenu(null);
-                      insertAfter(Math.min(cur, sheets.length - 1), [newSheet(t.id)]);
-                    }}
-                  >
-                    <span className={`nb-paper-mini paper-${t.id}`} />
-                    {t.label}
-                  </button>
-                ))}
+            {menu === 'paper' && (
+              <div className="nb-pop nb-paper-pop" role="dialog" aria-label="Paper for new pages">
+                <p className="nb-pop-k">New pages and notebooks use</p>
+                <PaperPicker value={pp.paper} papers={pp.papers} busy={pp.busy} onPick={(id) => (pp.setDefault(id), setMenu(null))} onImport={() => void pp.importOne().then((id) => id && pp.setDefault(id))} />
               </div>
             )}
           </div>
+          <button className="btn small primary" onClick={() => (setMenu(null), insertAfter(Math.min(cur, sheets.length - 1), [sheetOf(pp.paper, pp.papers)]))} title="Add a page after this one on the default paper">
+            <Icon name="plus" size={14} /> Page
+          </button>
           <span className="tb-text">
             {Math.min(cur + 1, sheets.length)} / {sheets.length}
           </span>
@@ -289,7 +293,11 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
               onRemoveSel={removeSel}
               menuOpen={typeof menu === 'object' && menu?.sheet === s.id}
               onMenu={(open) => setMenu(open ? { sheet: s.id } : null)}
-              onTemplate={(t) => edit(s.id, (x) => ({ ...x, template: t }))}
+              paper={paperOf(s)}
+              papers={pp.papers}
+              onPaper={(p) => edit(s.id, (x) => withPaper(x, p, pp.papers))}
+              onDefaultPaper={() => pp.setDefault(paperOf(s))}
+              isDefault={paperOf(s) === pp.paper}
               onDuplicate={() => insertAfter(i, [{ ...s, id: uid('s'), images: s.images?.map((m) => ({ ...m, id: uid('m') })), texts: s.texts?.map((t) => ({ ...t, id: uid('t') })) }])}
               onMove={(d) => {
                 const list = [...sheetsRef.current];
@@ -299,13 +307,13 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
                 save(list);
               }}
               onDelete={() => {
-                if (sheets.length === 1) return save([newSheet(s.template)]);
+                if (sheets.length === 1) return save([sheetOf(paperOf(s) || pp.paper, pp.papers)]);
                 save(sheetsRef.current.filter((x) => x.id !== s.id));
                 toast('Page deleted', { label: 'Undo', run: undo });
               }}
             />
           ))}
-          <button className="nb-add-end" onClick={() => insertAfter(sheets.length - 1, [newSheet(sheets[sheets.length - 1]?.template ?? 'lined')])}>
+          <button className="nb-add-end" onClick={() => insertAfter(sheets.length - 1, [sheetOf(pp.paper, pp.papers)])}>
             <Icon name="plus" size={16} /> Add a page
           </button>
         </div>
@@ -373,7 +381,11 @@ function SheetView({
   onRemoveSel,
   menuOpen,
   onMenu,
-  onTemplate,
+  paper,
+  papers,
+  onPaper,
+  onDefaultPaper,
+  isDefault,
   onDuplicate,
   onMove,
   onDelete,
@@ -396,7 +408,11 @@ function SheetView({
   onRemoveSel: () => void;
   menuOpen: boolean;
   onMenu: (open: boolean) => void;
-  onTemplate: (t: SheetTemplate) => void;
+  paper: string;
+  papers: import('../types').PaperTemplate[];
+  onPaper: (p: string) => void;
+  onDefaultPaper: () => void;
+  isDefault: boolean;
   onDuplicate: () => void;
   onMove: (d: -1 | 1) => void;
   onDelete: () => void;
@@ -407,9 +423,19 @@ function SheetView({
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: '800px 0px' });
+    let all = false;
+    const io = new IntersectionObserver(([e]) => !all && setVisible(e.isIntersecting), { rootMargin: '800px 0px' });
     io.observe(el);
-    return () => io.disconnect();
+    // printing: every page shows its paper until the notebook is closed
+    const renderAll = () => {
+      all = true;
+      setVisible(true);
+    };
+    window.addEventListener(NB_RENDER_ALL, renderAll);
+    return () => {
+      io.disconnect();
+      window.removeEventListener(NB_RENDER_ALL, renderAll);
+    };
   }, []);
 
   /** drag (move or resize) an object in page coordinates */
@@ -454,7 +480,7 @@ function SheetView({
     <div className="nb-sheet-wrap" data-sheet={index} style={{ width }}>
       <div
         ref={box}
-        className={`nb-sheet paper-${sheet.bg ? 'none' : sheet.template}`}
+        className={`nb-sheet paper-${sheet.bg ? 'none' : sheet.template} ${sheet.dark ? 'dark' : ''}`}
         style={{ width, height, ['--u' as string]: `${width / 1000}px` } as CSSProperties}
         onPointerUp={pageTap}
       >
@@ -528,14 +554,13 @@ function SheetView({
           </button>
           {menuOpen && (
             <div className="nb-pop up" role="menu">
-              {!sheet.bg && (
-                <div className="nb-pop-papers">
-                  {TEMPLATES.map((t) => (
-                    <button key={t.id} className={sheet.template === t.id ? 'on' : ''} title={t.label} aria-label={`${t.label} paper`} onClick={() => onTemplate(t.id)}>
-                      <span className={`nb-paper-mini paper-${t.id}`} />
-                    </button>
-                  ))}
-                </div>
+              {(!sheet.bg || paper) && (
+                <>
+                  <PaperPicker value={paper} papers={papers} onPick={onPaper} />
+                  <button role="menuitem" disabled={isDefault} onClick={() => (onMenu(false), onDefaultPaper())}>
+                    <Icon name="check" size={14} /> {isDefault ? 'This paper is the default' : 'Use this paper for new pages'}
+                  </button>
+                </>
               )}
               <button role="menuitem" onClick={() => (onMenu(false), onDuplicate())}>
                 <Icon name="copy" size={14} /> Duplicate page
