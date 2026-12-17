@@ -65,8 +65,10 @@ results for good (quizzes have no Bin), so ask the user first and pass confirm: 
 the Bin is only possible in the app.
 
 Notes Markdown also has picture galleries (a grid of pictures with a header and caption each):
-"::: gallery m" (s / m / l = preview size), then one "![Header](picture url) Caption" per line, then ":::". Pictures
-already in a note use "file:<id>" sources: keep them exactly as they are when rewriting a note.
+"::: gallery m" (s / m / l = preview size), then one "![Header](picture url) Caption" per line, then ":::". A picture
+whose preview cutout the user chose carries it as a link title, e.g. ![Leaf](file:b_x "crop:30,60,1.5") (focus at 30 % /
+60 % of the picture, zoom 1.5): keep it. Pictures already in a note use "file:<id>" sources: keep them exactly as they
+are when rewriting a note.
 Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
 that appends what the user types to the list or text above it. Keep these fences where they are when you rewrite a
 note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the

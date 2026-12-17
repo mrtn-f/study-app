@@ -8,7 +8,8 @@
  *   :::
  *
  * Size: s (small tiles), m (medium, default) or l (large). One picture per line: the alt text is its header, the rest
- * of the line its caption. Pure (no DOM), shared by markdown.ts (render) and htmlToMarkdown.ts (the editor's DOM back
+ * of the line its caption. A picture whose cutout was moved / zoomed (double-click in the editor) carries it as the
+ * link title: ![Header](file:b_abc "crop:30,60,1.5") = focus at 30 % / 60 % of the picture, zoomed 1.5×. Pure (no DOM), shared by markdown.ts (render) and htmlToMarkdown.ts (the editor's DOM back
  * to Markdown).
  */
 
@@ -18,11 +19,39 @@ export const GALLERY_SIZES: { id: GallerySize; label: string }[] = [
   { id: 'm', label: 'Medium' },
   { id: 'l', label: 'Large' },
 ];
+/** the tile's cutout: x / y = focus point in % of the picture (50 / 50 = centred), z = zoom (1 = the whole tile filled) */
+export interface GalleryCrop {
+  x: number;
+  y: number;
+  z: number;
+}
 export interface GalleryPic {
   src: string;
   head: string;
   cap: string;
+  crop?: GalleryCrop;
 }
+export const Z_MAX = 6;
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
+/** a tidy crop, or undefined when it is the default (centred, not zoomed) */
+export function normCrop(c: GalleryCrop | undefined | null): GalleryCrop | undefined {
+  if (!c || ![c.x, c.y, c.z].every(Number.isFinite)) return undefined;
+  const n = { x: round(clamp(c.x, 0, 100), 1), y: round(clamp(c.y, 0, 100), 1), z: round(clamp(c.z, 1, Z_MAX), 2) };
+  return n.x === 50 && n.y === 50 && n.z === 1 ? undefined : n;
+}
+export const cropText = (c: GalleryCrop) => `${c.x},${c.y},${c.z}`;
+export function parseCrop(s: string | null | undefined): GalleryCrop | undefined {
+  const m = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*([\d.]+)\s*$/.exec(s ?? '');
+  return m ? normCrop({ x: +m[1], y: +m[2], z: +m[3] }) : undefined;
+}
+/**
+ * The CSS for a cropped picture in its tile (object-fit: cover): the focus point via object-position, the zoom as a
+ * scale around that same point, so the visible part is exactly the cutout the crop editor shows.
+ */
+export const cropStyle = (c: GalleryCrop | undefined) =>
+  c ? `object-position:${c.x}% ${c.y}%;transform-origin:${c.x}% ${c.y}%;transform:scale(${c.z})` : '';
 export interface Gallery {
   size: GallerySize;
   pics: GalleryPic[];
@@ -30,7 +59,7 @@ export interface Gallery {
 
 /** the whole block, from the opening ":::" line to the closing one */
 export const GALLERY_RE = /^:::[ \t]*gallery(?:[ \t]+([sml]))?[ \t]*(?:\n([\s\S]*?))?\n:::[ \t]*(?:\n|$)/;
-const LINE_RE = /^!\[((?:\\.|[^\]\\])*)\]\(([^)\s]*)\)[ \t]*(.*)$/;
+const LINE_RE = /^!\[((?:\\.|[^\]\\])*)\]\(([^)\s]*)(?:[ \t]+"crop:([^"]*)")?\)[ \t]*(.*)$/;
 
 const unescape = (s: string) => s.replace(/\\([\\\]])/g, '$1');
 const escapeHead = (s: string) => s.replace(/[\\\]]/g, (c) => `\\${c}`);
@@ -40,13 +69,13 @@ export function parseGallery(size: string | undefined, body = ''): Gallery {
   const pics: GalleryPic[] = [];
   for (const line of body.split('\n')) {
     const m = LINE_RE.exec(line.trim());
-    if (m) pics.push({ head: unescape(m[1]), src: m[2], cap: m[3].trim() });
+    if (m) pics.push({ head: unescape(m[1]), src: m[2], cap: m[4].trim(), ...(parseCrop(m[3]) ? { crop: parseCrop(m[3]) } : {}) });
   }
   return { size: size === 's' || size === 'l' ? size : 'm', pics };
 }
 
 export function galleryMarkdown(g: Gallery): string {
-  const lines = g.pics.filter((p) => p.src).map((p) => `![${escapeHead(oneLine(p.head))}](${p.src})${p.cap.trim() ? ` ${oneLine(p.cap)}` : ''}`);
+  const lines = g.pics.filter((p) => p.src).map((p) => `![${escapeHead(oneLine(p.head))}](${p.src}${normCrop(p.crop) ? ` "crop:${cropText(normCrop(p.crop)!)}"` : ''})${p.cap.trim() ? ` ${oneLine(p.cap)}` : ''}`);
   return [`::: gallery ${g.size}`, ...lines, ':::'].join('\n');
 }
 
@@ -60,11 +89,12 @@ const safeSrc = (s: string) => (/^(https?:|data:image\/|file:|blob:|\/)/i.test(s
  */
 export function galleryItemHtml(p: GalleryPic, resolve: (src: string) => string, editable: boolean): string {
   const src = safeSrc(p.src);
-  const img = `<div class="g-frame"><img class="g-pic" src="${esc(resolve(src))}" alt="${esc(p.head)}" loading="lazy" draggable="false"></div>`;
+  const crop = normCrop(p.crop);
+  const img = `<div class="g-frame"><img class="g-pic" src="${esc(resolve(src))}" alt="${esc(p.head)}" loading="lazy" draggable="false"${crop ? ` style="${cropStyle(crop)}"` : ''}></div>`;
   if (!editable)
-    return `<figure class="g-item">${p.head ? `<p class="g-head">${esc(p.head)}</p>` : ''}${img}${p.cap ? `<figcaption class="g-cap">${esc(p.cap)}</figcaption>` : ''}</figure>`;
+    return `<figure class="g-item"${crop ? ` data-crop="${cropText(crop)}"` : ''}>${p.head ? `<p class="g-head">${esc(p.head)}</p>` : ''}${img}${p.cap ? `<figcaption class="g-cap">${esc(p.cap)}</figcaption>` : ''}</figure>`;
   return (
-    `<figure class="g-item" data-src="${esc(src)}" data-head="${esc(p.head)}" data-cap="${esc(p.cap)}">` +
+    `<figure class="g-item" data-src="${esc(src)}" data-head="${esc(p.head)}" data-cap="${esc(p.cap)}"${crop ? ` data-crop="${cropText(crop)}"` : ''}>` +
     `<input class="g-head" value="${esc(p.head)}" placeholder="Header" aria-label="Picture header" spellcheck="false">` +
     img +
     `<textarea class="g-cap" rows="1" placeholder="Caption" aria-label="Picture caption">${esc(p.cap)}</textarea>` +
@@ -98,6 +128,7 @@ export function galleryOfElement(el: Element): Gallery {
       src: f.getAttribute('data-src') ?? '',
       head: f.getAttribute('data-head') ?? '',
       cap: f.getAttribute('data-cap') ?? '',
+      ...(parseCrop(f.getAttribute('data-crop')) ? { crop: parseCrop(f.getAttribute('data-crop')) } : {}),
     })),
   };
 }

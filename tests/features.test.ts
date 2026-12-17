@@ -277,6 +277,24 @@ describe('gallery block', () => {
     div.innerHTML = renderMarkdown('::: gallery\n:::\n', { editable: true });
     expect(htmlToMarkdown(div)).toBe('::: gallery m\n:::\n');
   });
+  it("keeps a picture's cutout (crop) through the editor and shows it in read mode", async () => {
+    const { parseCrop, normCrop } = await import('../src/lib/gallery');
+    const src = '::: gallery s\n![Leaf](file:b_1111 "crop:30,72.5,1.75") Veins\n![](file:b_2222)\n:::\n';
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(src, { editable: true });
+    expect(div.querySelector('figure')!.getAttribute('data-crop')).toBe('30,72.5,1.75');
+    expect(htmlToMarkdown(div)).toBe(src);
+    // a changed cutout (what the crop editor writes), and back to the default (dropped from the Markdown)
+    div.querySelector('figure')!.setAttribute('data-crop', '10,20,2');
+    expect(htmlToMarkdown(div)).toContain('![Leaf](file:b_1111 "crop:10,20,2") Veins');
+    div.querySelector('figure')!.setAttribute('data-crop', '50,50,1');
+    expect(htmlToMarkdown(div)).toContain('![Leaf](file:b_1111) Veins');
+    const html = renderMarkdown(src);
+    expect(html).toContain('object-position:30% 72.5%');
+    expect(html).toContain('scale(1.75)');
+    expect(parseCrop('120,-3,9')).toEqual({ x: 100, y: 0, z: 6 });
+    expect(normCrop({ x: 50, y: 50, z: 1 })).toBeUndefined();
+  });
   it('does not take ::: lines that are not galleries', () => {
     expect(renderMarkdown('::: note\ntext\n:::')).not.toContain('gallery');
   });

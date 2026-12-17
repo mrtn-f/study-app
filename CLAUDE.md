@@ -68,6 +68,9 @@ is selected as a whole (⌘X / ⌘C / ⌫ act on it; ⌘C / ⌘X also write it a
 (`onPointerDown` in RichEditor: ghost + drop caret; text ↔ gallery, reorder inside a gallery). Pictures from Mac apps
 that keep them in RTFD (Apple Notes, Pages): `GET /api/clipboard/rich` (`server/clipboard.ts`, osascript JXA), Mac only. **Gallery** (`/gallery`, `src/lib/gallery.ts`): `::: gallery m` … `:::`
 with one `![Header](src) Caption` per line, a non-editable block whose fields write data attributes that htmlToMarkdown reads.
+A click on a gallery picture opens it large (`GalleryViewer.tsx`, ← / →); a double click (editor) opens the cutout editor:
+a dashed frame of the tile's shape to drag / zoom (wheel, corners, slider), saved as `![H](src "crop:x,y,z")` and drawn
+with `cropStyle` (object-position + scale around the same point).
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
 syntax right); hides on release (macOS sends no keyup

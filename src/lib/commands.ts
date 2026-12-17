@@ -495,6 +495,30 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'gallery-view',
+    title: 'Show the gallery pictures large',
+    hint: 'Or click a gallery picture; ← / → walk through them',
+    icon: 'image',
+    keywords: 'gallery picture image photo large full size view lightbox zoom open',
+    run: () => {
+      const img = document.querySelector<HTMLImageElement>('.gallery img.g-pic');
+      if (img) img.click();
+      else toast('Open a page with a gallery first');
+    },
+  },
+  {
+    id: 'gallery-crop',
+    title: "Adjust a gallery picture's cutout",
+    hint: 'Or double-click a gallery picture: move the dashed frame, zoom to take in more or less',
+    icon: 'image',
+    keywords: 'gallery picture crop cutout frame preview tile focus zoom position adjust',
+    run: () => {
+      const img = document.querySelector<HTMLImageElement>('.gallery.g-edit img.g-pic');
+      if (img) img.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+      else toast('Edit a page with a gallery first');
+    },
+  },
+  {
     id: 'highlight',
     title: 'Highlight the selection',
     hint: 'Or remove the highlight it is in',

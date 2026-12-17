@@ -20,6 +20,7 @@ import { MOD } from './Search';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
+import { galleryAspect, openGalleryViewer } from './GalleryViewer';
 import { readRichClipboard, richClipboardAvailable } from '../lib/api';
 import { dataUrlBlob, fetchBlob, htmlHasImages, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
 
@@ -945,6 +946,40 @@ export function RichEditor({
     }
     return true;
   };
+  /** a gallery picture large: a click shows it, a double click opens the cutout editor (GalleryViewer.tsx) */
+  const picTimer = useRef(0);
+  const dragEnd = useRef(0);
+  const openPic = (img: HTMLImageElement, crop: boolean) => {
+    const g = img.closest('.gallery.g-edit') as HTMLElement | null;
+    const fig = img.closest('figure.g-item');
+    if (!g || !fig) return;
+    const figs = Array.from(g.querySelectorAll('figure.g-item'));
+    openGalleryViewer({
+      pics: galleryOfElement(g).pics,
+      index: Math.max(0, figs.indexOf(fig)),
+      resolve: imageSrc,
+      aspect: galleryAspect(g),
+      crop,
+      onCrop: (n, c) => {
+        const f = figs[n] as HTMLElement | undefined;
+        if (!f?.isConnected) return;
+        const pic = galleryOfElement(g).pics[Array.from(g.querySelectorAll('figure.g-item')).indexOf(f)];
+        if (!pic) return;
+        // a new figure rather than changed attributes, so the change is a step of the note's history (⌘Z)
+        domChange([f], () => {
+          const tpl = document.createElement('template');
+          tpl.innerHTML = galleryItemHtml({ ...pic, crop: c }, imageSrc, true);
+          f.replaceWith(tpl.content.firstElementChild!);
+        });
+      },
+    });
+  };
+  const picClick = (img: HTMLImageElement, clicks: number) => {
+    window.clearTimeout(picTimer.current);
+    if (Date.now() - dragEnd.current < 300) return;
+    if (clicks >= 2) openPic(img, true);
+    else picTimer.current = window.setTimeout(() => openPic(img, false), 250);
+  };
   /** typing in a picture's header / caption: kept in the figure's data attributes, which htmlToMarkdown reads */
   const galleryField = (el: EventTarget | null): HTMLInputElement | HTMLTextAreaElement | null => {
     const f = el as HTMLElement | null;
@@ -1122,6 +1157,8 @@ export function RichEditor({
       }
       return;
     }
+    const gp = el.closest('img.g-pic') as HTMLImageElement | null;
+    if (gp && gp.closest('.gallery.g-edit') && ref.current?.contains(gp)) return picClick(gp, e.detail);
     if (galleryClick(el)) return;
     const atom = el.closest('.math-atom') as HTMLElement | null;
     if (atom && ref.current?.contains(atom)) return openMath(atom.dataset.display === '1', atom);
@@ -1314,6 +1351,7 @@ export function RichEditor({
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
         ghost = el.cloneNode() as HTMLImageElement;
         ghost.className = 'rt-drag-ghost';
+        ghost.removeAttribute('style');
         ghost.removeAttribute('width');
         ghost.style.width = `${gw}px`;
         mark = document.createElement('div');
@@ -1366,7 +1404,8 @@ export function RichEditor({
       window.removeEventListener('pointermove', mv);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('blur', up);
-      if (!ghost) return; // a click: NoteEditor picks the picture
+      if (!ghost) return; // a click: NoteEditor picks the picture (a gallery picture opens large, onClick)
+      dragEnd.current = Date.now();
       ghost.remove();
       mark?.remove();
       moving.classList.remove('rt-dragged');
