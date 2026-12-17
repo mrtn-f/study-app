@@ -51,6 +51,10 @@ bin_restore for 14 days; bin_list shows it). Only delete what the user asked to 
 results for good (quizzes have no Bin), so ask the user first and pass confirm: true only after they said yes. Emptying
 the Bin is only possible in the app.
 
+Notes Markdown: the app's Text editor saves typed signs that Markdown would read as syntax escaped ("\\$5", "\\*",
+"1\\. not a list"), so they stay plain signs; write them the same way (an unescaped $…$ is math). A note without a typed
+title is named after its first line of text ("todo: …" when that line is a to-do).
+
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
 the current data as a backup first.`;
@@ -249,7 +253,7 @@ server.registerTool(
   'notes_write_note',
   {
     description:
-      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes. Replaces a Notes note with the same title.',
+      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes; a literal dollar sign, asterisk or backslash is escaped (\\$5, \\*, \\\\), as the app saves typed text. Replaces a Notes note with the same title.',
     inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional() },
   },
   async (a) => {

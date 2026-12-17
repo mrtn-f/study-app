@@ -5,7 +5,8 @@
  *
  * - `unnest(root)`: repairs what the browser left: lists / quotes / paragraphs inside a <p> are lifted out, loose
  *   text straight in the editor gets a <p>, stray <li>s get a <ul>. The caret stays where it was.
- * - `toggleList(root, range, kind)`: every line the selection touches (or the caret's line) becomes a bulleted,
+ * - `toggleList(root, range, kind)`: every line the selection touches (or the caret's line; lines kept with <br> in one
+ *   paragraph, as pasted text has them, count one by one) becomes a bulleted,
  *   numbered or to-do item, keeping its text; when all of them already are that kind, they become paragraphs again.
  *   To-do items are `<li><input type="checkbox">&nbsp;text</li>`, as renderMarkdown makes them.
  */
@@ -163,9 +164,74 @@ function itemsToParagraphs(lis: HTMLElement[]): HTMLElement[] {
   return ps.filter((n): n is HTMLElement => n.nodeType === 1 && (n as HTMLElement).tagName === 'P');
 }
 
+/**
+ * A paragraph whose lines are separated by <br> (pasted text keeps its lines that way) → one paragraph per line, so
+ * each line can become its own list item. Only paragraphs the range touches; the nodes move, so the selection stays.
+ */
+export function splitBreaks(root: HTMLElement, r: Range): void {
+  // moving nodes collapses a live range: remember its ends and put them back afterwards
+  let start: [Node, number] = [r.startContainer, r.startOffset];
+  let end: [Node, number] = [r.endContainer, r.endOffset];
+  let moved = false;
+  for (const p of Array.from(root.children) as HTMLElement[]) {
+    if (p.tagName !== 'P' || !r.intersectsNode(p) || !Array.from(p.childNodes).some((c) => c.nodeType === 1 && (c as HTMLElement).tagName === 'BR')) continue;
+    const parts: Node[][] = [[]];
+    const startsAt = new Map<Node, number>();
+    for (const c of Array.from(p.childNodes)) {
+      if (c.nodeType === 1 && (c as HTMLElement).tagName === 'BR') {
+        parts.push([]);
+        startsAt.set(c, parts.length - 1);
+      } else parts[parts.length - 1].push(c);
+    }
+    // the browser's trailing <br> (keeps an empty last line visible) is no line of its own
+    if (parts.length > 1 && !parts[parts.length - 1].some((n) => n.nodeType === 1 || (n.textContent ?? '').length)) parts.pop();
+    if (parts.length < 2) continue;
+    // a range end given as (p, offset) points at a child of p
+    const at = (pt: [Node, number]) => (pt[0] === p ? { child: p.childNodes[pt[1]] ?? null } : null);
+    const sAt = at(start);
+    const eAt = at(end);
+    // ends given as (root, offset) after this paragraph move along by the paragraphs added
+    const idx = Array.prototype.indexOf.call(root.childNodes, p);
+    const shift = (pt: [Node, number]): [Node, number] => (pt[0] === root && pt[1] > idx ? [root, pt[1] + parts.length - 1] : pt);
+    start = shift(start);
+    end = shift(end);
+    const ps = parts.map((nodes) => {
+      const np = document.createElement('p');
+      if (nodes.length) np.append(...nodes);
+      else np.append(document.createElement('br'));
+      return np;
+    });
+    p.replaceWith(...ps);
+    moved = true;
+    const place = (a: { child: Node | null }): [Node, number] => {
+      if (!a.child) return [ps[ps.length - 1], ps[ps.length - 1].childNodes.length];
+      const k = startsAt.get(a.child);
+      if (k !== undefined) return [ps[Math.min(k, ps.length - 1)], 0];
+      const par = a.child.parentNode!;
+      return [par, Array.prototype.indexOf.call(par.childNodes, a.child)];
+    };
+    if (sAt) start = place(sAt);
+    if (eAt) end = place(eAt);
+  }
+  if (!moved) return;
+  try {
+    r.setStart(start[0], Math.min(start[1], start[0].nodeType === 3 ? (start[0].textContent ?? '').length : start[0].childNodes.length));
+    r.setEnd(end[0], Math.min(end[1], end[0].nodeType === 3 ? (end[0].textContent ?? '').length : end[0].childNodes.length));
+  } catch {
+    /* ends no longer in the editor: leave the range as it is */
+  }
+}
+
 /** make the selected lines a list of this kind, or plain paragraphs again when they already are one */
 export function toggleList(root: HTMLElement, r: Range, kind: ListKind): void {
   unnest(root);
+  const sel0 = window.getSelection();
+  const hadSel = !!sel0?.rangeCount && root.contains(sel0.anchorNode);
+  splitBreaks(root, r);
+  if (hadSel && sel0 && root.contains(r.startContainer)) {
+    sel0.removeAllRanges();
+    sel0.addRange(r);
+  }
   let lines = linesIn(root, r);
   if (!lines.length) {
     // empty editor

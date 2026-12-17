@@ -51,3 +51,26 @@ describe('notes', () => {
     expect(htmlToMarkdown(div)).toBe(md);
   });
 });
+
+import { splitPastedTitle } from '../src/lib/notes';
+describe('titles from the text', () => {
+  it('skips empty lines kept as &nbsp;', () => {
+    expect(titleFrom('&nbsp;\n\nHello there\n')).toBe('Hello there');
+    expect(titleFrom('&nbsp;\n')).toBe(UNTITLED);
+  });
+  it('a to-do first line becomes "todo: …"', () => {
+    expect(titleFrom('- [ ] buy milk\n- [ ] eggs')).toBe('todo: buy milk');
+    expect(titleFrom('- [x] done thing')).toBe('todo: done thing');
+  });
+  it('keeps escaped signs and numbers at the start', () => {
+    expect(titleFrom('cost \\$5 \\*each\\*')).toBe('cost $5 *each*');
+    expect(titleFrom('2024 plans')).toBe('2024 plans');
+    expect(titleFrom('1. first point')).toBe('first point');
+    expect(snippet('a \\$5 b', '')).toBe('a $5 b');
+  });
+  it('pasting several lines into a title: first line = title, the rest = text', () => {
+    expect(splitPastedTitle('one line')).toBeNull();
+    expect(splitPastedTitle('\nTitle\nfirst\nsecond\n')).toEqual({ first: 'Title', rest: 'first\nsecond' });
+    expect(splitPastedTitle('# Heading\n\nbody')).toEqual({ first: 'Heading', rest: 'body' });
+  });
+});

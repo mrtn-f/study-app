@@ -3,6 +3,8 @@
  * Blocks: headings, paragraphs, lists (nested, numbered, to-dos), quotes, code blocks, math blocks, dividers,
  * tables, images. Inline: **bold**, *italic*, <u>underline</u>, ~~strike~~, `code`, ==highlight== (with colour),
  * $math$, [[page links]], [links](…). Unknown wrappers (spans, fonts) keep their text.
+ * Typed text is escaped where Markdown would read it as syntax ("$5 and $6" → "\$5 and \$6", a literal "\" → "\\"),
+ * so switching to the Markdown view and back keeps it as plain signs (`escapeText`, `escapeLineStart`).
  */
 
 const HL = /\bhl-(\w+)\b/;
@@ -19,8 +21,31 @@ const wrap = (s: string, mark: string) => {
   return m[2] ? `${m[1]}${mark}${m[2]}${mark}${m[3]}` : s;
 };
 
+/** plain text → Markdown that shows exactly this text (only signs Markdown would read as syntax are escaped) */
+export function escapeText(t: string): string {
+  return (
+    t
+      .replace(/[\\`*$<]/g, (c, i: number) => (c === '<' && !/[A-Za-z/!?]/.test(t[i + 1] ?? '') ? c : `\\${c}`))
+      // _emphasis_ only at word edges (snake_case stays readable)
+      .replace(/(^|[^A-Za-z0-9])_|_(?=$|[^A-Za-z0-9])/g, (m) => m.replace('_', '\\_'))
+      // ==highlight==, ~~strike~~: runs of two or more
+      .replace(/={2,}|~{2,}/g, (m) => m.replace(/./g, '\\$&'))
+      // [[page links]], [links](…), ![images](…)
+      .replace(/\[(?=\[|[^\]]*\]\()/g, '\\[')
+      // entities like &nbsp; would turn into their character
+      .replace(/&(?=#?\w+;)/g, '\\&')
+  );
+}
+
+/** a line of text that would start a block in Markdown (# heading, - item, 1. item, > quote, | table, ---) */
+export function escapeLineStart(line: string): string {
+  return line.replace(/^(\s*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|-{2,}|\||(\d+)[.)](?=\s|$))/, (_m, sp: string, mark: string, num?: string) =>
+    num ? `${sp}${num}\\${mark.slice(num.length)}` : `${sp}\\${mark}`,
+  );
+}
+
 function inlineNode(n: Node): string {
-  if (n.nodeType === 3) return (n.textContent ?? '').replace(/ /g, ' ').replace(/​/g, '');
+  if (n.nodeType === 3) return escapeText((n.textContent ?? '').replace(/ /g, ' ').replace(/​/g, ''));
   if (n.nodeType !== 1) return '';
   const el = n as HTMLElement;
   const tag = el.tagName.toLowerCase();
@@ -95,7 +120,7 @@ function list(el: HTMLElement, depth: number): string[] {
       else if (c.nodeType === 1 && (c as HTMLElement).tagName.toLowerCase() === 'p') textParts.push(inline(c));
       else textParts.push(inlineNode(c));
     });
-    const text = textParts.join('').replace(/\n+/g, ' ').trim();
+    const text = escapeLineStart(textParts.join('').replace(/\n+/g, ' ').trim());
     lines.push(`${pad}${marker}${task}${text}`, ...nested);
   }
   return lines;
@@ -108,6 +133,15 @@ function table(el: HTMLElement): string {
   const line = (r: string[]) => `| ${Array.from({ length: w }, (_, i) => r[i] ?? '').join(' | ')} |`;
   return [line(rows[0]), `| ${Array.from({ length: w }, () => '---').join(' | ')} |`, ...rows.slice(1).map(line)].join('\n');
 }
+
+/** a paragraph's text: a line break inside is a hard break; no line may start a block by accident */
+const lines = (text: string) =>
+  text
+    .replace(/[ \t]+\n/g, '\n')
+    .trim()
+    .split('\n')
+    .map(escapeLineStart)
+    .join('  \n');
 
 function block(el: HTMLElement): string {
   const tag = el.tagName.toLowerCase();
@@ -131,10 +165,7 @@ function block(el: HTMLElement): string {
   // the editor can leave a list or quote inside a <p> ("<p><ul>…</ul></p>"): read it as blocks, not one line
   if ((tag === 'div' || tag === 'p') && Array.from(el.childNodes).some(isBlock)) return blocks(el);
   // paragraph: a line break inside is a hard break
-  return inline(el)
-    .replace(/[ \t]+\n/g, '\n')
-    .trim()
-    .replace(/\n/g, '  \n');
+  return lines(inline(el));
 }
 
 /** children of a container → blocks separated by blank lines */
@@ -143,7 +174,7 @@ export function blocks(root: Node): string {
   let loose = '';
   const flush = () => {
     // text straight in the editor (no <p> around it): a line break is a hard break, as in a paragraph
-    if (loose.trim()) out.push(loose.replace(/[ \t]+\n/g, '\n').trim().replace(/\n/g, '  \n'));
+    if (loose.trim()) out.push(lines(loose));
     loose = '';
   };
   let prevList = '';

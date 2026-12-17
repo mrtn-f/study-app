@@ -15,6 +15,8 @@ import { Icon } from './Icon';
 import { MOD } from './Search';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
+import { createHistory, type EditorHistory } from '../lib/editorHistory';
+import { splitPastedTitle } from '../lib/notes';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -111,6 +113,42 @@ export function keepLines(text: string): string {
     .join('');
 }
 
+/**
+ * Text with several lines pasted into a note's title field: the first line goes into the title (at the caret), the
+ * lines after it become the start of the text, keeping their line breaks. `apply(title, restMarkdown)` stores both and
+ * returns the editor; the caret goes to the end of the pasted text there. A single line pastes as usual.
+ */
+export function pasteIntoTitle(e: React.ClipboardEvent<HTMLInputElement>, current: string, apply: (title: string, rest: string) => HTMLElement | null) {
+  const parts = splitPastedTitle(e.clipboardData.getData('text/plain'));
+  if (!parts) return;
+  e.preventDefault();
+  const t = e.currentTarget;
+  const a = t.selectionStart ?? current.length;
+  const b = t.selectionEnd ?? current.length;
+  const title = current.slice(0, a) + parts.first + current.slice(b);
+  const rest = parts.rest ? `${keepLines(parts.rest)}\n` : '';
+  const editor = apply(title, rest);
+  window.setTimeout(() => {
+    if (!rest || !editor) {
+      t.focus();
+      t.setSelectionRange(a + parts.first.length, a + parts.first.length);
+      return;
+    }
+    // the pasted lines are the first blocks of the text: count them and put the caret after the last one
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderMarkdown(rest, { editable: true });
+    const n = Math.max(1, Array.from(tmp.childNodes).filter((c) => c.nodeType === 1).length);
+    const last = editor.children[Math.min(n, editor.children.length) - 1];
+    editor.focus();
+    const r = document.createRange();
+    r.selectNodeContents(last ?? editor);
+    r.collapse(false);
+    const s = window.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+  }, 40);
+}
+
 export function RichEditor({
   value,
   onChange,
@@ -190,22 +228,36 @@ export function RichEditor({
     document.execCommand('styleWithCSS', false, 'false');
   }, []);
 
-  const save = useCallback(
-    (now = false) => {
-      window.clearTimeout(timer.current);
-      const run = () => {
-        if (!ref.current) return;
-        const md = htmlToMarkdown(ref.current);
-        if (md === last.current) return;
-        last.current = md;
-        onChange(md);
-      };
-      if (now) run();
-      else timer.current = window.setTimeout(run, 250);
-    },
-    [onChange],
-  );
+  // the latest onChange: a save from a timer or the unmount must not use an old one (it would undo a title set since)
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const save = useCallback((now = false) => {
+    window.clearTimeout(timer.current);
+    const run = () => {
+      if (!ref.current) return;
+      const md = htmlToMarkdown(ref.current);
+      if (md === last.current) return;
+      last.current = md;
+      onChangeRef.current(md);
+    };
+    if (now) run();
+    else timer.current = window.setTimeout(run, 250);
+  }, []);
   useEffect(() => () => save(true), [save]);
+
+  // ⌘Z / ⇧⌘Z: our own history, because lists, to-dos and math are built with the DOM (lib/editorHistory.ts)
+  const hist = useRef<EditorHistory | null>(null);
+  const restored = useRef(() => {});
+  restored.current = () => {
+    save(true);
+    document.dispatchEvent(new Event('selectionchange'));
+  };
+  useEffect(() => {
+    if (!ref.current) return;
+    const h = createHistory(ref.current, () => restored.current());
+    hist.current = h;
+    return () => h.stop();
+  }, []);
 
   /* ---------------------------------------------------------- selection */
   const inEditor = (n: Node | null) => !!n && !!ref.current?.contains(n);
@@ -640,6 +692,8 @@ export function RichEditor({
     if (c === 'math-inline') openMath(false);
     else if (c === 'math-block') openMath(true);
     else if (c === 'highlight') wrapInline('mark', markAt(window.getSelection()) ? '' : 'hl-yellow');
+    else if (c === 'undo') hist.current?.undo();
+    else if (c === 'redo') hist.current?.redo();
   };
 
   const onKeyDown = (e: RKeyboardEvent<HTMLDivElement>) => {
@@ -662,6 +716,12 @@ export function RichEditor({
     }
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
+      if (k === 'z' || k === 'y') {
+        e.preventDefault();
+        if (k === 'z' && !e.shiftKey) hist.current?.undo();
+        else hist.current?.redo();
+        return;
+      }
       if (k === 'b' || k === 'i' || k === 'u') {
         e.preventDefault();
         return fmt(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline');

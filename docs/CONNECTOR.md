@@ -13,6 +13,9 @@ The server also sends **instructions** (`INSTRUCTIONS` in `mcp/server.ts`) that 
 connects: what MyStudy is, that cards and quiz questions are written in Card Markdown (read the format guide first),
 the language rule (write in the language of the source material, keywords stay English), how to file sets into
 supersets, and how to change and delete things (only when asked; quizzes only after the user confirms).
+They also say how notes are written: signs the app's Text editor would otherwise read as Markdown are saved escaped
+(`\$5`, `\*`, `\\`, `1\. not a list`), so Claude writes a literal dollar sign as `\$` (an unescaped `$…$` is math), and
+a note without a typed title is named after its first line (`todo: …` when that is a to-do).
 
 | Tool | What it does |
 | --- | --- |

@@ -227,6 +227,7 @@ export function NoteView({
                   const sel = v.slice(s, en);
                   if (c === 'math-inline') typeInto(ta, s, en, `$${sel || 'x'}$`, s + 1, s + 1 + (sel || 'x').length);
                   else if (c === 'math-block') typeInto(ta, s, en, `\n$$\n${sel || 'x'}\n$$\n`, s + 4, s + 4 + (sel || 'x').length);
+                  else if (c === 'undo' || c === 'redo') (ta.focus(), document.execCommand(c));
                   else typeInto(ta, s, en, `==${sel}==`, s + 2, en + 2);
                 });
               }}

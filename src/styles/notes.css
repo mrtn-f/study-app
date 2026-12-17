@@ -397,3 +397,8 @@ html[data-design='dusk'] :is(.rt, .md) input[type='checkbox'] {
 html[data-design='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
   background: #f4f2fb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.3 5 8.6 9.6 3.6' fill='none' stroke='%237b62e0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px no-repeat;
 }
+
+/* Settings → Notes → Line spacing. Tight (default): a new line made with Enter sits as close as a pasted line break
+   (<br> inside one paragraph); roomy keeps the paragraph gap. Empty lines left on purpose still show as a gap. */
+:root[data-line-spacing='tight'] .note-md p { margin-top: 0; margin-bottom: 0; }
+:root[data-line-spacing='tight'] .note-md :is(ul, ol, blockquote, pre, table, .math-block, hr) { margin-top: 0.45em; margin-bottom: 0.45em; }

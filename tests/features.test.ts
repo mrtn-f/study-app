@@ -247,3 +247,99 @@ describe('editor lists', () => {
     expect(htmlToMarkdown(d)).toBe('- [ ] a\n- [ ] b\n');
   });
 });
+
+import { escapeText } from '../src/lib/htmlToMarkdown';
+import { createHistory } from '../src/lib/editorHistory';
+describe('plain signs typed in the Text editor stay plain in Markdown', () => {
+  const round = (html: string) => {
+    const d = document.createElement('div');
+    d.innerHTML = html;
+    const md = htmlToMarkdown(d);
+    const back = document.createElement('div');
+    back.innerHTML = renderMarkdown(md, { editable: true });
+    return { md, text: back.textContent?.trim() };
+  };
+  it('escapes $, \\, *, ==, [[ and entities', () => {
+    expect(escapeText('cost $5 and $x$')).toBe('cost \\$5 and \\$x\\$');
+    expect(escapeText('a\\b')).toBe('a\\\\b');
+    expect(escapeText('snake_case _em_')).toBe('snake_case \\_em\\_');
+    for (const t of ['cost $5 and $x$', 'C:\\path\\to', '2 * 3 * 4', 'a ==b== c', '[[not a link]]', '[x](y)', '&nbsp; literally', 'a <u>tag</u>', 'x ~~y~~'])
+      expect(round(`<p>${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).text).toBe(t);
+  });
+  it('a line that looks like a block stays text', () => {
+    for (const t of ['1. not a list', '- not a bullet', '# not a heading', '> not a quote', '---'])
+      expect(round(`<p>${t.replace(/>/g, '&gt;')}</p>`).text).toBe(t);
+    expect(round('<p>a<br>2. b</p>').md).toBe('a  \n2\\. b\n');
+  });
+  it('real formatting still round-trips', () => {
+    const md = 'Some **bold** and $x^2$ and ==mark== and [[Note]]\n';
+    const d = document.createElement('div');
+    d.innerHTML = renderMarkdown(md, { editable: true });
+    expect(htmlToMarkdown(d)).toBe(md);
+  });
+});
+
+describe('editor lists from pasted lines', () => {
+  it('every line of a pasted paragraph becomes its own bullet', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>milk<br>eggs<br>bread</p>';
+    document.body.append(root);
+    const r = document.createRange();
+    r.selectNodeContents(root);
+    toggleList(root, r, 'ul');
+    expect(htmlToMarkdown(root)).toBe('- milk\n- eggs\n- bread\n');
+    root.remove();
+  });
+  it('only the selected lines', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>a<br>b<br>c</p>';
+    document.body.append(root);
+    const p = root.firstElementChild!;
+    const r = document.createRange();
+    r.setStart(p.childNodes[2], 0);
+    r.setEnd(p.childNodes[4], 1);
+    toggleList(root, r, 'todo');
+    expect(htmlToMarkdown(root)).toBe('a\n\n- [ ] b\n- [ ] c\n');
+    root.remove();
+  });
+});
+
+describe('editor undo', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  it('undoes and redoes a list made by hand', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>a</p><p>b</p>';
+    document.body.append(root);
+    let restored = 0;
+    const h = createHistory(root, () => restored++);
+    const r = document.createRange();
+    r.selectNodeContents(root);
+    toggleList(root, r, 'ul');
+    await tick();
+    expect(root.innerHTML).toContain('<ul>');
+    expect(h.undo()).toBe(true);
+    expect(root.innerHTML).toBe('<p>a</p><p>b</p>');
+    expect(h.undo()).toBe(false);
+    expect(h.redo()).toBe(true);
+    expect(root.innerHTML).toContain('<ul>');
+    expect(restored).toBe(2);
+    h.stop();
+    root.remove();
+  });
+  it('steps one change at a time', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>x</p>';
+    document.body.append(root);
+    const h = createHistory(root, () => {});
+    root.firstElementChild!.append(' one');
+    await tick();
+    root.append(Object.assign(document.createElement('p'), { textContent: 'two' }));
+    await tick();
+    h.undo();
+    expect(root.innerHTML).toBe('<p>x one</p>');
+    h.undo();
+    expect(root.innerHTML).toBe('<p>x</p>');
+    h.stop();
+    root.remove();
+  });
+});

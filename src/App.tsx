@@ -64,6 +64,11 @@ function Shell() {
   useEffect(() => {
     document.documentElement.dataset.design = design;
   }, [design]);
+  // Settings → Notes → Line spacing: lines made with Enter as close as pasted lines (tight, default) or with a gap
+  const spacing = data.settings.ui['notes.lineSpacing'] === 'roomy' ? 'roomy' : 'tight';
+  useEffect(() => {
+    document.documentElement.dataset.lineSpacing = spacing;
+  }, [spacing]);
 
   // keyboard: letters switch pages (⌥⌘S Start, ⌥⌘L Library …, lib/shortcuts.ts); ⌘1 … ⌘0 run favourite actions
   const ctx = useActionCtx();

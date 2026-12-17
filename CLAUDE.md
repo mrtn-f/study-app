@@ -58,7 +58,13 @@ the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; select
 code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
 `[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
 non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
-Highlights: every change goes through `execCommand('insertHTML')` (so ⌘Z undoes it) with a trailing zero-width space,
+**Undo** (⌘Z / ⇧⌘Z / ⌘Y, Edit menu, ⌘K) is our own: `src/lib/editorHistory.ts` watches the editor with a MutationObserver,
+so DOM-built lists, to-dos and math undo too (typing in a row is one step). Typed text is escaped where Markdown would
+read it as syntax (`escapeText` / `escapeLineStart` in htmlToMarkdown: `\$`, `\\`, `\*`, `1\.` …); `titleFrom` / `snippet`
+unescape. Settings → Notes → Line spacing (`ui['notes.lineSpacing']`, `html[data-line-spacing]`, default tight: Enter
+lines as close as pasted `<br>` lines). Pasting several lines into a note title (`pasteIntoTitle`): first line = title,
+the rest starts the text. `toggleList` first splits `<br>` lines into paragraphs (`splitBreaks`), one item per line.
+Highlights: every change goes through `execCommand('insertHTML')` with a trailing zero-width space,
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,

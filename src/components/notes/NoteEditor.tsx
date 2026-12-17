@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Item, NoteFloat } from '../../types';
 import { useStore } from '../../store';
-import { RichEditor, type RichApi } from '../RichEditor';
+import { RichEditor, pasteIntoTitle, type RichApi } from '../RichEditor';
 import { resolveWiki } from '../WindowManager';
 import { useNav } from '../../nav';
 import { Popover } from '../FolderPicker';
@@ -288,6 +288,12 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
                 api.current?.root?.focus();
               }
             }}
+            onPaste={(e) =>
+              pasteIntoTitle(e, auto ? '' : item.title, (title, rest) => {
+                set({ title, content: rest ? (body.trim() ? `${rest}\n${body}` : rest) : body, autoTitle: false });
+                return api.current?.root ?? null;
+              })
+            }
             aria-label="Note title"
           />
           <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
