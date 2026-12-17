@@ -141,20 +141,28 @@ export function blocks(root: Node): string {
   const out: string[] = [];
   let loose = '';
   const flush = () => {
-    if (loose.trim()) out.push(loose.trim());
+    // text straight in the editor (no <p> around it): a line break is a hard break, as in a paragraph
+    if (loose.trim()) out.push(loose.replace(/[ \t]+\n/g, '\n').trim().replace(/\n/g, '  \n'));
     loose = '';
   };
   root.childNodes.forEach((n) => {
     if (isBlock(n)) {
       flush();
-      const b = block(n as HTMLElement);
-      if (b.trim() || (n as HTMLElement).tagName === 'HR') out.push(b);
+      const el = n as HTMLElement;
+      const b = block(el);
+      if (b.trim() || el.tagName === 'HR') out.push(b);
+      // an empty line the user left on purpose (Enter twice): Markdown would drop it, so it is kept as &nbsp;
+      else if (/^(P|DIV)$/.test(el.tagName) && !el.querySelector('img, input, .math-atom')) out.push(EMPTY);
     } else loose += inlineNode(n);
   });
   flush();
   return out.join('\n\n');
 }
 
+const EMPTY = '&nbsp;';
+
 export function htmlToMarkdown(root: Node): string {
-  return blocks(root).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  // empty lines count between text, not after the last line
+  const md = blocks(root).replace(/(?:\n\n&nbsp;)+$/, '').replace(/^&nbsp;$/, '');
+  return md.replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
