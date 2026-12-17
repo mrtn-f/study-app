@@ -47,8 +47,8 @@ export interface InkStroke {
   shape?: ShapeKind;
   /** a closed shape filled with its colour, lightly */
   fill?: boolean;
-  /** a piece left by the segment eraser: no tapered ends */
-  cut?: boolean;
+  /** a piece left by the segment eraser: blunt (untapered) ends where it was cut — both (true) or one */
+  cut?: boolean | 'start' | 'end';
   /** when it was drawn (epoch ms): groups handwriting into words for tidying */
   t?: number;
 }

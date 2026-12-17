@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InkStroke } from '../src/types';
 import { inkPaths } from '../src/lib/inkRender';
-import { eraseSegments, lassoBox, lassoStrokes, matScaleRotate, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, transformStroke, type Pt } from '../src/lib/inkGeom';
+import { eraseSegments, evenShape, lassoBox, lassoStrokes, matScaleRotate, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, transformStroke, type Pt } from '../src/lib/inkGeom';
 import { hexToHsv, hsvToHex } from '../src/components/notebook/InkToolbar';
 import { parsePrefs, DEFAULT_PREFS } from '../src/components/notebook/inkPrefs';
 
@@ -64,6 +64,19 @@ describe('erasers', () => {
     expect(Math.min(...next[1].pts.map((p) => p[0]))).toBeGreaterThan(0.5);
     expect(eraseSegments([a], [0.5, 0.1], [0.5, 0.2], R, 0.01)).toBeNull();
   });
+  it('keeps the points of handwriting it cuts, and the tapers of the ends it did not cut', () => {
+    const pts: [number, number, number][] = Array.from({ length: 41 }, (_, i) => [0.1 + i * 0.02, 0.5 + 0.01 * Math.sin(i), 0.3 + (i % 5) * 0.1]);
+    const a = { tool: 'pen' as const, pen: 'fountain' as const, color: '#000', width: 0.003, pts };
+    const [l, r] = eraseSegments([a], [0.5, 0.4], [0.5, 0.6], R, 0.01)!;
+    expect(l.cut).toBe('end');
+    expect(r.cut).toBe('start');
+    // every point but the new end is one of the stroke's own
+    expect(l.pts.slice(0, -1).every((p) => pts.includes(p))).toBe(true);
+    expect(r.pts.slice(1).every((p) => pts.includes(p))).toBe(true);
+    // cutting the left piece again keeps the blunt end at the right
+    const l2 = eraseSegments([l], [0.2, 0.4], [0.2, 0.6], R, 0.01)!.at(-1)!;
+    expect(l2.cut).toBe(true);
+  });
 });
 
 describe('shapes', () => {
@@ -86,6 +99,41 @@ describe('shapes', () => {
     for (let k = 1; k < tc.length; k++) for (let i = 0; i < 15; i++) tri.push([tc[k - 1][0] + ((tc[k][0] - tc[k - 1][0]) * i) / 15, tc[k - 1][1] + ((tc[k][1] - tc[k - 1][1]) * i) / 15]);
     tri.push([0.3, 0.1]);
     expect(recognizeShape(tri)!.kind).toBe('triangle');
+  });
+  it('hold-to-shape (basic) only makes ovals, rectangles and triangles', () => {
+    const loop = (cs: Pt[], jitter = 0): Pt[] => {
+      const out: Pt[] = [];
+      const c = [...cs, cs[0]];
+      for (let k = 1; k < c.length; k++) for (let i = 0; i < 15; i++) out.push([c[k - 1][0] + ((c[k][0] - c[k - 1][0]) * i) / 15 + ((i * 7) % 3) * jitter, c[k - 1][1] + ((c[k][1] - c[k - 1][1]) * i) / 15]);
+      out.push(cs[0]);
+      return out;
+    };
+    // a wobbly, lumpy circle is a circle, not a pentagon
+    const lumpy: Pt[] = Array.from({ length: 61 }, (_, i) => {
+      const a = (i / 60) * 6.283, r = 0.1 * (1 + 0.07 * Math.sin(a * 5));
+      return [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r];
+    });
+    expect(recognizeShape(lumpy, { basic: true })!.kind).toBe('ellipse');
+    // a pentagon becomes an oval too
+    const penta = Array.from({ length: 5 }, (_, i) => [0.5 + Math.cos((i / 5) * 6.283) * 0.1, 0.5 + Math.sin((i / 5) * 6.283) * 0.1] as Pt);
+    expect(recognizeShape(loop(penta), { basic: true })!.kind).toBe('ellipse');
+    expect(recognizeShape(loop([[0.1, 0.1], [0.5, 0.12], [0.49, 0.3], [0.11, 0.31]], 0.002), { basic: true })!.kind).toBe('rect');
+    // a turned rectangle stays turned
+    const turned = recognizeShape(loop([[0.3, 0.1], [0.5, 0.3], [0.4, 0.4], [0.2, 0.2]]), { basic: true })!;
+    expect(turned.kind).toBe('rect');
+    expect(turned.pts[0][0]).not.toBeCloseTo(turned.pts[3][0], 2);
+    expect(recognizeShape(loop([[0.3, 0.1], [0.5, 0.4], [0.1, 0.4]]), { basic: true })!.kind).toBe('triangle');
+  });
+  it('makes even shapes: an oval becomes a circle, a rectangle a square', () => {
+    const c = evenShape('ellipse', recognizeShape(circle(), { basic: true })!.pts.map(([x, y]) => [x * 1.6, y] as Pt));
+    const w = Math.max(...c.map((p) => p[0])) - Math.min(...c.map((p) => p[0])), h = Math.max(...c.map((p) => p[1])) - Math.min(...c.map((p) => p[1]));
+    expect(w).toBeCloseTo(h, 5);
+    const sq = evenShape('rect', [[0.1, 0.1], [0.5, 0.1], [0.5, 0.3], [0.1, 0.3]]);
+    const side = (i: number) => Math.hypot(sq[(i + 1) % 4][0] - sq[i][0], sq[(i + 1) % 4][1] - sq[i][1]);
+    expect(side(0)).toBeCloseTo(side(1), 6);
+    expect(side(0)).toBeCloseTo(0.3, 6);
+    // the first side keeps its direction (level)
+    expect(sq[1][1]).toBeCloseTo(sq[0][1], 6);
   });
   it('leaves a scribble alone', () => {
     const z: Pt[] = Array.from({ length: 40 }, (_, i) => [0.1 + i * 0.01, 0.3 + (i % 2) * 0.08]);

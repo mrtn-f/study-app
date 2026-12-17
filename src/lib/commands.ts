@@ -232,6 +232,21 @@ export const ACTIONS: Action[] = [
     when: (c) => notebookFocused(c),
     run: () => notebookCmd({ cmd: 'penOptions' }),
   },
+  ...(
+    [
+      ['dot', 'Laser pointer: dot', 'Only the tip glows'],
+      ['trail', 'Laser pointer: trail', 'A short tail follows the tip'],
+      ['stay', 'Laser pointer: lines stay', 'What you point stays, fades 1 s after you lift'],
+    ] as const
+  ).map(([mode, title, hint]) => ({
+    id: `nb-laser-${mode}`,
+    title,
+    hint,
+    icon: 'laser',
+    keywords: 'notebook laser pointer present presentation dot trail stay fade mode',
+    when: (c: Parameters<typeof notebookFocused>[0]) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'laserMode', mode }),
+  })),
   {
     id: 'nb-eraser-mode',
     title: 'Switch eraser: whole strokes / segments',

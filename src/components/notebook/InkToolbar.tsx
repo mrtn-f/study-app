@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { InkStroke, PenType, ShapeKind } from '../../types';
 import { Icon } from '../Icon';
-import { InkPaths } from '../InkSurface';
+import { InkPaths, type LaserMode } from '../InkSurface';
 import { PEN_TYPES, baseWidth } from '../../lib/inkRender';
 import { LASER_COLORS, type InkPrefs, type NbTool } from './inkPrefs';
 
@@ -127,7 +127,7 @@ export function InkToolbar({
         {TOOLS.map(([t, icon, label, title]) => (
           <div key={t} className="nb-menu-wrap">
             <button
-              className={`ink-tool ${tool === t ? 'on' : ''} ${pop === t ? 'open' : ''}`}
+              className={`ink-tool ink-tool-${t} ${tool === t ? 'on' : ''} ${pop === t ? 'open' : ''}`}
               title={title}
               aria-label={label}
               aria-pressed={tool === t}
@@ -138,9 +138,8 @@ export function InkToolbar({
                 } as CSSProperties
               }
             >
-              <Icon name={icon} size={17} />
+              <Icon name={icon} size={17} className="ink-tool-ic" />
               {(t === 'pen' || t === 'marker' || t === 'shape' || t === 'laser') && <span className="ink-tool-tip" />}
-              {tool === t && (t === 'pen' || t === 'marker' || t === 'eraser' || t === 'shape' || t === 'laser') && <span className="ink-tool-more" aria-hidden />}
             </button>
             {pop === t && t === 'pen' && <PenPop prefs={prefs} set={set} finger={finger} onFinger={onFinger} />}
             {pop === t && t === 'marker' && <MarkerPop prefs={prefs} set={set} />}
@@ -148,7 +147,14 @@ export function InkToolbar({
             {pop === t && t === 'shape' && <ShapePop prefs={prefs} set={set} />}
             {pop === t && t === 'laser' && (
               <Pop title="Laser pointer" className="nb-pop-laser">
-                <p className="ink-pop-note">A glowing trail that fades — for presenting or explaining. Nothing is saved.</p>
+                <div className="ink-seg">
+                  {LASER_MODES.map(([m, label, hint]) => (
+                    <button key={m} className={prefs.laserMode === m ? 'on' : ''} onClick={() => set({ laserMode: m })}>
+                      <b>{label}</b>
+                      <small>{hint}</small>
+                    </button>
+                  ))}
+                </div>
                 <div className="ink-swatches">
                   {LASER_COLORS.map((c) => (
                     <button
@@ -160,6 +166,7 @@ export function InkToolbar({
                     />
                   ))}
                 </div>
+                <p className="ink-pop-note">For presenting or explaining. Nothing is saved.</p>
               </Pop>
             )}
           </div>
@@ -406,17 +413,23 @@ function MarkerPop({ prefs, set }: { prefs: InkPrefs; set: (p: Partial<InkPrefs>
   );
 }
 
+const LASER_MODES: [LaserMode, string, string][] = [
+  ['dot', 'Dot', 'Only the tip glows'],
+  ['trail', 'Trail', 'A short tail follows the tip'],
+  ['stay', 'Stays', 'Lines stay, then fade 1 s after you lift'],
+];
+
 function EraserPop({ prefs, set }: { prefs: InkPrefs; set: (p: Partial<InkPrefs>) => void }) {
   return (
     <Pop title="Eraser">
       <div className="ink-seg">
-        <button className={prefs.eraserMode === 'stroke' ? 'on' : ''} onClick={() => set({ eraserMode: 'stroke' })}>
-          <b>Whole strokes</b>
-          <small>Touch a line to remove all of it</small>
-        </button>
         <button className={prefs.eraserMode === 'segment' ? 'on' : ''} onClick={() => set({ eraserMode: 'segment' })}>
           <b>Segments</b>
           <small>Removes only the small pieces you rub over</small>
+        </button>
+        <button className={prefs.eraserMode === 'stroke' ? 'on' : ''} onClick={() => set({ eraserMode: 'stroke' })}>
+          <b>Whole strokes</b>
+          <small>Touch a line to remove all of it</small>
         </button>
       </div>
       <LiveSlider label="Size" value={Math.round(prefs.eraserSize * 10)} min={3} max={50} show={(v) => `${v / 10}×`} onCommit={(v) => set({ eraserSize: v / 10 })} />

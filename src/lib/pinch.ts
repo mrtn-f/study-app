@@ -35,6 +35,9 @@ function anchorAt(root: HTMLElement, x: number, y: number) {
   return best;
 }
 
+/** set by InkSurface while the Pencil (or a drawing pointer) draws or drags a shape: touches then neither pinch nor tap */
+export const inkBusy = { pen: false };
+
 /** set the zoom and keep `anchor` under the client point (x, y) — synchronously, before the next paint */
 export function zoomKeeping(el: HTMLElement, anchor: ReturnType<typeof anchorAt>, x: number, y: number, apply: () => void, fallback: { f: number; mx: number; my: number }) {
   const top = el.scrollTop, left = el.scrollLeft;
@@ -89,6 +92,12 @@ export function usePinchZoom(
       pages.style.transformOrigin = `${pinch.origin[0]}px ${pinch.origin[1]}px`;
     };
     const ts = (e: TouchEvent) => {
+      // fingers resting on the page while the Pencil draws are no pinch and no tap
+      if (inkBusy.pen) {
+        tap = null;
+        pinch = null;
+        return;
+      }
       const t = fingers(e.touches);
       if (!tap || t.length === 1) tap = { n: 0, t: e.timeStamp, start: new Map(), moved: false };
       for (const x of fingers(e.changedTouches)) tap.start.set(x.identifier, [x.clientX, x.clientY]);
@@ -103,7 +112,7 @@ export function usePinchZoom(
           const s = tap.start.get(x.identifier);
           if (s && Math.hypot(x.clientX - s[0], x.clientY - s[1]) > 12) tap.moved = true;
         }
-      if (!pinch || t.length !== 2) return;
+      if (!pinch || t.length !== 2 || inkBusy.pen) return;
       e.preventDefault();
       const raw = (pinch.z * dist(t[0], t[1])) / pinch.d;
       // a soft rubber band past the limits

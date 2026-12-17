@@ -53,7 +53,8 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   for its setting. The shell sends it from `UIPencilInteraction` in `ios/App/App/SceneDelegate.swift` (`PencilBridge`)
   as a `mystudy:pencil` event (`src/lib/pencil.ts`).
 - **Touch in notebooks** (`src/lib/pinch.ts`): one finger scrolls with momentum, two fingers pinch and pan at once
-  (no jump on release), two-finger tap = undo, three-finger tap = redo. The % pill shows the zoom; tap it for 100 %.
+  (no jump on release), two-finger tap = undo, three-finger tap = redo. Fingers resting on the page while the Pencil
+  draws neither scroll, zoom nor tap (`inkBusy` in pinch.ts); two of them on a held shape make it even (circle, square). The % pill shows the zoom; tap it for 100 %.
 - **PDF workspace (LiquidText-style)**: select text → **Excerpt** (or drag the selection into the workspace). The
   excerpt becomes a card on a free canvas beside the PDF and the passage stays marked in the PDF. Tap a card → the PDF
   jumps to the passage and it flashes; tap the tab beside a marked passage → its card. Cards can be moved anywhere, get

@@ -151,23 +151,67 @@ export function eraseSegments(strokes: InkStroke[], a: Pt, b: Pt, ratio: number,
   const out: InkStroke[] = [];
   strokes.forEach((s, i) => {
     if (!hit.has(i)) return void out.push(s);
-    const pts = resample(s, ratio);
     const pad = r + s.width / 2;
-    let run: P3[] = [];
-    const flush = () => {
-      // drop crumbs shorter than one piece
-      if (run.length >= 2 && pathLen(run, ratio) >= SEGMENT * 0.9) {
-        const { shape: _shape, fill: _fill, ...rest } = s;
+    const gone = (p: P3) => distToSeg([p[0], p[1] * ratio], A, B) < pad;
+    const wasCut = (end: 'start' | 'end') => s.cut === true || s.cut === end;
+    if (s.shape) {
+      // a shape's corners are far apart: cut it into small pieces, which become ordinary lines
+      const { shape: _shape, fill: _fill, ...rest } = s;
+      let run: P3[] = [];
+      const flush = () => {
         // shape lines are drawn 1.1× wide, the fineliner 0.95×: keep the pieces as wide as the shape was
-        out.push({ ...rest, ...(s.shape ? { pen: 'fineliner' as const, width: s.width * 1.16 } : {}), pts: run, cut: true });
+        if (run.length >= 2 && pathLen(run, ratio) >= SEGMENT * 0.9) out.push({ ...rest, pen: 'fineliner', width: s.width * 1.16, pts: run, cut: true });
+        run = [];
+      };
+      for (const p of resample(s, ratio)) {
+        if (gone(p)) flush();
+        else run.push(p);
+      }
+      return void flush();
+    }
+    /*
+     * Handwriting keeps its own points: only the ends where the eraser cut are new (found on the segment between two
+     * points). Resampling the whole stroke would change how it is smoothed and shaped when drawn, so a tidied word
+     * would look different after a small erase. The stroke's own ends keep their tapers, only cut ends are blunt.
+     */
+    const pts = s.pts;
+    let run: P3[] = [];
+    let startCut = false;
+    const flush = (endCut: boolean) => {
+      if (run.length >= 2 && pathLen(run, ratio) >= SEGMENT * 0.9) {
+        const sc = startCut || (run[0] === pts[0] && wasCut('start'));
+        const ec = endCut || (run[run.length - 1] === pts[pts.length - 1] && wasCut('end'));
+        const { cut: _cut, ...rest } = s;
+        out.push({ ...rest, pts: run, ...(sc && ec ? { cut: true } : sc ? { cut: 'start' as const } : ec ? { cut: 'end' as const } : {}) });
       }
       run = [];
+      startCut = false;
     };
-    for (const p of pts) {
-      if (distToSeg([p[0], p[1] * ratio], A, B) < pad) flush();
-      else run.push(p);
+    const lerp = (p: P3, q: P3, t: number): P3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+    let inside = gone(pts[0]);
+    if (!inside) run.push(pts[0]);
+    for (let k = 1; k < pts.length; k++) {
+      const q = pts[k - 1], p = pts[k];
+      const d = Math.hypot(p[0] - q[0], (p[1] - q[1]) * ratio);
+      const n = Math.max(1, Math.ceil(d / (SEGMENT / 4)));
+      for (let j = 1; j <= n; j++) {
+        const t = j / n;
+        const at = j === n ? p : lerp(q, p, t);
+        const now = gone(at);
+        if (now !== inside) {
+          if (now) {
+            // the eraser starts: end the piece where it was still outside
+            if (j > 1 || run[run.length - 1] !== q) run.push(lerp(q, p, (j - 1) / n));
+            flush(true);
+          } else {
+            run = [at];
+            startCut = true;
+          }
+          inside = now;
+        } else if (!now && j === n) run.push(p);
+      }
     }
-    flush();
+    if (!inside) flush(false);
   });
   return out;
 }
@@ -235,7 +279,7 @@ export interface ShapeFit {
  * Recognise a hand-drawn shape (shape tool "Auto", or holding the pen still at the end of a stroke): a line, a circle /
  * ellipse, a triangle, a rectangle (or another polygon). Returns null when it doesn't look like any of them.
  */
-export function recognizeShape(raw: Pt[]): ShapeFit | null {
+export function recognizeShape(raw: Pt[], opts: { basic?: boolean } = {}): ShapeFit | null {
   if (raw.length < 4) return null;
   const xs = raw.map((p) => p[0]), ys = raw.map((p) => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -263,6 +307,8 @@ export function recognizeShape(raw: Pt[]): ShapeFit | null {
     }
     return null;
   }
+
+  if (opts.basic) return basicShape(raw, minX, minY, maxX, maxY);
 
   // closed: an ellipse when the points keep an even distance to the fitted ellipse
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, rx = (maxX - minX) / 2, ry = (maxY - minY) / 2;
@@ -296,6 +342,91 @@ export function recognizeShape(raw: Pt[]): ShapeFit | null {
   if (corners.length >= 5 && corners.length <= 8) return { kind: 'polygon', pts: corners };
   if (rx > 0 && ry > 0) return { kind: 'ellipse', pts: ellipsePts(cx, cy, rx, ry) };
   return null;
+}
+
+/**
+ * Hold-to-shape: a closed loop always becomes one of the shapes people mean when they draw one by hand — a circle /
+ * oval, a rectangle (also turned) or a triangle — whichever fits the points best. No pentagons from a wobbly circle.
+ */
+function basicShape(raw: Pt[], minX: number, minY: number, maxX: number, maxY: number): ShapeFit {
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, rx = Math.max((maxX - minX) / 2, 1e-6), ry = Math.max((maxY - minY) / 2, 1e-6);
+  const diag = Math.hypot(maxX - minX, maxY - minY);
+  // how far the points are from each candidate, relative to its size (≈ the same scale for all three)
+  const ellErr = raw.reduce((a, [x, y]) => a + Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1), 0) / raw.length;
+  const rect = fitRect(raw);
+  const half = Math.max(1e-6, Math.min(rect.w, rect.h) / 2);
+  const rectErr = raw.reduce((a, p) => a + edgeDist(p, rect.pts), 0) / raw.length / half;
+  let corners = simplify([...raw, raw[0]], diag * 0.11).slice(0, -1);
+  corners = corners.filter((p, i) => {
+    const a = corners[(i - 1 + corners.length) % corners.length], b = corners[(i + 1) % corners.length];
+    const v1 = [p[0] - a[0], p[1] - a[1]], v2 = [b[0] - p[0], b[1] - p[1]];
+    return (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1) < 0.85;
+  });
+  if (corners.length === 3) {
+    const tri = corners;
+    const triErr = raw.reduce((a, p) => a + edgeDist(p, tri), 0) / raw.length / Math.max(1e-6, diag / 4);
+    if (triErr < Math.min(ellErr, rectErr) * 1.3) return { kind: 'triangle', pts: tri };
+  }
+  // a hand-drawn circle has round corners, so its corner count says little: compare the fits; ties go to the ellipse
+  if (rectErr < ellErr * 0.8 && corners.length >= 3 && corners.length <= 5) {
+    if (Math.abs(rect.angle) < 0.17) return { kind: 'rect', pts: rectPts(minX, minY, maxX, maxY) };
+    return { kind: 'rect', pts: rect.pts };
+  }
+  const round = Math.abs(rx - ry) < Math.max(rx, ry) * 0.14;
+  return { kind: 'ellipse', pts: ellipsePts(cx, cy, round ? (rx + ry) / 2 : rx, round ? (rx + ry) / 2 : ry) };
+}
+
+/** distance from a point to the outline of a closed polygon */
+const edgeDist = (p: Pt, poly: Pt[]) => Math.min(...poly.map((a, i) => distToSeg(p, a, poly[(i + 1) % poly.length])));
+
+/** the rectangle around the points, turned to the angle (mod 90°) of the loop's longest sides */
+function fitRect(raw: Pt[]): { pts: Pt[]; w: number; h: number; angle: number } {
+  // the direction of the outline, weighted by length, folded into 0..90°: sin/cos of 4θ average without the 90° ambiguity
+  let sx = 0, sy = 0;
+  for (let k = 1; k < raw.length; k++) {
+    const dx = raw[k][0] - raw[k - 1][0], dy = raw[k][1] - raw[k - 1][1];
+    const l = Math.hypot(dx, dy);
+    if (!l) continue;
+    const a = Math.atan2(dy, dx) * 4;
+    sx += Math.cos(a) * l;
+    sy += Math.sin(a) * l;
+  }
+  const angle = Math.atan2(sy, sx) / 4;
+  const c = Math.cos(angle), n = Math.sin(angle);
+  // into the turned frame, take the box, back again
+  const us = raw.map(([x, y]) => x * c + y * n), vs = raw.map(([x, y]) => -x * n + y * c);
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  const back = (u: number, v: number): Pt => [u * c - v * n, u * n + v * c];
+  return { pts: [back(u0, v0), back(u1, v0), back(u1, v1), back(u0, v1)], w: u1 - u0, h: v1 - v0, angle };
+}
+
+/**
+ * The even version of a shape (two fingers held down while a shape is held, or ⇧): an oval becomes a circle, a
+ * rectangle a square, a triangle an equilateral one — around the same centre.
+ */
+export function evenShape(kind: ShapeKind, pts: Pt[]): Pt[] {
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  if (kind === 'ellipse') {
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const r = (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)) / 4;
+    const mx = (Math.max(...xs) + Math.min(...xs)) / 2, my = (Math.max(...ys) + Math.min(...ys)) / 2;
+    return ellipsePts(mx, my, r, r);
+  }
+  if ((kind === 'rect' && pts.length === 4) || (kind === 'triangle' && pts.length === 3)) {
+    // keep the turn of the first side; the size is the mean side
+    const sides = pts.map((p, i) => Math.hypot(pts[(i + 1) % pts.length][0] - p[0], pts[(i + 1) % pts.length][1] - p[1]));
+    const side = sides.reduce((a, b) => a + b, 0) / sides.length;
+    const a0 = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
+    const n = pts.length;
+    // a regular polygon with that side, its first side at a0, centred where the shape was
+    const R = side / (2 * Math.sin(Math.PI / n));
+    const start = a0 - Math.PI / 2 - Math.PI / n;
+    return Array.from({ length: n }, (_, i) => {
+      const t = start - (i * 2 * Math.PI) / n * -1;
+      return [cx + R * Math.cos(t), cy + R * Math.sin(t)] as Pt;
+    });
+  }
+  return pts;
 }
 
 export const rectPts = (x0: number, y0: number, x1: number, y1: number): Pt[] => [

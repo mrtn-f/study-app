@@ -281,6 +281,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
       else if (c.cmd === 'penOptions') (h.setTool('pen'), setSignal({ pop: 'pen', n: Date.now() }));
       else if (c.cmd === 'zoom') h.zoomTo(c.to === 'reset' ? 1 : c.to === 'in' ? zoomRef.current * 1.25 : zoomRef.current / 1.25);
       else if (c.cmd === 'paste') h.paste();
+      else if (c.cmd === 'laserMode') (h.setTool('laser'), setPrefs({ laserMode: c.mode }), toast(`Laser pointer: ${{ dot: 'dot', trail: 'trail', stay: 'stays, fades after you lift' }[c.mode]}`));
       else if (c.cmd === 'eraserMode') setPrefs({ eraserMode: prefs.eraserMode === 'stroke' ? 'segment' : 'stroke' });
       else if (c.cmd === 'tidyPage') {
         const s = sheetsRef.current[Math.min(cur, sheetsRef.current.length - 1)];
@@ -420,6 +421,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     shapeFill: prefs.shapeFill,
     eraser: { mode: prefs.eraserMode, size: prefs.eraserSize, markerOnly: prefs.eraserMarkerOnly },
     laserColor: prefs.laserColor,
+    laserMode: prefs.laserMode,
     fingerDraws: device.finger,
     tidy: prefs.tidy,
   };

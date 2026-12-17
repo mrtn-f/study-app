@@ -9,7 +9,8 @@ export type NbCommand =
   | { cmd: 'zoom'; to: 'in' | 'out' | 'reset' }
   | { cmd: 'paste' }
   | { cmd: 'tidyPage' }
-  | { cmd: 'eraserMode' };
+  | { cmd: 'eraserMode' }
+  | { cmd: 'laserMode'; mode: 'dot' | 'trail' | 'stay' };
 
 export const NB_EVENT = 'mystudy:notebook';
 

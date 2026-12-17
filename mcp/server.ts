@@ -51,7 +51,7 @@ Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, r
 questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library.
-Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, tidy handwriting); notes_read shows a notebook's
+Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
 or folder with everything inside (copies get a free name like "Notes copy"), like the file explorer on the Library page.

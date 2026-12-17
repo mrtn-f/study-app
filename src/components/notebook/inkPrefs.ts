@@ -7,6 +7,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useStore } from '../../store';
 import type { PenType, ShapeKind } from '../../types';
+import type { LaserMode } from '../InkSurface';
 import { deviceClass } from '../../native/platform';
 
 export type NbTool = 'hand' | 'pen' | 'marker' | 'eraser' | 'shape' | 'lasso' | 'laser' | 'text';
@@ -20,6 +21,7 @@ export interface InkPrefs {
   penColor: string;
   markerColor: string;
   laserColor: string;
+  laserMode: LaserMode;
   penColors: string[];
   markerColors: string[];
   penSizes: number[];
@@ -47,6 +49,7 @@ export const DEFAULT_PREFS: InkPrefs = {
   penColor: DEFAULT_PEN_COLORS[0],
   markerColor: DEFAULT_MARKER_COLORS[0],
   laserColor: LASER_COLORS[0],
+  laserMode: 'trail',
   penColors: DEFAULT_PEN_COLORS,
   markerColors: DEFAULT_MARKER_COLORS,
   penSizes: [0.6, 1, 1.8],
@@ -58,7 +61,7 @@ export const DEFAULT_PREFS: InkPrefs = {
   holdToShape: true,
   shape: 'auto',
   shapeFill: false,
-  eraserMode: 'stroke',
+  eraserMode: 'segment',
   eraserSize: 1,
   eraserMarkerOnly: false,
   eraserAuto: false,

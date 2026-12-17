@@ -37,15 +37,16 @@ const easeOut = (t: number) => Math.sin((Math.max(0, Math.min(1, t)) * Math.PI) 
 
 function penOptions(s: InkStroke, size: number, simulate: boolean, last: boolean): StrokeOptions {
   const pen = s.pen ?? 'ballpoint';
-  const cut = !!s.cut;
+  const cs = s.cut === true || s.cut === 'start';
+  const ce = s.cut === true || s.cut === 'end';
   const base: StrokeOptions = { size, smoothing: 0.62, streamline: 0.32, simulatePressure: simulate, easing: easeOut, last };
   switch (pen) {
     case 'fountain':
-      return { ...base, thinning: 0.62, start: { taper: cut ? 0 : size * 2.5, cap: true }, end: { taper: cut ? 0 : size * 3.5, cap: true } };
+      return { ...base, thinning: 0.62, start: { taper: cs ? 0 : size * 2.5, cap: true }, end: { taper: ce ? 0 : size * 3.5, cap: true } };
     case 'brush':
-      return { ...base, thinning: 0.86, smoothing: 0.7, start: { taper: cut ? 0 : size * 5 }, end: { taper: cut ? 0 : size * 7 } };
+      return { ...base, thinning: 0.86, smoothing: 0.7, start: { taper: cs ? 0 : size * 5 }, end: { taper: ce ? 0 : size * 7 } };
     case 'pencil':
-      return { ...base, thinning: 0.4, smoothing: 0.5, start: { taper: cut ? 0 : size * 1.5 }, end: { taper: cut ? 0 : size * 1.5 } };
+      return { ...base, thinning: 0.4, smoothing: 0.5, start: { taper: cs ? 0 : size * 1.5 }, end: { taper: ce ? 0 : size * 1.5 } };
     case 'fineliner':
       return { ...base, thinning: 0, simulatePressure: false };
     default:
