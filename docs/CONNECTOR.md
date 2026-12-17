@@ -30,6 +30,7 @@ supersets, and how to change and delete things (only when asked; quizzes only af
 | `quiz_update` | Renames a quiz, sets its description, refiles it under another Library folder, relinks its documents, adds questions or replaces them all. Scores are kept. |
 | `quiz_delete` | Deletes a quiz and its results for good (quizzes have no Bin, same as in the app). Needs `confirm: true`; the instructions tell Claude to ask you first. |
 | `notes_organize` | For a note in the Notes section: rename, pin / unpin, move to a collection (made if missing) or out of one, make it temporary (`1 hour` … `1 week`, then it goes to the Bin) or `keep` it, copy it into a Library folder. |
+| `notes_bulk` | Several Notes-section notes at once, like selecting them in the app: move to a collection (made if missing; `""` = none), pin / unpin, delete (to the Bin), or export them as one Markdown / plain-text document (pictures left out; nothing is written). |
 | `bin_list` | What is in the Bin and how many days each entry has left. |
 | `bin_move` | Moves a note, file, folder / Notes collection (with everything inside) or set (with its cards) to the Bin, like deleting in the app. |
 | `bin_restore` | Puts a Bin entry back in its old place (top level if that is gone). |

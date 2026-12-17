@@ -129,6 +129,12 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
+- **Several notes** (`notes/Selection.tsx`, one shared selection): ⌘-click / ⇧-click or the Select button on the Notes
+  screen, a collection view, the "All n" window and the Notes sidebar; a bar at the bottom (`NoteSelectionHost`) moves,
+  pins, exports or deletes them. **Export…** (`notes/ExportDialog.tsx`, `openNoteExport(ids, page?)`): Markdown / PDF /
+  text, title, pictures, several notes as a .zip (collections = folders) or one file; pure parts in `lib/noteBatch.ts`.
+  **Import** (`notes/ImportNotes.tsx`, `openNoteImport`): .md / .txt / .html / .zip or pasted text, from the sidebar,
+  the Notes screen, a file drop on either or ⌘K. Making a note temporary asks first (not in the New note box).
 - **⌘N** anywhere (`QuickNote.tsx`, mounted in App): on the Start page it goes to Notes and opens the New note box, on
   the Notes screen it opens that box, elsewhere a side window on the right with a `draft` note (saves live and is listed
   in Notes right away; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes

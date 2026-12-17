@@ -20,7 +20,7 @@ import { DECK_COLORS } from '../src/lib/palette';
 import { dueCount } from '../src/lib/srs';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
-import { binList, binMove, binRestore, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
+import { binList, binMove, binRestore, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
@@ -44,7 +44,10 @@ supersets, sets and quizzes, and reuse their exact names instead of creating nea
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
 questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
-collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library.
+collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library;
+notes_bulk does the same as selecting several notes in the app: move them to a collection, pin / unpin, move them to
+the Bin, or export them as one Markdown / text document. The user can also import Markdown, text, HTML or .zip files as
+notes in the app (Notes → Import, or drop files onto Notes) and export notes there as Markdown, PDF or text.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
@@ -101,7 +104,7 @@ server.registerTool(
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
-    if (pages.length) lines.push('', '## Notes section (quick notes)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}`));
+    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}`));
     lines.push('', '## Flashcard supersets', ...(d.deckGroups.length ? d.deckGroups.map((g) => `- ${pathLabel(d, g.id).replace(/ › /g, ' / ')} (${g.id})`) : ['(none)']));
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
@@ -448,6 +451,26 @@ server.registerTool(
     },
   },
   async (a) => change((d) => pageOrganize(d, a)),
+);
+
+server.registerTool(
+  'notes_bulk',
+  {
+    description:
+      'Act on several notes of the Notes section at once (like selecting them in the app): "move" to a collection (created if missing; "" = no collection), "pin" / "unpin", "delete" (to the Bin, restorable for 14 days; only when the user asked), or "export" (returns all of them as one Markdown or plain-text document, pictures left out).',
+    inputSchema: {
+      notes: z.array(z.string()).min(1).describe('Titles or ids of notes in the Notes section'),
+      action: z.enum(['move', 'pin', 'unpin', 'delete', 'export']),
+      collection: z.string().optional().describe('move: collection name; "" = no collection'),
+      format: z.enum(['md', 'txt']).optional().describe('export: md (default) or txt'),
+    },
+  },
+  async (a) => {
+    if (a.action !== 'export') return change((d) => notesBulk(d, a));
+    // reading only: nothing is written
+    const r = notesBulk(readData(), a);
+    return text(r.text ? `${r.msg}\n\n${r.text}` : r.msg);
+  },
 );
 
 server.registerTool('bin_list', { description: 'List what is in the Bin (deleted notes, files, folders, collections and sets) and how many days each has left before it is gone for good.', inputSchema: {} }, async () => text(binList(readData())));
