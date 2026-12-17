@@ -1,23 +1,58 @@
 /*
- * Ink on a page (PDF pages, notebook sheets): an SVG over the page that draws pen / marker strokes and erases them.
- * Built for the Apple Pencil, works with a mouse, a pen tablet and fingers:
- *   - the Pencil always draws (with the chosen tool, or the pen while the page is in select / scroll mode) and never
- *     scrolls or selects text: its touches are cancelled before Safari can use them (touchType 'stylus');
- *   - once a Pencil was used, fingers scroll and pinch instead of drawing (palm rejection, like GoodNotes); before
- *     that, a finger draws when a drawing tool is picked;
- *   - every pointer sample is used (getCoalescedEvents: the Pencil reports 240 per second), with pressure;
- *   - the eraser removes whole strokes it touches while dragging (also the Pencil's own eraser end, button 5).
+ * Ink on a page (PDF pages, notebook sheets): an SVG over the page that draws strokes, erases, lassoes, makes shapes
+ * and shows a laser pointer. Built for the Apple Pencil, works with a mouse, a pen tablet and fingers:
+ *   - the Pencil always draws (with the chosen tool, or the pen in select / scroll mode) and never scrolls or selects
+ *     text: its touches are cancelled before Safari can use them (touchType 'stylus');
+ *   - fingers: `fingerDraws` false = never draw (the iPad default in notebooks, like GoodNotes' "Apple Pencil only"),
+ *     true = draw with a drawing tool; left out = draw until a Pencil shows up (palm rejection);
+ *   - every pointer sample (getCoalescedEvents: the Pencil reports 240 per second) with pressure, through the
+ *     stabiliser ("Smoothing", lib/inkGeom.ts) when it is on;
+ *   - the look comes from lib/inkRender.ts (pressure-shaped outlines per pen type), so exports match the screen;
+ *   - eraser: whole strokes or small segments (`opts.eraser`), one undo step per drag, a ring shows its size;
+ *   - shapes: drag a shape, or draw one roughly ("Auto") and it becomes a perfect one; with the pen, holding still at
+ *     the end of a line snaps it too (`opts.holdToShape`);
+ *   - lasso: the loop is handed to the page (`onLasso`), which selects what it touches;
+ *   - laser: a glowing trail that fades, never saved;
+ *   - tidy (`opts.tidy`): a moment after you stop writing, the words just written are levelled and set on the line,
+ *     animated (lib/inkGeom.ts tidyWords) — one undo step of its own.
  * Listeners sit on the parent element, so the SVG itself can let clicks and text selection through.
  * Strokes are in page coordinates: x 0..1 of the width, y 0..1 of the height (`ratio` = height / width).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { InkStroke } from '../types';
+import type { InkStroke, PenType, ShapeKind } from '../types';
+import { baseWidth, inkPaths, type InkPath } from '../lib/inkRender';
+import { eraseSegments, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, type Mat, type Pt } from '../lib/inkGeom';
 
-export type InkTool = 'none' | 'pen' | 'marker' | 'eraser';
+export type InkTool = 'none' | 'pen' | 'marker' | 'eraser' | 'lasso' | 'shape' | 'laser';
+
+export interface EraserOpts {
+  /** whole strokes, or small segments of them */
+  mode: 'stroke' | 'segment';
+  /** radius multiplier (1 ≈ 8 px on a 1000 px page) */
+  size: number;
+  /** leave pen ink alone, erase only the highlighter */
+  markerOnly?: boolean;
+}
+
+export interface InkOptions {
+  pen?: PenType;
+  /** live smoothing 0..1 */
+  smoothing?: number;
+  holdToShape?: boolean;
+  shape?: ShapeKind | 'auto';
+  shapeFill?: boolean;
+  eraser?: EraserOpts;
+  laserColor?: string;
+  /** see the header */
+  fingerDraws?: boolean;
+  /** tidy words after writing; `template` gives the ruled lines to sit them on */
+  tidy?: boolean;
+  template?: string;
+}
 
 let pencilSeen = false;
 const pencilListeners = new Set<() => void>();
-/** true once an Apple Pencil (or any pen) touched the screen in this session: fingers stop drawing */
+/** true once an Apple Pencil (or any pen) touched the screen in this session */
 export function usePencilSeen() {
   const [seen, setSeen] = useState(pencilSeen);
   useEffect(() => {
@@ -33,6 +68,7 @@ function notePencil() {
   pencilListeners.forEach((f) => f());
 }
 
+/** the old centre-line helpers (kept for callers that draw simple previews) */
 export const strokePath = (s: InkStroke, ratio: number) =>
   s.pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * 1000).toFixed(1)} ${(y * 1000 * ratio).toFixed(1)}`).join(' ');
 export const strokeWidth = (s: InkStroke) => {
@@ -41,23 +77,44 @@ export const strokeWidth = (s: InkStroke) => {
 };
 
 /** indices of the strokes within `r` (page widths) of the point */
-export function strokesNear(strokes: InkStroke[], x: number, y: number, ratio: number, r = 0.012): number[] {
-  const hits: number[] = [];
-  strokes.forEach((s, i) => {
-    const pad = r + s.width / 2;
-    for (let k = 0; k < s.pts.length; k++) {
-      const [px, py] = s.pts[k];
-      const [qx, qy] = s.pts[Math.min(k + 1, s.pts.length - 1)];
-      // distance to the segment p–q, y scaled to the same unit as x
-      const ax = x - px, ay = (y - py) * ratio, bx = qx - px, by = (qy - py) * ratio;
-      const t = Math.max(0, Math.min(1, (ax * bx + ay * by) / (bx * bx + by * by || 1)));
-      if (Math.hypot(ax - t * bx, ay - t * by) < pad) {
-        hits.push(i);
-        break;
-      }
-    }
-  });
-  return hits;
+export const strokesNear = (strokes: InkStroke[], x: number, y: number, ratio: number, r = 0.012) => strokesHit(strokes, [x, y], [x, y], ratio, r);
+
+export const ERASER_R = 0.008;
+const HOLD_MS = 550;
+const TIDY_MS = 1100;
+
+/** one stroke as SVG elements, the way lib/inkRender.ts describes it */
+export function InkPaths({ s, ratio, live = false, className = '' }: { s: InkStroke; ratio: number; live?: boolean; className?: string }) {
+  const ps = inkPaths(s, ratio, live);
+  return (
+    <>
+      {ps.map((p: InkPath, k) => (
+        <path
+          key={k}
+          d={p.d}
+          className={`stroke ${s.tool} ${className}`}
+          strokeWidth={p.width}
+          strokeLinecap={p.cap}
+          strokeLinejoin="round"
+          // inline, so the older `.stroke` rules (fill: none) can't override them
+          style={{ fill: p.mode === 'fill' ? p.color : 'none', stroke: p.mode === 'stroke' ? p.color : 'none', opacity: p.opacity, ...(p.blend ? { mixBlendMode: p.blend } : {}) }}
+          filter={p.grain ? 'url(#ink-grain)' : undefined}
+        />
+      ))}
+    </>
+  );
+}
+
+type Gesture =
+  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; last: [number, number, number]; anchor: Pt; snapped: boolean; pen: boolean }
+  | { kind: 'shape'; id: number; stroke: InkStroke; from: Pt; auto: boolean }
+  | { kind: 'erase'; id: number; prev: Pt; work: InkStroke[]; changed: boolean }
+  | { kind: 'lasso'; id: number; poly: Pt[] }
+  | { kind: 'laser'; id: number; trail: Trail };
+
+interface Trail {
+  pts: [number, number, number][];
+  end?: number;
 }
 
 export function InkSurface({
@@ -66,8 +123,14 @@ export function InkSurface({
   tool,
   color,
   size = 1,
+  opts = {},
+  onChange,
   onStroke,
   onErase,
+  onLasso,
+  onGestureEnd,
+  selected,
+  preview,
   className = '',
 }: {
   strokes: InkStroke[];
@@ -77,121 +140,418 @@ export function InkSurface({
   color: string;
   /** width multiplier */
   size?: number;
-  onStroke: (s: InkStroke) => void;
-  onErase: (indices: number[]) => void;
+  opts?: InkOptions;
+  /** the whole new list of strokes (notebooks); without it `onStroke` / `onErase` are used */
+  onChange?: (next: InkStroke[]) => void;
+  onStroke?: (s: InkStroke) => void;
+  onErase?: (indices: number[]) => void;
+  /** a finished lasso loop in page coordinates ([] = a tap: clear the selection) */
+  onLasso?: (poly: Pt[]) => void;
+  /** a drawing / erasing gesture ended (auto-deselect of the eraser) */
+  onGestureEnd?: (tool: InkTool) => void;
+  /** indices of selected strokes (drawn with a glow) */
+  selected?: Set<number>;
+  /** live move / scale / rotate of the selected strokes, in page widths (y × ratio) */
+  preview?: Mat | null;
   className?: string;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [live, setLive] = useState<InkStroke | null>(null);
+  const [work, setWork] = useState<InkStroke[] | null>(null);
+  const [lasso, setLasso] = useState<Pt[] | null>(null);
+  const [ring, setRing] = useState<Pt | null>(null);
+  const [lasers, setLasers] = useState<Trail[]>([]);
   const seen = usePencilSeen();
-  const props = useRef({ strokes, ratio, tool, color, size, onStroke, onErase });
-  props.current = { strokes, ratio, tool, color, size, onStroke, onErase };
+  const props = useRef({ strokes, ratio, tool, color, size, opts, onChange, onStroke, onErase, onLasso, onGestureEnd });
+  props.current = { strokes, ratio, tool, color, size, opts, onChange, onStroke, onErase, onLasso, onGestureEnd };
+  const anim = useRef<{ raf: number; to: InkStroke[] } | null>(null);
+  const tidy = useRef<{ pending: InkStroke[]; timer: number }>({ pending: [], timer: 0 });
+  const trails = useRef<Trail[]>([]);
 
   useEffect(() => {
     const host = svg.current?.parentElement;
     if (!host) return;
-    let drawing: { id: number; stroke: InkStroke | null; erase: boolean; erased: Set<number> } | null = null;
+    let g: Gesture | null = null;
+    let holdTimer = 0;
 
-    const point = (e: PointerEvent): [number, number, number] => {
+    const pc = (e: PointerEvent): [number, number, number] => {
       const r = host.getBoundingClientRect();
       return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5];
     };
+    const commit = (next: InkStroke[], added?: InkStroke, removed?: number[]) => {
+      const p = props.current;
+      if (p.onChange) p.onChange(next);
+      else if (added) p.onStroke?.(added);
+      else if (removed?.length) p.onErase?.(removed);
+    };
     const drawsWith = (e: PointerEvent): InkTool | null => {
-      const t = props.current.tool;
+      const { tool: t, opts: o } = props.current;
       if (e.pointerType === 'pen') {
         notePencil();
         if (e.buttons & 32 || e.button === 5) return 'eraser'; // a pen's eraser end
         return t === 'none' ? 'pen' : t;
       }
       if (t === 'none') return null;
-      if (e.pointerType === 'touch' && pencilSeen) return null; // fingers scroll once a Pencil is in use
+      if (e.pointerType === 'touch') {
+        if (o.fingerDraws === false) return null;
+        if (o.fingerDraws === undefined && pencilSeen) return null;
+      }
       return t;
     };
+    const eraserR = () => ERASER_R * (props.current.opts.eraser?.size ?? 1);
+
+    /* finish a running tidy animation at once (a new stroke starts) */
+    const settleTidy = () => {
+      window.clearTimeout(tidy.current.timer);
+      if (anim.current) {
+        cancelAnimationFrame(anim.current.raf);
+        const to = anim.current.to;
+        anim.current = null;
+        setWork(null);
+        commit(to);
+      }
+    };
+    const runTidy = () => {
+      const p = props.current;
+      const pending = tidy.current.pending;
+      tidy.current.pending = [];
+      const idx = pending.map((s) => p.strokes.indexOf(s)).filter((i) => i >= 0);
+      // not while drawing, and not under a lasso selection that is being made
+      if (!idx.length || g || p.tool === 'lasso') return;
+      const next = tidyWords(p.strokes, idx, p.ratio, { lines: p.opts.template ? ruledLines(p.opts.template, p.ratio) : undefined });
+      if (!next) return;
+      const from = p.strokes;
+      const t0 = performance.now();
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / 260);
+        const e = 1 - (1 - k) ** 3;
+        if (k >= 1) {
+          anim.current = null;
+          setWork(null);
+          commit(next);
+          return;
+        }
+        setWork(
+          from.map((s, i) =>
+            next[i] === s ? s : { ...next[i], pts: next[i].pts.map((q, j) => [s.pts[j][0] + (q[0] - s.pts[j][0]) * e, s.pts[j][1] + (q[1] - s.pts[j][1]) * e, q[2]] as [number, number, number]) },
+          ),
+        );
+        anim.current = { raf: requestAnimationFrame(step), to: next };
+      };
+      anim.current = { raf: requestAnimationFrame(step), to: next };
+    };
+
+    const snapHeld = () => {
+      if (!g || g.kind !== 'draw' || g.snapped || !g.pen) return;
+      const r = props.current.ratio;
+      const pts = g.stroke.pts.map(([x, y]) => [x, y * r] as Pt);
+      let len = 0;
+      for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+      if (len < 0.03) return;
+      const fit = recognizeShape(pts);
+      if (!fit) return;
+      g.snapped = true;
+      g.stroke = { ...g.stroke, pen: 'fineliner', shape: fit.kind, pts: toStrokePts(fit.pts, r) };
+      setLive(g.stroke);
+    };
+
     const down = (e: PointerEvent) => {
-      if (drawing || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (g || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      // selection frames, handles and bars on the page take their own pointer
+      if ((e.target as Element | null)?.closest?.('[data-ink-ignore]')) return;
       const t = drawsWith(e);
       if (!t) return;
       e.preventDefault();
       e.stopPropagation();
       host.setPointerCapture?.(e.pointerId);
-      const { color: c, size: z } = props.current;
+      settleTidy();
+      const p = props.current;
+      const pt = pc(e);
       if (t === 'eraser') {
-        drawing = { id: e.pointerId, stroke: null, erase: true, erased: new Set() };
-        erase(e);
-      } else {
-        const stroke: InkStroke = { tool: t as InkStroke['tool'], color: c, width: (t === 'marker' ? 0.018 : 0.0028) * z, pts: [point(e)] };
-        drawing = { id: e.pointerId, stroke, erase: false, erased: new Set() };
+        g = { kind: 'erase', id: e.pointerId, prev: [pt[0], pt[1]], work: p.strokes, changed: false };
+        setRing([pt[0], pt[1]]);
+        eraseTo(e);
+      } else if (t === 'lasso') {
+        g = { kind: 'lasso', id: e.pointerId, poly: [[pt[0], pt[1]]] };
+        setLasso(g.poly);
+      } else if (t === 'laser') {
+        const trail: Trail = { pts: [[pt[0], pt[1], performance.now()]] };
+        trails.current = [...trails.current, trail];
+        g = { kind: 'laser', id: e.pointerId, trail };
+        tick();
+      } else if (t === 'shape') {
+        const kind = p.opts.shape ?? 'auto';
+        const stroke: InkStroke = { tool: 'pen', pen: 'fineliner', color: p.color, width: baseWidth('pen', 'fineliner', p.size), pts: [pt], t: Date.now() };
+        if (kind !== 'auto') {
+          stroke.shape = kind;
+          if (p.opts.shapeFill) stroke.fill = true;
+        }
+        g = { kind: 'shape', id: e.pointerId, stroke, from: [pt[0], pt[1] * p.ratio], auto: kind === 'auto' };
         setLive(stroke);
+      } else {
+        const tl = t as 'pen' | 'marker';
+        const pen = tl === 'pen' ? (p.opts.pen ?? 'ballpoint') : undefined;
+        const stab = new Stabilizer(p.opts.smoothing ?? 0);
+        const first = stab.push(pt[0], pt[1], pt[2], e.timeStamp);
+        const stroke: InkStroke = { tool: tl, color: p.color, width: baseWidth(tl, pen, p.size), pts: [first], ...(pen ? { pen } : {}), t: Date.now() };
+        g = { kind: 'draw', id: e.pointerId, stroke, stab, last: pt, anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
+        setLive(stroke);
+        if (p.opts.holdToShape && tl === 'pen') {
+          window.clearTimeout(holdTimer);
+          holdTimer = window.setTimeout(snapHeld, HOLD_MS);
+        }
       }
     };
-    const erase = (e: PointerEvent) => {
-      if (!drawing) return;
-      const [x, y] = point(e);
-      for (const i of strokesNear(props.current.strokes, x, y, props.current.ratio)) drawing.erased.add(i);
-      if (drawing.erased.size) {
-        props.current.onErase([...drawing.erased]);
-        drawing.erased.clear();
+
+    const eraseTo = (e: PointerEvent) => {
+      if (!g || g.kind !== 'erase') return;
+      const p = props.current;
+      const [x, y] = pc(e);
+      const er = p.opts.eraser;
+      const segment = er?.mode === 'segment' && !!p.onChange;
+      if (segment) {
+        const next = eraseSegments(g.work, g.prev, [x, y], p.ratio, eraserR(), er?.markerOnly);
+        if (next) (g.work = next), (g.changed = true), setWork(next);
+      } else {
+        const hit = strokesHit(g.work, g.prev, [x, y], p.ratio, eraserR(), er?.markerOnly);
+        if (hit.length) {
+          const drop = new Set(hit);
+          g.work = g.work.filter((_, i) => !drop.has(i));
+          g.changed = true;
+          setWork(g.work);
+        }
       }
+      g.prev = [x, y];
+      setRing([x, y]);
     };
+
     const move = (e: PointerEvent) => {
-      if (!drawing || e.pointerId !== drawing.id) return;
+      const p = props.current;
+      if (!g) {
+        // the eraser's ring follows a hovering Pencil or the mouse
+        if (p.tool === 'eraser' && (e.pointerType !== 'touch' || p.opts.fingerDraws)) {
+          const [x, y] = pc(e);
+          setRing([x, y]);
+        }
+        return;
+      }
+      if (e.pointerId !== g.id) return;
       e.preventDefault();
-      if (drawing.erase) return erase(e);
-      const s = drawing.stroke!;
+      if (g.kind === 'erase') return eraseTo(e);
       const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+      const list = events.length ? events : [e];
+      if (g.kind === 'lasso') {
+        for (const ev of list) {
+          const [x, y] = pc(ev);
+          const l = g.poly[g.poly.length - 1];
+          if (Math.hypot(x - l[0], (y - l[1]) * p.ratio) > 0.002) g.poly.push([x, y]);
+        }
+        setLasso([...g.poly]);
+        return;
+      }
+      if (g.kind === 'laser') {
+        for (const ev of list) {
+          const [x, y] = pc(ev);
+          g.trail.pts.push([x, y, performance.now()]);
+        }
+        return;
+      }
+      if (g.kind === 'shape') {
+        const [x, y] = pc(e);
+        if (g.auto) {
+          g.stroke = { ...g.stroke, pts: [...g.stroke.pts, [x, y, 0.5]] };
+        } else {
+          const pts = shapeFromDrag(g.stroke.shape!, g.from, [x, y * p.ratio], e.shiftKey);
+          g.stroke = { ...g.stroke, pts: toStrokePts(pts, p.ratio) };
+        }
+        setLive(g.stroke);
+        return;
+      }
+      // draw
+      if (g.snapped) return;
+      const s = g.stroke;
       let added = false;
-      for (const ev of events.length ? events : [e]) {
-        const p = point(ev);
+      for (const ev of list) {
+        const raw = pc(ev);
+        g.last = raw;
+        const q = g.stab.push(raw[0], raw[1], raw[2], ev.timeStamp);
         const last = s.pts[s.pts.length - 1];
-        if (Math.hypot(p[0] - last[0], (p[1] - last[1]) * props.current.ratio) < 0.0008) continue;
-        s.pts.push(p);
+        if (Math.hypot(q[0] - last[0], (q[1] - last[1]) * p.ratio) < 0.0006) continue;
+        s.pts.push(q);
         added = true;
+        // a resting Pencil still jitters: only a real move (≈ 3 px) restarts the hold-to-shape timer
+        if (Math.hypot(raw[0] - g.anchor[0], (raw[1] - g.anchor[1]) * p.ratio) > 0.004) {
+          g.anchor = [raw[0], raw[1]];
+          if (p.opts.holdToShape && g.pen) {
+            window.clearTimeout(holdTimer);
+            holdTimer = window.setTimeout(snapHeld, HOLD_MS);
+          }
+        }
       }
       if (added) setLive({ ...s });
     };
+
     const up = (e: PointerEvent) => {
-      if (!drawing || e.pointerId !== drawing.id) return;
-      const s = drawing.stroke;
-      drawing = null;
+      if (!g || e.pointerId !== g.id) return;
+      window.clearTimeout(holdTimer);
+      const cur = g;
+      g = null;
+      const p = props.current;
+      if (cur.kind === 'erase') {
+        setWork(null);
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') setRing(null);
+        if (cur.changed) {
+          if (p.onChange) commit(cur.work);
+          else {
+            const keep = new Set(cur.work);
+            commit(cur.work, undefined, p.strokes.map((s, i) => (keep.has(s) ? -1 : i)).filter((i) => i >= 0));
+          }
+        }
+        p.onGestureEnd?.('eraser');
+        return;
+      }
+      if (cur.kind === 'lasso') {
+        setLasso(null);
+        const poly = cur.poly;
+        let len = 0;
+        for (let k = 1; k < poly.length; k++) len += Math.hypot(poly[k][0] - poly[k - 1][0], (poly[k][1] - poly[k - 1][1]) * p.ratio);
+        p.onLasso?.(len < 0.02 ? [] : poly);
+        return;
+      }
+      if (cur.kind === 'laser') {
+        cur.trail.end = performance.now();
+        return;
+      }
       setLive(null);
-      if (s && s.pts.length > 1) props.current.onStroke(s);
-      else if (s && s.pts.length === 1) props.current.onStroke({ ...s, pts: [s.pts[0], [s.pts[0][0] + 0.0005, s.pts[0][1] + 0.0005, s.pts[0][2]]] }); // a dot
+      let s = cur.stroke;
+      if (cur.kind === 'shape') {
+        if (cur.auto) {
+          const fit = recognizeShape(s.pts.map(([x, y]) => [x, y * p.ratio] as Pt));
+          if (fit) s = { ...s, shape: fit.kind, pts: toStrokePts(fit.pts, p.ratio), ...(p.opts.shapeFill && fit.kind !== 'line' && fit.kind !== 'arrow' ? { fill: true } : {}) };
+          else s = { ...s, pen: p.opts.pen ?? 'ballpoint' };
+        }
+        if (s.pts.length < 2) return;
+      } else if (!cur.snapped) {
+        // catch up with the pen, then a dot if it never moved
+        s.pts.push(...cur.stab.finish(cur.last[0], cur.last[1], cur.last[2]));
+        if (s.pts.length === 1) s = { ...s, pts: [s.pts[0], [s.pts[0][0] + 0.0004, s.pts[0][1] + 0.0004, s.pts[0][2]]] };
+      }
+      commit([...p.strokes, s], s);
+      p.onGestureEnd?.(cur.kind === 'shape' ? 'shape' : s.tool);
+      if (p.opts.tidy && cur.kind === 'draw' && s.tool === 'pen' && !s.shape) {
+        tidy.current.pending.push(s);
+        window.clearTimeout(tidy.current.timer);
+        tidy.current.timer = window.setTimeout(runTidy, TIDY_MS);
+      }
     };
-    // the Pencil must neither scroll the page nor select text; fingers draw too until a Pencil shows up
+
+    /* the laser's trails fade: points older than 0.45 s drop off, a finished trail fades out in 0.6 s */
+    let raf = 0;
+    const tick = () => {
+      if (raf) return;
+      const loop = () => {
+        const now = performance.now();
+        trails.current = trails.current
+          .map((t) => ({ ...t, pts: t.end ? t.pts : t.pts.filter((q, i) => i >= t.pts.length - 2 || now - q[2] < 450) }))
+          .filter((t) => !t.end || now - t.end < 600);
+        if (g?.kind === 'laser') {
+          const cur = trails.current.find((t) => t.end === undefined);
+          if (cur) g.trail = cur;
+        }
+        setLasers(trails.current.map((t) => ({ ...t })));
+        raf = trails.current.length ? requestAnimationFrame(loop) : 0;
+      };
+      raf = requestAnimationFrame(loop);
+    };
+
+    const leave = (e: PointerEvent) => {
+      if (!g && e.pointerType !== 'touch') setRing(null);
+    };
+    // the Pencil must neither scroll the page nor select text; a drawing finger neither
     const touch = (e: TouchEvent) => {
       const stylus = Array.from(e.changedTouches).some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus');
-      if (stylus || (drawing && e.touches.length === 1)) e.preventDefault();
+      if (stylus || (g && e.touches.length === 1)) e.preventDefault();
     };
     host.addEventListener('pointerdown', down, true);
     host.addEventListener('pointermove', move);
     host.addEventListener('pointerup', up);
     host.addEventListener('pointercancel', up);
+    host.addEventListener('pointerleave', leave);
     host.addEventListener('touchstart', touch, { passive: false });
     host.addEventListener('touchmove', touch, { passive: false });
     return () => {
+      window.clearTimeout(holdTimer);
+      window.clearTimeout(tidy.current.timer);
+      if (raf) cancelAnimationFrame(raf);
+      if (anim.current) cancelAnimationFrame(anim.current.raf);
       host.removeEventListener('pointerdown', down, true);
       host.removeEventListener('pointermove', move);
       host.removeEventListener('pointerup', up);
       host.removeEventListener('pointercancel', up);
+      host.removeEventListener('pointerleave', leave);
       host.removeEventListener('touchstart', touch);
       host.removeEventListener('touchmove', touch);
     };
   }, []);
 
-  // fingers draw (no scrolling) only while a drawing tool is picked and no Pencil was seen
+  // fingers draw (no scrolling) only while a drawing tool is picked and fingers may draw
+  const fingers = opts.fingerDraws ?? !seen;
   useEffect(() => {
     const host = svg.current?.parentElement;
-    if (host) host.style.touchAction = tool !== 'none' && !seen ? 'none' : '';
-  }, [tool, seen]);
+    if (host) host.style.touchAction = tool !== 'none' && fingers ? 'none' : '';
+  }, [tool, fingers]);
+  useEffect(() => {
+    if (tool !== 'eraser') setRing(null);
+  }, [tool]);
 
+  const shown = work ?? strokes;
   const paths = useMemo(
-    () => strokes.map((s, i) => <path key={i} d={strokePath(s, ratio)} className={`stroke ${s.tool}`} stroke={s.color} strokeWidth={strokeWidth(s)} />),
-    [strokes, ratio],
+    () => shown.map((s, i) => (selected?.has(i) && preview ? null : <InkPaths key={i} s={s} ratio={ratio} className={selected?.has(i) ? 'ink-sel' : ''} />)),
+    [shown, ratio, selected, preview],
   );
+  const vb = (m: Mat) => `matrix(${m[0]} ${m[1]} ${m[2]} ${m[3]} ${m[4] * 1000} ${m[5] * 1000})`;
+  const er = ERASER_R * (opts.eraser?.size ?? 1) * 1000;
   return (
     <svg ref={svg} className={`ink-layer ink-surface ${className}`} viewBox={`0 0 1000 ${1000 * ratio}`} preserveAspectRatio="none" aria-hidden>
+      <defs>
+        <filter id="ink-grain" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="3" result="n" />
+          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.45" result="a" />
+          <feComposite in="SourceGraphic" in2="a" operator="in" />
+        </filter>
+        <filter id="ink-glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="5" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
       {paths}
-      {live && <path d={strokePath(live, ratio)} className={`stroke ${live.tool}`} stroke={live.color} strokeWidth={strokeWidth(live)} />}
+      {preview && selected && (
+        <g transform={vb(preview)}>
+          {shown.map((s, i) => (selected.has(i) ? <InkPaths key={i} s={s} ratio={ratio} className="ink-sel" /> : null))}
+        </g>
+      )}
+      {live && <InkPaths s={live} ratio={ratio} live />}
+      {lasso && lasso.length > 1 && (
+        <path className="ink-lasso" d={lasso.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * 1000).toFixed(1)} ${(y * 1000 * ratio).toFixed(1)}`).join('')} />
+      )}
+      {lasers.map((t, k) => {
+        if (!t.pts.length) return null;
+        const fade = t.end ? Math.max(0, 1 - (performance.now() - t.end) / 600) : 1;
+        const d = t.pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * 1000).toFixed(1)} ${(y * 1000 * ratio).toFixed(1)}`).join('');
+        const [hx, hy] = t.pts[t.pts.length - 1];
+        const c = opts.laserColor ?? '#ff3b30';
+        return (
+          <g key={k} opacity={fade} filter="url(#ink-glow)">
+            <path d={d} className="ink-laser" stroke={c} />
+            <path d={d} className="ink-laser-core" />
+            <circle cx={hx * 1000} cy={hy * 1000 * ratio} r={5} fill={c} />
+          </g>
+        );
+      })}
+      {ring && tool === 'eraser' && <circle className="ink-ring" cx={ring[0] * 1000} cy={ring[1] * 1000 * ratio} r={er} />}
     </svg>
   );
 }

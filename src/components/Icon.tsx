@@ -51,6 +51,13 @@ const PATHS: Record<string, string> = {
   camera: 'M4 7h4l2-3h4l2 3h4v13H4z M12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7',
   zoomIn: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5 M11 8v6 M8 11h6',
   zoomOut: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5 M8 11h6',
+  shapes: 'M3 12h9v9H3z M16.5 3a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9',
+  laser: 'M15 9a2.5 2.5 0 1 0 0 .01 M3 21l9-9 M15 3v2 M21 9h-2 M19.2 4.8l-1.4 1.4 M19.2 13.2l-1.4-1.4',
+  sliders: 'M4 7h10 M18 7h2 M4 17h4 M12 17h8 M16 5v4 M10 15v4',
+  palette: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z M7.5 11h.01 M10 7h.01 M15 7.5h.01',
+  scissors: 'M6 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M6 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M8.5 7.5L20 18 M8.5 16.5L20 6',
+  paste: 'M9 4h6v3H9z M7 5H5v16h14V5h-2',
+  rotate: 'M20 12a8 8 0 1 1-2.3-5.6 M20 4v5h-5',
 };
 
 export type IconName = keyof typeof PATHS;

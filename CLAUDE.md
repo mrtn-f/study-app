@@ -123,7 +123,15 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   with `bg.paper`); `settings.notebook.paper` is the default for new notebooks and "+ Page" (which no longer asks).
   Paper menu in the notebook toolbar, each page's ⋯, Settings → Notebooks (`PaperPicker.tsx`).
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, coalesced
-  points, drag eraser). Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
+  points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
+  (pure; perfect-freehand outlines per `InkStroke.pen`, shapes / highlighter as lines) — screen and notebook export both
+  use it, so change looks only there. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
+  `tidyWords`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
+  (`InkToolbar.tsx` tools + colour window + width slider + tool menus, `Selection.tsx` lasso frame, `inkPrefs.ts`:
+  synced `ui['nb.ink']` JSON, per-device tool + finger drawing in localStorage `mystudy/ink-device`). Touch zoom: pinch +
+  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`). Pencil double-tap:
+  `src/lib/pencil.ts` ← `PencilBridge` in `ios/App/App/SceneDelegate.swift`. ⌘K notebook actions go through
+  `src/lib/notebookBus.ts`. Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
   file clean-up and both sync engines rely on it, so add new file references there.
 
 ## Notes (src/pages/Pages.tsx, src/components/notes/, src/styles/notes.css)

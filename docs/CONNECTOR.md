@@ -23,7 +23,7 @@ supersets, and how to change and delete things (only when asked; quizzes only af
 | `quiz_create` | Creates a quiz from Card Markdown, linked to the notes / PDFs it covers and filed under their folder. |
 | `notes_import_markdown` | Imports a Markdown note into a Library folder, or into the Notes section (`space: "pages"`). |
 | `notes_write_note` | Writes a note into the Notes section (quick notes), optionally into a collection (made if missing) and pinned. |
-| `notes_read` | Reads a note with its headings, to link new cards to an existing note. For a PDF it returns the excerpts and notes from its workspace; for a notebook its typed text boxes and which PDF pages / images it holds (handwriting itself is not readable). |
+| `notes_read` | Reads a note with its headings, to link new cards to an existing note. For a PDF it returns the excerpts and notes from its workspace; for a notebook its typed text boxes and, per page, which PDF page / image it holds and how many handwritten, highlighter and shape strokes (by kind: line, arrow, rect, ellipse, …) it has (handwriting itself is not readable). |
 | `flashcards_export_set` | Exports a set as Card Markdown. |
 | `supersets_manage` | Creates a superset path, renames one, moves it under another (`""` = top level; no loops), removes it (its sets and supersets move up one level, no cards deleted), or makes every set in it active / inactive. |
 | `quiz_read` | A quiz as Card Markdown, with its documents, when it is due and past scores. |

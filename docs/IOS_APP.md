@@ -42,9 +42,14 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 ## Features on the iPad / iPhone
 
 - **Apple Pencil** (`src/components/InkSurface.tsx`, used by PDFs and notebooks): the Pencil always draws — even in
-  select mode — and never scrolls; once a Pencil was used, fingers scroll and pinch (palm rejection). Pressure and every
-  Pencil sample (240 / s) are used. The eraser removes strokes it touches while you drag. Pinch zooms PDFs and
-  notebooks.
+  select mode — and never scrolls. In notebooks fingers never draw on the iPad ("Draw with a finger" in the pen menu /
+  Settings → Notebooks turns it on); in PDFs fingers stop drawing once a Pencil was used. Pressure and every Pencil
+  sample (240 / s) are used. **Double-tap** on the Pencil (2nd gen / Pro) does what iPad Settings → Apple Pencil says:
+  switch to the eraser and back (default), previous tool, or the colour window; a **squeeze** (Pencil Pro) the same
+  for its setting. The shell sends it from `UIPencilInteraction` in `ios/App/App/SceneDelegate.swift` (`PencilBridge`)
+  as a `mystudy:pencil` event (`src/lib/pencil.ts`).
+- **Touch in notebooks** (`src/lib/pinch.ts`): one finger scrolls with momentum, two fingers pinch and pan at once
+  (no jump on release), two-finger tap = undo, three-finger tap = redo. The % pill shows the zoom; tap it for 100 %.
 - **PDF workspace (LiquidText-style)**: select text → **Excerpt** (or drag the selection into the workspace). The
   excerpt becomes a card on a free canvas beside the PDF and the passage stays marked in the PDF. Tap a card → the PDF
   jumps to the passage and it flashes; tap the tab beside a marked passage → its card. Cards can be moved anywhere, get
