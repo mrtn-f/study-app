@@ -112,6 +112,8 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   // Backspace (or ↑) at the very start of the text goes up into the title row; an empty first line goes with it
   const toTitle = (e: React.KeyboardEvent) => {
     if ((e.key !== 'Backspace' && e.key !== 'ArrowUp') || e.metaKey || e.altKey || e.shiftKey) return;
+    // a gallery's header / caption field
+    if ((e.target as HTMLElement).closest?.('.gallery')) return;
     const root = api.current?.root;
     const sel = window.getSelection();
     if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return;
@@ -170,6 +172,22 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     api.current?.insertHtml(`<img class="note-img" src="${esc(imageUrl(src))}" data-src="${esc(src)}" alt="">&nbsp;`);
   };
   const floatToText = (f: NoteFloat) => {
+    // back into the text where the picture is now: before the first block whose middle lies below its top edge
+    const root = api.current?.root;
+    const page = pageRef.current;
+    if (root && page) {
+      const top = page.getBoundingClientRect().top;
+      const before = (Array.from(root.children) as HTMLElement[]).find((b) => {
+        const r = b.getBoundingClientRect();
+        return r.height > 0 && r.top - top + r.height / 2 > f.y;
+      });
+      const p = document.createElement('p');
+      p.innerHTML = `<img class="note-img" src="${esc(imageUrl(f.src))}" data-src="${esc(f.src)}" alt="" width="${Math.round(f.w)}" draggable="false">`;
+      root.insertBefore(p, before ?? null);
+      api.current?.save();
+      update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: (i.floats ?? []).filter((x) => x.id !== f.id), updatedAt: Date.now() } : i)) }));
+      return;
+    }
     const cur = itemRef.current;
     const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
     const md = `${t.body.replace(/\s+$/, '')}\n\n![|${Math.round(f.w)}](${f.src})\n`;
@@ -184,6 +202,13 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     if (el instanceof HTMLImageElement && el.classList.contains('note-img') && api.current?.root?.contains(el)) {
       const pr = pageRef.current!.getBoundingClientRect();
       const r = el.getBoundingClientRect();
+      // the picture itself is selected (no blinking caret): ⌘X, ⌘C, ⌫ and typing act on it like on selected text
+      api.current?.root?.focus({ preventScroll: true });
+      const range = document.createRange();
+      range.selectNode(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
       setImg({ el, r: { x: r.left - pr.left, y: r.top - pr.top, w: r.width, h: r.height } });
     } else if (!(el as HTMLElement)?.closest?.('.ni-box')) setImg(null);
   };
@@ -211,7 +236,10 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     if (!img) return;
     const src = img.el.dataset.src || img.el.getAttribute('src') || '';
     const f: NoteFloat = { id: uid('fl'), src, x: Math.round(img.r.x), y: Math.round(img.r.y), w: Math.round(img.r.w) };
+    // the line it stood on alone goes with it
+    const line = img.el.parentElement;
     img.el.remove();
+    if (line?.tagName === 'P' && line.parentElement === api.current?.root && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
     api.current?.save();
     setImg(null);
     update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() } : i)) }));
@@ -222,6 +250,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     { id: 'math', label: 'Math block', glyph: 'math', hint: '$$', run: () => api.current?.run('mathb') },
     { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
     { id: 'img', label: 'Picture', glyph: 'image', hint: 'In the text', run: () => void pickImage().then((f) => f && inlineImage(f)) },
+    { id: 'gallery', label: 'Gallery', glyph: 'gallery', hint: 'Picture grid', run: () => api.current?.run('gallery') },
     { id: 'float', label: 'Free picture', glyph: 'float', hint: 'Move it anywhere', run: () => void pickImage().then((f) => f && addFloat(f)) },
     { id: 'draw', label: 'Drawing', glyph: 'draw', hint: 'Pen & marker', run: () => setDrawing(true) },
     {
@@ -309,11 +338,11 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
       <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
         <OverlayScroll target={scrollRef} bar={false} />
         <div
-          className="ne-page"
+          className={`ne-page ${img ? 'img-on' : ''}`}
           ref={pageRef}
           style={{ minHeight: minH }}
           onClick={(e) => pickInline(e.target)}
-          onKeyDown={() => img && setImg(null)}
+          onKeyDown={(e) => img && !((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') && !['Meta', 'Control', 'Shift', 'Alt'].includes(e.key) && setImg(null)}
           onKeyDownCapture={toTitle}
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         >
@@ -331,7 +360,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
             }}
             aria-label="Note title"
           />
-          <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
+          <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} onPicMoved={() => setImg(null)} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
           <NoteCanvas
             floats={floats}
             sketch={sketch}

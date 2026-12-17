@@ -689,6 +689,64 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .rt .rt-moved-to { animation: rt-moved 0.9s ease; border-radius: 6px; }
 @keyframes rt-moved { 0%, 40% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }
 
+/* ---------------------------------------------------------------- gallery block (lib/gallery.ts, "/gallery")
+   uniform previews: every picture is cropped into the same tile; s / m / l = tile width */
+.gallery { --g-w: 180px; margin: 14px 0; }
+.gallery.g-s { --g-w: 120px; }
+.gallery.g-l { --g-w: 260px; }
+.gallery:not(.g-edit), .gallery .g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--g-w)), 1fr)); gap: 12px; align-items: start; }
+.gallery .g-item { position: relative; margin: 0; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.gallery .g-frame { aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--btn-bg); box-shadow: 0 0 0 1px var(--line); }
+.gallery.g-s .g-frame { aspect-ratio: 1; }
+.gallery .g-frame img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0; border-radius: 0; }
+.gallery .g-head { margin: 0; font-weight: 650; font-size: 0.95em; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+.gallery .g-cap { margin: 0; font-size: 0.85em; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.gallery.g-s .g-head { font-size: 0.85em; }
+.gallery.g-s .g-cap { font-size: 0.78em; }
+/* in the editor: the fields look like text until they are used */
+.gallery.g-edit { user-select: none; padding: 8px 10px 12px; border-radius: 14px; box-shadow: 0 0 0 1px transparent; transition: box-shadow 0.15s; }
+.gallery.g-edit:hover, .gallery.g-edit:focus-within { box-shadow: 0 0 0 1px var(--line-strong); }
+.gallery .g-bar { display: flex; align-items: center; gap: 8px; height: 26px; margin-bottom: 6px; font-size: 12px; color: var(--faint); opacity: 0; transition: opacity 0.15s; }
+.gallery.g-edit:hover .g-bar, .gallery.g-edit:focus-within .g-bar { opacity: 1; }
+.gallery .g-k { font-weight: 650; letter-spacing: 0.02em; margin-right: auto; }
+.gallery .g-sizes { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--btn-bg); }
+.gallery .g-bar button { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.gallery .g-bar button:hover { color: var(--text); }
+.gallery .g-sizes button.on { background: var(--panel-solid); color: var(--text); box-shadow: 0 1px 3px #0003; }
+.gallery input.g-head, .gallery textarea.g-cap { width: 100%; border: 0; outline: none; background: none; padding: 2px 4px; margin: 0 -4px; border-radius: 6px; font-family: inherit; user-select: text; box-shadow: none; }
+.gallery textarea.g-cap { resize: none; field-sizing: content; min-height: 1.4em; overflow: hidden; }
+.gallery input.g-head:focus, .gallery textarea.g-cap:focus { background: var(--btn-bg); }
+.gallery input.g-head::placeholder, .gallery textarea.g-cap::placeholder { color: var(--faint); opacity: 0; transition: opacity 0.15s; }
+.gallery .g-item:hover ::placeholder, .gallery .g-item :focus::placeholder { opacity: 0.8; }
+.gallery .g-del { position: absolute; top: 32px; right: 6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: #000a; color: #fff; font-size: 16px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+.gallery .g-item:hover .g-del { opacity: 1; }
+.gallery .g-add { aspect-ratio: 4 / 3; margin-top: 31px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 10px; border: 1.5px dashed var(--line-strong); background: none; color: var(--faint); font-size: 12px; cursor: pointer; }
+.gallery.g-s .g-add { aspect-ratio: 1; }
+.gallery .g-add b { font-size: 22px; font-weight: 400; line-height: 1; }
+.gallery .g-add:hover { color: var(--text); border-color: var(--accent); }
+
+/* dragging a picture in the text (RichEditor onPointerDown): a small ghost under the cursor and a drop caret */
+.rt img.note-img { cursor: grab; }
+.rt img.note-img.rt-dragged { opacity: 0.35; }
+.rt-drag-ghost { position: fixed; z-index: 9999; pointer-events: none; opacity: 0.85; border-radius: 10px; box-shadow: 0 16px 36px -12px #000a; transform: rotate(-1.5deg); }
+.rt-drop-caret { position: fixed; z-index: 9998; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.gallery.g-edit.g-drop { box-shadow: 0 0 0 2px var(--accent); }
+.gallery.g-edit.g-drop .g-add { border-color: var(--accent); color: var(--text); }
+.gallery.g-edit .g-pic { cursor: grab; }
+.gallery .g-item.rt-dragged { opacity: 0.35; }
+
+/* highlights in notes and pages on the dark designs (A, B): a see-through colour over the dark page turns muddy and
+   grey text on it reads badly, so the marker is solid and light, with dark text on it (like a real marker) */
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl {
+  --hl: #ffe27a;
+  color: #211d2b;
+}
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-green { --hl: #a3ebc3; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-blue { --hl: #b2d9ff; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-pink { --hl: #ffc0e0; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-orange { --hl: #ffcb99; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-purple { --hl: #d9c9ff; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl :is(a, code, strong, em) { color: inherit; }
 /* ---------- line generator (lib/lineGen.ts) + its dock (LineGenDock.tsx) ---------- */
 .rt .linegen { position: relative; display: flex; align-items: center; margin: 6px 0 10px; user-select: none; }
 .rt li + .linegen, .rt ul + .linegen, .rt ol + .linegen { margin-top: 2px; }
@@ -845,3 +903,45 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .rt .linegen.lg-dragging .lg-grip { cursor: grabbing; opacity: 1; }
 .lg-drop { position: fixed; z-index: 60; height: 3px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); pointer-events: none; }
 body:has(.lg-drop) { cursor: grabbing; user-select: none; }
+
+/* ---------------------------------------------------------------- gallery pictures large (GalleryViewer.tsx)
+   click = the picture full size, double click (editor) = its tile cutout as a dashed rectangle to move / zoom */
+.gallery .g-pic { cursor: zoom-in; }
+.gallery.g-edit .g-pic { cursor: pointer; }
+.gv { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0b0a10e6; backdrop-filter: blur(6px); color: #fff; outline: none; animation: gvIn 0.18s ease-out; }
+@keyframes gvIn { from { opacity: 0; } }
+.gv-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 92vw; cursor: zoom-out; }
+.gv-fig img { max-width: none; object-fit: contain; border-radius: 10px; box-shadow: 0 30px 80px -30px #000; animation: gvZoom 0.22s cubic-bezier(.2,.9,.3,1.1); }
+@keyframes gvZoom { from { transform: scale(0.94); opacity: 0; } }
+.gv-fig figcaption { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; max-width: 70ch; }
+.gv-fig figcaption b { font-weight: 650; }
+.gv-fig figcaption span { color: #fffb; font-size: 0.92em; }
+.gv-top { position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; }
+.gv-btn { height: 34px; min-width: 34px; padding: 0 14px; border-radius: 10px; border: 0; background: #ffffff1f; color: #fff; font: inherit; font-size: 13.5px; font-weight: 550; cursor: pointer; }
+.gv-btn:hover { background: #ffffff33; }
+.gv-x { padding: 0; font-size: 22px; line-height: 1; }
+.gv-done { background: var(--accent); color: #fff; }
+.gv-done:hover { background: var(--accent); filter: brightness(1.1); }
+.gv-nav { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 64px; border: 0; border-radius: 12px; background: #ffffff14; color: #fff; font-size: 34px; line-height: 1; cursor: pointer; }
+.gv-nav:hover { background: #ffffff2e; }
+.gv-nav.prev { left: 16px; }
+.gv-nav.next { right: 16px; }
+.gv-count { position: absolute; bottom: 16px; font-size: 12.5px; color: #fff9; }
+/* the cutout editor */
+.gv-cropbox { display: flex; align-items: center; justify-content: center; }
+.gv-stage { position: relative; touch-action: none; user-select: none; cursor: crosshair; }
+.gv-stage > img { display: block; border-radius: 4px; }
+.gv-rect { position: absolute; cursor: move; outline: 2px dashed #fff; outline-offset: -1px; box-shadow: 0 0 0 100vmax #000a, inset 0 0 0 1px #0006; }
+.gv-corner { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0008; }
+.gv-corner.nw { left: -8px; top: -8px; cursor: nwse-resize; }
+.gv-corner.se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.gv-corner.ne { right: -8px; top: -8px; cursor: nesw-resize; }
+.gv-corner.sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+.gv-stage { overflow: hidden; border-radius: 4px; }
+.gv-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; padding: 8px 10px; border-radius: 16px; background: #ffffff14; }
+.gv-preview { width: 84px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px #fff4; }
+.gv-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gv-hint { font-size: 12.5px; color: #fffa; margin-right: 6px; }
+.gv-zoom { display: flex; align-items: center; gap: 6px; }
+.gv-zoom input { width: 140px; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .gv, .gv-fig img { animation: none; } }

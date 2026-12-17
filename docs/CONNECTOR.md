@@ -12,7 +12,10 @@ few seconds.
 The server also sends **instructions** (`INSTRUCTIONS` in `mcp/server.ts`) that every Claude chat gets when it
 connects: what MyStudy is, that cards and quiz questions are written in Card Markdown (read the format guide first),
 the language rule (write in the language of the source material, keywords stay English), how to file sets into
-supersets, and how to change and delete things (only when asked; quizzes only after the user confirms).
+supersets, and how to change and delete things (only when asked; quizzes only after the user confirms). It also
+describes the note-only Markdown for picture galleries (`::: gallery m` … `:::`, one `![Header](url) Caption` per
+line; a chosen preview cutout is the link title `"crop:x,y,zoom"`) and asks Claude to keep existing `file:<id>` picture
+sources and cutouts unchanged.
 
 | Tool | What it does |
 | --- | --- |

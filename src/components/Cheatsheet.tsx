@@ -44,6 +44,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ['[[Page#Section]]', '[[Page#Section]]'],
       ['[text](https://example.com)', '[text](https://…)'],
       ['IMG', '![alt](image url)'],
+      ['GALLERY', '::: gallery m ↵ ![Header](url) Caption ↵ :::'],
       ['```python\nprint("hi")\n```', '```python ↵ … ↵ ```'],
       ['| a | b |\n|---|---|\n| 1 | 2 |', '| a | b |'],
     ],
@@ -100,7 +101,7 @@ export function Cheatsheet({ onClose, text }: { onClose?: () => void; text?: boo
             <p className="cs-k">{sec.title}</p>
             {sec.rows.map(([show, src]) => (
               <div key={src} className="cs-row">
-                {show === 'IMG' ? <ImagePreview /> : <Md className="cs-prev" src={show} />}
+                {show === 'IMG' || show === 'GALLERY' ? <ImagePreview /> : <Md className="cs-prev" src={show} />}
                 <code>{src}</code>
               </div>
             ))}
