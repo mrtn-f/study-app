@@ -1,6 +1,6 @@
 # MyStudy: what works, what is only partly there
 
-State of `main` on Dec 17 2026 (after PR 7, the notes fixes). Checked by reading the code, not by running every
+State of `main` on Dec 17 2026 (after PRs 7–10). Checked by reading the code, not by running every
 feature on your Mac or iPad.
 
 ## Landed since the last update
@@ -12,7 +12,7 @@ feature on your Mac or iPad.
 | **Flashcard supersets and active sets** | Nested supersets, Active / Inactive sections (inactive sets stay out of "Review all"), connector tool `flashcards_organize`. | |
 | **Demo mode** | Sample data in memory only, switched on in Settings. Fresh installs start empty. | Never the default; the real app holds only your own data. |
 | **Notes section** | Collections, shelves, note menu, folding headings, pictures and drawing on the page; lists, to-dos, empty lines and pasted lines are saved as they look (PR 6, PR 7). | |
-| **Claude connector** (`my-study`) | 10 tools: overview, format guide, import a set, import a note, read a note, write a note into Notes, export a set, organise sets, create a quiz, list backups. Cards and quizzes are written in the source's language. | |
+| **Claude connector** (`my-study`) | 18 tools: overview, format guide; flashcard sets (import, export, organise), supersets (create, rename, move, remove, activate); quizzes (create, read, update, delete); notes (import, read, write, organise Notes-section notes); Bin (list, move to, restore); list backups. Cards and quizzes are written in the source's language. | |
 | **Restore from a backup** (Mac) | Settings → Backups and Bin → Restore… (also ⌘K "Restore from a backup") lists the backups in the default folder, on connected drives and in any folder you type, and restores one after asking. The current data is saved as "MyStudy Before restore …" first. Connector tool `backups_list`; restoring itself stays in the app. | Not on the iPad / iPhone (see below). Not yet tried on your Mac. |
 
 ## Still missing
@@ -24,7 +24,7 @@ feature on your Mac or iPad.
 | **Picture tools in library pages** | The Notes section can paste, drop, insert, resize and free-place pictures and draw on the page. | Library pages (`src/views/NoteView.tsx`) only render `![alt](url)`: no paste / drop / insert, no resizing, no drawing. |
 | **Summaries and exercises** | Nothing. | No summary or exercise generation anywhere: no button, no connector tool. |
 | **Claude on iPad / iPhone and in the browser preview** | Deck Tailor and quiz creation work when the Mac's server runs (Mac app or `npm run dev`) with Claude Code logged in or an API key saved. | The device app answers "available on your Mac"; the browser preview fakes it. |
-| **Claude connector** | 10 tools (see above). | No tools for the Bin, highlights or comments. Registered by hand (Settings → Claude connector) and rebuilt after app updates. |
+| **Claude connector** | 18 tools (see above). | No tools for highlights or comments in notes, PDF excerpts / ink, emptying the Bin or restoring a backup (both app only). Registered by hand (Settings → Claude connector) and rebuilt after app updates (`npm run build:mcp`). |
 | **Azure sync** | Sync engine on the Mac (`server/sync.ts`) and the device (`src/native/sync.ts`), item-wise merge, Azure Function backend. Off by default. | Needs `npm run azure:deploy` and the URL + token in Settings → Sync. Not yet tested end to end with two real devices. |
 | **MyCalendar link** | On the Mac: today's appointments and habits on the start page; the habit picked in Settings → MyCalendar is ticked when **all** due flashcards are reviewed. | Only one trigger (all reviews done). "Finished a lecture" or "finished a quiz" don't tick anything. Mac only. |
 | **PDF text highlights** | Pen, marker and eraser ink; excerpts mark their passage. | No highlight on the PDF's text itself apart from excerpts. |
@@ -32,9 +32,6 @@ feature on your Mac or iPad.
 
 ## Open on your side
 
-- **GitHub default branch** is still `claude/project-thread-kr9eld` (most likely because the first Claude session
-  pushed its working branch to the empty repository before `main` existed, and GitHub makes the first branch the default). Switch it to `main` in GitHub → Settings → General → Default branch; Claude
-  can't change repository settings from its sandbox.
 - **Try a real quiz made by Claude on the Mac** (Quizzes → Create a quiz with a few lecture notes or PDFs).
 - **Notes fixes from PR 7 aren't on the iPad yet**: on the Mac `git pull && npm run ios:sync`, then Run in Xcode.
 - The uncommitted Xcode signing team in `ios/App/App.xcodeproj` and `Package.resolved` on the Mac stays local; leave it

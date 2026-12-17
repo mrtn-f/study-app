@@ -5,7 +5,7 @@
  */
 import type { Dataset, Item, Sheet, SheetTemplate } from '../types';
 import { uid } from './ids';
-import { uploadFile } from './api';
+import { ensureFile, fileUrl, uploadFile } from './api';
 
 type Update = (fn: (d: Dataset) => Dataset) => void;
 
@@ -93,7 +93,6 @@ export async function loadPdf(fileId: string) {
   if (!p) {
     p = (async () => {
       const { pdfjs } = await import('./pdfjs');
-      const { ensureFile, fileUrl } = await import('./api');
       await ensureFile(fileId);
       return pdfjs.getDocument({ url: fileUrl(fileId) }).promise;
     })();
