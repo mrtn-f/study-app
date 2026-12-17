@@ -18,7 +18,8 @@ import { useHighlightPrefs } from '../components/HighlightSweep';
 import { CardView } from '../components/CardView';
 import { ACTIONS } from '../lib/commands';
 import { MOD } from '../components/Search';
-import { MAX_FAVORITES, NAV_KEYS, favKeyLabel, navKeyLabel, parseFavorites } from '../lib/shortcuts';
+import { MAX_FAVORITES, NAV_KEYS, NOTE_FAV, favKeyLabel, isNoteFav, navKeyLabel, noteOfFav, parseFavorites } from '../lib/shortcuts';
+import type { Item } from '../types';
 import { DEMO } from '../demo';
 import { hasExamples, removeExamples } from '../lib/seed';
 import { confirmDialog } from '../components/Confirm';
@@ -363,6 +364,8 @@ function SyncSettings() {
 /** Settings → Shortcuts: page letters and the favourite actions on ⌘1 … ⌘0 (lib/shortcuts.ts) */
 function ShortcutSettings() {
   const { ui, setUi } = useUi();
+  const { data } = useStore();
+  const notes = useMemo(() => data.items.filter((i) => i.kind === 'note' && !i.draft).sort((a, b) => b.updatedAt - a.updatedAt), [data.items]);
   const favs = parseFavorites(ui['cmd.favorites']);
   const save = (list: string[]) => setUi('cmd.favorites', JSON.stringify(list.slice(0, MAX_FAVORITES)));
   const move = (i: number, d: number) => {
@@ -377,24 +380,42 @@ function ShortcutSettings() {
     <section className="set-group" id="shortcuts">
       <h2>Shortcuts</h2>
       <p className="muted">
-        Up to {MAX_FAVORITES} favourite actions run with {favKeyLabel(0)} … {favKeyLabel(9)}. Add one here or with the star next to an action in the search ({MOD}K).
+        Up to {MAX_FAVORITES} favourite actions run with {favKeyLabel(0)} … {favKeyLabel(9)}. Add one here or with the star next to an action in the search ({MOD}K). “Open a fixed note…” puts one note of your choice on a key.
       </p>
       <div className="fav-list">
         {favs.map((id, i) => {
           const a = ACTIONS.find((x) => x.id === id);
-          return (
-            <div key={id} className="fav-row">
+          const noteFav = isNoteFav(id);
+          const note = noteFav ? notes.find((n) => n.id === noteOfFav(id)) : undefined;
+          const name = noteFav
+            ? note
+              ? `Open “${note.title || 'Untitled note'}”`
+              : noteOfFav(id)
+                ? 'Open a fixed note (the note is gone: pick another)'
+                : 'Open a fixed note (pick the note above)'
+            : a
+              ? a.title
+              : `${id} (no longer exists)`;
+          const row = (
+            <div className="fav-row">
               <kbd>{favKeyLabel(i)}</kbd>
-              <span className="fav-name">{a ? a.title : `${id} (no longer exists)`}</span>
+              <span className="fav-name">{name}</span>
               <button className="btn ghost small icon-only" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" title="Move up">
                 ↑
               </button>
               <button className="btn ghost small icon-only" onClick={() => move(i, 1)} disabled={i === favs.length - 1} aria-label="Move down" title="Move down">
                 ↓
               </button>
-              <button className="btn ghost small icon-only" onClick={() => save(favs.filter((f) => f !== id))} aria-label="Remove" title="Remove">
+              <button className="btn ghost small icon-only" onClick={() => save(favs.filter((_, j) => j !== i))} aria-label="Remove" title="Remove">
                 ×
               </button>
+            </div>
+          );
+          if (!noteFav) return <div key={`${id}-${i}`}>{row}</div>;
+          return (
+            <div key={`${id}-${i}`} className="fav-note">
+              <NotePick notes={notes} value={note?.id ?? ''} keyLabel={favKeyLabel(i)} onPick={(nid) => save(favs.map((f, j) => (j === i ? NOTE_FAV + nid : f)))} />
+              {row}
             </div>
           );
         })}
@@ -407,6 +428,9 @@ function ShortcutSettings() {
               aria-label="Add a favourite action"
             >
               <option value="">Add a favourite action…</option>
+              <option value={NOTE_FAV} disabled={favs.includes(NOTE_FAV)}>
+                Open a fixed note…
+              </option>
               {free.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.title}
@@ -430,6 +454,69 @@ function ShortcutSettings() {
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * The note picker on top of an "Open a fixed note" shortcut row: the chosen note, or a search over all notes (Notes
+ * and Library pages, latest first). Opens by itself while no note is picked yet.
+ */
+function NotePick({ notes, value, keyLabel, onPick }: { notes: Item[]; value: string; keyLabel: string; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(!value);
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const cur = notes.find((n) => n.id === value);
+  const hits = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return (t ? notes.filter((n) => (n.title || '').toLowerCase().includes(t)) : notes).slice(0, 8);
+  }, [notes, q]);
+  const pick = (id: string) => {
+    onPick(id);
+    setOpen(false);
+    setQ('');
+  };
+  if (!open && cur)
+    return (
+      <div className="fav-pick chosen">
+        <span className="muted">{keyLabel} opens</span>
+        <b>{cur.title || 'Untitled note'}</b>
+        <span className="muted">{cur.space === 'pages' ? 'Notes' : 'Library'}</span>
+        <button className="btn ghost small" onClick={() => setOpen(true)}>
+          Change
+        </button>
+      </div>
+    );
+  return (
+    <div className="fav-pick">
+      <input
+        autoFocus
+        value={q}
+        placeholder={`Which note should ${keyLabel} open? Search…`}
+        aria-label={`Note for ${keyLabel}`}
+        onChange={(e) => (setQ(e.target.value), setSel(0))}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setSel((n) => Math.max(0, Math.min(hits.length - 1, n + (e.key === 'ArrowDown' ? 1 : -1))));
+          } else if (e.key === 'Enter' && hits[sel]) pick(hits[sel].id);
+          else if (e.key === 'Escape' && cur) setOpen(false);
+        }}
+      />
+      <div className="fav-pick-list" role="listbox">
+        {hits.map((n, k) => (
+          <button key={n.id} role="option" aria-selected={k === sel} className={`${k === sel ? 'on' : ''} ${n.id === value ? 'cur' : ''}`} onMouseMove={() => setSel(k)} onClick={() => pick(n.id)}>
+            <span className="fav-name">{n.title || 'Untitled note'}</span>
+            <small className="muted">{n.space === 'pages' ? 'Notes' : 'Library'}</small>
+          </button>
+        ))}
+        {!hits.length && <p className="muted">{notes.length ? 'No note with that name.' : 'No notes yet. Write one first.'}</p>}
+      </div>
+      {cur && (
+        <button className="btn ghost small" onClick={() => setOpen(false)}>
+          Keep “{cur.title || 'Untitled note'}”
+        </button>
+      )}
+    </div>
   );
 }
 

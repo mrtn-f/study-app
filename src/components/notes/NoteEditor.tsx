@@ -205,6 +205,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     { id: 'todo', label: 'To-do list', glyph: 'todo', hint: '[]', run: () => api.current?.run('todo') },
     { id: 'quote', label: 'Quote', glyph: 'quote', hint: '>', run: () => api.current?.block('blockquote') },
     { id: 'hr', label: 'Divider', glyph: 'divider', hint: '---', run: () => api.current?.run('hr') },
+    { id: 'linegen', label: 'Line generator', glyph: 'linegen', hint: '↵ adds lines', run: () => api.current?.run('linegen') },
     { id: 'link', label: 'Link to a note', glyph: 'link', hint: '[[', run: () => api.current?.run('page') },
   ];
 

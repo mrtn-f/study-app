@@ -10,6 +10,7 @@ import { Marked, type Tokens, type TokenizerAndRendererExtension } from 'marked'
 import katex from 'katex';
 import { slugify } from './ids';
 import { highlightCode } from './highlight';
+import { LINEGEN, lineGenHtml } from './lineGen';
 
 let hlIndex = 0;
 /** rendering for the rich text editor: math and page links become non-editable atoms that keep their source */
@@ -111,6 +112,8 @@ const md = new Marked({
     },
     code({ text, lang }: Tokens.Code) {
       const l = (lang ?? '').trim().split(/\s+/)[0];
+      // a line generator (```linegen): an input in the editor, nothing when the page is read
+      if (l === LINEGEN) return editable ? lineGenHtml((lang ?? '').trim().split(/\s+/)[1]) : '';
       const html = highlightCode(text, l) ?? escapeHtml(text);
       return `<pre${l ? ` data-lang="${escapeHtml(l)}"` : ''}><code class="hljs${l ? ` language-${escapeHtml(l)}` : ''}">${html}\n</code></pre>\n`;
     },
