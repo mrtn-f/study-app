@@ -12,18 +12,19 @@ feature on your Mac or iPad.
 | **Flashcard supersets and active sets** | Nested supersets, Active / Inactive sections (inactive sets stay out of "Review all"), connector tool `flashcards_organize`. | |
 | **Demo mode** | Sample data in memory only, switched on in Settings. Fresh installs start empty. | Never the default; the real app holds only your own data. |
 | **Notes section** | Collections, shelves, note menu, folding headings, pictures and drawing on the page; lists, to-dos, empty lines and pasted lines are saved as they look (PR 6, PR 7). | |
-| **Claude connector** (`my-study`) | 9 tools: overview, format guide, import a set, import a note, read a note, write a note into Notes, export a set, organise sets, create a quiz. Cards and quizzes are written in the source's language. | |
+| **Claude connector** (`my-study`) | 10 tools: overview, format guide, import a set, import a note, read a note, write a note into Notes, export a set, organise sets, create a quiz, list backups. Cards and quizzes are written in the source's language. | |
+| **Restore from a backup** (Mac) | Settings → Backups and Bin → Restore… (also ⌘K "Restore from a backup") lists the backups in the default folder, on connected drives and in any folder you type, and restores one after asking. The current data is saved as "MyStudy Before restore …" first. Connector tool `backups_list`; restoring itself stays in the app. | Not on the iPad / iPhone (see below). Not yet tried on your Mac. |
 
 ## Still missing
 
 | Feature | What is there | What is missing |
 | --- | --- | --- |
-| **Restoring a backup** | Monthly backup copies the data file and `files/` to a folder or drive on the Mac (`server/backup.ts`); the iPad shares the data file. | No restore button. To restore you copy a backup's `study-data.json` and `files/` back by hand. Needs a "Restore from backup…" flow (pick a dated folder, confirm, keep a copy of the current data first), a ⌘K action and a connector note. |
+| **Restoring a backup on the iPad / iPhone** | The Mac restores (see above). | The device app has no restore (its backup is a shared data file). With sync on, restore on the Mac and the devices follow. |
 | **Comments on notes** | The data type exists (`NoteComment` in `types.ts`, `Item.comments`). | No way to add, show or resolve a comment in the app, and nothing in the connector. |
 | **Picture tools in library pages** | The Notes section can paste, drop, insert, resize and free-place pictures and draw on the page. | Library pages (`src/views/NoteView.tsx`) only render `![alt](url)`: no paste / drop / insert, no resizing, no drawing. |
 | **Summaries and exercises** | Nothing. | No summary or exercise generation anywhere: no button, no connector tool. |
 | **Claude on iPad / iPhone and in the browser preview** | Deck Tailor and quiz creation work when the Mac's server runs (Mac app or `npm run dev`) with Claude Code logged in or an API key saved. | The device app answers "available on your Mac"; the browser preview fakes it. |
-| **Claude connector** | 9 tools (see above). | No tools for the Bin, highlights, comments or backups. Registered by hand (Settings → Claude connector) and rebuilt after app updates. |
+| **Claude connector** | 10 tools (see above). | No tools for the Bin, highlights or comments. Registered by hand (Settings → Claude connector) and rebuilt after app updates. |
 | **Azure sync** | Sync engine on the Mac (`server/sync.ts`) and the device (`src/native/sync.ts`), item-wise merge, Azure Function backend. Off by default. | Needs `npm run azure:deploy` and the URL + token in Settings → Sync. Not yet tested end to end with two real devices. |
 | **MyCalendar link** | On the Mac: today's appointments and habits on the start page; the habit picked in Settings → MyCalendar is ticked when **all** due flashcards are reviewed. | Only one trigger (all reviews done). "Finished a lecture" or "finished a quiz" don't tick anything. Mac only. |
 | **PDF text highlights** | Pen, marker and eraser ink; excerpts mark their passage. | No highlight on the PDF's text itself apart from excerpts. |
@@ -31,8 +32,9 @@ feature on your Mac or iPad.
 
 ## Open on your side
 
-- **GitHub default branch** is still `claude/project-thread-kr9eld`; switch it to `main` in GitHub → Settings → General
-  → Default branch.
+- **GitHub default branch** is still `claude/project-thread-kr9eld` (most likely because the first Claude session
+  pushed its working branch to the empty repository before `main` existed, and GitHub makes the first branch the default). Switch it to `main` in GitHub → Settings → General → Default branch; Claude
+  can't change repository settings from its sandbox.
 - **Try a real quiz made by Claude on the Mac** (Quizzes → Create a quiz with a few lecture notes or PDFs).
 - **Notes fixes from PR 7 aren't on the iPad yet**: on the Mac `git pull && npm run ios:sync`, then Run in Xcode.
 - The uncommitted Xcode signing team in `ios/App/App.xcodeproj` and `Package.resolved` on the Mac stays local; leave it
@@ -44,7 +46,7 @@ feature on your Mac or iPad.
 - Every feature (not only flashcard ones) updates the `my-study` connector: instructions, tools and `docs/CONNECTOR.md`.
 - Keep this file current.
 - ⌘H stays macOS Hide.
-- The real version holds only your own data; demo mode is reachable only from Settings and is never the default.
+- The real version holds only your own data; demo mode is never the default (Settings, ⌘K "Start demo mode" or a `#demo` URL switch it on).
 - "Release" means: merge to `main`, run `npm run app:release` on the Mac, then `npm run ios:sync`.
 
 ## What "Mark for review" does

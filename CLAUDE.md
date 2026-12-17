@@ -77,7 +77,11 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - **Monthly backup** (`components/Backup.tsx`, `server/backup.ts`): a nudge every 30 days (Back up now / Remind me
   later / Skip this month; off in Settings → Backups). Copies the data file + `files/` into a dated folder in
   `~/Documents/MyStudy Backups` (override `MYSTUDY_BACKUP_DIR`), on a drive under `/Volumes`, or a typed path.
-  `POST /api/backup` is local-only.
+  `POST /api/backup` is local-only. **Restore** (Settings → Backups and Bin → Restore…, ⌘K "Restore from a backup",
+  `RestoreDialog` in Backup.tsx): `GET /api/backup/list?dir=…` (`listBackups`: default folder, `/Volumes/*/MyStudy
+  Backups`, the last place used, a typed folder), `POST /api/backup/restore {path}` (`restoreBackup`: current data →
+  "MyStudy Before restore …" in the default folder, then the backup's `files/` copied in and its data written with a
+  new `rev`). Local-only, Mac only (hidden on the device), refused while demo mode is on. Connector: `backups_list`.
 - **Azure sync** (`server/sync.ts`, backend `azure/functions`, `npm run azure:deploy`): off by default. Config + token in
   `~/Library/Application Support/MyStudy/sync.json` (0600, never in git or the browser). Pushes local changes every 2 s,
   polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.

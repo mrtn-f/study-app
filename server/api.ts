@@ -11,6 +11,7 @@
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
  *   GET     /api/info            data folder + connector path (Settings)
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
+ *   GET     /api/backup/list?dir=…  backups found there (+ default folder, drives);  POST /api/backup/restore {path}
  *   GET     /api/sync/status     cloud sync state;  POST /api/sync/config {url?, token?, enabled?};  POST /api/sync/now
  *   GET     /api/sync/code       connection code for the iPad / iPhone app (url + token, this Mac only)
  */
@@ -21,7 +22,7 @@ import { calendarToday, tickHabit } from './calendar';
 import { currentRev, filePath, readData, saveFile, writeData } from './store';
 import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
-import { backupNow, DEFAULT_BACKUP_DIR, listVolumes } from './backup';
+import { backupNow, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
 import { kick, readSyncConf, saveSyncConf, startSync, syncStatus } from './sync';
 
 startSync();
@@ -135,6 +136,21 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const { dir } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
     try {
       return json(res, backupNow(typeof dir === 'string' ? dir : undefined));
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 400);
+    }
+  }
+  if (path === '/api/backup/list' && req.method === 'GET') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    const q = new URL(url, 'http://x').searchParams;
+    return json(res, { backups: listBackups(q.getAll('dir')) });
+  }
+  if (path === '/api/backup/restore' && req.method === 'POST') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    const { path: p } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+    if (typeof p !== 'string' || !p.trim()) return json(res, { error: 'Choose a backup' }, 400);
+    try {
+      return json(res, restoreBackup(p));
     } catch (e) {
       return json(res, { error: (e as Error).message }, 400);
     }

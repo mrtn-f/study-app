@@ -128,6 +128,12 @@ if (DEMO) {
       await new Promise((r) => setTimeout(r, 2500));
       return reply({ markdown: sampleQuiz(body?.docs ?? [], body?.context ?? []) });
     }
+    if (path === '/api/backup/list') {
+      const at = Date.now() - 12 * 864e5;
+      const name = `MyStudy Backup ${new Date(at).toISOString().slice(0, 10)} 18-30`;
+      return reply({ backups: [{ path: `~/Documents/MyStudy Backups/${name}`, name, at, where: 'Default folder', pages: 14, sets: 3, cards: 86, files: 5 }] });
+    }
+    if (path === '/api/backup/restore') return reply({ error: 'The browser preview has no backups to restore. In the app this replaces your data with the backup.' }, 400);
     if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: '~/Documents/MyStudy Backups', volumes: [{ name: 'USB Stick', path: '/Volumes/USB Stick' }] });
     if (path === '/api/backup' && method === 'POST') {
       const dir = (body?.dir as string) || '~/Documents/MyStudy Backups';

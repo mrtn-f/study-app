@@ -3,15 +3,20 @@
  * month). The dialog backs up to the default folder, a connected drive or any folder you type (server/backup.ts).
  * State in settings.ui: backup.last (time of the last backup), backup.since (first start, so a new user isn't asked
  * on day one), backup.snooze (asked again after this time), backup.skipped (YYYY-MM), backup.dir, backup.remind ('0' = off).
+ * Restore (Settings → Backups → Restore…, ⌘K "Restore from a backup"): RestoreDialog lists the backups the server
+ * finds (default folder, drives, the last place used, a typed folder) and restores one after asking; the current data
+ * is saved as "MyStudy Before restore …" first.
  */
 import { useEffect, useState } from 'react';
 import { useStore, useUi } from '../store';
 import { api } from '../lib/api';
 import { DAY } from '../lib/ids';
 import { Icon } from './Icon';
+import { confirmDialog } from './Confirm';
 
 const EVERY = 30 * DAY;
 export const openBackupDialog = () => window.dispatchEvent(new Event('mystudy:backup'));
+export const openRestoreDialog = () => window.dispatchEvent(new Event('mystudy:restore'));
 const month = (t = Date.now()) => new Date(t).toISOString().slice(0, 7);
 
 export function backupDue(ui: Record<string, string>, now = Date.now()) {
@@ -25,12 +30,18 @@ export function backupDue(ui: Record<string, string>, now = Date.now()) {
 export function BackupHost() {
   const { ui, setUi } = useUi();
   const [dialog, setDialog] = useState(false);
+  const [restore, setRestore] = useState(false);
   const [later, setLater] = useState(false);
   useEffect(() => {
     if (!ui['backup.since']) setUi('backup.since', String(Date.now()));
     const open = () => setDialog(true);
+    const openRestore = () => setRestore(true);
     window.addEventListener('mystudy:backup', open);
-    return () => window.removeEventListener('mystudy:backup', open);
+    window.addEventListener('mystudy:restore', openRestore);
+    return () => {
+      window.removeEventListener('mystudy:backup', open);
+      window.removeEventListener('mystudy:restore', openRestore);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const { demo } = useStore();
@@ -71,6 +82,7 @@ export function BackupHost() {
         </div>
       )}
       {dialog && <BackupDialog onClose={() => setDialog(false)} />}
+      {restore && <RestoreDialog onClose={() => setRestore(false)} />}
     </>
   );
 }
@@ -167,6 +179,150 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
               </button>
               <button className="btn primary" disabled={busy || !info || (!!isCustom && !dir)} onClick={() => void run()}>
                 {busy ? 'Backing up…' : 'Back up now'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface BackupEntry {
+  path: string;
+  name: string;
+  at: number;
+  where: string;
+  pages: number;
+  sets: number;
+  cards: number;
+  files: number;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function useEsc(onClose: () => void) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [onClose]);
+}
+
+function RestoreDialog({ onClose }: { onClose: () => void }) {
+  const { ui } = useUi();
+  const { demo, reload } = useStore();
+  const [list, setList] = useState<BackupEntry[] | null>(null);
+  const [folder, setFolder] = useState('');
+  const [pick, setPick] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ safety: string } | null>(null);
+  const [err, setErr] = useState('');
+  useEsc(onClose);
+  const look = async (extra = folder) => {
+    setErr('');
+    const dirs = [ui['backup.dir'], extra].filter((x): x is string => !!x?.trim());
+    const q = dirs.map((d) => `dir=${encodeURIComponent(d)}`).join('&');
+    try {
+      const r = await api<{ backups: BackupEntry[] }>(`/api/backup/list${q ? `?${q}` : ''}`);
+      setList(r.backups);
+      if (!r.backups.some((b) => b.path === pick)) setPick(r.backups[0]?.path ?? '');
+    } catch {
+      setList([]);
+      setErr('The local server is not running, so backups can’t be read from here.');
+    }
+  };
+  useEffect(() => {
+    void look('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const chosen = list?.find((b) => b.path === pick);
+  const run = async () => {
+    if (!chosen) return;
+    const ok = await confirmDialog({
+      title: `Restore the backup from ${new Date(chosen.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}?`,
+      body: 'Your pages, PDFs, flashcards and settings are replaced by the backup’s. Your current data is saved as a backup first, so you can go back.',
+      ok: 'Restore',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const r = await api<{ safety: string }>('/api/backup/restore', { method: 'POST', json: { path: chosen.path } });
+      await reload();
+      setDone(r);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal backup-modal" role="dialog" aria-label="Restore from a backup">
+        <h2>Restore from a backup</h2>
+        {done ? (
+          <>
+            <p className="muted">The backup is back in place.{done.safety ? ' What you had before was saved to' : ''}</p>
+            {done.safety && <pre className="code">{done.safety}</pre>}
+            <div className="modal-acts">
+              <button className="btn primary" onClick={onClose}>
+                Done
+              </button>
+            </div>
+          </>
+        ) : demo ? (
+          <>
+            <p className="muted">Demo mode is on. Leave it first, so the backup replaces your own data and not the sample.</p>
+            <div className="modal-acts">
+              <button className="btn primary" onClick={onClose}>
+                OK
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="muted">Pick a backup. It replaces everything in MyStudy; your current data is saved as a backup first.</p>
+            <div className="bk-opts" role="radiogroup">
+              {list === null && <p className="muted small">Looking for backups…</p>}
+              {list?.length === 0 && !err && <p className="muted small">No backups found in the default folder or on connected drives. Type the folder they are in below.</p>}
+              {list?.map((b) => (
+                <button key={b.path} role="radio" aria-checked={pick === b.path} className={`bk-opt ${pick === b.path ? 'on' : ''}`} onClick={() => setPick(b.path)}>
+                  <Icon name="folder" size={18} />
+                  <span>
+                    <b>{new Date(b.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</b>
+                    <span>
+                      {b.where} · {plural(b.pages, 'page')}, {plural(b.sets, 'set')}, {plural(b.cards, 'card')}, {plural(b.files, 'file')}
+                    </span>
+                  </span>
+                </button>
+              ))}
+              <form
+                className="bk-look"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void look();
+                }}
+              >
+                <input className="bk-path" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="Another folder, e.g. /Volumes/Backup/Uni" />
+                <button className="btn small" disabled={!folder.trim()}>
+                  Look there
+                </button>
+              </form>
+            </div>
+            {err && <p className="err">{err}</p>}
+            <div className="modal-acts">
+              <button className="btn ghost" onClick={onClose}>
+                Cancel
+              </button>
+              <button className="btn primary" disabled={busy || !chosen} onClick={() => void run()}>
+                {busy ? 'Restoring…' : 'Restore…'}
               </button>
             </div>
           </>
