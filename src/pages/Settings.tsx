@@ -19,6 +19,10 @@ import { CardView } from '../components/CardView';
 import { ACTIONS } from '../lib/commands';
 import { MOD } from '../components/Search';
 import { MAX_FAVORITES, NAV_KEYS, favKeyLabel, navKeyLabel, parseFavorites } from '../lib/shortcuts';
+import { DEMO } from '../demo';
+import { hasExamples, removeExamples } from '../lib/seed';
+import { confirmDialog } from '../components/Confirm';
+import { toast } from '../components/Toast';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
   { id: 'dusk', letter: 'A', name: 'Dusk', desc: 'MyCalendar’s Dusk look: violet glass, a warm glow at the horizon, a rail on the left.' },
@@ -192,6 +196,8 @@ export function SettingsPage() {
         <SyncSettings />
 
         <BackupSettings />
+
+        {!DEMO && <DemoSettings />}
 
         <section className="set-group">
           <h2>Data</h2>
@@ -471,6 +477,49 @@ function BackupSettings() {
           Open the Bin
         </button>
       </div>
+    </section>
+  );
+}
+
+/** Settings → Demo mode: sample data in memory only (store.tsx `setDemo`); and the examples older installs started with */
+function DemoSettings() {
+  const { data, demo, setDemo, update } = useStore();
+  const nav = useNav();
+  const examples = !demo && hasExamples(data);
+  const clear = async () => {
+    const ok = await confirmDialog({
+      title: 'Remove the examples?',
+      body: 'The welcome page, the eigenvalue lecture note and the example set go to the Bin. Everything else stays.',
+      ok: 'Move to Bin',
+    });
+    if (!ok) return;
+    update(removeExamples);
+    toast('Examples moved to the Bin', { label: 'Open the Bin', run: () => nav.go('bin') });
+  };
+  return (
+    <section className="set-group">
+      <h2>Demo mode</h2>
+      <div className="set-row">
+        <div>
+          <b>Show sample data</b>
+          <p className="muted">
+            Try MyStudy with a made-up library: folders, notes, a PDF, pages and two card sets. It lives in this window only and is never saved, synced
+            or seen by Claude; switching off (or reloading) brings your own data back. Settings you change meanwhile stay changed.
+          </p>
+        </div>
+        <button role="switch" aria-checked={demo} className={`switch ${demo ? 'on' : ''}`} onClick={() => setDemo(!demo)} aria-label="Demo mode" />
+      </div>
+      {examples && (
+        <div className="set-row">
+          <div>
+            <b>Remove the examples</b>
+            <p className="muted">Your library still has the example pages and set MyStudy made on its first start. They are in demo mode now.</p>
+          </div>
+          <button className="btn" onClick={() => void clear()}>
+            Remove
+          </button>
+        </div>
+      )}
     </section>
   );
 }

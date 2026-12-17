@@ -3,11 +3,16 @@
  * was based on; the server answers 409 when the Claude connector wrote in between, then the app takes the server copy.
  * The app polls /api/data/rev every 2.5 s and reloads when someone else (Claude) saved. Without a server (static build)
  * the data lives in localStorage only.
+ *
+ * Demo mode (`setDemo`, Settings → Demo mode, or a URL ending in #demo): the app shows a made-up library
+ * (src/lib/demoData.ts) that lives in memory in this window only — never saved, synced or seen by the connector, and a
+ * reload goes back to your data. Your data keeps loading and saving underneath; `settings` (design, ui flags …) are
+ * shared, so changing a setting in demo mode changes it for real.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { emptyDataset, type Dataset } from './types';
 import { api } from './lib/api';
-import { seedDataset } from './lib/seed';
+import { demoDataset, demoState } from './lib/demoData';
 import { purgeBin } from './lib/bin';
 import { expirePages } from './lib/spaces';
 
@@ -22,6 +27,9 @@ interface Store {
   reload: () => Promise<void>;
   /** bumps when the dataset was replaced from outside (Claude) */
   outsideRev: number;
+  /** demo mode: sample data in memory only */
+  demo: boolean;
+  setDemo: (on: boolean) => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -45,12 +53,18 @@ function normalise(d: Partial<Dataset> | undefined): Dataset {
   };
 }
 
+const startsInDemo = () => typeof location !== 'undefined' && location.hash === '#demo';
+
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<Dataset>(emptyDataset);
+  const [real, setData] = useState<Dataset>(emptyDataset);
+  /** demo mode's dataset (its settings are ignored: the real ones are shown) */
+  const [demoData, setDemoData] = useState<Dataset | null>(() => (startsInDemo() ? demoDataset() : null));
+  const demoRef = useRef(demoData);
+  demoState.on = !!demoData;
   const [loaded, setLoaded] = useState(false);
   const [offline, setOffline] = useState(false);
   const [outsideRev, setOutsideRev] = useState(0);
-  const dataRef = useRef(data);
+  const dataRef = useRef(real);
   const revRef = useRef(0);
   const dirty = useRef(false);
   const saving = useRef(false);
@@ -61,16 +75,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     revRef.current = d.rev ?? 0;
     dataRef.current = d;
     setData(d);
-    if (outside) setOutsideRev((n) => n + 1);
+    if (outside && !demoRef.current) setOutsideRev((n) => n + 1);
   }, []);
 
   const reload = useCallback(async () => {
     try {
       const d = await api<Dataset | undefined>('/api/data');
       if (!d) {
-        // first start: a small example library so the app isn't empty
-        const s = seedDataset();
-        take(s, false);
+        // first start: an empty library of your own (sample data lives in demo mode)
+        take(emptyDataset(), false);
         dirty.current = true;
         void flush();
       } else take(normalise(d), loaded);
@@ -80,7 +93,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       offlineRef.current = true;
       setOffline(true);
       const raw = localStorage.getItem(LS);
-      take(raw ? normalise(JSON.parse(raw)) : seedDataset(), false);
+      take(raw ? normalise(JSON.parse(raw)) : emptyDataset(), false);
     } finally {
       setLoaded(true);
     }
@@ -115,6 +128,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback(
     (fn: (d: Dataset) => Dataset) => {
+      const demo = demoRef.current;
+      if (demo) {
+        // demo mode: the change stays in memory; only a changed setting reaches your data
+        const shown = { ...demo, settings: dataRef.current.settings };
+        const out = fn(shown);
+        if (out === shown) return;
+        demoRef.current = out;
+        setDemoData(out);
+        if (out.settings === dataRef.current.settings) return;
+        fn = (d) => ({ ...d, settings: out.settings });
+      }
       const next = fn(dataRef.current);
       if (next === dataRef.current) return;
       dataRef.current = next;
@@ -160,7 +184,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [flush, take]);
 
-  const value = useMemo(() => ({ data, loaded, offline, update, reload, outsideRev }), [data, loaded, offline, update, reload, outsideRev]);
+  const setDemo = useCallback((on: boolean) => {
+    const d = on ? demoDataset() : null; // a fresh copy every time it starts
+    demoRef.current = d;
+    demoState.on = on;
+    setDemoData(d);
+    setOutsideRev((n) => n + 1);
+    if (!on && location.hash === '#demo') history.replaceState(null, '', location.pathname + location.search);
+  }, []);
+
+  // typing #demo after the address starts it too
+  useEffect(() => {
+    const onHash = () => location.hash === '#demo' && !demoRef.current && setDemo(true);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [setDemo]);
+
+  const data = useMemo(() => (demoData ? { ...demoData, settings: real.settings } : real), [demoData, real]);
+  const demo = !!demoData;
+  const value = useMemo(
+    () => ({ data, loaded, offline, update, reload, outsideRev, demo, setDemo }),
+    [data, loaded, offline, update, reload, outsideRev, demo, setDemo],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

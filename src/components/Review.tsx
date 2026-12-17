@@ -33,7 +33,7 @@ export function Review({
   onClose?: () => void;
   embedded?: boolean;
 }) {
-  const { data, update } = useStore();
+  const { data, update, demo } = useStore(); // demo mode never ticks your real habit
   const [queue, setQueue] = useState<string[]>(() => queueFor(data, deckId).map((c) => c.id));
   const [pos, setPos] = useState(0);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -79,11 +79,11 @@ export function Review({
   useEffect(() => {
     if (!finished || stats.done === 0 || ticked !== null) return;
     const habit = data.settings.reviewHabitId;
-    if (!habit || queueFor(data, '').length > 0) return setTicked('');
+    if (!habit || demo || queueFor(data, '').length > 0) return setTicked('');
     api<{ ok: boolean }>('/api/calendar/tick', { method: 'POST', json: { habitId: habit } })
       .then((r) => setTicked(r.ok ? 'Ticked your habit in MyCalendar' : ''))
       .catch(() => setTicked(''));
-  }, [finished, stats.done, ticked, data]);
+  }, [finished, stats.done, ticked, data, demo]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

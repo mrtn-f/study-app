@@ -17,7 +17,15 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
   middleware. `localStorage` is only an offline fallback.
 - `rev` counter like MyCalendar: the app polls `/api/data/rev` every 2.5 s and reloads when the connector changed the
   file; a PUT with an old `baseRev` gets 409 + the server copy (`src/store.tsx`).
-- First start (no file) seeds a Welcome note, a sample lecture note and an example set (`src/lib/seed.ts`).
+- First start (no file) is an **empty** library: the file holds only your own data. Older installs got example pages
+  + set on first start (`src/lib/seed.ts`); Settings → Demo mode → "Remove the examples" (`removeExamples`, untouched
+  ones only, to the Bin) clears them.
+- **Demo mode** (Settings → Demo mode, ⌘K "Start demo mode", or a URL ending in `#demo`; not the default): `setDemo` in
+  `src/store.tsx` shows the sample library from `src/lib/demoData.ts` (built fresh each time) in memory in that window
+  only: never saved, synced, backed up or seen by the connector; a reload goes back to your data. Your data keeps
+  loading underneath; `settings` are shared (a setting changed in demo mode is saved for real). Uploads go to blob URLs
+  (`demoState.on` in `lib/api.ts`), the tabs live in `mystudy/workspace-demo`, the habit tick and backup nudge are off. A bar
+  at the top says "Demo" with Reset / My data. The browser preview build (`npm run build:demo`) uses the same sample data.
 - Types in `src/types.ts`. UI state (`settings.ui`) via `useUi(key, default)`.
 
 ## Designs (Settings → Design)

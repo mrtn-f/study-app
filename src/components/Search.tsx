@@ -21,11 +21,11 @@ export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(
 export const MOD = isMac ? '⌘' : 'Ctrl ';
 
 export function useActionCtx(): ActionCtx {
-  const { data, update } = useStore();
+  const { data, update, demo, setDemo } = useStore();
   const nav = useNav();
   const ws = useWorkspace();
   const { setUi } = useUi();
-  return { data, update, nav, ws, setUi };
+  return { data, update, nav, ws, setUi, demo, setDemo };
 }
 
 export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' | 'spotlight'; onDone?: () => void; autoFocus?: boolean }) {
