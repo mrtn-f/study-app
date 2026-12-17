@@ -193,6 +193,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!on && location.hash === '#demo') history.replaceState(null, '', location.pathname + location.search);
   }, []);
 
+  // typing #demo after the address starts it too
+  useEffect(() => {
+    const onHash = () => location.hash === '#demo' && !demoRef.current && setDemo(true);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [setDemo]);
+
   const data = useMemo(() => (demoData ? { ...demoData, settings: real.settings } : real), [demoData, real]);
   const demo = !!demoData;
   const value = useMemo(
