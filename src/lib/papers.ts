@@ -98,3 +98,16 @@ export const setDefaultPaper = (d: Dataset, paper: string): Dataset => ({
   settings: { ...d.settings, notebook: { ...(d.settings.notebook ?? {}), paper: validPaper(paper, d.settings.notebook?.papers) } },
 });
 
+
+/** "1-3, 5" → [1, 2, 3, 5] */
+export function parsePages(s: string, max: number): number[] {
+  const out: number[] = [];
+  for (const part of s.split(/[,;\s]+/).filter(Boolean)) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(part);
+    if (!m) continue;
+    const a = Number(m[1]);
+    const b = m[2] ? Number(m[2]) : a;
+    for (let p = Math.min(a, b); p <= Math.max(a, b) && p <= max; p++) if (p >= 1 && !out.includes(p)) out.push(p);
+  }
+  return out;
+}

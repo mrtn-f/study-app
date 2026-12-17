@@ -7,7 +7,7 @@ Browser preview with sample data and no server: `npm run build:demo` → `dist-d
 `docs/MACOS_APP.md`.
 **iPad / iPhone app** (Capacitor, `ios/`, `capacitor.config.ts`): `npm run ios:open` → Xcode → ▶ Run (free Apple ID:
 reinstall every 7 days); `npm run ios:preview` runs the native build in a browser. iOS-only code is in `src/native/`
-(on-device `/api`, storage, Azure sync with the Mac's connection code, iPhone tab bar) + `src/styles/mobile.css`; the
+(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad floating tab bar ↔ sidebar `TabletShell.tsx`, iPhone floating tab bar `PhoneShell.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
 shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Details: **`docs/IOS_APP.md`**.
 
 ## Data
@@ -122,6 +122,11 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   `lined`, `dark:lined` (`Sheet.dark`), `custom:<id>` (`settings.notebook.papers`, an image / PDF page as `Sheet.bg`
   with `bg.paper`); `settings.notebook.paper` is the default for new notebooks and "+ Page" (which no longer asks).
   Paper menu in the notebook toolbar, each page's ⋯, Settings → Notebooks (`PaperPicker.tsx`).
+  **Export** (`NotebookExport.tsx`, `openNotebookExport(id)`; ⋯ menu, explorer right-click, ⌘K): PDF built from the data
+  with pdf-lib (`src/lib/nbExport.ts`, pure, also the connector's `notebook_export_pdf`: vector ink via `inkPaths` +
+  paper via `paperMarks` (keep in step with ink.css), embedded PDF pages, Helvetica text), page images rendered from that
+  PDF with pdf.js (`src/lib/notebookExport.ts`, zip with jszip), saved or shared (`src/native/share.ts` on the device).
+  Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, coalesced
   points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
   (pure; perfect-freehand outlines per `InkStroke.pen`, shapes / highlighter as lines) — screen and notebook export both

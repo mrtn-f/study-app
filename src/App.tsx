@@ -23,11 +23,13 @@ import { toast } from './components/Toast';
 import { ToastHost } from './components/Toast';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
+import { NotebookExportHost } from './components/NotebookExport';
 import { QuickNoteHost } from './components/notes/QuickNote';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
+import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design } from './types';
 
 export function App() {
@@ -39,6 +41,7 @@ export function App() {
         <Shell />
         <BackupHost />
         <ImportHost />
+        <NotebookExportHost />
         <QuickNoteHost />
         <ToastHost />
         <ConfirmHost />
@@ -95,7 +98,9 @@ function Shell() {
 
   const page = <PageView page={nav.page} design={design} />;
   const phone = usePhone();
+  const tablet = useTablet();
   if (phone) return <PhoneShell rail={RAIL}>{page}</PhoneShell>;
+  if (tablet) return <TabletShell rail={RAIL}>{page}</TabletShell>;
 
   if (design === 'launcher')
     return (

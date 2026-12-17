@@ -10,6 +10,7 @@ import { importParsed } from './importers';
 import { uid } from './ids';
 import { quizFromMarkdown } from './quizzes';
 import type { Dataset, Item } from '../types';
+import { demoNotebook } from './demoNotebook';
 
 /** true while demo mode is on (set by the store): uploads then stay in memory */
 export const demoState = { on: false };
@@ -334,7 +335,7 @@ export function demoDataset(): Dataset {
     pg('Meeting with Prof. Weber', '# Meeting with Prof. Weber\n\nAsk about the seminar topic and whether the thesis can start in April.\n', { folderId: ideas.id, updatedAt: now - 4.6e6 }),
     pg('Flat chores', '# Flat chores\n\nBins on Tuesday, bathroom this week, plants every Sunday.\n', { updatedAt: now - 5.2e6 }),
   );
-  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, reading, note, sheet, ...pages] };
+  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, reading, note, sheet, demoNotebook(la.id, pdfId, now), ...pages] };
   const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });
   // supersets: Uni › Winter term › Linear Algebra, Biology, Languages › Spanish (with an inactive set)
   const g = (title: string, parentId: string | null, color: string) => ({ id: uid('sg'), title, parentId, color, createdAt: now, updatedAt: now });

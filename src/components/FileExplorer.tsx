@@ -27,6 +27,7 @@ import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing
 import { Icon, itemIcon } from './Icon';
 import { ITEM_MIME } from './WindowManager';
 import { ContextMenu, FolderList, Popover, type MenuItem } from './FolderPicker';
+import { openNotebookExport } from './NotebookExport';
 import { openImport } from './ImportDialog';
 import { confirmDialog } from './Confirm';
 import { toast } from './Toast';
@@ -292,6 +293,10 @@ export function FileExplorer() {
       items.push({ label: 'Open', icon: en.kind === 'folder' ? 'folder' : itemIcon(en.item!.kind), run: () => open(en) });
       if (en.kind === 'item') items.push({ label: 'Open beside', icon: 'splitRight', run: () => open(en, 'right') });
       items.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(en.key) });
+      if (en.item?.kind === 'notebook') {
+        const id = en.item.id;
+        items.push({ label: 'Export as PDF…', icon: 'pdf', run: () => openNotebookExport(id, { format: 'pdf' }) }, { label: 'Export as images…', icon: 'image', run: () => openNotebookExport(id, { format: 'images' }) });
+      }
     }
     items.push(
       { label: n === 1 ? 'Duplicate' : `Duplicate ${n}`, icon: 'copy', run: () => doCopy(p, folderId) },
