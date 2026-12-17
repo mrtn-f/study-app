@@ -462,6 +462,7 @@ export function RichEditor({
     let stop: Element | null = heading.nextElementSibling;
     while (stop && !(/^H[1-6]$/.test(stop.tagName) && +stop.tagName[1] <= level)) stop = stop.nextElementSibling;
     exec('delete');
+    dropEmptyItem(root);
     // the deletion can leave an empty line behind; it stays (⌘Z restores it exactly)
     let lastOf = (stop ? stop.previousElementSibling : root.lastElementChild) ?? heading;
     // line generators at the end of the section stay last: the text goes above them
@@ -518,6 +519,47 @@ export function RichEditor({
     sel.removeAllRanges();
     sel.addRange(r);
     afterMove(html, heading);
+  };
+  /**
+   * After the moved text was deleted: an emptied list item (a lone bullet, number or to-do box) goes too, through
+   * execCommand so ⌘Z still restores everything; a list left without items goes as a whole.
+   */
+  const dropEmptyItem = (root: HTMLElement) => {
+    const sel = window.getSelection();
+    const at = sel?.anchorNode;
+    const li = (at?.nodeType === 1 ? (at as Element) : at?.parentElement)?.closest('li');
+    if (!sel || !li || !root.contains(li)) return;
+    if (li.textContent?.replace(/[\u200b\u00a0\s]/g, '') || li.querySelector('img, .math-atom, .linegen, ul, ol')) return;
+    const deepEnd = (el: Node): [Node, number] => {
+      let n = el;
+      while (n.lastChild) n = n.lastChild;
+      return [n, n.nodeType === 3 ? (n.textContent ?? '').length : n.childNodes.length];
+    };
+    const r = document.createRange();
+    const prev = li.previousElementSibling;
+    const next = li.nextElementSibling;
+    if (prev) {
+      // from the end of the item above to the end of the empty one: the empty item disappears
+      r.setStart(...deepEnd(prev));
+      r.setEnd(li, li.childNodes.length);
+    } else if (next) {
+      // the first item: from its start to the start of the next one, which moves up into its place
+      r.setStart(li, 0);
+      r.setEnd(next, 0);
+    } else {
+      // the only item: from the end of the line above the list, so the list goes as a whole; with no text line above it
+      // the item turns back into a plain (empty) line
+      const above = li.parentElement?.previousElementSibling;
+      if (!above || !/^(P|H[1-6])$/.test(above.tagName)) {
+        exec('outdent');
+        return;
+      }
+      r.setStart(...deepEnd(above));
+      r.setEnd(li, li.childNodes.length);
+    }
+    sel.removeAllRanges();
+    sel.addRange(r);
+    exec('delete');
   };
   const afterMove = (html: string, heading: HTMLElement) => {
     exec('insertHTML', html);

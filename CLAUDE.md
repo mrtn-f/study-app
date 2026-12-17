@@ -62,7 +62,7 @@ code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / �
 non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
 Selection menu: the highlight button makes yellow at once and keeps the new highlight selected, so a second click
 opens the colours; the arrow button lists the page's headings and moves the selection to the end of that section
-(`moveToSection`, delete + insertHTML so ⌘Z undoes it; ⌘K "Move selection to a section"); it lands above line
+(`moveToSection`, delete + insertHTML so ⌘Z undoes it; a list item it empties goes too, `dropEmptyItem`; ⌘K "Move selection to a section"); it lands above line
 generators at the section end, and a section ending in a list gets the lines as items of that kind (`lineItems`). A click in the empty space
 below a code block / math block / table / divider / quote adds a text line there (`clickBelow`). `Item.wide` = full
 width page (NoteEditor button, NoteView ↔, ⌘K "Full width page" via `toggleNoteWide` in editorBus).
