@@ -5,7 +5,7 @@
  * on day one), backup.snooze (asked again after this time), backup.skipped (YYYY-MM), backup.dir, backup.remind ('0' = off).
  */
 import { useEffect, useState } from 'react';
-import { useUi } from '../store';
+import { useStore, useUi } from '../store';
 import { api } from '../lib/api';
 import { DAY } from '../lib/ids';
 import { Icon } from './Icon';
@@ -33,7 +33,8 @@ export function BackupHost() {
     return () => window.removeEventListener('mystudy:backup', open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const due = backupDue(ui);
+  const { demo } = useStore();
+  const due = !demo && backupDue(ui); // no nudge while demo mode shows sample data
   return (
     <>
       {due && !dialog && (

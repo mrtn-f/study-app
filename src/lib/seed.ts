@@ -1,8 +1,11 @@
 /*
- * The example library a fresh install starts with: one folder, a lecture note and a card set linked to it, so every
- * card type, the highlight animation and the "Show in notes" jump can be tried at once. Delete it any time.
+ * The example library (one folder, a lecture note and a card set linked to it, a welcome page), so every card type,
+ * the highlight animation and the "Show in notes" jump can be tried at once. Demo mode builds on it
+ * (src/lib/demoData.ts). Fresh installs start empty; installs from before demo mode got it on their first start, and
+ * `removeExamples` (Settings → Demo mode) moves it to the Bin.
  */
 import { emptyDataset, type Dataset, type Item } from '../types';
+import { binOf } from './bin';
 import { parseCardMarkdown } from './cardFormat';
 import { importParsed } from './importers';
 import { uid } from './ids';
@@ -113,4 +116,49 @@ Try the example set *Eigenvalues (example)* — its cards jump to [[Lecture 4 �
   const parsed = parseCardMarkdown(SAMPLE_CARDS);
   const { deck, cards } = importParsed(base, parsed, { folderId: folder.id, origin: 'Example' });
   return { ...base, decks: [deck], cards };
+}
+
+const WELCOME_TITLE = 'Welcome to MyStudy';
+const SAMPLE_NOTE_TITLE = 'Lecture 4 – Eigenvalues';
+const SAMPLE_DECK_TITLE = 'Eigenvalues (example)';
+
+/** the example pages / set / folder a first start used to create, as long as they are still recognisably untouched
+ *  examples (same title and content; the folder only when nothing else is in it) */
+export function findExamples(d: Dataset): { items: string[]; decks: string[]; folders: string[] } {
+  const items = d.items
+    .filter(
+      (i) =>
+        (i.title === WELCOME_TITLE && i.space === 'pages' && (i.content ?? '').startsWith('# Welcome to MyStudy')) ||
+        (i.title === SAMPLE_NOTE_TITLE && i.content === SAMPLE_NOTE),
+    )
+    .map((i) => i.id);
+  const decks = d.decks.filter((k) => k.title === SAMPLE_DECK_TITLE && k.origin === 'Example').map((k) => k.id);
+  const gone = new Set([...items, ...decks]);
+  const folders = d.folders
+    .filter(
+      (f) =>
+        f.name === 'Linear Algebra' &&
+        !f.space &&
+        !d.folders.some((x) => x.parentId === f.id) &&
+        d.items.every((i) => i.folderId !== f.id || gone.has(i.id)) &&
+        d.decks.every((k) => k.folderId !== f.id || gone.has(k.id)) &&
+        (items.length > 0 || decks.length > 0),
+    )
+    .map((f) => f.id);
+  return { items, decks, folders };
+}
+
+export const hasExamples = (d: Dataset) => {
+  const x = findExamples(d);
+  return x.items.length + x.decks.length > 0;
+};
+
+/** pure: moves the examples to the Bin (each its own entry, so they can be restored) */
+export function removeExamples(d: Dataset): Dataset {
+  const x = findExamples(d);
+  let out = d;
+  for (const id of x.decks) out = binOf(out, 'deck', id).data;
+  for (const id of x.items) out = binOf(out, 'item', id).data;
+  for (const id of x.folders) out = binOf(out, 'folder', id).data;
+  return out;
 }

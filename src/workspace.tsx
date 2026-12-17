@@ -5,8 +5,9 @@
  * A tab shows one thing: a library item (note / pdf / image), a flashcard review, a quiz or a card set.
  * Saved per device in localStorage, so a reload brings the same layout back.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { uid } from './lib/ids';
+import { useStore } from './store';
 
 export type TabKind = 'item' | 'review' | 'quiz' | 'deck';
 
@@ -59,6 +60,8 @@ export type Zone = 'center' | 'left' | 'right' | 'top' | 'bottom';
 export type Where = 'focus' | 'right' | 'down' | 'float' | 'new';
 
 const LS = 'mystudy/workspace';
+/** demo mode's tabs, kept apart from yours (their items don't exist in your data); cleared when demo mode starts */
+const LS_DEMO = 'mystudy/workspace-demo';
 
 /* ------------------------------------------------------------------ pure tree helpers */
 
@@ -164,9 +167,9 @@ interface WorkspaceApi {
 
 const Ctx = createContext<WorkspaceApi | null>(null);
 
-function load(): WorkspaceState {
+function load(key = LS): WorkspaceState {
   try {
-    const s = JSON.parse(localStorage.getItem(LS) ?? '') as WorkspaceState;
+    const s = JSON.parse(localStorage.getItem(key) ?? '') as WorkspaceState;
     if (s && 'floats' in s) return s;
   } catch {
     /* first start */
@@ -175,10 +178,23 @@ function load(): WorkspaceState {
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [ws, setWs] = useState<WorkspaceState>(load);
+  const { demo } = useStore();
+  const key = demo ? LS_DEMO : LS;
+  const [ws, setWs] = useState<WorkspaceState>(() => {
+    if (demo) localStorage.removeItem(LS_DEMO);
+    return load(key);
+  });
+  // demo mode on / off: swap to the other set of tabs (a fresh, empty one for a new demo)
+  const shownKey = useRef(key);
   useEffect(() => {
-    localStorage.setItem(LS, JSON.stringify(ws));
-  }, [ws]);
+    if (shownKey.current === key) return;
+    shownKey.current = key;
+    if (demo) localStorage.removeItem(LS_DEMO);
+    setWs(load(key));
+  }, [key, demo]);
+  useEffect(() => {
+    if (shownKey.current === key) localStorage.setItem(key, JSON.stringify(ws));
+  }, [ws, key]);
 
   const open = useCallback((t: Omit<Tab, 'id'>, where: Where = 'focus') => {
     setWs((s) => {

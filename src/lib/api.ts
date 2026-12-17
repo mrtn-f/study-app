@@ -1,6 +1,7 @@
 /** calls to the local API (server/api.ts). VITE_API_BASE empty = same origin. */
 import { useEffect, useState } from 'react';
 import { DEMO, demoFileUrl, demoUpload } from '../demo';
+import { demoState, hasDemoFile } from './demoData';
 import { NATIVE } from '../native/platform';
 import { deviceStore } from '../native/storage';
 import { ensureFile as ensureDeviceFile } from '../native/sync';
@@ -25,23 +26,24 @@ export async function api<T = unknown>(path: string, init?: RequestInit & { json
 }
 
 export const fileUrl = (fileId: string, mime?: string) =>
-  DEMO ? demoFileUrl(fileId) :
+  DEMO || hasDemoFile(fileId) ? demoFileUrl(fileId) :
   NATIVE ? deviceStore().fileUrl(fileId) :
   `${BASE}/api/files/${encodeURIComponent(fileId)}${mime ? `?type=${encodeURIComponent(mime)}` : ''}`;
 
 export async function uploadFile(fileId: string, blob: Blob) {
-  if (DEMO) return demoUpload(fileId, blob);
+  // demo mode: files stay in memory, never in your files/ folder or the cloud
+  if (DEMO || demoState.on) return demoUpload(fileId, blob);
   if (NATIVE) return deviceStore().saveFile(fileId, blob);
   const res = await fetch(`${BASE}/api/files?id=${encodeURIComponent(fileId)}`, { method: 'POST', body: blob });
   if (!res.ok) throw new Error(`Upload failed (${res.status})`);
 }
 
 /** make sure a file is on this device (iPad / iPhone: fetched from the cloud when it isn't yet); true when it is */
-export const ensureFile = (fileId: string): Promise<boolean> => (NATIVE ? ensureDeviceFile(fileId) : Promise.resolve(true));
+export const ensureFile = (fileId: string): Promise<boolean> => (NATIVE && !hasDemoFile(fileId) ? ensureDeviceFile(fileId) : Promise.resolve(true));
 
 /** fileUrl that waits for the file on the iPad / iPhone ('' until it is there) */
 export function useFileUrl(fileId: string | undefined, mime?: string): string {
-  const [ok, setOk] = useState(() => !NATIVE || !fileId || deviceStore().hasFile(fileId));
+  const [ok, setOk] = useState(() => !NATIVE || !fileId || hasDemoFile(fileId) || deviceStore().hasFile(fileId));
   useEffect(() => {
     if (!fileId || ok) return;
     let live = true;

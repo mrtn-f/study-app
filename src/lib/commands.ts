@@ -22,6 +22,8 @@ import { pendingSession } from '../pages/Practise';
 import { openBackupDialog } from '../components/Backup';
 import { openImport } from '../components/ImportDialog';
 import { syncNow } from './syncClient';
+import { hasExamples, removeExamples } from './seed';
+import { DEMO } from '../demo';
 
 import { HOUR } from './spaces';
 
@@ -31,6 +33,9 @@ export interface ActionCtx {
   nav: ReturnType<typeof useNav>;
   ws: ReturnType<typeof useWorkspace>;
   setUi: (key: string, value: string) => void;
+  /** demo mode (sample data in memory only, store.tsx) */
+  demo: boolean;
+  setDemo: (on: boolean) => void;
 }
 
 export interface Action {
@@ -184,6 +189,30 @@ export const ACTIONS: Action[] = [
       const cur = order.indexOf(c.data.settings.ui['bin.view'] || 'list');
       c.setUi('bin.view', order[(cur + 1) % 3]);
       c.nav.go('bin');
+    },
+  },
+  {
+    id: 'demo-on',
+    title: 'Start demo mode',
+    hint: 'Try MyStudy with sample data; nothing is saved',
+    icon: 'wand',
+    keywords: 'sample example preview try fake data test',
+    when: (c) => !DEMO && !c.demo,
+    run: (c) => c.setDemo(true),
+  },
+  { id: 'demo-off', title: 'Leave demo mode', hint: 'Back to your own data', icon: 'home', keywords: 'my data real exit stop sample', when: (c) => c.demo, run: (c) => c.setDemo(false) },
+  { id: 'demo-reset', title: 'Reset the demo', hint: 'Fresh sample data', icon: 'undo', keywords: 'demo sample start over', when: (c) => c.demo, run: (c) => c.setDemo(true) },
+  {
+    id: 'remove-examples',
+    title: 'Remove the example pages and set',
+    hint: 'Moves the first-start examples to the Bin',
+    icon: 'trash',
+    keywords: 'sample demo eigenvalues welcome clean delete',
+    when: (c) => !c.demo && hasExamples(c.data),
+    run: async (c) => {
+      if (!(await confirmDialog({ title: 'Remove the examples?', body: 'The welcome page, the eigenvalue lecture note and the example set go to the Bin. Everything else stays.', ok: 'Move to Bin' }))) return;
+      c.update(removeExamples);
+      toast('Examples moved to the Bin', { label: 'Open the Bin', run: () => c.nav.go('bin') });
     },
   },
   { id: 'backup', title: 'Back up now', hint: 'Copy everything to a folder or drive', icon: 'download', keywords: 'backup export save drive copy', run: () => openBackupDialog() },

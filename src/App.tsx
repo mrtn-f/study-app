@@ -30,7 +30,7 @@ import { PhoneShell, usePhone } from './native/PhoneShell';
 import type { Design } from './types';
 
 export function App() {
-  const { loaded } = useStore();
+  const { loaded, demo } = useStore();
   if (!loaded) return <div className="boot">MyStudy</div>;
   return (
     <NavProvider>
@@ -40,7 +40,7 @@ export function App() {
         <ImportHost />
         <ToastHost />
         <ConfirmHost />
-        {DEMO && <DemoBar />}
+        {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
       </SpotlightProvider>
     </NavProvider>
   );
@@ -264,6 +264,22 @@ function Wordmark() {
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** demo mode (Settings → Demo mode): says so, and leads back to your data */
+function DemoModeBar() {
+  const { setDemo } = useStore();
+  return (
+    <div className="demo-bar mode" role="toolbar" aria-label="Demo mode">
+      <span>Demo · sample data, nothing is saved</span>
+      <button onClick={() => setDemo(true)} title="Start the demo over with fresh sample data">
+        Reset
+      </button>
+      <button className="on" onClick={() => setDemo(false)} title="Leave demo mode">
+        My data
+      </button>
     </div>
   );
 }
