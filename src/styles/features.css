@@ -716,3 +716,11 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .gallery.g-s .g-add { aspect-ratio: 1; }
 .gallery .g-add b { font-size: 22px; font-weight: 400; line-height: 1; }
 .gallery .g-add:hover { color: var(--text); border-color: var(--accent); }
+
+/* dragging a picture in the text (RichEditor onPointerDown): a small ghost under the cursor and a drop caret */
+.rt img.note-img { cursor: grab; }
+.rt img.note-img.rt-dragged { opacity: 0.35; }
+.rt-drag-ghost { position: fixed; z-index: 9999; pointer-events: none; opacity: 0.85; border-radius: 10px; box-shadow: 0 16px 36px -12px #000a; transform: rotate(-1.5deg); }
+.rt-drop-caret { position: fixed; z-index: 9998; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.gallery.g-edit.g-drop { box-shadow: 0 0 0 2px var(--accent); }
+.gallery.g-edit.g-drop .g-add { border-color: var(--accent); color: var(--text); }

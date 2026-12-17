@@ -62,7 +62,8 @@ Highlights: every change goes through `execCommand('insertHTML')` (so ⌘Z undoe
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
 Pictures: pasted image files, or HTML with `<img>` (`pastedHtmlToMarkdown` in `src/lib/clipboard.ts`: own `file:` sources
 kept, data / web pictures stored); copying a selection or Share → Copy turns pictures into data: URLs. A clicked picture
-is selected as a whole (⌘X / ⌘C / ⌫ act on it). **Gallery** (`/gallery`, `src/lib/gallery.ts`): `::: gallery m` … `:::`
+is selected as a whole (⌘X / ⌘C / ⌫ act on it; ⌘C / ⌘X also write it as `image/png`); pressing on a picture and moving drags it
+(`onPointerDown` in RichEditor: ghost + drop caret, into the text or onto a gallery). **Gallery** (`/gallery`, `src/lib/gallery.ts`): `::: gallery m` … `:::`
 with one `![Header](src) Caption` per line, a non-editable block whose fields write data attributes that htmlToMarkdown reads.
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,

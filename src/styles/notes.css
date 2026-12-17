@@ -26,7 +26,7 @@
 .ne .rt { min-height: 40vh; padding-bottom: 20vh; }
 .ne .rt > p:only-child:has(br:only-child)::before { content: 'Write, or type “/”'; }
 .ne-v-side .rt { padding-bottom: 8vh; }
-.rt img.note-img { max-width: 100%; height: auto; border-radius: 10px; vertical-align: bottom; cursor: pointer; }
+.rt img.note-img { max-width: 100%; height: auto; border-radius: 10px; vertical-align: bottom; cursor: grab; }
 .ne-coll { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 9px; border-radius: 999px; font-size: 12.5px; color: var(--muted); background: var(--btn-bg); margin-right: auto; margin-left: 6px; }
 .ne-coll:hover { color: var(--text); background: var(--btn-hover); }
 .ne-coll .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 0 1.5px var(--line-strong); }

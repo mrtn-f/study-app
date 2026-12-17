@@ -17,7 +17,7 @@ import { MOD } from './Search';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 import { galleryHtml, galleryItemHtml, NEW_GALLERY } from '../lib/gallery';
-import { htmlHasImages, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
+import { fetchBlob, htmlHasImages, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -97,6 +97,21 @@ function placeInline(range: Range, html: string): HTMLElement {
   return node;
 }
 
+/** a loaded picture as PNG (for the clipboard) */
+function toPng(img: HTMLImageElement): Promise<Blob | null> {
+  return new Promise((res) => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      c.getContext('2d')!.drawImage(img, 0, 0);
+      c.toBlob((b) => res(b), 'image/png');
+    } catch {
+      res(null);
+    }
+  });
+}
+
 /** pasted text keeps its lines: a single line break stays a break (Markdown would join the lines), extra blank lines
  *  stay empty lines; code blocks are left alone */
 export function keepLines(text: string): string {
@@ -123,9 +138,12 @@ export function RichEditor({
   placeholder,
   onImage,
   foldId,
+  onPicMoved,
 }: {
   /** remembers which headings are folded (the note's id) */
   foldId?: string;
+  /** a picture in the text was dragged (its selection frame is stale) */
+  onPicMoved?: () => void;
   /** filled with the editor's commands (Notes: format bar + insert menu) */
   apiRef?: React.MutableRefObject<RichApi | null>;
   placeholder?: string;
@@ -672,7 +690,7 @@ export function RichEditor({
     }
     save(true);
   };
-  /** a new gallery where the caret is, and the file picker for its first pictures */
+  /** a new, empty gallery where the caret is ("Add pictures" in it, or drop / drag pictures onto it) */
   const insertGallery = () => {
     if (!onImage) return;
     exec('insertHTML', galleryHtml(NEW_GALLERY, imageSrc, true).replace('<div class="gallery', '<div data-new="1" class="gallery') + '<p><br></p>');
@@ -693,7 +711,6 @@ export function RichEditor({
       if (!top.textContent?.replace(/[\u200b\u00a0]/g, '').trim() && !top.querySelector('img, input, .math-atom')) top.remove();
       save(true);
     }
-    void pickImages().then((f) => addToGallery(g, f));
   };
   /** clicks on a gallery's own buttons */
   const galleryClick = (el: HTMLElement): boolean => {
@@ -961,16 +978,22 @@ export function RichEditor({
       });
       return;
     }
-    // a picture (screenshot, "Copy image", a photo)
+    const text = e.clipboardData.getData('text/plain');
+    // a picture (screenshot, "Copy image", a photo), or text and pictures whose HTML doesn't hold them (Notes, Pages):
+    // the text first, the pictures after it (a lone link or the file's own name is not text to keep)
     if (onImage && pics.length) {
       e.preventDefault();
+      const t = text.trim();
+      if (t && !/^https?:\/\/\S+$/.test(t) && !pics.some((f) => f.name === t)) pasteText(text);
       void insertImages(pics);
       return;
     }
-    // paste as plain text, but Markdown in it becomes formatting
-    const text = e.clipboardData.getData('text/plain');
     if (!text) return;
     e.preventDefault();
+    pasteText(text);
+  };
+  /** paste as plain text, but Markdown in it becomes formatting */
+  const pasteText = (text: string) => {
     const html2 = /\n/.test(text) || /[*_=$#`[]/.test(text) ? renderMarkdown(/\n/.test(text) ? keepLines(text) : text, { editable: true, inline: !/\n/.test(text) }) : esc(text);
     // newlines between the rendered blocks would become empty paragraphs in the editor (not inside code blocks)
     exec('insertHTML', html2.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part : part.replace(/>\s*\n\s*</g, '><'))).join(''));
@@ -981,17 +1004,110 @@ export function RichEditor({
     if (galleryField(e.target)) return;
     const s = window.getSelection();
     if (!s?.rangeCount || s.isCollapsed || !inEditor(s.anchorNode)) return;
+    const range = s.getRangeAt(0);
     const div = document.createElement('div');
-    div.appendChild(s.getRangeAt(0).cloneContents());
+    div.appendChild(range.cloneContents());
     if (!div.querySelector('img')) return;
     inlineLoadedImages(div);
     e.preventDefault();
     e.clipboardData.setData('text/html', div.innerHTML);
     e.clipboardData.setData('text/plain', s.toString());
+    // one picked picture: also as a real image (PNG), which Finder, Preview, Messages, Mail … take
+    const one = range.startContainer === range.endContainer && range.endOffset - range.startOffset === 1 ? range.startContainer.childNodes[range.startOffset] : null;
+    if (one instanceof HTMLImageElement && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      const png = fetchBlob(one.currentSrc || one.src).then((b) => (b && b.type === 'image/png' ? b : toPng(one)));
+      const html = new Blob([div.innerHTML], { type: 'text/html' });
+      void navigator.clipboard.write([new ClipboardItem({ 'image/png': png.then((b) => b ?? new Blob([], { type: 'image/png' })), 'text/html': html })]).catch(() => undefined);
+    }
     if (cut) {
       exec('delete');
       after();
     }
+  };
+
+  /* ---------------------------------------------------------- dragging a picture (press on it and move) */
+  const onPointerDown = (e: React.PointerEvent) => {
+    const img = e.target as HTMLElement;
+    const root = ref.current;
+    if (!root || !(img instanceof HTMLImageElement) || !img.classList.contains('note-img') || e.button !== 0 || e.pointerType === 'touch') return;
+    // our own drag (the browser's drags only a selected picture, and only as a copy)
+    e.preventDefault();
+    const sx = e.clientX;
+    const sy = e.clientY;
+    const ir = img.getBoundingClientRect();
+    const gw = Math.min(ir.width, 220);
+    const k = gw / Math.max(1, ir.width);
+    let ghost: HTMLImageElement | null = null;
+    let mark: HTMLDivElement | null = null;
+    let target: { range?: Range; gallery?: HTMLElement } | null = null;
+    const clearDrop = () => root.querySelectorAll('.g-drop').forEach((g) => g.classList.remove('g-drop'));
+    const mv = (ev: PointerEvent) => {
+      if (!ghost) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+        ghost = img.cloneNode() as HTMLImageElement;
+        ghost.className = 'rt-drag-ghost';
+        ghost.style.width = `${gw}px`;
+        mark = document.createElement('div');
+        mark.className = 'rt-drop-caret';
+        document.body.append(ghost, mark);
+        img.classList.add('rt-dragged');
+        onPicMoved?.();
+      }
+      ghost.style.left = `${ev.clientX - (sx - ir.left) * k}px`;
+      ghost.style.top = `${ev.clientY - (sy - ir.top) * k}px`;
+      clearDrop();
+      const at = document.elementFromPoint(ev.clientX, ev.clientY);
+      const g = at?.closest('.gallery.g-edit') as HTMLElement | null;
+      if (g && root.contains(g)) {
+        target = { gallery: g };
+        g.classList.add('g-drop');
+        mark!.style.display = 'none';
+        return;
+      }
+      const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
+      const r = doc.caretRangeFromPoint?.(ev.clientX, ev.clientY);
+      const host = r && (r.startContainer.nodeType === 1 ? (r.startContainer as HTMLElement) : r.startContainer.parentElement);
+      if (!r || !host || !root.contains(host) || host.closest('.gallery, .math-atom, pre')) {
+        target = null;
+        mark!.style.display = 'none';
+        return;
+      }
+      target = { range: r };
+      const rect = r.getClientRects()[0] ?? host.getBoundingClientRect();
+      Object.assign(mark!.style, { display: 'block', left: `${rect.left - 1}px`, top: `${rect.top}px`, height: `${Math.max(16, rect.height)}px` });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', mv);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('blur', up);
+      if (!ghost) return; // a click: NoteEditor picks the picture
+      ghost.remove();
+      mark?.remove();
+      img.classList.remove('rt-dragged');
+      clearDrop();
+      if (!target) return;
+      const line = img.parentElement;
+      if (target.gallery) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = galleryItemHtml({ src: img.dataset.src || img.getAttribute('src') || '', head: img.alt ?? '', cap: '' }, imageSrc, true);
+        target.gallery.querySelector('.g-grid')?.insertBefore(tpl.content.firstElementChild!, target.gallery.querySelector('.g-add'));
+        img.remove();
+      } else if (target.range && !img.contains(target.range.startContainer)) {
+        target.range.insertNode(img);
+        const sel = window.getSelection();
+        const r = document.createRange();
+        r.setStartAfter(img);
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+      }
+      // the line it stood on alone goes with it
+      if (line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
+      unnest(root);
+      save(true);
+    };
+    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('blur', up);
   };
 
   if (apiRef)
@@ -1044,6 +1160,7 @@ export function RichEditor({
         onCopy={(e) => onCopy(e)}
         onCut={(e) => onCopy(e, true)}
         onDrop={onDrop}
+        onPointerDown={onPointerDown}
         onBlur={() => save(true)}
         data-placeholder={placeholder ?? 'Write, or type “/” for blocks'}
         role="textbox"

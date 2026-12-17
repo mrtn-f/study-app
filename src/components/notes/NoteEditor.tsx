@@ -175,6 +175,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
       const pr = pageRef.current!.getBoundingClientRect();
       const r = el.getBoundingClientRect();
       // the picture itself is selected (no blinking caret): ⌘X, ⌘C, ⌫ and typing act on it like on selected text
+      api.current?.root?.focus({ preventScroll: true });
       const range = document.createRange();
       range.selectNode(el);
       const sel = window.getSelection();
@@ -318,7 +319,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
             }}
             aria-label="Note title"
           />
-          <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
+          <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} onPicMoved={() => setImg(null)} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
           <NoteCanvas
             floats={floats}
             sketch={sketch}

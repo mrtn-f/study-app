@@ -31,15 +31,53 @@ function ownSource(img: Element): string {
   return m ? `file:${m[1]}` : '';
 }
 
-async function fetchBlob(url: string): Promise<Blob | null> {
+/** a data: URL → Blob without fetch (fetching data: URLs can be blocked by a page's content security policy) */
+export function dataUrlBlob(url: string): Blob | null {
+  const m = /^data:([^;,]+)((?:;[^;,]*)*),(.*)$/s.exec(url);
+  if (!m) return null;
   try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    const b = await r.blob();
-    return b.type.startsWith('image/') || url.startsWith('data:image/') ? b : null;
+    const bytes = /;base64/i.test(m[2]) ? Uint8Array.from(atob(m[3].replace(/\s/g, '')), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(m[3]));
+    return new Blob([bytes], { type: m[1] });
   } catch {
     return null;
   }
+}
+
+/** a picture drawn into a canvas (works where fetch is refused but the picture itself may be shown) */
+function canvasBlob(url: string): Promise<Blob | null> {
+  return new Promise((res) => {
+    const img = new Image();
+    window.setTimeout(() => res(null), 8000);
+    if (/^https?:/i.test(url)) img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || 1;
+        c.height = img.naturalHeight || 1;
+        c.getContext('2d')!.drawImage(img, 0, 0);
+        c.toBlob((b) => res(b), 'image/png');
+      } catch {
+        res(null);
+      }
+    };
+    img.onerror = () => res(null);
+    img.src = url;
+  });
+}
+
+/** the bytes of a picture: data: decoded directly, else fetched, else drawn through a canvas */
+export async function fetchBlob(url: string): Promise<Blob | null> {
+  if (url.startsWith('data:')) return dataUrlBlob(url);
+  try {
+    const r = await fetch(url);
+    if (r.ok) {
+      const b = await r.blob();
+      if (b.type.startsWith('image/')) return b;
+    }
+  } catch {
+    /* refused (CORS, content security policy): try the canvas */
+  }
+  return typeof document === 'undefined' ? null : canvasBlob(url);
 }
 
 /**
@@ -60,7 +98,8 @@ export async function pastedHtmlToMarkdown(html: string, store?: (b: Blob) => Pr
     let src = ownSource(img);
     const raw = img.getAttribute('src') ?? '';
     if (!src && store) {
-      const blob = /^(data:image\/|blob:|https?:)/i.test(raw) ? await fetchBlob(raw) : extra[spare] ? extra[spare++] : null;
+      // the picture's own bytes, else an image file that came along on the clipboard
+      const blob = (/^(data:image\/|blob:|https?:)/i.test(raw) ? await fetchBlob(raw) : null) ?? extra[spare++] ?? null;
       if (blob) {
         try {
           src = await store(blob);

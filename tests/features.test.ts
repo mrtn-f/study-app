@@ -296,3 +296,13 @@ describe('pasting pictures', () => {
     expect(await pastedHtmlToMarkdown('<img src="/api/files/b_zz99?type=image%2Fpng">')).toBe('![](file:b_zz99)\n');
   });
 });
+
+describe('clipboard pictures', () => {
+  it('decodes data: URLs without fetch (blocked by some content security policies)', async () => {
+    const { dataUrlBlob } = await import('../src/lib/clipboard');
+    const b = dataUrlBlob('data:image/svg+xml;base64,' + btoa('<svg/>'))!;
+    expect(b.type).toBe('image/svg+xml');
+    expect(await b.text()).toBe('<svg/>');
+    expect(await dataUrlBlob('data:text/plain,a%20b')!.text()).toBe('a b');
+  });
+});
