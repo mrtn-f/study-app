@@ -169,6 +169,8 @@ export function RichEditor({
   const [bubble, setBubble] = useState<Pos | null>(null);
   const [blockMenu, setBlockMenu] = useState(false);
   const [hlMenu, setHlMenu] = useState(false);
+  /** "Move to section": the headings of the page, while its menu is open */
+  const [moveMenu, setMoveMenu] = useState<{ el: HTMLElement; text: string; level: number }[] | null>(null);
   const [slash, setSlash] = useState<(Pos & { q: string; sel: number }) | null>(null);
   const [math, setMath] = useState<(Pos & { tex: string; display: boolean; atom: HTMLElement | null; isNew?: boolean }) | null>(null);
   const [link, setLink] = useState<(Pos & { q: string; sel: number }) | null>(null);
@@ -282,6 +284,7 @@ export function RichEditor({
         setBubble(null);
         setBlockMenu(false);
         setHlMenu(false);
+        setMoveMenu(null);
         return;
       }
       const r = range.getBoundingClientRect();
@@ -393,8 +396,176 @@ export function RichEditor({
     const inner = tag === 'code' ? esc(text) : div.innerHTML;
     // the trailing zero-width space stops Chrome from dissolving a lone inline element into a styled <span>
     // (htmlToMarkdown drops it again)
-    exec('insertHTML', (tag === 'mark' ? `<mark class="hl ${cls || 'hl-yellow'}">${inner}</mark>` : `<code>${inner}</code>`) + '&#8203;');
+    exec('insertHTML', (tag === 'mark' ? `<mark class="hl ${cls || 'hl-yellow'}" data-new="1">${inner}</mark>` : `<code>${inner}</code>`) + '&#8203;');
+    if (tag === 'mark') {
+      // keep the new highlight selected, so the menu stays open and a second click on its button offers the colours
+      const m = ref.current?.querySelector<HTMLElement>('mark[data-new]');
+      if (m) {
+        m.removeAttribute('data-new');
+        const r = document.createRange();
+        r.selectNodeContents(m);
+        s.removeAllRanges();
+        s.addRange(r);
+      }
+    }
     after();
+  };
+  /** the highlight button in the selection menu: yellow at once; on a highlight it opens the colours */
+  const highlightButton = () => {
+    setBlockMenu(false);
+    setMoveMenu(null);
+    if (active.hl || markAt(window.getSelection())) return setHlMenu(!hlMenu);
+    setHlMenu(false);
+    wrapInline('mark', 'hl-yellow');
+  };
+  /** the headings the selection can be moved under (not the ones inside it) */
+  const sectionTargets = () => {
+    const root = ref.current;
+    const sel = window.getSelection();
+    if (!root || !sel?.rangeCount) return [];
+    const r = sel.getRangeAt(0);
+    return Array.from(root.querySelectorAll<HTMLElement>(':scope > h1, :scope > h2, :scope > h3, :scope > h4'))
+      .filter((h) => !r.intersectsNode(h) && h.textContent?.replace(/\u200b/g, '').trim())
+      .map((h) => ({ el: h, text: h.textContent!.replace(/\u200b/g, '').trim(), level: +h.tagName[1] }));
+  };
+  const openMove = () => {
+    keepRange();
+    setBlockMenu(false);
+    setHlMenu(false);
+    setMoveMenu(moveMenu ? null : sectionTargets());
+  };
+  /**
+   * Move the selected text to the end of a heading's section (before the next heading of the same or a higher level).
+   * Both steps go through execCommand, so ⌘Z puts it back.
+   */
+  const moveToSection = (heading: HTMLElement) => {
+    setMoveMenu(null);
+    restoreRange();
+    const root = ref.current;
+    const sel = window.getSelection();
+    if (!root || !sel?.rangeCount || sel.isCollapsed || !root.contains(heading)) return;
+    const range = sel.getRangeAt(0);
+    if (range.intersectsNode(heading)) return;
+    const html = sectionHtml(range);
+    if (!html) return;
+    // where the section ends: the next heading of the same or a higher level (or the end of the page)
+    const level = +heading.tagName[1];
+    let stop: Element | null = heading.nextElementSibling;
+    while (stop && !(/^H[1-6]$/.test(stop.tagName) && +stop.tagName[1] <= level)) stop = stop.nextElementSibling;
+    exec('delete');
+    // the deletion can leave an empty line behind; it stays (⌘Z restores it exactly)
+    let lastOf = (stop ? stop.previousElementSibling : root.lastElementChild) ?? heading;
+    // line generators at the end of the section stay last: the text goes above them
+    while (lastOf !== heading && lastOf.classList.contains('linegen')) lastOf = lastOf.previousElementSibling ?? heading;
+    const r = document.createRange();
+    if (lastOf !== heading && (lastOf.tagName === 'UL' || lastOf.tagName === 'OL')) {
+      // the section ends in a list: the moved lines become items of that list (bullets, numbers or to-dos)
+      const todo = !!lastOf.lastElementChild?.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+      const lastLi = lastOf.lastElementChild;
+      if (!lastLi) return;
+      // each line: a new item after the last one (native Enter in a list), then its text; all through execCommand,
+      // so ⌘Z undoes it
+      const tail = (el: Element): Node => {
+        let n: Node = el;
+        while (n.lastChild && !(n.lastChild.nodeType === 1 && /^(UL|OL)$/.test((n.lastChild as Element).tagName))) n = n.lastChild;
+        return n;
+      };
+      for (const t of lineItems(html)) {
+        const li = lastOf.lastElementChild!;
+        const end = tail(li);
+        r.setStart(end, end.nodeType === 3 ? (end.textContent ?? '').length : end.childNodes.length);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        exec('insertParagraph');
+        exec('insertHTML', `${todo ? '<input type="checkbox">&nbsp;' : ''}${t}`);
+        r.selectNodeContents(lastOf);
+      }
+      if (ref.current) unnest(ref.current);
+      after();
+      heading.classList.add('rt-moved-to');
+      window.setTimeout(() => heading.classList.remove('rt-moved-to'), 900);
+      return;
+    }
+    if (lastOf.tagName === 'P' && !lastOf.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !lastOf.querySelector('img, input, .math-atom')) {
+      // an empty line at the end of the section: fill that
+      r.selectNodeContents(lastOf);
+    } else if (/^(P|H[1-6])$/.test(lastOf.tagName)) {
+      // after a text line: a new line, then the text
+      r.selectNodeContents(lastOf);
+      r.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      exec('insertParagraph');
+      afterMove(html, heading);
+      return;
+    } else {
+      // after a list, code block, table …: an empty line of our own to put it in (⌘Z leaves that empty line)
+      const p = document.createElement('p');
+      p.appendChild(document.createElement('br'));
+      lastOf.after(p);
+      r.selectNodeContents(p);
+    }
+    sel.removeAllRanges();
+    sel.addRange(r);
+    afterMove(html, heading);
+  };
+  const afterMove = (html: string, heading: HTMLElement) => {
+    exec('insertHTML', html);
+    if (ref.current) unnest(ref.current);
+    after();
+    heading.classList.add('rt-moved-to');
+    window.setTimeout(() => heading.classList.remove('rt-moved-to'), 900);
+  };
+  /** the moved text as list item contents: one per line / item (to-do boxes left out, they are added again) */
+  const lineItems = (html: string): string[] => {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    const out: string[] = [];
+    const take = (el: Element) => {
+      el.querySelectorAll(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]').forEach((b) => b.remove());
+      const h = el.innerHTML.replace(/^(\s|&nbsp;)+/, '').trim();
+      if (el.textContent?.replace(/[\u200b\u00a0\s]/g, '') || el.querySelector('img, .math-atom')) out.push(h);
+    };
+    for (const n of Array.from(div.children)) {
+      if (n.tagName === 'UL' || n.tagName === 'OL') Array.from(n.children).forEach(take);
+      else if (n.tagName === 'PRE' || n.tagName === 'TABLE') out.push(esc(n.textContent ?? '').replace(/\n+$/, '').replace(/\n/g, '<br>'));
+      else take(n);
+    }
+    return out;
+  };
+  /** the selection as block HTML: text from inside one line becomes a line of its own, list items keep their list */
+  const sectionHtml = (range: Range): string => {
+    const div = document.createElement('div');
+    div.appendChild(range.cloneContents());
+    div.querySelectorAll('.hf-hidden, .hf-folded').forEach((e) => e.classList.remove('hf-hidden', 'hf-folded'));
+    if (!div.textContent?.replace(/[\u200b\s]/g, '') && !div.querySelector('img, .math-atom, .math-block, hr')) return '';
+    const kids = Array.from(div.childNodes);
+    const isBlock = (n: Node) => n.nodeType === 1 && /^(P|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|HR|DIV)$/.test((n as Element).tagName);
+    if (!kids.some(isBlock)) {
+      const anc = range.commonAncestorContainer;
+      const el = (anc.nodeType === 1 ? (anc as Element) : anc.parentElement)?.closest('h1,h2,h3,h4,h5,h6,blockquote,pre');
+      // a piece of a heading / quote / code block stays that kind of block
+      if (el && ref.current?.contains(el) && el.tagName !== 'PRE') return `<${el.tagName.toLowerCase()}>${div.innerHTML}</${el.tagName.toLowerCase()}>`;
+      if (el?.tagName === 'PRE') return `<pre>${esc(div.textContent ?? '')}</pre>`;
+      return `<p>${div.innerHTML}</p>`;
+    }
+    if (kids.some((n) => n.nodeType === 1 && (n as Element).tagName === 'LI')) {
+      const anc = range.commonAncestorContainer;
+      const list = (anc.nodeType === 1 ? (anc as Element) : anc.parentElement)?.closest('ul,ol');
+      const tag = list?.tagName.toLowerCase() ?? 'ul';
+      let out = '';
+      let items = '';
+      for (const n of kids) {
+        if (n.nodeType === 1 && (n as Element).tagName === 'LI') items += (n as Element).outerHTML;
+        else {
+          if (items) (out += `<${tag}>${items}</${tag}>`), (items = '');
+          out += n.nodeType === 1 ? (n as Element).outerHTML : n.textContent?.trim() ? `<p>${esc(n.textContent)}</p>` : '';
+        }
+      }
+      return out + (items ? `<${tag}>${items}</${tag}>` : '');
+    }
+    return kids.map((n) => (n.nodeType === 1 ? (n as Element).outerHTML : n.textContent?.trim() ? `<p>${esc(n.textContent)}</p>` : '')).join('');
   };
   /** bulleted / numbered / to-do list from the selected lines (or back to text); see lib/editorLists.ts */
   const listCmd = (kind: ListKind) => {
@@ -848,6 +1019,13 @@ export function RichEditor({
     if (c === 'math-inline') openMath(false);
     else if (c === 'math-block') openMath(true);
     else if (c === 'highlight') wrapInline('mark', markAt(window.getSelection()) ? '' : 'hl-yellow');
+    else if (c === 'move-section') {
+      const s = window.getSelection();
+      if (!s?.rangeCount || s.isCollapsed) return;
+      document.dispatchEvent(new Event('selectionchange'));
+      // the selection menu opens a moment later; open its section list then
+      window.setTimeout(() => (keepRange(), setMoveMenu(sectionTargets())), 60);
+    }
     else if (c === 'gallery') insertGallery();
     else if (c === 'linegen') insertLineGen();
     else if (c === 'linegen-jump') {
@@ -1036,6 +1214,20 @@ export function RichEditor({
       }
     }
     if (e.key === ' ' && markdownShortcut()) e.preventDefault();
+    if (e.key === 'ArrowDown' && !mod && !e.shiftKey && !e.altKey) {
+      // ↓ on the last line of a code block at the end of the page: a new text line below it
+      const s = window.getSelection();
+      const blk = (s?.anchorNode instanceof Element ? s.anchorNode : s?.anchorNode?.parentElement)?.closest('pre');
+      if (s?.isCollapsed && blk && ref.current?.contains(blk) && !blk.nextElementSibling && blk.parentElement === ref.current) {
+        const rest = document.createRange();
+        rest.setStart(s.anchorNode!, s.anchorOffset);
+        rest.setEnd(blk, blk.childNodes.length);
+        if (!rest.toString().replace(/\n$/, '').includes('\n')) {
+          e.preventDefault();
+          return lineAfter(blk);
+        }
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       // "```" + Enter → code block, "$$" + Enter → math block, "---" + Enter → divider
       const s = window.getSelection();
@@ -1145,7 +1337,45 @@ export function RichEditor({
     } else if (slash) setSlash(null);
   };
 
+  /** a new empty text line right after a block you can't type below (code, math, table, divider, quote), caret in it */
+  const lineAfter = (blk: Element) => {
+    const p = document.createElement('p');
+    p.appendChild(document.createElement('br'));
+    blk.after(p);
+    const r = document.createRange();
+    r.setStart(p, 0);
+    const s = window.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+    save();
+  };
+  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block'));
+  /** a click in the empty space below a code block (or math, table, divider, quote) continues with a text line there */
+  const clickBelow = (e: React.MouseEvent): boolean => {
+    const root = ref.current;
+    if (!root || e.target !== root) return false;
+    const kids = Array.from(root.children).filter((c) => !c.classList.contains('hf-hidden'));
+    // the block just above the click, and what follows it
+    let above: Element | null = null;
+    for (const c of kids) if (c.getBoundingClientRect().bottom <= e.clientY + 1) above = c;
+    if (!STUCK(above)) return false;
+    const next = above!.nextElementSibling;
+    if (next && next.getBoundingClientRect().top <= e.clientY) return false;
+    if (next?.tagName === 'P') {
+      // a text line is already there: go into it
+      const r = document.createRange();
+      r.selectNodeContents(next);
+      r.collapse(true);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(r);
+      return true;
+    }
+    lineAfter(above!);
+    return true;
+  };
+
   const onClick = (e: React.MouseEvent) => {
+    if (clickBelow(e)) return;
     const el = e.target as HTMLElement;
     const gen = el.closest('.linegen') as HTMLElement | null;
     if (gen) {
@@ -1521,7 +1751,7 @@ export function RichEditor({
           }}
         >
           <div className="rt-row">
-            <button className="rt-type" onClick={() => (keepRange(), setBlockMenu(!blockMenu), setHlMenu(false))}>
+            <button className="rt-type" onClick={() => (keepRange(), setBlockMenu(!blockMenu), setHlMenu(false), setMoveMenu(null))}>
               {blockLabel} <Icon name="chevronDown" size={12} stroke={2.2} />
             </button>
             <span className="rt-sep" />
@@ -1541,7 +1771,7 @@ export function RichEditor({
               {'</>'}
             </button>
             <span className="rt-sep" />
-            <button className="rt-hl" onClick={() => (setHlMenu(!hlMenu), setBlockMenu(false))} title={`Highlight  ${MOD}E`}>
+            <button className="rt-hl" onClick={highlightButton} title={active.hl ? 'Highlight colour' : `Highlight in yellow  ${MOD}E · click again for colours`}>
               <span className={`rt-hl-swatch ${active.hl ? `hl-${active.hl} on` : ''}`} />
             </button>
             <button onClick={openLink} title="Link to a page or website">
@@ -1550,7 +1780,26 @@ export function RichEditor({
             <button onClick={() => openMath(false)} title={`Math  ${MOD}⇧M`}>
               √x
             </button>
+            <span className="rt-sep" />
+            <button className={moveMenu ? 'on' : ''} onClick={openMove} title="Move to the end of a section" aria-label="Move to a section">
+              <MoveGlyph />
+            </button>
           </div>
+          {moveMenu && (
+            <div className="rt-menu rt-move">
+              <p className="rt-k">Move to the end of</p>
+              {moveMenu.length ? (
+                moveMenu.map((h, n) => (
+                  <button key={n} style={{ paddingLeft: 10 + (h.level - 1) * 12 }} onClick={() => moveToSection(h.el)}>
+                    <span className="rt-ico">H{h.level}</span>
+                    <span className="rt-lab">{h.text}</span>
+                  </button>
+                ))
+              ) : (
+                <p className="rt-hint">This page has no headings yet.</p>
+              )}
+            </div>
+          )}
           {blockMenu && (
             <div className="rt-menu">
               <p className="rt-k">Turn into</p>
@@ -1644,6 +1893,17 @@ export function RichEditor({
       )}
       </>, document.body)}
     </div>
+  );
+}
+
+/** "Move to a section": lines with an arrow going down into the last one */
+function MoveGlyph() {
+  const st = { stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  return (
+    <svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true">
+      <path d="M1.5 2.5h7M1.5 6.5h5M1.5 13.5h9" {...st} />
+      <path d="M13 2v8.5M10.5 8 13 10.5 15.5 8" {...st} />
+    </svg>
   );
 }
 

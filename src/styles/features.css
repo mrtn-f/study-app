@@ -134,6 +134,7 @@
 /* ------------------------------------------------------------------ rich text editor */
 .rt-wrap { position: relative; }
 .note-rich > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+.note-view.wide .note-rich > *, .note-view.wide.mode-read .note-read > * { max-width: none; }
 .rt { outline: none; min-height: 50vh; caret-color: var(--accent); padding-bottom: 30vh; }
 .rt:empty::before, .rt > p:only-child:has(br:only-child)::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
 .rt > p:only-child:has(br:only-child)::before { content: 'Write, or type “/” for blocks'; position: absolute; }
@@ -680,6 +681,13 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fc-pick-res.on .pick-box { background: var(--accent); box-shadow: none; }
 .fc-pick-res > span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .fc-pick-res b { font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* selection menu → Move to a section */
+.rt-move { left: auto; right: 0; width: 260px; max-height: 300px; overflow-y: auto; }
+.rt-move .rt-lab { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-move .rt-ico { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+.rt .rt-moved-to { animation: rt-moved 0.9s ease; border-radius: 6px; }
+@keyframes rt-moved { 0%, 40% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }
 
 /* ---------------------------------------------------------------- gallery block (lib/gallery.ts, "/gallery")
    uniform previews: every picture is cropped into the same tile; s / m / l = tile width */

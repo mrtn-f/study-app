@@ -19,6 +19,7 @@ import { MOD } from '../Search';
 import { Glyph } from './glyphs';
 import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
 import { OverlayScroll } from './OverlayScroll';
+import { NOTE_WIDE_EVENT } from '../../lib/editorBus';
 import { toggleList, type ListKind } from '../../lib/editorLists';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -50,6 +51,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   const [img, setImg] = useState<{ el: HTMLImageElement; r: { x: number; y: number; w: number; h: number } } | null>(null);
   const itemRef = useRef(item);
   itemRef.current = item;
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const { body } = splitTitleLine(item.content ?? '', item.title, item.autoTitle);
   // no title typed: the first line names the note (shown greyed in the title field)
@@ -67,6 +69,15 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     () => data.items.filter((i) => i.kind === 'note' && i.id !== item.id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) })),
     [data.items, item.id],
   );
+
+  // ⌘K "Full width": the event comes from this note's editor
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || variant !== 'page') return;
+    const on = () => update((d) => ({ ...d, items: d.items.map((i) => (i.id === itemRef.current.id ? { ...i, wide: !i.wide || undefined } : i)) }));
+    el.addEventListener(NOTE_WIDE_EVENT, on);
+    return () => el.removeEventListener(NOTE_WIDE_EVENT, on);
+  }, [variant, update]);
 
   // which formats are on where the caret is
   useEffect(() => {
@@ -267,7 +278,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   const minH = canvasBottom(floats, sketch) + (drawing ? 320 : 60);
 
   return (
-    <div className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''}`}>
+    <div ref={rootRef} className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
       <div className="ne-bar">
         {drawing ? (
           <div className="ne-fmt ne-draw" role="toolbar" aria-label="Drawing">
@@ -307,6 +318,18 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
         )}
         <div className="ne-right">
           {actions}
+          {variant === 'page' && (
+            <button
+              className={`nfb ne-widebtn ${item.wide ? 'on' : ''}`}
+              onMouseDown={keep}
+              onClick={() => set({ wide: !item.wide || undefined })}
+              title={item.wide ? 'Centred page' : 'Full width'}
+              aria-label="Full width"
+              aria-pressed={!!item.wide}
+            >
+              <WideGlyph wide={!!item.wide} />
+            </button>
+          )}
           <button className={`ne-insert ${insert ? 'on' : ''}`} onMouseDown={keep} onClick={(e) => setInsert(insert ? null : e.currentTarget.getBoundingClientRect())} title="Insert code, math, pictures, a drawing…">
             <Icon name="plus" size={15} stroke={2.2} /> Insert
           </button>
@@ -399,6 +422,22 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     const r = resolveWiki(data, target, item.id);
     if (r) nav.openItem(r.itemId, r.anchor);
   }
+}
+
+/** full width switch: a page between two margins, arrows pointing out (or in) */
+function WideGlyph({ wide }: { wide: boolean }) {
+  const st = { stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  return (
+    <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true">
+      <line x1="1.5" y1="2" x2="1.5" y2="16" {...st} />
+      <line x1="18.5" y1="2" x2="18.5" y2="16" {...st} />
+      {wide ? (
+        <path d="M5 9h10M7.5 6.5 5 9l2.5 2.5M12.5 6.5 15 9l-2.5 2.5" {...st} />
+      ) : (
+        <path d="M5 9h3.5M15 9h-3.5M6.5 6.5 9 9l-2.5 2.5M13.5 6.5 11 9l2.5 2.5" {...st} />
+      )}
+    </svg>
+  );
 }
 
 /** list buttons: three markers stacked, each with a line beside it (dots / 1 2 3 / boxes) */

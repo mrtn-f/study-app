@@ -12,7 +12,7 @@ import { RichEditor } from '../components/RichEditor';
 import { HeadingFolds } from '../components/HeadingFolds';
 import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
-import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
+import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
 
 type Mode = 'read' | 'edit' | 'split';
@@ -58,6 +58,16 @@ export function NoteView({
   const linkedDecks = data.decks.filter((d) => d.sourceItemId === item.id || data.cards.some((c) => c.deckId === d.id && c.source?.itemId === item.id));
 
   const setContent = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, content: v, updatedAt: Date.now() } : i)) }));
+  const toggleWide = () => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, wide: !i.wide || undefined } : i)) }));
+  const viewRef = useRef<HTMLDivElement>(null);
+  // ⌘K "Full width": the event comes from this page's editor
+  useEffect(() => {
+    const el = viewRef.current;
+    if (!el) return;
+    const on = () => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, wide: !i.wide || undefined } : i)) }));
+    el.addEventListener(NOTE_WIDE_EVENT, on);
+    return () => el.removeEventListener(NOTE_WIDE_EVENT, on);
+  }, [item.id, update]);
   const setTitle = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, title: v, updatedAt: Date.now() } : i)) }));
   // Edit shows the page as text you edit directly (rich) or as its Markdown source
   const editor = ui['note.editor'] === 'markdown' ? 'markdown' : 'text';
@@ -167,7 +177,7 @@ export function NoteView({
   };
 
   return (
-    <div className={`note-view mode-${mode} ${narrow ? 'narrow' : ''}`}>
+    <div ref={viewRef} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${item.wide ? 'wide' : ''}`}>
       <div className="view-toolbar">
         <div className="tb-group seg">
           {(['read', 'edit', 'split'] as Mode[]).map((m) => (
@@ -193,6 +203,17 @@ export function NoteView({
             </button>
           )}
           {extra}
+          {!narrow && (
+            <button
+              className={`tb-btn ${item.wide ? 'on' : ''}`}
+              title={item.wide ? 'Centred page' : 'Full width'}
+              aria-label="Full width"
+              aria-pressed={!!item.wide}
+              onClick={toggleWide}
+            >
+              <span aria-hidden="true">↔</span>
+            </button>
+          )}
           <button
             className={`tb-chip ${item.reviewDue ? 'on' : ''}`}
             title="Shows in Up next on the start page"
