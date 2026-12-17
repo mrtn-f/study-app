@@ -3,7 +3,7 @@
  * static page. Data stays in this browser (localStorage when allowed), files in memory, Claude is not available.
  * Never part of the normal build. The sample library itself is in src/lib/demoData.ts.
  */
-import { demoDataset, files, samplePdf } from './lib/demoData';
+import { demoDataset, files, SAMPLE_PDFS } from './lib/demoData';
 import type { Dataset } from './types';
 
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -50,7 +50,7 @@ function sampleQuiz(docs0: { title: string; text: string }[], context: { name: s
 
 
 /* ---------------------------------------------------------------- fake API */
-const LS = 'mystudy-demo/data-v2'; // bump when the sample data gains features, so old previews reload it
+const LS = 'mystudy-demo/data-v3'; // bump when the sample data gains features, so old previews reload it
 let data: Dataset | null = null;
 function load(): Dataset {
   if (data) return data;
@@ -58,9 +58,9 @@ function load(): Dataset {
     const raw = localStorage.getItem(LS);
     if (raw) {
       data = JSON.parse(raw) as Dataset;
-      // blob URLs don't survive a reload: re-create the sample PDF
-      const pdf = data.items.find((i) => i.kind === 'pdf' && i.title === 'Lecture 4 slides.pdf' && i.fileId);
-      if (pdf?.fileId) files.set(pdf.fileId, URL.createObjectURL(samplePdf()));
+      // blob URLs don't survive a reload: re-create the sample PDFs (in the Library and in the Bin)
+      for (const i of [...data.items, ...(data.bin ?? []).flatMap((b) => b.items)])
+        if (i.kind === 'pdf' && i.fileId && SAMPLE_PDFS[i.title]) files.set(i.fileId, URL.createObjectURL(SAMPLE_PDFS[i.title]()));
       return data;
     }
   } catch {

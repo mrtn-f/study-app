@@ -22,15 +22,8 @@ export function demoUpload(id: string, blob: Blob) {
   files.set(id, URL.createObjectURL(blob));
 }
 
-/** a small real PDF (lecture slides) so the reader has something to show */
-export function samplePdf(): Blob {
-  const pages = [
-    ['Lecture 4', 'Eigenvalues and eigenvectors', 'Linear Algebra · Winter term'],
-    ['Definition 4.3', 'v != 0 is an eigenvector of A if Av = lambda v.', 'lambda is the eigenvalue belonging to v.', 'The direction of v stays the same, only its length changes.'],
-    ['The characteristic polynomial', 'chi(t) = det(A - tI)', 'The eigenvalues are exactly the roots of chi.', 'Example: A = (2 1; 1 2) gives chi(t) = (t - 1)(t - 3).'],
-    ['Rotations', 'A rotation by 90 degrees has no real eigenvalue:', 'no direction stays fixed.', 'Over C its eigenvalues are i and -i.'],
-  ];
-  const esc = (s: string) => s.replace(/[\\()]/g, (c) => '\\' + c);
+/** a tiny PDF writer for the sample files: one content stream per page, Helvetica (F1) and Helvetica-Bold (F2) */
+function buildPdf(streams: string[], [w, h]: [number, number]): Blob {
   const objs: string[] = [];
   const add = (s: string) => objs.push(s) && objs.length;
   const catalog = add('<< /Type /Catalog /Pages 2 0 R >>');
@@ -38,12 +31,9 @@ export function samplePdf(): Blob {
   const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
   const bold = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
   const kids: number[] = [];
-  for (const [title, ...lines] of pages) {
-    let s = `0.95 0.96 1 rg 0 0 842 595 re f 0.25 0.3 0.75 rg 60 470 6 60 re f 0.1 0.1 0.2 rg BT /F2 34 Tf 84 490 Td (${esc(title)}) Tj ET `;
-    lines.forEach((l, i) => (s += `BT /F1 20 Tf 84 ${410 - i * 44} Td (${esc(l)}) Tj ET `));
-    s += `0.5 0.5 0.6 rg BT /F1 11 Tf 84 40 Td (MyStudy preview · sample slides) Tj ET`;
+  for (const s of streams) {
     const content = add(`<< /Length ${s.length} >>\nstream\n${s}\nendstream`);
-    kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${content} 0 R >>`));
+    kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${content} 0 R >>`));
   }
   objs[1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
   let out = '%PDF-1.4\n';
@@ -55,8 +45,112 @@ export function samplePdf(): Blob {
   const xref = out.length;
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}`;
   out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  return new Blob([out.replace(/·/g, '-')], { type: 'application/pdf' });
+  return new Blob([out], { type: 'application/pdf' });
 }
+const esc = (s: string) => s.replace(/[\\()]/g, (c) => '\\' + c);
+
+/** slides in landscape: a title and a few lines per page */
+function slides(pages: string[][], footer: string): Blob {
+  return buildPdf(
+    pages.map(([title, ...lines]) => {
+      let s = `0.95 0.96 1 rg 0 0 842 595 re f 0.25 0.3 0.75 rg 60 470 6 60 re f 0.1 0.1 0.2 rg BT /F2 34 Tf 84 490 Td (${esc(title)}) Tj ET `;
+      lines.forEach((l, i) => (s += `BT /F1 20 Tf 84 ${410 - i * 44} Td (${esc(l)}) Tj ET `));
+      return s + `0.5 0.5 0.6 rg BT /F1 11 Tf 84 40 Td (${esc(footer)}) Tj ET`;
+    }),
+    [842, 595],
+  );
+}
+
+/** a small real PDF (lecture slides) so the reader has something to show */
+export function samplePdf(): Blob {
+  return slides(
+    [
+      ['Lecture 4', 'Eigenvalues and eigenvectors', 'Linear Algebra - Winter term'],
+      ['Definition 4.3', 'v != 0 is an eigenvector of A if Av = lambda v.', 'lambda is the eigenvalue belonging to v.', 'The direction of v stays the same, only its length changes.'],
+      ['The characteristic polynomial', 'chi(t) = det(A - tI)', 'The eigenvalues are exactly the roots of chi.', 'Example: A = (2 1; 1 2) gives chi(t) = (t - 1)(t - 3).'],
+      ['Rotations', 'A rotation by 90 degrees has no real eigenvalue:', 'no direction stays fixed.', 'Over C its eigenvalues are i and -i.'],
+    ],
+    'MyStudy preview - sample slides',
+  );
+}
+
+/** last week's slides, sitting in the Bin (shows the PDF thumbnails there) */
+export function binnedPdf(): Blob {
+  return slides(
+    [
+      ['Lecture 3', 'Determinants', 'Linear Algebra - Winter term'],
+      ['Properties', 'det(AB) = det(A) det(B)', 'det(A) != 0 exactly when A is invertible.', 'Swapping two rows changes the sign.'],
+    ],
+    'MyStudy preview - sample slides',
+  );
+}
+
+const READING: [string, string[]][] = [
+  ['Photosynthesis', [
+    'Photosynthesis is the process by which plants, algae and some bacteria turn light energy into',
+    'chemical energy. Carbon dioxide and water are converted into glucose, and oxygen is released',
+    'as a by-product:',
+    '',
+    '      6 CO2 + 6 H2O + light  ->  C6H12O6 + 6 O2',
+    '',
+    'In plants it takes place in the chloroplasts, mostly in the cells of the leaves. A chloroplast',
+    'is surrounded by two membranes. Inside lies the stroma, a fluid in which stacks of flattened',
+    'sacs float: the thylakoids. Their membranes hold the pigment chlorophyll, which absorbs red',
+    'and blue light and reflects green - which is why leaves look green.',
+    '',
+    'The process has two stages that depend on each other: the light reactions and the Calvin',
+    'cycle. The first needs light directly; the second uses the products of the first.',
+  ]],
+  ['1  The light reactions', [
+    'The light reactions take place in the thylakoid membranes. Light excites electrons in',
+    'chlorophyll molecules of photosystem II. To replace them, water is split (photolysis):',
+    '',
+    '      2 H2O  ->  4 H+ + 4 e- + O2',
+    '',
+    'This is where the oxygen we breathe comes from. The excited electrons pass along an',
+    'electron transport chain to photosystem I, and on the way protons are pumped into the',
+    'thylakoid space. The proton gradient drives the enzyme ATP synthase, which makes ATP.',
+    'At photosystem I the electrons are excited again and finally reduce NADP+ to NADPH.',
+    '',
+    'Products of the light reactions: ATP, NADPH and O2.',
+  ]],
+  ['2  The Calvin cycle', [
+    'The Calvin cycle runs in the stroma and does not need light directly. It has three phases:',
+    '',
+    '  1. Fixation: the enzyme RuBisCO attaches CO2 to ribulose bisphosphate (RuBP).',
+    '  2. Reduction: ATP and NADPH from the light reactions turn the products into G3P.',
+    '  3. Regeneration: most of the G3P is used to rebuild RuBP, so the cycle can continue.',
+    '',
+    'For every three turns of the cycle one G3P molecule leaves it; two of them make one',
+    'glucose. RuBisCO is probably the most abundant protein on Earth - and a slow enzyme,',
+    'which is one reason why plants need so much of it.',
+    '',
+    'Review questions',
+    '  - Where exactly do the light reactions take place?',
+    '  - Which molecules link the light reactions and the Calvin cycle?',
+    '  - Why does a plant release oxygen?',
+  ]],
+];
+
+/** a reading in A4 portrait: running text, so the reader, text selection, excerpts and quizzes have more to work with */
+export function readingPdf(): Blob {
+  return buildPdf(
+    READING.map(([title, lines], p) => {
+      let s = `0.1 0.1 0.2 rg BT /F2 ${p ? 18 : 26} Tf 64 760 Td (${esc(title)}) Tj ET `;
+      if (!p) s += `0.45 0.45 0.55 rg BT /F1 11 Tf 64 738 Td (Biology - reading for week 6) Tj ET 0.1 0.1 0.2 rg `;
+      lines.forEach((l, i) => l && (s += `BT /${l.startsWith('Review') ? 'F2' : 'F1'} 11.5 Tf 64 ${700 - i * 19} Td (${esc(l)}) Tj ET `));
+      return s + `0.5 0.5 0.6 rg BT /F1 9 Tf 64 40 Td (MyStudy preview - sample reading) Tj 440 0 Td (Page ${p + 1} of ${READING.length}) Tj ET`;
+    }),
+    [595, 842],
+  );
+}
+
+/** the sample PDFs by title, so the browser preview can re-create their blob URLs after a reload */
+export const SAMPLE_PDFS: Record<string, () => Blob> = {
+  'Lecture 4 slides.pdf': samplePdf,
+  'Photosynthesis reading.pdf': readingPdf,
+  'Lecture 3 slides.pdf': binnedPdf,
+};
 
 const BIO_NOTE = `# Photosynthesis
 
@@ -205,6 +299,9 @@ export function demoDataset(): Dataset {
   const pdfId = uid('file');
   files.set(pdfId, URL.createObjectURL(samplePdf()));
   const pdf: Item = { id: uid('i'), kind: 'pdf', title: 'Lecture 4 slides.pdf', folderId: la.id, createdAt: now - 3e6, updatedAt: now - 3e6, lastOpenedAt: now - 2e6, fileId: pdfId, mime: 'application/pdf', page: 2, pages: 4 };
+  const readingId = uid('file');
+  files.set(readingId, URL.createObjectURL(readingPdf()));
+  const reading: Item = { id: uid('i'), kind: 'pdf', title: 'Photosynthesis reading.pdf', folderId: bio.id, createdAt: now - 6e6, updatedAt: now - 6e6, fileId: readingId, mime: 'application/pdf', pages: READING.length };
   const note: Item = { id: uid('i'), kind: 'note', title: 'Photosynthesis', folderId: bio.id, createdAt: now - 5e6, updatedAt: now - 5e6, lastOpenedAt: now - 4e6, content: BIO_NOTE };
   const items = d.items.map((i) => (i.kind === 'note' && i.folderId ? { ...i, lastOpenedAt: now - 1e6 } : i));
   // a nested Library folder, and Pages of their own (folder, pinned, temporary, code)
@@ -237,7 +334,7 @@ export function demoDataset(): Dataset {
     pg('Meeting with Prof. Weber', '# Meeting with Prof. Weber\n\nAsk about the seminar topic and whether the thesis can start in April.\n', { folderId: ideas.id, updatedAt: now - 4.6e6 }),
     pg('Flat chores', '# Flat chores\n\nBins on Tuesday, bathroom this week, plants every Sunday.\n', { updatedAt: now - 5.2e6 }),
   );
-  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, note, sheet, ...pages] };
+  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, reading, note, sheet, ...pages] };
   const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });
   // supersets: Uni › Winter term › Linear Algebra, Biology, Languages › Spanish (with an inactive set)
   const g = (title: string, parentId: string | null, color: string) => ({ id: uid('sg'), title, parentId, color, createdAt: now, updatedAt: now });
@@ -255,7 +352,13 @@ export function demoDataset(): Dataset {
   const learned = cards.map((c, i) => (i < 2 ? { ...c, seenAt: now - 864e5, srs: { due: now - 36e5, interval: 1, ease: 2.5, reps: 1, lapses: 0, last: now - 864e5 } } : c));
   // something in the Bin
   const old: Item = { id: uid('i'), kind: 'note', title: 'Old draft', folderId: null, createdAt: now - 9e8, updatedAt: now - 9e8, content: '# Old draft\n\nNotes from last term.\n' };
-  const bin = [{ id: uid('bin'), kind: 'item' as const, title: old.title, deletedAt: now - 3 * 864e5, folders: [], items: [old], decks: [], cards: [] }];
+  const oldPdfId = uid('file');
+  files.set(oldPdfId, URL.createObjectURL(binnedPdf()));
+  const oldPdf: Item = { id: uid('i'), kind: 'pdf', title: 'Lecture 3 slides.pdf', folderId: la.id, createdAt: now - 1e9, updatedAt: now - 1e9, fileId: oldPdfId, mime: 'application/pdf', pages: 2 };
+  const bin = [
+    { id: uid('bin'), kind: 'item' as const, title: old.title, deletedAt: now - 3 * 864e5, folders: [], items: [old], decks: [], cards: [] },
+    { id: uid('bin'), kind: 'item' as const, title: oldPdf.title, deletedAt: now - 864e5, folders: [], items: [oldPdf], decks: [], cards: [] },
+  ];
   const decks = [
     ...base.decks.map((k) => ({ ...k, groupId: laG.id })),
     { ...deck, groupId: bioG.id },
