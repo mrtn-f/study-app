@@ -1,7 +1,7 @@
 /*
  * The ⋯ button in a Library window's tab bar for the open document (page, PDF, notebook, image, file): show it in
  * the navigator, rename, duplicate, move, export (page: Markdown / PDF; PDF, image, file: the original; notebook:
- * PDF through the print window), copy its text, mark it for review, close, delete (asks first, to the Bin).
+ * PDF or page images through the export sheet, NotebookExport.tsx, or the print window), copy its text, mark it for review, close, delete (asks first, to the Bin).
  */
 import { useState } from 'react';
 import type { Item } from '../types';
@@ -17,6 +17,9 @@ import { timeAgo } from '../lib/actions';
 import { printMarkdown } from './notes/ShareMenu';
 import { NB_RENDER_ALL } from '../lib/notebook';
 import { FolderList, Popover } from './FolderPicker';
+import { openNotebookExport } from './NotebookExport';
+import { canShareFiles } from '../lib/notebookExport';
+import { NATIVE } from '../native/platform';
 import { Icon } from './Icon';
 import { toast } from './Toast';
 import { confirmDialog } from './Confirm';
@@ -175,7 +178,14 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
               )}
             </>
           )}
-          {item.kind === 'notebook' && row('pdf', 'PDF…', done(() => printNotebook(root, item.title)))}
+          {item.kind === 'notebook' && (
+            <>
+              {row('pdf', 'PDF…', done(() => openNotebookExport(item.id, { format: 'pdf' })))}
+              {row('image', 'Images (PNG / JPEG)…', done(() => openNotebookExport(item.id, { format: 'images' })))}
+              {canShareFiles() && row('upload', 'Share…', done(() => openNotebookExport(item.id)))}
+              {!NATIVE && row('print', 'Print…', done(() => printNotebook(root, item.title)))}
+            </>
+          )}
           {(item.kind === 'pdf' || item.kind === 'image' || item.kind === 'file') && row('download', `Download ${item.kind === 'pdf' ? 'the PDF' : 'the file'}`, done(() => downloadFile(item)))}
           <p className="dm-k" />
           {row(

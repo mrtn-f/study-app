@@ -20,6 +20,7 @@ const PATHS: Record<string, string> = {
   chevronDown: 'M5 9l7 7 7-7',
   upload: 'M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4',
   download: 'M12 4v12 M7 11l5 5 5-5 M4 20h16',
+  print: 'M7 9V3h10v6 M7 17H4v-8h16v8h-3 M7 14h10v7H7z',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z',
   book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',

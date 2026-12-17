@@ -23,6 +23,7 @@ import { toast } from './components/Toast';
 import { ToastHost } from './components/Toast';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
+import { NotebookExportHost } from './components/NotebookExport';
 import { QuickNoteHost } from './components/notes/QuickNote';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
@@ -40,6 +41,7 @@ export function App() {
         <Shell />
         <BackupHost />
         <ImportHost />
+        <NotebookExportHost />
         <QuickNoteHost />
         <ToastHost />
         <ConfirmHost />

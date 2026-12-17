@@ -751,3 +751,133 @@
 :root[data-design='launcher'] .nb-scroll {
   scrollbar-color: #c9ccd4 transparent;
 }
+
+/* ------------------------------------------------------------------ notebook export sheet (NotebookExport.tsx) */
+.modal.nbx {
+  width: min(720px, 100%);
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 22px;
+  align-items: start;
+}
+.nbx-preview {
+  position: sticky;
+  top: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  /* a checkerboard shows through where the export is transparent */
+  background: repeating-conic-gradient(#8881 0 25%, #8883 0 50%) 0 0 / 14px 14px;
+  box-shadow: 0 14px 34px -16px #000a, 0 0 0 1px var(--line);
+  min-height: 120px;
+}
+.nbx-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  animation: spFade 0.18s;
+}
+.nbx-ph {
+  display: block;
+  aspect-ratio: 1 / 1.414;
+  background: linear-gradient(100deg, #0000 30%, #fff2 50%, #0000 70%) 0 0 / 200% 100%;
+  animation: nbxShine 1.2s linear infinite;
+}
+@keyframes nbxShine {
+  to {
+    background-position: -200% 0;
+  }
+}
+.nbx-side h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nbx-k {
+  margin: 14px 0 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.nbx-seg .tb-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+}
+.nbx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.nbx-k + .nbx-row {
+  margin-top: 0;
+}
+.nbx-range {
+  flex: 1;
+  min-width: 120px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--btn-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.nbx-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 16px;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+.nbx-check input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.nbx-check small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.nbx-sum {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.nbx-bar {
+  position: relative;
+  margin-top: 12px;
+  height: 26px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--btn-bg);
+  font-size: 12px;
+}
+.nbx-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+  transition: width 0.2s;
+}
+.nbx-bar span {
+  position: relative;
+  display: block;
+  line-height: 26px;
+  padding: 0 10px;
+}
+@media (max-width: 620px) {
+  .modal.nbx {
+    grid-template-columns: 1fr;
+  }
+  .nbx-preview {
+    position: static;
+    width: 46%;
+    margin: 0 auto;
+  }
+}
