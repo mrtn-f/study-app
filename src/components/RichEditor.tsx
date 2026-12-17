@@ -428,8 +428,39 @@ export function RichEditor({
     while (stop && !(/^H[1-6]$/.test(stop.tagName) && +stop.tagName[1] <= level)) stop = stop.nextElementSibling;
     exec('delete');
     // the deletion can leave an empty line behind; it stays (⌘Z restores it exactly)
-    const lastOf = (stop ? stop.previousElementSibling : root.lastElementChild) ?? heading;
+    let lastOf = (stop ? stop.previousElementSibling : root.lastElementChild) ?? heading;
+    // line generators at the end of the section stay last: the text goes above them
+    while (lastOf !== heading && lastOf.classList.contains('linegen')) lastOf = lastOf.previousElementSibling ?? heading;
     const r = document.createRange();
+    if (lastOf !== heading && (lastOf.tagName === 'UL' || lastOf.tagName === 'OL')) {
+      // the section ends in a list: the moved lines become items of that list (bullets, numbers or to-dos)
+      const todo = !!lastOf.lastElementChild?.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+      const lastLi = lastOf.lastElementChild;
+      if (!lastLi) return;
+      // each line: a new item after the last one (native Enter in a list), then its text; all through execCommand,
+      // so ⌘Z undoes it
+      const tail = (el: Element): Node => {
+        let n: Node = el;
+        while (n.lastChild && !(n.lastChild.nodeType === 1 && /^(UL|OL)$/.test((n.lastChild as Element).tagName))) n = n.lastChild;
+        return n;
+      };
+      for (const t of lineItems(html)) {
+        const li = lastOf.lastElementChild!;
+        const end = tail(li);
+        r.setStart(end, end.nodeType === 3 ? (end.textContent ?? '').length : end.childNodes.length);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        exec('insertParagraph');
+        exec('insertHTML', `${todo ? '<input type="checkbox">&nbsp;' : ''}${t}`);
+        r.selectNodeContents(lastOf);
+      }
+      if (ref.current) unnest(ref.current);
+      after();
+      heading.classList.add('rt-moved-to');
+      window.setTimeout(() => heading.classList.remove('rt-moved-to'), 900);
+      return;
+    }
     if (lastOf.tagName === 'P' && !lastOf.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !lastOf.querySelector('img, input, .math-atom')) {
       // an empty line at the end of the section: fill that
       r.selectNodeContents(lastOf);
@@ -459,6 +490,23 @@ export function RichEditor({
     after();
     heading.classList.add('rt-moved-to');
     window.setTimeout(() => heading.classList.remove('rt-moved-to'), 900);
+  };
+  /** the moved text as list item contents: one per line / item (to-do boxes left out, they are added again) */
+  const lineItems = (html: string): string[] => {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    const out: string[] = [];
+    const take = (el: Element) => {
+      el.querySelectorAll(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]').forEach((b) => b.remove());
+      const h = el.innerHTML.replace(/^(\s|&nbsp;)+/, '').trim();
+      if (el.textContent?.replace(/[\u200b\u00a0\s]/g, '') || el.querySelector('img, .math-atom')) out.push(h);
+    };
+    for (const n of Array.from(div.children)) {
+      if (n.tagName === 'UL' || n.tagName === 'OL') Array.from(n.children).forEach(take);
+      else if (n.tagName === 'PRE' || n.tagName === 'TABLE') out.push(esc(n.textContent ?? '').replace(/\n+$/, '').replace(/\n/g, '<br>'));
+      else take(n);
+    }
+    return out;
   };
   /** the selection as block HTML: text from inside one line becomes a line of its own, list items keep their list */
   const sectionHtml = (range: Range): string => {
