@@ -20,7 +20,13 @@ import { DECK_COLORS } from '../src/lib/palette';
 import { dueCount } from '../src/lib/srs';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
-import { binList, binMove, binRestore, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
+import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
+import { exportName, notebookPdf } from '../src/lib/nbExport';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { FILES_DIR } from '../server/paths';
+import { binList, binMove, binRestore, libraryOrganize, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
@@ -45,6 +51,11 @@ Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, r
 questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library.
+library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
+or folder with everything inside (copies get a free name like "Notes copy"), like the file explorer on the Library page.
+notebook_export_pdf saves a handwritten notebook as a PDF file on this Mac (vector handwriting and paper, imported PDF
+pages embedded, typed text selectable); in the app the same export (also as PNG / JPEG page images in a zip, or through
+the share sheet on the iPad) is in the notebook's ⋯ menu → Export, the Library's right-click menu and ⌘K.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
@@ -102,7 +113,7 @@ server.registerTool(
     const lines = ['# MyStudy', '', '## Library folders', ...lib.map((f) => `- ${fpath(f.id)} (${f.id})`), '', '## Library notes & files'];
     for (const i of d.items.filter((x) => x.space !== 'pages' && !x.draft)) {
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
-      lines.push(`- [${i.kind}] ${i.title} (${i.id}) · folder ${fpath(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
+      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
@@ -138,6 +149,8 @@ server.registerTool(
       return it ? [`- ⌘${(n + 1) % 10} opens “${it.title}” (${it.id})`] : [];
     });
     if (fixed.length) lines.push('', '## Notes on a shortcut', ...fixed);
+    const nb = d.settings.notebook;
+    lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);
     return text(lines.join('\n'));
   },
@@ -465,6 +478,54 @@ server.registerTool(
     },
   },
   async (a) => change((d) => pageOrganize(d, a)),
+);
+
+server.registerTool(
+  'library_organize',
+  {
+    description:
+      'Organise the Library like its file explorer: create a folder path, or rename / move / copy a Library file (note, PDF, image, notebook) or a folder with everything inside. Destination folders are paths like "Uni / Algebra" ("" = top level), created if missing. Copies get a free name ("Slides copy.pdf"). Deleting is bin_move.',
+    inputSchema: {
+      action: z.enum(['create_folder', 'rename', 'move', 'copy']),
+      kind: z.enum(['file', 'folder']).describe('What target is (ignored for create_folder)'),
+      target: z.string().optional().describe('The file title / id, or the folder path / name / id (not for create_folder)'),
+      to: z.string().describe('rename: the new name; move / copy: destination folder path ("" = top level); create_folder: the path'),
+    },
+  },
+  async (a) => change((d) => libraryOrganize(d, a)),
+);
+
+server.registerTool(
+  'notebook_export_pdf',
+  {
+    description:
+      'Save a handwritten notebook as a PDF file on this Mac, like Export → PDF in the app: handwriting and paper as vector graphics, imported PDF pages embedded with their text, pictures at full resolution, typed text boxes as selectable text. Writes to ~/Downloads unless "to" names a folder. Page images (PNG / JPEG) are only made in the app.',
+    inputSchema: {
+      notebook: z.string().describe('Notebook title or id'),
+      pages: z.string().optional().describe('A range like "1-3, 5" (default: all pages)'),
+      paper: z.boolean().optional().describe('Include the paper (colour, lines, dots); default true'),
+      to: z.string().optional().describe('Folder to write into (default ~/Downloads); "~" works'),
+    },
+  },
+  async (a) => {
+    const d = readData();
+    const i = findItem(d, a.notebook);
+    if (!i || i.kind !== 'notebook') return text(`No notebook called "${a.notebook}". Use study_overview to see the [notebook] entries.`);
+    const all = i.sheets ?? [];
+    const want = a.pages?.trim() ? parsePages(a.pages, all.length) : all.map((_, n) => n + 1);
+    if (!want.length) return text(`"${a.pages}" names no pages; the notebook has ${all.length}.`);
+    const { bytes, problems } = await notebookPdf(
+      want.map((n) => all[n - 1]),
+      { file: async (id) => (existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null) },
+      { title: i.title, noPaper: a.paper === false },
+    );
+    const dir = (a.to?.trim() || join(homedir(), 'Downloads')).replace(/^~(?=$|\/)/, homedir());
+    mkdirSync(dir, { recursive: true });
+    let file = join(dir, `${exportName(i.title)}.pdf`);
+    for (let n = 2; existsSync(file); n++) file = join(dir, `${exportName(i.title)} ${n}.pdf`);
+    writeFileSync(file, bytes);
+    return text(`Saved ${want.length} page${want.length === 1 ? '' : 's'} of "${i.title}" to ${file}${problems.length ? `\nLeft out: ${problems.join('; ')}` : ''}`);
+  },
 );
 
 server.registerTool('bin_list', { description: 'List what is in the Bin (deleted notes, files, folders, collections and sets) and how many days each has left before it is gone for good.', inputSchema: {} }, async () => text(binList(readData())));

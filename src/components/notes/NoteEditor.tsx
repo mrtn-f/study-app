@@ -326,7 +326,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
         </div>
       </div>
       {insert && (
-        <Popover at={insert} onClose={() => setInsert(null)} width={372}>
+        <Popover at={insert} onClose={() => setInsert(null)} width={372} sheet="Insert">
           <p className="fp-k">Insert</p>
           <div className="nt-grid" onMouseDown={keep}>
             {tiles.map((t) => (

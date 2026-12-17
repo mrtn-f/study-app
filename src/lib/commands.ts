@@ -10,7 +10,8 @@ import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
-import { createNotebook } from './notebook';
+import { addPaper, createNotebook, importPaper } from './notebook';
+import { revealInNavigator } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { hasEditor, runEditorCmd } from './editorBus';
@@ -24,6 +25,7 @@ import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
 import { openImport } from '../components/ImportDialog';
+import { newLibraryPage } from '../components/NewFileMenu';
 import { syncNow } from './syncClient';
 import { hasExamples, removeExamples } from './seed';
 import { DEMO } from '../demo';
@@ -32,6 +34,8 @@ import { HOUR } from './spaces';
 import { newNote } from './notes';
 import { openQuickNote } from '../components/notes/QuickNote';
 import { openCollectionList } from '../components/notes/Collections';
+import { openNotebookExport } from '../components/NotebookExport';
+import { canShareFiles } from './notebookExport';
 
 const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
   const n = newNote(patch);
@@ -51,6 +55,24 @@ function openNoteId(c: ActionCtx): string {
   const tab = g?.tabs.find((t) => t.id === g.active);
   return tab?.kind === 'item' && c.data.items.find((i) => i.id === tab.ref)?.kind === 'note' ? tab.ref : '';
 }
+
+/** the file in the focused Library window */
+const focusedItem = (c: ActionCtx): string | undefined => {
+  const { ws } = c.ws;
+  const find = (n: typeof ws.root): string | undefined => {
+    if (!n) return undefined;
+    if (n.type === 'group') return n.id === ws.focus ? n.tabs.find((t) => t.id === n.active && t.kind === 'item')?.ref : undefined;
+    return find(n.a) ?? find(n.b);
+  };
+  return [ws.root, ...ws.floats.map((f) => f.group)].map(find).find(Boolean);
+};
+
+/** the notebook to export: the one in the focused window, else the one used last */
+const exportTarget = (c: ActionCtx): string | undefined => {
+  const f = focusedItem(c);
+  if (f && c.data.items.some((i) => i.id === f && i.kind === 'notebook')) return f;
+  return c.data.items.filter((i) => i.kind === 'notebook' && !i.space).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id;
+};
 
 export interface ActionCtx {
   data: Dataset;
@@ -174,10 +196,87 @@ export const ACTIONS: Action[] = [
     keywords: 'handwriting pencil draw sketch paper goodnotes ink lined grid',
     run: (c) => c.nav.openItem(createNotebook(c.update)),
   },
+  {
+    id: 'notebook-export-pdf',
+    title: 'Export notebook as PDF',
+    hint: 'The open notebook (or the last one you used) as a sharp PDF: all pages or a range, with or without paper',
+    icon: 'pdf',
+    keywords: 'export save download pdf notebook handwriting pages print goodnotes',
+    when: (c) => !!exportTarget(c),
+    run: (c) => openNotebookExport(exportTarget(c)!, { format: 'pdf' }),
+  },
+  {
+    id: 'notebook-export-images',
+    title: 'Export notebook as images',
+    hint: 'Every page as a PNG or JPEG, in a zip',
+    icon: 'image',
+    keywords: 'export save download png jpeg jpg pictures zip notebook pages photos',
+    when: (c) => !!exportTarget(c),
+    run: (c) => openNotebookExport(exportTarget(c)!, { format: 'images' }),
+  },
+  {
+    id: 'notebook-share',
+    title: 'Share notebook',
+    hint: 'Send it as a PDF or images through the share sheet (Files, AirDrop, Mail …)',
+    icon: 'upload',
+    keywords: 'share send airdrop mail files icloud notebook pdf',
+    when: (c) => !!exportTarget(c) && canShareFiles(),
+    run: (c) => openNotebookExport(exportTarget(c)!),
+  },
+  {
+    id: 'library-files',
+    title: 'Browse Library files',
+    hint: 'The file explorer on the Library page: rename, copy, move, delete, new folders',
+    icon: 'folder',
+    keywords: 'finder explorer files folders browse rename copy move duplicate paste organise organize manage',
+    run: (c) => {
+      c.nav.go('library');
+      window.setTimeout(() => document.querySelector<HTMLElement>('.fx-body')?.focus(), 120);
+    },
+  },
+  {
+    id: 'notebook-paper',
+    title: 'Notebook paper',
+    hint: 'Default paper for new notebooks and pages: light, dark or your own',
+    icon: 'notebook',
+    keywords: 'template dark paper lined grid dotted cornell custom import default page background',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    },
+  },
+  {
+    id: 'notebook-paper-import',
+    title: 'Import a notebook paper',
+    hint: 'Use an image or a PDF page as paper for notebook pages',
+    icon: 'upload',
+    keywords: 'custom template paper background notebook',
+    run: (c) => {
+      void pickFiles('image/*,.pdf,application/pdf').then(async ([f]) => {
+        if (!f) return;
+        if (c.demo) return toast('Custom papers can’t be added in demo mode');
+        const p = await importPaper(f);
+        c.update((d) => addPaper(d, p));
+        toast(`“${p.name}” is now a paper — pick it in a notebook's Paper menu`);
+      });
+    },
+  },
+  {
+    id: 'library-show-file',
+    title: 'Show this file in the navigator',
+    hint: 'Folds open the folders of the file in the focused window',
+    icon: 'folder',
+    keywords: 'reveal locate find where folder tab',
+    when: (c) => !!focusedItem(c),
+    run: (c) => {
+      const id = focusedItem(c);
+      if (id) revealInNavigator(id, true);
+    },
+  },
   { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: () => openImport() },
   { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => openImport() },
   { id: 'new-temp-page', title: 'New temporary note', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer page', run: (c) => addNote(c, { expiresAt: Date.now() + 24 * HOUR }) },
-  { id: 'new-library-page', title: 'New page in the Library', hint: 'Choose its folder in the Library', icon: 'page', keywords: 'create note file folder', run: (c) => c.nav.go('library') },
+  { id: 'new-library-page', title: 'New page in the Library', hint: 'Opens right away; type its name', icon: 'page', keywords: 'create note file folder document', run: (c) => void newLibraryPage(c.update, c.nav, null) },
   { id: 'import-pdf', title: 'Import a PDF', icon: 'pdf', keywords: 'slides script upload', run: (c) => void pickFiles('.pdf').then((f) => importAny(c, f)) },
   {
     id: 'review',
@@ -406,6 +505,15 @@ export const ACTIONS: Action[] = [
     icon: 'columns',
     keywords: 'sidebar collapse expand',
     run: (c) => c.setUi('nav.collapsed', c.data.settings.ui['nav.collapsed'] === '1' ? '0' : '1'),
+  },
+  {
+    id: 'tablet-sidebar',
+    title: 'iPad: switch between tab bar and sidebar',
+    hint: 'The sections as a floating tab bar at the top, or as a sidebar on the left',
+    icon: 'sidebar',
+    keywords: 'ipad tab bar tabs sidebar navigation sections layout',
+    when: () => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet',
+    run: (c) => c.setUi('tablet.sidebar', c.data.settings.ui['tablet.sidebar'] === '1' ? '0' : '1'),
   },
   {
     id: 'nav-mode',

@@ -7,7 +7,7 @@ Browser preview with sample data and no server: `npm run build:demo` → `dist-d
 `docs/MACOS_APP.md`.
 **iPad / iPhone app** (Capacitor, `ios/`, `capacitor.config.ts`): `npm run ios:open` → Xcode → ▶ Run (free Apple ID:
 reinstall every 7 days); `npm run ios:preview` runs the native build in a browser. iOS-only code is in `src/native/`
-(on-device `/api`, storage, Azure sync with the Mac's connection code, iPhone tab bar) + `src/styles/mobile.css`; the
+(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad floating tab bar ↔ sidebar `TabletShell.tsx`, iPhone floating tab bar `PhoneShell.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
 shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Details: **`docs/IOS_APP.md`**.
 
 ## Data
@@ -106,6 +106,15 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   crossing the edge breaks the surface only there (a dent + a short ripple, computed from time); a quick pass reverses
   before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
   Deleting asks first (`confirmDialog`).
+- **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
+  shared with the connector's `library_organize`): breadcrumb (drop target), list / grid / large previews like the Bin
+  (`ui['fx.view']`, `fx.sort`, `fx.folder`), search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V,
+  ⌘D duplicate ("… copy" names), drag onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after
+  asking. Files from the computer dropped on it are imported into that folder.
+- **"+ File"** (`NewFileMenu.tsx`): Page / Notebook / Import a PDF / other files; opens at once, a page with its title
+  selected (`focusPageTitle` in NoteView). Closing the tab of an untouched new file removes it (`isUntouchedNew`, in
+  `close` of workspace.tsx). Clicking a tab reveals its file in the navigator (`revealInNavigator`); the ⋯ in a
+  window's tab bar is the document menu (`DocMenu.tsx`: show, rename, duplicate, move, export, review, close, delete).
 - **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
   subfolders (kept as folders) or only their direct files, destination picker; card files go to the Workshop.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
@@ -114,7 +123,15 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - Views: `NoteView.tsx` (Read / Edit / Split, outline, ⌘E highlight), `PdfView.tsx` (pdf.js, text layer, ink pen /
   marker / eraser, anchors `p12`, pinch zoom, LiquidText-style workspace: `item.excerpts` = excerpt cards + notes on a
   canvas beside the PDF, marks in the PDF), `NotebookView.tsx` (kind `notebook`, `item.sheets`: paper templates, PDF
-  pages / images as pages, placed images, text boxes; `src/lib/notebook.ts`).
+  pages / images as pages, placed images, text boxes; `src/lib/notebook.ts`). Paper ids (`src/lib/papers.ts`, pure):
+  `lined`, `dark:lined` (`Sheet.dark`), `custom:<id>` (`settings.notebook.papers`, an image / PDF page as `Sheet.bg`
+  with `bg.paper`); `settings.notebook.paper` is the default for new notebooks and "+ Page" (which no longer asks).
+  Paper menu in the notebook toolbar, each page's ⋯, Settings → Notebooks (`PaperPicker.tsx`).
+  **Export** (`NotebookExport.tsx`, `openNotebookExport(id)`; ⋯ menu, explorer right-click, ⌘K): PDF built from the data
+  with pdf-lib (`src/lib/nbExport.ts`, pure, also the connector's `notebook_export_pdf`: vector ink via `inkPaths` +
+  paper via `paperMarks` (keep in step with ink.css), embedded PDF pages, Helvetica text), page images rendered from that
+  PDF with pdf.js (`src/lib/notebookExport.ts`, zip with jszip), saved or shared (`src/native/share.ts` on the device).
+  Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, coalesced
   points, drag eraser). Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
   file clean-up and both sync engines rely on it, so add new file references there.

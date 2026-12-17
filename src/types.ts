@@ -87,8 +87,10 @@ export interface Sheet {
   template: SheetTemplate;
   /** height / width (A4 portrait = 1.414; an imported PDF page keeps its own) */
   ratio: number;
-  /** an imported PDF page or image as the paper */
-  bg?: { fileId: string; kind: 'pdf' | 'image'; page?: number };
+  /** dark paper (the template's lines drawn light on a dark page) */
+  dark?: boolean;
+  /** an imported PDF page or image as the paper; `paper` = the id of the custom paper template it came from */
+  bg?: { fileId: string; kind: 'pdf' | 'image'; page?: number; paper?: string };
   ink: InkStroke[];
   images?: PlacedImage[];
   texts?: SheetText[];
@@ -277,6 +279,21 @@ export interface Settings {
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */
   reviewHabitId?: string;
   newPerDay: number;
+  /** notebooks: the paper for new notebooks and "+ Page" (lib/notebook.ts paper ids) and imported custom papers */
+  notebook?: { paper?: string; papers?: PaperTemplate[] };
+}
+
+/** a custom notebook paper: an imported image or PDF page used as the background of new pages */
+export interface PaperTemplate {
+  id: string;
+  name: string;
+  fileId: string;
+  kind: 'pdf' | 'image';
+  /** PDF page (1-based) */
+  page?: number;
+  /** height / width */
+  ratio: number;
+  createdAt: number;
 }
 
 export interface Dataset {

@@ -16,6 +16,18 @@ import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
 
 type Mode = 'read' | 'edit' | 'split';
 
+/* a page just made with "+ File" opens with its title selected, ready to type over "Untitled page" */
+let titleFor = '';
+export const focusPageTitle = (itemId: string) => void (titleFor = itemId);
+const titleRef = (itemId: string) => (el: HTMLInputElement | null) => {
+  if (!el || titleFor !== itemId) return;
+  titleFor = '';
+  window.setTimeout(() => {
+    el.focus();
+    el.select();
+  }, 60);
+};
+
 export function NoteView({
   item,
   anchor,
@@ -209,7 +221,7 @@ export function NoteView({
           <div className="note-read note-rich">
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
-              <input className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} aria-label="Page title" />
+              <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
             </div>
             <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onWiki={(t) => onWiki(t, item.id)} />
           </div>
@@ -243,7 +255,7 @@ export function NoteView({
           <div className="note-read" ref={readRef}>
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
-              <input className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} aria-label="Page title" />
+              <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
               {linkedDecks.length > 0 && (
                 <div className="chips">
                   {linkedDecks.map((d) => (

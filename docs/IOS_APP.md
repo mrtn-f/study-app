@@ -20,7 +20,9 @@ iPad / iPhone app ──HTTPS + key──▶ Azure Function ◀──sync engine
 | Storage | `src/native/storage.ts` | the dataset + PDFs / images in the app's Documents folder (Capacitor Filesystem). iOS never clears it like web storage, and it is in the device backup. Files are shown straight from disk |
 | Sync | `src/native/sync.ts` | the same rules as the Mac's `server/sync.ts`: push / pull every few seconds, item-wise merge (`src/lib/merge.ts`) when both sides changed, files uploaded once and downloaded when needed |
 | Start-up | `src/native/boot.ts` | device class on `<html data-native data-device>`, no page zoom, keyboard, long-press menus |
-| iPhone frame | `src/native/PhoneShell.tsx`, `src/styles/mobile.css` | tab bar (Start + the first three sections + More), Library one file at a time |
+| iPad frame | `src/native/TabletShell.tsx`, `src/styles/mobile.css` | floating tab bar at the top (sidebar button turns it into a sidebar, `ui['tablet.sidebar']`), Search, New (+) and More at the top right |
+| iPhone frame | `src/native/PhoneShell.tsx`, `src/styles/mobile.css` | floating glass tab bar (Start + the first three sections + More) with a round Search button beside it; shrinks while scrolling down. Library one file at a time |
+| Hold menus | `src/native/longPress.ts` | holding something opens its menu; the held thing lifts over a blurred page and the menu moves beside it |
 
 Everything iOS-only lives in `src/native/` and `src/styles/mobile.css`; the shared code only checks `NATIVE` in a few
 places (`src/lib/api.ts` file URLs, Settings → Sync, the navigator's hover mode, the Start page's calendar card).
@@ -38,6 +40,8 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   background after a sync).
 - **Without sync** the iPad / iPhone app works on its own (data only on that device). Settings → Backups → "Back up now"
   opens the share sheet with the data file.
+- **Exporting notebooks** (⋯ → PDF… / Images…, ⌘K) ends in the share sheet too (`src/native/share.ts`: written to the
+  app's cache, handed to Share, removed two minutes later).
 
 ## Features on the iPad / iPhone
 
@@ -56,7 +60,13 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   write on. Text boxes with the T tool. Undo / redo.
 - **Touch**: hold a row in the file navigator (or anything with a right-click menu) for its menu; the navigator's
   "open on hover" mode is off on touch screens.
-- **iPhone**: tab bar at the bottom; Library shows the files until you open one, then the file fills the screen — tap
+- **Looks like an iPad / iPhone app**: the iPad has a floating tab bar at the top centre (tap the sidebar button, or ⌘K
+  "iPad: switch between tab bar and sidebar", for a sidebar with labels; the two morph into each other), Search, New (+)
+  and More (Bin, Settings) at the top right. Holding a note, file or folder lifts it over a blurred page with a bigger
+  iOS-style menu beside it. Dialogs have bigger buttons with Cancel on the left; on the iPhone they slide up as sheets
+  from the bottom, and a note's **Insert** is a bottom sheet (drag the grabber down to close it). In a card review, swipe
+  an answered card left for Again or right for Good; on the iPhone the grade buttons are big and in thumb reach.
+- **iPhone**: a floating glass tab bar at the bottom with a round Search button (it shrinks to icons while you scroll down); Library shows the files until you open one, then the file fills the screen — tap
   Library again for the files. Splits stack.
 
 ### Not on the iPad / iPhone (they run on the Mac)
