@@ -76,7 +76,11 @@ that keep them in RTFD (Apple Notes, Pages): `GET /api/clipboard/rich` (`server/
 with one `![Header](src) Caption` per line, a non-editable block whose fields write data attributes that htmlToMarkdown reads.
 A click on a gallery picture opens it large (`GalleryViewer.tsx`, ← / →); a double click (editor) opens the cutout editor:
 a dashed frame of the tile's shape to drag / zoom (wheel, corners, slider), saved as `![H](src "crop:x,y,z")` and drawn
-with `cropStyle` (object-position + scale around the same point).
+with `cropStyle` (object-position + scale around the same point). "Past the edges" / "Whole picture" there:
+`"crop:free,l,t,w,h"` (% of the picture, black around it, `.g-free`). `::: gallery m scroll` (Scroll switch in the bar):
+two rows high, measured by `fitScroll` in GalleryViewer.tsx. Backspace / Delete beside a gallery only moves the caret
+(`galleryGuard`); `linesIn` / `unnest` (editorLists.ts) keep galleries out of lists. ⌘V after clicking a gallery adds
+the pasted pictures to it (`pickedGallery`).
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
 syntax right); hides on release (macOS sends no keyup

@@ -22,7 +22,7 @@ import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
 import { galleryAspect, openGalleryViewer } from './GalleryViewer';
 import { readRichClipboard, richClipboardAvailable } from '../lib/api';
-import { dataUrlBlob, fetchBlob, htmlHasImages, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
+import { dataUrlBlob, fetchBlob, htmlHasImages, imageFiles, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -1113,6 +1113,13 @@ export function RichEditor({
         tpl.innerHTML = galleryHtml({ ...galleryOfElement(g), size }, imageSrc, true);
         g.replaceWith(tpl.content.firstElementChild!);
       });
+    } else if (btn?.classList.contains('g-scroll-t')) {
+      domChange([g], () => {
+        const gal = galleryOfElement(g);
+        const tpl = document.createElement('template');
+        tpl.innerHTML = galleryHtml({ ...gal, scroll: !gal.scroll }, imageSrc, true);
+        g.replaceWith(tpl.content.firstElementChild!);
+      });
     } else if (btn?.classList.contains('g-remove')) {
       // through the editor's delete, so ⌘Z brings it back
       const r = document.createRange();
@@ -1122,6 +1129,56 @@ export function RichEditor({
       exec('delete');
       after();
     }
+    return true;
+  };
+  /**
+   * Backspace at the start of the line below a gallery (Delete at the end of the line above it) never deletes the
+   * gallery: the caret jumps to the line above it (below it for Delete), made when there is none.
+   */
+  const galleryGuard = (e: RKeyboardEvent<HTMLDivElement>): boolean => {
+    if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const root = ref.current;
+    const s = window.getSelection();
+    if (!root || !s?.rangeCount || !s.isCollapsed) return false;
+    const r = s.getRangeAt(0);
+    const back = e.key === 'Backspace';
+    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && (n as HTMLElement).classList.contains('gallery');
+    let gal: HTMLElement | null = null;
+    if (r.startContainer === root) {
+      const c = root.childNodes[back ? r.startOffset - 1 : r.startOffset];
+      if (isGal(c)) gal = c;
+    } else {
+      let top: Node = r.startContainer;
+      while (top.parentNode && top.parentNode !== root) top = top.parentNode;
+      if (top.parentNode !== root || top.nodeType !== 1) return false;
+      const line = top as HTMLElement;
+      const sib = back ? line.previousElementSibling : line.nextElementSibling;
+      if (!isGal(sib)) return false;
+      // only with the caret at the very start (end) of that block
+      const part = document.createRange();
+      part.selectNodeContents(line);
+      if (back) part.setEnd(r.startContainer, r.startOffset);
+      else part.setStart(r.startContainer, r.startOffset);
+      if (part.toString().replace(/\u200b/g, '') || part.cloneContents().querySelector('img, .math-atom, input:not([type=checkbox])')) return false;
+      gal = sib;
+    }
+    if (!gal) return false;
+    e.preventDefault();
+    const textBlock = (el: Element | null): el is HTMLElement => !!el && !el.classList.contains('gallery') && !el.classList.contains('linegen') && el.getAttribute('contenteditable') !== 'false' && !el.classList.contains('math-block');
+    let to = back ? gal.previousElementSibling : gal.nextElementSibling;
+    if (!textBlock(to)) {
+      const p = document.createElement('p');
+      p.appendChild(document.createElement('br'));
+      if (back) gal.before(p);
+      else gal.after(p);
+      to = p;
+      save(true);
+    }
+    // into the nearest line of a list / quote
+    let into = to as HTMLElement;
+    while (/^(UL|OL|BLOCKQUOTE)$/.test(into.tagName) && (back ? into.lastElementChild : into.firstElementChild)) into = (back ? into.lastElementChild : into.firstElementChild) as HTMLElement;
+    caretIn(into, !back);
+    into.scrollIntoView({ block: 'nearest' });
     return true;
   };
   /** a gallery picture large: a click shows it, a double click opens the cutout editor (GalleryViewer.tsx) */
@@ -1176,6 +1233,8 @@ export function RichEditor({
       }
       return;
     }
+    if (!e.metaKey && !e.ctrlKey && !['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) pickGallery(null);
+    if (galleryGuard(e)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (slash) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -1446,6 +1505,23 @@ export function RichEditor({
     if ((e.target as HTMLElement).closest?.('.linegen')) return;
     const pics = imageFilesOf(e.clipboardData);
     // into a gallery's header / caption: text stays plain; pictures join the gallery
+    // into the gallery clicked last: the pictures become new entries (also pictures inside copied HTML)
+    const picked = pickedGallery.current;
+    if (picked?.isConnected && onImage && !galleryField(e.target)) {
+      const html = e.clipboardData.getData('text/html');
+      if (pics.length) {
+        e.preventDefault();
+        void addToGallery(picked, pics);
+        return;
+      }
+      if (html && htmlHasImages(html)) {
+        e.preventDefault();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const urls = Array.from(doc.querySelectorAll('img')).map((i) => i.getAttribute('src') ?? '').filter(Boolean);
+        void imageFiles(urls).then((f) => (f.length ? addToGallery(picked, f) : toast('That picture could not be loaded')));
+        return;
+      }
+    }
     const field = galleryField(e.target);
     if (field) {
       const g = field.closest('.gallery') as HTMLElement;
@@ -1555,9 +1631,31 @@ export function RichEditor({
   /* ---------------------------------------------------------- dragging a picture (press on it and move)
    * A picture in the text or in a gallery: drop it somewhere in the text (a caret shows where), into a gallery (between
    * its pictures), or move it inside its gallery. Pictures leaving a gallery keep their header as alt text. */
+  /** the gallery clicked last (not its fields): ⌘V adds the pasted pictures to it (onPaste) */
+  const pickedGallery = useRef<HTMLElement | null>(null);
+  const pickGallery = (g: HTMLElement | null) => {
+    if (pickedGallery.current === g) return;
+    pickedGallery.current?.classList.remove('g-picked');
+    pickedGallery.current = g;
+    g?.classList.add('g-picked');
+  };
+  useEffect(() => {
+    // a click outside the editor, or typing in it, lets go of the gallery
+    const down = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest?.('.gallery.g-edit')) pickGallery(null);
+    };
+    window.addEventListener('pointerdown', down, true);
+    return () => window.removeEventListener('pointerdown', down, true);
+  }, []);
   const onPointerDown = (e: React.PointerEvent) => {
     const el = e.target as HTMLElement;
     const root = ref.current;
+    const clickedGallery = el.closest?.('.gallery.g-edit') as HTMLElement | null;
+    if (clickedGallery && root?.contains(clickedGallery) && !galleryField(el)) {
+      pickGallery(clickedGallery);
+      // the keyboard in the editor, so ⌘V reaches it
+      if (document.activeElement !== root) root.focus({ preventScroll: true });
+    } else pickGallery(null);
     if (!root || !(el instanceof HTMLImageElement) || e.button !== 0 || e.pointerType === 'touch' || !root.contains(el)) return;
     const fig = el.classList.contains('g-pic') ? (el.closest('figure.g-item') as HTMLElement | null) : null;
     if (!fig && !el.classList.contains('note-img')) return;

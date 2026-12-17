@@ -295,6 +295,43 @@ describe('gallery block', () => {
     expect(parseCrop('120,-3,9')).toEqual({ x: 100, y: 0, z: 6 });
     expect(normCrop({ x: 50, y: 50, z: 1 })).toBeUndefined();
   });
+  it('never becomes a list: a bullet toggle around it and one put into a list item', async () => {
+    const { toggleList, unnest } = await import('../src/lib/editorLists');
+    const root = document.createElement('div');
+    root.innerHTML = '<p>one</p>' + renderMarkdown('::: gallery m\n![](file:b_1111)\n:::\n', { editable: true }) + '<p>two</p>';
+    document.body.append(root);
+    const r = document.createRange();
+    r.setStart(root.firstChild!.firstChild!, 0);
+    r.setEnd(root.lastChild!.firstChild!, 3);
+    toggleList(root, r, 'ul');
+    expect(Array.from(root.children).map((c) => c.tagName + (c.classList.contains('gallery') ? '.gallery' : ''))).toEqual(['UL', 'DIV.gallery', 'UL']);
+    expect(root.querySelector('li .gallery')).toBeNull();
+    // a gallery that got into a list item is lifted out again
+    const g = root.querySelector('.gallery')!;
+    root.querySelector('li')!.append(g);
+    unnest(root);
+    expect(g.parentElement).toBe(root);
+    expect(htmlToMarkdown(root)).toBe('- one\n\n::: gallery m\n![](file:b_1111)\n:::\n\n- two\n');
+    root.remove();
+  });
+  it('keeps the scroll switch', () => {
+    const src = '::: gallery l scroll\n![](file:b_1111)\n:::\n';
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(src, { editable: true });
+    expect(div.querySelector('.gallery')!.classList.contains('g-scroll')).toBe(true);
+    expect(htmlToMarkdown(div)).toBe(src);
+    expect(renderMarkdown(src)).toContain('class="gallery g-l g-scroll"');
+  });
+  it("keeps a cutout past the picture's edges", async () => {
+    const { parseCrop, cropStyle } = await import('../src/lib/gallery');
+    const src = '::: gallery m\n![Leaf](file:b_1111 "crop:free,-10,5,120,90") Veins\n:::\n';
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(src, { editable: true });
+    expect(div.querySelector('.g-frame')!.classList.contains('g-free')).toBe(true);
+    expect(htmlToMarkdown(div)).toBe(src);
+    expect(parseCrop('free,-10,5,120,90')).toEqual({ free: true, l: -10, t: 5, w: 120, h: 90 });
+    expect(cropStyle(parseCrop('free,-10,5,120,90'))).toContain('width:83.333%');
+  });
   it('does not take ::: lines that are not galleries', () => {
     expect(renderMarkdown('::: note\ntext\n:::')).not.toContain('gallery');
   });
