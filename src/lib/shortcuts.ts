@@ -4,6 +4,8 @@
  *   ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings. (⌘H stays the system's Hide.)
  * - ⌘1 … ⌘9, ⌘0 run up to 10 favourite actions (search actions from lib/commands.ts). Star an action in the ⌘K
  *   search or in Settings → Shortcuts; the order there is the number order. Stored as `ui['cmd.favorites']` (JSON).
+ *   A favourite can also open a fixed note: "note:<item id>" (Settings → Shortcuts → "Open a fixed note…", then pick
+ *   the note at the top of that row; "note:" while none is picked yet).
  */
 import type { Page } from '../nav';
 import { isMacPlatform } from './platform';
@@ -58,3 +60,8 @@ export function favIndexFor(e: KeyboardEvent): number {
   const d = Number(m[1]);
   return d === 0 ? 9 : d - 1;
 }
+
+/** favourites that open a fixed note: "note:<item id>" ("note:" = not picked yet) */
+export const NOTE_FAV = 'note:';
+export const isNoteFav = (id: string) => id.startsWith(NOTE_FAV);
+export const noteOfFav = (id: string) => (isNoteFav(id) ? id.slice(NOTE_FAV.length) : '');

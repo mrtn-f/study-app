@@ -66,11 +66,34 @@ export function FolderList({
   );
 }
 
-export function Popover({ at, onClose, children, width = 280 }: { at: DOMRect | { left: number; bottom: number; top?: number }; onClose: () => void; children: ReactNode; width?: number }) {
+/** on the iPhone app a Popover given `sheet` (its title) opens as a bottom sheet instead (drag the grabber down to close) */
+const phoneSheets = () => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'phone';
+
+export function Popover({
+  at,
+  onClose,
+  children,
+  width = 280,
+  sheet,
+}: {
+  at: DOMRect | { left: number; bottom: number; top?: number };
+  onClose: () => void;
+  children: ReactNode;
+  width?: number;
+  sheet?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    // pointerdown in the capture phase: drawing surfaces cancel the pointer's default, so no mousedown ever comes
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element;
+      // the button that opened it toggles it itself (closing here would let its click open it again)
+      if (t.closest?.('[data-pop-toggle]')) return;
+      if (ref.current && !ref.current.contains(t)) {
+        // a tap on a page to close the menu doesn't also draw a dot there
+        if (t.closest?.('.nb-sheet, .pdf-page')) e.stopPropagation();
+        onClose();
+      }
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -78,14 +101,45 @@ export function Popover({ at, onClose, children, width = 280 }: { at: DOMRect | 
         onClose();
       }
     };
-    const t = window.setTimeout(() => document.addEventListener('mousedown', down), 0);
+    const t = window.setTimeout(() => document.addEventListener('pointerdown', down, true), 0);
     window.addEventListener('keydown', key, true);
     return () => {
       window.clearTimeout(t);
-      document.removeEventListener('mousedown', down);
+      document.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key, true);
     };
   }, [onClose]);
+  const [drag, setDrag] = useState(0);
+  const dragFrom = useRef<number | null>(null);
+  if (sheet && phoneSheets())
+    return createPortal(
+      <div className="sheet-back">
+        <div ref={ref} className="fp-pop sheet" role="dialog" aria-label={sheet} style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
+          <div
+            className="sheet-head"
+            onPointerDown={(e) => {
+              if ((e.target as Element).closest('button')) return;
+              dragFrom.current = e.clientY;
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => dragFrom.current !== null && setDrag(Math.max(0, e.clientY - dragFrom.current))}
+            onPointerUp={() => {
+              dragFrom.current = null;
+              if (drag > 90) onClose();
+              setDrag(0);
+            }}
+          >
+            <span className="sheet-grab" />
+            <h2>{sheet}</h2>
+            <button className="sheet-x" onClick={onClose} aria-label="Close">
+              <Icon name="x" size={17} stroke={2.2} />
+            </button>
+          </div>
+          {children}
+        </div>
+      </div>,
+      document.body,
+    );
   const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
   const below = at.bottom + 6;
   const up = below > window.innerHeight - 320;

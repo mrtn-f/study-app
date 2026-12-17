@@ -1,5 +1,6 @@
 /*
- * Pure dataset changes behind the connector's tools for quizzes, the Notes section (Pages), the Bin and supersets.
+ * Pure dataset changes behind the connector's tools for quizzes, the Notes section (Pages), the Bin, supersets and
+ * Library files and folders (library_organize).
  * mcp/server.ts wires them to MCP tools; tests/connector.test.ts covers them. Each returns the new dataset (unchanged
  * when nothing could be done) and the message Claude gets back.
  */
@@ -11,6 +12,7 @@ import { decksInGroup, ensureGroupPath, groupPath, moveGroup, pathLabel, removeG
 import { folderPath, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
 import { uid } from '../src/lib/ids';
 import { DECK_COLORS } from '../src/lib/palette';
+import { copyEntries, moveEntries, renameEntry, type Picked } from '../src/lib/explorer';
 
 export interface Out {
   d: Dataset;
@@ -325,4 +327,82 @@ export function supersetManage(d: Dataset, a: SupersetChange): Out {
   if (!decks.length) return { d, msg: `Superset ${label} holds no sets.` };
   const active = a.action === 'activate';
   return { d: setActive(d, decks.map((k) => k.id), active), msg: `${decks.length} set(s) in ${label} made ${active ? 'active' : 'inactive'}.` };
+}
+
+/* ------------------------------------------------------------------------------------------------ Library files */
+
+export interface LibraryChange {
+  /** what to change: a Library file (note, PDF, image, notebook) or folder — title / name, path, or id */
+  target?: string;
+  kind: 'file' | 'folder';
+  action: 'create_folder' | 'rename' | 'move' | 'copy';
+  /** rename: the new name; move / copy: the destination folder path ("" = top level, created if missing); create_folder: the path */
+  to: string;
+}
+
+/** a Library folder by id, exact path ("Uni / Algebra") or unique name */
+function libFolder(d: Dataset, ref: string): { hit?: Folder; err?: string } {
+  const lib = d.folders.filter((f) => f.space !== 'pages');
+  const byPath = lib.find((f) => lc(fpath(d, f.id)) === lc(ref.replace(/\s*\/\s*/g, ' / ')));
+  if (byPath) return { hit: byPath };
+  return pick(lib, ref, (f) => f.name, 'Library folder');
+}
+
+/** a Library folder path, created as needed; "" = top level */
+export function ensureLibraryPath(d: Dataset, path: string): { d: Dataset; id: string | null } {
+  let parent: string | null = null;
+  let out = d;
+  for (const name of path.split('/').map((x) => x.trim()).filter(Boolean)) {
+    const hit = out.folders.find((f) => f.space !== 'pages' && f.parentId === parent && lc(f.name) === lc(name));
+    if (hit) parent = hit.id;
+    else {
+      const f: Folder = { id: uid('f'), name, parentId: parent, color: DECK_COLORS[out.folders.length % DECK_COLORS.length], createdAt: Date.now() };
+      out = { ...out, folders: [...out.folders, f] };
+      parent = f.id;
+    }
+  }
+  return { d: out, id: parent };
+}
+
+export function libraryOrganize(d0: Dataset, a: LibraryChange): Out {
+  if (a.action === 'create_folder') {
+    if (!a.to.trim()) return { d: d0, msg: 'Pass the folder path in "to", e.g. "Uni / Algebra".' };
+    const r = ensureLibraryPath(d0, a.to);
+    return { d: r.d, msg: r.d === d0 ? `The folder ${fpath(d0, r.id)} already exists (${r.id}).` : `Created ${fpath(r.d, r.id)} (${r.id}).` };
+  }
+  if (!a.target?.trim()) return { d: d0, msg: 'Pass the file or folder in "target".' };
+  let p: Picked;
+  let label: string;
+  if (a.kind === 'folder') {
+    const { hit, err } = libFolder(d0, a.target);
+    if (!hit) return { d: d0, msg: err! };
+    p = { items: [], folders: [hit.id] };
+    label = `the folder ${fpath(d0, hit.id)}`;
+  } else {
+    const { hit, err } = pick(
+      d0.items.filter((i) => i.space !== 'pages'),
+      a.target,
+      (i) => i.title,
+      'Library file',
+    );
+    if (!hit) return { d: d0, msg: err! };
+    p = { items: [hit.id], folders: [] };
+    label = `"${hit.title}"`;
+  }
+  if (a.action === 'rename') {
+    if (!a.to.trim()) return { d: d0, msg: 'Pass the new name in "to".' };
+    const d = renameEntry(d0, a.kind === 'folder' ? 'folder' : 'item', p.folders[0] ?? p.items[0], a.to);
+    return { d, msg: `Renamed ${label} to "${a.to.trim()}".` };
+  }
+  const dest = ensureLibraryPath(d0, a.to);
+  const where = dest.id ? fpath(dest.d, dest.id) : 'the Library top level';
+  if (a.action === 'move') {
+    const r = moveEntries(dest.d, p, dest.id);
+    if (r.skipped) return { d: d0, msg: 'A folder can’t go inside itself.' };
+    return { d: r.data, msg: r.moved ? `Moved ${label} to ${where}.` : `${label} is already in ${where}.` };
+  }
+  const r = copyEntries(dest.d, p, dest.id);
+  const id = r.ids.folders[0] ?? r.ids.items[0];
+  const copy = r.data.folders.find((f) => f.id === id)?.name ?? r.data.items.find((i) => i.id === id)?.title;
+  return { d: r.data, msg: `Copied ${label} to ${where} as "${copy}" (${id}).` };
 }

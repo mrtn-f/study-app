@@ -2,6 +2,7 @@
  * A review session: today's queue of one set ('' = all sets). After answering, rate the card (Again / Hard / Good /
  * Easy, keys 1–4; for MC / gap / TF the matching rating is suggested). "Again" brings the card back in this session.
  * When the queue is empty and a MyCalendar habit is chosen in Settings, it gets ticked.
+ * Touch: once answered, swipe the card left for Again or right for Good (it follows the finger and flies out).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, CardSource, ReviewLog } from '../types';
@@ -102,6 +103,36 @@ export function Review({
 
   const left = queue.length - pos;
 
+  // touch: swipe an answered card left (Again) or right (Good)
+  const [swipe, setSwipe] = useState(0);
+  const from = useRef<{ x: number; y: number; id: number } | null>(null);
+  const SWIPE = 90;
+  const swipeProps = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'touch' || !outcome) return;
+      from.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const f = from.current;
+      if (!f || f.id !== e.pointerId) return;
+      const dx = e.clientX - f.x;
+      if (Math.abs(e.clientY - f.y) > Math.abs(dx) * 1.2 && Math.abs(dx) < 20) return void (from.current = null); // a scroll
+      setSwipe(dx);
+    },
+    onPointerUp: () => {
+      const dx = swipe;
+      from.current = null;
+      if (Math.abs(dx) > SWIPE && outcome) {
+        setSwipe(dx > 0 ? 600 : -600);
+        window.setTimeout(() => {
+          setSwipe(0);
+          rate(dx > 0 ? 3 : 1);
+        }, 160);
+      } else setSwipe(0);
+    },
+    onPointerCancel: () => ((from.current = null), setSwipe(0)),
+  };
+
   if (!queue.length)
     return (
       <div className={`review empty ${embedded ? 'embedded' : ''}`}>
@@ -173,7 +204,11 @@ export function Review({
       <div className="review-bar">
         <span style={{ width: `${(pos / queue.length) * 100}%` }} />
       </div>
-      <div className="review-stage">
+      <div
+        className={`review-stage ${swipe ? 'swiping' : ''} ${swipe > SWIPE ? 'to-good' : swipe < -SWIPE ? 'to-again' : ''}`}
+        style={swipe ? { transform: `translateX(${swipe}px) rotate(${swipe / 40}deg)` } : undefined}
+        {...swipeProps}
+      >
         <CardView key={card.id + pos} card={card} animate={animate} onAnswered={setOutcome} onSource={onSource} onWiki={onWiki} />
       </div>
       <div className={`grade-row ${outcome ? 'show' : ''}`}>

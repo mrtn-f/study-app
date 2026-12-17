@@ -11,6 +11,7 @@ const G: Record<string, string> = {
   todo: 'M8 12h9v9H8z M10 16.5l2 2 4-4 M23 16.5h17 M8 27h9v9H8z M23 31.5h17',
   quote: 'M12 30c0-7 3-11 8-13 M12 30a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M28 30c0-7 3-11 8-13 M28 30a4 4 0 1 0 8 0a4 4 0 1 0-8 0',
   divider: 'M6 24h36 M14 16h20 M14 32h20',
+  linegen: 'M8 12h22 M8 20h16 M7 29h34v10H7z M36 32v3h-6 M32 33l-2 2 2 2',
   link: 'M20 28a7 7 0 0 0 10 0l6-6a7 7 0 0 0-10-10l-2 2 M28 20a7 7 0 0 0-10 0l-6 6a7 7 0 0 0 10 10l2-2',
   callout: 'M8 10h32v22H22l-8 7v-7H8z M24 16v7 M24 27v.5',
   library: 'M8 10h8v28H8z M18 10h8v28h-8z M29 12l7-2 6 26-7 2z',

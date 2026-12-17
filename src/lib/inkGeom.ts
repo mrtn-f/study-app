@@ -1,0 +1,630 @@
+/*
+ * Ink geometry for notebooks (pure, tested in tests/ink.test.ts): lasso hits, the segment eraser, moving / scaling /
+ * rotating strokes, shape recognition and perfect shapes, the live stabiliser and tidying handwritten words.
+ * Strokes are in page coordinates (x 0..1 of the width, y 0..1 of the height). Distances are measured in page widths,
+ * so y is multiplied by `ratio` (height / width) first.
+ */
+import type { InkStroke, ShapeKind } from '../types';
+
+export type Pt = [number, number];
+type P3 = [number, number, number];
+
+/* ------------------------------------------------------------------ basics */
+
+export function pointInPoly(x: number, y: number, poly: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-12) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function segsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const o = (p: Pt, q: Pt, r: Pt) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/** distance from p to the segment a–b */
+export function distToSeg(p: Pt, a: Pt, b: Pt): number {
+  const bx = b[0] - a[0], by = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * bx + (p[1] - a[1]) * by) / (bx * bx + by * by || 1)));
+  return Math.hypot(p[0] - a[0] - t * bx, p[1] - a[1] - t * by);
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** bounding box of strokes (page coordinates), padded by half their width */
+export function strokesBox(strokes: InkStroke[], ratio: number): Box | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of strokes) {
+    const pad = s.width / 2;
+    for (const [x, y] of s.pts) {
+      x0 = Math.min(x0, x - pad);
+      x1 = Math.max(x1, x + pad);
+      y0 = Math.min(y0, y - pad / ratio);
+      y1 = Math.max(y1, y + pad / ratio);
+    }
+  }
+  return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+export function unionBox(a: Box | null, b: Box | null): Box | null {
+  if (!a) return b;
+  if (!b) return a;
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+
+/* ------------------------------------------------------------------ lasso */
+
+/**
+ * Element-wise lasso (like GoodNotes): a stroke is picked when any part of it is inside the loop or the loop crosses
+ * it, so circling half a word picks the whole strokes. `poly` in page coordinates.
+ */
+export function lassoStrokes(strokes: InkStroke[], poly: Pt[]): number[] {
+  if (poly.length < 3) return [];
+  const out: number[] = [];
+  strokes.forEach((s, i) => {
+    if (s.pts.some(([x, y]) => pointInPoly(x, y, poly))) return void out.push(i);
+    for (let k = 1; k < s.pts.length; k++) {
+      const a: Pt = [s.pts[k - 1][0], s.pts[k - 1][1]], b: Pt = [s.pts[k][0], s.pts[k][1]];
+      for (let j = 0; j < poly.length; j++) if (segsCross(a, b, poly[j], poly[(j + 1) % poly.length])) return void out.push(i);
+    }
+  });
+  return out;
+}
+
+/** a rectangle (an image, a text box) is picked when the loop touches any part of it */
+export function lassoBox(b: Box, poly: Pt[]): boolean {
+  if (poly.length < 3) return false;
+  const corners: Pt[] = [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]];
+  if (corners.some(([x, y]) => pointInPoly(x, y, poly))) return true;
+  if (poly.some(([x, y]) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) return true;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < poly.length; j++) if (segsCross(corners[i], corners[(i + 1) % 4], poly[j], poly[(j + 1) % poly.length])) return true;
+  return false;
+}
+
+/* ------------------------------------------------------------------ erasers */
+
+/** indices of the strokes the eraser touches on its way from `a` to `b` (radius r in page widths) */
+export function strokesHit(strokes: InkStroke[], a: Pt, b: Pt, ratio: number, r: number, onlyMarker = false): number[] {
+  const A: Pt = [a[0], a[1] * ratio], B: Pt = [b[0], b[1] * ratio];
+  const hits: number[] = [];
+  strokes.forEach((s, i) => {
+    if (onlyMarker && s.tool !== 'marker') return;
+    const pad = r + s.width / 2;
+    const pts = s.pts;
+    for (let k = 0; k < pts.length; k++) {
+      const p: Pt = [pts[k][0], pts[k][1] * ratio];
+      const q: Pt = [pts[Math.min(k + 1, pts.length - 1)][0], pts[Math.min(k + 1, pts.length - 1)][1] * ratio];
+      // the eraser's path against the stroke's segment: close at an end, or crossing
+      if (distToSeg(p, A, B) < pad || distToSeg(A, p, q) < pad || distToSeg(B, p, q) < pad || segsCross(p, q, A, B)) {
+        hits.push(i);
+        return;
+      }
+    }
+  });
+  return hits;
+}
+
+/** the length of the small pieces the segment eraser removes (page widths) */
+export const SEGMENT = 0.0032;
+
+/** points at most `step` apart (pressure interpolated); a closed shape gets its closing side too */
+export function resample(s: InkStroke, ratio: number, step = SEGMENT): P3[] {
+  const src = s.shape && s.shape !== 'line' && s.shape !== 'arrow' ? [...s.pts, s.pts[0]] : s.pts;
+  const out: P3[] = [];
+  for (let k = 0; k < src.length; k++) {
+    const p = src[k];
+    if (k === 0) {
+      out.push([p[0], p[1], p[2]]);
+      continue;
+    }
+    const q = src[k - 1];
+    const d = Math.hypot(p[0] - q[0], (p[1] - q[1]) * ratio);
+    const n = Math.max(1, Math.ceil(d / step));
+    for (let j = 1; j <= n; j++) {
+      const t = j / n;
+      out.push([q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t, q[2] + (p[2] - q[2]) * t]);
+    }
+  }
+  return out;
+}
+
+/**
+ * The segment eraser (like GoodNotes' precise eraser, but in small pieces, not pixels): every stroke the eraser
+ * passes over loses the pieces under it and falls apart into the parts that are left. Returns null when nothing
+ * changed. Shapes become ordinary lines (pieces of a rectangle are no rectangle any more).
+ */
+export function eraseSegments(strokes: InkStroke[], a: Pt, b: Pt, ratio: number, r: number, onlyMarker = false): InkStroke[] | null {
+  const hit = new Set(strokesHit(strokes, a, b, ratio, r, onlyMarker));
+  if (!hit.size) return null;
+  const A: Pt = [a[0], a[1] * ratio], B: Pt = [b[0], b[1] * ratio];
+  const out: InkStroke[] = [];
+  strokes.forEach((s, i) => {
+    if (!hit.has(i)) return void out.push(s);
+    const pad = r + s.width / 2;
+    const gone = (p: P3) => distToSeg([p[0], p[1] * ratio], A, B) < pad;
+    const wasCut = (end: 'start' | 'end') => s.cut === true || s.cut === end;
+    if (s.shape) {
+      // a shape's corners are far apart: cut it into small pieces, which become ordinary lines
+      const { shape: _shape, fill: _fill, ...rest } = s;
+      let run: P3[] = [];
+      const flush = () => {
+        // shape lines are drawn 1.1× wide, the fineliner 0.95×: keep the pieces as wide as the shape was
+        if (run.length >= 2 && pathLen(run, ratio) >= SEGMENT * 0.9) out.push({ ...rest, pen: 'fineliner', width: s.width * 1.16, pts: run, cut: true });
+        run = [];
+      };
+      for (const p of resample(s, ratio)) {
+        if (gone(p)) flush();
+        else run.push(p);
+      }
+      return void flush();
+    }
+    /*
+     * Handwriting keeps its own points: only the ends where the eraser cut are new (found on the segment between two
+     * points). Resampling the whole stroke would change how it is smoothed and shaped when drawn, so a tidied word
+     * would look different after a small erase. The stroke's own ends keep their tapers, only cut ends are blunt.
+     */
+    const pts = s.pts;
+    let run: P3[] = [];
+    let startCut = false;
+    const flush = (endCut: boolean) => {
+      if (run.length >= 2 && pathLen(run, ratio) >= SEGMENT * 0.9) {
+        const sc = startCut || (run[0] === pts[0] && wasCut('start'));
+        const ec = endCut || (run[run.length - 1] === pts[pts.length - 1] && wasCut('end'));
+        const { cut: _cut, ...rest } = s;
+        out.push({ ...rest, pts: run, ...(sc && ec ? { cut: true } : sc ? { cut: 'start' as const } : ec ? { cut: 'end' as const } : {}) });
+      }
+      run = [];
+      startCut = false;
+    };
+    const lerp = (p: P3, q: P3, t: number): P3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+    let inside = gone(pts[0]);
+    if (!inside) run.push(pts[0]);
+    for (let k = 1; k < pts.length; k++) {
+      const q = pts[k - 1], p = pts[k];
+      const d = Math.hypot(p[0] - q[0], (p[1] - q[1]) * ratio);
+      const n = Math.max(1, Math.ceil(d / (SEGMENT / 4)));
+      for (let j = 1; j <= n; j++) {
+        const t = j / n;
+        const at = j === n ? p : lerp(q, p, t);
+        const now = gone(at);
+        if (now !== inside) {
+          if (now) {
+            // the eraser starts: end the piece where it was still outside
+            if (j > 1 || run[run.length - 1] !== q) run.push(lerp(q, p, (j - 1) / n));
+            flush(true);
+          } else {
+            run = [at];
+            startCut = true;
+          }
+          inside = now;
+        } else if (!now && j === n) run.push(p);
+      }
+    }
+    if (!inside) flush(false);
+  });
+  return out;
+}
+
+const pathLen = (pts: P3[] | Pt[], ratio: number) => {
+  let l = 0;
+  for (let k = 1; k < pts.length; k++) l += Math.hypot(pts[k][0] - pts[k - 1][0], (pts[k][1] - pts[k - 1][1]) * ratio);
+  return l;
+};
+
+/* ------------------------------------------------------------------ transforms */
+
+/** an affine map in page-width units (y already × ratio): x' = a x + c y + e, y' = b x + d y + f */
+export type Mat = [number, number, number, number, number, number];
+export const IDENT: Mat = [1, 0, 0, 1, 0, 0];
+
+export const matScaleRotate = (cx: number, cy: number, s: number, rot: number, dx = 0, dy = 0): Mat => {
+  const c = Math.cos(rot) * s, n = Math.sin(rot) * s;
+  return [c, n, -n, c, cx - c * cx + n * cy + dx, cy - n * cx - c * cy + dy];
+};
+
+/** apply `m` (page-width units) to a stroke; widths scale with it */
+export function transformStroke(s: InkStroke, m: Mat, ratio: number): InkStroke {
+  const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+  return {
+    ...s,
+    width: s.width * scale,
+    pts: s.pts.map(([x, y, p]) => {
+      const Y = y * ratio;
+      return [m[0] * x + m[2] * Y + m[4], (m[1] * x + m[3] * Y + m[5]) / ratio, p] as P3;
+    }),
+  };
+}
+
+/* ------------------------------------------------------------------ shapes */
+
+/** Ramer–Douglas–Peucker on points in page-width units */
+export function simplify(pts: Pt[], eps: number): Pt[] {
+  if (pts.length < 3) return pts.slice();
+  let best = 0, at = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = distToSeg(pts[i], pts[0], pts[pts.length - 1]);
+    if (d > best) (best = d), (at = i);
+  }
+  if (best <= eps) return [pts[0], pts[pts.length - 1]];
+  return [...simplify(pts.slice(0, at + 1), eps).slice(0, -1), ...simplify(pts.slice(at), eps)];
+}
+
+const snapAngle = (a: Pt, b: Pt): Pt => {
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const step = Math.PI / 4;
+  const near = Math.round(ang / step) * step;
+  if (Math.abs(ang - near) > (4 * Math.PI) / 180) return b;
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return [a[0] + Math.cos(near) * len, a[1] + Math.sin(near) * len];
+};
+
+export interface ShapeFit {
+  kind: ShapeKind;
+  /** points in page-width units (y × ratio) */
+  pts: Pt[];
+}
+
+/**
+ * Recognise a hand-drawn shape (shape tool "Auto", or holding the pen still at the end of a stroke): a line, a circle /
+ * ellipse, a triangle, a rectangle (or another polygon). Returns null when it doesn't look like any of them.
+ */
+export function recognizeShape(raw: Pt[], opts: { basic?: boolean } = {}): ShapeFit | null {
+  if (raw.length < 4) return null;
+  const xs = raw.map((p) => p[0]), ys = raw.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const diag = Math.hypot(maxX - minX, maxY - minY);
+  if (diag < 0.015) return null;
+  const len = pathLen(raw, 1);
+  const first = raw[0], last = raw[raw.length - 1];
+  const gap = Math.hypot(last[0] - first[0], last[1] - first[1]);
+
+  // a straight line: every point close to the chord
+  const chord = Math.hypot(last[0] - first[0], last[1] - first[1]);
+  if (chord > diag * 0.9) {
+    const dev = Math.max(...raw.map((p) => distToSeg(p, first, last)));
+    if (dev < Math.max(0.006, chord * 0.07)) return { kind: 'line', pts: [first, snapAngle(first, last)] };
+  }
+
+  const closed = gap < Math.max(0.02, diag * 0.22) && len > diag * 1.6;
+  if (!closed) {
+    // an arrow drawn in one go: a long shaft, then a short head going back
+    const simp = simplify(raw, diag * 0.08);
+    if (simp.length === 4 || simp.length === 5) {
+      const seg = (i: number) => Math.hypot(simp[i + 1][0] - simp[i][0], simp[i + 1][1] - simp[i][1]);
+      const shaft = seg(0);
+      if (shaft > diag * 0.6 && seg(1) < shaft * 0.45 && seg(2) < shaft * 0.6) return { kind: 'arrow', pts: [simp[0], snapAngle(simp[0], simp[1])] };
+    }
+    return null;
+  }
+
+  if (opts.basic) return basicShape(raw, minX, minY, maxX, maxY);
+
+  // closed: an ellipse when the points keep an even distance to the fitted ellipse
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, rx = (maxX - minX) / 2, ry = (maxY - minY) / 2;
+  if (rx > 0 && ry > 0) {
+    const err = raw.reduce((a, [x, y]) => a + Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1), 0) / raw.length;
+    const simp = simplify([...raw, raw[0]], diag * 0.09);
+    const corners = simp.length - 1;
+    if (err < 0.11 && corners > 4) return { kind: 'ellipse', pts: ellipsePts(cx, cy, Math.abs(rx - ry) < Math.max(rx, ry) * 0.12 ? (rx + ry) / 2 : rx, Math.abs(rx - ry) < Math.max(rx, ry) * 0.12 ? (rx + ry) / 2 : ry) };
+  }
+  // a polygon: the corners of the simplified loop
+  let corners = simplify([...raw, raw[0]], diag * 0.085).slice(0, -1);
+  // drop corners that are almost straight through
+  corners = corners.filter((p, i) => {
+    const a = corners[(i - 1 + corners.length) % corners.length], b = corners[(i + 1) % corners.length];
+    const v1 = [p[0] - a[0], p[1] - a[1]], v2 = [b[0] - p[0], b[1] - p[1]];
+    const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1);
+    return cos < 0.92;
+  });
+  if (corners.length === 3) return { kind: 'triangle', pts: corners };
+  if (corners.length === 4) {
+    // nearly right angles and nearly axis-parallel → a clean rectangle
+    const square = corners.every((p, i) => {
+      const a = corners[(i + 3) % 4], b = corners[(i + 1) % 4];
+      const v1 = [a[0] - p[0], a[1] - p[1]], v2 = [b[0] - p[0], b[1] - p[1]];
+      return Math.abs(v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1) < 0.26;
+    });
+    const tilt = Math.abs(Math.atan2(corners[1][1] - corners[0][1], corners[1][0] - corners[0][0]) % (Math.PI / 2));
+    if (square && (tilt < 0.14 || tilt > Math.PI / 2 - 0.14)) return { kind: 'rect', pts: rectPts(minX, minY, maxX, maxY) };
+    return { kind: 'polygon', pts: corners };
+  }
+  if (corners.length >= 5 && corners.length <= 8) return { kind: 'polygon', pts: corners };
+  if (rx > 0 && ry > 0) return { kind: 'ellipse', pts: ellipsePts(cx, cy, rx, ry) };
+  return null;
+}
+
+/**
+ * Hold-to-shape: a closed loop always becomes one of the shapes people mean when they draw one by hand — a circle /
+ * oval, a rectangle (also turned) or a triangle — whichever fits the points best. No pentagons from a wobbly circle.
+ */
+function basicShape(raw: Pt[], minX: number, minY: number, maxX: number, maxY: number): ShapeFit {
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, rx = Math.max((maxX - minX) / 2, 1e-6), ry = Math.max((maxY - minY) / 2, 1e-6);
+  const diag = Math.hypot(maxX - minX, maxY - minY);
+  // how far the points are from each candidate, relative to its size (≈ the same scale for all three)
+  const ellErr = raw.reduce((a, [x, y]) => a + Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1), 0) / raw.length;
+  const rect = fitRect(raw);
+  const half = Math.max(1e-6, Math.min(rect.w, rect.h) / 2);
+  const rectErr = raw.reduce((a, p) => a + edgeDist(p, rect.pts), 0) / raw.length / half;
+  let corners = simplify([...raw, raw[0]], diag * 0.11).slice(0, -1);
+  corners = corners.filter((p, i) => {
+    const a = corners[(i - 1 + corners.length) % corners.length], b = corners[(i + 1) % corners.length];
+    const v1 = [p[0] - a[0], p[1] - a[1]], v2 = [b[0] - p[0], b[1] - p[1]];
+    return (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1) < 0.85;
+  });
+  if (corners.length === 3) {
+    const tri = corners;
+    const triErr = raw.reduce((a, p) => a + edgeDist(p, tri), 0) / raw.length / Math.max(1e-6, diag / 4);
+    if (triErr < Math.min(ellErr, rectErr) * 1.3) return { kind: 'triangle', pts: tri };
+  }
+  // a hand-drawn circle has round corners, so its corner count says little: compare the fits; ties go to the ellipse
+  if (rectErr < ellErr * 0.8 && corners.length >= 3 && corners.length <= 5) {
+    if (Math.abs(rect.angle) < 0.17) return { kind: 'rect', pts: rectPts(minX, minY, maxX, maxY) };
+    return { kind: 'rect', pts: rect.pts };
+  }
+  const round = Math.abs(rx - ry) < Math.max(rx, ry) * 0.14;
+  return { kind: 'ellipse', pts: ellipsePts(cx, cy, round ? (rx + ry) / 2 : rx, round ? (rx + ry) / 2 : ry) };
+}
+
+/** distance from a point to the outline of a closed polygon */
+const edgeDist = (p: Pt, poly: Pt[]) => Math.min(...poly.map((a, i) => distToSeg(p, a, poly[(i + 1) % poly.length])));
+
+/** the rectangle around the points, turned to the angle (mod 90°) of the loop's longest sides */
+function fitRect(raw: Pt[]): { pts: Pt[]; w: number; h: number; angle: number } {
+  // the direction of the outline, weighted by length, folded into 0..90°: sin/cos of 4θ average without the 90° ambiguity
+  let sx = 0, sy = 0;
+  for (let k = 1; k < raw.length; k++) {
+    const dx = raw[k][0] - raw[k - 1][0], dy = raw[k][1] - raw[k - 1][1];
+    const l = Math.hypot(dx, dy);
+    if (!l) continue;
+    const a = Math.atan2(dy, dx) * 4;
+    sx += Math.cos(a) * l;
+    sy += Math.sin(a) * l;
+  }
+  const angle = Math.atan2(sy, sx) / 4;
+  const c = Math.cos(angle), n = Math.sin(angle);
+  // into the turned frame, take the box, back again
+  const us = raw.map(([x, y]) => x * c + y * n), vs = raw.map(([x, y]) => -x * n + y * c);
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  const back = (u: number, v: number): Pt => [u * c - v * n, u * n + v * c];
+  return { pts: [back(u0, v0), back(u1, v0), back(u1, v1), back(u0, v1)], w: u1 - u0, h: v1 - v0, angle };
+}
+
+/**
+ * The even version of a shape (two fingers held down while a shape is held, or ⇧): an oval becomes a circle, a
+ * rectangle a square, a triangle an equilateral one — around the same centre.
+ */
+export function evenShape(kind: ShapeKind, pts: Pt[]): Pt[] {
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  if (kind === 'ellipse') {
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const r = (Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys)) / 4;
+    const mx = (Math.max(...xs) + Math.min(...xs)) / 2, my = (Math.max(...ys) + Math.min(...ys)) / 2;
+    return ellipsePts(mx, my, r, r);
+  }
+  if ((kind === 'rect' && pts.length === 4) || (kind === 'triangle' && pts.length === 3)) {
+    // keep the turn of the first side; the size is the mean side
+    const sides = pts.map((p, i) => Math.hypot(pts[(i + 1) % pts.length][0] - p[0], pts[(i + 1) % pts.length][1] - p[1]));
+    const side = sides.reduce((a, b) => a + b, 0) / sides.length;
+    const a0 = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
+    const n = pts.length;
+    // a regular polygon with that side, its first side at a0, centred where the shape was
+    const R = side / (2 * Math.sin(Math.PI / n));
+    const start = a0 - Math.PI / 2 - Math.PI / n;
+    return Array.from({ length: n }, (_, i) => {
+      const t = start - (i * 2 * Math.PI) / n * -1;
+      return [cx + R * Math.cos(t), cy + R * Math.sin(t)] as Pt;
+    });
+  }
+  return pts;
+}
+
+export const rectPts = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+];
+export const ellipsePts = (cx: number, cy: number, rx: number, ry: number, n = 72): Pt[] =>
+  Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * Math.PI * 2) * rx, cy + Math.sin((i / n) * Math.PI * 2) * ry] as Pt);
+
+/** a shape dragged from `a` to `b` (page-width units); ⇧ / `even` makes squares, circles and 45° lines */
+export function shapeFromDrag(kind: ShapeKind, a: Pt, b: Pt, even = false): Pt[] {
+  let [x1, y1] = b;
+  if (kind === 'line' || kind === 'arrow') return [a, even ? snapAngle(a, b) : b];
+  if (even) {
+    const s = Math.max(Math.abs(x1 - a[0]), Math.abs(y1 - a[1]));
+    x1 = a[0] + Math.sign(x1 - a[0] || 1) * s;
+    y1 = a[1] + Math.sign(y1 - a[1] || 1) * s;
+  }
+  const x0 = Math.min(a[0], x1), X = Math.max(a[0], x1), y0 = Math.min(a[1], y1), Y = Math.max(a[1], y1);
+  if (kind === 'ellipse') return ellipsePts((x0 + X) / 2, (y0 + Y) / 2, (X - x0) / 2, (Y - y0) / 2);
+  if (kind === 'triangle') return [[(x0 + X) / 2, y0], [X, Y], [x0, Y]];
+  return rectPts(x0, y0, X, Y);
+}
+
+/** page-width units → stroke points (page coordinates, even pressure) */
+export const toStrokePts = (pts: Pt[], ratio: number): P3[] => pts.map(([x, y]) => [x, y / ratio, 0.5]);
+
+/* ------------------------------------------------------------------ live smoothing */
+
+/**
+ * The stabiliser behind "Smoothing" (like Procreate's StreamLine): the line follows the pen through a short
+ * time-based spring, so shaky hands make calm lines. strength 0..1; tau up to 70 ms. On lift the line catches up
+ * with the pen (`finish`).
+ */
+export class Stabilizer {
+  private x = 0;
+  private y = 0;
+  private p = 0.5;
+  private t = 0;
+  private on = false;
+  constructor(private strength: number) {}
+  push(x: number, y: number, p: number, t: number): P3 {
+    if (!this.on || this.strength <= 0) {
+      this.on = true;
+      [this.x, this.y, this.p, this.t] = [x, y, p, t];
+      return [x, y, p];
+    }
+    const dt = Math.max(1, Math.min(50, t - this.t));
+    this.t = t;
+    const tau = 70 * this.strength * this.strength + 4;
+    const k = 1 - Math.exp(-dt / tau);
+    this.x += (x - this.x) * k;
+    this.y += (y - this.y) * k;
+    this.p += (p - this.p) * Math.min(1, k * 1.5);
+    return [this.x, this.y, this.p];
+  }
+  /** points that bring the line from where it is to the pen's last position */
+  finish(x: number, y: number, p: number): P3[] {
+    if (!this.on || this.strength <= 0) return [];
+    const out: P3[] = [];
+    for (let i = 1; i <= 4; i++) {
+      const t = i / 4;
+      out.push([this.x + (x - this.x) * t, this.y + (y - this.y) * t, this.p + (p - this.p) * t]);
+    }
+    return out;
+  }
+}
+
+/* ------------------------------------------------------------------ tidying words (post-beautify) */
+
+/** ruled lines of a page, in page widths from the top (lined / Cornell paper) */
+export function ruledLines(template: string, ratio: number): number[] {
+  const H = 1000 * ratio;
+  const ys: number[] = [];
+  if (template === 'lined') {
+    // the lines repeat every 34 units from 110 down, and from 110 − H upwards (background tiles), see ink.css
+    for (let y = 110 + 34; y < H; y += 34) ys.push(y);
+    for (let y = 110 - H + 34; y <= 110; y += 34) if (y > 0) ys.push(y);
+  } else if (template === 'cornell') {
+    for (let y = 34; y < H; y += 34) ys.push(y);
+  }
+  return ys.sort((a, b) => a - b).map((y) => y / 1000);
+}
+
+interface Word {
+  idx: number[];
+  box: { x0: number; x1: number; y0: number; y1: number };
+}
+
+const boxOf = (s: InkStroke, ratio: number) => {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of s.pts) {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y * ratio);
+    y1 = Math.max(y1, y * ratio);
+  }
+  return { x0, x1, y0, y1 };
+};
+
+/** group strokes into words: same line (vertical overlap), small horizontal gaps */
+export function groupWords(strokes: InkStroke[], idx: number[], ratio: number): Word[] {
+  const items = idx.map((i) => ({ i, b: boxOf(strokes[i], ratio) })).filter((o) => isFinite(o.b.x0));
+  if (!items.length) return [];
+  const hs = items.map((o) => o.b.y1 - o.b.y0).sort((a, b) => a - b);
+  const letter = Math.max(0.008, hs[Math.floor(hs.length / 2)]);
+  items.sort((a, b) => a.b.x0 - b.b.x0);
+  const words: Word[] = [];
+  for (const o of items) {
+    const w = words.find((w) => {
+      const vo = Math.min(w.box.y1, o.b.y1) - Math.max(w.box.y0, o.b.y0);
+      const minH = Math.min(w.box.y1 - w.box.y0, o.b.y1 - o.b.y0) || letter;
+      const gap = o.b.x0 - w.box.x1;
+      return vo > minH * 0.25 && gap < letter * 0.55;
+    });
+    if (w) {
+      w.idx.push(o.i);
+      w.box = { x0: Math.min(w.box.x0, o.b.x0), x1: Math.max(w.box.x1, o.b.x1), y0: Math.min(w.box.y0, o.b.y0), y1: Math.max(w.box.y1, o.b.y1) };
+    } else words.push({ idx: [o.i], box: { ...o.b } });
+  }
+  return words;
+}
+
+/** a light Gaussian smoothing of a stroke's wobble (ends stay put) */
+export function smoothPts(pts: P3[], passes = 2): P3[] {
+  let cur = pts;
+  for (let n = 0; n < passes; n++) {
+    if (cur.length < 4) return cur;
+    cur = cur.map((p, i) => {
+      if (i === 0 || i === cur.length - 1) return p;
+      const a = cur[i - 1], b = cur[i + 1];
+      return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4, (a[2] + 2 * p[2] + b[2]) / 4] as P3;
+    });
+  }
+  return cur;
+}
+
+export interface TidyOptions {
+  /** ruled lines in page widths (ruledLines) to sit words on */
+  lines?: number[];
+}
+
+/**
+ * Tidy handwriting after it was written (like Apple Notes' straighten): the given strokes are grouped into words;
+ * each word is turned level (when it leans 1.5°–20°), its wobble smoothed, words of one line share one baseline, and
+ * on ruled paper a word close to a line is set onto it. Drawings (tall or long strokes) are left alone.
+ * Returns the new strokes (same order, same point counts so the change can be animated) or null.
+ */
+export function tidyWords(strokes: InkStroke[], idx: number[], ratio: number, opts: TidyOptions = {}): InkStroke[] | null {
+  const cand = idx.filter((i) => strokes[i] && strokes[i].tool === 'pen' && !strokes[i].shape && strokes[i].pts.length > 1);
+  if (!cand.length) return null;
+  const words = groupWords(strokes, cand, ratio);
+  const next = strokes.slice();
+  let changed = false;
+  const baselines: { w: Word; base: number; h: number; mat: Mat }[] = [];
+  for (const w of words) {
+    const h = w.box.y1 - w.box.y0;
+    const wd = w.box.x1 - w.box.x0;
+    // handwriting is small: skip drawings, diagrams, big headings scribbles
+    if (h > 0.07 || h < 0.004 || wd > 0.75) continue;
+    const pts: Pt[] = [];
+    for (const i of w.idx) for (const [x, y] of strokes[i].pts) pts.push([x, y * ratio]);
+    // lean: least squares slope of all points (words are much wider than tall)
+    let ang = 0;
+    if (wd > h * 1.6) {
+      const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      let sxy = 0, sxx = 0;
+      for (const [x, y] of pts) (sxy += (x - mx) * (y - my)), (sxx += (x - mx) ** 2);
+      const a = Math.atan(sxy / (sxx || 1));
+      if (Math.abs(a) > (1.5 * Math.PI) / 180 && Math.abs(a) < (20 * Math.PI) / 180) ang = a;
+    }
+    const cx = (w.box.x0 + w.box.x1) / 2, cy = (w.box.y0 + w.box.y1) / 2;
+    const mat = matScaleRotate(cx, cy, 1, -ang);
+    // the baseline after levelling: where most of the ink ends at the bottom (80th percentile ignores descenders)
+    const yl = pts.map(([x, y]) => mat[1] * x + mat[3] * y + mat[5]).sort((a, b) => a - b);
+    const base = yl[Math.floor(yl.length * 0.8)];
+    baselines.push({ w, base, h: yl[yl.length - 1] - yl[0], mat });
+  }
+  // words on one line share the median baseline when they are close to it
+  for (const b of baselines) {
+    const peers = baselines.filter((o) => Math.abs(o.base - b.base) < Math.max(b.h, o.h) * 0.45);
+    let target = peers.map((o) => o.base).sort((a, c) => a - c)[Math.floor(peers.length / 2)];
+    if (opts.lines?.length) {
+      const gap = opts.lines.length > 1 ? opts.lines[1] - opts.lines[0] : 0.034;
+      const near = opts.lines.reduce((a, l) => (Math.abs(l - target) < Math.abs(a - target) ? l : a), opts.lines[0]);
+      if (Math.abs(near - target) < gap * 0.4 && b.h < gap * 1.8) target = near - gap * 0.08;
+    }
+    let dy = target - b.base;
+    if (Math.abs(dy) > b.h * 0.6) dy = 0;
+    const m: Mat = [b.mat[0], b.mat[1], b.mat[2], b.mat[3], b.mat[4], b.mat[5] + dy];
+    const moved = Math.abs(dy) > 0.0004 || b.mat[1] !== 0;
+    for (const i of b.w.idx) {
+      const s = moved ? transformStroke(strokes[i], m, ratio) : strokes[i];
+      next[i] = { ...s, pts: smoothPts(s.pts) };
+      changed = true;
+    }
+  }
+  return changed ? next : null;
+}
