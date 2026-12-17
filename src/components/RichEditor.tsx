@@ -16,7 +16,7 @@ import { Icon } from './Icon';
 import { MOD } from './Search';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
-import { galleryHtml, galleryItemHtml, NEW_GALLERY } from '../lib/gallery';
+import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
 import { readRichClipboard, richClipboardAvailable } from '../lib/api';
 import { dataUrlBlob, fetchBlob, htmlHasImages, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
 
@@ -692,6 +692,8 @@ export function RichEditor({
       else f.textContent = f.value;
     });
     unnest(root);
+    // the keyboard back in the editor (a drag or a gallery button took it), so ⌘Z / ⌘⇧Z reach it at once
+    if (!root.contains(document.activeElement) || document.activeElement?.closest('.gallery')) root.focus({ preventScroll: true });
     save(true);
   };
   const addToGallery = async (g: HTMLElement, files: File[]) => {
@@ -739,12 +741,12 @@ export function RichEditor({
     else if (btn?.classList.contains('g-del')) {
       domChange([g], () => btn.closest('figure')?.remove());
     } else if (btn?.dataset.size) {
-      const size = btn.dataset.size;
+      const size = btn.dataset.size as 's' | 'm' | 'l';
+      // a new block rather than changed attributes, so the change is a step of the note's history
       domChange([g], () => {
-        g.dataset.size = size;
-        g.classList.remove('g-s', 'g-m', 'g-l');
-        g.classList.add(`g-${size}`);
-        g.querySelectorAll('.g-sizes button').forEach((b) => b.classList.toggle('on', b === btn));
+        const tpl = document.createElement('template');
+        tpl.innerHTML = galleryHtml({ ...galleryOfElement(g), size }, imageSrc, true);
+        g.replaceWith(tpl.content.firstElementChild!);
       });
     } else if (btn?.classList.contains('g-remove')) {
       // through the editor's delete, so ⌘Z brings it back
