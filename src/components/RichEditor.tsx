@@ -65,6 +65,15 @@ export interface RichApi {
   active: () => { b: boolean; i: boolean; u: boolean; s: boolean; block: string };
 }
 
+/** the element that scrolls an editor (its pane, else the page) */
+function scrollPaneOf(el: HTMLElement): Element | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return document.scrollingElement;
+}
+
 const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, value);
 /** 'green' for <mark class="hl hl-green">, '' for none */
 const hlColorOf = (m: HTMLElement | null) => (m ? (/\bhl-(\w+)/.exec(m.className)?.[1] ?? 'yellow') : '');
@@ -453,6 +462,7 @@ export function RichEditor({
     let stop: Element | null = heading.nextElementSibling;
     while (stop && !(/^H[1-6]$/.test(stop.tagName) && +stop.tagName[1] <= level)) stop = stop.nextElementSibling;
     exec('delete');
+    dropEmptyItem(root);
     // the deletion can leave an empty line behind; it stays (⌘Z restores it exactly)
     let lastOf = (stop ? stop.previousElementSibling : root.lastElementChild) ?? heading;
     // line generators at the end of the section stay last: the text goes above them
@@ -509,6 +519,47 @@ export function RichEditor({
     sel.removeAllRanges();
     sel.addRange(r);
     afterMove(html, heading);
+  };
+  /**
+   * After the moved text was deleted: an emptied list item (a lone bullet, number or to-do box) goes too, through
+   * execCommand so ⌘Z still restores everything; a list left without items goes as a whole.
+   */
+  const dropEmptyItem = (root: HTMLElement) => {
+    const sel = window.getSelection();
+    const at = sel?.anchorNode;
+    const li = (at?.nodeType === 1 ? (at as Element) : at?.parentElement)?.closest('li');
+    if (!sel || !li || !root.contains(li)) return;
+    if (li.textContent?.replace(/[\u200b\u00a0\s]/g, '') || li.querySelector('img, .math-atom, .linegen, ul, ol')) return;
+    const deepEnd = (el: Node): [Node, number] => {
+      let n = el;
+      while (n.lastChild) n = n.lastChild;
+      return [n, n.nodeType === 3 ? (n.textContent ?? '').length : n.childNodes.length];
+    };
+    const r = document.createRange();
+    const prev = li.previousElementSibling;
+    const next = li.nextElementSibling;
+    if (prev) {
+      // from the end of the item above to the end of the empty one: the empty item disappears
+      r.setStart(...deepEnd(prev));
+      r.setEnd(li, li.childNodes.length);
+    } else if (next) {
+      // the first item: from its start to the start of the next one, which moves up into its place
+      r.setStart(li, 0);
+      r.setEnd(next, 0);
+    } else {
+      // the only item: from the end of the line above the list, so the list goes as a whole; with no text line above it
+      // the item turns back into a plain (empty) line
+      const above = li.parentElement?.previousElementSibling;
+      if (!above || !/^(P|H[1-6])$/.test(above.tagName)) {
+        exec('outdent');
+        return;
+      }
+      r.setStart(...deepEnd(above));
+      r.setEnd(li, li.childNodes.length);
+    }
+    sel.removeAllRanges();
+    sel.addRange(r);
+    exec('delete');
   };
   const afterMove = (html: string, heading: HTMLElement) => {
     exec('insertHTML', html);
@@ -824,9 +875,15 @@ export function RichEditor({
     s?.removeAllRanges();
     s?.addRange(r);
   };
-  const jumpToGen = (gen: HTMLElement) => {
+  /** `at` = where in the visible pane it should land, as a share of its height (shortcuts / dock: ¾ down) */
+  const jumpToGen = (gen: HTMLElement, at?: number) => {
     gen.classList.remove('hf-hidden');
-    gen.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const pane = at === undefined ? null : scrollPaneOf(gen);
+    if (pane) {
+      const p = pane === document.scrollingElement ? { top: 0, height: window.innerHeight } : pane.getBoundingClientRect();
+      const r = gen.getBoundingClientRect();
+      pane.scrollBy({ top: r.top + r.height / 2 - (p.top + p.height * at!), behavior: 'smooth' });
+    } else gen.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     gen.querySelector<HTMLInputElement>('.lg-input')?.focus({ preventScroll: true });
     gen.classList.remove('lg-flash');
     void gen.offsetWidth;
@@ -908,7 +965,7 @@ export function RichEditor({
       if (!(root.contains(document.activeElement) || act === root || (!act && document.querySelectorAll('.rt').length === 1))) return;
       e.preventDefault();
       const g = lineGensIn(root)[n];
-      if (g) jumpToGen(g.el);
+      if (g) jumpToGen(g.el, 0.75);
       else toast(`No line generator ${n + 1} in this page. Type “/line” to add one.`);
     };
     window.addEventListener('keydown', key);
@@ -959,8 +1016,29 @@ export function RichEditor({
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', up);
     };
+    // a triple click selects its own line: next to a non-editable block (a line generator, a math block) Chrome
+    // otherwise runs the selection on past it into the following paragraph
+    const tri = (e: MouseEvent) => {
+      if (e.detail < 3 || e.button !== 0) return;
+      const t = e.target as HTMLElement;
+      if (!root.contains(t) || t.closest('.linegen, .math-atom, pre')) return;
+      const line = t.closest('li, p, h1, h2, h3, h4, h5, h6, td, th') as HTMLElement | null;
+      if (!line || !root.contains(line)) return;
+      e.preventDefault();
+      const r = document.createRange();
+      r.selectNodeContents(line);
+      const nested = Array.from(line.children).find((c) => /^(UL|OL)$/.test(c.tagName));
+      if (nested) r.setEndBefore(nested);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+    };
     root.addEventListener('pointerdown', down);
-    return () => root.removeEventListener('pointerdown', down);
+    root.addEventListener('mousedown', tri);
+    return () => {
+      root.removeEventListener('pointerdown', down);
+      root.removeEventListener('mousedown', tri);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // the dock beside the editor lists them
@@ -1030,7 +1108,7 @@ export function RichEditor({
     else if (c === 'linegen') insertLineGen();
     else if (c === 'linegen-jump') {
       const g = ref.current?.querySelector<HTMLElement>('.linegen');
-      if (g) jumpToGen(g);
+      if (g) jumpToGen(g, 0.75);
     }
   };
 
@@ -1370,7 +1448,8 @@ export function RichEditor({
   };
 
   const onInput = (e: React.FormEvent) => {
-    if ((e.target as HTMLElement).closest?.('.linegen')) return;
+    // typing in a line generator: its unsent text is saved too (in the fence), so closing the note keeps it
+    if ((e.target as HTMLElement).closest?.('.linegen')) return save();
     const field = galleryField(e.target);
     if (field) {
       field.closest('figure')?.setAttribute(field.classList.contains('g-head') ? 'data-head' : 'data-cap', field.value);
@@ -1837,7 +1916,7 @@ export function RichEditor({
         aria-label="Page text"
       />
       <HeadingFolds root={rootEl} id={foldId ?? ''} />
-      <LineGenDock root={rootEl} gens={gens} onJump={jumpToGen} />
+      <LineGenDock root={rootEl} gens={gens} onJump={(g) => jumpToGen(g, 0.75)} />
 
       {createPortal(<>
       {bubble && !math && !link && (

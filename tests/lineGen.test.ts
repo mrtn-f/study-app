@@ -108,3 +108,14 @@ describe('moving a line generator', () => {
     expect(htmlToMarkdown(r)).toBe('1. a\n2. a2\n\n```linegen ol\n```\n\n3. b\n\nText\n\n- x\n- y\n- z\n');
   });
 });
+
+describe('unsent text in a line generator', () => {
+  it('is kept in the fence and comes back into the input', () => {
+    const r = editor('- a\n\n```linegen ul\nhalf typed "line"\n```');
+    expect(r.querySelector<HTMLInputElement>('.lg-input')!.value).toBe('half typed "line"');
+    r.querySelector<HTMLInputElement>('.lg-input')!.value = 'changed';
+    expect(htmlToMarkdown(r)).toBe('- a\n\n```linegen ul\nchanged\n```\n');
+    expect(stripLineGens('A\n```linegen\nx\n```\nB')).toBe('A\nB');
+    expect(renderMarkdown('```linegen\nsecret\n```')).toBe('');
+  });
+});

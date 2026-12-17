@@ -128,7 +128,7 @@ const md = new Marked({
     code({ text, lang }: Tokens.Code) {
       const l = (lang ?? '').trim().split(/\s+/)[0];
       // a line generator (```linegen): an input in the editor, nothing when the page is read
-      if (l === LINEGEN) return editable ? lineGenHtml((lang ?? '').trim().split(/\s+/)[1]) : '';
+      if (l === LINEGEN) return editable ? lineGenHtml((lang ?? '').trim().split(/\s+/)[1], text) : '';
       const html = highlightCode(text, l) ?? escapeHtml(text);
       return `<pre${l ? ` data-lang="${escapeHtml(l)}"` : ''}><code class="hljs${l ? ` language-${escapeHtml(l)}` : ''}">${html}\n</code></pre>\n`;
     },

@@ -12,18 +12,23 @@ import { isMacPlatform } from './platform';
 export const LINEGEN = 'linegen';
 const LIST_KINDS = ['ul', 'ol', 'todo'];
 /** the fence; `kind` (ul | ol | todo) = the list it starts when the block above isn't one */
-export const lineGenMd = (kind = '') => `\`\`\`linegen${LIST_KINDS.includes(kind) ? ` ${kind}` : ''}\n\`\`\``;
+/** `draft` = what is typed in it and not sent yet: kept as the fence's one line, so it survives closing the note */
+export const lineGenMd = (kind = '', draft = '') => {
+  const d = draft.replace(/[\r\n]+/g, ' ').replace(/^`{3,}/, '').trim();
+  return `\`\`\`linegen${LIST_KINDS.includes(kind) ? ` ${kind}` : ''}\n${d ? `${d}\n` : ''}\`\`\``;
+};
+const escAttr = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const MAX_LINEGEN_KEYS = 9;
 
-export const lineGenHtml = (kind = '') =>
+export const lineGenHtml = (kind = '', draft = '') =>
   `<div class="linegen" contenteditable="false"${LIST_KINDS.includes(kind) ? ` data-kind="${kind}"` : ''}>` +
   '<span class="lg-grip" title="Drag to move the line generator" aria-hidden="true">⠿</span>' +
-  '<input class="lg-input" type="text" placeholder="Write a line, ↵ adds it above" aria-label="Line generator: Enter adds the line to the block above" spellcheck="true">' +
+  `<input class="lg-input" type="text"${draft.trim() ? ` value="${escAttr(draft.trim())}"` : ''} placeholder="Write a line, ↵ adds it above" aria-label="Line generator: Enter adds the line to the block above" spellcheck="true">` +
   '<button class="lg-x" type="button" tabindex="-1" title="Remove the line generator" aria-label="Remove the line generator">×</button>' +
   '</div>';
 
 /** Markdown without its line generator fences (titles, previews, search text) */
-export const stripLineGens = (md: string) => md.replace(/^```linegen[^\n]*\n```[^\S\n]*(?:\n|$)/gm, '');
+export const stripLineGens = (md: string) => md.replace(/^```linegen[^\n]*\n(?:[^\n]*\n)?```[^\S\n]*(?:\n|$)/gm, '');
 
 /** "⌃⌥1" (Mac) / "Alt+Shift+1" for generator n (0-based) */
 export const lineGenKeyLabel = (n: number) => (isMacPlatform ? `⌃⌥${n + 1}` : `Alt+Shift+${n + 1}`);

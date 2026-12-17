@@ -74,7 +74,8 @@ whose preview cutout the user chose carries it as a link title, e.g. ![Leaf](fil
 scroll" is a gallery two rows high that scrolls inside. Pictures already in a note use "file:<id>" sources: keep them exactly as they
 are when rewriting a note.
 Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
-that appends what the user types to the list or text above it. Keep these fences where they are when you rewrite a
+that appends what the user types to the list or text above it (a line inside the fence is text typed there and not
+sent yet). Keep these fences where they are when you rewrite a
 note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here.
 
