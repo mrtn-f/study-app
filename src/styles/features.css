@@ -825,3 +825,15 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .ctx-menu .dm-k { margin: 6px 10px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .ctx-menu .dm-k:empty { margin: 4px 0; height: 1px; background: var(--line); }
 .dm-rename .fp-title { width: 100%; }
+
+/* dragging a line generator by its grip */
+.rt .lg-grip {
+  position: absolute; left: -26px; width: 20px; height: 30px; display: grid; place-items: center; border-radius: 6px;
+  color: var(--muted); font-size: 15px; cursor: grab; opacity: 0; touch-action: none; transition: opacity 0.15s, background 0.15s;
+}
+.rt .linegen:hover .lg-grip, .rt .linegen:focus-within .lg-grip { opacity: 0.7; }
+.rt .lg-grip:hover { opacity: 1; background: var(--btn-hover); }
+.rt .linegen.lg-dragging { opacity: 0.45; }
+.rt .linegen.lg-dragging .lg-grip { cursor: grabbing; opacity: 1; }
+.lg-drop { position: fixed; z-index: 60; height: 3px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); pointer-events: none; }
+body:has(.lg-drop) { cursor: grabbing; user-select: none; }

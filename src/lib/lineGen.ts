@@ -5,7 +5,7 @@
  * numbered or to-do list, a new paragraph in a quote, a new line in a code block, otherwise a new paragraph). The
  * input empties for the next line. Every generator of the page is listed in a small dock beside the editor
  * (`LineGenDock` in RichEditor.tsx) with its own shortcut: ⌃⌥1 … ⌃⌥9 on a Mac, Alt+Shift+1 … 9 elsewhere (the number
- * keys with ⌘ stay the favourite actions). Placed inside a list, it splits the list there (`splitListAfter`). Read mode, previews, exports and titles leave generators out.
+ * keys with ⌘ stay the favourite actions). The grip ⠿ on its left drags it to another place (`genSpots`, `detachGen`, `placeGen`). Placed inside a list, it splits the list there (`splitListAfter`). Read mode, previews, exports and titles leave generators out.
  */
 import { isMacPlatform } from './platform';
 
@@ -17,6 +17,7 @@ export const MAX_LINEGEN_KEYS = 9;
 
 export const lineGenHtml = (kind = '') =>
   `<div class="linegen" contenteditable="false"${LIST_KINDS.includes(kind) ? ` data-kind="${kind}"` : ''}>` +
+  '<span class="lg-grip" title="Drag to move the line generator" aria-hidden="true">⠿</span>' +
   '<input class="lg-input" type="text" placeholder="Write a line, ↵ adds it above" aria-label="Line generator: Enter adds the line to the block above" spellcheck="true">' +
   '<button class="lg-x" type="button" tabindex="-1" title="Remove the line generator" aria-label="Remove the line generator">×</button>' +
   '</div>';
@@ -130,4 +131,55 @@ export function splitListAfter(list: HTMLElement, li: Element): HTMLElement | nu
   if (list.tagName === 'OL') rest.setAttribute('start', String(Number(list.getAttribute('start') ?? 1) + at + 1));
   rest.append(...items.slice(at + 1));
   return rest;
+}
+
+/* ------------------------------------------------------------------ moving a generator (drag its grip) */
+
+/** where a dragged generator can go: before a block of the editor, at the end, or inside a list after an item */
+export type GenSpot = { before: Element } | { end: true } | { after: Element };
+
+/** take a generator out; a list it split in two joins up again */
+export function detachGen(gen: HTMLElement): void {
+  const prev = gen.previousElementSibling;
+  const next = gen.nextElementSibling;
+  gen.remove();
+  if (prev && next && prev.tagName === next.tagName && /^(UL|OL)$/.test(prev.tagName) && targetKind(prev) === targetKind(next)) {
+    prev.append(...Array.from(next.children));
+    next.remove();
+  }
+}
+
+/** every place a generator can be dropped in `root`, with its height on screen (`y` from `rectOf`) */
+export function genSpots(root: HTMLElement, gen: HTMLElement, rectOf: (el: Element) => { top: number; bottom: number }): { spot: GenSpot; y: number }[] {
+  const out: { spot: GenSpot; y: number }[] = [];
+  const blocks = Array.from(root.children).filter((b) => b !== gen && !b.classList.contains('hf-hidden'));
+  blocks.forEach((b, i) => {
+    const r = rectOf(b);
+    const prev = i ? rectOf(blocks[i - 1]) : null;
+    out.push({ spot: { before: b }, y: prev ? (prev.bottom + r.top) / 2 : r.top });
+    if (/^(UL|OL)$/.test(b.tagName)) {
+      const items = Array.from(b.children);
+      items.slice(0, -1).forEach((li, k) => out.push({ spot: { after: li }, y: (rectOf(li).bottom + rectOf(items[k + 1]).top) / 2 }));
+    }
+  });
+  if (blocks.length) out.push({ spot: { end: true }, y: rectOf(blocks[blocks.length - 1]).bottom });
+  return out;
+}
+
+/** put a generator at a spot (after `detachGen`); it then adds what the block above it is: list items or text */
+export function placeGen(root: HTMLElement, gen: HTMLElement, spot: GenSpot): void {
+  if ('after' in spot) {
+    const list = spot.after.parentElement;
+    if (!list || !root.contains(list)) return void root.append(gen);
+    const rest = splitListAfter(list, spot.after);
+    list.after(gen);
+    if (rest) gen.after(rest);
+  } else if ('before' in spot && spot.before.parentElement === root) spot.before.before(gen);
+  else root.append(gen);
+  const prev = gen.previousElementSibling;
+  const kind = prev && /^(UL|OL)$/.test(prev.tagName) ? targetKind(prev) : '';
+  if (kind) gen.dataset.kind = kind;
+  else delete gen.dataset.kind;
+  // somewhere to write after it
+  if (!gen.nextElementSibling) gen.after(Object.assign(document.createElement('p'), { innerHTML: '<br>' }));
 }
