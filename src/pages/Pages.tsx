@@ -1,116 +1,170 @@
 /*
- * Pages: a notes section of its own (Item.space = 'pages'), separate from the Library. Left: the navigator for pages
- * (own folders, Pinned, Temporary). Right: the Pages screen or the open page.
+ * Notes (module id stays 'pages'; Item.space = 'pages'): a notes section of its own, separate from the Library.
+ * Left: the navigator for notes (collections, Pinned, Temporary). Right: the Notes screen, a collection, or the open note.
  *
- * - The Pages screen starts with a fresh page: click it and type, and it becomes a page at the first keystroke. Like
- *   Apple Notes nothing needs saving: every change goes into the dataset at once (and is synced).
- * - Pinned pages, the latest pages and the folders follow. Temporary pages (expiresAt) go to the Bin when their time
- *   is up; they can be made permanent or given more time. "Copy to Library" makes an independent copy.
+ * - The Notes screen starts with a "New note" box: click it and it flows open (liquid) to a writing area; typing makes it
+ *   a note, deleting everything again uncreates it (nothing goes to the Bin), clicking away while empty folds it back.
+ * - Pinned, Temporary and Latest notes follow, then the collections as fanned stacks (components/notes/Collections).
+ * - A note is always in edit mode (components/notes/NoteEditor); "Share" moves it to the Library, copies, exports or
+ *   sends it. ⌘P anywhere makes a quick note (components/notes/QuickNote).
  */
-import { useMemo, useState } from 'react';
-import type { Item } from '../types';
-import { useStore } from '../store';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { Folder, Item } from '../types';
+import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { Navigator } from '../components/Navigator';
-import { NoteView } from '../views/NoteView';
 import { resolveWiki } from '../components/WindowManager';
-import { RichEditor } from '../components/RichEditor';
+import { RichEditor, type RichApi } from '../components/RichEditor';
 import { Icon } from '../components/Icon';
-import { FolderList, Popover } from '../components/FolderPicker';
+import { Popover } from '../components/FolderPicker';
 import { toast } from '../components/Toast';
-import { deleteItem, timeAgo } from '../lib/actions';
-import { copyToLibrary, inPages, leftLabel, TEMP_CHOICES } from '../lib/spaces';
+import { deleteFolder, deleteItem, timeAgo } from '../lib/actions';
+import { leftLabel, TEMP_CHOICES } from '../lib/spaces';
 import { headingsOf, uid } from '../lib/ids';
+import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
+import { NoteEditor } from '../components/notes/NoteEditor';
+import { ShareMenu } from '../components/notes/ShareMenu';
+import { COLLECTION_EVENT, CollectionStack, NoteTiles, ViewSwitch, viewOf } from '../components/notes/Collections';
+import { useNoteMenu } from '../components/notes/NoteMenu';
+import { confirmNote } from '../components/notes/Confirm';
+import { FRESH_EVENT } from '../components/notes/QuickNote';
+import { OverlayScroll } from '../components/notes/OverlayScroll';
+import { FormatIsland } from '../components/notes/FormatIsland';
+import { ShelfBox, ShelfHead, useShelf } from '../components/notes/Shelf';
+import { ITEM_MIME } from '../components/WindowManager';
+import { MOD } from '../components/Search';
+import '../styles/notes.css';
 
-const snippet = (md = '') =>
-  md
-    .replace(/^#\s+.*\n?/, '')
-    .replace(/[#>*_=`$[\]]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 140);
+const SS = 'mystudy/collection';
 
 export function PagesPage({ preview }: { preview?: boolean }) {
   const { data } = useStore();
   const nav = useNav();
-  const item = nav.pageId ? data.items.find((i) => i.id === nav.pageId && inPages(i)) : undefined;
+  const item = nav.pageId ? data.items.find((i) => i.id === nav.pageId && isNote(i)) : undefined;
   return (
     <div className="library pages">
       <Navigator space="pages" />
-      <div className="library-main">{item && !preview ? <PageEditor item={item} /> : <PagesHome preview={preview} />}</div>
+      <div className="library-main">{item && !preview ? <PageEditor item={item} /> : <NotesHome preview={preview} />}</div>
     </div>
   );
 }
 
-function usePageLinks(exceptId = '') {
-  const { data } = useStore();
-  return useMemo(
-    () =>
-      data.items
-        .filter((i) => i.kind === 'note' && i.id !== exceptId)
-        .map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) })),
-    [data.items, exceptId],
-  );
-}
+/** notes that are only an untouched quick-note draft don't show in lists */
+const listed = (i: Item) => isNote(i) && !(i.draft && isEmptyNote(i));
 
-/* --------------------------------------------------------------------------------------------- the open page */
+/* --------------------------------------------------------------------------------------------- the open note */
 
 function PageEditor({ item }: { item: Item }) {
-  const { data } = useStore();
+  const { data, update } = useStore();
   const nav = useNav();
+  const [pick, setPick] = useState<DOMRect | null>(null);
+  const coll = data.folders.find((f) => f.id === item.folderId);
+  const latest = useRef(item);
+  latest.current = item;
+  // leaving a note that has nothing in it removes it again
+  useEffect(
+    () => () => {
+      const cur = latest.current;
+      if (isEmptyNote(cur)) update((d) => (d.items.some((i) => i.id === cur.id && isEmptyNote(i)) ? uncreate(d, cur.id) : d));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [item.id],
+  );
+  // moving a note out of the collection it is in asks first; putting a loose note into one doesn't
+  const moveTo = async (id: string | null, name?: string) => {
+    if (id === item.folderId) return;
+    if (coll) {
+      const to = id ? { name: name ?? data.folders.find((f) => f.id === id)?.name ?? 'the collection' } : undefined;
+      const ok = await confirmNote({
+        title: to ? `Move to “${to.name}”?` : `Take it out of “${coll.name}”?`,
+        text: to ? `“${item.title}” leaves “${coll.name}”.` : 'The note stays in Notes, just not in a collection.',
+        yes: to ? 'Move' : 'Take out',
+      });
+      if (!ok) return;
+    }
+    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, folderId: id } : i)) }));
+  };
+  const back = sessionStorage.getItem(SS) ? data.folders.find((f) => f.id === sessionStorage.getItem(SS)) : undefined;
   return (
     <div className="wm-group page-pane">
       <div className="page-pane-top">
         <button className="btn ghost small" onClick={() => nav.openPage('')}>
-          <Icon name="chevronLeft" size={14} /> All pages
+          <Icon name="chevronLeft" size={14} /> {back ? back.name : 'All notes'}
+        </button>
+        <button className="ne-coll" style={{ '--cc': coll?.color ?? 'transparent' } as CSSProperties} onClick={(e) => setPick(e.currentTarget.getBoundingClientRect())} title="Put the note into a collection">
+          <span className="dot" />
+          {coll ? coll.name : 'Add to a collection'}
+          <Icon name="chevronDown" size={12} stroke={2.2} />
         </button>
         <span className="muted page-saved">
           <Icon name="check" size={12} /> Saved {timeAgo(item.updatedAt)}
         </span>
       </div>
-      <NoteView
-        key={item.id}
-        item={item}
-        anchor={nav.pageAnchor?.anchor}
-        nonce={nav.pageAnchor?.nonce}
-        defaultMode="edit"
-        onWiki={(t) => openWiki(t)}
-        extra={<PageActions item={item} onDeleted={() => nav.openPage('')} />}
-      />
+      <NoteEditor key={item.id} item={item} actions={<PageActions item={item} onGone={() => nav.openPage('')} />} />
+      {pick && <CollectionPicker at={pick} value={item.folderId} onClose={() => setPick(null)} onPick={(id, name) => void moveTo(id, name)} />}
     </div>
   );
-  function openWiki(target: string) {
-    const r = resolveWiki(data, target, item.id);
-    if (r) nav.openItem(r.itemId, r.anchor);
-  }
 }
 
-export function PageActions({ item, onDeleted }: { item: Item; onDeleted?: () => void }) {
+/** choose (or make) the collection a note is in */
+function CollectionPicker({ at, value, onPick, onClose }: { at: DOMRect; value: string | null; onPick: (id: string | null, name?: string) => void; onClose: () => void }) {
+  const { data, update } = useStore();
+  const [name, setName] = useState('');
+  const colls = data.folders.filter(isCollection).sort((a, b) => a.name.localeCompare(b.name));
+  const make = () => {
+    if (!name.trim()) return;
+    const id = uid('f');
+    update((d) => ({ ...d, folders: [...d.folders, { id, name: name.trim(), parentId: null, color: COLLECTION_COLORS[colls.length % COLLECTION_COLORS.length], createdAt: Date.now(), space: 'pages' }] }));
+    onClose();
+    onPick(id, name.trim());
+  };
+  return (
+    <Popover at={at} onClose={onClose} width={260}>
+      <p className="fp-k">Collection</p>
+      <div className="fp-list">
+        <button className={`fp-row ${value === null ? 'on' : ''}`} onClick={() => (onClose(), onPick(null))}>
+          <Icon name="x" size={13} /> None
+        </button>
+        {colls.map((c) => (
+          <button key={c.id} className={`fp-row ${value === c.id ? 'on' : ''}`} onClick={() => (onClose(), onPick(c.id, c.name))}>
+            <span className="dot" style={{ background: c.color }} /> {c.name}
+          </button>
+        ))}
+      </div>
+      <input className="fp-title" placeholder="New collection…" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && make()} />
+    </Popover>
+  );
+}
+
+export function PageActions({ item, onGone }: { item: Item; onGone?: () => void }) {
   const { update } = useStore();
-  const [menu, setMenu] = useState<{ kind: 'temp' | 'copy'; at: DOMRect } | null>(null);
+  const [menu, setMenu] = useState<{ kind: 'temp' | 'share'; at: DOMRect } | null>(null);
   const set = (patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)) }));
   return (
     <>
-      <button className={`tb-btn ${item.pinned ? 'on' : ''}`} title={item.pinned ? 'Unpin' : 'Pin to the top of Pages'} aria-label="Pin" onClick={() => set({ pinned: !item.pinned })}>
+      <button className={`tb-btn ${item.pinned ? 'on' : ''}`} title={item.pinned ? 'Unpin' : 'Pin to the top of Notes'} aria-label="Pin" onClick={() => set({ pinned: !item.pinned })}>
         <Icon name="pin" size={15} />
       </button>
       <button
-        className={`tb-chip ${item.expiresAt ? 'on temp' : ''}`}
-        title={item.expiresAt ? 'Temporary page' : 'Make it a temporary page'}
+        className={`tb-btn ${item.expiresAt ? 'on temp' : ''}`}
+        title={item.expiresAt ? `Temporary: goes to the Bin ${leftLabel(item.expiresAt)}` : 'Make it a temporary note'}
+        aria-label="Temporary"
         onClick={(e) => setMenu({ kind: 'temp', at: e.currentTarget.getBoundingClientRect() })}
       >
-        <Icon name="clock" size={14} /> {item.expiresAt ? `Deletes ${leftLabel(item.expiresAt)}` : 'Temporary'}
+        <Icon name="clock" size={15} />
       </button>
-      <button className="tb-btn" title="Copy to the Library" aria-label="Copy to the Library" onClick={(e) => setMenu({ kind: 'copy', at: e.currentTarget.getBoundingClientRect() })}>
-        <Icon name="copy" size={15} />
+      <button className="tb-btn" title="Share: move to the Library, copy, export, send" aria-label="Share" onClick={(e) => setMenu({ kind: 'share', at: e.currentTarget.getBoundingClientRect() })}>
+        <Icon name="upload" size={15} />
       </button>
       <button
         className="tb-btn"
         title="Move to the Bin"
-        aria-label="Delete page"
-        onClick={() => {
+        aria-label="Delete note"
+        onClick={async () => {
+          if (isEmptyNote(item)) return (update((d) => uncreate(d, item.id)), onGone?.());
+          if (!(await confirmNote({ title: `Delete “${item.title}”?`, text: 'It goes to the Bin for 14 days.', yes: 'Delete', danger: true }))) return;
           deleteItem(update, item.id, item.title);
-          onDeleted?.();
+          onGone?.();
         }}
       >
         <Icon name="trash" size={15} />
@@ -121,7 +175,7 @@ export function PageActions({ item, onDeleted }: { item: Item; onDeleted?: () =>
             {item.expiresAt ? (
               <>
                 <p className="fp-k">Goes to the Bin {leftLabel(item.expiresAt)}</p>
-                <button onClick={() => (set({ expiresAt: undefined }), setMenu(null), toast('The page is permanent now'))}>
+                <button onClick={() => (set({ expiresAt: undefined }), setMenu(null), toast('The note is permanent now'))}>
                   <Icon name="check" size={14} /> Keep it (make permanent)
                 </button>
                 {TEMP_CHOICES.map((c) => (
@@ -143,146 +197,244 @@ export function PageActions({ item, onDeleted }: { item: Item; onDeleted?: () =>
           </div>
         </Popover>
       )}
-      {menu?.kind === 'copy' && (
-        <Popover at={menu.at} onClose={() => setMenu(null)}>
-          <p className="fp-k">Copy to which Library folder?</p>
-          <FolderList
-            space="library"
-            value={null}
-            onPick={(f) => {
-              update((d) => copyToLibrary(d, item.id, f).data);
-              setMenu(null);
-              toast(`A copy of “${item.title}” is in the Library`);
-            }}
-          />
-        </Popover>
-      )}
+      {menu?.kind === 'share' && <ShareMenu item={item} at={menu.at} page={document.querySelector<HTMLElement>('.ne-page')} onClose={() => setMenu(null)} onMoved={onGone} />}
     </>
   );
 }
 
-/* --------------------------------------------------------------------------------------------- the Pages screen */
+/* --------------------------------------------------------------------------------------------- the Notes screen */
 
-function PagesHome({ preview }: { preview?: boolean }) {
+function NotesHome({ preview }: { preview?: boolean }) {
   const { data, update } = useStore();
   const nav = useNav();
-  const [folder, setFolder] = useState<string | null>(null);
-  const pages = data.items.filter(inPages);
-  const folders = data.folders.filter(inPages);
-  const inFolder = (id: string | null): Item[] => {
-    if (!id) return pages;
-    const ids = new Set([id]);
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const f of folders) if (f.parentId && ids.has(f.parentId) && !ids.has(f.id)) (ids.add(f.id), (grew = true));
-    }
-    return pages.filter((p) => p.folderId && ids.has(p.folderId));
+  const [coll, setCollState] = useState<string | null>(() => sessionStorage.getItem(SS) || null);
+  const setColl = (id: string | null) => {
+    sessionStorage.setItem(SS, id ?? '');
+    setCollState(id);
   };
-  const shown = inFolder(folder);
+  useEffect(() => {
+    const go = (e: Event) => setColl((e as CustomEvent<string>).detail || null);
+    window.addEventListener(COLLECTION_EVENT, go);
+    return () => window.removeEventListener(COLLECTION_EVENT, go);
+  }, []);
+  const homeRef = useRef<HTMLDivElement>(null);
+  const { ui, setUi } = useUi();
+  const cvView = viewOf(ui['notes.cvView']);
+  // right-click (or ⋯ on hover) on any note here
+  const nm = useNoteMenu((id) => nav.openPage(id));
+  const colls = data.folders.filter(isCollection);
+  const cur = colls.find((f) => f.id === coll);
+  useEffect(() => {
+    if (coll && !cur) setColl(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coll, cur]);
+  const notes = data.items.filter(listed);
+  const shown = (cur ? notesIn(data, cur.id) : notes.slice().sort((a, b) => b.updatedAt - a.updatedAt)).filter(listed);
+  const [shelfPinned, setShelfPinned] = useShelf('pinned');
+  const [shelfLatest, setShelfLatest] = useShelf('latest');
+  const [shelfColls, setShelfColls] = useShelf('collections');
   const pinned = shown.filter((p) => p.pinned);
-  const latest = shown
-    .filter((p) => !p.pinned)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 9);
+  const latest = shown.filter((p) => !p.pinned);
   const temp = shown.filter((p) => p.expiresAt).sort((a, b) => a.expiresAt! - b.expiresAt!);
-  const topFolders = folders.filter((f) => f.parentId === folder);
-  const cur = folders.find((f) => f.id === folder);
+  const subColls = colls.filter((f) => f.parentId === (cur?.id ?? null)).sort((a, b) => a.name.localeCompare(b.name));
+  const put = (noteId: string, collectionId: string | null) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === noteId ? { ...i, folderId: collectionId } : i)) }));
+
+  const stacks = (
+    <>
+      <ShelfHead on={shelfColls} onChange={setShelfColls} label="Collections">
+        {cur ? 'INSIDE' : 'COLLECTIONS'}
+      </ShelfHead>
+      <ShelfBox on={shelfColls} className="cs-grid" rows={1} tail={!preview && <NewCollection parentId={cur?.id ?? null} />}>
+        {subColls.map((c, i) => (
+          <CollectionStack key={c.id} i={i} c={c} notes={notesIn(data, c.id).filter(listed)} onOpen={() => setColl(c.id)} onOpenNote={(id) => nav.openPage(id)} onDropNote={(id) => put(id, c.id)} />
+        ))}
+      </ShelfBox>
+    </>
+  );
 
   return (
-    <div className="lib-home pages-home">
-      <div className="ph-head">
-        <div>
-          <p className="eyebrow">{cur ? 'PAGES / FOLDER' : 'PAGES'}</p>
-          <h1>{cur ? cur.name : 'Pages'}</h1>
-          <p className="muted">{cur ? `${shown.length} page${shown.length === 1 ? '' : 's'}` : 'Notes for anything. Everything saves by itself, as you type.'}</p>
+    <div className="lib-home pages-home" ref={homeRef}>
+      <OverlayScroll target={homeRef} bar={false} />
+      {cur ? <CollectionHead c={cur} count={shown.length} onBack={() => setColl(cur.parentId)} /> : (
+        <div className="ph-head">
+          <div>
+            <p className="eyebrow">NOTES</p>
+            <h1>Notes</h1>
+            <p className="muted">Notes for anything. Everything saves as you type. {MOD}N makes a new one from anywhere.</p>
+          </div>
         </div>
-        {cur && (
-          <button className="btn ghost small" onClick={() => setFolder(cur.parentId)}>
-            <Icon name="chevronLeft" size={14} /> {cur.parentId ? folders.find((f) => f.id === cur.parentId)?.name : 'All pages'}
-          </button>
-        )}
-      </div>
-
-      {!preview && <FreshPage folderId={folder} />}
-
-      {topFolders.length > 0 && (
-        <>
-          <p className="eyebrow">FOLDERS</p>
-          <div className="ph-folders">
-            {topFolders.map((f) => (
-              <button key={f.id} className="ph-folder" onClick={() => setFolder(f.id)}>
-                <span className="dot" style={{ background: f.color }} />
-                <b>{f.name}</b>
-                <span className="muted">{inFolder(f.id).length}</span>
-              </button>
-            ))}
-          </div>
-        </>
       )}
 
-      {pinned.length > 0 && (
-        <>
-          <p className="eyebrow">
-            <Icon name="pin" size={12} /> PINNED
-          </p>
-          <div className="ph-grid">
-            {pinned.map((p) => (
-              <PageCard key={p.id} p={p} onOpen={() => nav.openPage(p.id)} />
-            ))}
-          </div>
-        </>
-      )}
+      {!preview && <FreshNote collectionId={cur?.id ?? null} />}
 
-      {temp.length > 0 && (
+      {cur ? (
         <>
-          <p className="eyebrow">
-            <Icon name="clock" size={12} /> TEMPORARY
-          </p>
-          <div className="ph-temp">
-            {temp.map((p) => (
-              <div key={p.id} className="ph-temp-row">
-                <button className="ph-temp-open" onClick={() => nav.openPage(p.id)}>
-                  <b>{p.title}</b>
-                  <span className="muted">goes to the Bin {leftLabel(p.expiresAt!)}</span>
-                </button>
-                <button className="btn ghost small" onClick={() => update((d) => ({ ...d, items: d.items.map((i) => (i.id === p.id ? { ...i, expiresAt: Math.max(i.expiresAt ?? 0, Date.now()) + 24 * 3600_000 } : i)) }))}>
-                  +24 h
-                </button>
-                <button className="btn ghost small" onClick={() => update((d) => ({ ...d, items: d.items.map((i) => (i.id === p.id ? { ...i, expiresAt: undefined } : i)) }))}>
-                  Keep
-                </button>
+          {subColls.length > 0 && stacks}
+          <div className="cv-bar-row">
+            <p className="eyebrow">NOTES</p>
+            <ViewSwitch view={cvView} onChange={(v) => setUi('notes.cvView', v)} />
+          </div>
+          <div className={`cl-list cv-notes ${cvView}`}>
+            <NoteTiles notes={shown} view={cvView} onPick={(id) => nav.openPage(id)} nm={nm} />
+            {!shown.length && <p className="muted cv-none">No notes in {cur.name} yet. Write one above, or drop notes onto the collection.</p>}
+          </div>
+          {!subColls.length && !preview && (
+            <div className="cs-grid compact">
+              <NewCollection parentId={cur.id} label="Collection inside" />
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {pinned.length > 0 && (
+            <>
+              <ShelfHead on={shelfPinned} onChange={setShelfPinned} label="Pinned">
+                <Icon name="pin" size={12} /> PINNED
+              </ShelfHead>
+              <ShelfBox on={shelfPinned} className="ph-grid" rows={1}>
+                {pinned.map((p, i) => (
+                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
+                ))}
+              </ShelfBox>
+            </>
+          )}
+
+          {temp.length > 0 && (
+            <>
+              <p className="eyebrow">
+                <Icon name="clock" size={12} /> TEMPORARY
+              </p>
+              <div className="ph-temp">
+                {temp.map((p) => (
+                  <div key={p.id} className="ph-temp-row" onContextMenu={(e) => nm.menuFor(e, p)}>
+                    <button className="ph-temp-open" onClick={() => nav.openPage(p.id)}>
+                      <b>{p.title}</b>
+                      <span className="muted">goes to the Bin {leftLabel(p.expiresAt!)}</span>
+                    </button>
+                    <button className="btn ghost small" onClick={() => update((d) => ({ ...d, items: d.items.map((i) => (i.id === p.id ? { ...i, expiresAt: Math.max(i.expiresAt ?? 0, Date.now()) + 24 * 3600_000 } : i)) }))}>
+                      +24 h
+                    </button>
+                    <button className="btn ghost small" onClick={() => update((d) => ({ ...d, items: d.items.map((i) => (i.id === p.id ? { ...i, expiresAt: undefined } : i)) }))}>
+                      Keep
+                    </button>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
+
+          {latest.length > 0 && (
+            <>
+              <ShelfHead on={shelfLatest} onChange={setShelfLatest} label="Latest">
+                LATEST
+              </ShelfHead>
+              <ShelfBox on={shelfLatest} className="ph-grid" rows={2}>
+                {latest.map((p, i) => (
+                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
+                ))}
+              </ShelfBox>
+            </>
+          )}
+
+          {stacks}
         </>
       )}
+      {nm.node}
+    </div>
+  );
+}
 
-      {latest.length > 0 && (
-        <>
-          <p className="eyebrow">LATEST</p>
-          <div className="ph-grid">
-            {latest.map((p) => (
-              <PageCard key={p.id} p={p} onOpen={() => nav.openPage(p.id)} />
+function CollectionHead({ c, count, onBack }: { c: Folder; count: number; onBack: () => void }) {
+  const { data, update } = useStore();
+  const [colors, setColors] = useState<DOMRect | null>(null);
+  const set = (patch: Partial<Folder>) => update((d) => ({ ...d, folders: d.folders.map((f) => (f.id === c.id ? { ...f, ...patch } : f)) }));
+  const parent = data.folders.find((f) => f.id === c.parentId);
+  return (
+    <div className="ph-head cv-head" style={{ '--cc': c.color } as CSSProperties}>
+      <div className="cv-title">
+        <button className="btn ghost small cv-back" onClick={onBack}>
+          <Icon name="chevronLeft" size={14} /> {parent ? parent.name : 'All notes'}
+        </button>
+        <p className="eyebrow">COLLECTION · {count} NOTE{count === 1 ? '' : 'S'}</p>
+        <div className="cv-name">
+          <button className="cv-color" style={{ background: c.color }} onClick={(e) => setColors(e.currentTarget.getBoundingClientRect())} aria-label="Collection colour" title="Colour" />
+          <input key={c.id} defaultValue={c.name} onBlur={(e) => e.target.value.trim() && set({ name: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Collection name" />
+        </div>
+      </div>
+      <button
+        className="btn ghost small"
+        onClick={async () => {
+          if (await confirmNote({ title: `Delete the collection “${c.name}”?`, text: `It goes to the Bin with its ${count} note${count === 1 ? '' : 's'} for 14 days.`, yes: 'Delete', danger: true })) {
+            onBack();
+            deleteFolder(update, c.id, c.name);
+          }
+        }}
+      >
+        <Icon name="trash" size={14} /> Delete
+      </button>
+      {colors && (
+        <Popover at={colors} onClose={() => setColors(null)} width={220}>
+          <p className="fp-k">Colour</p>
+          <div className="cv-swatches">
+            {COLLECTION_COLORS.map((col) => (
+              <button key={col} className={col === c.color ? 'on' : ''} style={{ background: col }} onClick={() => (set({ color: col }), setColors(null))} aria-label={col} />
             ))}
           </div>
-        </>
+        </Popover>
       )}
     </div>
   );
 }
 
-function PageCard({ p, onOpen }: { p: Item; onOpen: () => void }) {
-  const { data } = useStore();
-  const folder = data.folders.find((f) => f.id === p.folderId);
+function NewCollection({ parentId, label = 'New collection' }: { parentId: string | null; label?: string }) {
+  const { data, update } = useStore();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(COLLECTION_COLORS[data.folders.filter(isCollection).length % COLLECTION_COLORS.length]);
+  const make = () => {
+    if (!name.trim()) return setOpen(false);
+    update((d) => ({ ...d, folders: [...d.folders, { id: uid('f'), name: name.trim(), parentId, color, createdAt: Date.now(), space: 'pages' }] }));
+    setName('');
+    setOpen(false);
+  };
+  if (!open)
+    return (
+      <button className="cs-new" onClick={() => setOpen(true)}>
+        <Icon name="plus" size={18} />
+        {label}
+      </button>
+    );
   return (
-    <button className="ph-card" onClick={onOpen}>
+    <div className="cs-new open" style={{ '--cc': color } as CSSProperties}>
+      <input autoFocus placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => (e.key === 'Enter' ? make() : e.key === 'Escape' && setOpen(false))} />
+      <div className="cv-swatches">
+        {COLLECTION_COLORS.map((c) => (
+          <button key={c} className={c === color ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)} aria-label={c} />
+        ))}
+      </div>
+      <div className="fp-acts">
+        <button className="btn ghost small" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+        <button className="btn primary small" onClick={make}>
+          Create
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NoteCard({ p, onOpen, onMenu, i = 0 }: { p: Item; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; i?: number }) {
+  const { data } = useStore();
+  const coll = data.folders.find((f) => f.id === p.folderId);
+  return (
+    <button className="ph-card" style={{ '--i': i } as CSSProperties} onClick={onOpen} onContextMenu={onMenu} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
       <b>{p.title}</b>
-      <span className="ph-snip">{snippet(p.content) || 'Empty page'}</span>
+      <span className="ph-snip">{snippet(p.content, p.title, 160, p.autoTitle) || 'Empty note'}</span>
       <span className="muted ph-meta">
-        {folder && (
+        {coll && (
           <>
-            <span className="dot" style={{ background: folder.color }} /> {folder.name} ·{' '}
+            <span className="dot" style={{ background: coll.color }} /> {coll.name} ·{' '}
           </>
         )}
         {timeAgo(p.updatedAt)}
@@ -298,82 +450,131 @@ function PageCard({ p, onOpen }: { p: Item; onOpen: () => void }) {
 }
 
 /**
- * A blank page right on the Pages screen. It becomes a real page at the first keystroke (in the title or the text)
- * and keeps being edited here; "Open" shows it full size. Leaving and coming back gives a new blank one.
+ * "New note" on the Notes screen. Clicking it flows the box open to a writing area; it becomes a real note at the
+ * first keystroke and keeps being edited here ("Open" shows it full size). Deleting everything uncreates the note;
+ * clicking away while it is empty flows the box back to its small size.
  */
-function FreshPage({ folderId }: { folderId: string | null }) {
+function FreshNote({ collectionId }: { collectionId: string | null }) {
   const { data, update } = useStore();
   const nav = useNav();
   const [id, setId] = useState('');
   const [round, setRound] = useState(0);
   const [temp, setTemp] = useState(0);
-  const links = usePageLinks(id);
+  const [coll, setColl] = useState<string | null>(collectionId);
+  useEffect(() => setColl(collectionId), [collectionId]);
+  const [open, setOpen] = useState(false);
+  const [ownTitle, setOwnTitle] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const api = useRef<RichApi | null>(null);
+  const colls = data.folders.filter(isCollection).sort((a, b) => a.name.localeCompare(b.name));
   const item = id ? data.items.find((i) => i.id === id) : undefined;
+  const links = data.items.filter((i) => i.kind === 'note' && i.id !== id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) }));
 
-  const ensure = (patch: Partial<Item>) => {
-    if (id && item) {
-      update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }));
+  // ⌘P on this screen opens this box
+  useEffect(() => {
+    const go = () => {
+      setOpen(true);
+      window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.ph-fresh-title')?.focus(), 80);
+    };
+    window.addEventListener(FRESH_EVENT, go);
+    return () => window.removeEventListener(FRESH_EVENT, go);
+  }, []);
+
+  const reset = () => {
+    setId('');
+    setOwnTitle(false);
+    setRound((r) => r + 1);
+  };
+  const setItem = (patch: Partial<Item>) => item && update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)) }));
+  /** finished: the note stays in Notes, the box empties and folds closed */
+  const done = () => {
+    reset();
+    setTemp(0);
+    setOpen(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+  };
+  const change = (patch: Partial<Item>) => {
+    const next = { ...(item ?? newNote({ folderId: coll, ...(temp ? { expiresAt: Date.now() + temp } : {}) })), ...patch };
+    if (isEmptyNote(next)) {
+      // everything deleted again: the note never existed
+      if (item) update((d) => uncreate(d, item.id));
+      setId('');
       return;
     }
-    const now = Date.now();
-    const nid = uid('i');
-    const page: Item = {
-      id: nid,
-      kind: 'note',
-      space: 'pages',
-      title: 'Untitled page',
-      folderId,
-      createdAt: now,
-      updatedAt: now,
-      lastOpenedAt: now,
-      content: '',
-      ...(temp ? { expiresAt: now + temp } : {}),
-      ...patch,
-    };
-    update((d) => ({ ...d, items: [...d.items, page] }));
-    setId(nid);
+    if (item) update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }));
+    else {
+      update((d) => ({ ...d, items: [...d.items, next] }));
+      setId(next.id);
+    }
   };
-  // without a title of its own the first line of text names the page
-  const titleFrom = (md: string) => md.split('\n').find((l) => l.trim())?.replace(/^[#>\-*\d.\s[\]]+/, '').replace(/[=*_`$]/g, '').trim().slice(0, 60) || 'Untitled page';
-  const [ownTitle, setOwnTitle] = useState(false);
+  const onBlur = (e: React.FocusEvent) => {
+    const to = e.relatedTarget as Node | null;
+    if (to && boxRef.current?.contains(to)) return;
+    if ((e.target as HTMLElement).closest('.fp-pop')) return;
+    window.setTimeout(() => {
+      if (boxRef.current?.contains(document.activeElement) || document.activeElement?.closest('.rt-pop, .fp-pop')) return;
+      if (!idRef.current) setOpen(false);
+    }, 120);
+  };
+  const idRef = useRef(id);
+  idRef.current = id;
+  const isOpen = open || !!item;
+  const opened = useRef(false);
+  if (isOpen) opened.current = true;
 
   return (
-    <div className={`ph-fresh ${item ? 'live' : ''}`}>
+    <div
+      ref={boxRef}
+      className={`ph-fresh fn ${isOpen ? 'open' : `shut ${opened.current ? 'was' : ''}`} ${item ? 'live' : ''}`}
+      onFocus={() => setOpen(true)}
+      onBlur={onBlur}
+      onKeyDown={(e) => {
+        // ⌘↵ = Done
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (item) done();
+        }
+      }}
+      onClick={(e) => {
+        if (!isOpen || (e.target as HTMLElement).classList.contains('fn-body')) {
+          setOpen(true);
+          window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.rt')?.focus(), 30);
+        }
+      }}
+    >
       <div className="ph-fresh-top">
+        <Icon name="plus" size={18} className="fn-plus" />
         <input
           className="ph-fresh-title"
-          placeholder={item && !ownTitle ? item.title : 'New page'}
+          placeholder={item && !ownTitle ? item.title : 'New note'}
           value={item && ownTitle ? item.title : ''}
           onChange={(e) => {
-            setOwnTitle(!!e.target.value);
-            ensure({ title: e.target.value || 'Untitled page' });
+            const v = e.target.value;
+            setOwnTitle(!!v.trim());
+            change({ title: v.trim() ? v : item?.content?.trim() ? titleFrom(item.content) : UNTITLED, autoTitle: !v.trim() });
           }}
-          aria-label="Title of a new page"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              boxRef.current?.querySelector<HTMLElement>('.rt')?.focus();
+            }
+          }}
+          aria-label="Title of a new note"
         />
-        <div className="ph-fresh-acts">
-          {item ? (
-            <>
-              <span className="muted page-saved">
-                <Icon name="check" size={12} /> Saved
-              </span>
-              <button className="btn ghost small" onClick={() => nav.openPage(item.id)}>
-                Open
-              </button>
-              <button
-                className="btn ghost small"
-                onClick={() => {
-                  setId('');
-                  setOwnTitle(false);
-                  setRound(round + 1);
-                }}
-              >
-                <Icon name="plus" size={13} /> Another
-              </button>
-            </>
-          ) : (
-            <label className="ph-temp-pick" title="A temporary page goes to the Bin after this time">
+        {isOpen && (
+          <div className="ph-fresh-acts">
+            <label className="ph-temp-pick" title="A temporary note goes to the Bin after this time">
               <Icon name="clock" size={13} />
-              <select value={temp} onChange={(e) => setTemp(Number(e.target.value))} aria-label="Temporary">
+              <select
+                value={temp}
+                onChange={(e) => {
+                  const ms = Number(e.target.value);
+                  setTemp(ms);
+                  if (item) setItem({ expiresAt: ms ? Date.now() + ms : undefined });
+                }}
+                aria-label="Temporary"
+              >
                 <option value={0}>Keep</option>
                 {TEMP_CHOICES.map((c) => (
                   <option key={c.ms} value={c.ms}>
@@ -382,22 +583,68 @@ function FreshPage({ folderId }: { folderId: string | null }) {
                 ))}
               </select>
             </label>
-          )}
-        </div>
+            {colls.length > 0 && (
+              <label className="ph-temp-pick ph-coll-pick" style={{ '--cc': colls.find((c) => c.id === coll)?.color ?? 'transparent' } as CSSProperties} title="Put it straight into a collection">
+                <span className="dot" />
+                <select
+                  value={coll ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value || null;
+                    setColl(v);
+                    if (item) setItem({ folderId: v });
+                  }}
+                  aria-label="Collection"
+                >
+                  <option value="">No collection</option>
+                  {colls.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button
+              className="btn ghost small"
+              onClick={() => {
+                // open it in the editor, also before anything was written
+                if (item) return nav.openPage(item.id);
+                const n = newNote({ folderId: coll, ...(temp ? { expiresAt: Date.now() + temp } : {}) });
+                update((d) => ({ ...d, items: [...d.items, n] }));
+                nav.openPage(n.id);
+              }}
+            >
+              Open
+            </button>
+            {item && (
+              <button className="btn small primary" onClick={done}>
+                <Icon name="check" size={13} /> Done <kbd className="fn-kbd">{MOD}↵</kbd>
+              </button>
+            )}
+          </div>
+        )}
       </div>
-      <RichEditor
-        key={round}
-        value={item?.content ?? ''}
-        onChange={(md) => {
-          if (!md.trim() && !item) return;
-          ensure(ownTitle ? { content: md } : { content: md, title: titleFrom(md) });
-        }}
-        pages={links}
-        onWiki={(t) => {
-          const r = resolveWiki(data, t, id);
-          if (r) nav.openItem(r.itemId, r.anchor);
-        }}
-      />
+      <div className="fn-body">
+        <RichEditor
+          key={round}
+          apiRef={api}
+          value={item?.content ?? ''}
+          onChange={(md) => change(ownTitle ? { content: md } : { content: md, title: titleFrom(md), autoTitle: true })}
+          pages={links}
+          onImage={storeImage}
+          placeholder="Start writing… type “/” for headings, lists, code and math"
+          onWiki={(t) => {
+            const r = resolveWiki(data, t, id);
+            if (r) nav.openItem(r.itemId, r.anchor);
+          }}
+        />
+      </div>
+      {isOpen && <FormatIsland api={api} />}
+      {item && (
+        <span className="muted page-saved fn-saved">
+          <Icon name="check" size={12} /> Saved
+        </span>
+      )}
     </div>
   );
 }

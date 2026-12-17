@@ -8,7 +8,7 @@
 import type { Dataset, Design } from '../types';
 import type { useNav } from '../nav';
 import type { useWorkspace } from '../workspace';
-import { createFolder, createNote, importLibraryFiles, isCardFile } from './actions';
+import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
 import { createNotebook } from './notebook';
 import { queueFor } from './derived';
@@ -18,7 +18,8 @@ import { navKeyLabel } from './shortcuts';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
-import { pendingSession } from '../pages/Practise';
+import { openCreateQuiz, pendingCreate, pendingSession } from '../pages/Practise';
+import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog } from '../components/Backup';
 import { openImport } from '../components/ImportDialog';
 import { syncNow } from './syncClient';
@@ -26,6 +27,17 @@ import { hasExamples, removeExamples } from './seed';
 import { DEMO } from '../demo';
 
 import { HOUR } from './spaces';
+import { newNote } from './notes';
+import { openQuickNote } from '../components/notes/QuickNote';
+import { openCollectionList } from '../components/notes/Collections';
+
+const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
+  const n = newNote(patch);
+  c.update((d) => ({ ...d, items: [...d.items, n] }));
+  c.nav.openPage(n.id);
+};
+
+import { foldAll } from '../components/HeadingFolds';
 
 export interface ActionCtx {
   data: Dataset;
@@ -87,7 +99,50 @@ const design = (id: Design, name: string): Action => ({
 });
 
 export const ACTIONS: Action[] = [
-  { id: 'new-page', title: 'New page', hint: 'A blank page for notes', icon: 'page', keywords: 'create write note document', run: (c) => c.nav.openPage(createNote(c.update, { space: 'pages' })) },
+  { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
+  { id: 'quick-note', title: 'Quick note', hint: 'A new note in a window on the right (⌘N again tucks it away)', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘N', run: () => openQuickNote() },
+  {
+    id: 'new-collection',
+    title: 'New collection',
+    hint: 'A coloured stack of notes on the Notes screen',
+    icon: 'folder',
+    keywords: 'notes folder group stack',
+    run: (c) => {
+      c.update((d) => ({ ...d, folders: [...d.folders, { id: `f${Date.now().toString(36)}`, name: 'New collection', parentId: null, color: DECK_COLORS[d.folders.length % DECK_COLORS.length], createdAt: Date.now(), space: 'pages' }] }));
+      c.nav.go('pages');
+    },
+  },
+  ...(['pinned', 'latest', 'collections'] as const).map(
+    (k): Action => ({
+      id: `notes-shelf-${k}`,
+      title: `${k === 'pinned' ? 'Pinned' : k === 'latest' ? 'Latest' : 'Collections'} in Notes: show all in two rows`,
+      hint: 'Same as swiping the knob beside the heading; run it again to go back',
+      icon: 'columns',
+      keywords: 'notes expand more scroll rows shelf knob swipe all',
+      run: (c) => {
+        const key = `notes.shelf.${k}`;
+        c.setUi(key, c.data.settings.ui[key] === '1' ? '' : '1');
+        c.nav.openPage('');
+      },
+    }),
+  ),
+  { id: 'fold-all', title: 'Fold all sections', hint: 'Collapse every heading of the open note or page (or click the arrow beside a heading)', icon: 'chevronDown', keywords: 'collapse headings outline hide sections', run: () => foldAll(true) },
+  { id: 'unfold-all', title: 'Unfold all sections', hint: 'Show every section of the open note or page again', icon: 'chevronDown', keywords: 'expand headings outline show sections', run: () => foldAll(false) },
+  {
+    id: 'notes-collection-window',
+    title: 'Show all notes of a collection',
+    hint: 'Click a collection in the Notes sidebar, or “All n” on its stack',
+    icon: 'folder',
+    keywords: 'collection notes list previews window open',
+    when: (c) => c.data.folders.some((f) => f.space === 'pages'),
+    run: (c) => {
+      const f = c.data.folders.find((x) => x.space === 'pages');
+      if (f) openCollectionList(f.id);
+    },
+  },
+  { id: 'note-share', title: 'Share a note', hint: 'Open a note, then the share button: Library, copy, export, WhatsApp, mail', icon: 'upload', keywords: 'send export pdf markdown whatsapp mail copy move library', run: (c) => c.nav.go('pages') },
+  { id: 'note-draw', title: 'Draw on a note', hint: 'Insert → Drawing in any note', icon: 'pen', keywords: 'sketch pen pencil marker ink', run: (c) => c.nav.go('pages') },
+  { id: 'note-image', title: 'Add a picture to a note', hint: 'Paste, drop, or Insert → Picture / Free picture', icon: 'image', keywords: 'image photo insert float', run: (c) => c.nav.go('pages') },
   {
     id: 'new-folder',
     title: 'New folder',
@@ -108,7 +163,7 @@ export const ACTIONS: Action[] = [
   },
   { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: () => openImport() },
   { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => openImport() },
-  { id: 'new-temp-page', title: 'New temporary page', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer', run: (c) => c.nav.openPage(createNote(c.update, { space: 'pages', expiresAt: Date.now() + 24 * HOUR })) },
+  { id: 'new-temp-page', title: 'New temporary note', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer page', run: (c) => addNote(c, { expiresAt: Date.now() + 24 * HOUR }) },
   { id: 'new-library-page', title: 'New page in the Library', hint: 'Choose its folder in the Library', icon: 'page', keywords: 'create note file folder', run: (c) => c.nav.go('library') },
   { id: 'import-pdf', title: 'Import a PDF', icon: 'pdf', keywords: 'slides script upload', run: (c) => void pickFiles('.pdf').then((f) => importAny(c, f)) },
   {
@@ -123,13 +178,59 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'quiz', title: 'Start a quiz', icon: 'quiz', keywords: 'test exam', run: (c) => c.nav.go('quizzes') },
+  {
+    id: 'create-quiz',
+    title: 'Create a quiz',
+    hint: 'Claude writes one from documents or a folder',
+    icon: 'sparkle',
+    keywords: 'quiz claude ai generate test exam questions lecture folder',
+    run: (c) => {
+      pendingCreate.v = true;
+      c.nav.go('quizzes');
+      openCreateQuiz();
+    },
+  },
+  {
+    id: 'new-superset',
+    title: 'New flashcard superset',
+    hint: 'Group sets: Languages › Spanish, Uni › Semester › Course',
+    icon: 'folderPlus',
+    keywords: 'group collection nest deck folder course semester language',
+    run: (c) => {
+      const g = newGroup(c.data, 'New superset', null);
+      c.update((d) => ({ ...d, deckGroups: [...d.deckGroups, g] }));
+      c.setUi('cards.group', g.id);
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'review-selected',
+    title: 'Review the selected sets',
+    hint: 'The sets quick-selected on the Flashcards page',
+    icon: 'cards',
+    keywords: 'selection picked review all study',
+    when: (c) => pickedDeckIds(c.data).length > 0 && queueFor(c.data, 'sel').length > 0,
+    run: (c) => {
+      pendingSession.v = { kind: 'review', deckId: 'sel' };
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'clear-selection',
+    title: 'Clear the flashcard selection',
+    hint: '“Review all” studies every active set again',
+    icon: 'x',
+    keywords: 'selection picked reset',
+    when: (c) => pickedDeckIds(c.data).length > 0,
+    run: (c) => c.setUi(PICK_KEY, '[]'),
+  },
   { id: 'new-set', title: 'New flashcard set', hint: 'Write cards in the Workshop', icon: 'cards', keywords: 'create deck cards', run: (c) => c.nav.openWorkshop({ panel: 'new' }) },
   { id: 'import-cards', title: 'Import flashcards', hint: 'Card Markdown, CSV or Anki', icon: 'upload', keywords: 'anki csv apkg deck', run: (c) => c.nav.openWorkshop({ panel: 'import' }) },
   { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: navKeyLabel('library'), run: (c) => c.nav.go('library') },
-  { id: 'go-pages', title: 'Go to Pages', icon: 'page', keywords: 'notes', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
+  { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
   { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: navKeyLabel('flashcards'), run: (c) => c.nav.go('flashcards') },
   { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: navKeyLabel('quizzes'), run: (c) => c.nav.go('quizzes') },
   { id: 'go-workshop', title: 'Go to Flashcard Workshop', icon: 'wand', keys: navKeyLabel('workshop'), run: (c) => c.nav.openWorkshop({ panel: 'sets' }) },
@@ -233,10 +334,10 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'nav-mode',
-    title: 'Navigator: open on hover',
-    hint: 'Or switch back to opening it with the button',
+    title: 'Sidebar: auto minimize',
+    hint: 'Opens when you point at it; run again to keep it open',
     icon: 'columns',
-    keywords: 'sidebar dynamic static pin hover',
+    keywords: 'navigator sidebar dynamic static pin hover open on hover minimise minimize',
     run: (c) => c.setUi('nav.mode', c.data.settings.ui['nav.mode'] === 'hover' ? 'static' : 'hover'),
   },
   {

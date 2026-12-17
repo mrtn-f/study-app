@@ -2,7 +2,7 @@
  * The file navigator from slide 3: search field, nested folders with their files, unsorted files. Used by the Library
  * (space 'library') and by Pages (space 'pages', with Pinned and Temporary on top) — the two never share documents.
  *
- * - Collapses to a slim bar (17 px), or "Open on hover" (LiquidNav): the bar stretches out while pointed at.
+ * - Collapses to a slim bar (17 px), or "Auto minimize" (LiquidNav): the bar stretches out while pointed at.
  * - Folders nest: "Folder" creates one inside the selected folder, folders can be dragged into folders.
  * - Files and folders: drag to move, double-click / F2 renames, Delete / ⌫ or the trash button asks, then moves to the Bin,
  *   right-click for Open, Rename, Move to…, Pin, Copy to Library, Delete.
@@ -22,6 +22,8 @@ import { LiquidNav } from './LiquidNav';
 import { ContextMenu, FolderList, NewPagePop, Popover, type MenuItem, type Space } from './FolderPicker';
 import { openImport } from './ImportDialog';
 import { toast } from './Toast';
+import { COLLECTION_EVENT, openCollectionList } from './notes/Collections';
+import { focusTitle } from './notes/NoteEditor';
 import { confirmDialog } from './Confirm';
 
 const FOLDER_MIME = 'application/x-mystudy-folder';
@@ -115,7 +117,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     else nav.openItem(id);
   };
   const newFolder = (parent: string | null) => {
-    const id = createFolder(update, 'New folder', parent, DECK_COLORS[folders.length % DECK_COLORS.length], isPages ? 'pages' : undefined);
+    const id = createFolder(update, isPages ? 'New collection' : 'New folder', parent, DECK_COLORS[folders.length % DECK_COLORS.length], isPages ? 'pages' : undefined);
     if (parent) toggle(parent, true);
     setSelFolder(id);
     setRenaming(id);
@@ -278,9 +280,11 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             e.dataTransfer.setData(FOLDER_MIME, f.id);
             e.dataTransfer.effectAllowed = 'move';
           }}
-          onClick={() => {
-            toggle(f.id);
+          onClick={(e) => {
             setSelFolder(f.id);
+            // Notes: a click shows the collection's notes in the big window, only the arrow folds it open here
+            if (isPages && !(e.target as HTMLElement).closest('.tr-caret')) openCollectionList(f.id);
+            else toggle(f.id);
           }}
           onDoubleClick={() => setRenaming(f.id)}
           onContextMenu={(e) => folderMenu(e, f)}
@@ -339,7 +343,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
         <div className="nav-top">
           <label className="nav-search">
             <Icon name="search" size={14} stroke={2.2} />
-            <input placeholder={isPages ? 'Find a page' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input placeholder={isPages ? 'Find a note' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           {!hoverMode && (
             <button className="nav-collapse" onClick={() => setUi(`${prefix}.collapsed`, '1')} aria-label="Collapse the navigator" title="Collapse">
@@ -348,11 +352,21 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           )}
         </div>
         <div className="nav-actions">
-          <button onClick={(e) => setNewPage(e.currentTarget.getBoundingClientRect())}>
-            <Icon name="plus" size={14} /> {isPages ? 'Page' : 'File'}
+          <button
+            onClick={(e) => {
+              // Notes: a new note opens straight away, the title typed first becomes its name; a collection can be
+              // chosen later in the note's top bar
+              if (isPages) {
+                const id = createNote(update, { space: 'pages' });
+                focusTitle(id);
+                nav.openPage(id);
+              } else setNewPage(e.currentTarget.getBoundingClientRect());
+            }}
+          >
+            <Icon name="plus" size={14} /> {isPages ? 'Note' : 'File'}
           </button>
           <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'}>
-            <Icon name="folder" size={14} /> Folder
+            <Icon name="folder" size={14} /> {isPages ? 'Collection' : 'Folder'}
           </button>
           {!isPages && (
             <button onClick={() => openImport({ folderId: selFolder })}>
@@ -373,6 +387,18 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             </>
           ) : (
             <>
+              {isPages && !(nav.page === 'pages' && !nav.pageId && !sessionStorage.getItem('mystudy/collection')) && (
+                <button
+                  className="nav-back"
+                  onClick={() => {
+                    sessionStorage.setItem('mystudy/collection', '');
+                    window.dispatchEvent(new CustomEvent(COLLECTION_EVENT, { detail: '' }));
+                    nav.openPage('');
+                  }}
+                >
+                  <Icon name="chevronLeft" size={13} stroke={2.2} /> All notes
+                </button>
+              )}
               {pinned.length > 0 && (
                 <>
                   <p className="k">PINNED</p>
@@ -385,13 +411,13 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
                   {temp.map((i) => renderItem(i, 0))}
                 </>
               )}
-              {folders.length > 0 && <p className="k">FOLDERS</p>}
+              {folders.length > 0 && <p className="k">{isPages ? 'COLLECTIONS' : 'FOLDERS'}</p>}
               {children(null).map((f) => renderFolder(f, 0))}
               <div className="nav-unsorted" onClick={() => setSelFolder(null)}>
-                {loose.length > 0 && <p className="k">{isPages ? 'PAGES' : 'UNSORTED'}</p>}
+                {loose.length > 0 && <p className="k">{isPages ? 'NOTES' : 'UNSORTED'}</p>}
                 {loose.map((i) => renderItem(i, 0))}
               </div>
-              {!folders.length && !items.length && <p className="nav-none">{isPages ? 'No pages yet.' : 'No files yet. Import or drop files here.'}</p>}
+              {!folders.length && !items.length && <p className="nav-none">{isPages ? 'No notes yet.' : 'No files yet. Import or drop files here.'}</p>}
             </>
           )}
         </div>
@@ -402,10 +428,10 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
               setUi(`${prefix}.mode`, hoverMode ? 'static' : 'hover');
               setUi(`${prefix}.collapsed`, '0');
             }}
-            title={hoverMode ? 'Now: opens when you point at it. Click to keep it open.' : 'Now: stays open. Click to open it on hover instead.'}
+            title={hoverMode ? 'Now: opens when you point at it. Click to keep it open.' : 'Now: stays open. Click to minimize it automatically (it opens when you point at it).'}
           >
             <span className={`nm-switch ${hoverMode ? 'on' : ''}`} aria-hidden="true" />
-            Open on hover
+            Auto minimize
           </button>
         </div>
         {newPage && <NewPagePop at={newPage} space={space} label={isPages ? undefined : 'New file'} folderId={selFolder} onClose={() => setNewPage(null)} onCreate={createPage} />}

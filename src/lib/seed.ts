@@ -103,9 +103,11 @@ export function seedDataset(): Dataset {
     updatedAt: now - 1000,
     content: `# Welcome to MyStudy
 
-- **Pages**: quick notes for anything. They save by themselves; pin the ones you need, or make one temporary.
+- **Notes**: quick notes for anything, from anywhere with ⌘N. They save by themselves; sort them into coloured collections, pin the ones you need, or make one temporary.
 - **Library**: import PDFs, images and Markdown, or write pages. Open several side by side: drag a tab to an edge of a window, or use the window buttons (split, float, dock).
 - **Flashcards**: review what's due. Cards can be questions, multiple choice, gap texts or true / false, with ==highlights== and links back to your notes.
+- **Supersets**: group sets on the Flashcards page (Languages › Spanish, Uni › Semester › Course) and study any level at once.
+- **Quizzes**: pick notes, PDFs or a folder and Claude writes a quiz on them.
 - **Flashcard Workshop**: create sets, import CSV / Anki / Card Markdown files, and let the **Deck Tailor** upgrade old decks with Claude.
 - **Settings**: switch between the three designs, connect a MyCalendar habit, and set up Claude.
 

@@ -44,6 +44,8 @@ function normalise(d: Partial<Dataset> | undefined): Dataset {
     folders: d.folders ?? [],
     items: d.items ?? [],
     decks: d.decks ?? [],
+    deckGroups: d.deckGroups ?? [],
+    quizSets: d.quizSets ?? [],
     cards: d.cards ?? [],
     reviews: d.reviews ?? [],
     quizzes: d.quizzes ?? [],

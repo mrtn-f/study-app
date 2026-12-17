@@ -16,7 +16,7 @@ import { Icon } from './Icon';
 import { MAX_FAVORITES, favKeyLabel, parseFavorites } from '../lib/shortcuts';
 import { toast } from './Toast';
 
-const GROUP_LABEL: Record<Hit['group'], string> = { pages: 'Pages', files: 'Files', sets: 'Flashcard sets', actions: 'Actions' };
+const GROUP_LABEL: Record<Hit['group'], string> = { pages: 'Notes', files: 'Files', sets: 'Flashcard sets', actions: 'Actions' };
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? '⌘' : 'Ctrl ';
 
@@ -62,8 +62,9 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
     } else if (h.actionId) ACTIONS.find((a) => a.id === h.actionId)?.run(ctx);
     else if (h.itemId) nav.openItem(h.itemId, h.anchor);
     else if (h.deckId) {
-      pendingSession.v = { kind: 'review', deckId: h.deckId };
-      nav.go('flashcards');
+      const quiz = h.deckId.startsWith('qz:');
+      pendingSession.v = { kind: quiz ? 'quiz' : 'review', deckId: h.deckId };
+      nav.go(quiz ? 'quizzes' : 'flashcards');
     }
     setQ('');
     onDone?.();
@@ -203,7 +204,7 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
           aria-label="Search"
         />
         <kbd className="sc-k">{MOD}K</kbd>
-        <button onClick={() => nav.openPage(createNote(ctx.update, { title: q.trim() || undefined, space: 'pages' }))}>Create page</button>
+        <button onClick={() => nav.openPage(createNote(ctx.update, { title: q.trim() || undefined, space: 'pages' }))}>Create note</button>
       </label>
       {open && (
         <div className="sc-results">

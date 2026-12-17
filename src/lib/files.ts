@@ -3,7 +3,7 @@
  * image) and placed images — in the Library and in the Bin. Used by the clean-up of unused files (server/store.ts)
  * and by both sync engines (server/sync.ts, src/native/sync.ts). Pure.
  */
-type ItemLike = { fileId?: string; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
+type ItemLike = { fileId?: string; content?: string; floats?: { src: string }[]; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
 type DocLike = { items?: ItemLike[]; bin?: { items?: ItemLike[] }[] };
 
 export function fileIdsOf(d: DocLike): Set<string> {
@@ -14,6 +14,8 @@ export function fileIdsOf(d: DocLike): Set<string> {
       if (s.bg?.fileId) ids.add(s.bg.fileId);
       for (const m of s.images ?? []) if (m.fileId) ids.add(m.fileId);
     }
+    // Notes keep pictures as 'file:<id>' in their text and in their free pictures
+    for (const t of [i.content ?? '', ...(i.floats ?? []).map((f) => f.src)]) for (const m of t.matchAll(/file:([A-Za-z0-9_-]{4,64})/g)) ids.add(m[1]);
   }
   return ids;
 }

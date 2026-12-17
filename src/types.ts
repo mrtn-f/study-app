@@ -13,8 +13,18 @@ export interface Folder {
   /** one of the palette colours (lib/palette.ts) */
   color: string;
   createdAt: number;
-  /** 'pages' = a folder of the Pages section (its own file system, separate from the Library) */
+  /** 'pages' = a collection of the Notes section (its own file system, separate from the Library; lib/notes.ts) */
   space?: 'pages';
+}
+
+/** Notes: an image placed freely on a note (not in the text flow); x / y / w in CSS px of the note page */
+export interface NoteFloat {
+  id: string;
+  /** 'file:<fileId>' (a binary in files/) or a data: / https: URL */
+  src: string;
+  x: number;
+  y: number;
+  w: number;
 }
 
 export type ItemKind = 'note' | 'pdf' | 'image' | 'file' | 'notebook';
@@ -128,6 +138,14 @@ export interface Item {
   pinned?: boolean;
   /** Pages: a temporary page goes to the Bin at this time (epoch ms) */
   expiresAt?: number;
+  /** Notes: images placed freely on the page */
+  floats?: NoteFloat[];
+  /** Notes: drawing on the page; points are CSS px of the note page (x, y, pressure) */
+  sketch?: InkStroke[];
+  /** Notes: the title comes from the first line (none typed) — a "# …" first line then stays in the text */
+  autoTitle?: boolean;
+  /** Notes: made by the ⌘P quick note and not kept yet — removed (not binned) when it is still empty */
+  draft?: boolean;
 }
 
 /* ---------------------------------------------------------------- flashcards */
@@ -196,6 +214,38 @@ export interface Deck {
   updatedAt: number;
   /** "Deck Tailor" / import provenance */
   origin?: string;
+  /** the superset it belongs to (lib/supersets.ts); none = top level */
+  groupId?: string | null;
+  /** inactive sets sit below the active ones and are left out of "Review all" */
+  inactive?: boolean;
+}
+
+/** a superset: a group of card sets and other supersets, nested freely (Languages › Spanish, Uni › Semester › Course) */
+export interface DeckGroup {
+  id: string;
+  title: string;
+  parentId: string | null;
+  color: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** a quiz question: written in Card Markdown like a flashcard (mc / tf / gap / basic), but without scheduling */
+export type QuizQuestion = Omit<Card, 'deckId' | 'srs' | 'createdAt' | 'seenAt'>;
+
+/** a quiz Claude made from documents (Quizzes → Create quiz, or the connector's quiz_create) */
+export interface QuizSet {
+  id: string;
+  title: string;
+  description?: string;
+  /** the notes / PDFs it was made from */
+  sourceItemIds: string[];
+  /** Library folder it is filed under in the Quizzes page (the folder of its documents) */
+  folderId: string | null;
+  questions: QuizQuestion[];
+  createdAt: number;
+  updatedAt: number;
+  origin?: string;
 }
 
 export interface ReviewLog {
@@ -208,7 +258,10 @@ export interface ReviewLog {
 
 export interface QuizResult {
   id: string;
+  /** the card set a quick quiz was drawn from ('' for a QuizSet) */
   deckId: string;
+  /** the QuizSet this attempt belongs to */
+  quizId?: string;
   at: number;
   total: number;
   correct: number;
@@ -232,9 +285,14 @@ export interface Dataset {
   folders: Folder[];
   items: Item[];
   decks: Deck[];
+  /** supersets of card sets */
+  deckGroups: DeckGroup[];
   cards: Card[];
   reviews: ReviewLog[];
+  /** quiz attempts */
   quizzes: QuizResult[];
+  /** quizzes made from documents */
+  quizSets: QuizSet[];
   settings: Settings;
   /** deleted things, kept BIN_DAYS days (lib/bin.ts) */
   bin: BinEntry[];
@@ -257,9 +315,11 @@ export const emptyDataset = (): Dataset => ({
   folders: [],
   items: [],
   decks: [],
+  deckGroups: [],
   cards: [],
   reviews: [],
   quizzes: [],
+  quizSets: [],
   settings: { design: 'dusk', ui: {}, newPerDay: 20 },
   bin: [],
 });

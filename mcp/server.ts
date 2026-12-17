@@ -17,8 +17,29 @@ import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
 import { DECK_COLORS } from '../src/lib/palette';
 import { dueCount } from '../src/lib/srs';
+import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
+import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 
-const server = new McpServer({ name: 'my-study', version: '0.1.0' });
+/** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
+const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
+collections, a separate space; write them with notes_write_note), flashcard sets with spaced repetition, grouped into nested supersets (e.g. "Uni / Semester 3 /
+Algorithms", "Languages / Spanish"), and Quizzes that are made from documents and filed under the Library folder of
+those documents.
+
+Flashcards and quizzes are written in MyStudy Card Markdown. Call flashcards_format_guide once before writing cards or
+quiz questions, and follow it exactly: "## Q:", "## MC:", "## GAP", "## TF:" headings, ==highlights== only in answers
+and explanations, {{gaps}}, $math$, "@source [[Note#Section]]" links to note sections.
+
+Language: write cards and quiz questions in the language of the source material (German lecture notes → German cards)
+unless the user asks for another language; the Card Markdown keywords themselves always stay in English.
+
+Organising: put new sets where they belong — pass "superset" (a path like "Uni / Winter term / Linear Algebra", created
+if missing) to flashcards_import_set, or move sets later with flashcards_organize. Sets the user is not studying right
+now can be made inactive (they stay out of "Review all"; in the app they sit in the Inactive section). Quizzes are shown
+by topic = the Library folder of their documents, so link quizzes to their documents. Use study_overview first to see the existing folders,
+supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.`;
+
+const server = new McpServer({ name: 'my-study', version: '0.2.0' }, { instructions: INSTRUCTIONS });
 const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
 
 function folderByName(d: Dataset, name: string | undefined): { d: Dataset; id: string | null } {
@@ -48,27 +69,50 @@ const findDeck = (d: Dataset, ref: string) =>
 
 server.registerTool(
   'study_overview',
-  { description: 'List what is in MyStudy: folders, notes and PDFs (with ids and section headings), and flashcard sets with card counts and how many are due today.', inputSchema: {} },
+  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive) and quizzes (documents, last score).', inputSchema: {} },
   async () => {
     const d = readData();
     const folder = (id: string | null) => d.folders.find((f) => f.id === id)?.name ?? '—';
-    const lines = ['# MyStudy', '', '## Folders', ...d.folders.map((f) => `- ${f.name} (${f.id})`), '', '## Notes & files'];
-    for (const i of d.items) {
+    const lib = d.folders.filter((f) => f.space !== 'pages');
+    const fpath = (id: string | null) =>
+      folderPath(d, id)
+        .map((f) => f.name)
+        .join(' / ') || '—';
+    const lines = ['# MyStudy', '', '## Library folders', ...lib.map((f) => `- ${fpath(f.id)} (${f.id})`), '', '## Library notes & files'];
+    for (const i of d.items.filter((x) => x.space !== 'pages' && !x.draft)) {
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
-      lines.push(`- [${i.kind}] ${i.title} (${i.id}) · folder ${folder(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
+      lines.push(`- [${i.kind}] ${i.title} (${i.id}) · folder ${fpath(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
     }
+    lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
+    const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
+    if (pages.length) lines.push('', '## Notes section (quick notes)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}`));
+    lines.push('', '## Flashcard supersets', ...(d.deckGroups.length ? d.deckGroups.map((g) => `- ${pathLabel(d, g.id).replace(/ › /g, ' / ')} (${g.id})`) : ['(none)']));
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
       const cs = d.cards.filter((c) => c.deckId === k.id);
-      lines.push(`- ${k.title} (${k.id}) · ${cs.length} cards · ${dueCount(cs, d.settings.newPerDay)} due today · folder ${folder(k.folderId)}`);
+      lines.push(
+        `- ${k.title} (${k.id}) · ${cs.length} cards · ${dueCount(cs, d.settings.newPerDay)} due today` +
+          `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}`,
+      );
     }
+    lines.push('', '## Quizzes');
+    if (!d.quizSets.length) lines.push('(none)');
+    for (const z of d.quizSets) {
+      const last = lastAttempt(d, z.id);
+      const docs = z.sourceItemIds.map((id) => d.items.find((i) => i.id === id)?.title).filter(Boolean);
+      lines.push(
+        `- ${z.title} (${z.id}) · ${z.questions.length} questions · filed under ${fpath(z.folderId)}` +
+          `${docs.length ? ` · from ${docs.join(', ')}` : ''}${last ? ` · last score ${last.correct}/${last.total}` : ' · not taken yet'}`,
+      );
+    }
+    if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable in the app for 14 days).`);
     return text(lines.join('\n'));
   },
 );
 
 server.registerTool(
   'flashcards_format_guide',
-  { description: 'The MyStudy Card Markdown format (card types Q / MC / GAP / TF, ==highlights==, {{gaps}}, math, @source links to note sections) and the CSV alternative. Read this before writing cards.', inputSchema: {} },
+  { description: 'The MyStudy Card Markdown format (card types Q / MC / GAP / TF, ==highlights==, {{gaps}}, math, @source links to note sections, superset in the front matter), the language rule and the CSV alternative. Read this before writing flashcards or quiz questions.', inputSchema: {} },
   async () => text(CARD_FORMAT_GUIDE),
 );
 
@@ -88,6 +132,8 @@ server.registerTool(
         .describe('Lecture notes to import together with the set; becomes the default source for [[#Section]] links'),
       source_note: z.string().optional().describe('Title or id of an existing note to use as default source instead'),
       into_set: z.string().optional().describe('Title or id of an existing set to add the cards to'),
+      superset: z.string().optional().describe('Superset path for a new set, e.g. "Uni / Semester 3 / Algorithms" or "Languages / Spanish" (created if missing; overrides "superset:" in the front matter)'),
+      inactive: z.boolean().optional().describe('Create the set as inactive (not part of "Review all")'),
     },
   },
   async (a) => {
@@ -96,6 +142,12 @@ server.registerTool(
     let summary = '';
     update((d0) => {
       let { d, id: folderId } = folderByName(d0, a.folder ?? parsed.meta.folder);
+      let groupId: string | null = null;
+      if (a.superset?.trim()) {
+        const g = ensureGroupPath(d, a.superset);
+        d = g.d;
+        groupId = g.id;
+      }
       let sourceItemId: string | undefined;
       if (a.lecture) {
         const r = upsertNote(d, a.lecture.title, a.lecture.markdown, folderId);
@@ -103,17 +155,20 @@ server.registerTool(
         sourceItemId = r.item.id;
       } else if (a.source_note) sourceItemId = findItem(d, a.source_note)?.id;
       const into = a.into_set ? findDeck(d, a.into_set) : undefined;
-      const res = importParsed(d, parsed, { title: a.title, folderId, sourceItemId, intoDeckId: into?.id, origin: 'Claude connector' });
+      const res = importParsed(d, parsed, { title: a.title, folderId, sourceItemId, intoDeckId: into?.id, origin: 'Claude connector', groupId });
+      if (a.inactive && !into) res.deck.inactive = true;
       const linked = res.cards.filter((c) => c.source?.anchor || c.source?.page).length;
       const unresolved = res.cards.filter((c) => c.source?.anchor && c.source.itemId && !headingsOf(d.items.find((i) => i.id === c.source!.itemId)?.content ?? '').some((h) => h.slug === c.source!.anchor)).length;
       summary =
         `${into ? 'Added' : 'Created'} "${res.deck.title}" with ${res.cards.length} cards` +
         ` (${['basic', 'mc', 'gap', 'tf'].map((t) => `${res.cards.filter((c) => c.type === t).length} ${t}`).join(', ')}).` +
         (a.lecture ? ` Lecture note "${a.lecture.title}" imported.` : '') +
+        (res.deck.groupId ? ` Superset: ${pathLabel({ ...d, deckGroups: res.deckGroups }, res.deck.groupId).replace(/ › /g, ' / ')}.` : '') +
         (linked ? ` ${linked} cards link to a note section${unresolved ? ` (${unresolved} section names did not match a heading)` : ''}.` : '');
       return {
         ...d,
         folders: res.folders,
+        deckGroups: res.deckGroups,
         decks: into ? d.decks.map((x) => (x.id === res.deck.id ? res.deck : x)) : [...d.decks, res.deck],
         cards: [...d.cards, ...res.cards],
       };
@@ -127,13 +182,20 @@ server.registerTool(
   'notes_import_markdown',
   {
     description: 'Create (or replace, by title) a note in MyStudy from Markdown — e.g. lecture notes. Use ## headings for sections; flashcards can link to them with @source [[Title#Heading]].',
-    inputSchema: { title: z.string(), markdown: z.string(), folder: z.string().optional() },
+    inputSchema: {
+      title: z.string(),
+      markdown: z.string(),
+      folder: z.string().optional().describe('Library folder name (created if missing); ignored for Pages'),
+      space: z.enum(['library', 'pages']).optional().describe('library (default) = course material; pages = a quick note in the Pages section'),
+    },
   },
   async (a) => {
     let msg = '';
     update((d0) => {
-      const { d, id } = folderByName(d0, a.folder);
+      const pagesSpace = a.space === 'pages';
+      const { d, id } = pagesSpace ? { d: d0, id: null } : folderByName(d0, a.folder);
       const r = upsertNote(d, a.title, a.markdown, id);
+      if (pagesSpace) r.d.items = r.d.items.map((i) => (i.id === r.item.id ? { ...i, space: 'pages' as const } : i));
       msg = `Note "${r.item.title}" saved (${r.item.id}) with ${headingsOf(a.markdown).length} sections.`;
       return r.d;
     });
@@ -168,6 +230,39 @@ server.registerTool(
 );
 
 server.registerTool(
+  'notes_write_note',
+  {
+    description:
+      'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes. Replaces a Notes note with the same title.',
+    inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional() },
+  },
+  async (a) => {
+    let msg = '';
+    update((d0) => {
+      let d = d0;
+      let cid: string | null = null;
+      if (a.collection?.trim()) {
+        const c = d.folders.find((f) => f.space === 'pages' && f.name.toLowerCase() === a.collection!.trim().toLowerCase());
+        if (c) cid = c.id;
+        else {
+          const nc = { id: uid('f'), name: a.collection.trim(), parentId: null, color: DECK_COLORS[d.folders.length % DECK_COLORS.length], createdAt: Date.now(), space: 'pages' as const };
+          d = { ...d, folders: [...d.folders, nc] };
+          cid = nc.id;
+        }
+      }
+      const now = Date.now();
+      const old = d.items.find((i) => i.space === 'pages' && i.title.toLowerCase() === a.title.trim().toLowerCase());
+      const item: Item = old
+        ? { ...old, content: a.markdown, folderId: cid ?? old.folderId, pinned: a.pinned ?? old.pinned, updatedAt: now }
+        : { id: uid('n'), kind: 'note', space: 'pages', title: a.title.trim(), folderId: cid, content: a.markdown, pinned: a.pinned || undefined, createdAt: now, updatedAt: now };
+      msg = `Note "${item.title}" ${old ? 'updated' : 'added'} in Notes${a.collection ? ` (collection ${a.collection.trim()})` : ''}.`;
+      return { ...d, items: old ? d.items.map((i) => (i.id === item.id ? item : i)) : [...d.items, item] };
+    });
+    return text(msg);
+  },
+);
+
+server.registerTool(
   'flashcards_export_set',
   { description: 'Get a flashcard set as Card Markdown (to review, improve or extend it, then re-import with flashcards_import_set).', inputSchema: { set: z.string().describe('Title or id') } },
   async (a) => {
@@ -176,11 +271,91 @@ server.registerTool(
     if (!k) return text(`No set called "${a.set}".`);
     const src = d.items.find((i) => i.id === k.sourceItemId)?.title;
     const md = toCardMarkdown(
-      { deck: k.title, description: k.description, source: src },
+      { deck: k.title, description: k.description, superset: pathLabel(d, k.groupId).replace(/ › /g, ' / ') || undefined, source: src },
       d.cards.filter((c) => c.deckId === k.id),
       (id) => d.items.find((i) => i.id === id)?.title,
     );
     return text(md);
+  },
+);
+
+server.registerTool(
+  'flashcards_organize',
+  {
+    description:
+      'Organise flashcard sets: move a set into a superset (nested groups like "Uni / Semester 3 / Algorithms", created if missing; "" = top level), make it active or inactive (inactive sets stay out of "Review all"), or rename it.',
+    inputSchema: {
+      set: z.string().describe('Title or id of the set'),
+      superset: z.string().optional().describe('Superset path to move it to; "" moves it to the top level'),
+      active: z.boolean().optional(),
+      rename: z.string().optional(),
+    },
+  },
+  async (a) => {
+    let msg = '';
+    update((d0) => {
+      let d = d0;
+      const k = findDeck(d, a.set);
+      if (!k) {
+        msg = `No set called "${a.set}".`;
+        return d;
+      }
+      const done: string[] = [];
+      if (a.superset !== undefined) {
+        if (a.superset.trim()) {
+          const g = ensureGroupPath(d, a.superset);
+          d = moveDeck(g.d, k.id, g.id);
+          done.push(`moved to ${pathLabel(d, g.id).replace(/ › /g, ' / ')}`);
+        } else {
+          d = moveDeck(d, k.id, null);
+          done.push('moved to the top level');
+        }
+      }
+      if (a.active !== undefined) {
+        d = setActive(d, [k.id], a.active);
+        done.push(a.active ? 'made active' : 'made inactive');
+      }
+      if (a.rename?.trim()) {
+        d = { ...d, decks: d.decks.map((x) => (x.id === k.id ? { ...x, title: a.rename!.trim(), updatedAt: Date.now() } : x)) };
+        done.push(`renamed to "${a.rename.trim()}"`);
+      }
+      msg = done.length ? `"${k.title}": ${done.join(', ')}.` : 'Nothing to change.';
+      return d;
+    });
+    return text(msg);
+  },
+);
+
+server.registerTool(
+  'quiz_create',
+  {
+    description:
+      'Create a quiz in MyStudy\'s Quizzes section, written in Card Markdown (mostly MC, some TF / GAP / Q, each with a "? explanation"). Link it to the documents it covers (notes / PDFs by title or id): it is filed under their Library folder and its questions can jump to the source with @source [[Note#Section]] or [[Script.pdf#p12]]. Read the documents first (notes_read) and write the questions in their language.',
+    inputSchema: {
+      quiz: z.string().describe('The questions in MyStudy Card Markdown (see flashcards_format_guide); "deck:" in the front matter = quiz title'),
+      title: z.string().optional(),
+      documents: z.array(z.string()).optional().describe('Titles or ids of the notes / PDFs the quiz is about'),
+      folder: z.string().optional().describe('Library folder to file it under (default: the common folder of the documents)'),
+    },
+  },
+  async (a) => {
+    let msg = '';
+    update((d) => {
+      const sources = (a.documents ?? []).map((r) => findItem(d, r)).filter((i): i is Item => !!i);
+      const missing = (a.documents ?? []).filter((r) => !findItem(d, r));
+      const folderId = a.folder ? (d.folders.find((f) => f.name.toLowerCase() === a.folder!.trim().toLowerCase() && f.space !== 'pages')?.id ?? undefined) : undefined;
+      const { quiz, errors } = quizFromMarkdown(d, a.quiz, { sources, title: a.title, folderId, origin: 'Claude connector' });
+      if (!quiz.questions.length) {
+        msg = `Nothing created — no questions found. Problems:\n${errors.map((e) => `- line ${e.line}: ${e.message}`).join('\n')}`;
+        return d;
+      }
+      msg =
+        `Quiz "${quiz.title}" created with ${quiz.questions.length} questions, filed under ${folderPath(d, quiz.folderId).map((f) => f.name).join(' / ') || 'no folder'}.` +
+        (missing.length ? ` Not found (not linked): ${missing.join(', ')}.` : '') +
+        (errors.length ? `\nSkipped:\n${errors.map((e) => `- line ${e.line}: ${e.message}`).join('\n')}` : '');
+      return { ...d, quizSets: [...d.quizSets, quiz] };
+    });
+    return text(msg);
   },
 );
 

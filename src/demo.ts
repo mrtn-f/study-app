@@ -34,8 +34,23 @@ for (const name of ['localStorage', 'sessionStorage'] as const) {
   }
 }
 
+function sampleQuiz(docs0: { title: string; text: string }[], context: { name: string; text?: string }[] = []): string {
+  const docs = docs0.length ? docs0 : context.map((c) => ({ title: c.name, text: c.text ?? '' }));
+  const heads = docs.flatMap((d) => [...d.text.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => ({ doc: d.title, h: m[1].trim() })));
+  const all = heads.length ? heads : docs.map((d) => ({ doc: d.title, h: d.title }));
+  const fakes = ['Historical background', 'Summary of results', 'Open problems', 'Further reading'];
+  const note = '? Sample question from the browser preview — on your Mac, Claude writes real questions from the documents.';
+  const qs = all.slice(0, 6).map(({ doc, h }, i) =>
+    i % 2 === 0
+      ? `## MC: Which of these is a section of “${doc}”?\n- [x] ${h}\n${fakes.slice(0, 3).map((f) => `- [ ] ${f}`).join('\n')}\n${note}`
+      : `## TF: “${doc}” has a section called “${h}”.\n= true\n${note}`,
+  );
+  return `---\ndeck: ${docs.length === 1 ? docs[0].title.replace(/\.pdf$/i, '') : 'Mixed'} · sample quiz\n---\n\n${qs.join('\n\n')}\n`;
+}
+
+
 /* ---------------------------------------------------------------- fake API */
-const LS = 'mystudy-demo/data';
+const LS = 'mystudy-demo/data-v2'; // bump when the sample data gains features, so old previews reload it
 let data: Dataset | null = null;
 function load(): Dataset {
   if (data) return data;
@@ -109,6 +124,10 @@ if (DEMO) {
     if (path === '/api/calendar/tick') return reply({ ok: true });
     if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);
     if (path === '/api/claude/tailor') return reply({ error: NO_CLAUDE.reason }, 502);
+    if (path === '/api/claude/quiz') {
+      await new Promise((r) => setTimeout(r, 2500));
+      return reply({ markdown: sampleQuiz(body?.docs ?? [], body?.context ?? []) });
+    }
     if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: '~/Documents/MyStudy Backups', volumes: [{ name: 'USB Stick', path: '/Volumes/USB Stick' }] });
     if (path === '/api/backup' && method === 'POST') {
       const dir = (body?.dir as string) || '~/Documents/MyStudy Backups';
