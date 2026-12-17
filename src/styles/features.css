@@ -726,3 +726,16 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .gallery.g-edit.g-drop .g-add { border-color: var(--accent); color: var(--text); }
 .gallery.g-edit .g-pic { cursor: grab; }
 .gallery .g-item.rt-dragged { opacity: 0.35; }
+
+/* highlights in notes and pages on the dark designs (A, B): a see-through colour over the dark page turns muddy and
+   grey text on it reads badly, so the marker is solid and light, with dark text on it (like a real marker) */
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl {
+  --hl: #ffe27a;
+  color: #211d2b;
+}
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-green { --hl: #a3ebc3; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-blue { --hl: #b2d9ff; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-pink { --hl: #ffc0e0; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-orange { --hl: #ffcb99; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl-purple { --hl: #d9c9ff; }
+:root:is([data-design='dusk'], [data-design='glass']) .note-md mark.hl :is(a, code, strong, em) { color: inherit; }

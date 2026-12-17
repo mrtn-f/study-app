@@ -679,17 +679,34 @@ export function RichEditor({
       i.onchange = () => res(Array.from(i.files ?? []));
       i.click();
     });
+  /**
+   * A change made straight to the DOM (galleries, dragged pictures). Field values are copied into attributes first, so
+   * the HTML of the editor (and a snapshot of it, as the note history takes one) holds what was typed.
+   */
+  const domChange = (_nodes: (Node | null | undefined)[], mutate: () => void) => {
+    const root = ref.current;
+    if (!root) return;
+    mutate();
+    root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.gallery input.g-head, .gallery textarea.g-cap').forEach((f) => {
+      if (f.tagName === 'INPUT') f.setAttribute('value', f.value);
+      else f.textContent = f.value;
+    });
+    unnest(root);
+    save(true);
+  };
   const addToGallery = async (g: HTMLElement, files: File[]) => {
     const imgs = files.filter((f) => f.type.startsWith('image/'));
     if (!onImage || !imgs.length) return;
-    for (const f of imgs) {
-      const src = await onImage(f);
-      const tpl = document.createElement('template');
-      tpl.innerHTML = galleryItemHtml({ src, head: '', cap: '' }, imageSrc, true);
-      const add = g.querySelector('.g-add');
-      g.querySelector('.g-grid')?.insertBefore(tpl.content.firstElementChild!, add);
-    }
-    save(true);
+    const srcs: string[] = [];
+    for (const f of imgs) srcs.push(await onImage(f));
+    if (!g.isConnected) return;
+    domChange([g], () => {
+      for (const src of srcs) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = galleryItemHtml({ src, head: '', cap: '' }, imageSrc, true);
+        g.querySelector('.g-grid')?.insertBefore(tpl.content.firstElementChild!, g.querySelector('.g-add'));
+      }
+    });
   };
   /** a new, empty gallery where the caret is ("Add pictures" in it, or drop / drag pictures onto it) */
   const insertGallery = () => {
@@ -720,15 +737,15 @@ export function RichEditor({
     const btn = el.closest('button');
     if (btn?.classList.contains('g-add')) void pickImages().then((f) => addToGallery(g, f));
     else if (btn?.classList.contains('g-del')) {
-      btn.closest('figure')?.remove();
-      save(true);
+      domChange([g], () => btn.closest('figure')?.remove());
     } else if (btn?.dataset.size) {
       const size = btn.dataset.size;
-      g.dataset.size = size;
-      g.classList.remove('g-s', 'g-m', 'g-l');
-      g.classList.add(`g-${size}`);
-      g.querySelectorAll('.g-sizes button').forEach((b) => b.classList.toggle('on', b === btn));
-      save(true);
+      domChange([g], () => {
+        g.dataset.size = size;
+        g.classList.remove('g-s', 'g-m', 'g-l');
+        g.classList.add(`g-${size}`);
+        g.querySelectorAll('.g-sizes button').forEach((b) => b.classList.toggle('on', b === btn));
+      });
     } else if (btn?.classList.contains('g-remove')) {
       // through the editor's delete, so ⌘Z brings it back
       const r = document.createRange();
@@ -881,6 +898,8 @@ export function RichEditor({
     const field = galleryField(e.target);
     if (field) {
       field.closest('figure')?.setAttribute(field.classList.contains('g-head') ? 'data-head' : 'data-cap', field.value);
+      if (field.tagName === 'INPUT') field.setAttribute('value', field.value);
+      else field.textContent = field.value;
       if (field.tagName === 'TEXTAREA') {
         field.style.height = 'auto';
         field.style.height = `${field.scrollHeight}px`;
@@ -1154,6 +1173,8 @@ export function RichEditor({
       if (!t) return;
       const src = fig ? fig.dataset.src ?? '' : el.dataset.src || el.getAttribute('src') || '';
       const line = moving.parentElement;
+      if ('range' in t && moving.contains(t.range.startContainer)) return;
+      domChange([moving, 'gallery' in t ? t.gallery : t.range.startContainer], () => {
       if ('gallery' in t) {
         let item: Element = moving;
         if (!fig) {
@@ -1165,7 +1186,6 @@ export function RichEditor({
         const grid = t.gallery.querySelector('.g-grid');
         grid?.insertBefore(item, t.before ?? t.gallery.querySelector('.g-add'));
       } else {
-        if (moving.contains(t.range.startContainer)) return;
         let img: HTMLElement = el;
         if (fig) {
           // out of the gallery: an ordinary picture in the text
@@ -1183,8 +1203,7 @@ export function RichEditor({
       }
       // the line a text picture stood on alone goes with it
       if (!fig && line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
-      unnest(root);
-      save(true);
+      });
     };
     window.addEventListener('pointermove', mv);
     window.addEventListener('pointerup', up);

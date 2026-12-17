@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { DEMO, demoFileUrl, demoUpload } from '../demo';
 import { demoState, hasDemoFile } from './demoData';
+import { setImageProxy } from './clipboard';
 import { NATIVE } from '../native/platform';
 import { deviceStore } from '../native/storage';
 import { ensureFile as ensureDeviceFile } from '../native/sync';
@@ -33,6 +34,7 @@ export const fileUrl = (fileId: string, mime?: string) =>
 /** text + pictures of the Mac's clipboard that the page can't see (Apple Notes, Pages …): server/clipboard.ts.
  *  Only where the Mac's server runs (app, dev); {} in the browser preview, on the iPad / iPhone and in demo mode. */
 export const richClipboardAvailable = () => !DEMO && !NATIVE && !demoState.on;
+setImageProxy((url) => (richClipboardAvailable() ? `${BASE}/api/image-proxy?url=${encodeURIComponent(url)}` : ''));
 export async function readRichClipboard(): Promise<{ text?: string; images?: { at: number; name: string; mime: string; b64: string }[] }> {
   if (!richClipboardAvailable()) return {};
   try {

@@ -65,7 +65,12 @@ function canvasBlob(url: string): Promise<Blob | null> {
   });
 }
 
-/** the bytes of a picture: data: decoded directly, else fetched, else drawn through a canvas */
+/** where web pictures can be fetched without CORS (the Mac's server: /api/image-proxy); '' = nowhere */
+let proxy: (url: string) => string = () => '';
+export const setImageProxy = (fn: (url: string) => string) => void (proxy = fn);
+
+/** the bytes of a picture: data: decoded directly, else fetched (directly, then through the Mac's server), else drawn
+ *  through a canvas */
 export async function fetchBlob(url: string): Promise<Blob | null> {
   if (url.startsWith('data:')) return dataUrlBlob(url);
   try {
@@ -75,7 +80,16 @@ export async function fetchBlob(url: string): Promise<Blob | null> {
       if (b.type.startsWith('image/')) return b;
     }
   } catch {
-    /* refused (CORS, content security policy): try the canvas */
+    /* refused (CORS, content security policy): try the server, then the canvas */
+  }
+  const via = /^https?:/i.test(url) ? proxy(url) : '';
+  if (via) {
+    try {
+      const r = await fetch(via);
+      if (r.ok) return await r.blob();
+    } catch {
+      /* no server */
+    }
   }
   return typeof document === 'undefined' ? null : canvasBlob(url);
 }
