@@ -51,6 +51,8 @@ Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, r
 questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library.
+Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
+typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
 or folder with everything inside (copies get a free name like "Notes copy"), like the file explorer on the Library page.
 notebook_export_pdf saves a handwritten notebook as a PDF file on this Mac (vector handwriting and paper, imported PDF
@@ -263,7 +265,16 @@ server.registerTool(
       );
     if (i.kind === 'notebook') {
       const pages = (i.sheets ?? []).map((s, n) => {
-        const bits = [s.bg ? (s.bg.kind === 'pdf' ? `PDF page ${s.bg.page}` : 'an image as paper') : `${s.template} paper`, `${s.ink.length} handwritten strokes`];
+        const shapes = s.ink.filter((k) => k.shape);
+        const marks = s.ink.filter((k) => k.tool === 'marker').length;
+        const written = s.ink.length - shapes.length - marks;
+        const bits = [s.bg ? (s.bg.kind === 'pdf' ? `PDF page ${s.bg.page}` : 'an image as paper') : `${s.template} paper`, `${written} handwritten strokes`];
+        if (marks) bits.push(`${marks} highlighter strokes`);
+        if (shapes.length) {
+          const kinds = new Map<string, number>();
+          for (const k of shapes) kinds.set(k.shape!, (kinds.get(k.shape!) ?? 0) + 1);
+          bits.push(`shapes: ${[...kinds].map(([k, n]) => `${n} ${k}`).join(', ')}`);
+        }
         if (s.images?.length) bits.push(`${s.images.length} image(s)`);
         const typed = (s.texts ?? []).map((t) => t.text.trim()).filter(Boolean);
         return `## Page ${n + 1} (${bits.join(', ')})${typed.length ? `\n${typed.join('\n')}` : ''}`;

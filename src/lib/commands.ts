@@ -11,6 +11,7 @@ import type { useWorkspace, Group, Node as WsNode } from '../workspace';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
 import { addPaper, createNotebook, importPaper } from './notebook';
+import { notebookCmd } from './notebookBus';
 import { revealInNavigator } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
@@ -57,6 +58,12 @@ function openNoteId(c: ActionCtx): string {
 }
 
 /** the file in the focused Library window */
+/** the focused window shows a notebook */
+const notebookFocused = (c: ActionCtx) => {
+  const id = focusedItem(c);
+  return !!id && c.data.items.find((i) => i.id === id)?.kind === 'notebook';
+};
+
 const focusedItem = (c: ActionCtx): string | undefined => {
   const { ws } = c.ws;
   const find = (n: typeof ws.root): string | undefined => {
@@ -195,6 +202,103 @@ export const ACTIONS: Action[] = [
     icon: 'notebook',
     keywords: 'handwriting pencil draw sketch paper goodnotes ink lined grid',
     run: (c) => c.nav.openItem(createNotebook(c.update)),
+  },
+  ...(
+    [
+      ['pen', 'Pen', 'pen', 'write draw ink pencil fountain ballpoint brush fineliner', 'P'],
+      ['marker', 'Highlighter', 'marker', 'highlight marker', 'M'],
+      ['eraser', 'Eraser', 'eraser', 'erase rubber delete strokes segments', 'E'],
+      ['shape', 'Shapes', 'shapes', 'shape line arrow rectangle circle ellipse triangle perfect', 'S'],
+      ['lasso', 'Lasso', 'lasso', 'select move resize rotate copy cut paste recolour recolor selection', 'L'],
+      ['laser', 'Laser pointer', 'laser', 'present presentation pointer laser glow', 'K'],
+      ['hand', 'Hand', 'hand', 'scroll pan move', 'H'],
+      ['text', 'Text box', 'text', 'type typing text box', 'T'],
+    ] as const
+  ).map(
+    ([tool, label, icon, kw, key]): Action => ({
+      id: `nb-tool-${tool}`,
+      title: `Notebook: ${label}`,
+      hint: `Pick the ${label.toLowerCase()} in the notebook (${key})`,
+      icon,
+      keywords: `notebook goodnotes tool ${kw}`,
+      keys: key,
+      when: (c) => notebookFocused(c),
+      run: () => notebookCmd({ cmd: 'tool', tool }),
+    }),
+  ),
+  {
+    id: 'nb-colors',
+    title: 'Notebook colours',
+    hint: 'All quick colours, your own colours, add or remove them',
+    icon: 'palette',
+    keywords: 'notebook colour color palette custom picker hex pen highlighter',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'colors' }),
+  },
+  {
+    id: 'nb-pen-options',
+    title: 'Pen tips and smoothing',
+    hint: 'Fountain, ballpoint, fineliner, brush, pencil; smoothing; tidy handwriting',
+    icon: 'sliders',
+    keywords: 'notebook pen type tip stabiliser stabilizer streamline smoothing beautify tidy straighten handwriting finger pencil only',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'penOptions' }),
+  },
+  ...(
+    [
+      ['dot', 'Laser pointer: dot', 'Only the tip glows'],
+      ['trail', 'Laser pointer: trail', 'A short tail follows the tip'],
+      ['stay', 'Laser pointer: lines stay', 'What you point stays, fades 1 s after you lift'],
+    ] as const
+  ).map(([mode, title, hint]) => ({
+    id: `nb-laser-${mode}`,
+    title,
+    hint,
+    icon: 'laser',
+    keywords: 'notebook laser pointer present presentation dot trail stay fade mode',
+    when: (c: Parameters<typeof notebookFocused>[0]) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'laserMode', mode }),
+  })),
+  {
+    id: 'nb-eraser-mode',
+    title: 'Switch eraser: whole strokes / segments',
+    hint: 'Segments removes only the small pieces you rub over',
+    icon: 'eraser',
+    keywords: 'notebook eraser partial precise segment stroke mode',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'eraserMode' }),
+  },
+  {
+    id: 'nb-tidy-page',
+    title: 'Tidy handwriting on this page',
+    hint: 'Level words, smooth them and set them on the lines',
+    icon: 'wand',
+    keywords: 'notebook beautify straighten neat handwriting clean up align',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'tidyPage' }),
+  },
+  {
+    id: 'nb-paste',
+    title: 'Paste into the notebook',
+    hint: 'What the lasso copied, on this page',
+    icon: 'paste',
+    keywords: 'notebook paste lasso clipboard',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'paste' }),
+  },
+  { id: 'nb-zoom-in', title: 'Notebook: zoom in', icon: 'zoomIn', keywords: 'notebook zoom bigger magnify', when: (c) => notebookFocused(c), run: () => notebookCmd({ cmd: 'zoom', to: 'in' }) },
+  { id: 'nb-zoom-out', title: 'Notebook: zoom out', icon: 'zoomOut', keywords: 'notebook zoom smaller', when: (c) => notebookFocused(c), run: () => notebookCmd({ cmd: 'zoom', to: 'out' }) },
+  { id: 'nb-zoom-reset', title: 'Notebook: actual size (100 %)', icon: 'zoomIn', keywords: 'notebook zoom reset fit 100', when: (c) => notebookFocused(c), run: () => notebookCmd({ cmd: 'zoom', to: 'reset' }) },
+  {
+    id: 'nb-writing-settings',
+    title: 'Notebook writing settings',
+    hint: 'Smoothing, tidy handwriting, finger drawing, two-finger undo',
+    icon: 'settings',
+    keywords: 'notebook pencil only finger draw palm stabiliser tidy settings',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    },
   },
   {
     id: 'notebook-export-pdf',

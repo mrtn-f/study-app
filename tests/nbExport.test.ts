@@ -43,8 +43,9 @@ describe('notebook export: helpers', () => {
   });
   it('draws pen and marker like the screen', () => {
     const [pen] = inkPaths({ tool: 'pen', color: '#000', width: 0.0028, pts: [[0.1, 0.1, 0.5], [0.2, 0.2, 0.5]] }, 1.4);
-    expect(pen).toMatchObject({ mode: 'stroke', opacity: 1, cap: 'round' });
-    expect(pen.d.startsWith('M100.00 140.00 L200.00 280.00')).toBe(true);
+    // the pen is a filled, pressure-shaped outline from lib/inkRender.ts (the same as on screen)
+    expect(pen).toMatchObject({ mode: 'fill', opacity: 1, color: '#000' });
+    expect(pen.d.endsWith('Z')).toBe(true);
     const [mk] = inkPaths({ tool: 'marker', color: '#ff0', width: 0.018, pts: [[0, 0, 0.5]] }, 1);
     expect(mk).toMatchObject({ opacity: 0.38, blend: 'multiply', cap: 'butt', width: 18 });
   });

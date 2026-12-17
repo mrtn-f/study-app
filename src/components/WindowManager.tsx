@@ -267,8 +267,8 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
           {active && (
             <>
               {active.kind === 'item' && data.items.some((i) => i.id === active.ref) && (
-                <button className={`wm-act ${docAt ? 'on' : ''}`} title="More: rename, move, export, delete…" aria-label="Document menu" aria-expanded={!!docAt} onClick={(e) => setDocAt(docAt ? null : e.currentTarget.getBoundingClientRect())}>
-                  <Icon name="more" size={15} />
+                <button data-pop-toggle className={`wm-act ${docAt ? 'on' : ''}`} title="More: rename, move, export, delete…" aria-label="Document menu" aria-expanded={!!docAt} onClick={(e) => setDocAt(docAt ? null : e.currentTarget.getBoundingClientRect())}>
+                  <Icon name="more" size={17} stroke={5} />
                 </button>
               )}
               <button className="wm-act" title="Split right" aria-label="Split right" onClick={() => w.splitTab(active.id, 'right')}>

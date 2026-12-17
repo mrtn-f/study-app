@@ -29,6 +29,11 @@ export interface NoteFloat {
 
 export type ItemKind = 'note' | 'pdf' | 'image' | 'file' | 'notebook';
 
+/** pen tips (lib/inkRender.ts); a stroke without one is drawn like a ballpoint */
+export type PenType = 'fountain' | 'ballpoint' | 'fineliner' | 'brush' | 'pencil';
+/** perfect shapes (shape tool, or hold the pen still at the end of a line) */
+export type ShapeKind = 'line' | 'arrow' | 'rect' | 'ellipse' | 'triangle' | 'polygon';
+
 export interface InkStroke {
   /** pen = opaque line, marker = translucent highlighter */
   tool: 'pen' | 'marker';
@@ -36,6 +41,16 @@ export interface InkStroke {
   width: number;
   /** points in page coordinates (0..1 of the page width / height) with pressure */
   pts: [number, number, number][];
+  /** pen tip */
+  pen?: PenType;
+  /** a perfect shape: the points are its corners (or an ellipse's outline), drawn with an even width */
+  shape?: ShapeKind;
+  /** a closed shape filled with its colour, lightly */
+  fill?: boolean;
+  /** a piece left by the segment eraser: blunt (untapered) ends where it was cut — both (true) or one */
+  cut?: boolean | 'start' | 'end';
+  /** when it was drawn (epoch ms): groups handwriting into words for tidying */
+  t?: number;
 }
 
 /**

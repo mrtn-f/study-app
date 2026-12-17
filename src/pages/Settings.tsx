@@ -4,6 +4,8 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { PaperPicker, usePapers } from '../components/PaperPicker';
+import { useInkPrefs } from '../components/notebook/inkPrefs';
+import { Toggle } from '../components/notebook/InkToolbar';
 import { paperLabel } from '../lib/notebook';
 import type { Design } from '../types';
 import { useStore } from '../store';
@@ -690,9 +692,10 @@ function HighlightPreview() {
   );
 }
 
-/** Settings → Notebooks: the paper new notebooks and "+ Page" use, and imported custom papers (lib/notebook.ts) */
+/** Settings → Notebooks: the paper new notebooks and "+ Page" use, imported custom papers (lib/notebook.ts), and how writing behaves (components/notebook/inkPrefs.ts) */
 function NotebookSettings() {
   const pp = usePapers();
+  const ink = useInkPrefs();
   return (
     <section className="set-group" id="notebooks">
       <h2>Notebooks</h2>
@@ -701,6 +704,19 @@ function NotebookSettings() {
       </p>
       <div className="set-papers">
         <PaperPicker value={pp.paper} papers={pp.papers} busy={pp.busy} onPick={pp.setDefault} onImport={() => void pp.importOne()} onRemove={(p) => void pp.remove(p)} />
+      </div>
+      <h3 className="set-sub">Writing</h3>
+      <div className="set-ink">
+        <label className="ink-slider">
+          <span>
+            Smoothing <b>{Math.round(ink.prefs.smoothing * 100) || 'Off'}{ink.prefs.smoothing ? ' %' : ''}</b>
+          </span>
+          <input type="range" min={0} max={100} defaultValue={Math.round(ink.prefs.smoothing * 100)} onPointerUp={(e) => ink.set({ smoothing: Number(e.currentTarget.value) / 100 })} onKeyUp={(e) => ink.set({ smoothing: Number(e.currentTarget.value) / 100 })} aria-label="Smoothing" />
+        </label>
+        <Toggle on={ink.prefs.tidy} onChange={(v) => ink.set({ tidy: v })} label="Tidy handwriting" hint="Words you write are levelled, smoothed and set on the line a moment later (⌘Z undoes it)" />
+        <Toggle on={ink.prefs.holdToShape} onChange={(v) => ink.set({ holdToShape: v })} label="Hold to make a shape" hint="Keep the pen still at the end of a line, circle or box and it becomes a perfect one" />
+        <Toggle on={ink.device.finger} onChange={(v) => ink.setDevice({ finger: v })} label="Draw with a finger (this device)" hint="Off: only the Apple Pencil draws; fingers scroll, pinch and tap" />
+        <Toggle on={ink.prefs.taps} onChange={(v) => ink.set({ taps: v })} label="Double tap with two fingers undoes, with three fingers redoes" />
       </div>
     </section>
   );

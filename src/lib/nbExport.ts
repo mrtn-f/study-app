@@ -14,37 +14,17 @@
  * Coordinates: every page is drawn in "page units": 1000 across, 1000 × ratio down, y downwards (like InkSurface's SVG).
  * The browser side (canvas, file loading, the zip of images, saving / sharing) is lib/notebookExport.ts.
  */
-import type { InkStroke, Sheet, SheetText } from '../types';
+import type { Sheet, SheetText } from '../types';
+import { inkPaths } from './inkRender';
 
 export const PAGE_W_PT = 595.28; // A4 width in PDF points
 export type ExportFormat = 'pdf' | 'png' | 'jpeg';
 
 /* ------------------------------------------------------------------ ink */
-export interface InkPath {
-  /** SVG path data in page units */
-  d: string;
-  mode: 'fill' | 'stroke';
-  color: string;
-  /** stroke width in page units */
-  width?: number;
-  opacity: number;
-  blend?: 'multiply';
-  cap?: 'round' | 'butt';
-}
-/**
- * How a stroke looks: the same as InkSurface's <path>s (pen: round, width from pressure; marker: translucent,
- * multiplied, butt ends). When the ink renderer gains its own shared helper (lib/inkRender.ts `inkPaths`), use it here.
- */
-export function inkPaths(s: InkStroke, ratio: number): InkPath[] {
-  if (!s.pts.length) return [];
-  const pts = s.pts.length === 1 ? [s.pts[0], s.pts[0]] : s.pts;
-  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * 1000).toFixed(2)} ${(y * 1000 * ratio).toFixed(2)}`).join(' ');
-  const avg = s.pts.reduce((a, p) => a + p[2], 0) / s.pts.length;
-  const width = s.width * 1000 * (s.tool === 'pen' ? 0.6 + avg * 0.8 : 1);
-  return s.tool === 'marker'
-    ? [{ d, mode: 'stroke', color: s.color, width, opacity: 0.38, blend: 'multiply', cap: 'butt' }]
-    : [{ d, mode: 'stroke', color: s.color, width, opacity: 1, cap: 'round' }];
-}
+/* How a stroke looks comes from the same pure renderer as the screen (lib/inkRender.ts): pressure-shaped pen outlines
+   (mode 'fill'), highlighter and shapes as lines (mode 'stroke'). `grain` (the pencil's on-screen texture) has no PDF
+   equivalent and is left out; its opacity already makes it lighter. */
+export { inkPaths, type InkPath } from './inkRender';
 
 /* ------------------------------------------------------------------ paper */
 export const PAPER_COLORS = {
