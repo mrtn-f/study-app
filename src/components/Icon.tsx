@@ -20,6 +20,7 @@ const PATHS: Record<string, string> = {
   chevronDown: 'M5 9l7 7 7-7',
   upload: 'M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4',
   download: 'M12 4v12 M7 11l5 5 5-5 M4 20h16',
+  print: 'M7 9V3h10v6 M7 17H4v-8h16v8h-3 M7 14h10v7H7z',
   sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z',
   book: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
@@ -40,6 +41,7 @@ const PATHS: Record<string, string> = {
   play: 'M7 4l13 8-13 8z',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   columns: 'M3 4h18v16H3z M9 4v16 M15 4v16',
+  sidebar: 'M3 5h18v14H3z M9 5v14',
   menu: 'M4 7h16 M4 12h16 M4 17h16',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
   wand: 'M5 19L17 7 M15 5l4 4 M8 4v2 M4 8h2 M18 14v2 M14 18h2',
@@ -51,6 +53,13 @@ const PATHS: Record<string, string> = {
   camera: 'M4 7h4l2-3h4l2 3h4v13H4z M12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7',
   zoomIn: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5 M11 8v6 M8 11h6',
   zoomOut: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-3.5-3.5 M8 11h6',
+  shapes: 'M3 12h9v9H3z M16.5 3a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9',
+  laser: 'M15 9a2.5 2.5 0 1 0 0 .01 M3 21l9-9 M15 3v2 M21 9h-2 M19.2 4.8l-1.4 1.4 M19.2 13.2l-1.4-1.4',
+  sliders: 'M4 7h10 M18 7h2 M4 17h4 M12 17h8 M16 5v4 M10 15v4',
+  palette: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8z M7.5 11h.01 M10 7h.01 M15 7.5h.01',
+  scissors: 'M6 6m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M6 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M8.5 7.5L20 18 M8.5 16.5L20 6',
+  paste: 'M9 4h6v3H9z M7 5H5v16h14V5h-2',
+  rotate: 'M20 12a8 8 0 1 1-2.3-5.6 M20 4v5h-5',
 };
 
 export type IconName = keyof typeof PATHS;

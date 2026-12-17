@@ -7,7 +7,7 @@ Browser preview with sample data and no server: `npm run build:demo` → `dist-d
 `docs/MACOS_APP.md`.
 **iPad / iPhone app** (Capacitor, `ios/`, `capacitor.config.ts`): `npm run ios:open` → Xcode → ▶ Run (free Apple ID:
 reinstall every 7 days); `npm run ios:preview` runs the native build in a browser. iOS-only code is in `src/native/`
-(on-device `/api`, storage, Azure sync with the Mac's connection code, iPhone tab bar) + `src/styles/mobile.css`; the
+(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad floating tab bar ↔ sidebar `TabletShell.tsx`, iPhone floating tab bar `PhoneShell.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
 shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Details: **`docs/IOS_APP.md`**.
 
 ## Data
@@ -37,6 +37,8 @@ blob `.sc-blob`). Set as `html[data-design]`; variables and the three start page
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
+A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
+note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
 C2 always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
 (search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. B: moving between the
 start page and the rest morphs the sidebar into the rail (View Transitions, `show()` in nav.tsx, names in features.css).
@@ -69,7 +71,10 @@ Popovers are portalled to `<body>` (panes with backdrop-filter break `position: 
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
 syntax right); hides on release (macOS sends no keyup
 for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
-resets). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
+resets). **Line generator** (`src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line generator` puts an
+outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```linegen todo|ul|ol ````, rendered only in the editor);
+↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`). The dock beside the editor lists the page's
+generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
 ## Bin, backups, sync
@@ -106,6 +111,15 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   crossing the edge breaks the surface only there (a dent + a short ripple, computed from time); a quick pass reverses
   before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
   Deleting asks first (`confirmDialog`).
+- **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
+  shared with the connector's `library_organize`): breadcrumb (drop target), list / grid / large previews like the Bin
+  (`ui['fx.view']`, `fx.sort`, `fx.folder`), search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V,
+  ⌘D duplicate ("… copy" names), drag onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after
+  asking. Files from the computer dropped on it are imported into that folder.
+- **"+ File"** (`NewFileMenu.tsx`): Page / Notebook / Import a PDF / other files; opens at once, a page with its title
+  selected (`focusPageTitle` in NoteView). Closing the tab of an untouched new file removes it (`isUntouchedNew`, in
+  `close` of workspace.tsx). Clicking a tab reveals its file in the navigator (`revealInNavigator`); the ⋯ in a
+  window's tab bar is the document menu (`DocMenu.tsx`: show, rename, duplicate, move, export, review, close, delete).
 - **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
   subfolders (kept as folders) or only their direct files, destination picker; card files go to the Workshop.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
@@ -114,9 +128,25 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - Views: `NoteView.tsx` (Read / Edit / Split, outline, ⌘E highlight), `PdfView.tsx` (pdf.js, text layer, ink pen /
   marker / eraser, anchors `p12`, pinch zoom, LiquidText-style workspace: `item.excerpts` = excerpt cards + notes on a
   canvas beside the PDF, marks in the PDF), `NotebookView.tsx` (kind `notebook`, `item.sheets`: paper templates, PDF
-  pages / images as pages, placed images, text boxes; `src/lib/notebook.ts`).
+  pages / images as pages, placed images, text boxes; `src/lib/notebook.ts`). Paper ids (`src/lib/papers.ts`, pure):
+  `lined`, `dark:lined` (`Sheet.dark`), `custom:<id>` (`settings.notebook.papers`, an image / PDF page as `Sheet.bg`
+  with `bg.paper`); `settings.notebook.paper` is the default for new notebooks and "+ Page" (which no longer asks).
+  Paper menu in the notebook toolbar, each page's ⋯, Settings → Notebooks (`PaperPicker.tsx`).
+  **Export** (`NotebookExport.tsx`, `openNotebookExport(id)`; ⋯ menu, explorer right-click, ⌘K): PDF built from the data
+  with pdf-lib (`src/lib/nbExport.ts`, pure, also the connector's `notebook_export_pdf`: vector ink via `inkPaths` +
+  paper via `paperMarks` (keep in step with ink.css), embedded PDF pages, Helvetica text), page images rendered from that
+  PDF with pdf.js (`src/lib/notebookExport.ts`, zip with jszip), saved or shared (`src/native/share.ts` on the device).
+  Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, coalesced
-  points, drag eraser). Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
+  points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
+  (pure; perfect-freehand outlines per `InkStroke.pen`, shapes / highlighter as lines) — screen and notebook export both
+  use it, so change looks only there. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
+  `tidyWords`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
+  (`InkToolbar.tsx` tools + colour window + width slider + tool menus, `Selection.tsx` lasso frame, `inkPrefs.ts`:
+  synced `ui['nb.ink']` JSON, per-device tool + finger drawing in localStorage `mystudy/ink-device`). Touch zoom: pinch +
+  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`). Pencil double-tap:
+  `src/lib/pencil.ts` ← `PencilBridge` in `ios/App/App/SceneDelegate.swift`. ⌘K notebook actions go through
+  `src/lib/notebookBus.ts`. Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
   file clean-up and both sync engines rely on it, so add new file references there.
 
 ## Notes (src/pages/Pages.tsx, src/components/notes/, src/styles/notes.css)
@@ -161,7 +191,8 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - ⌘↵ (Ctrl+Enter) = Done in the New note box and ✓ in the ⌘N side window (RichEditor lets ⌘↵ through).
 - Title: a note whose title was never typed has `autoTitle: true` (title = first line). Then a "# Heading" first line
   stays in the text (`splitTitleLine(…, auto)` only hides a first heading that repeats a typed title). Backspace or ↑ at
-  the very start of the text jumps into the title row (an empty first line goes with Backspace).
+  the very start of the text jumps into the title row (an empty first line goes with Backspace; a list item on the
+  first line loses its bullet first).
 - Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView read mode): an arrow left of the page beside every
   h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
   into a folded section opens it. Fold state per note while the app runs. Actions "Fold / Unfold all sections".

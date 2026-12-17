@@ -2,7 +2,7 @@
  * The editor that was used last (the Text editor or a Markdown textarea) registers itself here, so search actions
  * ("Insert inline math" …) can act on it even though the search box has the focus while they run.
  */
-export type EditorCmd = 'math-inline' | 'math-block' | 'highlight' | 'move-section';
+export type EditorCmd = 'math-inline' | 'math-block' | 'highlight' | 'move-section' | 'linegen' | 'linegen-jump';
 type Handler = (cmd: EditorCmd) => void;
 
 let current: { handler: Handler; el: HTMLElement } | null = null;
@@ -23,9 +23,8 @@ export function runEditorCmd(cmd: EditorCmd): boolean {
   window.setTimeout(() => h(cmd), 30);
   return true;
 }
-
-/** the last used editor's element (null when none is on screen) */
-export const activeEditorEl = () => (hasEditor() ? current!.el : null);
+/** the Text / Markdown editor used last, while it is on screen */
+export const activeEditorEl = (): HTMLElement | null => (current?.el.isConnected ? current.el : null);
 /** "Full width" for the note / page the last used editor belongs to (NoteEditor and NoteView listen for it) */
 export const NOTE_WIDE_EVENT = 'mystudy:note-wide';
 export function toggleNoteWide(): boolean {

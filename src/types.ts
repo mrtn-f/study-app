@@ -29,6 +29,11 @@ export interface NoteFloat {
 
 export type ItemKind = 'note' | 'pdf' | 'image' | 'file' | 'notebook';
 
+/** pen tips (lib/inkRender.ts); a stroke without one is drawn like a ballpoint */
+export type PenType = 'fountain' | 'ballpoint' | 'fineliner' | 'brush' | 'pencil';
+/** perfect shapes (shape tool, or hold the pen still at the end of a line) */
+export type ShapeKind = 'line' | 'arrow' | 'rect' | 'ellipse' | 'triangle' | 'polygon';
+
 export interface InkStroke {
   /** pen = opaque line, marker = translucent highlighter */
   tool: 'pen' | 'marker';
@@ -36,6 +41,16 @@ export interface InkStroke {
   width: number;
   /** points in page coordinates (0..1 of the page width / height) with pressure */
   pts: [number, number, number][];
+  /** pen tip */
+  pen?: PenType;
+  /** a perfect shape: the points are its corners (or an ellipse's outline), drawn with an even width */
+  shape?: ShapeKind;
+  /** a closed shape filled with its colour, lightly */
+  fill?: boolean;
+  /** a piece left by the segment eraser: blunt (untapered) ends where it was cut — both (true) or one */
+  cut?: boolean | 'start' | 'end';
+  /** when it was drawn (epoch ms): groups handwriting into words for tidying */
+  t?: number;
 }
 
 /**
@@ -87,8 +102,10 @@ export interface Sheet {
   template: SheetTemplate;
   /** height / width (A4 portrait = 1.414; an imported PDF page keeps its own) */
   ratio: number;
-  /** an imported PDF page or image as the paper */
-  bg?: { fileId: string; kind: 'pdf' | 'image'; page?: number };
+  /** dark paper (the template's lines drawn light on a dark page) */
+  dark?: boolean;
+  /** an imported PDF page or image as the paper; `paper` = the id of the custom paper template it came from */
+  bg?: { fileId: string; kind: 'pdf' | 'image'; page?: number; paper?: string };
   ink: InkStroke[];
   images?: PlacedImage[];
   texts?: SheetText[];
@@ -279,6 +296,21 @@ export interface Settings {
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */
   reviewHabitId?: string;
   newPerDay: number;
+  /** notebooks: the paper for new notebooks and "+ Page" (lib/notebook.ts paper ids) and imported custom papers */
+  notebook?: { paper?: string; papers?: PaperTemplate[] };
+}
+
+/** a custom notebook paper: an imported image or PDF page used as the background of new pages */
+export interface PaperTemplate {
+  id: string;
+  name: string;
+  fileId: string;
+  kind: 'pdf' | 'image';
+  /** PDF page (1-based) */
+  page?: number;
+  /** height / width */
+  ratio: number;
+  createdAt: number;
 }
 
 export interface Dataset {

@@ -8,6 +8,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { uid } from './lib/ids';
 import { useStore } from './store';
+import { isUntouchedNew } from './lib/explorer';
 
 export type TabKind = 'item' | 'review' | 'quiz' | 'deck';
 
@@ -178,7 +179,7 @@ function load(key = LS): WorkspaceState {
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { demo } = useStore();
+  const { demo, update } = useStore();
   const key = demo ? LS_DEMO : LS;
   const [ws, setWs] = useState<WorkspaceState>(() => {
     if (demo) localStorage.removeItem(LS_DEMO);
@@ -195,6 +196,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (shownKey.current === key) localStorage.setItem(key, JSON.stringify(ws));
   }, [ws, key]);
+  const wsRef = useRef(ws);
+  wsRef.current = ws;
 
   const open = useCallback((t: Omit<Tab, 'id'>, where: Where = 'focus') => {
     setWs((s) => {
@@ -251,7 +254,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const close = useCallback((tabId: string) => setWs((s) => removeTab(s, tabId)), []);
+  const close = useCallback(
+    (tabId: string) => {
+      const tabs = allGroups(wsRef.current).flatMap((g) => g.tabs);
+      const tab = tabs.find((t) => t.id === tabId);
+      setWs((s) => removeTab(s, tabId));
+      // a file made with "+ File" and closed untouched (no name, nothing written) is simply removed
+      if (tab?.kind === 'item' && !tabs.some((t) => t.id !== tabId && t.kind === 'item' && t.ref === tab.ref))
+        update((d) => {
+          const i = d.items.find((x) => x.id === tab.ref);
+          return i && isUntouchedNew(i) ? { ...d, items: d.items.filter((x) => x.id !== i.id) } : d;
+        });
+    },
+    [update],
+  );
   const activate = useCallback(
     (groupId: string, tabId: string) => setWs((s) => ({ ...withGroup(s, groupId, (g) => ({ ...g, active: tabId })), focus: groupId })),
     [],
