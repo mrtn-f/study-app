@@ -343,6 +343,15 @@ export const ACTIONS: Action[] = [
     run: (c) => c.setUi('nav.collapsed', c.data.settings.ui['nav.collapsed'] === '1' ? '0' : '1'),
   },
   {
+    id: 'tablet-sidebar',
+    title: 'iPad: switch between tab bar and sidebar',
+    hint: 'The sections as a floating tab bar at the top, or as a sidebar on the left',
+    icon: 'sidebar',
+    keywords: 'ipad tab bar tabs sidebar navigation sections layout',
+    when: () => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet',
+    run: (c) => c.setUi('tablet.sidebar', c.data.settings.ui['tablet.sidebar'] === '1' ? '0' : '1'),
+  },
+  {
     id: 'nav-mode',
     title: 'Sidebar: auto minimize',
     hint: 'Opens when you point at it; run again to keep it open',
