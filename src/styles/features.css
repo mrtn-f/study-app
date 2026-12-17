@@ -724,3 +724,5 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .rt-drop-caret { position: fixed; z-index: 9998; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
 .gallery.g-edit.g-drop { box-shadow: 0 0 0 2px var(--accent); }
 .gallery.g-edit.g-drop .g-add { border-color: var(--accent); color: var(--text); }
+.gallery.g-edit .g-pic { cursor: grab; }
+.gallery .g-item.rt-dragged { opacity: 0.35; }

@@ -11,6 +11,7 @@
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
  *   GET     /api/info            data folder + connector path (Settings)
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
+ *   GET     /api/clipboard/rich  text + pictures of the Mac's clipboard (RTFD from Notes, Pages …), Mac only
  *   GET     /api/backup/list?dir=…  backups found there (+ default folder, drives);  POST /api/backup/restore {path}
  *   GET     /api/sync/status     cloud sync state;  POST /api/sync/config {url?, token?, enabled?};  POST /api/sync/now
  *   GET     /api/sync/code       connection code for the iPad / iPhone app (url + token, this Mac only)
@@ -24,6 +25,7 @@ import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
 import { backupNow, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
 import { kick, readSyncConf, saveSyncConf, startSync, syncStatus } from './sync';
+import { readRichClipboard } from './clipboard';
 
 startSync();
 
@@ -105,6 +107,11 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     return json(res, { ok: tickHabit(String(habitId)) });
   }
 
+  // pictures on the Mac's clipboard that the page can't see (Apple Notes, Pages, TextEdit …); server/clipboard.ts
+  if (path === '/api/clipboard/rich') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    return json(res, await readRichClipboard());
+  }
   if (path === '/api/claude/status') return json(res, await claudeStatus());
   if (path === '/api/claude/key' && req.method === 'POST') {
     if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);

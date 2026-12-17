@@ -17,7 +17,8 @@ import { MOD } from './Search';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 import { galleryHtml, galleryItemHtml, NEW_GALLERY } from '../lib/gallery';
-import { fetchBlob, htmlHasImages, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
+import { readRichClipboard, richClipboardAvailable } from '../lib/api';
+import { dataUrlBlob, fetchBlob, htmlHasImages, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -967,6 +968,44 @@ export function RichEditor({
       return;
     }
     const html = e.clipboardData.getData('text/html');
+    const text0 = e.clipboardData.getData('text/plain');
+    // rich text from a Mac app (Apple Notes, Pages, TextEdit …): its pictures sit in RTFD attachments that the page
+    // never sees, so the Mac's server reads the clipboard natively (server/clipboard.ts)
+    const types = Array.from(e.clipboardData.types);
+    if (onImage && !pics.length && richClipboardAvailable() && /Mac/i.test(navigator.platform) && (types.includes('text/rtf') || !!html)) {
+      e.preventDefault();
+      keepRange();
+      void readRichClipboard().then(async (rich) => {
+        const files = (rich.images ?? []).map((i, n) => {
+          const b = dataUrlBlob(`data:${i.mime};base64,${i.b64}`);
+          return b ? new File([b], i.name || `Picture ${n + 1}.png`, { type: i.mime }) : null;
+        });
+        let md = '';
+        if (html && htmlHasImages(html)) md = await pastedHtmlToMarkdown(html, onImage, files.filter((f): f is File => !!f));
+        else if (rich.text && files.some(Boolean)) {
+          // the text with each picture where it stood (U+FFFC)
+          let from = 0;
+          for (const [n, im] of (rich.images ?? []).entries()) {
+            md += keepLines(rich.text.slice(from, im.at).replace(/\ufffc/g, ''));
+            from = im.at + 1;
+            const f = files[n];
+            if (f) md += `\n\n![](${await onImage(f)})\n\n`;
+          }
+          md += keepLines(rich.text.slice(from).replace(/\ufffc/g, ''));
+        }
+        restoreRange();
+        if (md.trim()) {
+          insertMarkdown(md.replace(/\n{3,}/g, '\n\n'));
+          after();
+        } else if (html && htmlHasImages(html)) {
+          const m = await pastedHtmlToMarkdown(html, onImage, []);
+          restoreRange();
+          if (m.trim()) insertMarkdown(m);
+          after();
+        } else if (text0) pasteText(text0);
+      });
+      return;
+    }
     // HTML with pictures (copied in MyStudy, a web page, Pages, Word …): text and pictures together
     if (html && htmlHasImages(html)) {
       e.preventDefault();
@@ -1025,32 +1064,41 @@ export function RichEditor({
     }
   };
 
-  /* ---------------------------------------------------------- dragging a picture (press on it and move) */
+  /* ---------------------------------------------------------- dragging a picture (press on it and move)
+   * A picture in the text or in a gallery: drop it somewhere in the text (a caret shows where), into a gallery (between
+   * its pictures), or move it inside its gallery. Pictures leaving a gallery keep their header as alt text. */
   const onPointerDown = (e: React.PointerEvent) => {
-    const img = e.target as HTMLElement;
+    const el = e.target as HTMLElement;
     const root = ref.current;
-    if (!root || !(img instanceof HTMLImageElement) || !img.classList.contains('note-img') || e.button !== 0 || e.pointerType === 'touch') return;
+    if (!root || !(el instanceof HTMLImageElement) || e.button !== 0 || e.pointerType === 'touch' || !root.contains(el)) return;
+    const fig = el.classList.contains('g-pic') ? (el.closest('figure.g-item') as HTMLElement | null) : null;
+    if (!fig && !el.classList.contains('note-img')) return;
+    if (fig && !fig.closest('.gallery.g-edit')) return;
     // our own drag (the browser's drags only a selected picture, and only as a copy)
     e.preventDefault();
+    const moving: HTMLElement = fig ?? el;
     const sx = e.clientX;
     const sy = e.clientY;
-    const ir = img.getBoundingClientRect();
+    const ir = el.getBoundingClientRect();
     const gw = Math.min(ir.width, 220);
     const k = gw / Math.max(1, ir.width);
     let ghost: HTMLImageElement | null = null;
     let mark: HTMLDivElement | null = null;
-    let target: { range?: Range; gallery?: HTMLElement } | null = null;
+    type Target = { range: Range } | { gallery: HTMLElement; before: Element | null };
+    let target: Target | null = null;
     const clearDrop = () => root.querySelectorAll('.g-drop').forEach((g) => g.classList.remove('g-drop'));
+    const showMark = (left: number, top: number, height: number) => Object.assign(mark!.style, { display: 'block', left: `${left - 1}px`, top: `${top}px`, height: `${Math.max(16, height)}px` });
     const mv = (ev: PointerEvent) => {
       if (!ghost) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
-        ghost = img.cloneNode() as HTMLImageElement;
+        ghost = el.cloneNode() as HTMLImageElement;
         ghost.className = 'rt-drag-ghost';
+        ghost.removeAttribute('width');
         ghost.style.width = `${gw}px`;
         mark = document.createElement('div');
         mark.className = 'rt-drop-caret';
         document.body.append(ghost, mark);
-        img.classList.add('rt-dragged');
+        moving.classList.add('rt-dragged');
         onPicMoved?.();
       }
       ghost.style.left = `${ev.clientX - (sx - ir.left) * k}px`;
@@ -1059,9 +1107,26 @@ export function RichEditor({
       const at = document.elementFromPoint(ev.clientX, ev.clientY);
       const g = at?.closest('.gallery.g-edit') as HTMLElement | null;
       if (g && root.contains(g)) {
-        target = { gallery: g };
+        // between the gallery's pictures: before the one under the cursor (or after it, on its right half)
         g.classList.add('g-drop');
-        mark!.style.display = 'none';
+        const items = Array.from(g.querySelectorAll('figure.g-item')).filter((f) => f !== moving);
+        let before: Element | null = null;
+        let line: DOMRect | null = null;
+        for (const f of items) {
+          const r = f.getBoundingClientRect();
+          if (ev.clientY < r.top - 6 || ev.clientY > r.bottom + 6) continue;
+          if (ev.clientX < r.left + r.width / 2) {
+            before = f;
+            line = r;
+            break;
+          }
+          before = f.nextElementSibling === moving ? moving.nextElementSibling : f.nextElementSibling;
+          line = new DOMRect(r.right + 6, r.top, 0, r.height);
+        }
+        if (before === g.querySelector('.g-add') || (before && !before.matches('figure.g-item'))) before = null;
+        target = { gallery: g, before };
+        if (line) showMark(line.left - (line.width ? 6 : 0), line.top, line.height);
+        else mark!.style.display = 'none';
         return;
       }
       const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
@@ -1074,7 +1139,7 @@ export function RichEditor({
       }
       target = { range: r };
       const rect = r.getClientRects()[0] ?? host.getBoundingClientRect();
-      Object.assign(mark!.style, { display: 'block', left: `${rect.left - 1}px`, top: `${rect.top}px`, height: `${Math.max(16, rect.height)}px` });
+      showMark(rect.left, rect.top, rect.height);
     };
     const up = () => {
       window.removeEventListener('pointermove', mv);
@@ -1083,25 +1148,41 @@ export function RichEditor({
       if (!ghost) return; // a click: NoteEditor picks the picture
       ghost.remove();
       mark?.remove();
-      img.classList.remove('rt-dragged');
+      moving.classList.remove('rt-dragged');
       clearDrop();
-      if (!target) return;
-      const line = img.parentElement;
-      if (target.gallery) {
-        const tpl = document.createElement('template');
-        tpl.innerHTML = galleryItemHtml({ src: img.dataset.src || img.getAttribute('src') || '', head: img.alt ?? '', cap: '' }, imageSrc, true);
-        target.gallery.querySelector('.g-grid')?.insertBefore(tpl.content.firstElementChild!, target.gallery.querySelector('.g-add'));
-        img.remove();
-      } else if (target.range && !img.contains(target.range.startContainer)) {
-        target.range.insertNode(img);
+      const t = target;
+      if (!t) return;
+      const src = fig ? fig.dataset.src ?? '' : el.dataset.src || el.getAttribute('src') || '';
+      const line = moving.parentElement;
+      if ('gallery' in t) {
+        let item: Element = moving;
+        if (!fig) {
+          const tpl = document.createElement('template');
+          tpl.innerHTML = galleryItemHtml({ src, head: el.alt ?? '', cap: '' }, imageSrc, true);
+          item = tpl.content.firstElementChild!;
+          el.remove();
+        }
+        const grid = t.gallery.querySelector('.g-grid');
+        grid?.insertBefore(item, t.before ?? t.gallery.querySelector('.g-add'));
+      } else {
+        if (moving.contains(t.range.startContainer)) return;
+        let img: HTMLElement = el;
+        if (fig) {
+          // out of the gallery: an ordinary picture in the text
+          const tpl = document.createElement('template');
+          tpl.innerHTML = `<img class="note-img" src="${esc(imageSrc(src))}" data-src="${esc(src)}" alt="${esc(fig.dataset.head ?? '')}" draggable="false">`;
+          img = tpl.content.firstElementChild as HTMLElement;
+          fig.remove();
+        }
+        t.range.insertNode(img);
         const sel = window.getSelection();
         const r = document.createRange();
         r.setStartAfter(img);
         sel?.removeAllRanges();
         sel?.addRange(r);
       }
-      // the line it stood on alone goes with it
-      if (line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
+      // the line a text picture stood on alone goes with it
+      if (!fig && line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
       unnest(root);
       save(true);
     };
