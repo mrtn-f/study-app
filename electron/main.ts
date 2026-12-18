@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import { createServer, type Server } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
+import { startAppIcon } from './appIcon';
 
 /*
  * MyStudy for macOS (Electron main process), built like MyCalendar's.
@@ -133,6 +134,8 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(buildMenu());
+    // the Dock / Finder icon follows Settings → App logo (electron/appIcon.ts)
+    startAppIcon();
     let url = DEV_URL;
     if (!url) {
       try {

@@ -48,10 +48,13 @@ our variables, so bringing one over = copy its palette block + a `THEMES` entry 
 `data-draft`. Use `[data-dark]` / `[data-theme]` for colour tweaks, never `[data-design]`. ⌘K: "Theme: …", "Next colour
 theme", "Start page A / B", design switches. Demo build: the preview bar has A / B / C2 + a theme menu.
 **App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
-the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile); shown in the A rail, the B sidebar, beside
-the C2 wordmark and as the tab icon. **Theme μ** (`mu-theme`) is drawn in the current theme's colours: `--logo-mu-bg` /
-`--logo-mu-ink`, falling back to `--bg` / `--accent` — every new theme gets it for free, set the two variables only if
-the fallback looks wrong. The Mac / iPad app icons (`build/icon*.svg`) don't follow yet.
+the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile, in the
+theme's colours); shown in the A rail, the B sidebar, beside the C2 wordmark, as the tab icon **and as the app icon**:
+Mac Dock + Finder (`electron/appIcon.ts` reads the logo from the data file at launch and on every change, PNGs in
+`build/app-icons/` shipped as extraResources), iPad / iPhone home screen (alternate icons `AppIcon-<id>.appiconset`,
+`ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS`, `src/native/appIcon.ts` → `AppIconBridge` in SceneDelegate.swift).
+The main icons (`build/icon.*`, `AppIcon`) are the default logo; the old ones are `build/icon*-classic.svg`. **After
+adding or changing a logo run `node scripts/app-icons.mjs`** (Playwright's Chromium) to make all icon pictures.
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
