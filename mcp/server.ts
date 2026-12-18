@@ -16,6 +16,7 @@ import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/
 import { importParsed, parseCardCsv } from '../src/lib/importers';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
+import { settingsFrom, themeOf } from '../src/lib/themes';
 import { DECK_COLORS } from '../src/lib/palette';
 import { dueCount } from '../src/lib/srs';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
@@ -95,6 +96,9 @@ that appends what the user types to the list or text above it (a line inside the
 sent yet). Keep these fences where they are when you rewrite a
 note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here.
+The app's look is two separate settings: the design (layout: A · Rail with start page A or B, or C · Launcher) and the
+colour theme (MyStudy's Dusk, Glass, Daylight plus all of MyCalendar's themes). study_overview shows both; the user
+changes them in Settings → Design or with ⌘K "Theme: …", not from here.
 
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
@@ -181,6 +185,9 @@ server.registerTool(
     if (fixed.length) lines.push('', '## Notes on a shortcut', ...fixed);
     const nb = d.settings.notebook;
     lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
+    // look: design (layout) and colour theme are separate settings (Settings → Design, src/lib/themes.ts)
+    const look = settingsFrom(d.settings, d.settings);
+    lines.push(`Look: design ${look.design === 'launcher' ? 'C · Launcher' : `A · Rail, start page ${look.startStyle === 'sidebar' ? 'B (sidebar)' : 'A (cards)'}`} · colour theme ${themeOf(look).name} (the user changes these in Settings → Design)`);
     // Settings → App logo (src/lib/logos.ts ids; none = 'mu-calm', the default; 'classic' = the old book tile)
     lines.push(`App logo: ${d.settings.ui?.['app.logo'] || 'mu-calm'} (changed in Settings → App logo, not from here)`);
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);

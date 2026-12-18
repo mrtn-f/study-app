@@ -288,8 +288,8 @@ body.resizing * {
   flex: none;
 }
 .rb:hover {
-  background: var(--btn-bg);
-  color: var(--text);
+  background: var(--rail-hover, var(--btn-bg));
+  color: var(--rail-ink-h, var(--text));
 }
 .rb.on {
   background: var(--rail-on-bg);
@@ -1895,7 +1895,7 @@ body.resizing * {
 }
 .design-picker {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .design-opt {
@@ -1930,15 +1930,16 @@ body.resizing * {
   display: block;
 }
 .mini-dusk {
-  background: #4b4968;
+  /* the design minis draw the layout in the current theme's colours */
+  background: var(--bg);
 }
 .mini-dusk i:nth-child(1) {
   width: 14px;
-  background: linear-gradient(180deg, #ffffff26, #ffffff0d);
+  background: var(--rail-bg);
 }
 .mini-dusk i:nth-child(2) {
   flex: 1;
-  background: radial-gradient(60% 14% at 50% 94%, #ffc8a0a6, transparent), linear-gradient(180deg, #6a6888, #4f4d6c);
+  background: var(--stage-bg);
 }
 .mini-dusk i:nth-child(3) {
   position: absolute;
@@ -1947,31 +1948,11 @@ body.resizing * {
   width: 30px;
   height: 10px;
   border-radius: 6px;
-  background: linear-gradient(180deg, #fffaf2, #ffe6c7);
-  box-shadow: 0 0 10px #ffc79a;
-}
-.mini-glass {
-  background: #08080c;
-}
-.mini-glass i:nth-child(1) {
-  width: 34px;
-  background: #ffffff10;
-}
-.mini-glass i:nth-child(2) {
-  flex: 1;
-  background: radial-gradient(90% 50% at 50% -8%, #4a2c9480, transparent), #121118;
-}
-.mini-glass i:nth-child(3) {
-  position: absolute;
-  left: 52px;
-  top: 24px;
-  width: 50px;
-  height: 22px;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px #c4b5fd66;
+  background: var(--primary-bg);
 }
 .mini-launcher {
-  background: #f6f7f9;
+  background: var(--stage-bg);
+  background-color: var(--stage-solid);
 }
 .mini-launcher i:nth-child(1) {
   position: absolute;
@@ -1981,7 +1962,7 @@ body.resizing * {
   top: 6px;
   margin-left: -30px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #b9e6f2, #c9c3fb 45%, transparent 70%);
+  background: radial-gradient(circle at 35% 35%, var(--blob-a), var(--blob-b) 45%, transparent 70%);
   filter: blur(6px);
 }
 .mini-launcher i:nth-child(2) {
@@ -1991,8 +1972,8 @@ body.resizing * {
   top: 40px;
   height: 12px;
   border-radius: 9px;
-  background: #fff;
-  box-shadow: 0 0 0 1px #15161c14;
+  background: var(--input-bg);
+  box-shadow: 0 0 0 1px var(--line);
 }
 .mini-launcher i:nth-child(3) {
   position: absolute;
@@ -2000,7 +1981,7 @@ body.resizing * {
   right: 14px;
   bottom: 12px;
   height: 14px;
-  border-top: 1px solid #15161c1a;
+  border-top: 1px solid var(--line);
   border-radius: 0;
 }
 
@@ -2024,6 +2005,19 @@ body.resizing * {
   }
 }
 
+/* Settings → Design: start page row + theme tiles (lib/themes.ts) */
+.set-row.is-off > div:first-child b { opacity: 0.55; }
+.set-row.is-off .seg-pick { opacity: 0.45; }
+.theme-picker { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+.theme-group { margin: 8px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.theme-opt { display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 10px; border-radius: 16px; text-align: left; background: var(--panel); box-shadow: var(--panel-shadow); font-size: 12px; transition: transform 0.15s; }
+.theme-opt:hover { transform: translateY(-2px); }
+.theme-opt.on { box-shadow: var(--panel-shadow), 0 0 0 2px var(--accent); }
+.theme-swatch { height: 46px; border-radius: 10px; box-shadow: inset 0 0 0 1px #0000001a; }
+.theme-name { font-weight: 650; font-size: 13.5px; margin-top: 2px; }
+.theme-blurb { line-height: 1.3; }
+
 /* preview build only (src/demo.ts) */
 .demo-bar { position: fixed; left: 50%; top: 6px; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 4px;
   padding: 5px 5px 5px 14px; border-radius: 999px; background: rgba(20, 18, 34, .88); color: #fff; font: 600 12.5px/1 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -2031,6 +2025,8 @@ body.resizing * {
 .demo-bar span { margin-right: 8px; opacity: .75; }
 .demo-bar { opacity: .55; transition: opacity .2s; } .demo-bar:hover { opacity: 1; }
 .demo-bar button { border: 0; border-radius: 999px; padding: 8px 12px; min-width: 40px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.demo-bar select { border: 0; border-radius: 999px; height: 29px; padding: 0 10px; background: rgba(255, 255, 255, .12); color: inherit; font: inherit; cursor: pointer; }
+.demo-bar select option { color: #15161c; }
 .demo-bar button:hover { background: rgba(255, 255, 255, .12); }
 .demo-bar button.on { background: #fff; color: #1d1a33; }
 
