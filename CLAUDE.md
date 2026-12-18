@@ -51,7 +51,10 @@ theme", "Start page A / B", design switches. Demo build: the preview bar has A /
 the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile); shown in the A rail, the B sidebar, beside
 the C2 wordmark and as the tab icon. **Theme μ** (`mu-theme`) is drawn in the current theme's colours: `--logo-mu-bg` /
 `--logo-mu-ink`, falling back to `--bg` / `--accent` — every new theme gets it for free, set the two variables only if
-the fallback looks wrong. The Mac / iPad app icons (`build/icon*.svg`) don't follow yet.
+the fallback looks wrong. At the top left (`LogoMark`: A rail, B sidebar, C2 wordmark) every μ logo is redrawn in the
+theme's logo tile colours `--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`,
+light colours → see-through ink, Night μ / μ flashcards cut out with masks); the Settings picker and tab icon keep the
+originals. A new logo file needs an entry there. The Mac / iPad app icons (`build/icon*.svg`) don't follow yet.
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).

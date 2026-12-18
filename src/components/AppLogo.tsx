@@ -3,9 +3,10 @@
  * logo keeps the book icon on the theme's tile colours. `LogoSettings` is the picker, `useLogoFavicon` puts the
  * picked logo on the browser tab.
  */
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { useStore, useUi } from '../store';
 import { DEFAULT_LOGO, LOGOS, LOGO_GROUPS, LOGO_KEY, MU_PATH, logoById, themeLogoSvg, type AppLogo } from '../lib/logos';
+import { tinted } from '../lib/tintedLogos';
 import { Icon } from './Icon';
 
 export function useLogo() {
@@ -34,9 +35,16 @@ function Picture({ logo, size, stroke }: { logo: AppLogo; size: number; stroke: 
 /** true when the logo fills its tile with a picture of its own (not the classic book on the theme's tile) */
 export const hasPicture = (l: AppLogo) => !!(l.src || l.themed);
 
-/** the picked logo inside a tile */
+/**
+ * the picked logo inside a tile, at the top left of the app: a μ logo is redrawn in the theme's logo colours
+ * (`--logo-bg` tile, `--logo-ink` drawing; src/lib/tintedLogos.ts). The picker and the tab icon keep the original.
+ */
 export function LogoMark({ size = 26, stroke = 2 }: { size?: number; stroke?: number }) {
-  return <Picture logo={useLogo()} size={size} stroke={stroke} />;
+  const logo = useLogo();
+  const uid = useId();
+  const svg = tinted(logo.id, uid);
+  if (svg) return <span className="logo-img logo-tinted" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <Picture logo={logo} size={size} stroke={stroke} />;
 }
 
 /** the theme logo's colours, read from the CSS variables of the theme in use */
@@ -84,7 +92,7 @@ export function LogoSettings() {
   return (
     <section className="set-group" id="app-logo">
       <h2>App logo</h2>
-      <p className="muted">Shown in the sidebar, beside the wordmark and on the browser tab. Theme μ takes the colours of your theme. The Mac and iPad app icons stay the same for now.</p>
+      <p className="muted">Shown in the sidebar, beside the wordmark and on the browser tab. At the top left of the app every μ logo takes the colours of your theme; the pictures here, the browser tab and the Mac and iPad app icons keep the original.</p>
       {LOGO_GROUPS.map((g) => (
         <div key={g.id} className="logo-group">
           <p className="k">{g.label}</p>
