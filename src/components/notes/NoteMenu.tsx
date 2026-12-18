@@ -1,7 +1,8 @@
 /*
  * The menu for one note, wherever notes are listed (Notes start page cards, a collection's view, the "All n" window):
  * right-click a note, or use the ⋯ that fades in on hover next to a trash button (delete asks first).
- * Open, rename, pin, copy, export Markdown / PDF, share, move to / take out of a collection, delete.
+ * Open, rename, pin, copy, export… (one window: Markdown / PDF / text and options), share, move to collection /
+ * change collection (incl. "No collection"), select (several notes: components/notes/Selection), delete.
  */
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Item } from '../../types';
@@ -9,10 +10,11 @@ import { useStore } from '../../store';
 import { ContextMenu, Popover, type MenuItem } from '../FolderPicker';
 import { Icon } from '../Icon';
 import { toast } from '../Toast';
-import { downloadText } from '../../lib/api';
 import { deleteItem } from '../../lib/actions';
 import { isCollection, isEmptyNote, uncreate } from '../../lib/notes';
-import { ShareMenu, printMarkdown, shareText } from './ShareMenu';
+import { ShareMenu, shareText } from './ShareMenu';
+import { openNoteExport } from './ExportDialog';
+import { pickNote, useNoteSelection } from './Selection';
 import { confirmNote } from './Confirm';
 
 type Sub = { kind: 'share' | 'move' | 'rename'; n: Item; at: DOMRect };
@@ -21,6 +23,7 @@ export function useNoteMenu(onOpen: (id: string) => void) {
   const { data, update } = useStore();
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [sub, setSub] = useState<Sub | null>(null);
+  const sel = useNoteSelection();
   const set = (id: string, patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }));
 
   const remove = async (n: Item) => {
@@ -41,11 +44,11 @@ export function useNoteMenu(onOpen: (id: string) => void) {
         { label: 'Rename…', icon: 'edit', run: () => setSub({ kind: 'rename', n, at }) },
         { label: n.pinned ? 'Unpin' : 'Pin to the top of Notes', icon: 'pin', run: () => set(n.id, { pinned: !n.pinned }) },
         { label: 'Copy text', icon: 'copy', run: () => void navigator.clipboard?.writeText(shareText(n)).then(() => toast('Copied. Paste it anywhere'), () => toast('Copying isn’t allowed here')) },
-        { label: 'Export Markdown', icon: 'download', run: () => downloadText(`${(n.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Note').slice(0, 80)}.md`, n.content ?? '') },
-        { label: 'Export PDF', icon: 'pdf', run: () => printMarkdown(n) },
+        { label: 'Export…', icon: 'download', run: () => openNoteExport([n.id]) },
         { label: 'Share…', icon: 'upload', run: () => setSub({ kind: 'share', n, at }) },
-        ...(others.length ? [{ label: coll ? 'Move to another collection…' : 'Put into a collection…', icon: 'folder', run: () => setSub({ kind: 'move', n, at }) }] : []),
-        ...(coll ? [{ label: `Take out of “${coll.name}”`, icon: 'x', run: () => (set(n.id, { folderId: null }), toast(`“${n.title}” is no longer in ${coll.name}`)) }] : []),
+        // one entry: pick another collection, or "No collection" to take it out
+        ...(coll || others.length ? [{ label: coll ? 'Change collection…' : 'Move to collection…', icon: 'folder', run: () => setSub({ kind: 'move', n, at }) }] : []),
+        { label: sel.has(n.id) ? 'Deselect' : 'Select', icon: 'check', run: () => void pickNote({ metaKey: true, ctrlKey: false, shiftKey: false }, n.id, [n.id]) },
         { label: 'Delete', icon: 'trash', danger: true, run: () => void remove(n) },
       ],
     });
@@ -63,8 +66,21 @@ export function useNoteMenu(onOpen: (id: string) => void) {
       {sub?.kind === 'share' && <ShareMenu item={sub.n} at={sub.at} page={null} onClose={() => setSub(null)} />}
       {sub?.kind === 'move' && (
         <Popover at={sub.at} onClose={() => setSub(null)} width={240}>
-          <p className="fp-k">Move “{sub.n.title}” to</p>
+          <p className="fp-k">{sub.n.folderId ? 'Change collection of' : 'Move'} “{sub.n.title}”{sub.n.folderId ? '' : ' to'}</p>
           <div className="fp-list">
+            {sub.n.folderId && (
+              <button
+                className="fp-row"
+                onClick={() => {
+                  const was = data.folders.find((f) => f.id === sub.n.folderId)?.name ?? 'its collection';
+                  set(sub.n.id, { folderId: null });
+                  setSub(null);
+                  toast(`“${sub.n.title}” is no longer in ${was}`);
+                }}
+              >
+                <Icon name="x" size={13} /> No collection
+              </button>
+            )}
             {data.folders
               .filter((f) => isCollection(f) && f.id !== sub.n.folderId)
               .map((f) => (

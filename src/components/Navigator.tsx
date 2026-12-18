@@ -7,7 +7,7 @@
  * - Files and folders: drag to move, double-click / F2 renames, Delete / ⌫ or the trash button asks, then moves to the Bin,
  *   right-click for Open, Rename, Move to…, Pin, Copy to Library, Delete.
  */
-import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
 import { NATIVE } from '../native/platform';
 import type { Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
@@ -24,9 +24,11 @@ import { ContextMenu, FolderList, NewPagePop, Popover, type MenuItem, type Space
 import { openImport } from './ImportDialog';
 import { NewFileMenu, newLibraryPage } from './NewFileMenu';
 import { toast } from './Toast';
-import { COLLECTION_EVENT, openCollectionList } from './notes/Collections';
+import { COLLECTION_EVENT, showCollection } from './notes/Collections';
 import { focusTitle } from './notes/NoteEditor';
 import { confirmDialog } from './Confirm';
+import { pickNote, useNoteSelection } from './notes/Selection';
+import { openNoteImport } from './notes/ImportNotes';
 
 
 
@@ -36,6 +38,13 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   const nav = useNav();
   const { ws } = useWorkspace();
   const [q, setQ] = useState('');
+  // the shown collection lives in sessionStorage: re-render when it changes, so "All notes" shows / hides
+  const [, setShownColl] = useState('');
+  useEffect(() => {
+    const on = (e: Event) => setShownColl((e as CustomEvent<string>).detail ?? '');
+    window.addEventListener(COLLECTION_EVENT, on);
+    return () => window.removeEventListener(COLLECTION_EVENT, on);
+  }, []);
   const [selFolder, setSelFolder] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newPage, setNewPage] = useState<DOMRect | null>(null);
@@ -43,6 +52,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   const [moving, setMoving] = useState<{ at: DOMRect; kind: 'item' | 'folder'; id: string } | null>(null);
   const [copying, setCopying] = useState<{ at: DOMRect; id: string } | null>(null);
   const isPages = space === 'pages';
+  // Notes: ⌘-click / ⇧-click picks several notes (the bar at the bottom acts on them, notes/Selection.tsx)
+  const sel = useNoteSelection();
   const prefix = isPages ? 'pnav' : 'nav';
   const collapsed = ui[`${prefix}.collapsed`] === '1';
   const open = useMemo(() => new Set((ui[`${prefix}.open`] ?? '').split(',').filter(Boolean)), [ui, prefix]);
@@ -196,7 +207,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     const at = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const list: MenuItem[] = [{ label: 'Open', icon: 'page', run: () => openIt(i) }];
     if (!isPages) list.push({ label: 'Open beside', icon: 'splitRight', run: () => nav.openItem(i.id, undefined, 'right') });
-    list.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(i.id) }, { label: 'Move to…', icon: 'folder', run: () => setMoving({ at, kind: 'item', id: i.id }) });
+    list.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(i.id) }, { label: isPages ? (i.folderId ? 'Change collection…' : 'Move to collection…') : 'Move to…', icon: 'folder', run: () => setMoving({ at, kind: 'item', id: i.id }) });
     if (isPages) {
       list.push({ label: i.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => setItem(i.id, { pinned: !i.pinned }) });
       list.push({ label: 'Copy to Library…', icon: 'copy', run: () => setCopying({ at, id: i.id }) });
@@ -272,15 +283,23 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
       <div
         key={i.id}
         data-id={i.id}
-        className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''}`}
-        style={{ paddingLeft: 10 + depth * 16 }}
+        className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''} ${isPages && sel.has(i.id) ? 'ns-on' : ''} ${isPages && depth ? 'in-coll' : ''}`}
+        style={{ paddingLeft: 10 + depth * (isPages ? 26 : 16), ...(isPages && depth ? { '--guide': `${10 + (depth - 1) * 16 + 5}px` } : {}) } as CSSProperties}
+        data-nid={isPages ? i.id : undefined}
         tabIndex={0}
         draggable
         onDragStart={(e) => {
           e.dataTransfer.setData(ITEM_MIME, i.id);
           e.dataTransfer.effectAllowed = 'copyMove';
         }}
-        onClick={() => openIt(i)}
+        onClick={(e) => {
+          if (isPages) {
+            // the notes in the order they show in the sidebar, for ⇧-click ranges
+            const order = Array.from(e.currentTarget.closest('.nav-tree')?.querySelectorAll<HTMLElement>('[data-nid]') ?? []).map((el) => el.dataset.nid!);
+            if (pickNote(e, i.id, order)) return;
+          }
+          openIt(i);
+        }}
         onDoubleClick={() => setRenaming(i.id)}
         onContextMenu={(e) => itemMenu(e, i)}
         onKeyDown={(e) => rowKeys(e, () => void askDeleteItem(i), () => setRenaming(i.id), () => openIt(i))}
@@ -323,9 +342,12 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           }}
           onClick={(e) => {
             setSelFolder(f.id);
-            // Notes: a click shows the collection's notes in the big window, only the arrow folds it open here
-            if (isPages && !(e.target as HTMLElement).closest('.tr-caret')) openCollectionList(f.id);
-            else toggle(f.id);
+            // Notes: a click goes straight to the collection's own view, only the arrow folds it open here
+            if (isPages && !(e.target as HTMLElement).closest('.tr-caret')) {
+              sessionStorage.setItem('mystudy/collection', f.id);
+              nav.openPage('');
+              showCollection(f.id);
+            } else toggle(f.id);
           }}
           onDoubleClick={() => setRenaming(f.id)}
           onContextMenu={(e) => folderMenu(e, f)}
@@ -373,12 +395,13 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     return (
       <aside
         className={`navigator ${extra} ${isPages ? 'pages-nav' : ''}`}
-        onDragOver={(e) => !isPages && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+        onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         onDrop={(e) => {
-          if (!isPages && e.dataTransfer.files.length) {
-            e.preventDefault();
-            openImport({ folderId: selFolder, dropped: e.dataTransfer });
-          }
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          // Notes: dropped Markdown / text / HTML files become notes (in the selected collection)
+          if (isPages) openNoteImport({ collectionId: selFolder, files: Array.from(e.dataTransfer.files) });
+          else openImport({ folderId: selFolder, dropped: e.dataTransfer });
         }}
       >
         <div className="nav-top">
@@ -409,11 +432,9 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'}>
             <Icon name="folder" size={14} /> {isPages ? 'Collection' : 'Folder'}
           </button>
-          {!isPages && (
-            <button onClick={() => openImport({ folderId: selFolder })}>
-              <Icon name="upload" size={14} /> Import
-            </button>
-          )}
+          <button onClick={() => (isPages ? openNoteImport({ collectionId: selFolder }) : openImport({ folderId: selFolder }))} title={isPages ? 'Import Markdown, text or HTML files as notes' : undefined}>
+            <Icon name="upload" size={14} /> Import
+          </button>
         </div>
         <div
           className="nav-tree"
@@ -432,8 +453,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
                 <button
                   className="nav-back"
                   onClick={() => {
-                    sessionStorage.setItem('mystudy/collection', '');
-                    window.dispatchEvent(new CustomEvent(COLLECTION_EVENT, { detail: '' }));
+                    showCollection('');
                     nav.openPage('');
                   }}
                 >

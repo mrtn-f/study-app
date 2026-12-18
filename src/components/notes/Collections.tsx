@@ -12,6 +12,7 @@ import { Icon } from '../Icon';
 import { ITEM_MIME } from '../WindowManager';
 import { isEmptyNote, isNote, notesIn, snippet } from '../../lib/notes';
 import { useNoteMenu } from './NoteMenu';
+import { pickNote, SelectButton, SelectMark, useNoteSelection } from './Selection';
 import { timeAgo } from '../../lib/actions';
 import { useStore, useUi } from '../../store';
 import { useNav } from '../../nav';
@@ -134,21 +135,27 @@ function ViewIcon({ v }: { v: View }) {
 
 /** list / grid / big previews of notes, each with the hover buttons (⋯ and delete) and the right-click menu */
 export function NoteTiles({ notes, view, onPick, nm }: { notes: Item[]; view: View; onPick: (id: string) => void; nm: ReturnType<typeof useNoteMenu> }) {
+  // ⌘-click / ⇧-click (or any click while selecting) picks notes instead of opening them (Selection.tsx)
+  const sel = useNoteSelection();
+  const order = notes.map((n) => n.id);
+  const click = (e: React.MouseEvent, id: string) => !pickNote(e, id, order) && onPick(id);
   return (
     <>
       {notes.map((n) =>
         view === 'list' ? (
-          <div key={n.id} className="nl-item row" onContextMenu={(e) => nm.menuFor(e, n)}>
-            <button className="cl-row" onClick={() => onPick(n.id)} draggable onDragStart={(e) => e.dataTransfer.setData(ITEM_MIME, n.id)}>
+          <div key={n.id} className={`nl-item row ${sel.has(n.id) ? 'ns-on' : ''}`} onContextMenu={(e) => nm.menuFor(e, n)}>
+            {sel.active && <SelectMark on={sel.has(n.id)} />}
+            <button className="cl-row" onClick={(e) => click(e, n.id)} draggable onDragStart={(e) => e.dataTransfer.setData(ITEM_MIME, n.id)}>
               <b>{n.title}</b>
               <span>{snippet(n.content, n.title, 120, n.autoTitle) || 'Empty note'}</span>
               <small className="muted">{timeAgo(n.updatedAt)}</small>
             </button>
-            {nm.hover(n)}
+            {!sel.active && nm.hover(n)}
           </div>
         ) : (
-          <div key={n.id} className={`nl-item tile ${view}`} onContextMenu={(e) => nm.menuFor(e, n)}>
-            <button className="cl-tile" onClick={() => onPick(n.id)} draggable onDragStart={(e) => e.dataTransfer.setData(ITEM_MIME, n.id)}>
+          <div key={n.id} className={`nl-item tile ${view} ${sel.has(n.id) ? 'ns-on' : ''}`} onContextMenu={(e) => nm.menuFor(e, n)}>
+            {sel.active && <SelectMark on={sel.has(n.id)} />}
+            <button className="cl-tile" onClick={(e) => click(e, n.id)} draggable onDragStart={(e) => e.dataTransfer.setData(ITEM_MIME, n.id)}>
               {view === 'large' ? (
                 <div className="cl-thumb">
                   <Md className="cl-page" src={`# ${n.title}\n\n${(n.content ?? '').replace(/^#\s+.*\n+/, '').slice(0, 900)}`} />
@@ -161,7 +168,7 @@ export function NoteTiles({ notes, view, onPick, nm }: { notes: Item[]; view: Vi
                 <small className="muted">{timeAgo(n.updatedAt)}</small>
               </span>
             </button>
-            {nm.hover(n)}
+            {!sel.active && nm.hover(n)}
           </div>
         ),
       )}
@@ -210,6 +217,7 @@ export function CollectionList({ c, notes, onPick, onClose, onOpen }: { c: Folde
             {notes.length} note{notes.length === 1 ? '' : 's'}
           </span>
           <span className="flex1" />
+          <SelectButton order={shown.map((n) => n.id)} />
           <ViewSwitch view={view} onChange={(v) => setUi('notes.collView', v)} />
           <button className="btn ghost small" onClick={onOpen}>
             Open collection
@@ -238,6 +246,11 @@ const listeners = new Set<(id: string) => void>();
 export const openCollectionList = (id: string) => listeners.forEach((l) => l(id));
 /** NotesHome listens for this to switch to a collection's own view */
 export const COLLECTION_EVENT = 'mystudy:open-collection';
+/** switch the Notes screen to a collection's own view ('' = all notes); the caller makes sure the Notes screen shows */
+export const showCollection = (id: string) => {
+  sessionStorage.setItem('mystudy/collection', id);
+  window.dispatchEvent(new CustomEvent(COLLECTION_EVENT, { detail: id }));
+};
 
 export function CollectionListHost() {
   const { data } = useStore();
@@ -260,7 +273,7 @@ export function CollectionListHost() {
         close();
         sessionStorage.setItem('mystudy/collection', c.id);
         nav.openPage('');
-        window.dispatchEvent(new CustomEvent(COLLECTION_EVENT, { detail: c.id }));
+        showCollection(c.id);
       }}
     />
   );

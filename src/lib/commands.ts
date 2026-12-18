@@ -35,6 +35,9 @@ import { HOUR } from './spaces';
 import { newNote } from './notes';
 import { openQuickNote } from '../components/notes/QuickNote';
 import { openCollectionList } from '../components/notes/Collections';
+import { openNoteExport } from '../components/notes/ExportDialog';
+import { openNoteImport } from '../components/notes/ImportNotes';
+import { clearNoteSelection, toggleSelectMode } from '../components/notes/Selection';
 import { openNotebookExport } from '../components/NotebookExport';
 import { canShareFiles } from './notebookExport';
 
@@ -154,10 +157,13 @@ export const ACTIONS: Action[] = [
       c.nav.go('pages');
     },
   },
-  ...(['pinned', 'latest', 'collections'] as const).map(
+  ...(['pinned', 'latest', 'collections', 'collection'] as const).map(
     (k): Action => ({
       id: `notes-shelf-${k}`,
-      title: `${k === 'pinned' ? 'Pinned' : k === 'latest' ? 'Latest' : 'Collections'} in Notes: show all in two rows`,
+      title:
+        k === 'collection'
+          ? 'Notes of a collection: scroll inside two rows'
+          : `${k === 'pinned' ? 'Pinned' : k === 'latest' ? 'Latest' : 'Collections'} in Notes: show all in two rows`,
       hint: 'Same as swiping the knob beside the heading; run it again to go back',
       icon: 'columns',
       keywords: 'notes expand more scroll rows shelf knob swipe all',
@@ -173,7 +179,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'notes-collection-window',
     title: 'Show all notes of a collection',
-    hint: 'Click a collection in the Notes sidebar, or “All n” on its stack',
+    hint: 'In a window; clicking a collection in the Notes sidebar opens its own view',
     icon: 'folder',
     keywords: 'collection notes list previews window open',
     when: (c) => c.data.folders.some((f) => f.space === 'pages'),
@@ -182,7 +188,34 @@ export const ACTIONS: Action[] = [
       if (f) openCollectionList(f.id);
     },
   },
-  { id: 'note-share', title: 'Share a note', hint: 'Open a note, then the share button: Library, copy, export, WhatsApp, mail', icon: 'upload', keywords: 'send export pdf markdown whatsapp mail copy move library', run: (c) => c.nav.go('pages') },
+  {
+    id: 'notes-export',
+    title: 'Export notes',
+    hint: 'The open note, or every note: Markdown, PDF or text (several notes as a .zip)',
+    icon: 'download',
+    keywords: 'export download save pdf markdown md txt text zip backup notes print',
+    when: (c) => c.data.items.some((i) => i.space === 'pages'),
+    run: (c) => {
+      const open = c.nav.page === 'pages' && c.nav.pageId ? c.nav.pageId : '';
+      const ids = open ? [open] : c.data.items.filter((i) => i.space === 'pages' && !i.draft).sort((a, b) => b.updatedAt - a.updatedAt).map((i) => i.id);
+      openNoteExport(ids, open ? document.querySelector<HTMLElement>('.ne-page') : null);
+    },
+  },
+  { id: 'notes-import', title: 'Import notes', hint: 'Markdown, text or HTML files (or a .zip) become notes', icon: 'upload', keywords: 'import notes markdown md txt html zip obsidian bear files add', run: () => openNoteImport() },
+  {
+    id: 'notes-select',
+    title: 'Select several notes',
+    hint: 'Then move, pin, export or delete them together (or ⌘-click / ⇧-click notes)',
+    icon: 'check',
+    keywords: 'multi select multiple many bulk batch notes delete move export',
+    when: (c) => c.data.items.some((i) => i.space === 'pages'),
+    run: (c) => {
+      c.nav.go('pages');
+      clearNoteSelection();
+      window.setTimeout(() => toggleSelectMode(Array.from(document.querySelectorAll<HTMLElement>('.nav-tree [data-nid]')).map((el) => el.dataset.nid!)), 60);
+    },
+  },
+  { id: 'note-share', title: 'Share a note', hint: 'Open a note, then the share button: send, copy, export, move to the Library', icon: 'upload', keywords: 'send export pdf markdown whatsapp mail copy move library', run: (c) => c.nav.go('pages') },
   { id: 'note-draw', title: 'Draw on a note', hint: 'Insert → Drawing in any note', icon: 'pen', keywords: 'sketch pen pencil marker ink', run: (c) => c.nav.go('pages') },
   { id: 'note-image', title: 'Add a picture to a note', hint: 'Paste, drop, or Insert → Picture / Free picture', icon: 'image', keywords: 'image photo insert float', run: (c) => c.nav.go('pages') },
   {
