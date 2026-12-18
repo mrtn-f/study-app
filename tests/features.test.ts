@@ -535,3 +535,14 @@ describe('copied galleries', () => {
     expect(htmlToMarkdown(div).trim()).toBe(md);
   });
 });
+
+describe('scrolling while dragging', () => {
+  it('scrolls only near the edges, faster closer to them, capped past them', async () => {
+    const { edgeSpeed } = await import('../src/lib/edgeScroll');
+    expect(edgeSpeed(400, 0, 800)).toBe(0);
+    expect(edgeSpeed(10, 0, 800)).toBeLessThan(0);
+    expect(edgeSpeed(790, 0, 800)).toBeGreaterThan(0);
+    expect(edgeSpeed(780, 0, 800)).toBeLessThan(edgeSpeed(795, 0, 800));
+    expect(edgeSpeed(5000, 0, 800)).toBe(edgeSpeed(900, 0, 800));
+  });
+});

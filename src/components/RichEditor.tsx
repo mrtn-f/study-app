@@ -9,10 +9,11 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
+import { plainText, renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
 import { activeEditorEl, clearActiveEditor, setActiveEditor } from '../lib/editorBus';
 import { appendLine, detachGen, genLine, genSpots, lineGenHtml, lineGenIndexFor, lineGensIn, placeGen, splitListAfter, targetKind, type GenSpot } from '../lib/lineGen';
 import { LineGenDock, type DockEntry } from './LineGenDock';
+import { edgeScroller } from '../lib/edgeScroll';
 import { toast } from './Toast';
 import { codeText, htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
@@ -149,6 +150,26 @@ export function keepLines(text: string): string {
             .replace(/([^\n])\n(?!\n|\s*(?:[-*+]\s|\d+[.)]\s|>|#|\|))/g, '$1  \n'),
     )
     .join('');
+}
+
+/**
+ * The ghost title of an empty title row (the note's first line) is drawn by CSS on top of the row; the row is made as
+ * tall as that text needs (one or two lines, `--ph-lines`) so it never runs into the text below.
+ */
+function fitTitlePlaceholder(row: HTMLElement, empty: boolean) {
+  const ph = row.dataset.placeholder ?? '';
+  let lines = 1;
+  if (empty && ph && row.clientWidth) {
+    const cs = getComputedStyle(row);
+    const m = document.createElement('div');
+    m.textContent = ph;
+    m.style.cssText = `position:absolute;visibility:hidden;left:-99999px;top:0;width:${row.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)}px;font:${cs.font};letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};white-space:normal;overflow-wrap:break-word`;
+    document.body.append(m);
+    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.6;
+    lines = Math.min(2, Math.max(1, Math.round(m.getBoundingClientRect().height / lh)));
+    m.remove();
+  }
+  if (row.style.getPropertyValue('--ph-lines') !== String(lines)) row.style.setProperty('--ph-lines', String(lines));
 }
 
 /**
@@ -1148,7 +1169,12 @@ export function RichEditor({
       const box = root.getBoundingClientRect();
       const first = root.firstElementChild?.getBoundingClientRect();
       let pick: { spot: GenSpot; y: number } | null = null;
-      const move = (ev: PointerEvent) => {
+      let lastEv: PointerEvent | null = null;
+      // near the pane's top / bottom edge the note scrolls along; the spots are measured again after each step
+      const edge = edgeScroller(scrollPaneOf(root), () => lastEv && move(lastEv, true));
+      const move = (ev: PointerEvent, fromScroll = false) => {
+        lastEv = ev;
+        if (!fromScroll) edge.move(ev.clientY);
         // spots move with scrolling: measure again
         const now = genSpots(root, gen, (el) => el.getBoundingClientRect());
         pick = now.reduce<{ spot: GenSpot; y: number } | null>((b, c) => (!b || Math.abs(c.y - ev.clientY) < Math.abs(b.y - ev.clientY) ? c : b), null);
@@ -1158,7 +1184,8 @@ export function RichEditor({
         Object.assign(line.style, { top: `${pick.y - 1}px`, left: `${left}px`, width: `${Math.max(60, (first?.right ?? box.right) - left)}px` });
       };
       const up = () => {
-        window.removeEventListener('pointermove', move);
+        edge.stop();
+        removeMove();
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', up);
         line.remove();
@@ -1170,10 +1197,13 @@ export function RichEditor({
         save(true);
         jumpToGen(gen);
       };
-      window.addEventListener('pointermove', move);
+      const onMove = (ev: PointerEvent) => move(ev);
+      window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', up);
+      removeMove = () => window.removeEventListener('pointermove', onMove);
     };
+    let removeMove = () => {};
     // a triple click selects its own line: next to a non-editable block (a line generator, a math block) Chrome
     // otherwise runs the selection on past it into the following paragraph
     const tri = (e: MouseEvent) => {
@@ -1939,22 +1969,30 @@ export function RichEditor({
     }
     void insertImages(files);
   };
+  /** the first line of a paste into the title row that went into the title (left out of the text below) */
+  const titleLine = useRef('');
+  const dropTitleLine = (md: string) => {
+    const want = titleLine.current;
+    titleLine.current = '';
+    if (!want) return md;
+    const norm = (x: string) => plainText(x).replace(/\\/g, '').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+    const lines = md.split('\n');
+    const at = lines.findIndex((l) => l.trim() && !/^\s*!\[/.test(l));
+    if (at >= 0 && norm(lines[at]) === norm(want)) lines.splice(at, 1);
+    return lines.join('\n').replace(/^\s*\n/, '');
+  };
   /** Markdown → the editor at the caret (one line goes into the line, more lines as blocks) */
-  const insertMarkdown = (md: string) => {
+  const insertMarkdown = (md0: string) => {
+    const md = dropTitleLine(md0);
+    if (!md.trim()) return;
     const multi = /\n/.test(md.trim()) || /^(#|>|[-*+] |\d+[.)] |```|:::|\$\$|\|)/.test(md.trim());
     const html = renderMarkdown(md.trim(), { editable: true, inline: !multi });
     // newlines between the rendered blocks would become empty paragraphs in the editor (not inside code blocks)
     exec('insertHTML', html.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part : part.replace(/>\s*\n\s*</g, '><'))).join(''));
   };
   const onPaste = (e: React.ClipboardEvent) => {
+    titleLine.current = '';
     if ((e.target as HTMLElement).closest?.('.linegen')) return pasteIntoGen(e);
-    // into the title row: plain text only (its first line; the rest starts the text, see pasteText)
-    if (titleRowOf(window.getSelection()?.anchorNode ?? null)) {
-      const t = e.clipboardData.getData('text/plain');
-      e.preventDefault();
-      if (t) pasteText(t);
-      return;
-    }
     const pics = imageFilesOf(e.clipboardData);
     // into a gallery's header / caption: text stays plain; pictures join the gallery
     // into the gallery clicked last: the pictures become new entries (also pictures inside copied HTML)
@@ -1973,6 +2011,28 @@ export function RichEditor({
         void imageFiles(urls).then((f) => (f.length ? addToGallery(picked, f) : toast('That picture could not be loaded')));
         return;
       }
+    }
+    // into the title row: plain text only (its first line; the rest starts the text, see pasteText)
+    const tRow = titleRowOf(window.getSelection()?.anchorNode ?? null);
+    if (tRow) {
+      const t = e.clipboardData.getData('text/plain');
+      const h = e.clipboardData.getData('text/html');
+      const withPics = !!onImage && (imageFilesOf(e.clipboardData).length > 0 || htmlHasImages(h) || (richClipboardAvailable() && /Mac/i.test(navigator.platform) && e.clipboardData.types.includes('text/rtf')));
+      if (!withPics) {
+        e.preventDefault();
+        if (t) pasteText(t);
+        return;
+      }
+      // text with pictures: the first line goes into the title, the rest with its pictures starts the text (the
+      // paste goes on below as into the text, with that first line left out: titleLine)
+      const first = t.replace(/\r\n?/g, '\n').split('\n').find((l) => l.trim()) ?? '';
+      if (first) exec('insertText', first.trim().replace(/^#{1,6}\s+/, ''));
+      titleLine.current = first.trim();
+      const p = document.createElement('p');
+      p.appendChild(document.createElement('br'));
+      tRow.after(p);
+      caretInto(p, false);
+      if (ref.current) ensureTitleRow(ref.current, titleRef.current?.placeholder ?? '');
     }
     const field = galleryField(e.target);
     if (field) {
@@ -2162,7 +2222,10 @@ export function RichEditor({
     return true;
   };
   /** paste as plain text, but Markdown in it becomes formatting */
-  const pasteText = (text: string) => {
+  const pasteText = (text0: string) => {
+    const had = !!titleLine.current;
+    const text = dropTitleLine(text0);
+    if (had && !text.trim()) return;
     const row = titleRowOf(window.getSelection()?.anchorNode ?? null);
     if (row && ref.current?.contains(row)) {
       // into the title: the first line stays in it, the lines after it start the text (with their line breaks)
@@ -2278,7 +2341,10 @@ export function RichEditor({
     let target: Target | null = null;
     const clearDrop = () => root.querySelectorAll('.g-drop').forEach((g) => g.classList.remove('g-drop'));
     const showMark = (left: number, top: number, height: number) => Object.assign(mark!.style, { display: 'block', left: `${left - 1}px`, top: `${top}px`, height: `${Math.max(16, height)}px` });
-    const mv = (ev: PointerEvent) => {
+    let lastEv: PointerEvent | null = null;
+    // near the pane's top / bottom edge the note scrolls along (the drop spot is found again after each step)
+    const edge = edgeScroller(scrollPaneOf(root), () => lastEv && mv(lastEv, true));
+    const mv = (ev: PointerEvent, fromScroll = false) => {
       if (!ghost) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
         ghost = el.cloneNode() as HTMLImageElement;
@@ -2292,6 +2358,8 @@ export function RichEditor({
         moving.classList.add('rt-dragged');
         onPicMoved?.();
       }
+      lastEv = ev;
+      if (!fromScroll) edge.move(ev.clientY);
       ghost.style.left = `${ev.clientX - (sx - ir.left) * k}px`;
       ghost.style.top = `${ev.clientY - (sy - ir.top) * k}px`;
       clearDrop();
@@ -2332,8 +2400,10 @@ export function RichEditor({
       const rect = r.getClientRects()[0] ?? host.getBoundingClientRect();
       showMark(rect.left, rect.top, rect.height);
     };
+    const onMove = (ev: PointerEvent) => mv(ev);
     const up = () => {
-      window.removeEventListener('pointermove', mv);
+      edge.stop();
+      window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('blur', up);
       if (!ghost) return; // a click: NoteEditor picks the picture (a gallery picture opens large, onClick)
@@ -2378,7 +2448,7 @@ export function RichEditor({
       if (!fig && line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
       });
     };
-    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', up);
     window.addEventListener('blur', up);
   };
@@ -2415,18 +2485,30 @@ export function RichEditor({
       const row = root.querySelector<HTMLElement>(':scope > .ne-title-row');
       const noTitle = !!row && !(row.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '');
       if (row && row.classList.contains('is-empty') !== noTitle) row.classList.toggle('is-empty', noTitle);
+      if (row) fitTitlePlaceholder(row, noTitle);
     };
     const mo = new MutationObserver(() => (markEmpty(), measure()));
-    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-lang'] });
+    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-lang', 'data-placeholder'] });
     markEmpty();
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => (measure(), markEmpty()));
     ro.observe(root);
+    // the title row shows at most two lines unless the caret (or a selection) is in it
+    const caretRow = () => {
+      const row = root.querySelector<HTMLElement>(':scope > .ne-title-row');
+      if (!row) return;
+      const s = window.getSelection();
+      const r = s?.rangeCount ? s.getRangeAt(0) : null;
+      const inRow = !!r && root.contains(r.commonAncestorContainer) && r.intersectsNode(row);
+      if (row.classList.contains('caret-in') !== inRow) row.classList.toggle('caret-in', inRow);
+    };
+    document.addEventListener('selectionchange', caretRow);
     window.addEventListener('resize', measure);
     measure();
     return () => {
       cancelAnimationFrame(raf);
       mo.disconnect();
       ro.disconnect();
+      document.removeEventListener('selectionchange', caretRow);
       window.removeEventListener('resize', measure);
     };
   }, []);

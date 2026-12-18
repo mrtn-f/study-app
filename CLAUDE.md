@@ -61,7 +61,9 @@ code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / �
 `[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
 non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
 **Undo** (⌘Z / ⇧⌘Z / ⌘Y, Edit menu, ⌘K) is our own: `src/lib/editorHistory.ts` watches the editor with a MutationObserver,
-so DOM-built lists, to-dos and math undo too (typing in a row is one step). Typed text is escaped where Markdown would
+so DOM-built lists, to-dos and math undo too (typing in a row is one step); a restore keeps the pane's scroll and only
+scrolls to the caret when it is out of sight. Dragging a line generator or a picture near the pane's top / bottom edge
+scrolls it (`src/lib/edgeScroll.ts`). Typed text is escaped where Markdown would
 read it as syntax (`escapeText` / `escapeLineStart` in htmlToMarkdown: `\$`, `\\`, `\*`, `1\.` …); `titleFrom` / `snippet`
 unescape. Settings → Notes → Line spacing (`ui['notes.lineSpacing']`, `html[data-line-spacing]`, default tight: Enter
 lines as close as pasted `<br>` lines). Pasting several lines into a note title (`pasteIntoTitle`): first line = title,
@@ -69,8 +71,10 @@ the rest starts the text; undo takes both back (`RichApi.tagNext`). A typed titl
 the first line repeats it. **Notes title row** (`RichEditor titleRow`, `src/lib/titleRow.ts`): in NoteEditor (page + ⌘N
 window) the title is the first row of the same contentEditable (`.ne-title-row`, skipped by htmlToMarkdown), so one
 selection / the selection menu / undo cover it; `ensureTitleRow` keeps it first, single and plain after every input
-(deleting everything leaves the caret in it); Enter goes down (words after the caret along), Backspace at the start of
-the text goes up without merging, block types and inserts never touch it, paste there = first line title, rest text.
+(deleting everything leaves the caret in it); without the caret in it, it shows two lines at most (`.caret-in`), and an empty one is as tall as its ghost
+title (the first line, two lines at most: `fitTitlePlaceholder`, `--ph-lines`); Enter goes down (words after the caret along), Backspace at the start of
+the text goes up without merging, block types and inserts never touch it, paste there = first line title, rest text (text with pictures: the rest and its pictures go below, `titleLine`; a picked gallery
+still gets pasted pictures first).
 The New note box keeps its own title input (`pasteIntoTitle`). `.rt-empty-body` / `.is-empty` (set by RichEditor) drive
 the placeholders. **Code block language**: a button top right of every code block (`codeTags`, `LangMenu`) switches the
 language and re-colours it; ⌘K "Code block language". `toggleList` first splits `<br>` lines into paragraphs (`splitBreaks`), one item per line.
