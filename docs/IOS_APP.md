@@ -127,4 +127,6 @@ the browser's IndexedDB, no sync to the real Mac data unless you connect it). In
 iPhone to see the touch layouts.
 
 If `ios/` is ever regenerated (`npx cap add ios`), re-add `App/SceneDelegate.swift`, the scene manifest + usage
-strings in `App/Info.plist`, the iOS 15 deployment target and the icon (`build/icon-ios.svg`).
+strings in `App/Info.plist`, the iOS 15 deployment target, the icons (`build/icon-ios.svg`; the `AppIcon-<id>` alternate icon sets and
+`ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES`, so Settings → App logo can switch the home screen icon:
+`node scripts/app-icons.mjs`) and the `mystudyAppIcon` message handler in SceneDelegate.swift.

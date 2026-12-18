@@ -1,13 +1,11 @@
 /*
  * App logo (Settings → App logo, ui['app.logo']): the μ logos approved for myStudy / mewStudy, or 'classic' (the book
- * tile the app had before); Calm μ is the default. Pictures are SVGs in src/assets/logos/ (swap a file there to change one).
- * 'mu-theme' has no file: it is drawn in the current theme's colours (`--logo-mu-bg` / `--logo-mu-ink`, falling back
- * to `--bg` / `--accent`), so every theme — new ones too — gets its own version. Shown in the rail (A), the start page
- * sidebar (B), beside the wordmark (C2) and as the browser tab's icon (`AppLogo.tsx`).
+ * tile the app had before, in the theme's colours); Calm μ is the default. Pictures are SVGs in src/assets/logos/.
+ * Shown in the rail (A), the start page sidebar (B), beside the wordmark (C2) and as the browser tab's icon
+ * (`AppLogo.tsx`), and as the app's own icon: the Mac's Dock / Finder icon (electron/appIcon.ts, PNGs in
+ * build/app-icons/) and the iPad / iPhone home screen icon (alternate icons `AppIcon-<id>` in the iOS asset
+ * catalog, src/native/appIcon.ts). After changing or adding an SVG run `node scripts/app-icons.mjs`.
  */
-
-/** the μ glyph (100 × 100 box), shared by the theme logo and its tab icon */
-export const MU_PATH = 'M36 34V82M36 50c0 10 5.5 16 13.5 16S64 60 64 50M64 34v26c0 4 1.6 6 5 6';
 import muCalm from '../assets/logos/mu-calm.svg';
 import muNight from '../assets/logos/mu-night.svg';
 import muInk from '../assets/logos/mu-ink.svg';
@@ -27,10 +25,8 @@ export interface AppLogo {
   /** one line on the idea */
   desc: string;
   group: 'classic' | 'mu';
-  /** picture (URL); none for 'classic' and the theme one */
+  /** picture (URL); none for 'classic' (the book icon on the theme's tile) */
   src?: string;
-  /** drawn in the current theme's colours */
-  themed?: boolean;
 }
 
 export const LOGO_KEY = 'app.logo';
@@ -51,7 +47,6 @@ export const LOGOS: AppLogo[] = [
   { id: 'mu-book', name: 'μ over a book', desc: 'μ standing over an open book drawn as one line', group: 'mu', src: muBook },
   { id: 'mu-pencil', name: 'μ + pencil', desc: 'An outlined pencil under the μ, ready to write', group: 'mu', src: muPencil },
   { id: 'mu-cap', name: 'μ with a cap', desc: 'The μ wearing a graduation cap drawn in thick, round outlines', group: 'mu', src: muCap },
-  { id: 'mu-theme', name: 'Theme μ', desc: 'μ in the colours of the theme you use, changing with it', group: 'mu', themed: true },
 ];
 
 export const LOGO_GROUPS: { id: AppLogo['group']; label: string }[] = [
@@ -59,13 +54,13 @@ export const LOGO_GROUPS: { id: AppLogo['group']; label: string }[] = [
   { id: 'classic', label: 'The old logo' },
 ];
 
-/** the picked logo (none or unknown → the default, Calm μ; the old draft 'mu-dusk' became the theme one) */
+/** the picked logo (none or unknown → the default, Calm μ; the removed drafts 'mu-dusk' / 'mu-theme' too) */
 export function logoById(id: string | undefined): AppLogo {
-  if (id === 'mu-dusk') id = 'mu-theme';
   return LOGOS.find((l) => l.id === id) ?? LOGOS.find((l) => l.id === DEFAULT_LOGO)!;
 }
 
-/** the theme logo as a stand-alone SVG (for the tab icon), in the given colours */
-export function themeLogoSvg(bg: string, ink: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="${bg}"/><path d="${MU_PATH}" transform="translate(50 52) scale(.62) translate(-50 -55)" fill="none" stroke="${ink}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/** the iOS alternate icon for a logo (null = the app's main icon, which is the default logo) */
+export function iosIconName(id: string): string | null {
+  const l = logoById(id);
+  return l.id === DEFAULT_LOGO ? null : `AppIcon-${l.id}`;
 }
