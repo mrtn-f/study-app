@@ -179,8 +179,9 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
 - **⌘N** anywhere (`QuickNote.tsx`, mounted in App): on the Start page it goes to Notes and opens the New note box, on
-  the Notes screen it opens that box, elsewhere a side window on the right with a `draft` note (saves live and is listed
-  in Notes right away; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes
+  the Notes screen it opens that box (always: an empty side note is dropped, one with text tucked away), elsewhere a
+  side window on the right with a `draft` note (stored only once something is written, removed again when emptied:
+  `NoteEditor onlyWithText`, the window keeps an unstored `ghost`; saves live and is listed in Notes from then on; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes
   it after a confirmation, ✓ keeps it and closes, so the next ⌘N starts empty; "Open" continues in Notes; clicking
   outside only dims it). A draft with text left when the app closed comes back on the next ⌘N; empty ones are dropped
   on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. `confirmNote` (`Confirm.tsx`) is the small
@@ -202,6 +203,11 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   a collection view / "All n" window: open, rename, pin, copy, export Markdown / PDF, share, move / take out, delete.
   In collection views and the window, hovering a note blends in ⋯ (the same menu) and a bin button (asks first).
   Collection view (`cv`) has the same views as the window: big previews | grid | list (`ui['notes.cvView']`).
+- Enter on the Notes screen or in a collection view (nothing focused, no popover) opens the New note box, cursor in its
+  title. Backspace / ↑ at the start of the text jumps into the title there too (`jumpToTitle` in NoteEditor.tsx). The
+  format pill (`FormatIsland.tsx`) opens from the pointer's position against the open bar's rectangle (not :hover, with
+  hysteresis, so no flicker). Narrow editors (New note box, ⌘N window) put the fold arrow right after a heading once the
+  caret leaves it (`HeadingFolds place="after"`).
 - ⌘↵ (Ctrl+Enter) = Done in the New note box and ✓ in the ⌘N side window (RichEditor lets ⌘↵ through).
 - Title: a note whose title was never typed has `autoTitle: true` (title = first line). Then a "# Heading" first line
   stays in the text (`splitTitleLine(…, auto)` only hides a first heading that repeats a typed title). Backspace or ↑ at

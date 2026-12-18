@@ -30,7 +30,8 @@ import { binList, binMove, binRestore, libraryOrganize, pageOrganize, quizDelete
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
-collections, a separate space; write them with notes_write_note), flashcard sets with spaced repetition, grouped into nested supersets (e.g. "Uni / Semester 3 /
+collections, a separate space; write them with notes_write_note; a note the user is still writing in the ⌘N side window
+is a draft, saved only once it has text, and left out of study_overview until kept), flashcard sets with spaced repetition, grouped into nested supersets (e.g. "Uni / Semester 3 /
 Algorithms", "Languages / Spanish"), and Quizzes that are made from documents and filed under the Library folder of
 those documents.
 

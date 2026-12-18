@@ -152,10 +152,13 @@ export function RichEditor({
   placeholder,
   onImage,
   foldId,
+  foldPlace,
   onPicMoved,
 }: {
   /** remembers which headings are folded (the note's id) */
   foldId?: string;
+  /** where the fold arrows sit: left of the page (default) or right after the heading once the caret left it */
+  foldPlace?: 'left' | 'after';
   /** a picture in the text was dragged (its selection frame is stale) */
   onPicMoved?: () => void;
   /** filled with the editor's commands (Notes: format bar + insert menu) */
@@ -1993,7 +1996,7 @@ export function RichEditor({
         aria-multiline="true"
         aria-label="Page text"
       />
-      <HeadingFolds root={rootEl} id={foldId ?? ''} />
+      <HeadingFolds root={rootEl} id={foldId ?? ''} place={foldPlace} />
       <LineGenDock root={rootEl} gens={gens} onJump={(g) => jumpToGen(g, 0.75)} />
 
       {createPortal(<>
