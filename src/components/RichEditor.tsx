@@ -9,10 +9,11 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
+import { plainText, renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
 import { activeEditorEl, clearActiveEditor, setActiveEditor } from '../lib/editorBus';
-import { appendLine, detachGen, genSpots, lineGenHtml, lineGenIndexFor, lineGensIn, placeGen, splitListAfter, type GenSpot } from '../lib/lineGen';
+import { appendLine, detachGen, genLine, genSpots, lineGenHtml, lineGenIndexFor, lineGensIn, placeGen, splitListAfter, targetKind, type GenSpot } from '../lib/lineGen';
 import { LineGenDock, type DockEntry } from './LineGenDock';
+import { edgeScroller } from '../lib/edgeScroll';
 import { toast } from './Toast';
 import { codeText, htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
@@ -26,7 +27,7 @@ import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highligh
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
 import { galleryAspect, openGalleryViewer } from './GalleryViewer';
 import { readRichClipboard, richClipboardAvailable } from '../lib/api';
-import { dataUrlBlob, fetchBlob, htmlHasImages, imageFiles, imageFilesOf, inlineLoadedImages, pastedHtmlToMarkdown } from '../lib/clipboard';
+import { dataUrlBlob, fetchBlob, htmlHasImages, imageFiles, imageFilesOf, inlineLoadedImages, isListHtml, pastedHtmlToMarkdown } from '../lib/clipboard';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -149,6 +150,26 @@ export function keepLines(text: string): string {
             .replace(/([^\n])\n(?!\n|\s*(?:[-*+]\s|\d+[.)]\s|>|#|\|))/g, '$1  \n'),
     )
     .join('');
+}
+
+/**
+ * The ghost title of an empty title row (the note's first line) is drawn by CSS on top of the row; the row is made as
+ * tall as that text needs (one or two lines, `--ph-lines`) so it never runs into the text below.
+ */
+function fitTitlePlaceholder(row: HTMLElement, empty: boolean) {
+  const ph = row.dataset.placeholder ?? '';
+  let lines = 1;
+  if (empty && ph && row.clientWidth) {
+    const cs = getComputedStyle(row);
+    const m = document.createElement('div');
+    m.textContent = ph;
+    m.style.cssText = `position:absolute;visibility:hidden;left:-99999px;top:0;width:${row.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)}px;font:${cs.font};letter-spacing:${cs.letterSpacing};line-height:${cs.lineHeight};white-space:normal;overflow-wrap:break-word`;
+    document.body.append(m);
+    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.6;
+    lines = Math.min(2, Math.max(1, Math.round(m.getBoundingClientRect().height / lh)));
+    m.remove();
+  }
+  if (row.style.getPropertyValue('--ph-lines') !== String(lines)) row.style.setProperty('--ph-lines', String(lines));
 }
 
 /**
@@ -1148,7 +1169,12 @@ export function RichEditor({
       const box = root.getBoundingClientRect();
       const first = root.firstElementChild?.getBoundingClientRect();
       let pick: { spot: GenSpot; y: number } | null = null;
-      const move = (ev: PointerEvent) => {
+      let lastEv: PointerEvent | null = null;
+      // near the pane's top / bottom edge the note scrolls along; the spots are measured again after each step
+      const edge = edgeScroller(scrollPaneOf(root), () => lastEv && move(lastEv, true));
+      const move = (ev: PointerEvent, fromScroll = false) => {
+        lastEv = ev;
+        if (!fromScroll) edge.move(ev.clientY);
         // spots move with scrolling: measure again
         const now = genSpots(root, gen, (el) => el.getBoundingClientRect());
         pick = now.reduce<{ spot: GenSpot; y: number } | null>((b, c) => (!b || Math.abs(c.y - ev.clientY) < Math.abs(b.y - ev.clientY) ? c : b), null);
@@ -1158,7 +1184,8 @@ export function RichEditor({
         Object.assign(line.style, { top: `${pick.y - 1}px`, left: `${left}px`, width: `${Math.max(60, (first?.right ?? box.right) - left)}px` });
       };
       const up = () => {
-        window.removeEventListener('pointermove', move);
+        edge.stop();
+        removeMove();
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', up);
         line.remove();
@@ -1170,10 +1197,13 @@ export function RichEditor({
         save(true);
         jumpToGen(gen);
       };
-      window.addEventListener('pointermove', move);
+      const onMove = (ev: PointerEvent) => move(ev);
+      window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', up);
+      removeMove = () => window.removeEventListener('pointermove', onMove);
     };
+    let removeMove = () => {};
     // a triple click selects its own line: next to a non-editable block (a line generator, a math block) Chrome
     // otherwise runs the selection on past it into the following paragraph
     const tri = (e: MouseEvent) => {
@@ -1378,8 +1408,9 @@ export function RichEditor({
     return true;
   };
   /**
-   * Backspace at the start of the line below a gallery (Delete at the end of the line above it) never deletes the
-   * gallery: the caret jumps to the line above it (below it for Delete), made when there is none.
+   * Backspace at the start of the line below a gallery or a line generator (Delete at the end of the line above it)
+   * never deletes it: the caret jumps to the line above it (below it for Delete), made when there is none. (A line
+   * generator goes only with its own × button.)
    */
   const galleryGuard = (e: RKeyboardEvent<HTMLDivElement>): boolean => {
     if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.metaKey || e.ctrlKey || e.altKey) return false;
@@ -1388,7 +1419,7 @@ export function RichEditor({
     if (!root || !s?.rangeCount || !s.isCollapsed) return false;
     const r = s.getRangeAt(0);
     const back = e.key === 'Backspace';
-    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && (n as HTMLElement).classList.contains('gallery');
+    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && ((n as HTMLElement).classList.contains('gallery') || (n as HTMLElement).classList.contains('linegen'));
     let gal: HTMLElement | null = null;
     let line: HTMLElement | null = null;
     if (r.startContainer === root) {
@@ -1456,7 +1487,7 @@ export function RichEditor({
     into.scrollIntoView({ block: 'nearest' });
   };
   /**
-   * The last line of defence (any other way a delete would take a gallery: the caret in or right beside it, a selection
+   * The last line of defence (any other way a delete would take a gallery or a line generator: the caret in or right beside it, a selection
    * of the gallery, other browsers): the browser's own delete is stopped when the part it would delete holds a gallery.
    * A selection with text around galleries deletes the text and keeps the galleries; otherwise the caret jumps past it.
    */
@@ -1473,7 +1504,7 @@ export function RichEditor({
     if (!root) return;
     {
       if (!e.inputType.startsWith('delete') || e.inputType === 'deleteByCut' || e.inputType === 'deleteByDrag') return;
-      if (galleryField(e.target)) return;
+      if (galleryField(e.target) || (e.target as HTMLElement).closest?.('.linegen')) return;
       const s = window.getSelection();
       const ranges: (Range | StaticRange)[] = [...(e.getTargetRanges?.() ?? [])];
       if (s?.rangeCount) ranges.push(s.getRangeAt(0));
@@ -1485,7 +1516,7 @@ export function RichEditor({
           rr.setEnd(r.endContainer, r.endOffset);
           return rr.intersectsNode(g) && !rr.collapsed;
         });
-      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery')).filter(hit);
+      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery, .linegen')).filter(hit);
       if (!gals.length) return;
       e.preventDefault();
       const back = !e.inputType.endsWith('Forward');
@@ -1680,8 +1711,37 @@ export function RichEditor({
           exec('insertHTML', '<hr><p><br></p>');
           after();
         }
+        return;
       }
+      if (blk && s?.isCollapsed && enterAtStart(blk, s)) e.preventDefault();
     }
+  };
+  /**
+   * Enter with the caret at the very start of a line with text (a heading, a highlighted line …): an empty plain line
+   * goes above it, the caret stays in front of the text. The browser's own Enter would give the new line the heading
+   * and the highlight of the line it splits.
+   */
+  const enterAtStart = (blk: HTMLElement, s: Selection): boolean => {
+    const root = ref.current;
+    if (!root || !/^(P|H[1-6])$/.test(blk.tagName) || blk.closest('li, .ne-title-row') || !(blk.parentElement === root || blk.parentElement?.tagName === 'BLOCKQUOTE')) return false;
+    const r = s.getRangeAt(0);
+    if (!blk.contains(r.startContainer)) return false;
+    const before = document.createRange();
+    before.selectNodeContents(blk);
+    before.setEnd(r.startContainer, r.startOffset);
+    if (before.toString().replace(/[\u200b\u00a0]/g, '') || before.cloneContents().querySelector('img, .math-atom, input, br')) return false;
+    // nothing after the caret either: an empty line, the browser's Enter is fine
+    if (!(blk.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '') && !blk.querySelector('img, .math-atom')) return false;
+    const p = document.createElement('p');
+    p.appendChild(document.createElement('br'));
+    blk.before(p);
+    const keep = document.createRange();
+    keep.setStart(r.startContainer, r.startOffset);
+    keep.collapse(true);
+    s.removeAllRanges();
+    s.addRange(keep);
+    save();
+    return true;
   };
 
   /**
@@ -1909,22 +1969,30 @@ export function RichEditor({
     }
     void insertImages(files);
   };
+  /** the first line of a paste into the title row that went into the title (left out of the text below) */
+  const titleLine = useRef('');
+  const dropTitleLine = (md: string) => {
+    const want = titleLine.current;
+    titleLine.current = '';
+    if (!want) return md;
+    const norm = (x: string) => plainText(x).replace(/\\/g, '').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+    const lines = md.split('\n');
+    const at = lines.findIndex((l) => l.trim() && !/^\s*!\[/.test(l));
+    if (at >= 0 && norm(lines[at]) === norm(want)) lines.splice(at, 1);
+    return lines.join('\n').replace(/^\s*\n/, '');
+  };
   /** Markdown → the editor at the caret (one line goes into the line, more lines as blocks) */
-  const insertMarkdown = (md: string) => {
+  const insertMarkdown = (md0: string) => {
+    const md = dropTitleLine(md0);
+    if (!md.trim()) return;
     const multi = /\n/.test(md.trim()) || /^(#|>|[-*+] |\d+[.)] |```|:::|\$\$|\|)/.test(md.trim());
     const html = renderMarkdown(md.trim(), { editable: true, inline: !multi });
     // newlines between the rendered blocks would become empty paragraphs in the editor (not inside code blocks)
     exec('insertHTML', html.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part : part.replace(/>\s*\n\s*</g, '><'))).join(''));
   };
   const onPaste = (e: React.ClipboardEvent) => {
-    if ((e.target as HTMLElement).closest?.('.linegen')) return;
-    // into the title row: plain text only (its first line; the rest starts the text, see pasteText)
-    if (titleRowOf(window.getSelection()?.anchorNode ?? null)) {
-      const t = e.clipboardData.getData('text/plain');
-      e.preventDefault();
-      if (t) pasteText(t);
-      return;
-    }
+    titleLine.current = '';
+    if ((e.target as HTMLElement).closest?.('.linegen')) return pasteIntoGen(e);
     const pics = imageFilesOf(e.clipboardData);
     // into a gallery's header / caption: text stays plain; pictures join the gallery
     // into the gallery clicked last: the pictures become new entries (also pictures inside copied HTML)
@@ -1944,6 +2012,28 @@ export function RichEditor({
         return;
       }
     }
+    // into the title row: plain text only (its first line; the rest starts the text, see pasteText)
+    const tRow = titleRowOf(window.getSelection()?.anchorNode ?? null);
+    if (tRow) {
+      const t = e.clipboardData.getData('text/plain');
+      const h = e.clipboardData.getData('text/html');
+      const withPics = !!onImage && (imageFilesOf(e.clipboardData).length > 0 || htmlHasImages(h) || (richClipboardAvailable() && /Mac/i.test(navigator.platform) && e.clipboardData.types.includes('text/rtf')));
+      if (!withPics) {
+        e.preventDefault();
+        if (t) pasteText(t);
+        return;
+      }
+      // text with pictures: the first line goes into the title, the rest with its pictures starts the text (the
+      // paste goes on below as into the text, with that first line left out: titleLine)
+      const first = t.replace(/\r\n?/g, '\n').split('\n').find((l) => l.trim()) ?? '';
+      if (first) exec('insertText', first.trim().replace(/^#{1,6}\s+/, ''));
+      titleLine.current = first.trim();
+      const p = document.createElement('p');
+      p.appendChild(document.createElement('br'));
+      tRow.after(p);
+      caretInto(p, false);
+      if (ref.current) ensureTitleRow(ref.current, titleRef.current?.placeholder ?? '');
+    }
     const field = galleryField(e.target);
     if (field) {
       const g = field.closest('.gallery') as HTMLElement;
@@ -1955,6 +2045,13 @@ export function RichEditor({
     }
     const html = e.clipboardData.getData('text/html');
     const text0 = e.clipboardData.getData('text/plain');
+    // lists (copied bullet points, to-dos …) and several lines pasted into a list item: one item per line
+    const types0 = Array.from(e.clipboardData.types);
+    if (!pics.length && !htmlHasImages(html) && !types0.includes('text/rtf') && (isListHtml(html) || (caretItem() && /\S[^\S\n]*\n[\s\S]*\S/.test(text0)))) {
+      e.preventDefault();
+      void pasteListAware(html, text0);
+      return;
+    }
     // rich text from a Mac app (Apple Notes, Pages, TextEdit …): its pictures sit in RTFD attachments that the page
     // never sees, so the Mac's server reads the clipboard natively (server/clipboard.ts)
     const types = Array.from(e.clipboardData.types);
@@ -1988,7 +2085,7 @@ export function RichEditor({
           restoreRange();
           if (m.trim()) insertMarkdown(m);
           after();
-        } else if (text0) pasteText(text0);
+        } else if (text0 || isListHtml(html)) await pasteListAware(html, text0, true);
       });
       return;
     }
@@ -2017,8 +2114,118 @@ export function RichEditor({
     e.preventDefault();
     pasteText(text);
   };
+  /**
+   * Several lines pasted into a line generator: each line is added as if typed and sent with ↵ (list items, to-dos,
+   * paragraphs …, whatever the generator adds). Their own bullets / numbers / boxes are taken off; pasted list lines
+   * under plain text start that kind of list. One line stays an ordinary paste into the input.
+   */
+  const pasteIntoGen = (e: React.ClipboardEvent) => {
+    const input = e.target as HTMLInputElement;
+    const gen = input.closest?.('.linegen') as HTMLElement | null;
+    if (!gen || !input.classList?.contains('lg-input')) return;
+    const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+    const raw = text.split('\n').filter((l) => l.replace(/[\u200b\u00a0]/g, '').trim());
+    if (raw.length < 2) return;
+    e.preventDefault();
+    const lines = raw.map(genLine);
+    // what was in the input around the selection joins the first / last line
+    const v = input.value;
+    lines[0].text = v.slice(0, input.selectionStart ?? v.length) + lines[0].text;
+    lines[lines.length - 1].text += v.slice(input.selectionEnd ?? v.length);
+    const prev = gen.previousElementSibling;
+    const target = targetKind(prev, gen);
+    const kinds = new Set(lines.map((l) => l.kind));
+    const own = kinds.size === 1 ? lines[0].kind : '';
+    if (target === 'text' && own) gen.dataset.kind = own;
+    for (const l of lines) {
+      if (!l.text.trim()) continue;
+      const added = appendLine(gen, renderMarkdown(l.text, { editable: true, inline: true }), l.text);
+      if (l.done) added.querySelector<HTMLInputElement>('input[type=checkbox]')?.setAttribute('checked', '');
+    }
+    input.value = '';
+    save(true);
+    gen.scrollIntoView({ block: 'nearest' });
+  };
+  /** the list item the caret is in (in this editor), if any */
+  const caretItem = (): HTMLLIElement | null => {
+    const n = window.getSelection()?.anchorNode ?? null;
+    const li = (n instanceof Element ? n : n?.parentElement)?.closest('li');
+    return li && ref.current?.contains(li) ? li : null;
+  };
+  /**
+   * A paste that may hold several lines or a list: HTML with a list is read as Markdown (its bullets, numbers and
+   * boxes kept), else the plain text. Into a list item every line becomes an item of that list; elsewhere as usual.
+   */
+  const pasteListAware = async (html: string, text: string, restored = false) => {
+    if (!restored) keepRange();
+    const md = isListHtml(html) ? await pastedHtmlToMarkdown(html) : '';
+    restoreRange();
+    if (pasteLinesIntoItem(md || text)) return after();
+    if (md.trim()) {
+      insertMarkdown(md);
+      after();
+    } else if (text) pasteText(text);
+  };
+  /**
+   * Several lines pasted with the caret in a list item: the first joins the item at the caret, every further line
+   * becomes a new item of the same list (a to-do with its own box), the words after the caret go along to the last.
+   * The lines' own markers ("- ", "1. ", "- [x] ") are taken off. False (nothing done) for one line or outside a list.
+   */
+  const pasteLinesIntoItem = (md: string): boolean => {
+    const li = caretItem();
+    const s = window.getSelection();
+    const lines = md
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .filter((l) => l.replace(/[\u200b\u00a0]/g, '').trim() && l.trim() !== '&nbsp;')
+      .map(genLine);
+    if (!li || !s?.rangeCount || lines.length < 2) return false;
+    const r0 = s.getRangeAt(0);
+    r0.deleteContents();
+    const todo = !!li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+    const holderOf = (item: HTMLElement) => (item.querySelector(':scope > p') as HTMLElement | null) ?? item;
+    // the words after the caret (nested lists stay with the first item)
+    const tail = document.createRange();
+    tail.setStart(r0.startContainer, r0.startOffset);
+    tail.setEnd(holderOf(li), holderOf(li).childNodes.length);
+    const rest = tail.extractContents();
+    const nested = Array.from(rest.childNodes).filter((c) => c.nodeType === 1 && /^(UL|OL)$/.test((c as HTMLElement).tagName));
+    nested.forEach((c) => rest.removeChild(c));
+    const frag = (t: string) => {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = renderMarkdown(t, { editable: true, inline: true });
+      return tpl.content;
+    };
+    const at = document.createRange();
+    at.setStart(r0.startContainer, r0.startOffset);
+    at.insertNode(frag(lines[0].text));
+    let last: HTMLElement = li;
+    for (const l of lines.slice(1)) {
+      const item = document.createElement('li');
+      if (todo) {
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        if (l.done) box.setAttribute('checked', '');
+        item.append(box, document.createTextNode('\u00a0'));
+      }
+      item.append(frag(l.text));
+      last.after(item);
+      last = item;
+    }
+    // the caret after the last pasted line, the words that stood after it (and nested lists) behind it
+    const end = document.createRange();
+    end.selectNodeContents(last);
+    end.collapse(false);
+    last.append(rest, ...nested);
+    s.removeAllRanges();
+    s.addRange(end);
+    return true;
+  };
   /** paste as plain text, but Markdown in it becomes formatting */
-  const pasteText = (text: string) => {
+  const pasteText = (text0: string) => {
+    const had = !!titleLine.current;
+    const text = dropTitleLine(text0);
+    if (had && !text.trim()) return;
     const row = titleRowOf(window.getSelection()?.anchorNode ?? null);
     if (row && ref.current?.contains(row)) {
       // into the title: the first line stays in it, the lines after it start the text (with their line breaks)
@@ -2043,6 +2250,17 @@ export function RichEditor({
     exec('insertHTML', html2.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part : part.replace(/>\s*\n\s*</g, '><'))).join(''));
     save();
   };
+  /** the text of a copied piece as the page shows it (its lines), measured off screen */
+  const plainOf = (div: HTMLElement): string => {
+    const box = document.createElement('div');
+    box.className = 'rt';
+    box.style.cssText = 'position:fixed;left:-99999px;top:0;width:800px;white-space:normal';
+    box.append(div.cloneNode(true));
+    document.body.append(box);
+    const t = box.innerText;
+    box.remove();
+    return t.replace(/\u200b/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  };
   /** copying pictures out: other apps get them as data: URLs (they can't load this app's file URLs) */
   const onCopy = (e: React.ClipboardEvent, cut = false) => {
     if (galleryField(e.target)) return;
@@ -2051,11 +2269,19 @@ export function RichEditor({
     const range = s.getRangeAt(0);
     const div = document.createElement('div');
     div.appendChild(range.cloneContents());
-    if (!div.querySelector('img')) return;
+    if (!div.querySelector('img, .gallery, .linegen')) return;
+    // galleries go out as plain picture grids (headers, captions, pictures; not their buttons and switches), which
+    // MyStudy reads back as galleries (galleryOfElement); line generators stay behind
+    div.querySelectorAll<HTMLElement>('.gallery.g-edit').forEach((g) => {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = galleryHtml(galleryOfElement(g), imageSrc, false);
+      g.replaceWith(tpl.content);
+    });
+    div.querySelectorAll('.linegen').forEach((g) => g.remove());
     inlineLoadedImages(div);
     e.preventDefault();
     e.clipboardData.setData('text/html', div.innerHTML);
-    e.clipboardData.setData('text/plain', s.toString());
+    e.clipboardData.setData('text/plain', plainOf(div));
     // one picked picture: also as a real image (PNG), which Finder, Preview, Messages, Mail … take
     const one = range.startContainer === range.endContainer && range.endOffset - range.startOffset === 1 ? range.startContainer.childNodes[range.startOffset] : null;
     if (one instanceof HTMLImageElement && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
@@ -2115,7 +2341,10 @@ export function RichEditor({
     let target: Target | null = null;
     const clearDrop = () => root.querySelectorAll('.g-drop').forEach((g) => g.classList.remove('g-drop'));
     const showMark = (left: number, top: number, height: number) => Object.assign(mark!.style, { display: 'block', left: `${left - 1}px`, top: `${top}px`, height: `${Math.max(16, height)}px` });
-    const mv = (ev: PointerEvent) => {
+    let lastEv: PointerEvent | null = null;
+    // near the pane's top / bottom edge the note scrolls along (the drop spot is found again after each step)
+    const edge = edgeScroller(scrollPaneOf(root), () => lastEv && mv(lastEv, true));
+    const mv = (ev: PointerEvent, fromScroll = false) => {
       if (!ghost) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
         ghost = el.cloneNode() as HTMLImageElement;
@@ -2129,6 +2358,8 @@ export function RichEditor({
         moving.classList.add('rt-dragged');
         onPicMoved?.();
       }
+      lastEv = ev;
+      if (!fromScroll) edge.move(ev.clientY);
       ghost.style.left = `${ev.clientX - (sx - ir.left) * k}px`;
       ghost.style.top = `${ev.clientY - (sy - ir.top) * k}px`;
       clearDrop();
@@ -2169,8 +2400,10 @@ export function RichEditor({
       const rect = r.getClientRects()[0] ?? host.getBoundingClientRect();
       showMark(rect.left, rect.top, rect.height);
     };
+    const onMove = (ev: PointerEvent) => mv(ev);
     const up = () => {
-      window.removeEventListener('pointermove', mv);
+      edge.stop();
+      window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('blur', up);
       if (!ghost) return; // a click: NoteEditor picks the picture (a gallery picture opens large, onClick)
@@ -2215,7 +2448,7 @@ export function RichEditor({
       if (!fig && line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
       });
     };
-    window.addEventListener('pointermove', mv);
+    window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', up);
     window.addEventListener('blur', up);
   };
@@ -2252,18 +2485,30 @@ export function RichEditor({
       const row = root.querySelector<HTMLElement>(':scope > .ne-title-row');
       const noTitle = !!row && !(row.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '');
       if (row && row.classList.contains('is-empty') !== noTitle) row.classList.toggle('is-empty', noTitle);
+      if (row) fitTitlePlaceholder(row, noTitle);
     };
     const mo = new MutationObserver(() => (markEmpty(), measure()));
-    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-lang'] });
+    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-lang', 'data-placeholder'] });
     markEmpty();
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => (measure(), markEmpty()));
     ro.observe(root);
+    // the title row shows at most two lines unless the caret (or a selection) is in it
+    const caretRow = () => {
+      const row = root.querySelector<HTMLElement>(':scope > .ne-title-row');
+      if (!row) return;
+      const s = window.getSelection();
+      const r = s?.rangeCount ? s.getRangeAt(0) : null;
+      const inRow = !!r && root.contains(r.commonAncestorContainer) && r.intersectsNode(row);
+      if (row.classList.contains('caret-in') !== inRow) row.classList.toggle('caret-in', inRow);
+    };
+    document.addEventListener('selectionchange', caretRow);
     window.addEventListener('resize', measure);
     measure();
     return () => {
       cancelAnimationFrame(raf);
       mo.disconnect();
       ro.disconnect();
+      document.removeEventListener('selectionchange', caretRow);
       window.removeEventListener('resize', measure);
     };
   }, []);

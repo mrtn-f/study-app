@@ -210,7 +210,7 @@ function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string;
   };
   const r = rectPx(frame, W, H, A);
 
-  /** drag the cutout (or, from outside it, centre it there first and drag on); a corner zooms around the centre */
+  /** drag the cutout (or, from outside it, centre it there first and drag on); a corner resizes it from that corner, the opposite one stays */
   const onDown = (e: React.PointerEvent) => {
     if (e.button !== 0 || !stage.current || !W) return;
     e.preventDefault();
@@ -226,10 +226,19 @@ function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string;
     const r0 = baseRect(W, H, A);
     const mv = (ev: PointerEvent) => {
       if (corner) {
+        // the opposite corner stays where it is; the frame grows / shrinks from the dragged one (keeping its shape)
+        const dx = corner.includes('e') ? 1 : -1;
+        const dy = corner.includes('s') ? 1 : -1;
+        const st = rectPx(start, W, H, A);
+        const ax = dx > 0 ? st.left : st.left + st.w;
+        const ay = dy > 0 ? st.top : st.top + st.h;
         const px = ev.clientX - s.left;
         const py = ev.clientY - s.top;
-        const w = Math.max(Math.abs(px - start.cx * W) * 2, Math.abs(py - start.cy * H) * 2 * A);
-        set({ ...start, s: w / r0.w });
+        let w = Math.max(dx * (px - ax), dy * (py - ay) * A, 0);
+        // inside the picture: no bigger than the room from the fixed corner to the picture's edges
+        if (!free) w = Math.min(w, dx > 0 ? W - ax : ax, (dy > 0 ? H - ay : ay) * A);
+        const sz = clamp(w / r0.w, 1 / Z_MAX, free ? Math.max(FREE_MAX, wholeS(W, H, A)) : 1);
+        set({ s: sz, cx: (ax + (dx * r0.w * sz) / 2) / W, cy: (ay + (dy * r0.h * sz) / 2) / H });
       } else set({ ...start, cx: start.cx + (ev.clientX - sx) / W, cy: start.cy + (ev.clientY - sy) / H });
     };
     const up = () => {

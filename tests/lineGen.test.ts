@@ -119,3 +119,16 @@ describe('unsent text in a line generator', () => {
     expect(renderMarkdown('```linegen\nsecret\n```')).toBe('');
   });
 });
+
+describe('pasting lines into a line generator', () => {
+  it('takes the markers off and remembers the kind', async () => {
+    const { genLine } = await import('../src/lib/lineGen');
+    expect(genLine('- milk')).toEqual({ text: 'milk', kind: 'ul', done: false });
+    expect(genLine('• eggs')).toEqual({ text: 'eggs', kind: 'ul', done: false });
+    expect(genLine('12. step')).toEqual({ text: 'step', kind: 'ol', done: false });
+    expect(genLine('- [x] done')).toEqual({ text: 'done', kind: 'todo', done: true });
+    expect(genLine('- [ ] open')).toEqual({ text: 'open', kind: 'todo', done: false });
+    expect(genLine('plain line')).toEqual({ text: 'plain line', kind: '', done: false });
+    expect(genLine('-1 is negative')).toEqual({ text: '-1 is negative', kind: '', done: false });
+  });
+});
