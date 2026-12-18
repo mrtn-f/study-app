@@ -359,6 +359,15 @@ export const ACTIONS: Action[] = [
     run: (c) => c.setUi('notes.lineSpacing', c.data.settings.ui['notes.lineSpacing'] === 'roomy' ? 'tight' : 'roomy'),
   },
   {
+    id: 'code-lang',
+    title: 'Code block language',
+    hint: 'Pick the language of the code block you are in (syntax colours); also the label top right of every code block',
+    icon: 'text',
+    keywords: 'code block syntax highlighting language python javascript bash colour color',
+    when: () => hasEditor(),
+    run: () => void runEditorCmd('code-lang'),
+  },
+  {
     id: 'undo-note',
     title: 'Undo in the note',
     hint: 'Also undoes lists, to-dos, math and other blocks',

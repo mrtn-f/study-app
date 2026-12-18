@@ -24,7 +24,7 @@
 .ne-title { width: 100%; border: 0; background: none; outline: none; color: var(--text); font: inherit; font-size: var(--note-title-size, 32px); font-weight: 650; letter-spacing: -0.02em; padding: 6px 0 10px; }
 .ne-title::placeholder { color: var(--faint); }
 .ne .rt { min-height: 40vh; padding-bottom: 20vh; }
-.ne .rt > p:only-child:has(br:only-child)::before { content: 'Write, or type “/”'; }
+.ne .rt.rt-empty-body > p:only-child::before { content: 'Write, or type “/”'; }
 .ne-v-side .rt { padding-bottom: 8vh; }
 .rt img.note-img { max-width: 100%; height: auto; border-radius: 10px; vertical-align: bottom; cursor: pointer; }
 .ne-coll { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 9px; border-radius: 999px; font-size: 12.5px; color: var(--muted); background: var(--btn-bg); margin-right: auto; margin-left: 6px; }
@@ -120,7 +120,7 @@
 .fn.open { height: calc(46vh - 30px); min-height: 260px; margin-left: -18px; margin-right: -18px; padding: 0 28px; animation: fnBlobOpen 0.9s ease-out; }
 .fn.shut.was { animation: fnBlobShut 0.7s ease-out; }
 .ph-fresh.fn .rt { min-height: 100%; padding-bottom: 20px; }
-.ph-fresh.fn .rt > p:only-child:has(br:only-child)::before { content: 'Start writing… type “/” for headings, lists, code and math'; }
+.ph-fresh.fn .rt.rt-empty-body > p:only-child::before { content: 'Start writing… type “/” for headings, lists, code and math'; }
 @keyframes fnBlobOpen {
   0% { border-radius: 20px; }
   25% { border-radius: 46px 28px 52px 34px / 30px 48px 28px 44px; }
@@ -402,5 +402,12 @@ html[data-design='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
    (<br> inside one paragraph); roomy keeps the paragraph gap. Empty lines left on purpose still show as a gap. */
 :root[data-line-spacing='tight'] .note-md p { margin-top: 0; margin-bottom: 0; }
 :root[data-line-spacing='tight'] .note-md :is(ul, ol, blockquote, pre, table, .math-block, hr) { margin-top: 0.45em; margin-bottom: 0.45em; }
-.ne-title.sel { background: var(--accent-soft); border-radius: 6px; }
-.ne-title.sel { field-sizing: content; max-width: 100%; min-width: 2ch; }
+
+/* the title as the first row of the note's text (lib/titleRow.ts): ghost title when empty; the text's own placeholder
+   sits on the line after it while the text is empty (.rt-empty-body, set by RichEditor). No padding or margin between
+   the title and the text: a selection paints line boxes only, so the gap comes from the title's line height instead
+   and a selection from the text into the title has no hole. */
+.rt > .ne-title-row { margin: 0; padding: 0 0 2px; line-height: 1.6; }
+.rt > .ne-title-row + :is(p, ul, ol, h1, h2, h3, h4, blockquote, pre) { margin-top: 0; }
+.rt > .ne-title-row.is-empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; position: absolute; }
+.ne .rt.rt-empty-body > .ne-title-row + p:last-child::before { content: 'Write, or type “/”'; color: var(--faint); pointer-events: none; position: absolute; }

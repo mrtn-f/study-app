@@ -103,7 +103,7 @@ function linesIn(root: HTMLElement, r: Range): HTMLElement[] {
     if (!r.intersectsNode(top)) continue;
     if (isList(top)) {
       for (const li of Array.from(top.children) as HTMLElement[]) if (li.tagName === 'LI' && r.intersectsNode(li)) out.push(li);
-    } else if (/^(P|DIV|H[1-6])$/.test(top.tagName) && !top.classList.contains('math-block')) out.push(top);
+    } else if (/^(P|DIV|H[1-6])$/.test(top.tagName) && !top.classList.contains('math-block') && !top.classList.contains('ne-title-row')) out.push(top);
   }
   // a range that ends at offset 0 of the next line doesn't take that line
   if (out.length > 1 && r.endOffset === 0) {

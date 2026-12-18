@@ -64,8 +64,14 @@ read it as syntax (`escapeText` / `escapeLineStart` in htmlToMarkdown: `\$`, `\\
 unescape. Settings → Notes → Line spacing (`ui['notes.lineSpacing']`, `html[data-line-spacing]`, default tight: Enter
 lines as close as pasted `<br>` lines). Pasting several lines into a note title (`pasteIntoTitle`): first line = title,
 the rest starts the text; undo takes both back (`RichApi.tagNext`). A typed title (`autoTitle: false`) stays even when
-the first line repeats it. Dragging a selection above the text, or ⌘A, takes the title along (`.ne-title.sel`: copied / cut
-with the text, cleared when typed over). `toggleList` first splits `<br>` lines into paragraphs (`splitBreaks`), one item per line.
+the first line repeats it. **Notes title row** (`RichEditor titleRow`, `src/lib/titleRow.ts`): in NoteEditor (page + ⌘N
+window) the title is the first row of the same contentEditable (`.ne-title-row`, skipped by htmlToMarkdown), so one
+selection / the selection menu / undo cover it; `ensureTitleRow` keeps it first, single and plain after every input
+(deleting everything leaves the caret in it); Enter goes down (words after the caret along), Backspace at the start of
+the text goes up without merging, block types and inserts never touch it, paste there = first line title, rest text.
+The New note box keeps its own title input (`pasteIntoTitle`). `.rt-empty-body` / `.is-empty` (set by RichEditor) drive
+the placeholders. **Code block language**: a button top right of every code block (`codeTags`, `LangMenu`) switches the
+language and re-colours it; ⌘K "Code block language". `toggleList` first splits `<br>` lines into paragraphs (`splitBreaks`), one item per line.
 Highlights: every change goes through `execCommand('insertHTML')` with a trailing zero-width space,
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).

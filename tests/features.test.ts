@@ -364,3 +364,25 @@ describe('editor undo with the title', () => {
     root.remove();
   });
 });
+
+import { ensureTitleRow, titleRowHtml } from '../src/lib/titleRow';
+describe('title row in the note editor', () => {
+  it('is skipped in the Markdown and comes back when everything was deleted', () => {
+    const root = document.createElement('div');
+    root.innerHTML = titleRowHtml('My note', 'Title') + '<p>text</p>';
+    expect(htmlToMarkdown(root)).toBe('text\n');
+    root.innerHTML = '<p><br></p>';
+    const { row, made } = ensureTitleRow(root, 'Title');
+    expect(made).toBe(true);
+    expect(root.firstElementChild).toBe(row);
+  });
+  it('stays plain text and lets merged blocks out', () => {
+    const root = document.createElement('div');
+    root.innerHTML = titleRowHtml('', 'Title');
+    const row = root.firstElementChild as HTMLElement;
+    row.innerHTML = 'A <b>bold</b> title<ul><li>x</li></ul>';
+    ensureTitleRow(root, 'Title');
+    expect(row.innerHTML).toBe('A bold title');
+    expect(root.children[1].tagName).toBe('UL');
+  });
+});

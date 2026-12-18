@@ -179,6 +179,8 @@ export function blocks(root: Node): string {
   };
   let prevList = '';
   root.childNodes.forEach((n) => {
+    // a note's title row (lib/titleRow.ts) is the title, not text
+    if (n.nodeType === 1 && (n as HTMLElement).classList.contains('ne-title-row')) return;
     if (isBlock(n)) {
       flush();
       const el = n as HTMLElement;
