@@ -3,6 +3,7 @@
  *   ==highlight== / =={green}highlight==   <mark class="hl hl-green" style="--i:n">   (n = order, for the sweep delay)
  *   $inline$ / $$display$$                 KaTeX
  *   [[Note#Section]]                       <a class="wiki" data-wiki="Note#Section">
+ *   ::: gallery m … :::                    a picture grid (lib/gallery.ts)
  *   headings get ids = slugify(text) with -2, -3 … for repeats (same as headingsOf in ids.ts, which card links use)
  * The HTML is sanitised (no scripts, event attributes or javascript: links) because imported decks come from anywhere.
  */
@@ -10,6 +11,8 @@ import { Marked, type Tokens, type TokenizerAndRendererExtension } from 'marked'
 import katex from 'katex';
 import { slugify } from './ids';
 import { highlightCode } from './highlight';
+import { GALLERY_RE, galleryHtml, parseGallery } from './gallery';
+import { LINEGEN, lineGenHtml } from './lineGen';
 
 let hlIndex = 0;
 /** rendering for the rich text editor: math and page links become non-editable atoms that keep their source */
@@ -67,6 +70,19 @@ const mathInline: TokenizerAndRendererExtension = {
       : tex(t.text, !!t.display),
 };
 
+/** ::: gallery m … ::: (see lib/gallery.ts) */
+const gallery: TokenizerAndRendererExtension = {
+  name: 'gallery',
+  level: 'block',
+  start: (src) => src.match(/^:::[ \t]*gallery/m)?.index,
+  tokenizer(src) {
+    const m = GALLERY_RE.exec(src);
+    if (!m) return undefined;
+    return { type: 'gallery', raw: m[0], size: m[1], scroll: !!m[2], body: m[3] ?? '' };
+  },
+  renderer: (t) => galleryHtml(parseGallery(t.size, t.body, t.scroll), resolveImage, editable),
+};
+
 const wiki: TokenizerAndRendererExtension = {
   name: 'wiki',
   level: 'inline',
@@ -100,7 +116,7 @@ function tex(src: string, display: boolean) {
 const md = new Marked({
   gfm: true,
   breaks: false,
-  extensions: [mathBlock, mathInline, highlight, wiki],
+  extensions: [gallery, mathBlock, mathInline, highlight, wiki],
   renderer: {
     heading(this: { parser: { parseInline: (t: Tokens.Generic[]) => string } }, { tokens, depth, text }: Tokens.Heading) {
       const base = slugify(text) || 'section';
@@ -111,6 +127,8 @@ const md = new Marked({
     },
     code({ text, lang }: Tokens.Code) {
       const l = (lang ?? '').trim().split(/\s+/)[0];
+      // a line generator (```linegen): an input in the editor, nothing when the page is read
+      if (l === LINEGEN) return editable ? lineGenHtml((lang ?? '').trim().split(/\s+/)[1], text) : '';
       const html = highlightCode(text, l) ?? escapeHtml(text);
       return `<pre${l ? ` data-lang="${escapeHtml(l)}"` : ''}><code class="hljs${l ? ` language-${escapeHtml(l)}` : ''}">${html}\n</code></pre>\n`;
     },

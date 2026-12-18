@@ -1,13 +1,15 @@
 /**
  * Every stored file (files/<id>) a dataset still uses: imported PDFs / images, and a notebook's paper (PDF page or
- * image) and placed images — in the Library and in the Bin. Used by the clean-up of unused files (server/store.ts)
+ * image) and placed images — in the Library and in the Bin — and the custom notebook papers in settings. Used by the clean-up of unused files (server/store.ts)
  * and by both sync engines (server/sync.ts, src/native/sync.ts). Pure.
  */
 type ItemLike = { fileId?: string; content?: string; floats?: { src: string }[]; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
-type DocLike = { items?: ItemLike[]; bin?: { items?: ItemLike[] }[] };
+type DocLike = { items?: ItemLike[]; bin?: { items?: ItemLike[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
 
 export function fileIdsOf(d: DocLike): Set<string> {
   const ids = new Set<string>();
+  // custom notebook papers (Settings → Notebooks)
+  for (const p of d.settings?.notebook?.papers ?? []) if (p.fileId) ids.add(p.fileId);
   for (const i of [...(d.items ?? []), ...(d.bin ?? []).flatMap((e) => e.items ?? [])]) {
     if (i.fileId) ids.add(i.fileId);
     for (const s of i.sheets ?? []) {

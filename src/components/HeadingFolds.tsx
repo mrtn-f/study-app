@@ -8,6 +8,8 @@
  *   whenever the text changes (the editor may rebuild its HTML), and taken off again by htmlToMarkdown ignoring them.
  * - Moving the caret into a folded section (typing Enter at a folded heading, search, ↑ ↓) opens it again.
  * - Fold state is kept per text (`id`) while the app runs.
+ * - `place="after"` (narrow editors: the New note box, the ⌘N side window) puts the arrow right after the heading's
+ *   text instead of left of the page, and only once the caret has left that heading, so it never covers the text.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -18,7 +20,7 @@ const memory = new Map<string, Set<string>>();
 export const FOLD_EVENT = 'mystudy:fold-all';
 export const foldAll = (fold: boolean) => window.dispatchEvent(new CustomEvent(FOLD_EVENT, { detail: fold }));
 
-type Spot = { key: string; y: number; h: number; folded: boolean; level: number };
+type Spot = { key: string; y: number; h: number; folded: boolean; level: number; x?: number; caret?: boolean };
 
 /** keys of the headings: level, text and how often that heading occurred before (two "Notes" headings differ) */
 function headings(root: HTMLElement) {
@@ -34,7 +36,7 @@ function headings(root: HTMLElement) {
   return out;
 }
 
-export function HeadingFolds({ root, id, edge = '.ne-page, .note-read' }: { root: HTMLElement | null; id: string; edge?: string }) {
+export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 'left' }: { root: HTMLElement | null; id: string; edge?: string; place?: 'left' | 'after' }) {
   const layer = useRef<HTMLDivElement>(null);
   const [folded, setFolded] = useState<Set<string>>(() => memory.get(id) ?? new Set());
   const [spots, setSpots] = useState<Spot[]>([]);
@@ -76,10 +78,22 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read' }: { root
         .map((h) => {
           const r = h.el.getBoundingClientRect();
           const lh = parseFloat(getComputedStyle(h.el).lineHeight) || r.height;
+          if (place === 'after') {
+            // right after the last line of the heading's text
+            const rg = document.createRange();
+            rg.selectNodeContents(h.el);
+            const rects = Array.from(rg.getClientRects()).filter((q) => q.width || q.height);
+            const end = rects[rects.length - 1];
+            const right = end ? end.right : r.left;
+            const top = end ? end.top + end.height / 2 : r.top + Math.min(r.height, lh) / 2;
+            const sel = window.getSelection();
+            const caret = !!sel?.anchorNode && h.el.contains(sel.anchorNode) && document.activeElement === root;
+            return { key: h.key, y: top - lr.top - 11, h: 22, folded: f.has(h.key), level: h.level, x: Math.min(right - lr.left + 6, lr.width - 24), caret };
+          }
           return { key: h.key, y: r.top - lr.top, h: Math.min(r.height, lh), folded: f.has(h.key), level: h.level };
         }),
     );
-  }, [root, edge]);
+  }, [root, edge, place]);
 
   useLayoutEffect(apply, [apply, folded]);
 
@@ -98,6 +112,7 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read' }: { root
     window.addEventListener('resize', soon);
     // the caret went into a folded section: open it
     const onSel = () => {
+      if (place === 'after') soon();
       const s = window.getSelection();
       let n: Node | null = s?.anchorNode ?? null;
       if (!n || !root.contains(n) || !foldedRef.current.size) return;
@@ -118,14 +133,16 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read' }: { root
       if (open.size !== foldedRef.current.size) setFolded(open);
     };
     document.addEventListener('selectionchange', onSel);
+    root.addEventListener('blur', soon);
     return () => {
+      root.removeEventListener('blur', soon);
       cancelAnimationFrame(raf);
       mo.disconnect();
       ro.disconnect();
       window.removeEventListener('resize', soon);
       document.removeEventListener('selectionchange', onSel);
     };
-  }, [root, apply]);
+  }, [root, apply, place]);
 
   useEffect(() => {
     const on = (e: Event) => setFolded((e as CustomEvent<boolean>).detail && root ? new Set(headings(root).map((h) => h.key)) : new Set());
@@ -143,11 +160,11 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read' }: { root
 
   return (
     <div ref={layer} className="hf-layer" aria-hidden={!spots.length}>
-      {spots.map((s) => (
+      {spots.filter((s) => s.folded || !s.caret).map((s) => (
         <button
           key={s.key}
-          className={`hf-btn ${s.folded ? 'folded' : ''}`}
-          style={{ top: s.y + s.h / 2, left: x }}
+          className={`hf-btn ${s.folded ? 'folded' : ''} ${place === 'after' ? 'after' : ''}`}
+          style={{ top: s.y + s.h / 2, left: s.x ?? x }}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => toggle(s.key)}
           title={s.folded ? 'Show this section' : 'Fold this section'}

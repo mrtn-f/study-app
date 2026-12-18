@@ -1,0 +1,652 @@
+/*
+ * The Library's file explorer (Finder-style), below Recent on the Library start page. Pure changes in lib/explorer.ts.
+ *
+ * - Browse: breadcrumb (every crumb is a drop target), ⌘↑ / the back arrow goes up, double-click (a tap on the iPad)
+ *   opens a folder or a file. A search finds files and folders anywhere in the Library.
+ * - Views like the Bin: list (Name / Kind / Modified / Size, click a column to sort), grid, large grid with previews
+ *   (`ui['fx.view']`, `ui['fx.sort']`, the folder shown in `ui['fx.folder']`).
+ * - Select: click, ⌘-click adds, ⇧-click a range, ⌘A all, arrows move. Rename (F2 / double-click the name / menu),
+ *   duplicate (⌘D), copy / cut / paste (⌘C / ⌘X / ⌘V), move (drag onto a folder or crumb, or "Move to…"; ⌥ while
+ *   dropping copies), delete (⌫, asks first, to the Bin with Undo), new folder / page / notebook / import.
+ * - Files from the computer dropped onto the explorer (or onto a folder in it) are imported right there.
+ * - Dragging out: onto the navigator's folders (moves), onto a window (opens).
+ */
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
+import type { Dataset, Folder, Item } from '../types';
+import { useStore, useUi } from '../store';
+import { useNav } from '../nav';
+import { NATIVE } from '../native/platform';
+import { createFolder, timeAgo } from '../lib/actions';
+import { newLibraryPage } from './NewFileMenu';
+import { createNotebook } from '../lib/notebook';
+import { restore } from '../lib/bin';
+import { itemDetail } from '../lib/derived';
+import { DECK_COLORS } from '../lib/palette';
+import { inLibrary } from '../lib/spaces';
+import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, trail, type Picked } from '../lib/explorer';
+import { Icon, itemIcon } from './Icon';
+import { ITEM_MIME } from './WindowManager';
+import { ContextMenu, FolderList, Popover, type MenuItem } from './FolderPicker';
+import { openNotebookExport } from './NotebookExport';
+import { openImport } from './ImportDialog';
+import { confirmDialog } from './Confirm';
+import { toast } from './Toast';
+import { Md } from './CardView';
+import { PdfThumb, ViewIcon, type BinView } from '../pages/Bin';
+import { fileUrl } from '../lib/api';
+
+type Sort = 'name' | 'date' | 'kind' | 'size';
+interface Entry {
+  key: string;
+  kind: 'folder' | 'item';
+  id: string;
+  name: string;
+  folder?: Folder;
+  item?: Item;
+  /** "Folder", "PDF · page 3 of 12", … */
+  what: string;
+  date: number;
+  size: number;
+  /** where it is (search results) */
+  where?: string;
+}
+
+const VIEWS: { id: BinView; label: string }[] = [
+  { id: 'list', label: 'List' },
+  { id: 'grid', label: 'Grid' },
+  { id: 'large', label: 'Large grid with previews' },
+];
+const SORTS: { id: Sort; label: string }[] = [
+  { id: 'name', label: 'Name' },
+  { id: 'kind', label: 'Kind' },
+  { id: 'date', label: 'Modified' },
+  { id: 'size', label: 'Size' },
+];
+
+// copy / cut survive leaving the Library page
+let clipboard: { mode: 'copy' | 'cut'; p: Picked } | null = null;
+
+const keyOf = (kind: 'folder' | 'item', id: string) => `${kind === 'folder' ? 'f' : 'i'}:${id}`;
+const pickedOf = (keys: Iterable<string>): Picked => {
+  const p = nothing();
+  for (const k of keys) (k.startsWith('f:') ? p.folders : p.items).push(k.slice(2));
+  return p;
+};
+const sizeLabel = (n: number) => (!n ? '—' : n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
+const count = (p: Picked) => p.items.length + p.folders.length;
+const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
+
+function entriesOf(d: Dataset, folderId: string | null, query: string): Entry[] {
+  const q = query.trim().toLowerCase();
+  const folders = d.folders.filter((f) => inLibrary(f) && (q ? f.name.toLowerCase().includes(q) : f.parentId === folderId));
+  const items = d.items.filter((i) => inLibrary(i) && (q ? i.title.toLowerCase().includes(q) : i.folderId === folderId));
+  const where = (id: string | null) => (q ? trail(d, id).map((f) => f.name).join(' / ') || 'Library' : undefined);
+  return [
+    ...folders.map((f): Entry => {
+      const n = countInside(d, f.id);
+      return { key: keyOf('folder', f.id), kind: 'folder', id: f.id, name: f.name, folder: f, what: `Folder · ${n} inside`, date: f.createdAt, size: n, where: where(f.parentId) };
+    }),
+    ...items.map(
+      (i): Entry => ({ key: keyOf('item', i.id), kind: 'item', id: i.id, name: i.title, item: i, what: itemDetail(i), date: i.updatedAt ?? i.createdAt, size: i.size ?? 0, where: where(i.folderId) }),
+    ),
+  ];
+}
+
+function sortEntries(list: Entry[], sort: Sort): Entry[] {
+  const by = (a: Entry, b: Entry) => {
+    if (sort === 'date') return b.date - a.date;
+    if (sort === 'size') return b.size - a.size;
+    if (sort === 'kind') return a.what.localeCompare(b.what) || a.name.localeCompare(b.name);
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  };
+  // folders first, like Finder
+  return [...list.filter((e) => e.kind === 'folder').sort(by), ...list.filter((e) => e.kind === 'item').sort(by)];
+}
+
+export function FileExplorer() {
+  const { data, update } = useStore();
+  const { ui, setUi } = useUi();
+  const nav = useNav();
+  const box = useRef<HTMLDivElement>(null);
+  const view = (VIEWS.some((v) => v.id === ui['fx.view']) ? ui['fx.view'] : 'list') as BinView;
+  const sort = (SORTS.some((s) => s.id === ui['fx.sort']) ? ui['fx.sort'] : 'name') as Sort;
+  const saved = ui['fx.folder'] || null;
+  const folderId = saved && data.folders.some((f) => f.id === saved && inLibrary(f)) ? saved : null;
+  const go = (id: string | null) => {
+    setUi('fx.folder', id ?? '');
+    setSel(new Set());
+    setQ('');
+  };
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [moving, setMoving] = useState<{ at: DOMRect | { left: number; bottom: number }; p: Picked } | null>(null);
+  const [target, setTarget] = useState<string | null>(null);
+  const [, setClipTick] = useState(0);
+
+  const crumbs = trail(data, folderId);
+  const list = useMemo(() => sortEntries(entriesOf(data, folderId, q), sort), [data, folderId, q, sort]);
+  const byKey = useMemo(() => new Map(list.map((e) => [e.key, e])), [list]);
+  const selected = list.filter((e) => sel.has(e.key));
+  const picked = pickedOf(selected.map((e) => e.key));
+
+  // a selection of things that are gone (deleted, moved by sync) is dropped
+  useEffect(() => {
+    if ([...sel].some((k) => !byKey.has(k))) setSel(new Set([...sel].filter((k) => byKey.has(k))));
+  }, [byKey, sel]);
+
+  /* ------------------------------------------------------------------ actions */
+  const open = (e: Entry, where?: 'right') => {
+    if (e.kind === 'folder') go(e.id);
+    else nav.openItem(e.id, undefined, where);
+  };
+  const focusBox = () => window.setTimeout(() => box.current?.focus({ preventScroll: true }), 0);
+  const selectOnly = (keys: string[]) => {
+    setSel(new Set(keys));
+    setAnchor(keys[keys.length - 1] ?? null);
+  };
+  const newFolder = () => {
+    const names = new Set(data.folders.filter((f) => f.parentId === folderId && inLibrary(f)).map((f) => f.name.toLowerCase()));
+    let name = 'New folder';
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = `New folder ${n}`;
+    const id = createFolder(update, name, folderId, DECK_COLORS[data.folders.length % DECK_COLORS.length]);
+    setQ('');
+    selectOnly([keyOf('folder', id)]);
+    setRenaming(keyOf('folder', id));
+  };
+  const newPage = () => newLibraryPage(update, nav, folderId);
+  const newNotebook = () => nav.openItem(createNotebook(update, { folderId }));
+  const importHere = (to = folderId) => openImport({ folderId: to });
+
+  const doMove = (p: Picked, to: string | null) => {
+    let r = { moved: 0, skipped: 0 };
+    update((d) => {
+      const x = moveEntries(d, p, to);
+      r = x;
+      return x.data;
+    });
+    const name = to ? (data.folders.find((f) => f.id === to)?.name ?? 'the folder') : 'Library';
+    if (r.skipped) toast('A folder can’t go inside itself');
+    else if (r.moved) toast(`Moved ${things(r.moved)} to ${name}`);
+  };
+  const doCopy = (p: Picked, to: string | null, select = true) => {
+    let ids = nothing();
+    update((d) => {
+      const x = copyEntries(d, p, to);
+      ids = x.ids;
+      return x.data;
+    });
+    if (select && to === folderId) selectOnly([...ids.folders.map((id) => keyOf('folder', id)), ...ids.items.map((id) => keyOf('item', id))]);
+    return ids;
+  };
+  const askDelete = async (p: Picked) => {
+    const n = count(p);
+    if (!n) return;
+    const one = n === 1 ? byKey.get(p.folders.length ? keyOf('folder', p.folders[0]) : keyOf('item', p.items[0])) : undefined;
+    const inside = p.folders.reduce((s, id) => s + countInside(data, id), 0);
+    const ok = await confirmDialog({
+      title: one ? `Delete “${one.name}”?` : `Delete ${n} things?`,
+      body: `${inside ? `Everything inside (${things(inside)}) goes with ${n === 1 ? 'it' : 'them'}. ` : ''}${n === 1 ? 'It moves' : 'They move'} to the Bin, where ${n === 1 ? 'it stays' : 'they stay'} for 14 days.`,
+      ok: 'Delete',
+      danger: true,
+    });
+    focusBox();
+    if (!ok) return;
+    let entryIds: string[] = [];
+    update((d) => {
+      const r = binEntries(d, p);
+      entryIds = r.entryIds;
+      return r.data;
+    });
+    setSel(new Set());
+    toast(one ? `“${one.name}” moved to the Bin` : `${n} things moved to the Bin`, { label: 'Undo', run: () => entryIds.forEach((id) => restore(update, id)) });
+  };
+  const setClip = (mode: 'copy' | 'cut', p: Picked) => {
+    if (!count(p)) return;
+    clipboard = { mode, p };
+    setClipTick((t) => t + 1);
+    toast(`${mode === 'copy' ? 'Copied' : 'Cut'} ${things(count(p))} — paste with ⌘V in another folder`);
+  };
+  const paste = (to = folderId) => {
+    if (!clipboard) return;
+    const { mode, p } = clipboard;
+    if (mode === 'cut') {
+      doMove(p, to);
+      clipboard = null;
+      setClipTick((t) => t + 1);
+    } else doCopy(p, to);
+  };
+
+  /* ------------------------------------------------------------------ selection */
+  const click = (e: RMouseEvent, en: Entry) => {
+    e.stopPropagation();
+    if (renaming) return;
+    if (e.shiftKey && anchor && byKey.has(anchor)) {
+      const a = list.findIndex((x) => x.key === anchor);
+      const b = list.findIndex((x) => x.key === en.key);
+      const range = list.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.key);
+      setSel(new Set(e.metaKey || e.ctrlKey ? [...sel, ...range] : range));
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) {
+      const s = new Set(sel);
+      if (s.has(en.key)) s.delete(en.key);
+      else s.add(en.key);
+      setSel(s);
+      setAnchor(en.key);
+      return;
+    }
+    // touch screens: one tap opens (there is no double-click)
+    if (NATIVE && sel.size <= 1) return open(en);
+    selectOnly([en.key]);
+  };
+  const columns = () => {
+    const grid = box.current?.querySelector('.fx-grid');
+    if (!grid) return 1;
+    return Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
+  };
+
+  const keys = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest('input, textarea')) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const k = e.key.toLowerCase();
+    let handled = true;
+    if (mod && k === 'a') setSel(new Set(list.map((x) => x.key)));
+    else if (mod && k === 'c') setClip('copy', picked);
+    else if (mod && k === 'x') setClip('cut', picked);
+    else if (mod && k === 'v') paste();
+    else if (mod && k === 'd') count(picked) && doCopy(picked, folderId);
+    else if (mod && e.key === 'ArrowUp') folderId && go(crumbs[crumbs.length - 2]?.id ?? null);
+    else if (mod && e.key === 'ArrowDown') selected.length === 1 && open(selected[0]);
+    else if (e.key === 'Enter') selected.length === 1 && open(selected[0]);
+    else if (e.key === 'F2') selected.length === 1 && setRenaming(selected[0].key);
+    else if (e.key === 'Backspace' || e.key === 'Delete') void askDelete(picked);
+    else if (e.key === 'Escape') setSel(new Set());
+    else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) && list.length) {
+      const step = view === 'list' ? (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1) : e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : (e.key === 'ArrowUp' ? -1 : 1) * columns();
+      const at = list.findIndex((x) => x.key === anchor);
+      const next = list[Math.max(0, Math.min(list.length - 1, at < 0 ? 0 : at + step))];
+      if (e.shiftKey) setSel(new Set([...sel, next.key]));
+      else setSel(new Set([next.key]));
+      setAnchor(next.key);
+      box.current?.querySelector(`[data-key="${CSS.escape(next.key)}"]`)?.scrollIntoView({ block: 'nearest' });
+    } else handled = false;
+    if (handled) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  /* ------------------------------------------------------------------ menus */
+  const entryMenu = (e: RMouseEvent, en: Entry) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const keysNow = sel.has(en.key) ? sel : new Set([en.key]);
+    if (!sel.has(en.key)) selectOnly([en.key]);
+    const p = pickedOf(keysNow);
+    const n = count(p);
+    const at = { left: e.clientX, bottom: e.clientY };
+    const items: MenuItem[] = [];
+    if (n === 1) {
+      items.push({ label: 'Open', icon: en.kind === 'folder' ? 'folder' : itemIcon(en.item!.kind), run: () => open(en) });
+      if (en.kind === 'item') items.push({ label: 'Open beside', icon: 'splitRight', run: () => open(en, 'right') });
+      items.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(en.key) });
+      if (en.item?.kind === 'notebook') {
+        const id = en.item.id;
+        items.push({ label: 'Export as PDF…', icon: 'pdf', run: () => openNotebookExport(id, { format: 'pdf' }) }, { label: 'Export as images…', icon: 'image', run: () => openNotebookExport(id, { format: 'images' }) });
+      }
+    }
+    items.push(
+      { label: n === 1 ? 'Duplicate' : `Duplicate ${n}`, icon: 'copy', run: () => doCopy(p, folderId) },
+      { label: n === 1 ? 'Copy' : `Copy ${n}`, icon: 'copy', run: () => setClip('copy', p) },
+      { label: n === 1 ? 'Cut' : `Cut ${n}`, icon: 'x', run: () => setClip('cut', p) },
+    );
+    if (n === 1 && en.kind === 'folder' && clipboard) items.push({ label: 'Paste into this folder', icon: 'download', run: () => paste(en.id) });
+    if (n === 1 && en.kind === 'folder') items.push({ label: 'Import files into it', icon: 'upload', run: () => importHere(en.id) });
+    items.push({ label: n === 1 ? 'Move to…' : `Move ${n} to…`, icon: 'folder', run: () => setMoving({ at, p }) });
+    items.push({ label: n === 1 ? 'Delete' : `Delete ${n}`, icon: 'trash', danger: true, run: () => void askDelete(p) });
+    setMenu({ x: e.clientX, y: e.clientY, items });
+  };
+  const backMenu = (e: RMouseEvent) => {
+    e.preventDefault();
+    setSel(new Set());
+    const items: MenuItem[] = [
+      { label: 'New folder', icon: 'folderPlus', run: newFolder },
+      { label: 'New page', icon: 'page', run: newPage },
+      { label: 'New notebook', icon: 'notebook', run: newNotebook },
+      { label: 'Import files here', icon: 'upload', run: () => importHere() },
+    ];
+    if (clipboard) items.push({ label: `Paste ${things(count(clipboard.p))}`, icon: 'download', run: () => paste() });
+    if (list.length) items.push({ label: 'Select all', icon: 'check', run: () => setSel(new Set(list.map((x) => x.key))) });
+    setMenu({ x: e.clientX, y: e.clientY, items });
+  };
+
+  /* ------------------------------------------------------------------ drag and drop */
+  const dragStart = (e: DragEvent, en: Entry) => {
+    if (renaming) return e.preventDefault();
+    const keysNow = sel.has(en.key) ? sel : new Set([en.key]);
+    if (!sel.has(en.key)) selectOnly([en.key]);
+    const p = pickedOf(keysNow);
+    e.dataTransfer.setData(PICK_MIME, JSON.stringify(p));
+    // one file can also be dropped on a window (opens it) or on the navigator
+    if (count(p) === 1 && p.items.length) e.dataTransfer.setData(ITEM_MIME, p.items[0]);
+    if (count(p) === 1 && p.folders.length) e.dataTransfer.setData(FOLDER_MIME, p.folders[0]);
+    e.dataTransfer.effectAllowed = 'copyMove';
+  };
+  const accepts = (e: DragEvent) => ['Files', PICK_MIME, ITEM_MIME, FOLDER_MIME].some((t) => e.dataTransfer.types.includes(t));
+  const dragOver = (e: DragEvent, key: string) => {
+    if (!accepts(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = e.dataTransfer.types.includes('Files') || e.altKey ? 'copy' : 'move';
+    if (target !== key) setTarget(key);
+  };
+  const dropInto = (e: DragEvent, to: string | null) => {
+    setTarget(null);
+    const pick = e.dataTransfer.getData(PICK_MIME);
+    const item = e.dataTransfer.getData(ITEM_MIME);
+    const folder = e.dataTransfer.getData(FOLDER_MIME);
+    let p: Picked | null = null;
+    if (pick) {
+      try {
+        p = JSON.parse(pick) as Picked;
+      } catch {
+        p = null;
+      }
+    } else if (item) p = { items: [item], folders: [] };
+    else if (folder) p = { items: [], folders: [folder] };
+    if (p) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.altKey) doCopy(p, to, false);
+      else doMove(p, to);
+    } else if (e.dataTransfer.files.length) {
+      // files from the computer land where they were dropped
+      e.preventDefault();
+      e.stopPropagation();
+      openImport({ folderId: to, dropped: e.dataTransfer });
+    }
+  };
+
+  /* ------------------------------------------------------------------ render */
+  const renameBox = (en: Entry) => (
+    <input
+      autoFocus
+      className="fx-rename"
+      defaultValue={en.name}
+      onFocus={(e) => {
+        // select the name without its extension, like Finder
+        const dot = en.kind === 'item' && en.item?.kind !== 'note' ? e.target.value.lastIndexOf('.') : -1;
+        e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length);
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onBlur={(e) => {
+        const v = e.target.value;
+        update((d) => renameEntry(d, en.kind, en.id, v));
+        setRenaming(null);
+        focusBox();
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') {
+          (e.target as HTMLInputElement).value = en.name;
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+  const nameOf = (en: Entry) =>
+    renaming === en.key ? (
+      renameBox(en)
+    ) : (
+      <span
+        className="fx-name"
+        title={en.name}
+        onDoubleClick={(e) => {
+          // a double-click on the name of something already selected renames it (Finder-style); elsewhere it opens
+          if (sel.size === 1 && sel.has(en.key) && !NATIVE) {
+            e.stopPropagation();
+            setRenaming(en.key);
+          }
+        }}
+      >
+        {en.name}
+      </span>
+    );
+  const common = (en: Entry) => ({
+    'data-key': en.key,
+    draggable: renaming !== en.key,
+    'aria-selected': sel.has(en.key),
+    role: 'option',
+    onClick: (e: RMouseEvent) => click(e, en),
+    onDoubleClick: () => !renaming && open(en),
+    onContextMenu: (e: RMouseEvent) => entryMenu(e, en),
+    onDragStart: (e: DragEvent) => dragStart(e, en),
+    onDragEnd: () => setTarget(null),
+    ...(en.kind === 'folder'
+      ? {
+          onDragOver: (e: DragEvent) => dragOver(e, en.key),
+          onDragLeave: () => target === en.key && setTarget(null),
+          onDrop: (e: DragEvent) => dropInto(e, en.id),
+        }
+      : {}),
+  });
+  const cls = (en: Entry, base: string) =>
+    `${base} ${sel.has(en.key) ? 'sel' : ''} ${target === en.key ? 'drop' : ''} ${clipboard?.mode === 'cut' && (en.kind === 'folder' ? clipboard.p.folders : clipboard.p.items).includes(en.id) ? 'cut' : ''}`;
+  const icon = (en: Entry, size: number) =>
+    en.kind === 'folder' ? (
+      <span className="fx-ico folder" style={{ color: en.folder!.color }}>
+        <Icon name="folder" size={size} />
+      </span>
+    ) : (
+      <span className={`fx-ico k-${en.item!.kind}`}>
+        <Icon name={itemIcon(en.item!.kind)} size={size} />
+      </span>
+    );
+
+  return (
+    <section
+      className={`fx ${target === 'here' ? 'drop' : ''}`}
+      aria-label="Files"
+      onDragOver={(e) => dragOver(e, 'here')}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setTarget(null)}
+      onDrop={(e) => dropInto(e, folderId)}
+    >
+      <div className="fx-head">
+        <p className="eyebrow">FILES</p>
+        <div className="fx-bar">
+          <button className="tb-btn" disabled={!folderId} onClick={() => go(crumbs[crumbs.length - 2]?.id ?? null)} title="Up one folder (⌘↑)" aria-label="Up one folder">
+            <Icon name="chevronLeft" size={15} stroke={2.2} />
+          </button>
+          <nav className="fx-crumbs" aria-label="Folder path">
+            {[null, ...crumbs].map((f, n) => {
+              const key = `c:${f?.id ?? ''}`;
+              const last = n === crumbs.length;
+              return (
+                <span key={key} className="fx-crumb-wrap">
+                  {n > 0 && <Icon name="chevronRight" size={11} stroke={2.2} />}
+                  <button
+                    className={`fx-crumb ${last ? 'on' : ''} ${target === key ? 'drop' : ''}`}
+                    onClick={() => go(f?.id ?? null)}
+                    onDragOver={(e) => dragOver(e, key)}
+                    onDragLeave={() => target === key && setTarget(null)}
+                    onDrop={(e) => dropInto(e, f?.id ?? null)}
+                    aria-current={last ? 'page' : undefined}
+                  >
+                    {f ? (
+                      <>
+                        <span className="dot" style={{ background: f.color }} /> {f.name}
+                      </>
+                    ) : (
+                      'Library'
+                    )}
+                  </button>
+                </span>
+              );
+            })}
+          </nav>
+          <label className="fx-search">
+            <Icon name="search" size={13} stroke={2.2} />
+            <input placeholder="Search all files" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
+          </label>
+          <div className="fx-new">
+            <button className="tb-btn" onClick={newFolder} title="New folder" aria-label="New folder">
+              <Icon name="folderPlus" size={15} />
+            </button>
+            <button className="tb-btn" onClick={newPage} title="New page here" aria-label="New page">
+              <Icon name="page" size={15} />
+            </button>
+            <button className="tb-btn" onClick={newNotebook} title="New notebook here" aria-label="New notebook">
+              <Icon name="notebook" size={15} />
+            </button>
+            <button className="tb-btn" onClick={() => importHere()} title="Import files into this folder" aria-label="Import files here">
+              <Icon name="upload" size={15} />
+            </button>
+          </div>
+          <select className="fx-sort" value={sort} onChange={(e) => setUi('fx.sort', e.target.value)} aria-label="Sort by">
+            {SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <div className="seg bin-views" role="group" aria-label="View">
+            {VIEWS.map((v) => (
+              <button key={v.id} className={`tb-seg ${view === v.id ? 'on' : ''}`} title={v.label} aria-label={v.label} aria-pressed={view === v.id} onClick={() => setUi('fx.view', v.id)}>
+                <ViewIcon v={v.id} />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div
+        ref={box}
+        className={`fx-body ${view}`}
+        tabIndex={0}
+        role="listbox"
+        aria-multiselectable="true"
+        aria-label={q ? 'Search results' : crumbs.length ? crumbs[crumbs.length - 1].name : 'Library'}
+        onKeyDown={keys}
+        onClick={() => !renaming && setSel(new Set())}
+        onContextMenu={backMenu}
+      >
+        {!list.length ? (
+          <div className="fx-empty">
+            <Icon name={q ? 'search' : 'folder'} size={28} stroke={1.4} />
+            <p>{q ? `Nothing in the Library matches “${q}”.` : folderId ? 'This folder is empty. Drop files here or use the buttons above.' : 'No files yet. Drop files here or import them.'}</p>
+          </div>
+        ) : view === 'list' ? (
+          <div className="fx-list">
+            <div className="fx-row fx-th" role="presentation">
+              {SORTS.map((s) => (
+                <button key={s.id} className={`fx-col c-${s.id} ${sort === s.id ? 'on' : ''}`} onClick={(e) => (e.stopPropagation(), setUi('fx.sort', s.id))}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {list.map((en) => (
+              <div key={en.key} className={cls(en, 'fx-row')} {...common(en)}>
+                <span className="fx-col c-name">
+                  {icon(en, 15)}
+                  {nameOf(en)}
+                  {en.where && <span className="fx-where">{en.where}</span>}
+                </span>
+                <span className="fx-col c-kind">{en.kind === 'folder' ? 'Folder' : en.what}</span>
+                <span className="fx-col c-date">{en.kind === 'folder' ? '—' : timeAgo(en.date)}</span>
+                <span className="fx-col c-size">{en.kind === 'folder' ? `${en.size} inside` : sizeLabel(en.size)}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className={`fx-grid ${view}`}>
+            {list.map((en) => (
+              <div key={en.key} className={cls(en, 'fx-tile')} {...common(en)}>
+                {view === 'large' ? <div className="fx-thumb">{en.kind === 'folder' ? <FolderThumb d={data} f={en.folder!} /> : <ItemThumb i={en.item!} />}</div> : icon(en, 26)}
+                <div className="fx-tile-text">
+                  {nameOf(en)}
+                  <span className="fx-sub">{en.where ?? (en.kind === 'folder' ? en.what : `${en.what} · ${timeAgo(en.date)}`)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {selected.length > 1 && (
+        <div className="fx-selbar" role="toolbar" aria-label="Selection">
+          <span>{selected.length} selected</span>
+          <button className="btn small" onClick={(e) => setMoving({ at: e.currentTarget.getBoundingClientRect(), p: picked })}>
+            <Icon name="folder" size={13} /> Move to…
+          </button>
+          <button className="btn small" onClick={() => doCopy(picked, folderId)}>
+            <Icon name="copy" size={13} /> Duplicate
+          </button>
+          <button className="btn small danger-text" onClick={() => void askDelete(picked)}>
+            <Icon name="trash" size={13} /> Delete
+          </button>
+          <button className="btn ghost small" onClick={() => setSel(new Set())}>
+            Clear
+          </button>
+        </div>
+      )}
+
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {moving && (
+        <Popover at={moving.at} onClose={() => setMoving(null)}>
+          <p className="fp-k">Move {things(count(moving.p))} to</p>
+          <FolderList
+            space="library"
+            value={folderId}
+            noneLabel="Library (top level)"
+            onPick={(id) => {
+              doMove(moving.p, id);
+              setMoving(null);
+              focusBox();
+            }}
+          />
+        </Popover>
+      )}
+    </section>
+  );
+}
+
+/** large-grid previews */
+function ItemThumb({ i }: { i: Item }) {
+  if (i.kind === 'note') return <Md className="bt-note" src={(i.content ?? '').slice(0, 600)} />;
+  if (i.kind === 'image' && i.fileId) return <img className="bt-img" src={fileUrl(i.fileId, i.mime)} alt="" loading="lazy" draggable={false} />;
+  if (i.kind === 'pdf' && i.fileId) return <PdfThumb fileId={i.fileId} />;
+  if (i.kind === 'notebook') {
+    const s = i.sheets?.[0];
+    return (
+      <span className="fx-nb" style={{ background: i.cover }}>
+        <span className={`nb-paper-mini fx-nb-page paper-${s?.bg ? 'blank' : (s?.template ?? 'lined')} ${s?.dark ? 'dark' : ''}`} />
+      </span>
+    );
+  }
+  return (
+    <span className="bt-file">
+      <Icon name={itemIcon(i.kind)} size={30} stroke={1.4} />
+    </span>
+  );
+}
+function FolderThumb({ d, f }: { d: Dataset; f: Folder }) {
+  const inside = [
+    ...d.folders.filter((x) => x.parentId === f.id && inLibrary(x)).map((x) => ({ k: 'folder', t: x.name })),
+    ...d.items.filter((x) => x.folderId === f.id && inLibrary(x)).map((x) => ({ k: itemIcon(x.kind), t: x.title })),
+  ];
+  return (
+    <div className="bt-folder">
+      {inside.slice(0, 5).map((x, n) => (
+        <span key={n}>
+          <Icon name={x.k} size={12} /> {x.t}
+        </span>
+      ))}
+      {!inside.length && <span className="muted">Empty folder</span>}
+    </div>
+  );
+}

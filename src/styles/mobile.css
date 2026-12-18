@@ -35,49 +35,255 @@
   height: 26px;
 }
 
-/* ------------------------------------------------------------------ iPhone: frame + tab bar */
+/* ------------------------------------------------------------------ iPad: floating tab bar ↔ sidebar (TabletShell) */
+.shell.tablet {
+  position: relative;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.shell.tablet.with-tabs .stage {
+  margin-top: 62px;
+}
+.tt-bar,
+.tt-round {
+  background: color-mix(in srgb, var(--panel-solid) 74%, transparent);
+  backdrop-filter: blur(22px) saturate(1.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 1px 0 #ffffff22, 0 14px 34px -16px #000a;
+  color: var(--text);
+}
+.tt-bar {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  view-transition-name: tt-nav;
+}
+.tt-tab {
+  position: relative;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--text);
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+.tt-tab.on {
+  background: var(--btn-hover);
+  color: var(--accent);
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.tt-toggle {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  flex: none;
+}
+.tt-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--badge-bg);
+  color: var(--badge-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+.tt-tools {
+  display: flex;
+  gap: 8px;
+}
+.shell.tablet.with-tabs .tt-tools {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 60;
+}
+.tt-round {
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  display: grid;
+  place-items: center;
+}
+.tt-round.tt-new {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+}
+.tt-side .tt-round {
+  width: 44px;
+  height: 44px;
+  box-shadow: none;
+  background: var(--btn-bg);
+  backdrop-filter: none;
+}
+.tt-side .tt-round.tt-new {
+  background: var(--primary-bg);
+}
+.tt-side {
+  width: 250px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  border-radius: 26px;
+  background: var(--rail-bg);
+  box-shadow: var(--rail-shadow);
+  overflow-y: auto;
+  view-transition-name: tt-nav;
+}
+.tt-side-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.tt-title {
+  margin: 6px 10px 10px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.tt-row {
+  height: 46px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 16.5px;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+}
+.tt-row svg {
+  color: var(--accent);
+}
+.tt-row span:first-of-type {
+  flex: 1;
+}
+.tt-row.on {
+  background: var(--btn-hover);
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+::view-transition-group(tt-nav) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+/* the tab bar / sidebar replaces the Glass start page's own sidebar */
+.shell.tablet .sb-side {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ iPhone: frame + floating tab bar */
 .shell.phone {
   height: 100%;
   display: flex;
   flex-direction: column;
   gap: 0;
   padding: env(safe-area-inset-top) 0 0;
+  position: relative;
+  background: var(--stage-solid);
 }
 .shell.phone .stage {
   border-radius: 0;
   flex: 1;
+  /* the page ends above the floating bar; the bar floats over the page's own background */
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  transition: padding-bottom 0.3s;
+}
+.shell.phone:has(.phone-dock.mini) .stage {
+  padding-bottom: calc(62px + env(safe-area-inset-bottom));
+}
+.phone-dock {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: max(10px, calc(env(safe-area-inset-bottom) - 6px));
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: left 0.35s cubic-bezier(0.2, 0.9, 0.3, 1), right 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.phone-dock.mini {
+  left: 48px;
+  right: 48px;
+}
+.phone-tabs,
+.phone-search {
+  background: color-mix(in srgb, var(--panel-solid) 72%, transparent);
+  backdrop-filter: blur(22px) saturate(1.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 1px 0 #ffffff26, 0 14px 34px -14px #000b;
 }
 .phone-tabs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 62px;
+  padding: 4px;
+  border-radius: 31px;
+  transition: height 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.phone-search {
   flex: none;
-  display: flex;
-  justify-content: space-around;
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-  background: var(--rail-bg);
-  box-shadow: 0 -1px 0 var(--line);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  z-index: 50;
+  width: 62px;
+  height: 62px;
+  border-radius: 31px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  transition: width 0.3s, height 0.3s;
+}
+.phone-dock.mini .phone-tabs {
+  height: 48px;
+}
+.phone-dock.mini .phone-search {
+  width: 48px;
+  height: 48px;
 }
 .pt {
   position: relative;
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 6px 0 4px;
+  justify-content: center;
+  gap: 2px;
   font-size: 10.5px;
-  font-weight: 550;
-  color: var(--rail-ink);
-  border-radius: 14px;
+  font-weight: 600;
+  color: var(--text);
+  border-radius: 27px;
+  transition: background 0.2s, color 0.2s;
+}
+.pt:active {
+  transform: scale(0.94);
 }
 .pt.on {
-  color: var(--text);
-  background: var(--btn-bg);
+  background: var(--btn-hover);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pt.on svg {
+  color: var(--accent);
+}
+.phone-dock.mini .pt span:not(.pt-badge) {
+  display: none;
 }
 .pt-badge {
   position: absolute;
-  top: 2px;
+  top: 3px;
   left: calc(50% + 6px);
   min-width: 17px;
   height: 17px;
@@ -104,7 +310,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  padding: 10px 14px calc(76px + env(safe-area-inset-bottom));
+  padding: 10px 14px calc(96px + env(safe-area-inset-bottom));
   border-radius: 24px 24px 0 0;
   background: var(--panel-solid, var(--stage-solid, #fff));
   box-shadow: 0 -18px 50px -20px #000a;
@@ -157,7 +363,7 @@
     font-size: 30px;
   }
   /* the Glass start page's own sidebar and the launcher's top bar make no sense on a phone */
-  :root[data-native] .shell.phone .b-side,
+  :root[data-native] .shell.phone .sb-side,
   :root[data-native] .shell.phone .lbar {
     display: none;
   }
@@ -222,4 +428,242 @@
 .shell.phone .key-field input {
   flex: 1;
   min-width: 0;
+}
+
+/* ------------------------------------------------------------------ menus: bigger rows, icon on the right (iOS) */
+:root[data-native] .fp-pop:has(> .ctx-menu) {
+  width: 260px !important;
+  padding: 6px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
+  backdrop-filter: blur(26px) saturate(1.6);
+  -webkit-backdrop-filter: blur(26px) saturate(1.6);
+  animation: lpMenu 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+:root[data-native] .ctx-menu {
+  gap: 0;
+}
+:root[data-native] .ctx-menu button {
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 16px;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+:root[data-native] .ctx-menu button svg {
+  width: 19px;
+  height: 19px;
+}
+@keyframes lpMenu {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+/* the held thing lifts over a blurred page while its menu is open (native/longPress.ts) */
+.lp-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 7600;
+  background: #0a081455;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: lpFade 0.2s ease-out;
+  transition: opacity 0.18s;
+}
+.lp-lift {
+  position: fixed !important;
+  z-index: 7650;
+  pointer-events: none;
+  box-shadow: 0 24px 60px -16px #000c, 0 0 0 1px var(--line-strong);
+  transform: scale(1.04);
+  animation: lpUp 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  transition: opacity 0.18s, transform 0.18s;
+  overflow: hidden;
+}
+.lp-dim.out,
+.lp-lift.out {
+  opacity: 0;
+}
+.lp-lift.out {
+  transform: scale(1);
+}
+@keyframes lpFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lpUp {
+  from {
+    transform: scale(0.97);
+  }
+}
+
+/* ------------------------------------------------------------------ dialogs become sheets */
+:root[data-native] .modal {
+  border-radius: 28px;
+  padding: 24px 24px 20px;
+}
+:root[data-native] .modal-acts {
+  justify-content: space-between;
+}
+:root[data-native] .modal-acts .btn {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 16px;
+}
+:root[data-native][data-device='phone'] .modal-back:not(.confirm-back) {
+  align-items: end;
+  place-items: end stretch;
+  padding: 0;
+}
+:root[data-native][data-device='phone'] .modal-back:not(.confirm-back) > .modal {
+  width: 100%;
+  max-height: calc(100vh - env(safe-area-inset-top) - 24px);
+  border-radius: 30px 30px 0 0;
+  padding-top: 26px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  position: relative;
+  animation: pmUp 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+}
+:root[data-native][data-device='phone'] .modal-back:not(.confirm-back) > .modal::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 38px;
+  height: 5px;
+  margin-left: -19px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+/* Popover with `sheet` on the iPhone (FolderPicker.tsx): a bottom sheet, e.g. a note's Insert */
+.sheet-back {
+  position: fixed;
+  inset: 0;
+  z-index: 7700;
+  background: #0006;
+  display: flex;
+  align-items: flex-end;
+  padding: 8px;
+  animation: pmFade 0.18s ease-out;
+}
+.fp-pop.sheet {
+  position: relative;
+  width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 6px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 34px;
+  animation: pmUp 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.05);
+  transition: transform 0.25s;
+}
+.sheet-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 14px 2px 10px 6px;
+  touch-action: none;
+}
+.sheet-grab {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 38px;
+  height: 5px;
+  margin-left: -19px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+.sheet-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.sheet-x {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: var(--btn-bg);
+  color: var(--text);
+}
+.fp-pop.sheet .sheet-head + .fp-k {
+  display: none;
+}
+.fp-pop.sheet .nt-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.fp-pop.sheet .nt-tile {
+  aspect-ratio: auto;
+  min-height: 92px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+
+/* ------------------------------------------------------------------ card review on touch (Review.tsx) */
+:root[data-native] .review-stage {
+  touch-action: pan-y;
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+:root[data-native] .review-stage.swiping {
+  transition: transform 0.16s ease-out;
+}
+:root[data-native] .review-stage.to-good .card-view,
+:root[data-native] .review-stage.to-good > * {
+  box-shadow: 0 0 0 3px var(--good);
+  border-radius: var(--card-radius);
+}
+:root[data-native] .review-stage.to-again > * {
+  box-shadow: 0 0 0 3px var(--bad);
+  border-radius: var(--card-radius);
+}
+:root[data-native] .grade kbd {
+  display: none;
+}
+/* the iPhone: four big buttons in thumb reach at the bottom */
+.shell.phone .grade-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 4px 6px;
+}
+.shell.phone .grade {
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 4px;
+  border-radius: 20px;
+  justify-content: center;
+  font-size: 16px;
+}
+.shell.phone .grade span {
+  font-size: 12.5px;
+}
+.shell.phone .review-stage {
+  padding-top: 12px;
+}
+
+/* demo mode's bar sits at the bottom on the iPad / iPhone, where the tab bars are at the top / bottom centre */
+:root[data-native] .demo-bar {
+  top: auto;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  opacity: 0.85;
+}
+:root[data-native][data-device='phone'] .demo-bar {
+  bottom: auto;
+  top: max(4px, env(safe-area-inset-top));
+}
+.fp-pop.sheet .nt-tile small {
+  display: none;
+}
+:root[data-native][data-device='phone'] .modal {
+  overflow-x: hidden;
+}
+:root[data-native][data-device='phone'] .modal :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
 }

@@ -22,7 +22,7 @@ import { deleteFolder, deleteItem, timeAgo } from '../lib/actions';
 import { leftLabel, TEMP_CHOICES } from '../lib/spaces';
 import { headingsOf, uid } from '../lib/ids';
 import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
-import { NoteEditor } from '../components/notes/NoteEditor';
+import { jumpToTitle, NoteEditor } from '../components/notes/NoteEditor';
 import { ShareMenu } from '../components/notes/ShareMenu';
 import { COLLECTION_EVENT, CollectionStack, NoteTiles, ViewSwitch, viewOf } from '../components/notes/Collections';
 import { useNoteMenu } from '../components/notes/NoteMenu';
@@ -63,11 +63,13 @@ function PageEditor({ item }: { item: Item }) {
   const coll = data.folders.find((f) => f.id === item.folderId);
   const latest = useRef(item);
   latest.current = item;
-  // leaving a note that has nothing in it removes it again
+  // leaving a note that has nothing in it removes it again. The id is taken when the note opens: by the time this
+  // cleanup runs for a switch to another note, `latest` already holds the next one (an empty new note from "+ Note"
+  // would be removed at once and the Notes screen shown instead).
   useEffect(
-    () => () => {
-      const cur = latest.current;
-      if (isEmptyNote(cur)) update((d) => (d.items.some((i) => i.id === cur.id && isEmptyNote(i)) ? uncreate(d, cur.id) : d));
+    () => {
+      const id = item.id;
+      return () => update((d) => (d.items.some((i) => i.id === id && isEmptyNote(i)) ? uncreate(d, id) : d));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [item.id],
@@ -484,6 +486,15 @@ function NoteCard({ p, onOpen, onMenu, i = 0, order }: { p: Item; onOpen: () => 
   );
 }
 
+/** Enter opens the New note box only when the keyboard is free: nothing focused that takes Enter itself, no dialog,
+ *  menu or popover open, the ⌘N side window not in use */
+function enterOpensBox(): boolean {
+  const a = document.activeElement as HTMLElement | null;
+  if (a && a !== document.body && a.closest('input, textarea, select, button, a, [contenteditable="true"], [role="button"], [role="dialog"], [role="alertdialog"], [role="menu"], .qn')) return false;
+  // the backup nudge is a non-blocking dialog and doesn't count
+  return !document.querySelector('.fp-pop, .nc-back, .ctx-menu, .rt-pop, .modal, .cl-win, [aria-modal="true"]');
+}
+
 /**
  * "New note" on the Notes screen. Clicking it flows the box open to a writing area; it becomes a real note at the
  * first keystroke and keeps being edited here ("Open" shows it full size). Deleting everything uncreates the note;
@@ -500,19 +511,30 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
   const [open, setOpen] = useState(false);
   const [ownTitle, setOwnTitle] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const api = useRef<RichApi | null>(null);
   const colls = data.folders.filter(isCollection).sort((a, b) => a.name.localeCompare(b.name));
   const item = id ? data.items.find((i) => i.id === id) : undefined;
   const links = data.items.filter((i) => i.kind === 'note' && i.id !== id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) }));
 
-  // ⌘P on this screen opens this box
+  // ⌘N on this screen opens this box; so does Enter when nothing else has the keyboard (Notes screen, collection view)
   useEffect(() => {
     const go = () => {
       setOpen(true);
-      window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.ph-fresh-title')?.focus(), 80);
+      window.setTimeout(() => titleRef.current?.focus(), 80);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
+      if (!enterOpensBox()) return;
+      e.preventDefault();
+      go();
     };
     window.addEventListener(FRESH_EVENT, go);
-    return () => window.removeEventListener(FRESH_EVENT, go);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener(FRESH_EVENT, go);
+      window.removeEventListener('keydown', key);
+    };
   }, []);
 
   const reset = () => {
@@ -581,6 +603,7 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
       <div className="ph-fresh-top">
         <Icon name="plus" size={18} className="fn-plus" />
         <input
+          ref={titleRef}
           className="ph-fresh-title"
           placeholder={item && !ownTitle ? item.title : 'New note'}
           value={item && ownTitle ? item.title : ''}
@@ -659,9 +682,10 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
           </div>
         )}
       </div>
-      <div className="fn-body">
+      <div className="fn-body" onKeyDownCapture={(e) => jumpToTitle(e, api.current, titleRef.current)}>
         <RichEditor
           key={round}
+          foldPlace="after"
           apiRef={api}
           value={item?.content ?? ''}
           onChange={(md) => change(ownTitle ? { content: md } : { content: md, title: titleFrom(md), autoTitle: true })}

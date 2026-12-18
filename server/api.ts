@@ -11,6 +11,8 @@
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
  *   GET     /api/info            data folder + connector path (Settings)
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
+ *   GET     /api/image-proxy?url=…  a web picture for a paste (no CORS on the server), local only
+ *   GET     /api/clipboard/rich  text + pictures of the Mac's clipboard (RTFD from Notes, Pages …), Mac only
  *   GET     /api/backup/list?dir=…  backups found there (+ default folder, drives);  POST /api/backup/restore {path}
  *   GET     /api/sync/status     cloud sync state;  POST /api/sync/config {url?, token?, enabled?};  POST /api/sync/now
  *   GET     /api/sync/code       connection code for the iPad / iPhone app (url + token, this Mac only)
@@ -24,6 +26,7 @@ import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
 import { backupNow, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
 import { kick, readSyncConf, saveSyncConf, startSync, syncStatus } from './sync';
+import { readRichClipboard } from './clipboard';
 
 startSync();
 
@@ -105,6 +108,28 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     return json(res, { ok: tickHabit(String(habitId)) });
   }
 
+  // a picture from the web for a paste (Notion, web pages): the page itself is stopped by CORS, this server isn't
+  if (path === '/api/image-proxy' && req.method === 'GET') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    const target = new URL(req.url ?? '', 'http://x').searchParams.get('url') ?? '';
+    if (!/^https?:\/\//i.test(target)) return json(res, { error: 'bad url' }, 400);
+    try {
+      const r = await fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
+      const type = r.headers.get('content-type') ?? '';
+      if (!r.ok || !type.startsWith('image/')) return json(res, { error: `not a picture (${r.status})` }, 502);
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 40 * 1024 * 1024) return json(res, { error: 'too big' }, 413);
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+      return void res.end(buf);
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 502);
+    }
+  }
+  // pictures on the Mac's clipboard that the page can't see (Apple Notes, Pages, TextEdit …); server/clipboard.ts
+  if (path === '/api/clipboard/rich') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    return json(res, await readRichClipboard());
+  }
   if (path === '/api/claude/status') return json(res, await claudeStatus());
   if (path === '/api/claude/key' && req.method === 'POST') {
     if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
