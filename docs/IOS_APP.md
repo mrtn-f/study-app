@@ -36,8 +36,17 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 - **Works offline:** everything is on the device. Changes made offline are uploaded when the connection is back.
 - **Both changed:** merged item by item — a page edited on the iPad and a set edited on the Mac both survive; the same
   item changed on both sides → the newer one.
-- **PDFs and images** are uploaded once and downloaded the first time another device opens them (or in the
-  background after a sync).
+- **PDFs and images** are uploaded once. Settings → Sync → **Storage on this device** decides what each device keeps
+  (`src/lib/storageModes.ts`): all files (default), those used in the last 30 days, or all in the cloud (opened ones
+  stay a day). With the two local modes, **Download** = Complete (all in the background) or Dynamic (the first time one
+  is opened); "Download everything now" fetches them at once. Lists, notes, cards and the previews (`th_<fileId>`) are
+  always on every device.
+- **Cross-device sync** is switched on the Mac (Settings → Sync → Other devices, `syncShared` in the dataset). While it
+  is off a device pauses (nothing is sent or taken) and the Mac hides the connection code. Connecting a device that
+  already has notes asks: use the Mac's data (its own copy is kept as `study-data.before-sync.json`, not synced) or
+  combine both.
+- **Offline**: changes stay on the device and are sent the moment iOS reports the connection back (`online`) or the
+  app comes to the front.
 - **Without sync** the iPad / iPhone app works on its own (data only on that device). Settings → Backups → "Back up now"
   opens the share sheet with the data file.
 - **Exporting notebooks** (⋯ → PDF… / Images…, ⌘K) ends in the share sheet too (`src/native/share.ts`: written to the
@@ -102,13 +111,15 @@ One-time setup on the Mac (Xcode is already installed for MyCalendar):
 
 Connect it to your Mac's data (once per device):
 
-1. On the Mac (once): set up sync if you haven't — `npm run azure:deploy`, then MyStudy → Settings → Sync → switch it on.
+1. On the Mac (once): set up sync if you haven't — `npm run azure:deploy`, then MyStudy → Settings → Sync → switch it on,
+   and switch on **Other devices** (cross-device sync).
    The deploy also allows the iPad app to call the backend (CORS for `capacitor://localhost`) — run it again once if
    your backend was deployed before this version.
 2. Mac: Settings → Sync → **Copy connection code** (it lands on the iPad's clipboard via Universal Clipboard, or AirDrop
    it to yourself).
 3. iPad / iPhone: More → Settings → Sync → paste into **Connection code** → **Connect**. Your library appears within a
-   few seconds; PDFs follow as they download.
+   few seconds; PDFs follow as they download. If the device already has notes of its own it asks first: **Use the
+   Mac's data** (recommended for a fresh install) or combine both.
 
 **Every 7 days** a free-account app stops opening. Connect the device (or use Wi-Fi: Xcode → Window → Devices and
 Simulators → your iPad → "Connect via network"), `npm run ios:open`, ▶ Run. Your data stays — re-installing over the

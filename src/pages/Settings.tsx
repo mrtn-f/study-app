@@ -15,7 +15,8 @@ import { api, type ClaudeStatus } from '../lib/api';
 import { useCalendarToday } from '../lib/useCalendar';
 import { useNav } from '../nav';
 import { useUi } from '../store';
-import { connectionCode, connectWithCode, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { connectionCode, connectWithCode, downloadAllFiles, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { RECENT_DAYS, type StorageMode } from '../lib/storageModes';
 import { NATIVE } from '../native/platform';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
@@ -233,6 +234,7 @@ function SyncSettings() {
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const { setUi } = useUi();
+  const { data } = useStore();
   useEffect(() => {
     const load = () =>
       syncStatus()
@@ -257,7 +259,7 @@ function SyncSettings() {
     }
   };
   return (
-    <section className="set-group">
+    <section className="set-group" id="sync">
       <h2>Sync</h2>
       <p className="muted">
         Keeps MyStudy the same on all your devices through your own Azure storage. Changes show up on the other devices within a few seconds. Set up the backend once with{' '}
@@ -272,8 +274,10 @@ function SyncSettings() {
               : !st.configured
                 ? 'Add the backend address and access key first.'
                 : st.enabled
-                  ? st.lastError
-                    ? `Can’t reach the cloud: ${st.lastError}`
+                  ? st.paused
+                    ? 'Paused: cross-device sync is off on your Mac (MyStudy → Settings → Sync there).'
+                    : st.lastError
+                    ? `Can’t reach the cloud: ${st.lastError} · syncs as soon as the connection is back`
                     : st.lastSync
                       ? `On · last synced ${timeAgo(st.lastSync)} with ${st.host}`
                       : `On · connecting to ${st.host}…`
@@ -303,7 +307,26 @@ function SyncSettings() {
               onClick={async () => {
                 setErr('');
                 try {
-                  setSt(await connectWithCode(code));
+                  // this device already has its own things: combine them with the Mac's, or take the Mac's data
+                  const own = data.items.some((i) => !i.draft) || data.decks.length > 0;
+                  let take = true;
+                  if (own) {
+                    take = await confirmDialog({
+                      title: 'Use the data from your Mac?',
+                      body: 'This device already has its own notes or files. “Use the Mac’s data” replaces them with what is in the cloud; this device’s copy is kept aside on the device, not synced.',
+                      ok: 'Use the Mac’s data',
+                    });
+                    if (
+                      !take &&
+                      !(await confirmDialog({
+                        title: 'Combine both instead?',
+                        body: 'Everything on this device is added to the Mac’s data, on every device. Cancel connects nothing.',
+                        ok: 'Combine',
+                      }))
+                    )
+                      return;
+                  }
+                  setSt(await connectWithCode(code, take));
                   setUi('sync.enabled', '1');
                   setCode('');
                 } catch (e) {
@@ -316,7 +339,8 @@ function SyncSettings() {
           </div>
         </div>
       ) : (
-        st?.configured && (
+        st?.configured &&
+        st.crossDevice && (
           <div className="set-row">
             <div>
               <b>iPad and iPhone</b>
@@ -340,6 +364,7 @@ function SyncSettings() {
           </div>
         )
       )}
+      {st?.enabled && <StorageRows st={st} setSt={setSt} setErr={setErr} />}
       <div className="set-row">
         <div>
           <b>Backend address</b>
@@ -371,6 +396,130 @@ function SyncSettings() {
       )}
       {err && <p className="err">{err}</p>}
     </section>
+  );
+}
+
+const STORAGE: Record<StorageMode, { label: string; text: string }> = {
+  local: { label: 'All on this device', text: 'Every file is kept here as well as in the cloud. Everything opens offline.' },
+  recent: {
+    label: `Last ${RECENT_DAYS} days`,
+    text: `Files opened or changed in the last ${RECENT_DAYS} days stay here; older ones live only in the cloud and download when you open them.`,
+  },
+  cloud: { label: 'All in the cloud', text: 'Files live in the cloud and download when you open them (kept here for a day). Opening one needs a connection.' },
+};
+
+/** Settings → Sync: cross-device sync (the Mac that owns the cloud decides), where this device keeps its files
+ *  (src/lib/storageModes.ts) and when they download */
+function StorageRows({ st, setSt, setErr }: { st: SyncStatus; setSt: (s: SyncStatus) => void; setErr: (e: string) => void }) {
+  const save = async (patch: Parameters<typeof saveSync>[0]) => {
+    setErr('');
+    try {
+      setSt(await saveSync(patch));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const pickStorage = async (m: StorageMode) => {
+    if (m === st.storage) return;
+    if (m !== 'local') {
+      const ok = await confirmDialog({
+        title: m === 'cloud' ? 'Keep files only in the cloud?' : `Keep only the last ${RECENT_DAYS} days on this device?`,
+        body:
+          'Files that are only in the cloud can’t be opened without an internet connection, and a backup made on this device won’t contain them. ' +
+          'Notes, flashcards, quizzes, every list and the previews stay on this device. A file is removed here only after the cloud has it.',
+        ok: 'Switch',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    await save({ storage: m });
+  };
+  const local = st.storage !== 'cloud';
+  return (
+    <>
+      <div className="set-row">
+        <div>
+          <b>Other devices</b>
+          <p className="muted">
+            {st.primary
+              ? st.crossDevice
+                ? 'Cross-device sync is on: your iPad, iPhone and other Macs connected with the code stay the same as this Mac. When one connects, its data and this Mac’s are combined.'
+                : 'Off: the cloud only keeps this Mac’s data. Switch on to connect your iPad and iPhone; every device then has the same, live.'
+              : st.crossDevice
+                ? 'Cross-device sync is on (switched on your Mac).'
+                : 'Cross-device sync is off on your Mac, so this device is paused. Switch it on there: MyStudy → Settings → Sync.'}
+          </p>
+        </div>
+        {st.primary && (
+          <button
+            role="switch"
+            aria-checked={st.crossDevice}
+            className={`switch ${st.crossDevice ? 'on' : ''}`}
+            onClick={() => void save({ crossDevice: !st.crossDevice })}
+            aria-label="Cross-device sync"
+          />
+        )}
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Storage on this device</b>
+          <p className="muted">
+            {STORAGE[st.storage].text} {st.files.total ? `${st.files.local} of ${st.files.total} files are here${st.downloading ? `, ${st.downloading} downloading` : ''}.` : ''}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Storage on this device">
+          {(['local', 'recent', 'cloud'] as const).map((m) => (
+            <button key={m} role="radio" aria-checked={st.storage === m} className={st.storage === m ? 'on' : ''} onClick={() => void pickStorage(m)}>
+              {STORAGE[m].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {local && (
+        <div className="set-row">
+          <div>
+            <b>Download</b>
+            <p className="muted">
+              {st.download === 'complete'
+                ? 'Complete: every file this device keeps is downloaded in the background as soon as it is in the cloud.'
+                : 'Dynamic: a file downloads the first time you open it. Lists and previews show everything right away.'}
+            </p>
+          </div>
+          <div className="seg-pick" role="radiogroup" aria-label="Download">
+            {(['complete', 'dynamic'] as const).map((m) => (
+              <button key={m} role="radio" aria-checked={st.download === m} className={st.download === m ? 'on' : ''} onClick={() => void save({ download: m })}>
+                {m === 'complete' ? 'Complete' : 'Dynamic'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {st.files.cloudOnly > 0 && (
+        <div className="set-row">
+          <div>
+            <b>Download everything now</b>
+            <p className="muted">
+              {st.files.cloudOnly} file{st.files.cloudOnly === 1 ? ' is' : 's are'} only in the cloud.{' '}
+              {st.storage === 'local' ? 'Fetch them all at once.' : st.storage === 'recent' ? `Fetch the ones from the last ${RECENT_DAYS} days at once.` : 'Fetch them all for now (they leave again after a day unused).'}
+            </p>
+          </div>
+          <button
+            className="btn"
+            onClick={async () => {
+              try {
+                const r = await downloadAllFiles();
+                setSt(r);
+                toast(r.queued ? `Downloading ${r.queued} file${r.queued === 1 ? '' : 's'}…` : 'Nothing to download');
+              } catch (e) {
+                setErr((e as Error).message);
+              }
+            }}
+          >
+            Download
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 

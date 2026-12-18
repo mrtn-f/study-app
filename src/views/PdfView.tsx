@@ -68,7 +68,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
     let task: ReturnType<typeof pdfjs.getDocument> | null = null;
     void ensureFile(item.fileId).then((here) => {
       if (cancelled) return;
-      if (!here) return setError('the file is not on this device yet — it arrives with the next sync.');
+      if (!here) return setError('the file is only in the cloud and couldn’t be downloaded (no connection?). It opens as soon as the connection is back.');
       task = pdfjs.getDocument({ url: fileUrl(item.fileId!) });
       task.promise
         .then(async (d) => {

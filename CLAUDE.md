@@ -165,7 +165,16 @@ for libraries that existed before the setting (`confirmDefault` in the store's n
 - **Azure sync** (`server/sync.ts`, backend `azure/functions`, `npm run azure:deploy`): off by default. Config + token in
   `~/Library/Application Support/MyStudy/sync.json` (0600, never in git or the browser). Pushes local changes every 2 s,
   polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.
-  Other devices get changes through the normal rev polling. Settings → Sync.
+  Other devices get changes through the normal rev polling. Settings → Sync. **Storage modes** per device
+  (`src/lib/storageModes.ts`, pure, `tests/storage.test.ts`; `storage` / `download` in sync.json or the device's conf):
+  files all local (default) / last 30 days (`lastOpenedAt` / `updatedAt` + local use) / all in the cloud (a day after
+  opening); local modes download Complete or Dynamic (`GET /api/files/<id>` fetches a missing one, `ensureLocal`;
+  `?preview=1` doesn't count as use). A file leaves a device only once uploaded. Pictures in notes and custom papers
+  always stay. **Previews** (`src/lib/thumbs.ts`, `/api/thumbs`, Mac `data/thumbs/`, cloud `files/th_<fileId>`) are made
+  by the first device that draws a PDF / picture and synced to all. **Cross-device sync**: `data.syncShared.crossDevice`,
+  switched on the Mac (every Mac owns the cloud unless sync.json says `primary: false`); other devices pause while off.
+  Joining: `takeRemote` takes the cloud copy (own copy kept), else merged. Engine tested against a fake backend in
+  `tests/sync.test.ts`.
 
 ## Library + Notes (two spaces)
 
