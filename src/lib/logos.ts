@@ -15,6 +15,9 @@ import muCat from '../assets/logos/mu-cat.svg';
 import muMarker from '../assets/logos/mu-marker.svg';
 import muCards from '../assets/logos/mu-cards.svg';
 import muPage from '../assets/logos/mu-page.svg';
+import muRibbon from '../assets/logos/mu-ribbon.svg';
+import muTick from '../assets/logos/mu-tick.svg';
+import muBook from '../assets/logos/mu-book.svg';
 
 export interface AppLogo {
   id: string;
@@ -40,6 +43,9 @@ export const LOGOS: AppLogo[] = [
   { id: 'mu-marker', name: 'Highlighted μ', desc: 'μ with a yellow marker stroke, like a highlight in your notes', group: 'mu', src: muMarker },
   { id: 'mu-cards', name: 'μ flashcards', desc: 'μ on the front card of a small stack', group: 'mu', src: muCards },
   { id: 'mu-page', name: 'μ page', desc: 'μ on a sheet with a folded corner', group: 'mu', src: muPage },
+  { id: 'mu-ribbon', name: 'μ bookmark', desc: 'A red bookmark ribbon hanging from the top edge', group: 'mu', src: muRibbon },
+  { id: 'mu-tick', name: 'μ tick', desc: 'The μ’s tail flicks up into a tick, like a card you got right', group: 'mu', src: muTick },
+  { id: 'mu-book', name: 'μ over a book', desc: 'μ standing over an open book drawn as one line', group: 'mu', src: muBook },
   { id: 'mu-theme', name: 'Theme μ', desc: 'μ in the colours of the theme you use, changing with it', group: 'mu', themed: true },
 ];
 
