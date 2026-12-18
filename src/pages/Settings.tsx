@@ -2,6 +2,7 @@
  * Settings: the design (A Dusk · B Glass · C Launcher), flashcards per day, the MyCalendar habit that gets ticked after
  * reviews, the way to Claude (Claude Code login or an API key, kept on this Mac only) and the Claude connector setup.
  */
+import { LogoSettings } from '../components/AppLogo';
 import { useEffect, useMemo, useState } from 'react';
 import { PaperPicker, usePapers } from '../components/PaperPicker';
 import { useInkPrefs } from '../components/notebook/inkPrefs';
@@ -95,6 +96,8 @@ export function SettingsPage() {
             ))}
           </div>
         </section>
+
+        <LogoSettings />
 
         <section className="set-group">
           <h2>Flashcards</h2>

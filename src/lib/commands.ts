@@ -16,6 +16,7 @@ import { revealInNavigator } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { hasEditor, runEditorCmd, toggleNoteWide } from './editorBus';
+import { DEFAULT_LOGO, LOGOS, LOGO_KEY, logoById } from './logos';
 import { MAX_FAVORITES, NOTE_FAV, favKeyLabel, navKeyLabel, noteOfFav, parseFavorites } from './shortcuts';
 import { lineGenKeyLabel } from './lineGen';
 import { confirmDialog } from '../components/Confirm';
@@ -844,4 +845,28 @@ export const ACTIONS: Action[] = [
   design('dusk', 'A · Dusk'),
   design('glass', 'B · Glass'),
   design('launcher', 'C · Launcher'),
+  {
+    id: 'app-logo',
+    title: 'Change the app logo',
+    hint: 'Pick a μ logo or the classic one in Settings',
+    icon: 'settings',
+    keywords: 'logo icon brand mu μ mew mewstudy favicon look appearance',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('app-logo')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    },
+  },
+  {
+    id: 'app-logo-next',
+    title: 'Try the next app logo',
+    hint: 'Steps through the logos one by one',
+    icon: 'settings',
+    keywords: 'logo icon brand mu μ mew mewstudy cycle next',
+    run: (c) => {
+      const cur = LOGOS.indexOf(logoById(c.data.settings.ui[LOGO_KEY] || DEFAULT_LOGO));
+      const next = LOGOS[(cur + 1) % LOGOS.length];
+      c.setUi(LOGO_KEY, next.id);
+      toast(`Logo: ${next.name}`);
+    },
+  },
 ];

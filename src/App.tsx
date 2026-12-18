@@ -34,6 +34,7 @@ import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design } from './types';
+import { LogoMark, hasPicture, useLogo, useLogoFavicon } from './components/AppLogo';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -78,6 +79,7 @@ function Shell() {
   useEffect(() => {
     document.documentElement.dataset.lineSpacing = spacing;
   }, [spacing]);
+  useLogoFavicon();
 
   // keyboard: letters switch pages (⌥⌘S Start, ⌥⌘L Library …, lib/shortcuts.ts); ⌘1 … ⌘0 run favourite actions
   const ctx = useActionCtx();
@@ -156,10 +158,11 @@ function Rail() {
   const nav = useNav();
   const due = queueFor(data, '').length;
   const isOn = (p: Page) => nav.page === p;
+  const logo = useLogo();
   return (
     <nav className="rail" aria-label="Sections">
-      <button className="rail-logo" onClick={() => nav.go('start')} aria-label="MyStudy start">
-        <Icon name="book" size={26} stroke={2} />
+      <button className={`rail-logo ${hasPicture(logo) ? 'has-img' : ''}`} onClick={() => nav.go('start')} aria-label="MyStudy start">
+        <LogoMark size={26} stroke={2} />
       </button>
       <div className="rail-sep" />
       {RAIL.map((r) => (
@@ -258,6 +261,7 @@ function Wordmark() {
   const W = 440;
   const scale = W / window.innerWidth;
   const H = Math.round(window.innerHeight * scale);
+  const logo = useLogo();
   const label: Record<Page, string> = { start: 'Search', library: 'Library', pages: 'Notes', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcard Workshop', settings: 'Settings', bin: 'Bin' };
   return (
     <div
@@ -272,6 +276,11 @@ function Wordmark() {
       }}
     >
       <button className="wordmark" onClick={go} aria-label={`mystudy — go to ${label[target]}`}>
+        {hasPicture(logo) && (
+          <span className="wordmark-logo">
+            <LogoMark />
+          </span>
+        )}
         mystudy
       </button>
       {at && (
