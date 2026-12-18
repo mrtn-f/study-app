@@ -256,11 +256,19 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   `src/lib/importers.ts` (also Anki text + `.apkg` via `src/lib/apkg.ts`). Short reference `src/lib/formatGuide.ts`,
   long guide `docs/CARD_FORMAT.md` — keep both in step with the parser.
 - Card types: basic, mc, gap, tf; highlights `==…==` sweep in with a shimmer only while `card.seenAt` is unset.
-  Settings → Flashcards → Highlight style (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
+  Flashcards → Review options → Card look → Highlights (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
   invisible cursor reads the card and lights highlighted letters as it passes), `cards.hlStretch` (letters stretch
   as it passes), `cards.hlSpeed` (chars/s). Rating buttons are milky glass (`.grade` in features.css).
   `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
-- SRS: SM-2 variant in `src/lib/srs.ts`. Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
+- SRS: SM-2 variant in `src/lib/srs.ts` (`schedule(…, options)`). Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
+- **Review options** (no longer in Settings; Settings → Flashcards only points there): Flashcards → "Review options"
+  (All sets = `settings.newPerDay` + `settings.study`) and the sliders button on every set / superset (`Deck.study`,
+  `DeckGroup.study`), dialog `components/StudyOptions.tsx` (`openStudyOptions(owner)`, owner `'root'` / `'g:<id>'` / set
+  id; also holds the highlight style under "Card look"). Pure logic in `src/lib/studyOptions.ts`: options are inherited
+  set → supersets → All sets → `STUDY_DEFAULTS`; `newPerDay` / `reviewsPerDay` are budgets capping everything below the
+  level that sets them; `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
+  `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
+  `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.
 - **Flashcard Workshop** (`Workshop.tsx`): sets, deck editor, new set in Card Markdown, import, format guide and
   **Deck Tailor** (Claude upgrades a CSV / Anki / text file: highlights, MC / gap cards, links into a note; then import
   or download).

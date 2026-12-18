@@ -1,5 +1,5 @@
 /*
- * Settings: the design (A Dusk · B Glass · C Launcher), flashcards per day, the MyCalendar habit that gets ticked after
+ * Settings: the design (A Dusk · B Glass · C Launcher), a pointer to the flashcard review options (Flashcards page), the MyCalendar habit that gets ticked after
  * reviews, the way to Claude (Claude Code login or an API key, kept on this Mac only) and the Claude connector setup.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -18,8 +18,8 @@ import { NATIVE } from '../native/platform';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
 import { BIN_DAYS } from '../lib/bin';
-import { useHighlightPrefs } from '../components/HighlightSweep';
-import { CardView } from '../components/CardView';
+import { openStudyOptions } from '../components/StudyOptions';
+import { Icon } from '../components/Icon';
 import { ACTIONS } from '../lib/commands';
 import { MOD } from '../components/Search';
 import { MAX_FAVORITES, NAV_KEYS, NOTE_FAV, favKeyLabel, isNoteFav, navKeyLabel, noteOfFav, parseFavorites } from '../lib/shortcuts';
@@ -47,6 +47,7 @@ export function SettingsPage() {
     api<typeof info>('/api/info').then(setInfo).catch(() => setInfo(null));
   }, []);
   const set = (patch: Partial<typeof data.settings>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
+  const nav = useNav();
 
   const saveKey = async (k: string) => {
     try {
@@ -100,12 +101,19 @@ export function SettingsPage() {
           <h2>Flashcards</h2>
           <div className="set-row">
             <div>
-              <b>New cards per day</b>
-              <p className="muted">How many never-seen cards join your reviews each day, over all sets.</p>
+              <b>Review options moved to Flashcards</b>
+              <p className="muted">New cards per day, order, card types, timing and the highlight style are set on the Flashcards page, for all sets or for each set and superset.</p>
             </div>
-            <input type="number" min={0} max={500} value={data.settings.newPerDay} onChange={(e) => set({ newPerDay: Math.max(0, Number(e.target.value) || 0) })} />
+            <button
+              className="btn"
+              onClick={() => {
+                nav.go('flashcards');
+                openStudyOptions('root');
+              }}
+            >
+              <Icon name="sliders" size={14} /> Review options
+            </button>
           </div>
-          <HighlightSettings />
         </section>
 
         <NoteSettings />
@@ -657,69 +665,6 @@ function NoteSettings() {
   );
 }
 
-/** Settings → Flashcards: how ==highlights== appear on cards (components/HighlightSweep.tsx) */
-function HighlightSettings() {
-  const { ui, setUi } = useUi();
-  const { style, stretch, speed } = useHighlightPrefs();
-  return (
-    <>
-      <div className="set-row">
-        <div>
-          <b>Highlights</b>
-          <p className="muted">
-            {style === 'marker'
-              ? 'Marker: highlights are drawn in like a marker the first time you see a card.'
-              : 'Reveal: highlights start hidden; an invisible cursor reads through the card and colours each highlighted word with a shimmer.'}
-          </p>
-        </div>
-        <div className="seg-pick" role="radiogroup" aria-label="Highlight style">
-          {(['marker', 'reveal'] as const).map((s) => (
-            <button key={s} role="radio" aria-checked={style === s} className={style === s ? 'on' : ''} onClick={() => setUi('cards.hlStyle', s)}>
-              {s === 'marker' ? 'Marker' : 'Reveal'}
-            </button>
-          ))}
-        </div>
-      </div>
-      {style === 'reveal' && (
-        <>
-          <div className="set-row">
-            <div>
-              <b>Stretch letters</b>
-              <p className="muted">The letter under the cursor is pulled up and squeezed a little, then springs back.</p>
-            </div>
-            <button role="switch" aria-checked={stretch} aria-label="Stretch letters" className={`switch ${stretch ? 'on' : ''}`} onClick={() => setUi('cards.hlStretch', stretch ? '0' : '1')} />
-          </div>
-          <div className="set-row">
-            <div>
-              <b>Cursor speed</b>
-              <p className="muted">{speed} letters per second{ui['cards.hlSpeed'] ? '' : ' (default)'}.</p>
-            </div>
-            <input className="set-range" type="range" min={15} max={180} step={5} value={speed} onChange={(e) => setUi('cards.hlSpeed', e.target.value)} aria-label="Cursor speed" />
-          </div>
-          <div className="set-row col">
-            <HighlightPreview key={`${stretch}-${speed}`} />
-          </div>
-        </>
-      )}
-    </>
-  );
-}
-
-function HighlightPreview() {
-  const [n, setN] = useState(0);
-  const card = useMemo(
-    () => ({ id: `preview-${n}`, deckId: '', type: 'basic' as const, front: 'The enzyme =={green}RuBisCO== fixes ==carbon dioxide== in the ==Calvin cycle==.', srs: { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0 }, createdAt: 0 }),
-    [n],
-  );
-  return (
-    <div className="hl-preview">
-      <CardView card={card} />
-      <button className="btn ghost small" onClick={() => setN(n + 1)}>
-        Play again
-      </button>
-    </div>
-  );
-}
 
 /** Settings → Notebooks: the paper new notebooks and "+ Page" use, imported custom papers (lib/notebook.ts), and how writing behaves (components/notebook/inkPrefs.ts) */
 function NotebookSettings() {

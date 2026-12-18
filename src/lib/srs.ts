@@ -2,40 +2,48 @@
  * Spaced repetition (an SM-2 variant with Anki-like steps): new cards and lapses come back within the session
  * (1 / 8 minutes), then the interval grows with the card's ease. Pure functions.
  */
-import type { Card, Srs } from '../types';
+import type { Card, Srs, StudyOptions } from '../types';
 import { DAY, startOfDay } from './ids';
 
 export type Grade = 1 | 2 | 3 | 4;
 const MIN = 60_000;
 
-export function schedule(s: Srs, grade: Grade, now = Date.now()): Srs {
+/** the timing options of a set (lib/studyOptions.ts); left out = the defaults below */
+export type ScheduleOptions = Pick<StudyOptions, 'againMinutes' | 'hardMinutes' | 'graduatingDays' | 'easyDays' | 'maxDays' | 'intervalPercent'>;
+
+export function schedule(s: Srs, grade: Grade, now = Date.now(), o: ScheduleOptions = {}): Srs {
   let { interval, ease, reps, lapses } = s;
+  const again = o.againMinutes ?? 1;
+  const hard = o.hardMinutes ?? 8;
+  const grad = o.graduatingDays ?? 1;
+  const easy = Math.max(grad, o.easyDays ?? 4);
+  const mod = (o.intervalPercent ?? 100) / 100;
   if (grade === 1) {
     lapses += reps > 0 ? 1 : 0;
     reps = 0;
     ease = Math.max(1.3, ease - 0.2);
-    return { due: now + MIN, interval: 0, ease, reps, lapses, last: now };
+    return { due: now + again * MIN, interval: 0, ease, reps, lapses, last: now };
   }
   if (reps === 0) {
     // learning step
-    if (grade === 2) return { due: now + 8 * MIN, interval: 0, ease, reps: 0, lapses, last: now };
-    interval = grade === 4 ? 4 : 1;
+    if (grade === 2) return { due: now + hard * MIN, interval: 0, ease, reps: 0, lapses, last: now };
+    interval = grade === 4 ? easy : grad;
   } else if (reps === 1 && interval < 2) {
-    interval = grade === 2 ? 1.2 : grade === 3 ? 3 : 5;
+    interval = (grade === 2 ? 1.2 : grade === 3 ? 3 : 5) * mod;
   } else {
     const mult = grade === 2 ? 1.2 : grade === 3 ? ease : ease * 1.3;
-    interval = Math.max(interval + 1, interval * mult);
+    interval = Math.max(interval + 1, interval * mult * mod);
   }
   if (grade === 2) ease = Math.max(1.3, ease - 0.15);
   if (grade === 4) ease += 0.15;
   reps += 1;
-  interval = Math.round(interval * 10) / 10;
+  interval = Math.min(o.maxDays ?? 36500, Math.max(1, Math.round(interval * 10) / 10));
   return { due: startOfDay(now) + Math.round(interval) * DAY + 4 * 3_600_000, interval, ease, reps, lapses, last: now };
 }
 
 /** "1 min", "8 min", "3 days" … — shown under the rating buttons */
-export function previewLabel(s: Srs, grade: Grade, now = Date.now()): string {
-  const n = schedule(s, grade, now);
+export function previewLabel(s: Srs, grade: Grade, now = Date.now(), o: ScheduleOptions = {}): string {
+  const n = schedule(s, grade, now, o);
   const ms = n.due - now;
   if (ms < 3_600_000) return `${Math.max(1, Math.round(ms / MIN))} min`;
   const days = Math.max(1, Math.round(n.interval));

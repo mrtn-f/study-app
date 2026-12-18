@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import { emptyDataset, type Card, type Dataset, type Deck } from '../src/types';
+import { ensureGroupPath } from '../src/lib/supersets';
+import { newSrs } from '../src/lib/importers';
+import { askedSide, effectiveOptions, optionsSummary, resetOptions, resolveOption, sanitizeOptions, setOptions, studyQueue } from '../src/lib/studyOptions';
+import { schedule } from '../src/lib/srs';
+import { DAY, startOfDay } from '../src/lib/ids';
+
+const NOW = new Date('2026-12-18T10:00:00').getTime();
+const deck = (id: string, groupId: string | null): Deck => ({ id, title: id, folderId: null, color: '#000', createdAt: 0, updatedAt: 0, groupId });
+const fresh = (id: string, deckId: string, i: number, type: Card['type'] = 'basic'): Card => ({ id, deckId, type, front: `f ${id}`, back: `b ${id}`, srs: newSrs(), createdAt: i });
+const due = (id: string, deckId: string, dueAt: number, ease = 2.5, lapses = 0): Card => ({
+  id,
+  deckId,
+  type: 'basic',
+  front: id,
+  back: id,
+  srs: { due: dueAt, interval: 3, ease, reps: 3, lapses, last: dueAt - 3 * DAY },
+  createdAt: 0,
+});
+
+/** Uni › Alg (a1, a2), top-level t; 10 new cards in each set */
+function sample(): { d: Dataset; uni: string; alg: string } {
+  let d = emptyDataset();
+  const r = ensureGroupPath(d, 'Uni / Alg');
+  d = r.d;
+  const uni = d.deckGroups.find((g) => g.title === 'Uni')!.id;
+  d = { ...d, decks: [deck('a1', r.id), deck('a2', r.id), deck('t', null)] };
+  d.cards = d.decks.flatMap((k) => Array.from({ length: 10 }, (_, i) => fresh(`${k.id}-${i}`, k.id, i)));
+  return { d, uni, alg: r.id! };
+}
+
+describe('review options', () => {
+  it('inherit from the nearest level that sets them', () => {
+    let { d, uni } = sample();
+    expect(resolveOption(d, 'a1', 'newOrder')).toEqual({ value: 'added', from: '' });
+    d = setOptions(d, 'root', { newOrder: 'random' });
+    expect(resolveOption(d, 'a1', 'newOrder')).toEqual({ value: 'random', from: 'root' });
+    d = setOptions(d, `g:${uni}`, { newOrder: 'added', direction: 'back' });
+    expect(resolveOption(d, 'a1', 'newOrder').from).toBe(`g:${uni}`);
+    expect(effectiveOptions(d, 't').newOrder).toBe('random');
+    d = setOptions(d, 'a1', { direction: 'front' });
+    expect(effectiveOptions(d, 'a1').direction).toBe('front');
+    expect(effectiveOptions(d, 'a2').direction).toBe('back');
+    d = resetOptions(d, 'a1');
+    expect(d.decks.find((k) => k.id === 'a1')!.study).toBeUndefined();
+    expect(optionsSummary(d, `g:${uni}`)).toContain('back → front');
+  });
+
+  it('daily new-card limits are budgets on every level', () => {
+    let { d, alg } = sample();
+    // root default 20 over all sets: sets take turns
+    let q = studyQueue(d, '', NOW);
+    expect(q).toHaveLength(20);
+    // a superset with its own 4 caps its two sets together
+    d = setOptions(d, `g:${alg}`, { newPerDay: 4 });
+    q = studyQueue(d, '', NOW);
+    expect(q.filter((c) => c.deckId !== 't')).toHaveLength(4);
+    expect(q.filter((c) => c.deckId === 't')).toHaveLength(10);
+    // a set limit inside it
+    d = setOptions(d, 'a1', { newPerDay: 1 });
+    expect(studyQueue(d, 'a1', NOW)).toHaveLength(1);
+    expect(studyQueue(d, `g:${alg}`, NOW).filter((c) => c.deckId === 'a2')).toHaveLength(3);
+    // what was learned today counts
+    d = { ...d, reviews: [{ cardId: 'a2-0', deckId: 'a2', at: startOfDay(NOW) + 1000, grade: 3 }], cards: d.cards.map((c) => (c.id === 'a2-0' ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)) };
+    expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(3);
+    // the root limit (settings.newPerDay) still caps everything
+    d = setOptions(d, 'root', { newPerDay: 2 });
+    expect(d.settings.newPerDay).toBe(2);
+    expect(studyQueue(d, '', NOW)).toHaveLength(1);
+  });
+
+  it('review limits, order, types and leeches', () => {
+    let { d } = sample();
+    d = setOptions(d, 'root', { newPerDay: 0 });
+    d = {
+      ...d,
+      cards: [...d.cards, due('old', 't', NOW - 5 * DAY, 2.5), due('hard', 't', NOW - DAY, 1.3), due('leech', 't', NOW - 2 * DAY, 2.5, 5), { ...fresh('gap', 't', 99, 'gap'), srs: { ...due('x', 't', NOW - DAY).srs } }],
+    };
+    expect(studyQueue(d, 't', NOW).map((c) => c.id)).toEqual(['old', 'leech', 'hard', 'gap']);
+    d = setOptions(d, 't', { reviewOrder: 'hardest', leechLapses: 4, types: ['basic'] });
+    expect(studyQueue(d, 't', NOW).map((c) => c.id)).toEqual(['hard', 'old']);
+    d = setOptions(d, 't', { reviewsPerDay: 1 });
+    expect(studyQueue(d, 't', NOW).map((c) => c.id)).toEqual(['old']);
+  });
+
+  it('new cards after, before or mixed into the reviews', () => {
+    let { d } = sample();
+    d = { ...d, cards: [...d.cards, due('r1', 't', NOW - DAY), due('r2', 't', NOW - DAY + 1)] };
+    d = setOptions(d, 't', { newPerDay: 2 });
+    const ids = () => studyQueue(d, 't', NOW).map((c) => c.id);
+    expect(ids()).toEqual(['r1', 'r2', 't-0', 't-1']);
+    d = setOptions(d, 't', { newMix: 'before' });
+    expect(ids()).toEqual(['t-0', 't-1', 'r1', 'r2']);
+    d = setOptions(d, 't', { newMix: 'mixed' });
+    expect(ids()).toEqual(['r1', 't-0', 'r2', 't-1']);
+    d = setOptions(d, 't', { newOrder: 'random', newMix: 'after' });
+    expect(ids().slice(2).sort()).toHaveLength(2);
+  });
+
+  it('timing and direction', () => {
+    let { d } = sample();
+    const o = { againMinutes: 5, graduatingDays: 2, easyDays: 6, maxDays: 10, intervalPercent: 50 };
+    expect(schedule(newSrs(), 1, NOW, o).due - NOW).toBe(5 * 60_000);
+    expect(schedule(newSrs(), 3, NOW, o).interval).toBe(2);
+    expect(schedule(newSrs(), 4, NOW, o).interval).toBe(6);
+    const long = { due: NOW, interval: 30, ease: 2.5, reps: 5, lapses: 0, last: NOW - 30 * DAY };
+    expect(schedule(long, 3, NOW, o).interval).toBe(10);
+    expect(schedule(long, 3, NOW, { intervalPercent: 50 }).interval).toBe(37.5);
+    const card = d.cards[0];
+    expect(askedSide(d, card).front).toBe(card.front);
+    d = setOptions(d, card.deckId, { direction: 'back' });
+    expect(askedSide(d, card)).toMatchObject({ front: card.back, back: card.front });
+  });
+
+  it('sanitizes values', () => {
+    expect(sanitizeOptions({ newPerDay: -3, intervalPercent: 1000, newOrder: 'nope', types: ['basic', 'x', 'basic'] })).toEqual({ newPerDay: 0, intervalPercent: 300, types: ['basic'] });
+  });
+});
