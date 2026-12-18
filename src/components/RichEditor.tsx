@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
 import { clearActiveEditor, setActiveEditor } from '../lib/editorBus';
-import { htmlToMarkdown } from '../lib/htmlToMarkdown';
+import { codeText, htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
 import { HeadingFolds } from './HeadingFolds';
@@ -18,7 +18,7 @@ import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 import { createHistory, type EditorHistory } from '../lib/editorHistory';
 import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
-import { CODE_LANGUAGES, highlightCode } from '../lib/highlight';
+import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
@@ -525,7 +525,29 @@ export function RichEditor({
       const s = window.getSelection();
       if (ref.current && s?.rangeCount) toggleList(ref.current, s.getRangeAt(0), caretListKind() ?? cur);
     }
+    // an empty line becoming a code block: made by hand (formatBlock can reach into the block above, e.g. the title row)
+    const s0 = window.getSelection();
+    const here = blockOf(s0?.anchorNode ?? null);
+    if (tag === 'pre' && cur !== 'pre' && here?.tagName === 'P' && here.parentElement === ref.current && !(here.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '') && !here.querySelector('img, .math-atom')) {
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.className = 'hljs';
+      code.append(document.createElement('br'));
+      pre.append(code);
+      here.replaceWith(pre);
+      if (!pre.nextElementSibling) {
+        // a line below it, so there is somewhere to continue writing
+        const p = document.createElement('p');
+        p.append(document.createElement('br'));
+        pre.after(p);
+      }
+      caretInto(code, false);
+      setBlockMenu(false);
+      after();
+      return;
+    }
     exec('formatBlock', tag === cur && tag !== 'p' ? 'p' : tag);
+    if (ref.current && titleRef.current) ensureTitleRow(ref.current, titleRef.current.placeholder);
     setBlockMenu(false);
     after();
   };
@@ -881,7 +903,7 @@ export function RichEditor({
       }
       if (blk && (t === '```' || t === '$$' || t === '---') && blk.tagName === 'P') {
         e.preventDefault();
-        blk.textContent = '';
+        blk.replaceChildren(document.createElement('br'));
         const r = document.createRange();
         r.setStart(blk, 0);
         s!.removeAllRanges();
@@ -1130,7 +1152,7 @@ export function RichEditor({
   }, []);
   const setCodeLang = (pre: HTMLElement, lang: string) => {
     let code = pre.querySelector('code');
-    const text = ((code ?? pre).textContent ?? '').replace(/\n$/, '');
+    const text = codeText(code ?? pre).replace(/\n$/, '');
     if (!code) {
       code = document.createElement('code');
       pre.replaceChildren(code);
@@ -1220,7 +1242,7 @@ export function RichEditor({
           }}
           title="Language of this code block"
         >
-          {c.lang || 'Plain text'} <span aria-hidden>▾</span>
+          {c.lang ? codeLanguageName(c.lang) : 'Plain text'} <span aria-hidden>▾</span>
         </button>
       ))}
 
@@ -1459,7 +1481,9 @@ function LangMenu({ at, current, onPick, onClose }: { at: { x: number; y: number
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  const opts = ['', ...CODE_LANGUAGES].filter((l) => (l || 'plain text').includes(q.trim().toLowerCase()));
+  const name = (l: string) => (l ? codeLanguageName(l) : 'Plain text');
+  const qq = q.trim().toLowerCase();
+  const opts = ['', ...[...CODE_LANGUAGES].sort((a, b) => name(a).localeCompare(name(b)))].filter((l) => !qq || name(l).toLowerCase().includes(qq) || l.includes(qq));
   useEffect(() => {
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.rt-code-lang') && onClose();
     window.addEventListener('pointerdown', away, true);
@@ -1487,7 +1511,7 @@ function LangMenu({ at, current, onPick, onClose }: { at: { x: number; y: number
       <div className="rt-lang-list">
         {opts.map((l, i) => (
           <button key={l || 'plain'} className={`${l === current ? 'on' : ''} ${i === sel ? 'sel' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(l)}>
-            {l || 'Plain text'}
+            {name(l)}
             {l === current && <span className="rt-lang-tick">✓</span>}
           </button>
         ))}

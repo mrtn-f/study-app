@@ -386,3 +386,15 @@ describe('title row in the note editor', () => {
     expect(root.children[1].tagName).toBe('UL');
   });
 });
+
+import { codeText } from '../src/lib/htmlToMarkdown';
+describe('code blocks typed in the editor', () => {
+  it('keeps the lines whether they are <br>s or <div>s', () => {
+    const pre = document.createElement('pre');
+    pre.innerHTML = '<code>a = 1<br>b = 2<div>c = 3</div><div>d = 4</div></code>';
+    expect(codeText(pre)).toBe('a = 1\nb = 2\nc = 3\nd = 4\n');
+    const d = document.createElement('div');
+    d.append(pre);
+    expect(htmlToMarkdown(d)).toBe('```\na = 1\nb = 2\nc = 3\nd = 4\n```\n');
+  });
+});

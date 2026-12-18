@@ -143,6 +143,29 @@ const lines = (text: string) =>
     .map(escapeLineStart)
     .join('  \n');
 
+/**
+ * The text of a code block as it looks: lines typed in the editor can be <br>s or <div>s inside the <pre>, which
+ * textContent would run together into one line.
+ */
+export function codeText(el: Node): string {
+  let out = '';
+  const walk = (n: Node) => {
+    n.childNodes.forEach((c) => {
+      if (c.nodeType === 3) out += (c.textContent ?? '').replace(/\u200b/g, '');
+      else if (c.nodeType === 1) {
+        const t = (c as HTMLElement).tagName;
+        if (t === 'BR') return void (out += '\n');
+        const block = t === 'DIV' || t === 'P';
+        if (block && out && !out.endsWith('\n')) out += '\n';
+        walk(c);
+        if (block && !out.endsWith('\n')) out += '\n';
+      }
+    });
+  };
+  walk(el);
+  return out.replace(/\u00a0/g, ' ');
+}
+
 function block(el: HTMLElement): string {
   const tag = el.tagName.toLowerCase();
   if (el.classList.contains('math-atom') || el.classList.contains('math-block')) return `$$\n${el.dataset.tex ?? ''}\n$$`;
@@ -152,7 +175,7 @@ function block(el: HTMLElement): string {
   if (tag === 'pre') {
     const code = el.querySelector('code');
     const lang = /language-(\S+)/.exec(code?.className ?? '')?.[1] ?? '';
-    return `\`\`\`${lang}\n${(code ?? el).textContent?.replace(/\n$/, '') ?? ''}\n\`\`\``;
+    return `\`\`\`${lang}\n${codeText(code ?? el).replace(/\n$/, '')}\n\`\`\``;
   }
   if (tag === 'blockquote') {
     const inner = blocks(el);
