@@ -33,26 +33,47 @@ export function splitTitleLine(content: string, title: string, auto = false): { 
   return { body: content, join: (b) => b };
 }
 
-/** the first line of text names a note that has no title of its own */
-export const titleFrom = (md: string) =>
-  stripLineGens(md)
-    .split('\n')
-    .find((l) => l.trim() && !/^!\[/.test(l.trim()))
-    ?.replace(/^[#>\-*\d.\s[\]]+/, '')
-    .replace(/[=*_`$]/g, '')
-    .trim()
-    .slice(0, 60) || UNTITLED;
+/** Markdown escapes (`\$`, `\*` …) → private placeholders, so the mark-stripping below leaves those signs alone */
+const hideEscapes = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => `\ue000${c.charCodeAt(0)}\ue001`);
+const showEscapes = (s: string) => s.replace(/\ue000(\d+)\ue001/g, (_, n: string) => String.fromCharCode(Number(n)));
+/** a line with nothing but empty-line markers (`&nbsp;`, nbsp, zero-width spaces) */
+const blankLine = (l: string) => !l.replace(/&nbsp;|[\u00a0\u200b\s]/g, '');
+
+/** the first line of text names a note that has no title of its own; a to-do there becomes "todo: …" */
+export function titleFrom(md: string): string {
+  const line = stripLineGens(md).split('\n').find((l) => !blankLine(l) && !/^!\[/.test(l.trim()));
+  if (!line) return UNTITLED;
+  const todo = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s*(.*)$/.exec(line);
+  const text = hideEscapes(todo ? todo[1] : line)
+    .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)*/, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/[=*_`$]/g, '');
+  const t = showEscapes(text).replace(/\s+/g, ' ').trim();
+  return (todo ? `todo: ${t}`.trim() : t).slice(0, 60) || UNTITLED;
+}
+
+/** text pasted into a title: its first line is the title, the lines after it start the text (null = one line) */
+export function splitPastedTitle(text: string): { first: string; rest: string } | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  while (lines.length && !lines[0].trim()) lines.shift();
+  if (lines.length < 2) return null;
+  const first = lines[0].trim().replace(/^#{1,6}\s+/, '');
+  const rest = lines.slice(1).join('\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+  return { first, rest };
+}
 
 /** text of a note for previews: no title line, no Markdown marks */
 export function snippet(md = '', title = '', len = 160, auto = false): string {
-  return stripLineGens(splitTitleLine(md, title, auto).body)
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/\$\$?([^$]*)\$\$?/g, '$1')
-    .replace(/==(?:\{\w+\})?/g, '')
-    .replace(/[#>*_`[\]]/g, '')
+  return showEscapes(
+    hideEscapes(stripLineGens(splitTitleLine(md, title, auto).body))
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/\$\$?([^$]*)\$\$?/g, '$1')
+      .replace(/==(?:\{\w+\})?/g, '')
+      .replace(/[#>*_`[\]]/g, ''),
+  )
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, len);

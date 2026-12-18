@@ -50,7 +50,8 @@ export function printNote(page: HTMLElement | null, title: string, addTitle = fa
   const clone = page.cloneNode(true) as HTMLElement;
   if (addTitle) clone.prepend(Object.assign(document.createElement('h1'), { className: 'ne-print-title', textContent: title }));
   clone.querySelectorAll('[contenteditable]').forEach((n) => n.removeAttribute('contenteditable'));
-  clone.querySelectorAll('input.ne-title').forEach((n) => n.replaceWith(Object.assign(document.createElement('h1'), { className: 'ne-print-title', textContent: title })));
+  // the title row of the editor (lib/titleRow.ts) prints as the title, also when it only shows the ghost title
+  clone.querySelectorAll('input.ne-title, .ne-title-row, .rt-code-lang').forEach((n) => n.replaceWith(Object.assign(document.createElement(n.classList.contains('rt-code-lang') ? 'span' : 'h1'), { className: n.classList.contains('rt-code-lang') ? '' : 'ne-print-title', textContent: n.classList.contains('rt-code-lang') ? '' : title })));
   w.document.write(`<!DOCTYPE html><html data-design="launcher"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title>${styles}
 <style>body{background:#fff;color:#15161c;margin:0;padding:32px}.ne-page{box-shadow:none!important;background:none!important;margin:0 auto}.nf-bar,.nf-size{display:none}.ne-print-title{font-size:30px;margin:0 0 12px}@media print{body{padding:0}}</style></head>
 <body>${clone.outerHTML}</body></html>`);

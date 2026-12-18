@@ -14,7 +14,7 @@ import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { Navigator } from '../components/Navigator';
 import { resolveWiki } from '../components/WindowManager';
-import { RichEditor, type RichApi } from '../components/RichEditor';
+import { RichEditor, pasteIntoTitle, type RichApi } from '../components/RichEditor';
 import { Icon } from '../components/Icon';
 import { Popover } from '../components/FolderPicker';
 import { toast } from '../components/Toast';
@@ -625,6 +625,31 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
               boxRef.current?.querySelector<HTMLElement>('.rt')?.focus();
             }
           }}
+          onPaste={(e) =>
+            pasteIntoTitle(e, item && ownTitle ? item.title : '', (title, rest) => {
+              setOwnTitle(true);
+              const cur = item?.content ?? '';
+              const was = { title: item?.title ?? UNTITLED, own: ownTitle };
+              // undo takes the pasted title back together with the pasted text
+              if (rest)
+                api.current?.tagNext(
+                  () => {
+                    setOwnTitle(was.own);
+                    const nid = idRef.current;
+                    if (!nid) return;
+                    update((d) => {
+                      const items = d.items.map((i) => (i.id === nid ? { ...i, title: was.own ? was.title : i.content?.trim() ? titleFrom(i.content) : UNTITLED, autoTitle: !was.own } : i));
+                      const n = items.find((i) => i.id === nid);
+                      // nothing left: the note was only made by the paste, so it goes again
+                      return n && isEmptyNote(n) ? uncreate({ ...d, items }, nid) : { ...d, items };
+                    });
+                  },
+                  () => (setOwnTitle(true), idRef.current && update((d) => ({ ...d, items: d.items.map((i) => (i.id === idRef.current ? { ...i, title, autoTitle: false } : i)) }))),
+                );
+              change({ title, autoTitle: false, content: rest ? (cur.trim() ? `${rest}\n${cur}` : rest) : cur });
+              return boxRef.current?.querySelector<HTMLElement>('.rt') ?? null;
+            })
+          }
           aria-label="Title of a new note"
         />
         {isOpen && (

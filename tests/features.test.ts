@@ -248,6 +248,157 @@ describe('editor lists', () => {
   });
 });
 
+import { escapeText } from '../src/lib/htmlToMarkdown';
+import { createHistory } from '../src/lib/editorHistory';
+describe('plain signs typed in the Text editor stay plain in Markdown', () => {
+  const round = (html: string) => {
+    const d = document.createElement('div');
+    d.innerHTML = html;
+    const md = htmlToMarkdown(d);
+    const back = document.createElement('div');
+    back.innerHTML = renderMarkdown(md, { editable: true });
+    return { md, text: back.textContent?.trim() };
+  };
+  it('escapes $, \\, *, ==, [[ and entities', () => {
+    expect(escapeText('cost $5 and $x$')).toBe('cost \\$5 and \\$x\\$');
+    expect(escapeText('a\\b')).toBe('a\\\\b');
+    expect(escapeText('snake_case _em_')).toBe('snake_case \\_em\\_');
+    for (const t of ['cost $5 and $x$', 'C:\\path\\to', '2 * 3 * 4', 'a ==b== c', '[[not a link]]', '[x](y)', '&nbsp; literally', 'a <u>tag</u>', 'x ~~y~~'])
+      expect(round(`<p>${t.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).text).toBe(t);
+  });
+  it('a line that looks like a block stays text', () => {
+    for (const t of ['1. not a list', '- not a bullet', '# not a heading', '> not a quote', '---'])
+      expect(round(`<p>${t.replace(/>/g, '&gt;')}</p>`).text).toBe(t);
+    expect(round('<p>a<br>2. b</p>').md).toBe('a  \n2\\. b\n');
+  });
+  it('real formatting still round-trips', () => {
+    const md = 'Some **bold** and $x^2$ and ==mark== and [[Note]]\n';
+    const d = document.createElement('div');
+    d.innerHTML = renderMarkdown(md, { editable: true });
+    expect(htmlToMarkdown(d)).toBe(md);
+  });
+});
+
+describe('editor lists from pasted lines', () => {
+  it('every line of a pasted paragraph becomes its own bullet', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>milk<br>eggs<br>bread</p>';
+    document.body.append(root);
+    const r = document.createRange();
+    r.selectNodeContents(root);
+    toggleList(root, r, 'ul');
+    expect(htmlToMarkdown(root)).toBe('- milk\n- eggs\n- bread\n');
+    root.remove();
+  });
+  it('only the selected lines', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>a<br>b<br>c</p>';
+    document.body.append(root);
+    const p = root.firstElementChild!;
+    const r = document.createRange();
+    r.setStart(p.childNodes[2], 0);
+    r.setEnd(p.childNodes[4], 1);
+    toggleList(root, r, 'todo');
+    expect(htmlToMarkdown(root)).toBe('a\n\n- [ ] b\n- [ ] c\n');
+    root.remove();
+  });
+});
+
+describe('editor undo', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  it('undoes and redoes a list made by hand', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>a</p><p>b</p>';
+    document.body.append(root);
+    let restored = 0;
+    const h = createHistory(root, () => restored++);
+    const r = document.createRange();
+    r.selectNodeContents(root);
+    toggleList(root, r, 'ul');
+    await tick();
+    expect(root.innerHTML).toContain('<ul>');
+    expect(h.undo()).toBe(true);
+    expect(root.innerHTML).toBe('<p>a</p><p>b</p>');
+    expect(h.undo()).toBe(false);
+    expect(h.redo()).toBe(true);
+    expect(root.innerHTML).toContain('<ul>');
+    expect(restored).toBe(2);
+    h.stop();
+    root.remove();
+  });
+  it('steps one change at a time', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p>x</p>';
+    document.body.append(root);
+    const h = createHistory(root, () => {});
+    root.firstElementChild!.append(' one');
+    await tick();
+    root.append(Object.assign(document.createElement('p'), { textContent: 'two' }));
+    await tick();
+    h.undo();
+    expect(root.innerHTML).toBe('<p>x one</p>');
+    h.undo();
+    expect(root.innerHTML).toBe('<p>x</p>');
+    h.stop();
+    root.remove();
+  });
+});
+
+describe('editor undo with the title', () => {
+  it('a tagged change undoes and redoes the outside part too', async () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<p><br></p>';
+    document.body.append(root);
+    let title = '';
+    const h = createHistory(root, () => {});
+    h.tagNext(() => (title = ''), () => (title = 'T'));
+    title = 'T';
+    root.innerHTML = '<p>pasted</p>';
+    await new Promise((r) => setTimeout(r, 0));
+    h.undo();
+    expect(title).toBe('');
+    expect(root.innerHTML).toBe('<p><br></p>');
+    h.redo();
+    expect(title).toBe('T');
+    h.stop();
+    root.remove();
+  });
+});
+
+import { ensureTitleRow, titleRowHtml } from '../src/lib/titleRow';
+describe('title row in the note editor', () => {
+  it('is skipped in the Markdown and comes back when everything was deleted', () => {
+    const root = document.createElement('div');
+    root.innerHTML = titleRowHtml('My note', 'Title') + '<p>text</p>';
+    expect(htmlToMarkdown(root)).toBe('text\n');
+    root.innerHTML = '<p><br></p>';
+    const { row, made } = ensureTitleRow(root, 'Title');
+    expect(made).toBe(true);
+    expect(root.firstElementChild).toBe(row);
+  });
+  it('stays plain text and lets merged blocks out', () => {
+    const root = document.createElement('div');
+    root.innerHTML = titleRowHtml('', 'Title');
+    const row = root.firstElementChild as HTMLElement;
+    row.innerHTML = 'A <b>bold</b> title<ul><li>x</li></ul>';
+    ensureTitleRow(root, 'Title');
+    expect(row.innerHTML).toBe('A bold title');
+    expect(root.children[1].tagName).toBe('UL');
+  });
+});
+
+import { codeText } from '../src/lib/htmlToMarkdown';
+describe('code blocks typed in the editor', () => {
+  it('keeps the lines whether they are <br>s or <div>s', () => {
+    const pre = document.createElement('pre');
+    pre.innerHTML = '<code>a = 1<br>b = 2<div>c = 3</div><div>d = 4</div></code>';
+    expect(codeText(pre)).toBe('a = 1\nb = 2\nc = 3\nd = 4\n');
+    const d = document.createElement('div');
+    d.append(pre);
+    expect(htmlToMarkdown(d)).toBe('```\na = 1\nb = 2\nc = 3\nd = 4\n```\n');
+  });
+});
+
 describe('gallery block', () => {
   const md = ['Before', '', '::: gallery l', '![Mitochondria \\] zoomed](file:b_abc123) The powerhouse, 40×', '![](https://example.com/x.png)', ':::', '', 'After', ''].join('\n');
   it('round-trips through the editor', () => {

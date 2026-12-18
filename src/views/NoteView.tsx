@@ -261,6 +261,8 @@ export function NoteView({
                   const sel = v.slice(s, en);
                   if (c === 'math-inline') typeInto(ta, s, en, `$${sel || 'x'}$`, s + 1, s + 1 + (sel || 'x').length);
                   else if (c === 'math-block') typeInto(ta, s, en, `\n$$\n${sel || 'x'}\n$$\n`, s + 4, s + 4 + (sel || 'x').length);
+                  else if (c === 'undo' || c === 'redo') (ta.focus(), document.execCommand(c));
+                  else if (c === 'code-lang') return;
                   else if (c === 'gallery') typeInto(ta, s, en, `\n::: gallery m\n![Header](image url) Caption\n:::\n`, s + 17, s + 23);
                   else if (c === 'linegen') typeInto(ta, en, en, '\n```linegen\n```\n', en + 16, en + 16);
                   else if (c === 'highlight') typeInto(ta, s, en, `==${sel}==`, s + 2, en + 2);

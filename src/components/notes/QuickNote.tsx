@@ -20,6 +20,7 @@ import { toast } from '../Toast';
 import { MOD } from '../Search';
 import { dropEmptyDrafts, isEmptyNote, newNote, uncreate } from '../../lib/notes';
 import { NoteEditor } from './NoteEditor';
+import { caretInto } from '../../lib/titleRow';
 import { ConfirmHost, confirmNote } from './Confirm';
 import { CollectionListHost } from './Collections';
 
@@ -98,7 +99,13 @@ export function QuickNoteHost() {
         setClosing(false);
         setFocused(true);
         setShown(true);
-        window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.ne-title')?.focus(), 60);
+        window.setTimeout(() => {
+          // the title is the first row of the note's text (lib/titleRow.ts)
+          const row = boxRef.current?.querySelector<HTMLElement>('.ne-title-row');
+          if (!row) return;
+          (row.parentElement as HTMLElement | null)?.focus();
+          caretInto(row);
+        }, 60);
       }
       return;
     }

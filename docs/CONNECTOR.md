@@ -17,6 +17,9 @@ describes the note-only Markdown for picture galleries (`::: gallery m` … `:::
 line; a chosen preview cutout is the link title `"crop:x,y,zoom"` or `"crop:free,l,t,w,h"` past the picture's edges; `::: gallery m
 scroll` scrolls inside, two rows high) and asks Claude to keep existing `file:<id>` picture
 sources and cutouts unchanged.
+They also say how notes are written: signs the app's Text editor would otherwise read as Markdown are saved escaped
+(`\$5`, `\*`, `\\`, `1\. not a list`), so Claude writes a literal dollar sign as `\$` (an unescaped `$…$` is math), and
+a note without a typed title is named after its first line (`todo: …` when that is a to-do).
 
 | Tool | What it does |
 | --- | --- |

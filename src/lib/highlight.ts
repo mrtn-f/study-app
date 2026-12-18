@@ -56,3 +56,11 @@ export function highlightCode(code: string, lang: string): string | null {
 }
 
 export const CODE_LANGUAGES = Object.keys(LANGS);
+
+/** how a language is named in menus (C++, C#, JavaScript …) */
+export const CODE_LANGUAGE_NAMES: Record<string, string> = {
+  bash: 'Bash', c: 'C', cpp: 'C++', csharp: 'C#', css: 'CSS', go: 'Go', java: 'Java', javascript: 'JavaScript', json: 'JSON',
+  kotlin: 'Kotlin', latex: 'LaTeX', markdown: 'Markdown', matlab: 'MATLAB', php: 'PHP', python: 'Python', r: 'R', ruby: 'Ruby',
+  rust: 'Rust', shell: 'Shell', sql: 'SQL', swift: 'Swift', typescript: 'TypeScript', xml: 'HTML / XML', yaml: 'YAML',
+};
+export const codeLanguageName = (l: string) => CODE_LANGUAGE_NAMES[l] ?? (hljs.getLanguage(l)?.name || l);

@@ -108,6 +108,7 @@ export function SettingsPage() {
           <HighlightSettings />
         </section>
 
+        <NoteSettings />
         <NotebookSettings />
 
         <ShortcutSettings />
@@ -624,6 +625,34 @@ function DemoSettings() {
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Settings → Notes: line spacing (App.tsx sets html[data-line-spacing], notes.css) */
+function NoteSettings() {
+  const { ui, setUi } = useUi();
+  const spacing = ui['notes.lineSpacing'] === 'roomy' ? 'roomy' : 'tight';
+  return (
+    <section className="set-group">
+      <h2>Notes</h2>
+      <div className="set-row">
+        <div>
+          <b>Line spacing</b>
+          <p className="muted">
+            {spacing === 'tight'
+              ? 'Tight: a new line made with Enter sits as close as pasted lines and list items.'
+              : 'Roomy: every line made with Enter gets a small gap below it, like a paragraph.'}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Line spacing">
+          {(['tight', 'roomy'] as const).map((v) => (
+            <button key={v} role="radio" aria-checked={spacing === v} className={spacing === v ? 'on' : ''} onClick={() => setUi('notes.lineSpacing', v)}>
+              {v === 'tight' ? 'Tight' : 'Roomy'}
+            </button>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }

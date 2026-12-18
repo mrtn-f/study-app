@@ -14,11 +14,15 @@ import { activeEditorEl, clearActiveEditor, setActiveEditor } from '../lib/edito
 import { appendLine, detachGen, genSpots, lineGenHtml, lineGenIndexFor, lineGensIn, placeGen, splitListAfter, type GenSpot } from '../lib/lineGen';
 import { LineGenDock, type DockEntry } from './LineGenDock';
 import { toast } from './Toast';
-import { htmlToMarkdown } from '../lib/htmlToMarkdown';
+import { codeText, htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
+import { createHistory, type EditorHistory } from '../lib/editorHistory';
+import { splitPastedTitle } from '../lib/notes';
+import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
+import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
 import { galleryAspect, openGalleryViewer } from './GalleryViewer';
 import { readRichClipboard, richClipboardAvailable } from '../lib/api';
@@ -63,6 +67,10 @@ export interface RichApi {
   /** write the DOM back to Markdown now */
   save: () => void;
   active: () => { b: boolean; i: boolean; u: boolean; s: boolean; block: string };
+  /** the next change to the text and something outside it (the title) are one undo step */
+  tagNext: (undo: () => void, redo: () => void) => void;
+  /** caret into the title row (titleRow mode) */
+  focusTitle: (atEnd?: boolean) => void;
 }
 
 /** the element that scrolls an editor (its pane, else the page) */
@@ -143,6 +151,42 @@ export function keepLines(text: string): string {
     .join('');
 }
 
+/**
+ * Text with several lines pasted into a note's title field: the first line goes into the title (at the caret), the
+ * lines after it become the start of the text, keeping their line breaks. `apply(title, restMarkdown)` stores both and
+ * returns the editor; the caret goes to the end of the pasted text there. A single line pastes as usual.
+ */
+export function pasteIntoTitle(e: React.ClipboardEvent<HTMLInputElement>, current: string, apply: (title: string, rest: string) => HTMLElement | null) {
+  const parts = splitPastedTitle(e.clipboardData.getData('text/plain'));
+  if (!parts) return;
+  e.preventDefault();
+  const t = e.currentTarget;
+  const a = t.selectionStart ?? current.length;
+  const b = t.selectionEnd ?? current.length;
+  const title = current.slice(0, a) + parts.first + current.slice(b);
+  const rest = parts.rest ? `${keepLines(parts.rest)}\n` : '';
+  const editor = apply(title, rest);
+  window.setTimeout(() => {
+    if (!rest || !editor) {
+      t.focus();
+      t.setSelectionRange(a + parts.first.length, a + parts.first.length);
+      return;
+    }
+    // the pasted lines are the first blocks of the text: count them and put the caret after the last one
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderMarkdown(rest, { editable: true });
+    const n = Math.max(1, Array.from(tmp.childNodes).filter((c) => c.nodeType === 1).length);
+    const last = editor.children[Math.min(n, editor.children.length) - 1];
+    editor.focus();
+    const r = document.createRange();
+    r.selectNodeContents(last ?? editor);
+    r.collapse(false);
+    const s = window.getSelection();
+    s?.removeAllRanges();
+    s?.addRange(r);
+  }, 40);
+}
+
 export function RichEditor({
   value,
   onChange,
@@ -152,9 +196,12 @@ export function RichEditor({
   placeholder,
   onImage,
   foldId,
+  titleRow,
   foldPlace,
   onPicMoved,
 }: {
+  /** Notes: the title is the first row of the text (lib/titleRow.ts); its text is reported through onChange */
+  titleRow?: { text: string; placeholder: string; onChange: (title: string) => void };
   /** remembers which headings are folded (the note's id) */
   foldId?: string;
   /** where the fold arrows sit: left of the page (default) or right after the heading once the caret left it */
@@ -188,13 +235,34 @@ export function RichEditor({
   const [link, setLink] = useState<(Pos & { q: string; sel: number }) | null>(null);
   const [active, setActive] = useState({ b: false, i: false, u: false, s: false, block: 'p', hl: '' });
 
+  // the title row (Notes): its latest props, and the text last reported
+  const titleRef = useRef(titleRow);
+  titleRef.current = titleRow;
+  const lastTitle = useRef(titleRow?.text ?? '');
+  const rowEl = () => (titleRef.current && ref.current ? ref.current.querySelector<HTMLElement>(':scope > .ne-title-row') : null);
+
   // (re)render when the page changes from outside (another view, the connector, undo in Markdown view)
   useLayoutEffect(() => {
     if (!ref.current || value === last.current) return;
-    ref.current.innerHTML = renderMarkdown(value, { editable: true }) || '<p><br></p>';
+    const row = rowEl();
+    const head = titleRow ? titleRowHtml(row ? titleRowText(row) : titleRow.text, titleRow.placeholder) : '';
+    ref.current.innerHTML = head + (renderMarkdown(value, { editable: true }) || '<p><br></p>');
     ref.current.querySelectorAll('input[type=checkbox]').forEach((b) => b.removeAttribute('disabled'));
     last.current = value;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  // the title changed from outside (renamed in a menu, undo of a paste …): only the row changes
+  useLayoutEffect(() => {
+    const row = rowEl();
+    if (!row || !titleRow) return;
+    if (row.dataset.placeholder !== titleRow.placeholder) row.dataset.placeholder = titleRow.placeholder;
+    if (titleRow.text === lastTitle.current) return;
+    lastTitle.current = titleRow.text;
+    if (titleRowText(row).trim() === titleRow.text.trim()) return;
+    row.textContent = titleRow.text;
+    if (!titleRow.text) row.append(document.createElement('br'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [titleRow?.text, titleRow?.placeholder]);
 
   // search actions (Insert inline math …) act on the editor used last
   const cmdRef = useRef<(c: string) => void>(() => {});
@@ -230,22 +298,46 @@ export function RichEditor({
     document.execCommand('styleWithCSS', false, 'false');
   }, []);
 
-  const save = useCallback(
-    (now = false) => {
-      window.clearTimeout(timer.current);
-      const run = () => {
-        if (!ref.current) return;
-        const md = htmlToMarkdown(ref.current);
-        if (md === last.current) return;
+  // the latest onChange: a save from a timer or the unmount must not use an old one (it would undo a title set since)
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const save = useCallback((now = false) => {
+    window.clearTimeout(timer.current);
+    const run = () => {
+      if (!ref.current) return;
+      const md = htmlToMarkdown(ref.current);
+      if (md !== last.current) {
         last.current = md;
-        onChange(md);
-      };
-      if (now) run();
-      else timer.current = window.setTimeout(run, 250);
-    },
-    [onChange],
-  );
+        onChangeRef.current(md);
+      }
+      // the title row after the text, so a title set here wins over one taken from the first line
+      const row = rowEl();
+      if (row && titleRef.current) {
+        const t = titleRowText(row).trim();
+        if (t !== lastTitle.current.trim()) {
+          lastTitle.current = t;
+          titleRef.current.onChange(t);
+        }
+      }
+    };
+    if (now) run();
+    else timer.current = window.setTimeout(run, 250);
+  }, []);
   useEffect(() => () => save(true), [save]);
+
+  // ⌘Z / ⇧⌘Z: our own history, because lists, to-dos and math are built with the DOM (lib/editorHistory.ts)
+  const hist = useRef<EditorHistory | null>(null);
+  const restored = useRef(() => {});
+  restored.current = () => {
+    save(true);
+    document.dispatchEvent(new Event('selectionchange'));
+  };
+  useEffect(() => {
+    if (!ref.current) return;
+    const h = createHistory(ref.current, () => restored.current());
+    hist.current = h;
+    return () => h.stop();
+  }, []);
 
   /* ---------------------------------------------------------- selection */
   const inEditor = (n: Node | null) => !!n && !!ref.current?.contains(n);
@@ -347,6 +439,45 @@ export function RichEditor({
       r.collapse(false);
       s.addRange(r);
     }
+  };
+
+  /** title row: the first block of the text below it (made when there is none) */
+  const bodyStart = (): HTMLElement | null => {
+    const row = rowEl();
+    if (!row) return null;
+    let first = row.nextElementSibling as HTMLElement | null;
+    if (!first) {
+      first = document.createElement('p');
+      first.append(document.createElement('br'));
+      row.after(first);
+    }
+    return first;
+  };
+  /** the caret is in the title row: move it to the start of the text (for inserts, blocks, pictures) */
+  const outOfTitle = () => {
+    const s = window.getSelection();
+    if (!s?.rangeCount || !titleRowOf(s.anchorNode)) return;
+    const b = bodyStart();
+    if (b) caretInto(b, false);
+  };
+  /** a selection that starts in the title row starts at the text instead (block types never touch the title);
+   *  false when it lies wholly in the title */
+  const clampOutOfTitle = (): boolean => {
+    const s = window.getSelection();
+    const row = rowEl();
+    if (!row || !s?.rangeCount) return true;
+    const r = s.getRangeAt(0);
+    const startIn = row.contains(r.startContainer) || r.startContainer === ref.current && r.startOffset === 0;
+    if (!startIn) return true;
+    if (row.contains(r.endContainer)) return false;
+    const b = bodyStart();
+    if (!b) return false;
+    const nr = document.createRange();
+    nr.setStart(b, 0);
+    nr.setEnd(r.endContainer, r.endOffset);
+    s.removeAllRanges();
+    s.addRange(nr);
+    return true;
   };
 
   /* ---------------------------------------------------------- formatting */
@@ -624,6 +755,7 @@ export function RichEditor({
   /** bulleted / numbered / to-do list from the selected lines (or back to text); see lib/editorLists.ts */
   const listCmd = (kind: ListKind) => {
     restoreRange();
+    if (!clampOutOfTitle()) return;
     const s = window.getSelection();
     if (!ref.current || !s?.rangeCount || !ref.current.contains(s.anchorNode)) return;
     toggleList(ref.current, s.getRangeAt(0), kind);
@@ -640,13 +772,36 @@ export function RichEditor({
   const setBlock = (tag: string) => {
     if (tag === 'ul' || tag === 'ol') return listCmd(tag);
     restoreRange();
+    if (!clampOutOfTitle()) return;
     const cur = active.block;
     if (cur === 'ul' || cur === 'ol') {
       // out of the list first, keeping the text
       const s = window.getSelection();
       if (ref.current && s?.rangeCount) toggleList(ref.current, s.getRangeAt(0), caretListKind() ?? cur);
     }
+    // an empty line becoming a code block: made by hand (formatBlock can reach into the block above, e.g. the title row)
+    const s0 = window.getSelection();
+    const here = blockOf(s0?.anchorNode ?? null);
+    if (tag === 'pre' && cur !== 'pre' && here?.tagName === 'P' && here.parentElement === ref.current && !(here.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '') && !here.querySelector('img, .math-atom')) {
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.className = 'hljs';
+      code.append(document.createElement('br'));
+      pre.append(code);
+      here.replaceWith(pre);
+      if (!pre.nextElementSibling) {
+        // a line below it, so there is somewhere to continue writing
+        const p = document.createElement('p');
+        p.append(document.createElement('br'));
+        pre.after(p);
+      }
+      caretInto(code, false);
+      setBlockMenu(false);
+      after();
+      return;
+    }
     exec('formatBlock', tag === cur && tag !== 'p' ? 'p' : tag);
+    if (ref.current && titleRef.current) ensureTitleRow(ref.current, titleRef.current.placeholder);
     setBlockMenu(false);
     after();
   };
@@ -1070,7 +1225,7 @@ export function RichEditor({
   const markdownShortcut = (): boolean => {
     const s = window.getSelection();
     const blk = blockOf(s?.anchorNode ?? null);
-    if (!s?.isCollapsed || !blk || blk.tagName === 'PRE') return false;
+    if (!s?.isCollapsed || !blk || blk.tagName === 'PRE' || isTitleRow(blk)) return false;
     const before = (blk.textContent ?? '').slice(0, s.anchorOffset);
     if (s.anchorNode?.nodeType !== 3 || blk.firstChild !== s.anchorNode && blk.firstChild?.firstChild !== s.anchorNode) return false;
     const map: Record<string, () => void> = {
@@ -1100,6 +1255,16 @@ export function RichEditor({
     if (c === 'math-inline') openMath(false);
     else if (c === 'math-block') openMath(true);
     else if (c === 'highlight') wrapInline('mark', markAt(window.getSelection()) ? '' : 'hl-yellow');
+    else if (c === 'undo') hist.current?.undo();
+    else if (c === 'redo') hist.current?.redo();
+    else if (c === 'code-lang') {
+      // the code block the caret is in, else the first one
+      const n = window.getSelection()?.anchorNode ?? null;
+      const pre = ((n instanceof Element ? n : n?.parentElement)?.closest('pre') as HTMLElement | null) ?? ref.current?.querySelector<HTMLElement>('pre') ?? null;
+      if (!pre || !ref.current?.contains(pre)) return;
+      const r = pre.getBoundingClientRect();
+      setLangMenu({ pre, x: r.right - 8, y: r.top + 32, q: '' });
+    }
     else if (c === 'move-section') {
       const s = window.getSelection();
       if (!s?.rangeCount || s.isCollapsed) return;
@@ -1411,8 +1576,15 @@ export function RichEditor({
         return setSlash(null);
       }
     }
+    if (titleKeys(e)) return;
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
+      if (k === 'z' || k === 'y') {
+        e.preventDefault();
+        if (k === 'z' && !e.shiftKey) hist.current?.undo();
+        else hist.current?.redo();
+        return;
+      }
       if (k === 'b' || k === 'i' || k === 'u') {
         e.preventDefault();
         return fmt(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline');
@@ -1496,7 +1668,7 @@ export function RichEditor({
       }
       if (blk && (t === '```' || t === '$$' || t === '---') && blk.tagName === 'P') {
         e.preventDefault();
-        blk.textContent = '';
+        blk.replaceChildren(document.createElement('br'));
         const r = document.createRange();
         r.setStart(blk, 0);
         s!.removeAllRanges();
@@ -1512,10 +1684,85 @@ export function RichEditor({
     }
   };
 
+  /**
+   * The title row's rules: Enter goes down into the text (taking the words after the caret along), Backspace at the
+   * start of the text goes up into the title without merging (an empty first line goes away), the title itself can't
+   * be deleted or merged into. True when the key was handled here.
+   */
+  const titleKeys = (e: RKeyboardEvent<HTMLDivElement>): boolean => {
+    const row = rowEl();
+    const s = window.getSelection();
+    if (!row || !s?.rangeCount || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const r = s.getRangeAt(0);
+    const inRow = row.contains(r.startContainer) && row.contains(r.endContainer);
+    const textBefore = (box: Node) => {
+      const pre = document.createRange();
+      pre.setStart(box, 0);
+      pre.setEnd(r.startContainer, r.startOffset);
+      const f = pre.cloneContents();
+      return !!f.textContent?.replace(/\u200b/g, '') || !!f.querySelector?.('img, .math-atom, input, hr');
+    };
+    const textAfter = (box: Node) => {
+      const post = document.createRange();
+      post.setStart(r.endContainer, r.endOffset);
+      post.setEnd(box, box.childNodes.length);
+      return !!post.toString().replace(/\u200b/g, '');
+    };
+    if (inRow && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      r.deleteContents();
+      const tail = document.createRange();
+      tail.setStart(r.startContainer, r.startOffset);
+      tail.setEnd(row, row.childNodes.length);
+      const rest = tail.toString().replace(/\u200b/g, '').trim() ? tail.extractContents() : null;
+      if (!row.textContent) row.replaceChildren(document.createElement('br'));
+      let target = bodyStart()!;
+      if (rest) {
+        const p = document.createElement('p');
+        p.append(rest);
+        row.after(p);
+        target = p;
+      }
+      caretInto(target, false);
+      save();
+      return true;
+    }
+    if (inRow && r.collapsed && e.key === 'Backspace' && !textBefore(row)) {
+      // the start of the title: nothing to delete into
+      e.preventDefault();
+      return true;
+    }
+    if (inRow && r.collapsed && e.key === 'Delete' && !textAfter(row)) {
+      // the end of the title: the text below doesn't move up into it
+      e.preventDefault();
+      return true;
+    }
+    const first = row.nextElementSibling as HTMLElement | null;
+    // Backspace at the start of the first item of a list right under the title takes its bullet / number / box away
+    // first; the next Backspace goes on into the title
+    const li = (r.startContainer instanceof Element ? r.startContainer : r.startContainer.parentElement)?.closest('li');
+    if (e.key === 'Backspace' && r.collapsed && li && first && /^(UL|OL)$/.test(first.tagName) && li === first.firstElementChild && !textBefore(li)) {
+      e.preventDefault();
+      const todo = !!li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+      toggleList(ref.current!, r, todo ? 'todo' : (first.tagName.toLowerCase() as ListKind));
+      save();
+      return true;
+    }
+    if (e.key === 'Backspace' && r.collapsed && first?.contains(r.startContainer) && /^(P|DIV|H[1-6]|BLOCKQUOTE)$/.test(first.tagName) && !textBefore(first)) {
+      e.preventDefault();
+      const empty = !first.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !first.querySelector('img, .math-atom, input, hr');
+      if (empty && first.nextElementSibling) first.remove();
+      caretInto(row);
+      save();
+      return true;
+    }
+    return false;
+  };
+
   /** typing "$x^2$" in a line turns it into inline math as soon as the closing $ is typed */
   const inlineMathShortcut = (): boolean => {
     const s = window.getSelection();
-    if (!s?.isCollapsed || s.anchorNode?.nodeType !== 3 || blockOf(s.anchorNode)?.tagName === 'PRE') return false;
+    if (!s?.isCollapsed || s.anchorNode?.nodeType !== 3 || blockOf(s.anchorNode)?.tagName === 'PRE' || titleRowOf(s.anchorNode)) return false;
     if (s.anchorNode.parentElement?.closest('code,.math-atom')) return false;
     const t = (s.anchorNode.textContent ?? '').slice(0, s.anchorOffset);
     const m = /(^|[^$\\])\$([^$\s](?:[^$]*[^$\s])?)\$$/.exec(t);
@@ -1544,7 +1791,14 @@ export function RichEditor({
     }
     // Chrome can leave a list inside a <p> or loose text in the editor: repair it so it saves as it looks
     if (ref.current) unnest(ref.current);
+    // the title row stays first, single and plain; when everything was deleted the caret goes back into it
+    if (ref.current && titleRef.current) {
+      const { row, made } = ensureTitleRow(ref.current, titleRef.current.placeholder);
+      const s = window.getSelection();
+      if (made || (s?.anchorNode === ref.current && !row.nextElementSibling)) caretInto(row);
+    }
     save();
+    if (titleRowOf(window.getSelection()?.anchorNode ?? null)) return setSlash(null);
     if (inlineMathShortcut()) return setSlash(null);
     const s = window.getSelection();
     if (!s?.isCollapsed || s.anchorNode?.nodeType !== 3) return setSlash(null);
@@ -1628,6 +1882,7 @@ export function RichEditor({
     if (!onImage) return false;
     const imgs = files.filter((f) => f.type.startsWith('image/'));
     if (!imgs.length) return false;
+    outOfTitle();
     keepRange();
     for (const f of imgs) {
       const src = await onImage(f);
@@ -1663,6 +1918,13 @@ export function RichEditor({
   };
   const onPaste = (e: React.ClipboardEvent) => {
     if ((e.target as HTMLElement).closest?.('.linegen')) return;
+    // into the title row: plain text only (its first line; the rest starts the text, see pasteText)
+    if (titleRowOf(window.getSelection()?.anchorNode ?? null)) {
+      const t = e.clipboardData.getData('text/plain');
+      e.preventDefault();
+      if (t) pasteText(t);
+      return;
+    }
     const pics = imageFilesOf(e.clipboardData);
     // into a gallery's header / caption: text stays plain; pictures join the gallery
     // into the gallery clicked last: the pictures become new entries (also pictures inside copied HTML)
@@ -1757,6 +2019,25 @@ export function RichEditor({
   };
   /** paste as plain text, but Markdown in it becomes formatting */
   const pasteText = (text: string) => {
+    const row = titleRowOf(window.getSelection()?.anchorNode ?? null);
+    if (row && ref.current?.contains(row)) {
+      // into the title: the first line stays in it, the lines after it start the text (with their line breaks)
+      const lines = text.replace(/\r\n?/g, '\n').split('\n');
+      while (lines.length > 1 && !lines[0].trim()) lines.shift();
+      exec('insertText', lines[0].replace(/^#{1,6}\s+/, ''));
+      const rest = lines.slice(1).join('\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+      if (rest) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = renderMarkdown(keepLines(rest), { editable: true }).replace(/>\s*\n\s*</g, '><');
+        const blocks = Array.from(tpl.content.childNodes).filter((n) => n.nodeType === 1 || (n.textContent ?? '').trim());
+        row.after(...blocks);
+        const lastBlock = blocks[blocks.length - 1];
+        if (lastBlock?.nodeType === 1) caretInto(lastBlock as HTMLElement);
+      }
+      if (ref.current) ensureTitleRow(ref.current, titleRef.current?.placeholder ?? '');
+      save(true);
+      return;
+    }
     const html2 = /\n/.test(text) || /[*_=$#`[]/.test(text) ? renderMarkdown(/\n/.test(text) ? keepLines(text) : text, { editable: true, inline: !/\n/.test(text) }) : esc(text);
     // newlines between the rendered blocks would become empty paragraphs in the editor (not inside code blocks)
     exec('insertHTML', html2.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part : part.replace(/>\s*\n\s*</g, '><'))).join(''));
@@ -1939,6 +2220,68 @@ export function RichEditor({
     window.addEventListener('blur', up);
   };
 
+  /* ---------------------------------------------------------- code block languages */
+  // every code block gets its language as a small button top right ("python ▾", "Plain text ▾" when none);
+  // clicking it opens a list to switch the language, and the block is coloured again at once
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [codeTags, setCodeTags] = useState<{ pre: HTMLElement; top: number; right: number; lang: string }[]>([]);
+  const [langMenu, setLangMenu] = useState<{ pre: HTMLElement; x: number; y: number; q: string } | null>(null);
+  useEffect(() => {
+    const root = ref.current;
+    const wrap = wrapRef.current;
+    if (!root || !wrap) return;
+    let raf = 0;
+    const measure = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const wr = wrap.getBoundingClientRect();
+        const next = Array.from(root.querySelectorAll<HTMLElement>(':scope > pre, :scope blockquote pre, :scope li pre'))
+          .filter((pre) => pre.offsetParent)
+          .map((pre) => {
+            const r = pre.getBoundingClientRect();
+            return { pre, top: r.top - wr.top + 6, right: wr.right - r.right + 8, lang: codeLangOf(pre) };
+          });
+        setCodeTags((cur) => (cur.length === next.length && cur.every((c, i) => c.pre === next[i].pre && c.top === next[i].top && c.right === next[i].right && c.lang === next[i].lang) ? cur : next));
+      });
+    };
+    // the text below the title is empty: its placeholder shows (CSS .rt-empty-body; a line with a <br> in it isn't empty)
+    const markEmpty = () => {
+      const blocks = Array.from(root.children).filter((c) => !c.classList.contains('ne-title-row'));
+      const empty = blocks.length <= 1 && blocks.every((b) => b.tagName === 'P' && !(b.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '') && !b.querySelector('img, .math-atom, input, hr'));
+      if (root.classList.contains('rt-empty-body') !== empty) root.classList.toggle('rt-empty-body', empty);
+      const row = root.querySelector<HTMLElement>(':scope > .ne-title-row');
+      const noTitle = !!row && !(row.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '');
+      if (row && row.classList.contains('is-empty') !== noTitle) row.classList.toggle('is-empty', noTitle);
+    };
+    const mo = new MutationObserver(() => (markEmpty(), measure()));
+    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-lang'] });
+    markEmpty();
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      cancelAnimationFrame(raf);
+      mo.disconnect();
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  const setCodeLang = (pre: HTMLElement, lang: string) => {
+    let code = pre.querySelector('code');
+    const text = codeText(code ?? pre).replace(/\n$/, '');
+    if (!code) {
+      code = document.createElement('code');
+      pre.replaceChildren(code);
+    }
+    code.className = lang ? `hljs language-${lang}` : 'hljs';
+    if (lang) pre.dataset.lang = lang;
+    else delete pre.dataset.lang;
+    code.innerHTML = `${(lang && highlightCode(text, lang)) || esc(text)}\n`;
+    setLangMenu(null);
+    save(true);
+  };
+
   if (apiRef)
     apiRef.current = {
       get root() {
@@ -1946,6 +2289,7 @@ export function RichEditor({
       },
       run: (id) => {
         toLast();
+        outOfTitle();
         keepRange();
         slashItems.find((i) => i.id === id)?.run();
       },
@@ -1964,18 +2308,26 @@ export function RichEditor({
       },
       insertHtml: (html) => {
         toLast();
+        outOfTitle();
         exec('insertHTML', html);
         after();
       },
       save: () => save(true),
       active: () => active,
+      tagNext: (u, r) => hist.current?.tagNext(u, r),
+      focusTitle: (atEnd = true) => {
+        const row = rowEl();
+        if (!row) return;
+        ref.current?.focus();
+        caretInto(row, atEnd);
+      },
     };
 
   const blockLabel = BLOCK_TYPES.find((b) => b.tag === active.block)?.label ?? 'Text';
   let lastGroup = '';
 
   return (
-    <div className="rt-wrap">
+    <div className="rt-wrap" ref={wrapRef}>
       <div
         ref={ref}
         className="rt note-md md"
@@ -1998,8 +2350,32 @@ export function RichEditor({
       />
       <HeadingFolds root={rootEl} id={foldId ?? ''} place={foldPlace} />
       <LineGenDock root={rootEl} gens={gens} onJump={(g) => jumpToGen(g, 0.75)} />
+      {codeTags.map((c, i) => (
+        <button
+          key={i}
+          className={`rt-code-lang ${c.lang ? '' : 'none'}`}
+          style={{ top: c.top, right: c.right }}
+          contentEditable={false}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setLangMenu(langMenu?.pre === c.pre ? null : { pre: c.pre, x: r.right, y: r.bottom + 6, q: '' });
+          }}
+          title="Language of this code block"
+        >
+          {c.lang ? codeLanguageName(c.lang) : 'Plain text'} <span aria-hidden>▾</span>
+        </button>
+      ))}
 
       {createPortal(<>
+      {langMenu && (
+        <LangMenu
+          at={langMenu}
+          current={codeLangOf(langMenu.pre)}
+          onPick={(l) => setCodeLang(langMenu.pre, l)}
+          onClose={() => setLangMenu(null)}
+        />
+      )}
       {bubble && !math && !link && (
         <div
           className="rt-pop rt-bubble"
@@ -2241,6 +2617,56 @@ function MathPop({
         <button className="btn primary small" onClick={() => onDone(t)}>
           Done
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** the language of a code block in the editor ('' = plain text) */
+function codeLangOf(pre: HTMLElement): string {
+  return pre.dataset.lang || /language-(\S+)/.exec(pre.querySelector('code')?.className ?? '')?.[1] || '';
+}
+
+/** the code block language list: a filter field and every language highlight.js knows here */
+function LangMenu({ at, current, onPick, onClose }: { at: { x: number; y: number }; current: string; onPick: (l: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const name = (l: string) => (l ? codeLanguageName(l) : 'Plain text');
+  const qq = q.trim().toLowerCase();
+  const opts = ['', ...[...CODE_LANGUAGES].sort((a, b) => name(a).localeCompare(name(b)))].filter((l) => !qq || name(l).toLowerCase().includes(qq) || l.includes(qq));
+  useEffect(() => {
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.rt-code-lang') && onClose();
+    window.addEventListener('pointerdown', away, true);
+    return () => window.removeEventListener('pointerdown', away, true);
+  }, [onClose]);
+  const top = Math.min(at.y, window.innerHeight - 320);
+  return (
+    <div ref={box} className="rt-pop rt-lang" style={{ left: Math.max(8, at.x - 200), top }}>
+      <input
+        autoFocus
+        value={q}
+        placeholder="Language…"
+        onChange={(e) => (setQ(e.target.value), setSel(0))}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setSel((sel + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % Math.max(1, opts.length));
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (opts[sel] !== undefined) onPick(opts[sel]);
+          } else if (e.key === 'Escape') onClose();
+        }}
+        aria-label="Find a language"
+      />
+      <div className="rt-lang-list">
+        {opts.map((l, i) => (
+          <button key={l || 'plain'} className={`${l === current ? 'on' : ''} ${i === sel ? 'sel' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => onPick(l)}>
+            {name(l)}
+            {l === current && <span className="rt-lang-tick">✓</span>}
+          </button>
+        ))}
+        {!opts.length && <p className="muted">No such language</p>}
       </div>
     </div>
   );

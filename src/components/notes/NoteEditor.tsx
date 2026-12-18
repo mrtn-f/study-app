@@ -20,7 +20,6 @@ import { Glyph } from './glyphs';
 import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
 import { OverlayScroll } from './OverlayScroll';
 import { NOTE_WIDE_EVENT } from '../../lib/editorBus';
-import { toggleList, type ListKind } from '../../lib/editorLists';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -105,7 +104,8 @@ export function NoteEditor({
 
   const { body } = splitTitleLine(item.content ?? '', item.title, item.autoTitle);
   // no title typed: the first line names the note (shown greyed in the title field)
-  const auto = !!item.autoTitle || item.title === UNTITLED || item.title === titleFrom(body);
+  // (a typed title stays typed even when the first line says the same: only notes without the flag are guessed)
+  const auto = item.autoTitle ?? (item.title === UNTITLED || item.title === titleFrom(body));
   /** every change to the note goes through here */
   const patchItem = (f: (i: Item) => Item) => {
     let emptied: Item | null = null;
@@ -125,8 +125,9 @@ export function NoteEditor({
   const setBody = (md: string) => {
     const cur = itemRef.current;
     const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
-    const wasAuto = !!cur.autoTitle || cur.title === UNTITLED || cur.title === titleFrom(t.body);
+    const wasAuto = cur.autoTitle ?? (cur.title === UNTITLED || cur.title === titleFrom(t.body));
     // a "# Heading" typed as the first line stays in the text (autoTitle keeps splitTitleLine off it)
+    bodyNow.current = md;
     set(wasAuto ? { content: md, title: titleFrom(md), autoTitle: true } : { content: t.join(md) });
   };
 
@@ -158,47 +159,29 @@ export function NoteEditor({
   }, []);
 
   // a note made with "+ Note" starts with the cursor in its title
-  const titleRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (titleFocus !== item.id) return;
     titleFocus = '';
-    const t = window.setTimeout(() => titleRef.current?.focus(), 80);
+    const t = window.setTimeout(() => api.current?.focusTitle(), 80);
     return () => window.clearTimeout(t);
   }, [item.id]);
 
   // the quick note starts in its title row
   useEffect(() => {
     if (!autoFocus) return;
-    const t = window.setTimeout(() => titleRef.current?.focus(), 60);
+    const t = window.setTimeout(() => api.current?.focusTitle(), 60);
     return () => window.clearTimeout(t);
   }, [autoFocus, item.id]);
 
-  // Backspace (or ↑) at the very start of the text goes up into the title row; an empty first line goes with it
-  const toTitle = (e: React.KeyboardEvent) => {
-    if ((e.key !== 'Backspace' && e.key !== 'ArrowUp') || e.metaKey || e.altKey || e.shiftKey) return;
-    // a gallery's header / caption field
-    if ((e.target as HTMLElement).closest?.('.gallery')) return;
-    const root = api.current?.root;
-    const sel = window.getSelection();
-    if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return;
-    // Backspace at the start of the first item of a list on the first line takes its bullet / number / box away
-    // first (the last item left of a list being deleted from below); the next Backspace goes on into the title
-    const li = (sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement)?.closest('li');
-    const list = li?.parentElement;
-    if (e.key === 'Backspace' && li && list && list === root.firstElementChild && li === list.firstElementChild && /^(UL|OL)$/.test(list.tagName)) {
-      const inItem = document.createRange();
-      inItem.setStart(li, 0);
-      inItem.setEnd(sel.anchorNode!, sel.anchorOffset);
-      if (inItem.toString().replace(/[\u00a0\u200b\s]/g, '')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const todo = !!li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
-      toggleList(root, sel.getRangeAt(0), todo ? 'todo' : (list.tagName.toLowerCase() as ListKind));
-      api.current?.save();
-      return;
-    }
-    jumpToTitle(e, api.current, titleRef.current);
+  // the title is the first row of the editor (lib/titleRow.ts): typing there renames the note, emptying it goes back
+  // to the title taken from the first line
+  const bodyNow = useRef(body);
+  bodyNow.current = body;
+  const setTitle = (t: string) => {
+    const b = bodyNow.current;
+    if (t) set({ title: t, content: b, autoTitle: false });
+    else set({ title: b.trim() ? titleFrom(b) : UNTITLED, content: b, autoTitle: true });
   };
 
   /* ------------------------------------------------------------------ pictures */
@@ -384,24 +367,22 @@ export function NoteEditor({
           style={{ minHeight: minH }}
           onClick={(e) => pickInline(e.target)}
           onKeyDown={(e) => img && !((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') && !['Meta', 'Control', 'Shift', 'Alt'].includes(e.key) && setImg(null)}
-          onKeyDownCapture={toTitle}
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         >
-          <input
-            ref={titleRef}
-            className="ne-title"
-            value={auto ? '' : item.title}
-            placeholder={auto && item.title !== UNTITLED ? item.title : 'Title'}
-            onChange={(e) => (e.target.value.trim() ? set({ title: e.target.value, content: body, autoTitle: false }) : set({ title: body.trim() ? titleFrom(body) : UNTITLED, content: body, autoTitle: true }))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'ArrowDown') {
-                e.preventDefault();
-                api.current?.root?.focus();
-              }
-            }}
-            aria-label="Note title"
+          <RichEditor
+            key={item.id}
+            foldId={item.id}
+            foldPlace={variant === 'side' ? 'after' : 'left'}
+            value={body}
+            onChange={setBody}
+            titleRow={{ text: auto ? '' : item.title, placeholder: auto && item.title !== UNTITLED ? item.title : 'Title', onChange: setTitle }}
+            pages={links}
+            apiRef={api}
+            onImage={storeImage}
+            onPicMoved={() => setImg(null)}
+            placeholder="Write, or type “/”"
+            onWiki={(t) => openWiki(t)}
           />
-          <RichEditor key={item.id} foldId={item.id} foldPlace={variant === 'side' ? 'after' : 'left'} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} onPicMoved={() => setImg(null)} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
           <NoteCanvas
             floats={floats}
             sketch={sketch}
