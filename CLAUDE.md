@@ -62,7 +62,7 @@ code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / �
 non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
 Selection menu: the highlight button makes yellow at once and keeps the new highlight selected, so a second click
 opens the colours; the arrow button lists the page's headings and moves the selection to the end of that section
-(`moveToSection`, delete + insertHTML so ⌘Z undoes it; ⌘K "Move selection to a section"); it lands above line
+(`moveToSection`, delete + insertHTML so ⌘Z undoes it; a list item it empties goes too, `dropEmptyItem`; ⌘K "Move selection to a section"); it lands above line
 generators at the section end, and a section ending in a list gets the lines as items of that kind (`lineItems`). A click in the empty space
 below a code block / math block / table / divider / quote adds a text line there (`clickBelow`). `Item.wide` = full
 width page (NoteEditor button, NoteView ↔, ⌘K "Full width page" via `toggleNoteWide` in editorBus).
@@ -87,7 +87,7 @@ syntax right); hides on release (macOS sends no keyup
 for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
 resets). **Line generator** (`src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line generator` puts an
 outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```linegen todo|ul|ol ````, rendered only in the editor);
-↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`). The dock beside the editor lists the page's
+↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); a triple click selects only its own line (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. The dock beside the editor lists the page's
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
