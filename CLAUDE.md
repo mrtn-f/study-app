@@ -89,19 +89,20 @@ is selected as a whole (⌘X / ⌘C / ⌫ act on it; ⌘C / ⌘X also write it a
 that keep them in RTFD (Apple Notes, Pages): `GET /api/clipboard/rich` (`server/clipboard.ts`, osascript JXA), Mac only. **Gallery** (`/gallery`, `src/lib/gallery.ts`): `::: gallery m` … `:::`
 with one `![Header](src) Caption` per line, a non-editable block whose fields write data attributes that htmlToMarkdown reads.
 A click on a gallery picture opens it large (`GalleryViewer.tsx`, ← / →); a double click (editor) opens the cutout editor:
-a dashed frame of the tile's shape to drag / zoom (wheel, corners, slider), saved as `![H](src "crop:x,y,z")` and drawn
+a dashed frame of the tile's shape to drag / zoom (wheel, slider; a corner resizes from that corner, the opposite one fixed), saved as `![H](src "crop:x,y,z")` and drawn
 with `cropStyle` (object-position + scale around the same point). "Past the edges" / "Whole picture" there:
 `"crop:free,l,t,w,h"` (% of the picture, a soft theme colour around it, `.g-free`; the toolbar moves to the window bottom). `::: gallery m scroll` (Scroll switch in the bar):
 two rows high, measured by `fitScroll` in GalleryViewer.tsx. Backspace / Delete beside a gallery never deletes it (`galleryGuard` +
 a `beforeinput` guard): a list right below loses its first bullet, an empty line beside it goes, otherwise the caret jumps past; `linesIn` / `unnest` (editorLists.ts) keep galleries out of lists. ⌘V after clicking a gallery adds
-the pasted pictures to it (`pickedGallery`).
+the pasted pictures to it (`pickedGallery`). Copying a selection with a gallery (`onCopy`) swaps it for the read-only grid (no
+buttons in the text); `galleryOfElement` reads such a grid back (class size, `.g-head` / `.g-cap`, the img's `data-src`).
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
 syntax right); hides on release (macOS sends no keyup
 for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
 resets). **Line generator** (`src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line generator` puts an
 outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```linegen todo|ul|ol ````, rendered only in the editor);
-↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); a triple click selects only its own line (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. The dock beside the editor lists the page's
+↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); a triple click selects only its own line (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). The dock beside the editor lists the page's
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
@@ -249,7 +250,9 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - Lists are built by hand (`src/lib/editorLists.ts`, not execCommand, which nests the list in the <p>): `toggleList`
   makes every selected line a bulleted / numbered / to-do item keeping its text (or text again), `unnest` repairs a list
   left inside a <p> on every input. htmlToMarkdown reads a <p> holding blocks as blocks, keeps empty lines as `&nbsp;`
-  and joins two lists of the same kind into one tight list. Pasted plain text keeps its lines (`keepLines`).
+  and joins two lists of the same kind into one tight list. Pasted plain text keeps its lines (`keepLines`). Pasted lists (`isListHtml`) go through `pastedHtmlToMarkdown`; several lines pasted
+into a list item become one item each (`pasteLinesIntoItem`). Enter at the very start of a heading / paragraph puts a plain
+empty line above (`enterAtStart`), not one with the heading or highlight.
 ## Flashcards
 
 - Format: **MyStudy Card Markdown** (`.cards.md`) + CSV, parser/serialiser in `src/lib/cardFormat.ts` and

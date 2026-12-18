@@ -513,3 +513,25 @@ describe('clipboard pictures', () => {
     expect(dataUrlBlob('not a data url')).toBeNull();
   });
 });
+
+describe('copied galleries', () => {
+  it('a read-only gallery (copied from read mode or the editor) reads back with its pictures', async () => {
+    const { galleryOfElement } = await import('../src/lib/gallery');
+    const md = '::: gallery l scroll\n![Cell](file:b_abc123 "crop:30,60,1.5") The caption\n![](file:b_def456)\n:::';
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(md, { editable: false });
+    // the editor's copy / Share → Copy put the pictures in as data: URLs; a paste stores them and marks the file
+    div.querySelectorAll('img').forEach((img, i) => img.setAttribute('data-src', i ? 'file:b_def456' : 'file:b_abc123'));
+    expect(div.textContent).not.toMatch(/Scroll|Remove|Add pictures|Small/);
+    const g = galleryOfElement(div.querySelector('.gallery')!);
+    expect(g).toEqual({
+      size: 'l',
+      scroll: true,
+      pics: [
+        { src: 'file:b_abc123', head: 'Cell', cap: 'The caption', crop: { x: 30, y: 60, z: 1.5 } },
+        { src: 'file:b_def456', head: '', cap: '' },
+      ],
+    });
+    expect(htmlToMarkdown(div).trim()).toBe(md);
+  });
+});
