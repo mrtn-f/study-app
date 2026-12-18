@@ -202,7 +202,9 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   pull towards the other side sends the knob there (accelerating, clamped inside the track, a small squash on arrival);
   window-level pointerup / blur end a drag even outside the slider. Off: Pinned and Collections show one row, Latest two
   (`ShelfBox rows`, counted from the grid's measured columns; the New collection tile keeps the last slot). On: every
-  entry, scrolling **vertically** (mouse wheel) in a box two rows high (`ui['notes.shelf.<name>']`). Collection stacks:
+  entry, scrolling **vertically** (mouse wheel) in a box two rows high (`ui['notes.shelf.<name>']`). A collection view has
+  the same knob beside its NOTES heading (`notes.shelf.collection`, list view: six rows). Switching on drops the cards
+  in without clipping the box. Collection stacks:
   hover lines the notes up in a row above the stack — the second and third note plus "All n" for 3+, the top note and
   the second for 2, the note itself for 1.
 - Note menu (`NoteMenu.tsx`, `useNoteMenu`): right-click a note card or temporary row on the Notes screen, or a note in
@@ -224,7 +226,7 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   into a folded section opens it. Fold state per note while the app runs. Actions "Fold / Unfold all sections".
 - "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
   page previews (default) | grid | list (`ui['notes.collView']`); right-click / ⋯ opens the note menu. In the Notes
-  sidebar a click on a collection opens it, only the arrow folds it open; "‹ All notes" sits above Pinned (not on the
+  sidebar a click on a collection opens its view directly (`showCollection`, no window), only the arrow folds it open; "‹ All notes" sits above Pinned (not on the
   Notes start page itself). "+ Note" there opens a new note at once with the cursor in its title (`focusTitle`). Moving
   a note that is already in a collection to another one (or out) asks first.
 - Design A (dusk) draws light check boxes in notes and pages (end of notes.css).

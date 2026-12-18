@@ -246,6 +246,11 @@ const listeners = new Set<(id: string) => void>();
 export const openCollectionList = (id: string) => listeners.forEach((l) => l(id));
 /** NotesHome listens for this to switch to a collection's own view */
 export const COLLECTION_EVENT = 'mystudy:open-collection';
+/** switch the Notes screen to a collection's own view ('' = all notes); the caller makes sure the Notes screen shows */
+export const showCollection = (id: string) => {
+  sessionStorage.setItem('mystudy/collection', id);
+  window.dispatchEvent(new CustomEvent(COLLECTION_EVENT, { detail: id }));
+};
 
 export function CollectionListHost() {
   const { data } = useStore();
@@ -268,7 +273,7 @@ export function CollectionListHost() {
         close();
         sessionStorage.setItem('mystudy/collection', c.id);
         nav.openPage('');
-        window.dispatchEvent(new CustomEvent(COLLECTION_EVENT, { detail: c.id }));
+        showCollection(c.id);
       }}
     />
   );

@@ -65,6 +65,8 @@ or folder with everything inside (copies get a free name like "Notes copy"), lik
 notebook_export_pdf saves a handwritten notebook as a PDF file on this Mac (vector handwriting and paper, imported PDF
 pages embedded, typed text selectable); in the app the same export (also as PNG / JPEG page images in a zip, or through
 the share sheet on the iPad) is in the notebook's ⋯ menu → Export, the Library's right-click menu and ⌘K.
+In the app a collection opens from the Notes sidebar (one click) or its stack on the Notes screen; its notes show as big
+previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
