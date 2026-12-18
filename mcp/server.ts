@@ -58,7 +58,7 @@ notes in the app (Notes → Import, or drop files onto Notes) and export notes t
 Notes and pages can be shown full width (no centred column; "wide" in notes_write_note, "full width" in study_overview).
 In the app the user can also select text and move it to the end of another heading's section; to reorganise a note
 from here, rewrite it with notes_write_note.
-Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
+Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting that also beautifies each letter); notes_read shows a notebook's
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
 or folder with everything inside (copies get a free name like "Notes copy"), like the file explorer on the Library page.

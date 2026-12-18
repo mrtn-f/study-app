@@ -50,8 +50,50 @@ function penOptions(s: InkStroke, size: number, simulate: boolean, last: boolean
     case 'fineliner':
       return { ...base, thinning: 0, simulatePressure: false };
     default:
-      return { ...base, thinning: 0.22 };
+      // ballpoint: a nearly even line, calm against the Pencil's pressure noise, round ends
+      return { ...base, thinning: 0.14, smoothing: 0.78, streamline: 0.42, start: { taper: 0, cap: true }, end: { taper: 0, cap: true } };
   }
+}
+
+/**
+ * The ballpoint's input, calmed: points closer than a third of the line width are dropped (240 Hz Pencil samples are
+ * denser than the line is wide, which makes the outline zigzag), pressure is averaged over a few samples and the
+ * centre line gets one light smoothing pass. The first and last points stay.
+ */
+export function steadyPts(pts: number[][], size: number): number[][] {
+  if (pts.length < 3) return pts;
+  const min = size * 0.33;
+  const kept: number[][] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const l = kept[kept.length - 1];
+    if (Math.hypot(pts[i][0] - l[0], pts[i][1] - l[1]) >= min) kept.push(pts[i]);
+  }
+  const last = pts[pts.length - 1];
+  const l = kept[kept.length - 1];
+  if (kept.length > 1 && Math.hypot(last[0] - l[0], last[1] - l[1]) < min * 0.5) kept[kept.length - 1] = last;
+  else kept.push(last);
+  const n = kept.length;
+  return kept.map((q, i) => {
+    let ps = 0, c = 0;
+    for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) (ps += kept[j][2] ?? 0.5), c++;
+    const p = ps / c;
+    if (i === 0 || i === n - 1) return [q[0], q[1], p];
+    const a = kept[i - 1], b = kept[i + 1];
+    return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4, p];
+  });
+}
+
+/** a dot (a tap, or a stroke no longer than it is wide): a round blob, clearly bigger than the line is wide */
+export function dotOutline(pts: number[][], size: number, pen: PenType | undefined): number[][] | null {
+  if (!pts.length) return null;
+  let cx = 0, cy = 0;
+  for (const q of pts) (cx += q[0]), (cy += q[1]);
+  (cx /= pts.length), (cy /= pts.length);
+  let ext = 0;
+  for (const q of pts) ext = Math.max(ext, Math.hypot(q[0] - cx, q[1] - cy));
+  if (ext > size * 0.6) return null;
+  const r = Math.max(ext + size * 0.5, size * (pen === 'brush' ? 0.85 : pen === 'fineliner' ? 0.9 : 1.1));
+  return Array.from({ length: 16 }, (_, i) => [cx + Math.cos((i / 16) * Math.PI * 2) * r, cy + Math.sin((i / 16) * Math.PI * 2) * r]);
 }
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
@@ -112,11 +154,12 @@ function build(s: InkStroke, ratio: number, live: boolean): InkPath[] {
   const p0 = s.pts[0]?.[2] ?? 0.5;
   const real = s.pts.some((q) => Math.abs(q[2] - p0) > 0.001);
   const size = w * (s.pen === 'fineliner' ? 0.95 : 1.15);
-  let outline = getStroke(pts, penOptions(s, size, !real && s.pen !== 'fineliner', !live));
+  const pen = s.pen ?? 'ballpoint';
+  // while drawing only a lone first point is a dot (a short stroke must not start as a blob)
+  let outline = (live && pts.length > 1 ? null : dotOutline(pts, size, pen)) ?? getStroke(pen === 'ballpoint' ? steadyPts(pts, size) : pts, penOptions(s, size, !real && pen !== 'fineliner', !live));
   if (outline.length < 3) {
-    // a dot
     const [x, y] = pts[0] ?? [0, 0];
-    outline = Array.from({ length: 12 }, (_, i) => [x + (Math.cos((i / 12) * Math.PI * 2) * size) / 2, y + (Math.sin((i / 12) * Math.PI * 2) * size) / 2]);
+    outline = Array.from({ length: 16 }, (_, i) => [x + Math.cos((i / 16) * Math.PI * 2) * size, y + Math.sin((i / 16) * Math.PI * 2) * size]);
   }
   return [{ d: outlinePath(outline), mode: 'fill', color: s.color, opacity: s.pen === 'pencil' ? 0.85 : 1, grain: s.pen === 'pencil' }];
 }
