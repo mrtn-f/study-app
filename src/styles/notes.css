@@ -20,13 +20,16 @@
 .ne-insert svg { transition: transform 0.2s; }
 .ne-scroll { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
 .ne-page { position: relative; max-width: 780px; margin: 0 auto; padding: 18px 36px 0; }
+.ne-page { transition: max-width 0.25s ease; }
+.ne-wide .ne-page { max-width: none; }
+.ne-widebtn { margin-right: 2px; }
 .ne-title, .ph-fresh-title, .cv-name input, .cs-new input { box-shadow: none !important; }
 .ne-title { width: 100%; border: 0; background: none; outline: none; color: var(--text); font: inherit; font-size: var(--note-title-size, 32px); font-weight: 650; letter-spacing: -0.02em; padding: 6px 0 10px; }
 .ne-title::placeholder { color: var(--faint); }
 .ne .rt { min-height: 40vh; padding-bottom: 20vh; }
 .ne .rt.rt-empty-body > p:only-child::before { content: 'Write, or type “/”'; }
 .ne-v-side .rt { padding-bottom: 8vh; }
-.rt img.note-img { max-width: 100%; height: auto; border-radius: 10px; vertical-align: bottom; cursor: pointer; }
+.rt img.note-img { max-width: 100%; height: auto; border-radius: 10px; vertical-align: bottom; cursor: grab; }
 .ne-coll { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px 0 9px; border-radius: 999px; font-size: 12.5px; color: var(--muted); background: var(--btn-bg); margin-right: auto; margin-left: 6px; }
 .ne-coll:hover { color: var(--text); background: var(--btn-hover); }
 .ne-coll .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cc); box-shadow: 0 0 0 1.5px var(--line-strong); }
@@ -50,6 +53,9 @@
 .nf.sel, .ni-box { outline: 2px solid var(--accent); outline-offset: 3px; }
 .nf.still { pointer-events: none; }
 .ni-box { position: absolute; z-index: 4; border-radius: 10px; pointer-events: none; }
+/* a picked picture is selected as a whole (for ⌘X / ⌘C / ⌫): no caret, no selection tint over it */
+.ne-page.img-on .rt { caret-color: transparent; }
+.ne-page.img-on .rt img.note-img::selection, .ne-page.img-on .rt::selection { background: transparent; }
 .nf-size { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--panel-solid); cursor: nwse-resize; pointer-events: all; touch-action: none; }
 .nf-bar { position: absolute; top: -40px; left: 0; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--panel-solid); box-shadow: 0 10px 24px -10px #0009, 0 0 0 1px var(--line-strong); pointer-events: all; white-space: nowrap; }
 .nf-bar button { height: 26px; padding: 0 9px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; }
@@ -338,14 +344,19 @@
 .fn-saved { position: absolute; right: 22px; bottom: 14px; pointer-events: none; animation: ncFade 0.3s ease-out; }
 .ph-coll-pick .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cc); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
 .ph-fresh-acts .btn.primary { gap: 4px; }
-.fn-island { position: absolute; left: 50%; bottom: 10px; translate: -50% 0; z-index: 3; height: 26px; width: 96px; border-radius: 999px; display: grid; place-items: center; overflow: hidden; outline: none;
-  transition: width 0.55s cubic-bezier(0.2, 1.25, 0.35, 1), height 0.45s cubic-bezier(0.2, 1.3, 0.35, 1), background 0.25s, box-shadow 0.25s, bottom 0.45s cubic-bezier(0.2, 1.3, 0.35, 1); }
-.fi-hint { grid-area: 1 / 1; width: 54px; height: 6px; border-radius: 3px; background: var(--muted); opacity: 0.45; transition: opacity 0.2s, width 0.3s; }
-.fn-island:hover .fi-hint { opacity: 0.7; width: 62px; }
-.fi-bar { grid-area: 1 / 1; display: flex; align-items: center; gap: 2px; padding: 0 8px; white-space: nowrap; opacity: 0; scale: 0.92; pointer-events: none; transition: opacity 0.2s, scale 0.35s cubic-bezier(0.2, 1.4, 0.35, 1); }
-.fn-island:hover, .fn-island:focus-within { width: 452px; height: 40px; bottom: 12px; background: var(--panel-solid); box-shadow: 0 10px 28px -12px #000a, 0 0 0 1px var(--line); }
-.fn-island:hover .fi-hint, .fn-island:focus-within .fi-hint { opacity: 0; width: 20px; }
-.fn-island:hover .fi-bar, .fn-island:focus-within .fi-bar { opacity: 1; scale: 1; pointer-events: auto; transition-delay: 0.08s; }
+.fn-island { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; z-index: 3; height: 26px; width: 82px; border-radius: 999px; display: grid; place-items: center; overflow: hidden; outline: none; cursor: pointer;
+  background: var(--panel-solid); box-shadow: 0 4px 14px -8px #0008, 0 0 0 1px var(--line);
+  transition: width 0.5s cubic-bezier(0.2, 1.2, 0.35, 1), height 0.4s cubic-bezier(0.2, 1.25, 0.35, 1), box-shadow 0.25s; }
+/* closed: "Aa" and three dots, so it can be seen (the bar is taken out of the flow, or its width would push the
+   hint out of the small pill) */
+.fi-hint { grid-area: 1 / 1; display: flex; align-items: center; gap: 4px; color: var(--muted); transition: opacity 0.18s; }
+.fi-aa { font-size: 11.5px; font-weight: 650; letter-spacing: 0.01em; margin-right: 3px; }
+.fi-hint i { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+.fi-bar { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 2px; padding: 0 8px; white-space: nowrap; opacity: 0; scale: 0.92; pointer-events: none; transition: opacity 0.18s, scale 0.35s cubic-bezier(0.2, 1.4, 0.35, 1); }
+/* open: driven by the pointer's position (FormatIsland.tsx), not :hover; keep the size in step with OPEN_W / OPEN_H */
+.fn-island.on, .fn-island:focus-within { width: min(452px, calc(100% - 8px)); height: 40px; cursor: default; box-shadow: 0 10px 28px -12px #000a, 0 0 0 1px var(--line); }
+.fn-island.on .fi-hint, .fn-island:focus-within .fi-hint { opacity: 0; }
+.fn-island.on .fi-bar, .fn-island:focus-within .fi-bar { opacity: 1; scale: 1; pointer-events: auto; transition-delay: 0.06s; }
 .fi-btn { min-width: 30px; height: 30px; padding: 0 6px; border-radius: 9px; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--text); }
 .fi-btn:hover { background: var(--btn-hover); }
 .fi-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }

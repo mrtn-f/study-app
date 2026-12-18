@@ -3,12 +3,16 @@
  * start screen it opens that box; everywhere else a side window slides in on the right with a fresh note. The window
  * doesn't block the app: click back into the page you were on and into the note again as often as you like. ⌘N while
  * the window is open tucks it away and keeps the text; the next ⌘N brings the same note back. The note saves as you
- * type and is listed in Notes right away (it stays a `draft` until kept):
+ * type and is listed in Notes as soon as something is written in it (it stays a `draft` until kept); until then, and
+ * again once everything is deleted, it exists only in the window (`ghost`), so an untouched ⌘N leaves nothing behind.
+ * On the Start page and the Notes screen ⌘N always goes to the New note box: a side note with text is tucked away
+ * (the next ⌘N elsewhere brings it back), an empty one is dropped.
  *   ✓        keep it, close the window; the next ⌘N starts a fresh note (an empty note simply disappears)
  *   ✕        discard it: deleted from Notes too (asks first when something was written)
  *   ↗ Notes  continue writing in the Notes section
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Item } from '../../types';
 import { useStore } from '../../store';
 import { useNav } from '../../nav';
 import { Icon } from '../Icon';
@@ -30,6 +34,10 @@ export function QuickNoteHost() {
   const { data, update } = useStore();
   const nav = useNav();
   const [id, setId] = useState('');
+  /** the window's note while it isn't stored (nothing written yet, or everything deleted again) */
+  const [ghost, setGhost] = useState<Item | null>(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const [closing, setClosing] = useState(false);
   /** false = tucked away with ⌘N, the note waits for the next ⌘N */
   const [shown, setShown] = useState(true);
@@ -41,7 +49,8 @@ export function QuickNoteHost() {
   navRef.current = nav;
   const idRef = useRef(id);
   idRef.current = id;
-  const item = id ? data.items.find((i) => i.id === id) : undefined;
+  const stored = id ? data.items.find((i) => i.id === id) : undefined;
+  const item = stored ?? (ghost && ghost.id === id ? ghost : undefined);
 
   // a quick note left empty when the app was closed is dropped; one with text waits for the next ⌘N
   const restored = useRef(false);
@@ -58,7 +67,27 @@ export function QuickNoteHost() {
 
   const open = useCallback(() => {
     const n = navRef.current;
-    if (idRef.current) {
+    const toBox = n.page === 'start' || (n.page === 'pages' && !n.pageId);
+    const cur = idRef.current;
+    if (toBox) {
+      // the Start page and the Notes screen always use the New note box
+      if (cur) {
+        if (!dataRef.current.items.some((i) => i.id === cur)) setId('');
+        else if (shownRef.current) {
+          setClosing(true);
+          window.setTimeout(() => {
+            setShown(false);
+            setClosing(false);
+          }, 260);
+        }
+      }
+      if (n.page === 'start') {
+        n.go('pages');
+        window.setTimeout(() => window.dispatchEvent(new Event(FRESH_EVENT)), 120);
+      } else window.dispatchEvent(new Event(FRESH_EVENT));
+      return;
+    }
+    if (cur) {
       if (shownRef.current) {
         // ⌘N again: tuck the window away, the text stays
         setClosing(true);
@@ -80,22 +109,14 @@ export function QuickNoteHost() {
       }
       return;
     }
-    if (n.page === 'start') {
-      n.go('pages');
-      window.setTimeout(() => window.dispatchEvent(new Event(FRESH_EVENT)), 120);
-      return;
-    }
-    if (n.page === 'pages' && !n.pageId) {
-      window.dispatchEvent(new Event(FRESH_EVENT));
-      return;
-    }
+    // stored only once something is written in it
     const note = newNote({ draft: true });
-    update((d) => ({ ...d, items: [...d.items, note] }));
+    setGhost(note);
     setClosing(false);
     setFocused(true);
     setShown(true);
     setId(note.id);
-  }, [update]);
+  }, []);
 
   useEffect(() => {
     listeners.add(open);
@@ -112,7 +133,7 @@ export function QuickNoteHost() {
     };
   }, [open]);
 
-  // the note was deleted / moved elsewhere meanwhile
+  // the note was deleted elsewhere meanwhile (an unstored note is the ghost, so it stays)
   useEffect(() => {
     if (id && !item) setId('');
   }, [id, item]);
@@ -139,7 +160,7 @@ export function QuickNoteHost() {
     }, 260);
   };
   const keep = () => {
-    if (!item) return close();
+    if (!item || !stored) return close();
     if (isEmptyNote(item)) update((d) => uncreate(d, item.id));
     else {
       update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, draft: undefined } : i)) }));
@@ -149,14 +170,15 @@ export function QuickNoteHost() {
     close();
   };
   const discard = async () => {
-    if (!item) return close();
+    if (!item || !stored) return close();
     if (!isEmptyNote(item) && !(await confirmNote({ title: 'Discard this note?', text: 'What you wrote here is deleted and not kept in the Bin.', yes: 'Discard', danger: true }))) return;
     const nid = item.id;
     close(() => update((d) => uncreate(d, nid)));
   };
   const toNotes = () => {
     if (!item) return;
-    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, draft: undefined } : i)) }));
+    const kept = { ...item, draft: undefined };
+    update((d) => (d.items.some((i) => i.id === item.id) ? { ...d, items: d.items.map((i) => (i.id === item.id ? kept : i)) } : { ...d, items: [...d.items, kept] }));
     const nid = item.id;
     close(() => navRef.current.openPage(nid));
   };
@@ -189,7 +211,7 @@ export function QuickNoteHost() {
               <Icon name="check" size={16} stroke={2.4} />
             </button>
           </header>
-          <NoteEditor item={item} variant="side" autoFocus />
+          <NoteEditor item={item} variant="side" autoFocus onlyWithText onEmptied={setGhost} />
         </aside>
       )}
     </>

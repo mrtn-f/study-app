@@ -827,8 +827,9 @@ body.resizing * {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 42px;
-  padding: 0 6px 0 6px;
+  height: 44px;
+  /* the first tab keeps clear of the window's rounded corner */
+  padding: 0 8px 0 calc(8px + var(--win-radius, 12px) / 2);
   background: var(--tabbar-bg);
   border-bottom: 1px solid var(--line);
 }

@@ -35,9 +35,25 @@ function keepSelection<T>(root: HTMLElement, fn: () => T): T {
 }
 
 /** lift blocks out of the <p> they ended up in; wrap loose text and stray items */
+/** blocks the editor treats as one piece (gallery, line generator …): never a line of a list */
+const isAtomBlock = (el: Element) => el.classList.contains('gallery') || el.classList.contains('linegen') || el.getAttribute('contenteditable') === 'false';
+
 export function unnest(root: HTMLElement): boolean {
   let changed = false;
   const fix = () => {
+    // a gallery that ended up inside a list item, quote or paragraph: a block of its own again, below that block
+    for (const g of Array.from(root.querySelectorAll<HTMLElement>('.gallery'))) {
+      if (g.parentElement === root || g.parentElement?.closest('.gallery')) continue;
+      let top: HTMLElement = g;
+      while (top.parentElement && top.parentElement !== root) top = top.parentElement;
+      if (top === g || top.parentElement !== root) continue;
+      const host = g.parentElement!;
+      top.after(g);
+      const blank = (el: Element) => !el.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !el.querySelector('img, input, .math-atom, .gallery, .linegen');
+      if (host !== top && blank(host)) host.remove();
+      if (blank(top)) top.remove();
+      changed = true;
+    }
     // loose inline content straight in the editor → <p>
     let run: Node[] = [];
     const flush = (before: Node | null) => {
@@ -103,7 +119,7 @@ function linesIn(root: HTMLElement, r: Range): HTMLElement[] {
     if (!r.intersectsNode(top)) continue;
     if (isList(top)) {
       for (const li of Array.from(top.children) as HTMLElement[]) if (li.tagName === 'LI' && r.intersectsNode(li)) out.push(li);
-    } else if (/^(P|DIV|H[1-6])$/.test(top.tagName) && !top.classList.contains('math-block') && !top.classList.contains('ne-title-row')) out.push(top);
+    } else if (/^(P|DIV|H[1-6])$/.test(top.tagName) && !top.classList.contains('math-block') && !isAtomBlock(top) && !top.classList.contains('ne-title-row')) out.push(top);
   }
   // a range that ends at offset 0 of the next line doesn't take that line
   if (out.length > 1 && r.endOffset === 0) {
@@ -265,9 +281,15 @@ export function toggleList(root: HTMLElement, r: Range, kind: ListKind): void {
     flushGroup();
     if (off) return void made.push(...blocks);
     // then wrap them in one list
-    const list = document.createElement(kind === 'ol' ? 'ol' : 'ul');
+    // (a new list after a block that isn't one of the lines, e.g. a gallery between them, so nothing moves past it)
+    let list = document.createElement(kind === 'ol' ? 'ol' : 'ul');
     blocks[0].before(list);
     for (const b of blocks) {
+      if (list.childElementCount && list.nextElementSibling !== b) {
+        const next = document.createElement(list.tagName === 'OL' ? 'ol' : 'ul');
+        b.before(next);
+        list = next;
+      }
       const li = document.createElement('li');
       const kids = Array.from(b.childNodes).filter((c) => !(c.nodeType === 1 && (c as HTMLElement).tagName === 'BR' && b.childNodes.length === 1));
       if (kind === 'todo') {

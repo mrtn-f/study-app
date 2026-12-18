@@ -1,0 +1,136 @@
+/*
+ * How a stroke looks (pure, no DOM): pens are filled, pressure-shaped outlines (perfect-freehand), the highlighter and
+ * shapes are plain strokes. Used by InkSurface on screen and by the notebook export, so both look the same.
+ * Coordinates: a stroke's points are page coordinates (x 0..1 of the width, y 0..1 of the height); the paths here are in
+ * a viewBox of 1000 × 1000·ratio (ratio = height / width).
+ */
+import { getStroke, type StrokeOptions } from 'perfect-freehand';
+import type { InkStroke, PenType } from '../types';
+
+export interface InkPath {
+  /** SVG path data in the 1000 × 1000·ratio viewBox */
+  d: string;
+  /** 'fill' = an outline to fill, 'stroke' = a centre line drawn `width` wide */
+  mode: 'fill' | 'stroke';
+  color: string;
+  width?: number;
+  opacity: number;
+  blend?: 'multiply';
+  cap?: 'round' | 'butt';
+  /** the pencil's paper grain (screen only: an SVG filter, `#ink-grain`) */
+  grain?: boolean;
+}
+
+export const PEN_TYPES: { id: PenType; label: string; hint: string }[] = [
+  { id: 'fountain', label: 'Fountain pen', hint: 'Pressure shapes the line, soft tapered ends' },
+  { id: 'ballpoint', label: 'Ballpoint', hint: 'Even line with a little pressure' },
+  { id: 'fineliner', label: 'Fineliner', hint: 'Exactly the same width everywhere' },
+  { id: 'brush', label: 'Brush pen', hint: 'Thin to bold, long tapers — lettering' },
+  { id: 'pencil', label: 'Pencil', hint: 'Grainy graphite, light pressure is light' },
+];
+
+/** base width of a stroke for a size multiplier (page widths) */
+export const baseWidth = (tool: 'pen' | 'marker', pen: PenType | undefined, size: number) =>
+  (tool === 'marker' ? 0.018 : pen === 'brush' ? 0.0042 : pen === 'pencil' ? 0.0026 : 0.0028) * size;
+
+const easeOut = (t: number) => Math.sin((Math.max(0, Math.min(1, t)) * Math.PI) / 2);
+
+function penOptions(s: InkStroke, size: number, simulate: boolean, last: boolean): StrokeOptions {
+  const pen = s.pen ?? 'ballpoint';
+  const cs = s.cut === true || s.cut === 'start';
+  const ce = s.cut === true || s.cut === 'end';
+  const base: StrokeOptions = { size, smoothing: 0.62, streamline: 0.32, simulatePressure: simulate, easing: easeOut, last };
+  switch (pen) {
+    case 'fountain':
+      return { ...base, thinning: 0.62, start: { taper: cs ? 0 : size * 2.5, cap: true }, end: { taper: ce ? 0 : size * 3.5, cap: true } };
+    case 'brush':
+      return { ...base, thinning: 0.86, smoothing: 0.7, start: { taper: cs ? 0 : size * 5 }, end: { taper: ce ? 0 : size * 7 } };
+    case 'pencil':
+      return { ...base, thinning: 0.4, smoothing: 0.5, start: { taper: cs ? 0 : size * 1.5 }, end: { taper: ce ? 0 : size * 1.5 } };
+    case 'fineliner':
+      return { ...base, thinning: 0, simulatePressure: false };
+    default:
+      return { ...base, thinning: 0.22 };
+  }
+}
+
+const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
+
+/** a closed, smooth outline (quadratic curves through the midpoints) */
+export function outlinePath(pts: number[][]): string {
+  const n = pts.length;
+  if (n < 3) return '';
+  let d = `M${fmt(pts[0][0])} ${fmt(pts[0][1])}Q`;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % n];
+    d += `${fmt(x0)} ${fmt(y0)} ${fmt((x0 + x1) / 2)} ${fmt((y0 + y1) / 2)} `;
+  }
+  return d + 'Z';
+}
+
+/** a centre line: straight segments (shapes) or smoothed through the midpoints (highlighter) */
+export function linePath(pts: number[][], smooth: boolean, closed = false): string {
+  if (!pts.length) return '';
+  if (!smooth || pts.length < 3) return pts.map(([x, y], i) => `${i ? 'L' : 'M'}${fmt(x)} ${fmt(y)}`).join('') + (closed ? 'Z' : '');
+  let d = `M${fmt(pts[0][0])} ${fmt(pts[0][1])}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    d += `Q${fmt(x0)} ${fmt(y0)} ${fmt((x0 + x1) / 2)} ${fmt((y0 + y1) / 2)}`;
+  }
+  const [lx, ly] = pts[pts.length - 1];
+  return d + `L${fmt(lx)} ${fmt(ly)}`;
+}
+
+const cache = new WeakMap<InkStroke, { ratio: number; out: InkPath[] }>();
+
+/** the paths that draw a stroke, in order (cached per stroke object; pass `live` while it is being drawn) */
+export function inkPaths(s: InkStroke, ratio: number, live = false): InkPath[] {
+  if (!live) {
+    const c = cache.get(s);
+    if (c && c.ratio === ratio) return c.out;
+  }
+  const out = build(s, ratio, live);
+  if (!live) cache.set(s, { ratio, out });
+  return out;
+}
+
+function build(s: InkStroke, ratio: number, live: boolean): InkPath[] {
+  const pts = s.pts.map(([x, y, p]) => [x * 1000, y * 1000 * ratio, p]);
+  const w = s.width * 1000;
+  if (s.tool === 'marker') return [{ d: linePath(pts, true), mode: 'stroke', color: s.color, width: w, opacity: 0.38, blend: 'multiply', cap: 'butt' }];
+  if (s.shape) {
+    const closed = s.shape !== 'line' && s.shape !== 'arrow';
+    const out: InkPath[] = [];
+    if (closed && s.fill) out.push({ d: linePath(pts, false, true), mode: 'fill', color: s.color, opacity: 0.2 });
+    out.push({ d: linePath(pts, false, closed), mode: 'stroke', color: s.color, width: w * 1.1, opacity: 1, cap: 'round' });
+    if (s.shape === 'arrow' && pts.length >= 2) out.push({ d: arrowHead(pts, w * 1.1), mode: 'stroke', color: s.color, width: w * 1.1, opacity: 1, cap: 'round' });
+    return out;
+  }
+  // a pen: pressure varies? then use it, else (mouse, finger) simulate it from the speed
+  const p0 = s.pts[0]?.[2] ?? 0.5;
+  const real = s.pts.some((q) => Math.abs(q[2] - p0) > 0.001);
+  const size = w * (s.pen === 'fineliner' ? 0.95 : 1.15);
+  let outline = getStroke(pts, penOptions(s, size, !real && s.pen !== 'fineliner', !live));
+  if (outline.length < 3) {
+    // a dot
+    const [x, y] = pts[0] ?? [0, 0];
+    outline = Array.from({ length: 12 }, (_, i) => [x + (Math.cos((i / 12) * Math.PI * 2) * size) / 2, y + (Math.sin((i / 12) * Math.PI * 2) * size) / 2]);
+  }
+  return [{ d: outlinePath(outline), mode: 'fill', color: s.color, opacity: s.pen === 'pencil' ? 0.85 : 1, grain: s.pen === 'pencil' }];
+}
+
+/** the two short lines of an arrow head at the last point */
+function arrowHead(pts: number[][], w: number): string {
+  const [x1, y1] = pts[pts.length - 1];
+  // direction from a point a little way back (the line may end in a tiny hook)
+  let k = pts.length - 2;
+  while (k > 0 && Math.hypot(x1 - pts[k][0], y1 - pts[k][1]) < 6) k--;
+  const [x0, y0] = pts[Math.max(0, k)];
+  const a = Math.atan2(y1 - y0, x1 - x0);
+  const len = Math.min(Math.max(14, w * 6), Math.hypot(x1 - x0, y1 - y0) * 0.45 || 14);
+  const l = [x1 - len * Math.cos(a - 0.5), y1 - len * Math.sin(a - 0.5)];
+  const r = [x1 - len * Math.cos(a + 0.5), y1 - len * Math.sin(a + 0.5)];
+  return `M${fmt(l[0])} ${fmt(l[1])}L${fmt(x1)} ${fmt(y1)}L${fmt(r[0])} ${fmt(r[1])}`;
+}

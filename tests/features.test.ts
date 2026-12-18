@@ -396,5 +396,118 @@ describe('code blocks typed in the editor', () => {
     const d = document.createElement('div');
     d.append(pre);
     expect(htmlToMarkdown(d)).toBe('```\na = 1\nb = 2\nc = 3\nd = 4\n```\n');
+
+describe('gallery block', () => {
+  const md = ['Before', '', '::: gallery l', '![Mitochondria \\] zoomed](file:b_abc123) The powerhouse, 40×', '![](https://example.com/x.png)', ':::', '', 'After', ''].join('\n');
+  it('round-trips through the editor', () => {
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(md, { editable: true });
+    const g = div.querySelector('.gallery')!;
+    expect(g.getAttribute('contenteditable')).toBe('false');
+    expect(g.querySelectorAll('figure.g-item')).toHaveLength(2);
+    expect((g.querySelector('input.g-head') as HTMLInputElement).value).toBe('Mitochondria ] zoomed');
+    expect(htmlToMarkdown(div)).toBe(md);
+  });
+  it('keeps edits made in the fields (data attributes) and the size', () => {
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown('::: gallery m\n![](file:b_1111)\n:::\n', { editable: true });
+    const f = div.querySelector('figure')!;
+    f.setAttribute('data-head', 'Cell');
+    f.setAttribute('data-cap', 'line one\nline two');
+    (div.querySelector('.gallery') as HTMLElement).dataset.size = 's';
+    expect(htmlToMarkdown(div)).toBe('::: gallery s\n![Cell](file:b_1111) line one line two\n:::\n');
+  });
+  it('renders read-only with headers and captions, and an empty gallery stays', () => {
+    const html = renderMarkdown(md);
+    expect(html).toContain('class="gallery g-l"');
+    expect(html).toContain('<figcaption class="g-cap">The powerhouse, 40×</figcaption>');
+    expect(html).not.toContain('<input');
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown('::: gallery\n:::\n', { editable: true });
+    expect(htmlToMarkdown(div)).toBe('::: gallery m\n:::\n');
+  });
+  it("keeps a picture's cutout (crop) through the editor and shows it in read mode", async () => {
+    const { parseCrop, normCrop } = await import('../src/lib/gallery');
+    const src = '::: gallery s\n![Leaf](file:b_1111 "crop:30,72.5,1.75") Veins\n![](file:b_2222)\n:::\n';
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(src, { editable: true });
+    expect(div.querySelector('figure')!.getAttribute('data-crop')).toBe('30,72.5,1.75');
+    expect(htmlToMarkdown(div)).toBe(src);
+    // a changed cutout (what the crop editor writes), and back to the default (dropped from the Markdown)
+    div.querySelector('figure')!.setAttribute('data-crop', '10,20,2');
+    expect(htmlToMarkdown(div)).toContain('![Leaf](file:b_1111 "crop:10,20,2") Veins');
+    div.querySelector('figure')!.setAttribute('data-crop', '50,50,1');
+    expect(htmlToMarkdown(div)).toContain('![Leaf](file:b_1111) Veins');
+    const html = renderMarkdown(src);
+    expect(html).toContain('object-position:30% 72.5%');
+    expect(html).toContain('scale(1.75)');
+    expect(parseCrop('120,-3,9')).toEqual({ x: 100, y: 0, z: 6 });
+    expect(normCrop({ x: 50, y: 50, z: 1 })).toBeUndefined();
+  });
+  it('never becomes a list: a bullet toggle around it and one put into a list item', async () => {
+    const { toggleList, unnest } = await import('../src/lib/editorLists');
+    const root = document.createElement('div');
+    root.innerHTML = '<p>one</p>' + renderMarkdown('::: gallery m\n![](file:b_1111)\n:::\n', { editable: true }) + '<p>two</p>';
+    document.body.append(root);
+    const r = document.createRange();
+    r.setStart(root.firstChild!.firstChild!, 0);
+    r.setEnd(root.lastChild!.firstChild!, 3);
+    toggleList(root, r, 'ul');
+    expect(Array.from(root.children).map((c) => c.tagName + (c.classList.contains('gallery') ? '.gallery' : ''))).toEqual(['UL', 'DIV.gallery', 'UL']);
+    expect(root.querySelector('li .gallery')).toBeNull();
+    // a gallery that got into a list item is lifted out again
+    const g = root.querySelector('.gallery')!;
+    root.querySelector('li')!.append(g);
+    unnest(root);
+    expect(g.parentElement).toBe(root);
+    expect(htmlToMarkdown(root)).toBe('- one\n\n::: gallery m\n![](file:b_1111)\n:::\n\n- two\n');
+    root.remove();
+  });
+  it('keeps the scroll switch', () => {
+    const src = '::: gallery l scroll\n![](file:b_1111)\n:::\n';
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(src, { editable: true });
+    expect(div.querySelector('.gallery')!.classList.contains('g-scroll')).toBe(true);
+    expect(htmlToMarkdown(div)).toBe(src);
+    expect(renderMarkdown(src)).toContain('class="gallery g-l g-scroll"');
+  });
+  it("keeps a cutout past the picture's edges", async () => {
+    const { parseCrop, cropStyle } = await import('../src/lib/gallery');
+    const src = '::: gallery m\n![Leaf](file:b_1111 "crop:free,-10,5,120,90") Veins\n:::\n';
+    const div = document.createElement('div');
+    div.innerHTML = renderMarkdown(src, { editable: true });
+    expect(div.querySelector('.g-frame')!.classList.contains('g-free')).toBe(true);
+    expect(htmlToMarkdown(div)).toBe(src);
+    expect(parseCrop('free,-10,5,120,90')).toEqual({ free: true, l: -10, t: 5, w: 120, h: 90 });
+    expect(cropStyle(parseCrop('free,-10,5,120,90'))).toContain('width:83.333%');
+  });
+  it('does not take ::: lines that are not galleries', () => {
+    expect(renderMarkdown('::: note\ntext\n:::')).not.toContain('gallery');
+  });
+});
+
+describe('pasting pictures', () => {
+  it('keeps own pictures, web pictures and the text around them', async () => {
+    const { pastedHtmlToMarkdown, htmlHasImages } = await import('../src/lib/clipboard');
+    const html = '<meta charset="utf-8"><p>Look\n  at this:</p><p><img class="note-img" src="http://localhost:5183/api/files/b_abc1" data-src="file:b_abc1" width="320"></p><img src="https://example.com/a.png" width="100%"><p><b>bold</b></p>';
+    expect(htmlHasImages(html)).toBe(true);
+    // no store: nothing is fetched or uploaded
+    const md = await pastedHtmlToMarkdown(html);
+    expect(md).toBe('Look at this:\n\n![|320](file:b_abc1)\n\n![](https://example.com/a.png)\n\n**bold**\n');
+  });
+  it('maps a plain copy of a file URL back to the file', async () => {
+    const { pastedHtmlToMarkdown } = await import('../src/lib/clipboard');
+    expect(await pastedHtmlToMarkdown('<img src="/api/files/b_zz99?type=image%2Fpng">')).toBe('![](file:b_zz99)\n');
+  });
+});
+
+describe('clipboard pictures', () => {
+  it('decodes data: URLs without fetch (blocked by some content security policies)', async () => {
+    const { dataUrlBlob } = await import('../src/lib/clipboard');
+    const b = dataUrlBlob('data:image/svg+xml;base64,' + btoa('<svg/>'))!;
+    expect(b.type).toBe('image/svg+xml');
+    expect(b.size).toBe(6);
+    expect(dataUrlBlob('data:text/plain,a%20b')!.size).toBe(3);
+    expect(dataUrlBlob('not a data url')).toBeNull();
   });
 });
