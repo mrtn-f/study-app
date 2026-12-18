@@ -396,6 +396,8 @@ describe('code blocks typed in the editor', () => {
     const d = document.createElement('div');
     d.append(pre);
     expect(htmlToMarkdown(d)).toBe('```\na = 1\nb = 2\nc = 3\nd = 4\n```\n');
+  });
+});
 
 describe('gallery block', () => {
   const md = ['Before', '', '::: gallery l', '![Mitochondria \\] zoomed](file:b_abc123) The powerhouse, 40×', '![](https://example.com/x.png)', ':::', '', 'After', ''].join('\n');
