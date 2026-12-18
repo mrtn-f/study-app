@@ -129,13 +129,36 @@ export function SettingsPage() {
             </div>
             <select value={data.settings.reviewHabitId ?? ''} onChange={(e) => set({ reviewHabitId: e.target.value })} disabled={!cal?.connected}>
               <option value="">— none —</option>
-              {cal?.habits.map((h) => (
+              {cal?.habits.filter((h) => !h.study).map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.emoji ? `${h.emoji} ` : ''}
                   {h.name}
                 </option>
               ))}
             </select>
+          </div>
+          <div className="set-row">
+            <div>
+              <b>Flashcard habits</b>
+              <p className="muted">
+                {cal?.habits.some((h) => h.study)
+                  ? 'Made from MyCalendar’s flashcard templates. Each one is ticked once you finish its cards for the day, also when you review on the iPhone or iPad (as long as MyStudy runs on this Mac).'
+                  : 'In MyCalendar, add a habit from the “From MyStudy” templates (all due flashcards, or one set) and MyStudy ticks it once you finish those cards for the day.'}
+              </p>
+              {cal?.habits.some((h) => h.study) && (
+                <ul className="cal-study-habits">
+                  {cal.habits
+                    .filter((h) => h.study)
+                    .map((h) => (
+                      <li key={h.id}>
+                        {h.done ? '✓ ' : ''}
+                        {h.emoji ? `${h.emoji} ` : ''}
+                        {h.name} <span className="muted">· {h.study}</span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </div>
           </div>
         </section>
 

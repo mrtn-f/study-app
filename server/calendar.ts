@@ -1,10 +1,15 @@
 /*
- * MyCalendar link: today's appointments and habits from MyCalendar's data file (same Mac), and ticking the habit the
- * user picked in Settings → MyCalendar when today's flashcard reviews are done. Only that one habit is ever written
- * (rev bumped like MyCalendar's own connector does, so the open MyCalendar app reloads).
+ * MyCalendar link: today's appointments and habits from MyCalendar's data file (same Mac), and ticking flashcard
+ * habits: the ones made from MyCalendar's flashcard templates (`study.scope`: all active sets, one set or a superset)
+ * and the habit picked in Settings → MyCalendar (= all active sets). A habit is ticked once its scope is finished for
+ * the day (`scopeDoneToday` in src/lib/calendarLink.ts). Checked after every save and every minute (reviews made on the
+ * iPhone / iPad arrive through sync). Only those habits' log for today is ever written (rev bumped like MyCalendar's own
+ * connector does, so the open MyCalendar app reloads and its sync passes the tick on to the phone).
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { CALENDAR_FILE } from './paths';
+import { CALENDAR_FILE, DATA_FILE } from './paths';
+import type { Dataset } from '../src/types';
+import { scopeDoneToday } from '../src/lib/calendarLink';
 
 interface Recurrence {
   freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -36,6 +41,8 @@ interface Habit {
   pausedFrom?: string;
   log: Record<string, number>;
   sport?: string;
+  /** made from a MyCalendar flashcard template: ticked when this scope is done ('' all active sets, set id, 'g:<id>') */
+  study?: { scope: string; title?: string };
 }
 
 export interface TodayEvent {
@@ -52,6 +59,8 @@ export interface TodayHabit {
   name: string;
   emoji?: string;
   done: boolean;
+  /** flashcard habit: what MyStudy ticks it for ("All due flashcards", a set's name) */
+  study?: string;
 }
 export interface CalendarToday {
   connected: boolean;
@@ -101,6 +110,9 @@ function occurrenceOn(e: CalEvent, dayStart: number): number | null {
   return ok ? at : null;
 }
 
+/** habits MyStudy shows / may tick: built, not archived, paused or derived from the Sport plan */
+const active = (h: Habit, today: string) => !h.archived && !h.sport && !(h.pausedFrom && h.pausedFrom <= today) && h.kind === 'build';
+
 export function calendarToday(now = new Date()): CalendarToday {
   const cal = readCalendar();
   if (!cal) return { connected: false, reason: 'MyCalendar data not found on this Mac', events: [], habits: [] };
@@ -115,9 +127,62 @@ export function calendarToday(now = new Date()): CalendarToday {
   events.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start - b.start);
   const today = key(now);
   const habits: TodayHabit[] = (cal.user.habits ?? [])
-    .filter((h) => !h.archived && !h.sport && !(h.pausedFrom && h.pausedFrom <= today) && h.kind === 'build')
-    .map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, done: (h.log?.[today] ?? 0) >= Math.max(1, h.perDay || 1) }));
+    .filter((h) => active(h, today))
+    .map((h) => ({
+      id: h.id,
+      name: h.name,
+      emoji: h.emoji,
+      done: (h.log?.[today] ?? 0) >= Math.max(1, h.perDay || 1),
+      study: h.study ? (h.study.scope ? h.study.title || 'a flashcard set' : 'All due flashcards') : undefined,
+    }));
   return { connected: true, events, habits };
+}
+
+function writeCalendar(raw: Record<string, unknown>) {
+  const r = raw as { rev?: number };
+  r.rev = Number(r.rev ?? 0) + 1;
+  writeFileSync(CALENDAR_FILE + '.tmp', JSON.stringify(raw, null, 1));
+  renameSync(CALENDAR_FILE + '.tmp', CALENDAR_FILE);
+}
+
+/**
+ * tick every flashcard habit whose scope is finished today (habits made from MyCalendar's flashcard templates, plus
+ * the habit picked in Settings = all active sets); returns the names of the habits it ticked just now
+ */
+export function checkStudyHabits(data: Dataset, now = new Date()): string[] {
+  const cal = readCalendar();
+  if (!cal) return [];
+  const today = key(now);
+  const t = now.getTime();
+  const picked = data.settings?.reviewHabitId;
+  const ticked: string[] = [];
+  for (const h of cal.user.habits ?? []) {
+    const scope = h.study ? h.study.scope ?? '' : h.id === picked ? '' : null;
+    if (scope === null || !active(h, today)) continue;
+    const need = Math.max(1, h.perDay || 1);
+    if ((h.log?.[today] ?? 0) >= need) continue;
+    if (!scopeDoneToday(data, scope, t)) continue;
+    h.log = { ...(h.log ?? {}), [today]: need };
+    ticked.push(h.name);
+  }
+  if (ticked.length) writeCalendar(cal.raw);
+  return ticked;
+}
+
+let watcher: ReturnType<typeof setInterval> | undefined;
+/** every minute: picks up reviews that came in through sync and habits created after the reviews were done */
+export function startStudyHabitCheck() {
+  if (watcher) return;
+  watcher = setInterval(() => {
+    try {
+      if (!existsSync(DATA_FILE) || !existsSync(CALENDAR_FILE)) return;
+      const names = checkStudyHabits(JSON.parse(readFileSync(DATA_FILE, 'utf8')) as Dataset);
+      if (names.length) console.log(`[calendar] ticked ${names.join(', ')} in MyCalendar`);
+    } catch {
+      /* a half-written file: next minute */
+    }
+  }, 60_000);
+  watcher.unref?.();
 }
 
 /** tick one habit for today in MyCalendar (only the habit chosen in Settings); returns false when not possible */
@@ -130,9 +195,6 @@ export function tickHabit(habitId: string, now = new Date()): boolean {
   const need = Math.max(1, h.perDay || 1);
   if ((h.log?.[today] ?? 0) >= need) return true;
   h.log = { ...(h.log ?? {}), [today]: need };
-  const raw = cal.raw as { rev?: number };
-  raw.rev = Number(raw.rev ?? 0) + 1;
-  writeFileSync(CALENDAR_FILE + '.tmp', JSON.stringify(raw, null, 1));
-  renameSync(CALENDAR_FILE + '.tmp', CALENDAR_FILE);
+  writeCalendar(cal.raw);
   return true;
 }

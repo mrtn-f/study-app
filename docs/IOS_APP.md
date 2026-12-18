@@ -78,7 +78,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 ### Not on the iPad / iPhone (they run on the Mac)
 
 - **Deck Tailor / Claude features** run Claude Code or the API key on the Mac. Their results sync to the iPad.
-- **Today in MyCalendar** and ticking the review habit read MyCalendar's file on the Mac.
+- **Today in MyCalendar** and ticking flashcard habits read MyCalendar's file on the Mac (reviews made on the device tick them once they have synced to the Mac).
 - **The Claude connector** (`my-study`) writes the Mac's data; it reaches the iPad through sync.
 - **Backups** to folders / drives: the iPad shares the data file instead.
 

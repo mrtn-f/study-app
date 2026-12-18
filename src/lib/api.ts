@@ -75,7 +75,7 @@ export interface CalendarToday {
   connected: boolean;
   reason?: string;
   events: { id: string; title: string; start: number; end: number; allDay: boolean; location?: string; uni?: boolean }[];
-  habits: { id: string; name: string; emoji?: string; done: boolean }[];
+  habits: { id: string; name: string; emoji?: string; done: boolean; study?: string }[];
 }
 
 export interface ClaudeStatus {

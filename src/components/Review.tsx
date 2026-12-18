@@ -1,7 +1,8 @@
 /*
  * A review session: today's queue of one set ('' = all sets). After answering, rate the card (Again / Hard / Good /
  * Easy, keys 1–4; for MC / gap / TF the matching rating is suggested). "Again" brings the card back in this session.
- * When the queue is empty and a MyCalendar habit is chosen in Settings, it gets ticked.
+ * MyCalendar flashcard habits (and the habit chosen in Settings) are ticked by the server after the save that finishes
+ * their scope (server/calendar.ts); the names it ticked show under "Session done".
  * Touch: once answered, swipe the card left for Again or right for Good (it follows the finger and flies out).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +11,7 @@ import { useStore } from '../store';
 import { queueFor } from '../lib/derived';
 import { scopeTitle } from '../lib/supersets';
 import { previewLabel, schedule, type Grade } from '../lib/srs';
-import { api } from '../lib/api';
+import { CALENDAR_TICKED, tickedText } from '../lib/calendarLink';
 import { CardView, type Outcome } from './CardView';
 import { Icon } from './Icon';
 
@@ -34,7 +35,7 @@ export function Review({
   onClose?: () => void;
   embedded?: boolean;
 }) {
-  const { data, update, demo } = useStore(); // demo mode never ticks your real habit
+  const { data, update } = useStore(); // demo mode never saves, so it never ticks your real habits
   const [queue, setQueue] = useState<string[]>(() => queueFor(data, deckId).map((c) => c.id));
   const [pos, setPos] = useState(0);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -76,15 +77,12 @@ export function Review({
 
   const finished = pos >= queue.length;
 
-  // all due cards done → tick the MyCalendar habit
+  // flashcard habits the server ticked in MyCalendar after one of this session's saves
   useEffect(() => {
-    if (!finished || stats.done === 0 || ticked !== null) return;
-    const habit = data.settings.reviewHabitId;
-    if (!habit || demo || queueFor(data, '').length > 0) return setTicked('');
-    api<{ ok: boolean }>('/api/calendar/tick', { method: 'POST', json: { habitId: habit } })
-      .then((r) => setTicked(r.ok ? 'Ticked your habit in MyCalendar' : ''))
-      .catch(() => setTicked(''));
-  }, [finished, stats.done, ticked, data, demo]);
+    const on = (e: Event) => setTicked(tickedText((e as CustomEvent<string[]>).detail));
+    window.addEventListener(CALENDAR_TICKED, on);
+    return () => window.removeEventListener(CALENDAR_TICKED, on);
+  }, []);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
