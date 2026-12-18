@@ -441,13 +441,6 @@
   .sa-acts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  /* once the cards stack into one scrolling column, "Start something new" moves up under the greeting */
-  .sa-head {
-    order: -2;
-  }
-  .sa-new {
-    order: -1;
-  }
 }
 
 /* ================================================================== B · Glass start */

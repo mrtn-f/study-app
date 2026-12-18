@@ -1,6 +1,6 @@
 /*
  * The three start pages (Settings → Design):
- *   A  Dusk      MyCalendar style: greeting, Continue, Today in MyCalendar, Library, Flashcards, Start something new
+ *   A  Dusk      MyCalendar style: greeting, Start something new, Continue, Today in MyCalendar, Library, Flashcards
  *   B  Glass     sidebar with folders, a "Start something" drop zone, Continue; Today + Flashcards on the right
  *   C  Launcher  one question, a search / create field, side tiles, Pick up where you left off + Up next (drifting blob)
  */
@@ -129,6 +129,31 @@ export function StartA() {
         </button>
       </header>
 
+      {/* "Start something new" comes first, right under the greeting */}
+      <section className="sa-new">
+        <p className="eyebrow">START SOMETHING NEW</p>
+        <div className="sa-new-row">
+          {(
+            [
+              ['page', 'Blank page', 'Notes with math, code and links', () => s.newPage()],
+              ['pdf', 'Read a PDF', 'Import it, read and write on it', () => s.pick('.pdf')],
+              ['cards', 'Flashcard deck', 'Write, import or tailor a set', () => nav.openWorkshop({ panel: 'new' })],
+              ['quiz', 'Quiz', 'Claude quizzes you on your notes', () => nav.go('quizzes')],
+            ] as const
+          ).map(([icon, title, sub, fn]) => (
+            <button key={title} className="act" onClick={fn}>
+              <span className="ico">
+                <Icon name={icon} size={20} />
+              </span>
+              <span>
+                <b>{title}</b>
+                <span className="sub">{sub}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <div className="sa-grid">
         <section className="card sa-continue">
           <div>
@@ -212,29 +237,6 @@ export function StartA() {
         </section>
       </div>
 
-      <section className="sa-new">
-        <p className="eyebrow">START SOMETHING NEW</p>
-        <div className="sa-new-row">
-          {(
-            [
-              ['page', 'Blank page', 'Notes with math, code and links', () => s.newPage()],
-              ['pdf', 'Read a PDF', 'Import it, read and write on it', () => s.pick('.pdf')],
-              ['cards', 'Flashcard deck', 'Write, import or tailor a set', () => nav.openWorkshop({ panel: 'new' })],
-              ['quiz', 'Quiz', 'Claude quizzes you on your notes', () => nav.go('quizzes')],
-            ] as const
-          ).map(([icon, title, sub, fn]) => (
-            <button key={title} className="act" onClick={fn}>
-              <span className="ico">
-                <Icon name={icon} size={20} />
-              </span>
-              <span>
-                <b>{title}</b>
-                <span className="sub">{sub}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
