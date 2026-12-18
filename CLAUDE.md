@@ -314,4 +314,10 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 ## MyCalendar link
 
 `server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`) for today's appointments and habits
-on the start page, and ticks the one habit picked in Settings when today's reviews are done. Nothing else is written.
+on the start page, and ticks **flashcard habits**: MyCalendar habits with `study: { scope, title }` (made from its "From
+MyStudy" templates; scope `''` = all active sets, a set id or `g:<superset>`) and the habit picked in Settings (= all
+active sets). `checkStudyHabits` runs after every `PUT /api/data` (the ticked names come back as `calendarTicked` → toast +
+Review's "Session done" note, event `CALENDAR_TICKED`) and every minute (`startStudyHabitCheck`: reviews synced from the
+iPhone / iPad, habits added later). Done = something in the scope was reviewed today and its queue is empty
+(`scopeDoneToday` in `src/lib/calendarLink.ts`, tested in `tests/calendarLink.test.ts`). Only those habits' log for today
+is written. MyCalendar lists the sets for its picker by reading `study-data.json` itself (its `server/study.ts`).

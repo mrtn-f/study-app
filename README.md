@@ -19,5 +19,5 @@ npm run app:release   # on the Mac: build MyStudy.app and install it into /Appli
 - **Edit pages as text** (Notion-style menus on selection and `/`) or as Markdown (hold ⌘/ for a cheatsheet), with a draggable split and syntax-coloured code blocks.
 - **Bin** keeps deleted things for 14 days. **Monthly backup** reminder to a folder or an external drive.
 - **Cloud sync** through your own Azure Function (`npm run azure:deploy`, off until you turn it on in Settings → Sync).
-- Shows today's MyCalendar appointments and ticks a review habit there.
+- Shows today's MyCalendar appointments and ticks flashcard habits there (all due cards, or one set / superset) once you finish those cards.
 - **Desktop app** (Electron, like MyCalendar): `docs/MACOS_APP.md`.

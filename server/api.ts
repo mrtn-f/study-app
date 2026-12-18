@@ -5,7 +5,7 @@
  *   GET     /api/data/rev        cheap change check (the app polls it)
  *   POST    /api/files?id=…      upload bytes of an imported file;  GET /api/files/<id> serves it
  *   GET     /api/calendar/today  MyCalendar's appointments + habits for today
- *   POST    /api/calendar/tick   tick the chosen review habit in MyCalendar
+ *   POST    /api/calendar/tick   tick the chosen review habit in MyCalendar (flashcard habits are ticked after each PUT /api/data)
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
  *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
@@ -20,7 +20,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type QuizRequestBody, type TailorRequest } from './claude';
-import { calendarToday, tickHabit } from './calendar';
+import { calendarToday, checkStudyHabits, startStudyHabitCheck, tickHabit } from './calendar';
 import { currentRev, filePath, readData, saveFile, writeData } from './store';
 import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
@@ -29,6 +29,7 @@ import { kick, readSyncConf, saveSyncConf, startSync, syncStatus } from './sync'
 import { readRichClipboard } from './clipboard';
 
 startSync();
+startStudyHabitCheck();
 
 type Next = () => void;
 
@@ -78,7 +79,14 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const { baseRev, data } = JSON.parse((await readBody(req)).toString('utf8'));
     const rev = currentRev();
     if (baseRev !== undefined && rev > baseRev) return json(res, readData(), 409);
-    return json(res, { rev: writeData(data) });
+    const saved = writeData(data);
+    let calendarTicked: string[] = [];
+    try {
+      calendarTicked = checkStudyHabits(data); // flashcard habits in MyCalendar (server/calendar.ts)
+    } catch {
+      /* MyCalendar's file unreadable: the minute check tries again */
+    }
+    return json(res, { rev: saved, calendarTicked });
   }
 
   if (path === '/api/files' && req.method === 'POST') {

@@ -15,6 +15,8 @@ import { api } from './lib/api';
 import { demoDataset, demoState } from './lib/demoData';
 import { purgeBin } from './lib/bin';
 import { expirePages } from './lib/spaces';
+import { CALENDAR_TICKED, tickedText } from './lib/calendarLink';
+import { toast } from './components/Toast';
 
 const LS = 'mystudy/data';
 
@@ -111,8 +113,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dirty.current = false;
     const snapshot = dataRef.current;
     try {
-      const { rev } = await api<{ rev: number }>('/api/data', { method: 'PUT', json: { baseRev: revRef.current, data: snapshot } });
+      const { rev, calendarTicked } = await api<{ rev: number; calendarTicked?: string[] }>('/api/data', { method: 'PUT', json: { baseRev: revRef.current, data: snapshot } });
       revRef.current = rev;
+      // flashcard habits the server just ticked in MyCalendar (server/calendar.ts) → Review's "Session done" note + a toast
+      if (calendarTicked?.length) {
+        window.dispatchEvent(new CustomEvent(CALENDAR_TICKED, { detail: calendarTicked }));
+        toast(tickedText(calendarTicked));
+      }
       if (dataRef.current === snapshot) dataRef.current = { ...snapshot, rev };
     } catch (e) {
       const err = e as Error & { status?: number; body?: Dataset };

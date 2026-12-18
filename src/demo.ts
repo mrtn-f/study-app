@@ -82,7 +82,7 @@ function today() {
       { id: 'e3', title: 'Biology tutorial', start: at(16, 15), end: at(17), allDay: false, uni: true },
     ],
     habits: [
-      { id: 'h1', name: 'Review flashcards', emoji: '🧠', done: false },
+      { id: 'h1', name: 'Flashcards: all due cards', emoji: '🎓', done: false, study: 'All due flashcards' },
       { id: 'h2', name: 'Read 20 pages', emoji: '📖', done: true },
     ],
   };
