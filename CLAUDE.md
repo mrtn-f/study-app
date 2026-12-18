@@ -78,8 +78,8 @@ A click on a gallery picture opens it large (`GalleryViewer.tsx`, ← / →); a 
 a dashed frame of the tile's shape to drag / zoom (wheel, corners, slider), saved as `![H](src "crop:x,y,z")` and drawn
 with `cropStyle` (object-position + scale around the same point). "Past the edges" / "Whole picture" there:
 `"crop:free,l,t,w,h"` (% of the picture, a soft theme colour around it, `.g-free`; the toolbar moves to the window bottom). `::: gallery m scroll` (Scroll switch in the bar):
-two rows high, measured by `fitScroll` in GalleryViewer.tsx. Backspace / Delete beside a gallery only moves the caret
-(`galleryGuard`); `linesIn` / `unnest` (editorLists.ts) keep galleries out of lists. ⌘V after clicking a gallery adds
+two rows high, measured by `fitScroll` in GalleryViewer.tsx. Backspace / Delete beside a gallery never deletes it (`galleryGuard` +
+a `beforeinput` guard): a list right below loses its first bullet, an empty line beside it goes, otherwise the caret jumps past; `linesIn` / `unnest` (editorLists.ts) keep galleries out of lists. ⌘V after clicking a gallery adds
 the pasted pictures to it (`pickedGallery`).
 Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
