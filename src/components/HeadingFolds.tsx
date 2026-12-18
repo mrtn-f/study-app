@@ -9,7 +9,8 @@
  * - Moving the caret into a folded section (typing Enter at a folded heading, search, ↑ ↓) opens it again.
  * - Fold state is kept per text (`id`) while it is on screen (also across Read ↔ Edit); closing the note / page and
  *   opening it again starts with every section open, except the locked ones.
- * - Lock: a folded section shows an open padlock beside it (the shackle closes when hovered); clicking it locks the
+ * - Lock: a folded section shows an open padlock left of its arrow (after the heading's text when the margin is too
+ *   narrow) (the shackle closes when hovered); clicking it locks the
  *   section, which is then folded every time the page opens, even after it was opened in between, until it is
  *   unlocked (the closed padlock stays beside it, it opens when hovered). Saved as `Item.foldLocks`
  *   (`src/lib/foldLocks.ts`), so it works for notes and Library pages alike and syncs.
@@ -112,7 +113,10 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
     let clip = page.parentElement;
     while (clip && clip !== document.body && getComputedStyle(clip).overflowX === 'visible' && getComputedStyle(clip).overflowY === 'visible') clip = clip.parentElement;
     const min = (clip?.getBoundingClientRect().left ?? 0) + 4;
-    setX(Math.max(page.getBoundingClientRect().left - 26, min, lr.left - 60) - lr.left);
+    const ax = Math.max(page.getBoundingClientRect().left - 26, min, lr.left - 60) - lr.left;
+    setX(ax);
+    // the padlock goes left of the arrow when the margin has room for it, else after the heading's text
+    const leftLock = ax - 24 + lr.left >= min ? ax - 24 : null;
     const lk = locksRef.current;
     setSpots(
       hs
@@ -138,7 +142,9 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
             const ax = Math.min(tail + 6, lr.width - 24);
             return { key: h.key, y: mid - lr.top - 11, h: 22, folded: isFolded, locked, level: h.level, x: ax, caret, lx: Math.min(ax + 22, lr.width - 22), ly };
           }
-          return { key: h.key, y: r.top - lr.top, h: Math.min(r.height, lh), folded: isFolded, locked, level: h.level, lx: Math.min(tail + 6, lr.width - 22), ly };
+          const h2 = Math.min(r.height, lh);
+          if (leftLock !== null) return { key: h.key, y: r.top - lr.top, h: h2, folded: isFolded, locked, level: h.level, lx: leftLock, ly: r.top - lr.top + h2 / 2 };
+          return { key: h.key, y: r.top - lr.top, h: h2, folded: isFolded, locked, level: h.level, lx: Math.min(tail + 6, lr.width - 22), ly };
         }),
     );
   }, [root, edge, place]);
