@@ -1159,11 +1159,16 @@ export function RichEditor({
       part.selectNodeContents(line);
       if (back) part.setEnd(r.startContainer, r.startOffset);
       else part.setStart(r.startContainer, r.startOffset);
-      if (part.toString().replace(/\u200b/g, '') || part.cloneContents().querySelector('img, .math-atom, input:not([type=checkbox])')) return false;
+      if (part.toString().replace(/[\u200b\u00a0\s]/g, '') || part.cloneContents().querySelector('img, .math-atom, input:not([type=checkbox])')) return false;
       gal = sib;
     }
     if (!gal) return false;
     e.preventDefault();
+    jumpPast(gal, back);
+    return true;
+  };
+  /** the caret on the line above (back) / below a gallery, made when there is none */
+  const jumpPast = (gal: HTMLElement, back: boolean) => {
     const textBlock = (el: Element | null): el is HTMLElement => !!el && !el.classList.contains('gallery') && !el.classList.contains('linegen') && el.getAttribute('contenteditable') !== 'false' && !el.classList.contains('math-block');
     let to = back ? gal.previousElementSibling : gal.nextElementSibling;
     if (!textBlock(to)) {
@@ -1179,7 +1184,56 @@ export function RichEditor({
     while (/^(UL|OL|BLOCKQUOTE)$/.test(into.tagName) && (back ? into.lastElementChild : into.firstElementChild)) into = (back ? into.lastElementChild : into.firstElementChild) as HTMLElement;
     caretIn(into, !back);
     into.scrollIntoView({ block: 'nearest' });
-    return true;
+  };
+  /**
+   * The last line of defence (any other way a delete would take a gallery: the caret in or right beside it, a selection
+   * of the gallery, other browsers): the browser's own delete is stopped when the part it would delete holds a gallery.
+   * A selection with text around galleries deletes the text and keeps the galleries; otherwise the caret jumps past it.
+   */
+  const beforeInput = useRef<(e: InputEvent) => void>(() => {});
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const bi = (e: InputEvent) => beforeInput.current(e);
+    root.addEventListener('beforeinput', bi);
+    return () => root.removeEventListener('beforeinput', bi);
+  }, []);
+  beforeInput.current = (e: InputEvent) => {
+    const root = ref.current;
+    if (!root) return;
+    {
+      if (!e.inputType.startsWith('delete') || e.inputType === 'deleteByCut' || e.inputType === 'deleteByDrag') return;
+      if (galleryField(e.target)) return;
+      const s = window.getSelection();
+      const ranges: (Range | StaticRange)[] = [...(e.getTargetRanges?.() ?? [])];
+      if (s?.rangeCount) ranges.push(s.getRangeAt(0));
+      const hit = (g: Element) =>
+        ranges.some((r) => {
+          if (g.contains(r.startContainer) || g.contains(r.endContainer)) return true;
+          const rr = document.createRange();
+          rr.setStart(r.startContainer, r.startOffset);
+          rr.setEnd(r.endContainer, r.endOffset);
+          return rr.intersectsNode(g) && !rr.collapsed;
+        });
+      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery')).filter(hit);
+      if (!gals.length) return;
+      e.preventDefault();
+      const back = !e.inputType.endsWith('Forward');
+      const sr = s?.rangeCount ? s.getRangeAt(0) : null;
+      const inside = !sr || gals.some((g) => g.contains(sr.startContainer) && g.contains(sr.endContainer));
+      if (sr && !sr.collapsed && !inside) {
+        // text and galleries selected: the text goes, the galleries stay (just above the line the caret ends on)
+        gals.forEach((g) => g.remove());
+        exec('delete');
+        let top: Node | null = window.getSelection()?.anchorNode ?? null;
+        while (top && top.parentNode !== root) top = top.parentNode;
+        if (top) (top as Element).before(...gals);
+        else root.append(...gals);
+        after();
+        return;
+      }
+      jumpPast(back ? gals[0] : gals[gals.length - 1], back);
+    }
   };
   /** a gallery picture large: a click shows it, a double click opens the cutout editor (GalleryViewer.tsx) */
   const picTimer = useRef(0);

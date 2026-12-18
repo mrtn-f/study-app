@@ -195,8 +195,10 @@ function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string;
   const [free, setFree] = useState(!!crop.free);
   const [fr, setFr] = useState<Frame | null>(null);
   // the picture fitted into the room; with the frame allowed past its edges it gets some margin to go into
-  const pad = free ? 0.7 : 1;
-  const k = nat ? Math.min((room.w * pad) / nat.w, (room.h * pad) / nat.h) : 1;
+  const pad = free ? 0.62 : 1;
+  // (the toolbar sits at the window's bottom then, so the height to share is nearly the whole window)
+  const roomH = free ? room.h + 110 : room.h;
+  const k = nat ? Math.min((room.w * pad) / nat.w, (roomH * pad) / nat.h) : 1;
   const W = nat ? nat.w * k : 0;
   const H = nat ? nat.h * k : 0;
   const frame = fr ?? (nat ? fit(frameOf(crop, W, H, A), W, H, A, free) : { cx: 0.5, cy: 0.5, s: 1 });
@@ -291,7 +293,7 @@ function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string;
         <div className={`gv-preview${preview?.free ? ' g-free' : ''}`} style={{ aspectRatio: String(A) }} title="The tile">
           <img src={src} alt="" draggable={false} style={styleOf(cropStyle(preview))} />
         </div>
-        <label className="gv-free" title="Let the frame go past the picture's edges; the tile shows black there">
+        <label className="gv-free" title="Let the frame go past the picture's edges; the tile fills the rest with a soft colour">
           <input type="checkbox" role="switch" checked={free} onChange={toggleFree} />
           <span className="gv-switch" aria-hidden="true" />
           Past the edges
@@ -303,7 +305,7 @@ function Cropper({ src, aspect: A, crop, setCrop, cancel, done }: { src: string;
         </div>
         <button
           className="gv-btn"
-          title="The whole picture in the tile, black around it"
+          title="The whole picture in the tile, a soft colour around it"
           onClick={() => {
             setFree(true);
             set({ cx: 0.5, cy: 0.5, s: wholeS(W, H, A) }, true);
