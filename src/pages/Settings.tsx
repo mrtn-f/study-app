@@ -1,5 +1,5 @@
 /*
- * Settings: the design (A Dusk · B Glass · C Launcher), flashcards per day, the MyCalendar habit that gets ticked after
+ * Settings: the design (layout: A Rail with start page A or B · C Launcher) and the colour theme (lib/themes.ts), flashcards per day, the MyCalendar habit that gets ticked after
  * reviews, the way to Claude (Claude Code login or an API key, kept on this Mac only) and the Claude connector setup.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -7,7 +7,8 @@ import { PaperPicker, usePapers } from '../components/PaperPicker';
 import { useInkPrefs } from '../components/notebook/inkPrefs';
 import { Toggle } from '../components/notebook/InkToolbar';
 import { paperLabel } from '../lib/notebook';
-import type { Design } from '../types';
+import type { Design, StartStyle } from '../types';
+import { THEMES, swatch, themeOf, type ThemeDef } from '../lib/themes';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
 import { useCalendarToday } from '../lib/useCalendar';
@@ -30,9 +31,8 @@ import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
-  { id: 'dusk', letter: 'A', name: 'Dusk', desc: 'MyCalendar’s Dusk look: violet glass, a warm glow at the horizon, a rail on the left.' },
-  { id: 'glass', letter: 'B', name: 'Glass', desc: 'Dark glass with a sidebar of folders. The Library uses the slide-3 file navigator.' },
-  { id: 'launcher', letter: 'C', name: 'Launcher', desc: 'Light and quiet: one question, a search field and a drifting colour blob.' },
+  { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards, or B’s sidebar of folders.' },
+  { id: 'launcher', letter: 'C', name: 'Launcher', desc: 'A top bar, one question, a search field and a drifting colour blob on the start page.' },
 ];
 
 export function SettingsPage() {
@@ -78,7 +78,7 @@ export function SettingsPage() {
       <div className="page-body settings-body">
         <section className="set-group">
           <h2>Design</h2>
-          <p className="muted">Switch any time — your files, cards and layout stay the same.</p>
+          <p className="muted">The design is the layout; the theme below is only the colours. Every theme works in both designs.</p>
           <div className="design-picker">
             {DESIGNS.map((d) => (
               <button key={d.id} className={`design-opt ${data.settings.design === d.id ? 'on' : ''}`} onClick={() => set({ design: d.id })}>
@@ -94,6 +94,8 @@ export function SettingsPage() {
               </button>
             ))}
           </div>
+          <StartStyleRow />
+          <ThemePicker />
         </section>
 
         <section className="set-group">
@@ -654,6 +656,65 @@ function NoteSettings() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Settings → Design: design A's start page, A's cards (default) or B's sidebar of folders */
+function StartStyleRow() {
+  const { data, update } = useStore();
+  const a = data.settings.design === 'dusk';
+  const style = data.settings.startStyle ?? 'cards';
+  const pick = (v: StartStyle) => update((d) => ({ ...d, settings: { ...d.settings, startStyle: v } }));
+  return (
+    <div className={`set-row ${a ? '' : 'is-off'}`}>
+      <div>
+        <b>Start page</b>
+        <p className="muted">
+          {!a
+            ? 'Only in design A: C has its own start page with the search.'
+            : style === 'cards'
+              ? 'A: Continue, Due today and Today’s appointments as cards, with the rail beside them.'
+              : 'B: its own sidebar of folders and a drop zone; the sidebar turns into the rail on the other pages.'}
+        </p>
+      </div>
+      <div className="seg-pick" role="radiogroup" aria-label="Start page">
+        {(['cards', 'sidebar'] as const).map((v) => (
+          <button key={v} role="radio" disabled={!a} aria-checked={style === v} className={style === v ? 'on' : ''} onClick={() => pick(v)}>
+            {v === 'cards' ? 'A · Cards' : 'B · Sidebar'}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Settings → Design → Theme: every colour theme as a swatch tile (lib/themes.ts) */
+function ThemePicker() {
+  const { data, update } = useStore();
+  const on = themeOf(data.settings).id;
+  const pick = (id: string) => update((d) => ({ ...d, settings: { ...d.settings, theme: id } }));
+  const groups: [string, ThemeDef[]][] = [
+    ['MyStudy', THEMES.filter((t) => !t.cal)],
+    ['From MyCalendar', THEMES.filter((t) => t.cal)],
+  ];
+  return (
+    <div className="theme-picker">
+      <b>Theme</b>
+      {groups.map(([label, list]) => (
+        <div key={label}>
+          <p className="muted theme-group">{label}</p>
+          <div className="theme-grid" role="radiogroup" aria-label={`Themes: ${label}`}>
+            {list.map((t) => (
+              <button key={t.id} role="radio" aria-checked={on === t.id} className={`theme-opt ${on === t.id ? 'on' : ''}`} onClick={() => pick(t.id)} title={t.blurb}>
+                <span className="theme-swatch" style={{ background: swatch(t) }} />
+                <span className="theme-name">{t.name}</span>
+                <span className="muted theme-blurb">{t.blurb}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

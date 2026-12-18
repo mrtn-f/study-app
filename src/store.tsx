@@ -11,6 +11,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { emptyDataset, type Dataset } from './types';
+import { settingsFrom } from './lib/themes';
 import { api } from './lib/api';
 import { demoDataset, demoState } from './lib/demoData';
 import { purgeBin } from './lib/bin';
@@ -40,7 +41,7 @@ function normalise(d: Partial<Dataset> | undefined): Dataset {
   return {
     ...e,
     ...d,
-    settings: { ...e.settings, ...(d.settings ?? {}), ui: { ...(d.settings?.ui ?? {}) } },
+    settings: settingsFrom(e.settings, d.settings),
     folders: d.folders ?? [],
     items: d.items ?? [],
     decks: d.decks ?? [],

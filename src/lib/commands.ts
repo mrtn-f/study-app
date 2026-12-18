@@ -5,7 +5,8 @@
  * ⚠ When you add a feature, add its actions here (title in the words a user would type, keywords for other words they
  * might use). The search picks them up automatically; `when` hides an action that doesn't apply right now.
  */
-import type { Dataset, Design } from '../types';
+import type { Dataset, Design, StartStyle } from '../types';
+import { THEMES, themeOf } from './themes';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
@@ -134,14 +135,37 @@ export async function importAny(c: Pick<ActionCtx, 'update' | 'nav'>, files: Fil
   }
 }
 
-const design = (id: Design, name: string): Action => ({
+const design = (id: Design, name: string, hint: string): Action => ({
   id: `design-${id}`,
   title: `Switch to design ${name}`,
+  hint,
   icon: 'sparkle',
-  keywords: 'theme look appearance design style',
+  keywords: 'layout look appearance design style rail launcher',
   when: (c) => c.data.settings.design !== id,
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: id } })),
 });
+
+/** design A's start page; 'design-glass' keeps the id of the old design B so a ⌘1 … ⌘0 favourite still works */
+const startStyle = (style: StartStyle, id: string, title: string, hint: string): Action => ({
+  id,
+  title,
+  hint,
+  icon: 'sparkle',
+  keywords: 'start page home layout design a b cards sidebar folders glass',
+  when: (c) => c.data.settings.design !== 'dusk' || (c.data.settings.startStyle ?? 'cards') !== style,
+  run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: 'dusk', startStyle: style } })),
+});
+
+/** one action per colour theme (lib/themes.ts) */
+const themeActions: Action[] = THEMES.map((t) => ({
+  id: `theme-${t.id}`,
+  title: `Theme: ${t.name}`,
+  hint: t.blurb,
+  icon: 'sparkle',
+  keywords: `colour color theme palette appearance look ${t.cal ? 'mycalendar' : ''} ${t.dark === true ? 'dark' : t.dark === false ? 'light' : 'black white'}`,
+  when: (c) => themeOf(c.data.settings).id !== t.id,
+  run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, theme: t.id } })),
+}));
 
 export const ACTIONS: Action[] = [
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
@@ -775,7 +799,22 @@ export const ACTIONS: Action[] = [
   { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => c.nav.go('settings') },
   { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => c.nav.go('settings') },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
-  design('dusk', 'A · Dusk'),
-  design('glass', 'B · Glass'),
-  design('launcher', 'C · Launcher'),
+  design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (or B’s sidebar)'),
+  design('launcher', 'C · Launcher', 'A top bar and a centred search on the start page'),
+  startStyle('cards', 'start-cards', 'Start page A: cards', 'Design A’s start page with Continue, Due and Today cards'),
+  startStyle('sidebar', 'design-glass', 'Start page B: sidebar of folders', 'Design A’s start page with its own sidebar and a drop zone'),
+  {
+    id: 'theme-next',
+    title: 'Next colour theme',
+    hint: 'Steps through the themes',
+    icon: 'sparkle',
+    keywords: 'colour color theme cycle switch palette appearance',
+    run: (c) => {
+      const i = THEMES.findIndex((t) => t.id === themeOf(c.data.settings).id);
+      const t = THEMES[(i + 1) % THEMES.length];
+      c.update((d) => ({ ...d, settings: { ...d.settings, theme: t.id } }));
+      toast(`Theme: ${t.name}`);
+    },
+  },
+  ...themeActions,
 ];

@@ -164,7 +164,7 @@ export function StartA() {
             {s.cont.length ? (
               s.cont.map((c) => (
                 <button key={c.key} className="act col" onClick={() => s.openEntry(c)}>
-                  <span className="act-kicker" style={{ color: c.kind === 'quiz' ? '#a9e3cf' : c.itemId && data.items.find((i) => i.id === c.itemId)?.kind === 'pdf' ? '#ffd2a6' : '#c9c0ff' }}>
+                  <span className={`act-kicker k-${c.kind === 'quiz' ? 'quiz' : c.itemId && data.items.find((i) => i.id === c.itemId)?.kind === 'pdf' ? 'pdf' : 'page'}`}>
                     {c.detail.toUpperCase()}
                   </span>
                   <b>{c.title}</b>

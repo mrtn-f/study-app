@@ -4,7 +4,11 @@
  * share these types. Every save bumps `rev`; the app polls it and reloads when Claude changed something.
  */
 
-export type Design = 'dusk' | 'glass' | 'launcher';
+/** layout only (colours are the theme): 'dusk' = A · Rail (rail + stage; the id stays for older app versions),
+ *  'launcher' = C2. The old 'glass' (B) is read as 'dusk' with the sidebar start page and the Glass theme (normalise in store.tsx). */
+export type Design = 'dusk' | 'launcher';
+/** design A's start page: A's cards (default) or B's sidebar of folders */
+export type StartStyle = 'cards' | 'sidebar';
 
 export interface Folder {
   id: string;
@@ -291,6 +295,10 @@ export interface QuizResult {
 
 export interface Settings {
   design: Design;
+  /** colour theme id (src/lib/themes.ts); unset = the design's own (A → Dusk, C2 → Daylight) */
+  theme?: string;
+  /** design A's start page */
+  startStyle?: StartStyle;
   /** small UI state (navigator open, …), shared between devices */
   ui: Record<string, string>;
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */

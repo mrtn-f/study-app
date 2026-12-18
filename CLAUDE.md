@@ -28,12 +28,25 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
   at the top says "Demo" with Reset / My data. The browser preview build (`npm run build:demo`) uses the same sample data.
 - Types in `src/types.ts`. UI state (`settings.ui`) via `useUi(key, default)`.
 
-## Designs (Settings → Design)
+## Designs and themes (Settings → Design)
 
-`settings.design` = `dusk` (A, MyCalendar style: rail + cards), `glass` (B, slide-3 style: own sidebar on the start page,
-rail + file navigator in the library) or `launcher` (C2: centred search, side tiles, Pick up / Up next, drifting colour
-blob `.sc-blob`). Set as `html[data-design]`; variables and the three start pages in `src/styles/designs.css`,
-`src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
+**Design = layout only, theme = colours only**; every theme works in every design.
+`settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it) or `launcher`
+(C2: centred search, side tiles, Pick up / Up next, drifting colour blob `.sc-blob`). Design A has a start page toggle
+`settings.startStyle` = `cards` (A, default) | `sidebar` (B: own sidebar on the start page, no rail there; rail + file
+navigator elsewhere). An old stored `design: 'glass'` (the former design B) is read as A + `sidebar` + theme `glass`
+(`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise). Set as `html[data-design]` / `html[data-start]`;
+layout variables and the start pages in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()`
+on them, tested), `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
+**Themes** (`settings.theme`, `THEMES` in `src/lib/themes.ts`, colours in `src/styles/themes.css`; unset = the design's own:
+A → Dusk, C2 → Daylight): MyStudy's own Dusk / Glass / Daylight (every variable written out) plus all of MyCalendar's
+themes from its current code (Original, Minimal (light / dark follows the device), Moon Garden, Nebula, Sol Studio, Iris,
+Halo, Studio Grey, Lilac, Espresso, Sage, Ember; its Dusk and Glass are ours). Those keep MyCalendar's variable names
+prefixed `--c-…`, and one "engine" block (`html[data-family='cal']`, `:where()` so a theme can override) maps them onto
+our variables, so bringing one over = copy its palette block + a `THEMES` entry (`tests/themes.test.ts` checks both).
+`applyTheme` sets `data-theme`, `data-dark` (light type on the page), `data-cards` (dark flash cards), `data-family`,
+`data-draft`. Use `[data-dark]` / `[data-theme]` for colour tweaks, never `[data-design]`. ⌘K: "Theme: …", "Next colour
+theme", "Start page A / B", design switches. Demo build: the preview bar has A / B / C2 + a theme menu.
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
@@ -243,7 +256,7 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   sidebar a click on a collection opens its view directly (`showCollection`, no window), only the arrow folds it open; "‹ All notes" sits above Pinned (not on the
   Notes start page itself). "+ Note" there opens a new note at once with the cursor in its title (`focusTitle`). Moving
   a note that is already in a collection to another one (or out) asks first.
-- Design A (dusk) draws light check boxes in notes and pages (end of notes.css).
+- The Dusk theme draws light check boxes in notes and pages (end of notes.css).
 - To-dos have no bullet in front of the box (notes.css); Enter in a to-do makes the next to-do (split by hand,
   synchronously), Enter on an empty one leaves the list (RichEditor).
 - Lists are built by hand (`src/lib/editorLists.ts`, not execCommand, which nests the list in the <p>): `toggleList`
