@@ -13,6 +13,12 @@ describe('notes', () => {
     expect(isEmptyNote(newNote({ sketch: [{ tool: 'pen', color: '#000', width: 2, pts: [[1, 1, 0.5]] }] }))).toBe(false);
     expect(isEmptyNote(newNote({ title: 'Plan', content: '# Plan\n\n' }))).toBe(false);
   });
+
+  it('empty lines alone (&nbsp; in the Markdown) still count as an empty note', () => {
+    expect(isEmptyNote(newNote({ content: '&nbsp;\n\n&nbsp;\n' }))).toBe(true);
+    expect(isEmptyNote(newNote({ title: '&nbsp;', autoTitle: true, content: '&nbsp;' }))).toBe(true);
+    expect(isEmptyNote(newNote({ content: '&nbsp;\n\nHi' }))).toBe(false);
+  });
   it('uncreates without the Bin and drops empty drafts', () => {
     const a = newNote({ draft: true });
     const b = newNote({ draft: true, content: 'kept' });

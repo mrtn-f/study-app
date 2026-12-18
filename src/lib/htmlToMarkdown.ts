@@ -1,9 +1,12 @@
 /*
  * The rich text editor's DOM → MyStudy Markdown (the reverse of renderMarkdown(…, {editable: true})).
  * Blocks: headings, paragraphs, lists (nested, numbered, to-dos), quotes, code blocks, math blocks, dividers,
- * tables, images. Inline: **bold**, *italic*, <u>underline</u>, ~~strike~~, `code`, ==highlight== (with colour),
+ * tables, images, galleries. Inline: **bold**, *italic*, <u>underline</u>, ~~strike~~, `code`, ==highlight== (with colour),
  * $math$, [[page links]], [links](…). Unknown wrappers (spans, fonts) keep their text.
  */
+
+import { galleryMarkdown, galleryOfElement } from './gallery';
+import { lineGenMd } from './lineGen';
 
 const HL = /\bhl-(\w+)\b/;
 
@@ -111,6 +114,8 @@ function table(el: HTMLElement): string {
 
 function block(el: HTMLElement): string {
   const tag = el.tagName.toLowerCase();
+  if (el.classList.contains('gallery')) return galleryMarkdown(galleryOfElement(el));
+  if (el.classList.contains('linegen')) return lineGenMd(el.dataset.kind, el.querySelector<HTMLInputElement>('input.lg-input')?.value ?? '');
   if (el.classList.contains('math-atom') || el.classList.contains('math-block')) return `$$\n${el.dataset.tex ?? ''}\n$$`;
   if (/^h[1-6]$/.test(tag)) return `${'#'.repeat(Number(tag[1]))} ${inline(el).replace(/\n/g, ' ').trim()}`;
   if (tag === 'ul' || tag === 'ol') return list(el, 0).join('\n');

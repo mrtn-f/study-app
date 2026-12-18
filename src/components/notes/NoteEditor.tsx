@@ -14,11 +14,13 @@ import { useNav } from '../../nav';
 import { Popover } from '../FolderPicker';
 import { Icon } from '../Icon';
 import { headingsOf, uid } from '../../lib/ids';
-import { imageSize, imageUrl, splitTitleLine, storeImage, titleFrom, UNTITLED } from '../../lib/notes';
+import { imageSize, imageUrl, isEmptyNote, splitTitleLine, storeImage, titleFrom, uncreate, UNTITLED } from '../../lib/notes';
 import { MOD } from '../Search';
 import { Glyph } from './glyphs';
 import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
 import { OverlayScroll } from './OverlayScroll';
+import { NOTE_WIDE_EVENT } from '../../lib/editorBus';
+import { toggleList, type ListKind } from '../../lib/editorLists';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -32,11 +34,61 @@ function pickImage(): Promise<File | null> {
   });
 }
 
+/**
+ * Backspace (or ↑) with the caret at the very start of an editor's text: move into the title field instead (an empty
+ * first line goes with the Backspace). Used by the note editor, the ⌘N side window and the New note box.
+ */
+export function jumpToTitle(e: React.KeyboardEvent, api: RichApi | null, title: HTMLInputElement | null): boolean {
+  if ((e.key !== 'Backspace' && e.key !== 'ArrowUp') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !title) return false;
+  // a gallery's header / caption field
+  if ((e.target as HTMLElement).closest?.('.gallery')) return false;
+  const root = api?.root;
+  const sel = window.getSelection();
+  if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return false;
+  const before = document.createRange();
+  before.setStart(root, 0);
+  before.setEnd(sel.anchorNode!, sel.anchorOffset);
+  const frag = before.cloneContents();
+  if (frag.textContent?.replace(/[\u200b\u00a0]/g, '').trim() || frag.querySelector?.('img, .math, .wiki, input, hr')) return false;
+  // only from the first line
+  const top = root.firstElementChild;
+  if (top && !top.contains(sel.anchorNode) && sel.anchorNode !== root) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === 'Backspace') {
+    const first = root.firstElementChild;
+    if (first && root.childElementCount > 1 && !first.textContent?.replace(/[\u200b\u00a0]/g, '').trim() && !first.querySelector('img, .math, input, hr')) {
+      first.remove();
+      api?.save();
+    }
+  }
+  title.focus();
+  title.setSelectionRange(title.value.length, title.value.length);
+  return true;
+}
+
 let titleFocus = '';
 /** the next editor that shows this note puts the cursor into its title */
 export const focusTitle = (id: string) => void (titleFocus = id);
 
-export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { item: Item; variant?: 'page' | 'side'; actions?: ReactNode; autoFocus?: boolean }) {
+export function NoteEditor({
+  item,
+  variant = 'page',
+  actions,
+  autoFocus,
+  onlyWithText,
+  onEmptied,
+}: {
+  item: Item;
+  variant?: 'page' | 'side';
+  actions?: ReactNode;
+  autoFocus?: boolean;
+  /** the ⌘N side window: the note is stored only while something is written in it (added at the first keystroke,
+   *  removed again when everything is deleted); `item` may be a note that isn't in the data yet */
+  onlyWithText?: boolean;
+  /** onlyWithText: the note was emptied and taken out of the data; this is what the window shows now */
+  onEmptied?: (i: Item) => void;
+}) {
   const { data, update } = useStore();
   const nav = useNav();
   const api = useRef<RichApi | null>(null);
@@ -49,11 +101,27 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   const [img, setImg] = useState<{ el: HTMLImageElement; r: { x: number; y: number; w: number; h: number } } | null>(null);
   const itemRef = useRef(item);
   itemRef.current = item;
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const { body } = splitTitleLine(item.content ?? '', item.title, item.autoTitle);
   // no title typed: the first line names the note (shown greyed in the title field)
   const auto = !!item.autoTitle || item.title === UNTITLED || item.title === titleFrom(body);
-  const set = (patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }));
+  /** every change to the note goes through here */
+  const patchItem = (f: (i: Item) => Item) => {
+    let emptied: Item | null = null;
+    update((d) => {
+      const stored = d.items.find((i) => i.id === item.id);
+      if (!onlyWithText) return stored ? { ...d, items: d.items.map((i) => (i.id === item.id ? f(i) : i)) } : d;
+      const next = f(stored ?? itemRef.current);
+      if (!isEmptyNote(next)) return stored ? { ...d, items: d.items.map((i) => (i.id === item.id ? next : i)) } : { ...d, items: [...d.items, next] };
+      // nothing left: the note isn't kept (the window goes on showing it, empty)
+      emptied = next;
+      itemRef.current = next;
+      return stored ? uncreate(d, item.id) : d;
+    });
+    if (emptied) onEmptied?.(emptied);
+  };
+  const set = (patch: Partial<Item>) => patchItem((i) => ({ ...i, ...patch, updatedAt: Date.now() }));
   const setBody = (md: string) => {
     const cur = itemRef.current;
     const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
@@ -66,6 +134,15 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     () => data.items.filter((i) => i.kind === 'note' && i.id !== item.id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) })),
     [data.items, item.id],
   );
+
+  // ⌘K "Full width": the event comes from this note's editor
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || variant !== 'page') return;
+    const on = () => update((d) => ({ ...d, items: d.items.map((i) => (i.id === itemRef.current.id ? { ...i, wide: !i.wide || undefined } : i)) }));
+    el.addEventListener(NOTE_WIDE_EVENT, on);
+    return () => el.removeEventListener(NOTE_WIDE_EVENT, on);
+  }, [variant, update]);
 
   // which formats are on where the caret is
   useEffect(() => {
@@ -100,31 +177,28 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   // Backspace (or ↑) at the very start of the text goes up into the title row; an empty first line goes with it
   const toTitle = (e: React.KeyboardEvent) => {
     if ((e.key !== 'Backspace' && e.key !== 'ArrowUp') || e.metaKey || e.altKey || e.shiftKey) return;
+    // a gallery's header / caption field
+    if ((e.target as HTMLElement).closest?.('.gallery')) return;
     const root = api.current?.root;
     const sel = window.getSelection();
     if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return;
-    const before = document.createRange();
-    before.setStart(root, 0);
-    before.setEnd(sel.anchorNode!, sel.anchorOffset);
-    const frag = before.cloneContents();
-    if (frag.textContent?.replace(/\u200b/g, '') || frag.querySelector?.('img, .math, .wiki, input, hr')) return;
-    // only from the first line
-    const top = root.firstElementChild;
-    if (top && !top.contains(sel.anchorNode) && sel.anchorNode !== root) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.key === 'Backspace') {
-      const first = root.firstElementChild;
-      if (first && root.childElementCount > 1 && !first.textContent?.replace(/\u200b/g, '').trim() && !first.querySelector('img, .math, input, hr')) {
-        first.remove();
-        api.current?.save();
-      }
+    // Backspace at the start of the first item of a list on the first line takes its bullet / number / box away
+    // first (the last item left of a list being deleted from below); the next Backspace goes on into the title
+    const li = (sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement)?.closest('li');
+    const list = li?.parentElement;
+    if (e.key === 'Backspace' && li && list && list === root.firstElementChild && li === list.firstElementChild && /^(UL|OL)$/.test(list.tagName)) {
+      const inItem = document.createRange();
+      inItem.setStart(li, 0);
+      inItem.setEnd(sel.anchorNode!, sel.anchorOffset);
+      if (inItem.toString().replace(/[\u00a0\u200b\s]/g, '')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const todo = !!li.querySelector(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+      toggleList(root, sel.getRangeAt(0), todo ? 'todo' : (list.tagName.toLowerCase() as ListKind));
+      api.current?.save();
+      return;
     }
-    const t = titleRef.current;
-    if (t) {
-      t.focus();
-      t.setSelectionRange(t.value.length, t.value.length);
-    }
+    jumpToTitle(e, api.current, titleRef.current);
   };
 
   /* ------------------------------------------------------------------ pictures */
@@ -135,20 +209,33 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     const { w } = await imageSize(imageUrl(src), maxW);
     const scroller = page?.parentElement;
     const f: NoteFloat = { id: uid('fl'), src, x: x ?? Math.max(0, (page?.clientWidth ?? 600) - w - 40), y: y ?? (scroller ? scroller.scrollTop + 80 : 80), w: Math.round(w) };
-    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() } : i)) }));
+    patchItem((i) => ({ ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() }));
   };
   const inlineImage = async (file: File) => {
     const src = await storeImage(file);
     api.current?.insertHtml(`<img class="note-img" src="${esc(imageUrl(src))}" data-src="${esc(src)}" alt="">&nbsp;`);
   };
   const floatToText = (f: NoteFloat) => {
+    // back into the text where the picture is now: before the first block whose middle lies below its top edge
+    const root = api.current?.root;
+    const page = pageRef.current;
+    if (root && page) {
+      const top = page.getBoundingClientRect().top;
+      const before = (Array.from(root.children) as HTMLElement[]).find((b) => {
+        const r = b.getBoundingClientRect();
+        return r.height > 0 && r.top - top + r.height / 2 > f.y;
+      });
+      const p = document.createElement('p');
+      p.innerHTML = `<img class="note-img" src="${esc(imageUrl(f.src))}" data-src="${esc(f.src)}" alt="" width="${Math.round(f.w)}" draggable="false">`;
+      root.insertBefore(p, before ?? null);
+      api.current?.save();
+      update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: (i.floats ?? []).filter((x) => x.id !== f.id), updatedAt: Date.now() } : i)) }));
+      return;
+    }
     const cur = itemRef.current;
     const t = splitTitleLine(cur.content ?? '', cur.title, cur.autoTitle);
     const md = `${t.body.replace(/\s+$/, '')}\n\n![|${Math.round(f.w)}](${f.src})\n`;
-    update((d) => ({
-      ...d,
-      items: d.items.map((i) => (i.id === item.id ? { ...i, content: t.join(md), floats: (i.floats ?? []).filter((x) => x.id !== f.id), updatedAt: Date.now() } : i)),
-    }));
+    patchItem((i) => ({ ...i, content: t.join(md), floats: (i.floats ?? []).filter((x) => x.id !== f.id), updatedAt: Date.now() }));
   };
   // an inline picture: click it for the resize corner and "Set free"
   const pickInline = (target: EventTarget | null) => {
@@ -156,6 +243,13 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     if (el instanceof HTMLImageElement && el.classList.contains('note-img') && api.current?.root?.contains(el)) {
       const pr = pageRef.current!.getBoundingClientRect();
       const r = el.getBoundingClientRect();
+      // the picture itself is selected (no blinking caret): ⌘X, ⌘C, ⌫ and typing act on it like on selected text
+      api.current?.root?.focus({ preventScroll: true });
+      const range = document.createRange();
+      range.selectNode(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
       setImg({ el, r: { x: r.left - pr.left, y: r.top - pr.top, w: r.width, h: r.height } });
     } else if (!(el as HTMLElement)?.closest?.('.ni-box')) setImg(null);
   };
@@ -183,10 +277,13 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     if (!img) return;
     const src = img.el.dataset.src || img.el.getAttribute('src') || '';
     const f: NoteFloat = { id: uid('fl'), src, x: Math.round(img.r.x), y: Math.round(img.r.y), w: Math.round(img.r.w) };
+    // the line it stood on alone goes with it
+    const line = img.el.parentElement;
     img.el.remove();
+    if (line?.tagName === 'P' && line.parentElement === api.current?.root && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
     api.current?.save();
     setImg(null);
-    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() } : i)) }));
+    patchItem((i) => ({ ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() }));
   };
 
   const tiles: { id: string; label: string; glyph: string; hint?: string; run: () => void }[] = [
@@ -194,6 +291,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     { id: 'math', label: 'Math block', glyph: 'math', hint: '$$', run: () => api.current?.run('mathb') },
     { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
     { id: 'img', label: 'Picture', glyph: 'image', hint: 'In the text', run: () => void pickImage().then((f) => f && inlineImage(f)) },
+    { id: 'gallery', label: 'Gallery', glyph: 'gallery', hint: 'Picture grid', run: () => api.current?.run('gallery') },
     { id: 'float', label: 'Free picture', glyph: 'float', hint: 'Move it anywhere', run: () => void pickImage().then((f) => f && addFloat(f)) },
     { id: 'draw', label: 'Drawing', glyph: 'draw', hint: 'Pen & marker', run: () => setDrawing(true) },
     {
@@ -205,6 +303,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     { id: 'todo', label: 'To-do list', glyph: 'todo', hint: '[]', run: () => api.current?.run('todo') },
     { id: 'quote', label: 'Quote', glyph: 'quote', hint: '>', run: () => api.current?.block('blockquote') },
     { id: 'hr', label: 'Divider', glyph: 'divider', hint: '---', run: () => api.current?.run('hr') },
+    { id: 'linegen', label: 'Line generator', glyph: 'linegen', hint: '↵ adds lines', run: () => api.current?.run('linegen') },
     { id: 'link', label: 'Link to a note', glyph: 'link', hint: '[[', run: () => api.current?.run('page') },
   ];
 
@@ -220,7 +319,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
   const minH = canvasBottom(floats, sketch) + (drawing ? 320 : 60);
 
   return (
-    <div className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''}`}>
+    <div ref={rootRef} className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
       <div className="ne-bar">
         {drawing ? (
           <div className="ne-fmt ne-draw" role="toolbar" aria-label="Drawing">
@@ -260,6 +359,18 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
         )}
         <div className="ne-right">
           {actions}
+          {variant === 'page' && (
+            <button
+              className={`nfb ne-widebtn ${item.wide ? 'on' : ''}`}
+              onMouseDown={keep}
+              onClick={() => set({ wide: !item.wide || undefined })}
+              title={item.wide ? 'Centred page' : 'Full width'}
+              aria-label="Full width"
+              aria-pressed={!!item.wide}
+            >
+              <WideGlyph wide={!!item.wide} />
+            </button>
+          )}
           <button className={`ne-insert ${insert ? 'on' : ''}`} onMouseDown={keep} onClick={(e) => setInsert(insert ? null : e.currentTarget.getBoundingClientRect())} title="Insert code, math, pictures, a drawing…">
             <Icon name="plus" size={15} stroke={2.2} /> Insert
           </button>
@@ -268,11 +379,11 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
       <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
         <OverlayScroll target={scrollRef} bar={false} />
         <div
-          className="ne-page"
+          className={`ne-page ${img ? 'img-on' : ''}`}
           ref={pageRef}
           style={{ minHeight: minH }}
           onClick={(e) => pickInline(e.target)}
-          onKeyDown={() => img && setImg(null)}
+          onKeyDown={(e) => img && !((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') && !['Meta', 'Control', 'Shift', 'Alt'].includes(e.key) && setImg(null)}
           onKeyDownCapture={toTitle}
           onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         >
@@ -290,7 +401,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
             }}
             aria-label="Note title"
           />
-          <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
+          <RichEditor key={item.id} foldId={item.id} foldPlace={variant === 'side' ? 'after' : 'left'} value={body} onChange={setBody} pages={links} apiRef={api} onImage={storeImage} onPicMoved={() => setImg(null)} placeholder="Write, or type “/”" onWiki={(t) => openWiki(t)} />
           <NoteCanvas
             floats={floats}
             sketch={sketch}
@@ -325,7 +436,7 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
         </div>
       </div>
       {insert && (
-        <Popover at={insert} onClose={() => setInsert(null)} width={372}>
+        <Popover at={insert} onClose={() => setInsert(null)} width={372} sheet="Insert">
           <p className="fp-k">Insert</p>
           <div className="nt-grid" onMouseDown={keep}>
             {tiles.map((t) => (
@@ -352,6 +463,22 @@ export function NoteEditor({ item, variant = 'page', actions, autoFocus }: { ite
     const r = resolveWiki(data, target, item.id);
     if (r) nav.openItem(r.itemId, r.anchor);
   }
+}
+
+/** full width switch: a page between two margins, arrows pointing out (or in) */
+function WideGlyph({ wide }: { wide: boolean }) {
+  const st = { stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  return (
+    <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true">
+      <line x1="1.5" y1="2" x2="1.5" y2="16" {...st} />
+      <line x1="18.5" y1="2" x2="18.5" y2="16" {...st} />
+      {wide ? (
+        <path d="M5 9h10M7.5 6.5 5 9l2.5 2.5M12.5 6.5 15 9l-2.5 2.5" {...st} />
+      ) : (
+        <path d="M5 9h3.5M15 9h-3.5M6.5 6.5 9 9l-2.5 2.5M13.5 6.5 11 9l2.5 2.5" {...st} />
+      )}
+    </svg>
+  );
 }
 
 /** list buttons: three markers stacked, each with a line beside it (dots / 1 2 3 / boxes) */

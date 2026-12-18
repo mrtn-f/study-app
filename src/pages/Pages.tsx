@@ -22,7 +22,7 @@ import { deleteFolder, deleteItem, timeAgo } from '../lib/actions';
 import { leftLabel, TEMP_CHOICES } from '../lib/spaces';
 import { headingsOf, uid } from '../lib/ids';
 import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
-import { NoteEditor } from '../components/notes/NoteEditor';
+import { jumpToTitle, NoteEditor } from '../components/notes/NoteEditor';
 import { ShareMenu } from '../components/notes/ShareMenu';
 import { COLLECTION_EVENT, CollectionStack, NoteTiles, ViewSwitch, viewOf } from '../components/notes/Collections';
 import { useNoteMenu } from '../components/notes/NoteMenu';
@@ -33,6 +33,8 @@ import { FormatIsland } from '../components/notes/FormatIsland';
 import { ShelfBox, ShelfHead, ShelfKnob, useShelf } from '../components/notes/Shelf';
 import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
+import { pickNote, SelectButton, SelectMark, useNoteSelection } from '../components/notes/Selection';
+import { openNoteImport } from '../components/notes/ImportNotes';
 import '../styles/notes.css';
 
 const SS = 'mystudy/collection';
@@ -61,11 +63,13 @@ function PageEditor({ item }: { item: Item }) {
   const coll = data.folders.find((f) => f.id === item.folderId);
   const latest = useRef(item);
   latest.current = item;
-  // leaving a note that has nothing in it removes it again
+  // leaving a note that has nothing in it removes it again. The id is taken when the note opens: by the time this
+  // cleanup runs for a switch to another note, `latest` already holds the next one (an empty new note from "+ Note"
+  // would be removed at once and the Notes screen shown instead).
   useEffect(
-    () => () => {
-      const cur = latest.current;
-      if (isEmptyNote(cur)) update((d) => (d.items.some((i) => i.id === cur.id && isEmptyNote(i)) ? uncreate(d, cur.id) : d));
+    () => {
+      const id = item.id;
+      return () => update((d) => (d.items.some((i) => i.id === id && isEmptyNote(i)) ? uncreate(d, id) : d));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [item.id],
@@ -140,6 +144,12 @@ export function PageActions({ item, onGone }: { item: Item; onGone?: () => void 
   const { update } = useStore();
   const [menu, setMenu] = useState<{ kind: 'temp' | 'share'; at: DOMRect } | null>(null);
   const set = (patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)) }));
+  // making a note temporary asks first (it will leave by itself); the New note box on the Notes screen doesn't ask
+  const makeTemp = async (ms: number, label: string) => {
+    setMenu(null);
+    const ok = await confirmNote({ title: 'Make this note temporary?', text: `“${item.title}” moves to the Bin by itself after ${label}. You can keep it again until then.`, yes: 'Make temporary' });
+    if (ok) set({ expiresAt: Date.now() + ms });
+  };
   return (
     <>
       <button className={`tb-btn ${item.pinned ? 'on' : ''}`} title={item.pinned ? 'Unpin' : 'Pin to the top of Notes'} aria-label="Pin" onClick={() => set({ pinned: !item.pinned })}>
@@ -188,7 +198,7 @@ export function PageActions({ item, onGone }: { item: Item; onGone?: () => void 
               <>
                 <p className="fp-k">Move it to the Bin after</p>
                 {TEMP_CHOICES.map((c) => (
-                  <button key={c.label} onClick={() => (set({ expiresAt: Date.now() + c.ms }), setMenu(null))}>
+                  <button key={c.label} onClick={() => void makeTemp(c.ms, c.label)}>
                     <Icon name="clock" size={14} /> {c.label}
                   </button>
                 ))}
@@ -222,6 +232,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
   const cvView = viewOf(ui['notes.cvView']);
   // right-click (or ⋯ on hover) on any note here
   const nm = useNoteMenu((id) => nav.openPage(id));
+  const sel = useNoteSelection();
   const colls = data.folders.filter(isCollection);
   const cur = colls.find((f) => f.id === coll);
   useEffect(() => {
@@ -254,7 +265,17 @@ function NotesHome({ preview }: { preview?: boolean }) {
   );
 
   return (
-    <div className="lib-home pages-home" ref={homeRef}>
+    <div
+      className={`lib-home pages-home ${sel.active ? 'ns-picking' : ''}`}
+      ref={homeRef}
+      onDragOver={(e) => !preview && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDrop={(e) => {
+        // files dropped onto the Notes screen are imported as notes (into the open collection)
+        if (preview || !e.dataTransfer.files.length || (e.target as HTMLElement).closest('.ph-fresh')) return;
+        e.preventDefault();
+        openNoteImport({ collectionId: cur?.id ?? null, files: Array.from(e.dataTransfer.files) });
+      }}
+    >
       <OverlayScroll target={homeRef} bar={false} />
       {cur ? <CollectionHead c={cur} count={shown.length} onBack={() => setColl(cur.parentId)} /> : (
         <div className="ph-head">
@@ -263,6 +284,14 @@ function NotesHome({ preview }: { preview?: boolean }) {
             <h1>Notes</h1>
             <p className="muted">Notes for anything. Everything saves as you type. {MOD}N makes a new one from anywhere.</p>
           </div>
+          {!preview && (
+            <div className="ph-head-acts">
+              <button className="btn ghost small" onClick={() => openNoteImport()} title="Import Markdown, text or HTML files as notes">
+                <Icon name="upload" size={13} /> Import
+              </button>
+              {notes.length > 0 && <SelectButton order={[...pinned, ...latest].map((n) => n.id)} />}
+            </div>
+          )}
         </div>
       )}
 
@@ -273,8 +302,11 @@ function NotesHome({ preview }: { preview?: boolean }) {
           {subColls.length > 0 && stacks}
           <div className="cv-bar-row">
             <p className="eyebrow">NOTES</p>
-            <ViewSwitch view={cvView} onChange={(v) => setUi('notes.cvView', v)} />
-            {shown.length > 0 && <ShelfKnob on={shelfColl} onChange={setShelfColl} label="Notes in the collection" />}
+            <span className="ph-head-acts">
+              {shown.length > 0 && <SelectButton order={shown.map((n) => n.id)} />}
+              <ViewSwitch view={cvView} onChange={(v) => setUi('notes.cvView', v)} />
+              {shown.length > 0 && <ShelfKnob on={shelfColl} onChange={setShelfColl} label="Notes in the collection" />}
+            </span>
           </div>
           {shown.length ? (
             <ShelfBox key={cvView} on={shelfColl} className={`cl-list cv-notes ${cvView}`} scrollRows={cvView === 'list' ? 6 : 2}>
@@ -300,7 +332,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
               </ShelfHead>
               <ShelfBox on={shelfPinned} className="ph-grid" rows={1}>
                 {pinned.map((p, i) => (
-                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
+                  <NoteCard key={p.id} i={i} p={p} order={pinned} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
                 ))}
               </ShelfBox>
             </>
@@ -313,8 +345,8 @@ function NotesHome({ preview }: { preview?: boolean }) {
               </p>
               <div className="ph-temp">
                 {temp.map((p) => (
-                  <div key={p.id} className="ph-temp-row" onContextMenu={(e) => nm.menuFor(e, p)}>
-                    <button className="ph-temp-open" onClick={() => nav.openPage(p.id)}>
+                  <div key={p.id} className={`ph-temp-row ${sel.has(p.id) ? 'ns-on' : ''}`} onContextMenu={(e) => nm.menuFor(e, p)}>
+                    <button className="ph-temp-open" onClick={(e) => !pickNote(e, p.id, temp.map((t) => t.id)) && nav.openPage(p.id)}>
                       <b>{p.title}</b>
                       <span className="muted">goes to the Bin {leftLabel(p.expiresAt!)}</span>
                     </button>
@@ -337,7 +369,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
               </ShelfHead>
               <ShelfBox on={shelfLatest} className="ph-grid" rows={2}>
                 {latest.map((p, i) => (
-                  <NoteCard key={p.id} i={i} p={p} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
+                  <NoteCard key={p.id} i={i} p={p} order={latest} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
                 ))}
               </ShelfBox>
             </>
@@ -431,11 +463,16 @@ function NewCollection({ parentId, label = 'New collection' }: { parentId: strin
   );
 }
 
-function NoteCard({ p, onOpen, onMenu, i = 0 }: { p: Item; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; i?: number }) {
+function NoteCard({ p, onOpen, onMenu, i = 0, order }: { p: Item; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; i?: number; order: Item[] }) {
   const { data } = useStore();
+  const sel = useNoteSelection();
   const coll = data.folders.find((f) => f.id === p.folderId);
   return (
-    <button className="ph-card" style={{ '--i': i } as CSSProperties} onClick={onOpen} onContextMenu={onMenu} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
+    <button
+      className={`ph-card ${sel.has(p.id) ? 'ns-on' : ''}`}
+      style={{ '--i': i } as CSSProperties}
+      onClick={(e) => !pickNote(e, p.id, order.map((x) => x.id)) && onOpen()} onContextMenu={onMenu} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
+      {sel.active && <SelectMark on={sel.has(p.id)} />}
       <b>{p.title}</b>
       <span className="ph-snip">{snippet(p.content, p.title, 160, p.autoTitle) || 'Empty note'}</span>
       <span className="muted ph-meta">
@@ -456,6 +493,15 @@ function NoteCard({ p, onOpen, onMenu, i = 0 }: { p: Item; onOpen: () => void; o
   );
 }
 
+/** Enter opens the New note box only when the keyboard is free: nothing focused that takes Enter itself, no dialog,
+ *  menu or popover open, the ⌘N side window not in use */
+function enterOpensBox(): boolean {
+  const a = document.activeElement as HTMLElement | null;
+  if (a && a !== document.body && a.closest('input, textarea, select, button, a, [contenteditable="true"], [role="button"], [role="dialog"], [role="alertdialog"], [role="menu"], .qn')) return false;
+  // the backup nudge is a non-blocking dialog and doesn't count
+  return !document.querySelector('.fp-pop, .nc-back, .ctx-menu, .rt-pop, .modal, .cl-win, [aria-modal="true"]');
+}
+
 /**
  * "New note" on the Notes screen. Clicking it flows the box open to a writing area; it becomes a real note at the
  * first keystroke and keeps being edited here ("Open" shows it full size). Deleting everything uncreates the note;
@@ -472,19 +518,30 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
   const [open, setOpen] = useState(false);
   const [ownTitle, setOwnTitle] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const api = useRef<RichApi | null>(null);
   const colls = data.folders.filter(isCollection).sort((a, b) => a.name.localeCompare(b.name));
   const item = id ? data.items.find((i) => i.id === id) : undefined;
   const links = data.items.filter((i) => i.kind === 'note' && i.id !== id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) }));
 
-  // ⌘P on this screen opens this box
+  // ⌘N on this screen opens this box; so does Enter when nothing else has the keyboard (Notes screen, collection view)
   useEffect(() => {
     const go = () => {
       setOpen(true);
-      window.setTimeout(() => boxRef.current?.querySelector<HTMLElement>('.ph-fresh-title')?.focus(), 80);
+      window.setTimeout(() => titleRef.current?.focus(), 80);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
+      if (!enterOpensBox()) return;
+      e.preventDefault();
+      go();
     };
     window.addEventListener(FRESH_EVENT, go);
-    return () => window.removeEventListener(FRESH_EVENT, go);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener(FRESH_EVENT, go);
+      window.removeEventListener('keydown', key);
+    };
   }, []);
 
   const reset = () => {
@@ -553,6 +610,7 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
       <div className="ph-fresh-top">
         <Icon name="plus" size={18} className="fn-plus" />
         <input
+          ref={titleRef}
           className="ph-fresh-title"
           placeholder={item && !ownTitle ? item.title : 'New note'}
           value={item && ownTitle ? item.title : ''}
@@ -631,9 +689,10 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
           </div>
         )}
       </div>
-      <div className="fn-body">
+      <div className="fn-body" onKeyDownCapture={(e) => jumpToTitle(e, api.current, titleRef.current)}>
         <RichEditor
           key={round}
+          foldPlace="after"
           apiRef={api}
           value={item?.content ?? ''}
           onChange={(md) => change(ownTitle ? { content: md } : { content: md, title: titleFrom(md), autoTitle: true })}

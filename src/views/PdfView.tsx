@@ -419,7 +419,7 @@ function PdfPage({
   }, [visible, doc, n, scale]);
 
   return (
-    <div className="pdf-page" data-page={n} ref={box} style={{ width: w, height: h, ['--scale-factor' as string]: scale, ['--user-unit' as string]: 1 }}>
+    <div className="pdf-page" data-page={n} data-zoom-anchor ref={box} style={{ width: w, height: h, ['--scale-factor' as string]: scale, ['--user-unit' as string]: 1 }}>
       <canvas ref={canvas} />
       <div className="xmarks" aria-hidden>
         {marks.map((m) =>

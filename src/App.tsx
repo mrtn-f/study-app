@@ -18,16 +18,21 @@ import { BinPage } from './pages/Bin';
 import { SearchButton, SpotlightProvider, MOD, useSpotlight, useActionCtx } from './components/Search';
 import { ConfirmHost } from './components/Confirm';
 import { ACTIONS } from './lib/commands';
-import { favIndexFor, navKeyLabel, navPageFor, parseFavorites, favKeyLabel } from './lib/shortcuts';
+import { favIndexFor, navKeyLabel, navPageFor, parseFavorites, favKeyLabel, isNoteFav, noteOfFav } from './lib/shortcuts';
 import { toast } from './components/Toast';
 import { ToastHost } from './components/Toast';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
+import { NotebookExportHost } from './components/NotebookExport';
 import { QuickNoteHost } from './components/notes/QuickNote';
+import { NoteSelectionHost } from './components/notes/Selection';
+import { NoteExportHost } from './components/notes/ExportDialog';
+import { NoteImportHost } from './components/notes/ImportNotes';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
+import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design } from './types';
 
 export function App() {
@@ -39,7 +44,11 @@ export function App() {
         <Shell />
         <BackupHost />
         <ImportHost />
+        <NotebookExportHost />
         <QuickNoteHost />
+        <NoteSelectionHost />
+        <NoteExportHost />
+        <NoteImportHost />
         <ToastHost />
         <ConfirmHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
@@ -84,6 +93,12 @@ function Shell() {
       e.preventDefault();
       const c = ctxRef.current;
       const id = parseFavorites(c.data.settings.ui['cmd.favorites'])[n];
+      if (id && isNoteFav(id)) {
+        // a fixed note (Settings → Shortcuts)
+        const note = c.data.items.find((i) => i.id === noteOfFav(id) && i.kind === 'note');
+        if (note) return c.nav.openItem(note.id);
+        return toast(noteOfFav(id) ? `The note on ${favKeyLabel(n)} is gone. Pick another in Settings → Shortcuts.` : `Pick the note for ${favKeyLabel(n)} in Settings → Shortcuts.`);
+      }
       const a = id ? ACTIONS.find((x) => x.id === id) : undefined;
       if (!a) return toast(`No favourite on ${favKeyLabel(n)} yet. Star an action in the search (${MOD}K) to put it here.`);
       if (a.when && !a.when(c)) return toast(`“${a.title}” can’t run right now`);
@@ -95,7 +110,9 @@ function Shell() {
 
   const page = <PageView page={nav.page} design={design} />;
   const phone = usePhone();
+  const tablet = useTablet();
   if (phone) return <PhoneShell rail={RAIL}>{page}</PhoneShell>;
+  if (tablet) return <TabletShell rail={RAIL}>{page}</TabletShell>;
 
   if (design === 'launcher')
     return (

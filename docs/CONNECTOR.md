@@ -12,24 +12,31 @@ few seconds.
 The server also sends **instructions** (`INSTRUCTIONS` in `mcp/server.ts`) that every Claude chat gets when it
 connects: what MyStudy is, that cards and quiz questions are written in Card Markdown (read the format guide first),
 the language rule (write in the language of the source material, keywords stay English), how to file sets into
-supersets, and how to change and delete things (only when asked; quizzes only after the user confirms).
+supersets, and how to change and delete things (only when asked; quizzes only after the user confirms). It also
+describes the note-only Markdown for picture galleries (`::: gallery m` … `:::`, one `![Header](url) Caption` per
+line; a chosen preview cutout is the link title `"crop:x,y,zoom"` or `"crop:free,l,t,w,h"` past the picture's edges; `::: gallery m
+scroll` scrolls inside, two rows high) and asks Claude to keep existing `file:<id>` picture
+sources and cutouts unchanged.
 
 | Tool | What it does |
 | --- | --- |
-| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive) and quizzes. |
+| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes, notebooks with their page count, the notebook paper for new pages and the notes on a ⌘1 … ⌘0 shortcut (Settings → Shortcuts → "Open a fixed note…"). A note still being written in the ⌘N side window (a draft, stored only once it has text) is left out until it is kept. |
 | `flashcards_format_guide` | The Card Markdown reference incl. the language rule. Claude reads it before writing cards or quiz questions. |
 | `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `lecture`: a note imported too, with every `[[#Section]]` link pointing into it. `superset`: a path like `Uni / Semester 3 / Algorithms` (created if missing); `inactive`. |
 | `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged between the Active and Inactive sections.) |
 | `quiz_create` | Creates a quiz from Card Markdown, linked to the notes / PDFs it covers and filed under their folder. |
 | `notes_import_markdown` | Imports a Markdown note into a Library folder, or into the Notes section (`space: "pages"`). |
-| `notes_write_note` | Writes a note into the Notes section (quick notes), optionally into a collection (made if missing) and pinned. |
-| `notes_read` | Reads a note with its headings, to link new cards to an existing note. For a PDF it returns the excerpts and notes from its workspace; for a notebook its typed text boxes and which PDF pages / images it holds (handwriting itself is not readable). |
+| `notes_write_note` | Writes a note into the Notes section (quick notes), optionally into a collection (made if missing), pinned, and full width (`wide`). A ` ```linegen ` fence (` ```linegen todo ` / `ul` / `ol`) is a line generator in the app (under a list or between its items); the instructions tell Claude to keep these and add one only when asked. |
+| `notes_read` | Reads a note with its headings, to link new cards to an existing note. For a PDF it returns the excerpts and notes from its workspace; for a notebook its typed text boxes and, per page, which PDF page / image it holds and how many handwritten, highlighter and shape strokes (by kind: line, arrow, rect, ellipse, …) it has (handwriting itself is not readable). |
 | `flashcards_export_set` | Exports a set as Card Markdown. |
 | `supersets_manage` | Creates a superset path, renames one, moves it under another (`""` = top level; no loops), removes it (its sets and supersets move up one level, no cards deleted), or makes every set in it active / inactive. |
 | `quiz_read` | A quiz as Card Markdown, with its documents, when it is due and past scores. |
 | `quiz_update` | Renames a quiz, sets its description, refiles it under another Library folder, relinks its documents, adds questions or replaces them all. Scores are kept. |
 | `quiz_delete` | Deletes a quiz and its results for good (quizzes have no Bin, same as in the app). Needs `confirm: true`; the instructions tell Claude to ask you first. |
 | `notes_organize` | For a note in the Notes section: rename, pin / unpin, move to a collection (made if missing) or out of one, make it temporary (`1 hour` … `1 week`, then it goes to the Bin) or `keep` it, copy it into a Library folder. |
+| `notes_bulk` | Several Notes-section notes at once, like selecting them in the app: move to a collection (made if missing; `""` = none), pin / unpin, delete (to the Bin), or export them as one Markdown / plain-text document (pictures left out; nothing is written). |
+| `library_organize` | Like the Library's file explorer: creates a folder path, renames, moves or copies a Library file (note, PDF, image, notebook) or folder with everything inside; destinations are paths like `Uni / Algebra` (made if missing), copies get a free name (`Slides copy.pdf`). |
+| `notebook_export_pdf` | Saves a handwritten notebook as a PDF on this Mac (`~/Downloads` unless `to` names a folder; `pages` like `1-3, 5`; `paper: false` leaves the paper out). Same renderer as Export → PDF in the app: vector handwriting and paper, imported PDF pages embedded, typed text selectable. Page images (PNG / JPEG) and the share sheet are only in the app. |
 | `bin_list` | What is in the Bin and how many days each entry has left. |
 | `bin_move` | Moves a note, file, folder / Notes collection (with everything inside) or set (with its cards) to the Bin, like deleting in the app. |
 | `bin_restore` | Puts a Bin entry back in its old place (top level if that is gone). |

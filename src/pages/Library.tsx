@@ -5,12 +5,13 @@ import { useNav } from '../nav';
 import { Navigator } from '../components/Navigator';
 import { WindowManager, ITEM_MIME } from '../components/WindowManager';
 import { Icon, itemIcon } from '../components/Icon';
-import { createNote, timeAgo } from '../lib/actions';
+import { timeAgo } from '../lib/actions';
 import { createNotebook } from '../lib/notebook';
 import { itemDetail } from '../lib/derived';
 import { inLibrary } from '../lib/spaces';
 import { openImport } from '../components/ImportDialog';
-import { NewPagePop } from '../components/FolderPicker';
+import { NewFileMenu } from '../components/NewFileMenu';
+import { FileExplorer } from '../components/FileExplorer';
 
 export function LibraryPage() {
   return (
@@ -71,16 +72,7 @@ function LibraryHome() {
           <button className="btn" onClick={() => nav.openTab('review', '', { where: 'right' })}>
             <Icon name="cards" size={15} /> Flashcards beside
           </button>
-          {newAt && (
-            <NewPagePop
-              at={newAt}
-              space="library"
-              label="New file"
-              folderId={null}
-              onClose={() => setNewAt(null)}
-              onCreate={(title, folderId) => nav.openItem(createNote(update, { title: title || undefined, folderId }))}
-            />
-          )}
+          {newAt && <NewFileMenu at={newAt} folderId={null} onClose={() => setNewAt(null)} />}
         </div>
       </div>
       {recent.length > 0 && (
@@ -110,6 +102,7 @@ function LibraryHome() {
       <div className="drop-hint">
         <Icon name="upload" size={18} /> Drop PDFs, images, Markdown or card files anywhere here
       </div>
+      <FileExplorer />
     </div>
   );
 }

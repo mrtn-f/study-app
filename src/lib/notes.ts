@@ -13,6 +13,7 @@ import { uid } from './ids';
 import { uploadFile, fileUrl } from './api';
 import { DEMO } from '../demo';
 import { setImageResolver } from './markdown';
+import { stripLineGens } from './lineGen';
 
 export const UNTITLED = 'Untitled note';
 export const isNote = (i: Item) => i.space === 'pages';
@@ -34,7 +35,7 @@ export function splitTitleLine(content: string, title: string, auto = false): { 
 
 /** the first line of text names a note that has no title of its own */
 export const titleFrom = (md: string) =>
-  md
+  stripLineGens(md)
     .split('\n')
     .find((l) => l.trim() && !/^!\[/.test(l.trim()))
     ?.replace(/^[#>\-*\d.\s[\]]+/, '')
@@ -44,8 +45,8 @@ export const titleFrom = (md: string) =>
 
 /** text of a note for previews: no title line, no Markdown marks */
 export function snippet(md = '', title = '', len = 160, auto = false): string {
-  return splitTitleLine(md, title, auto)
-    .body.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+  return stripLineGens(splitTitleLine(md, title, auto).body)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
     .replace(/^#{1,6}\s+/gm, '')
@@ -59,8 +60,9 @@ export function snippet(md = '', title = '', len = 160, auto = false): string {
 
 /** nothing written, drawn or placed (the title alone doesn't count when it was never typed) */
 export function isEmptyNote(i: Item): boolean {
-  const body = splitTitleLine(i.content ?? '', i.title, i.autoTitle).body.trim();
-  return !body && !i.floats?.length && !i.sketch?.length && (i.title === UNTITLED || !i.title.trim());
+  // empty lines are kept as &nbsp; in the Markdown
+  const body = splitTitleLine(i.content ?? '', i.title, i.autoTitle).body.replace(/&nbsp;|\u00a0|\u200b/g, '').trim();
+  return !body && !i.floats?.length && !i.sketch?.length && (i.title === UNTITLED || !i.title.replace(/&nbsp;|\u00a0|\u200b/g, '').trim());
 }
 
 /** pure: remove a note completely (no Bin) */
