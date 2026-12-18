@@ -18,3 +18,26 @@ describe('app logos', () => {
     expect(svg).toContain('stroke="#abcdef"');
   });
 });
+
+describe('logos at the top left, in theme colours', async () => {
+  const { tinted } = await import('../src/lib/tintedLogos');
+  it('redraws every μ picture without colours of its own', () => {
+    for (const l of LOGOS.filter((x) => x.src)) {
+      const svg = tinted(l.id, 'x');
+      expect(svg, l.id).toBeTruthy();
+      expect(svg!, l.id).toContain('currentColor');
+      // only the masks' own black / white may stay; no logo colour is left
+      const left = (svg!.match(/#[0-9a-f]{3,6}\b/gi) ?? []).filter((c) => !['#fff', '#000'].includes(c.toLowerCase()));
+      expect(left, l.id).toEqual([]);
+      if (!svg!.includes('<mask')) expect(svg!, l.id).not.toMatch(/#(fff|000)\b/);
+    }
+  });
+  it('leaves classic and Theme μ alone (they already follow the theme)', () => {
+    expect(tinted('classic')).toBeNull();
+    expect(tinted('mu-theme')).toBeNull();
+  });
+  it('keeps mask ids apart per instance', () => {
+    expect(tinted('mu-night', ':r1:')).toContain('id="tl-r1"');
+    expect(tinted('mu-night', ':r2:')).toContain('id="tl-r2"');
+  });
+});

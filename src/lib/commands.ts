@@ -908,5 +908,4 @@ export const ACTIONS: Action[] = [
       toast(`Logo: ${next.name}`);
     },
   },
-  },
 ];

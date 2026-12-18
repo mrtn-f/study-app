@@ -34,7 +34,7 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
 `settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it) or `launcher`
 (**B** · Launcher, called C2 before Dec 2026: centred search, side tiles, Pick up / Up next, drifting colour blob `.sc-blob`). Design A has a start page toggle
 `settings.startStyle` = `cards` (start page **1**, default) | `sidebar` (start page **2**: own sidebar on the start page, no rail there; rail + file
-navigator elsewhere). Names shown to the user: designs **A / B**, start pages **1 / 2** (code and older notes here say C2 = B, B = A2). An old stored `design: 'glass'` (the very first design B) is read as A + `sidebar` + theme `glass`
+navigator elsewhere). Names shown to the user: designs **A / B**, start pages **1 / 2** (older notes say C2 for design B and B for start page 2). An old stored `design: 'glass'` (the very first design B) is read as A + `sidebar` + theme `glass`
 (`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise). Set as `html[data-design]` / `html[data-start]`;
 layout variables and the start pages in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()`
 on them, tested), `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
@@ -51,7 +51,10 @@ theme", "Start page 1 / 2", design switches. Demo build: the preview bar has A1 
 the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile); shown in the A rail, the start page 2 sidebar, beside
 the B wordmark and as the tab icon. **Theme μ** (`mu-theme`) is drawn in the current theme's colours: `--logo-mu-bg` /
 `--logo-mu-ink`, falling back to `--bg` / `--accent` — every new theme gets it for free, set the two variables only if
-the fallback looks wrong. The Mac / iPad app icons (`build/icon*.svg`) don't follow yet.
+the fallback looks wrong. At the top left (`LogoMark`: A rail, start page 2 sidebar, B wordmark) every μ logo is redrawn in the
+theme's logo tile colours `--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`,
+light colours → see-through ink, Night μ / μ flashcards cut out with masks); the Settings picker and tab icon keep the
+originals. A new logo file needs an entry there. The Mac / iPad app icons (`build/icon*.svg`) don't follow yet.
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
