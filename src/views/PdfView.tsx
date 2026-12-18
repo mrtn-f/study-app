@@ -14,13 +14,16 @@ import { forwardRef, useCallback, useEffect, useRef, useState, type CSSPropertie
 import { pdfjs } from '../lib/pdfjs';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
-import type { Excerpt, InkStroke, Item } from '../types';
-import { useStore } from '../store';
+import type { Excerpt, InkStroke, Item, NoteComment } from '../types';
+import { useStore, useUi } from '../store';
 import { ensureFile, fileUrl } from '../lib/api';
 import { uid } from '../lib/ids';
 import { Icon } from '../components/Icon';
 import { InkSurface, type InkTool } from '../components/InkSurface';
 import { usePinchZoom } from '../lib/pinch';
+import { CommentGlyph, CommentsToggle, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
+import { MOD } from '../components/Search';
+import { addComment, shown, SHOW_KEY, RESOLVED_KEY } from '../lib/comments';
 
 
 type Tool = 'select' | 'pen' | 'marker' | 'eraser';
@@ -34,6 +37,7 @@ type Snapshot = Pick<Item, 'ink' | 'excerpts'>;
 
 export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: string; nonce?: number; active: boolean }) {
   const { update } = useStore();
+  const { ui, setUi } = useUi();
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState('');
   const [sizes, setSizes] = useState<{ w: number; h: number }[]>([]);
@@ -47,7 +51,12 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
   const [flash, setFlash] = useState<{ id: string; n: number } | null>(null);
   const [focusCard, setFocusCard] = useState<{ id: string; n: number } | null>(null);
   const [sel, setSel] = useState<{ text: string; page: number; rects: Excerpt['rects']; at: DOMRect } | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const scrollPane = useCallback((el: HTMLDivElement | null) => {
+    scroller.current = el;
+    setScrollEl(el);
+  }, []);
   const pagesEl = useRef<HTMLDivElement>(null);
   const undoStack = useRef<Snapshot[]>([]);
   const itemRef = useRef(item);
@@ -89,15 +98,21 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
     const el = scroller.current;
     if (!el) return;
     // debounced: the hover navigator pushes this view aside frame by frame; re-render the pages once it settles
+    // the comment column's room on the right (--cm-room, components/Comments.tsx) is not page width
+    const avail = () => el.clientWidth - (parseFloat(el.style.getPropertyValue('--cm-room')) || 0);
     let t = 0;
-    const ro = new ResizeObserver(() => {
+    const later = () => {
       window.clearTimeout(t);
-      t = window.setTimeout(() => setWidth(el.clientWidth), 140);
-    });
+      t = window.setTimeout(() => setWidth(avail()), 140);
+    };
+    const ro = new ResizeObserver(later);
     ro.observe(el);
-    setWidth(el.clientWidth);
+    const mo = new MutationObserver(later);
+    mo.observe(el, { attributes: true, attributeFilter: ['style'] });
+    setWidth(avail());
     return () => {
       ro.disconnect();
+      mo.disconnect();
       window.clearTimeout(t);
     };
   }, []);
@@ -206,6 +221,46 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
     window.getSelection()?.removeAllRanges();
     setFocusCard({ id: e.id, n: Date.now() });
   };
+  /* ---------------------------------------------------------------- comments beside the pages */
+  const [cmActive, setCmActive] = useState<string | null>(null);
+  const [cmHover, setCmHover] = useState<string | null>(null);
+  const [cmFresh, setCmFresh] = useState<string | null>(null);
+  const addComment_ = (s: { text: string; page: number; rects: Excerpt['rects'] }) => {
+    const c = newPdfComment({ ...s, rects: s.rects ?? [] });
+    update((d) => addComment(d, itemRef.current.id, c));
+    if (!shown(ui)) setUi(SHOW_KEY, '1');
+    if (ui[RESOLVED_KEY] === '1') setUi(RESOLVED_KEY, '0');
+    setCmFresh(c.id);
+    setCmActive(c.id);
+    setSel(null);
+    window.getSelection()?.removeAllRanges();
+  };
+  // ⌥⌘M: comment on the selected text
+  const selRef = useRef(sel);
+  selRef.current = sel;
+  useEffect(() => {
+    if (!active) return;
+    const key = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || !e.altKey || e.code !== 'KeyM' || !selRef.current) return;
+      e.preventDefault();
+      addComment_(selRef.current);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  // ⌘K "Comment on the selection" after the search box took the focus (and the selection)
+  useEffect(() => {
+    if (!sel) return;
+    const snap = sel;
+    rememberCommentPick(
+      () => (addComment_(snap), true),
+      () => !!scroller.current?.isConnected,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel]);
+  const cmLit = cmActive ?? cmHover;
+  const cmOn = shown(ui);
+
   const jumpTo = (e: Excerpt) => {
     if (!e.page) return;
     scrollToPage(e.page, true, e.rects?.[0]?.[1] ?? 0);
@@ -276,6 +331,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
             />{' '}
             / {sizes.length || '…'}
           </span>
+          <CommentsToggle item={item} />
           <button className={`tb-btn ws-toggle ${wsOpen ? 'on' : ''}`} title="Workspace: excerpts and notes beside the PDF" aria-label="Workspace" onClick={() => setWsOpen((o) => !o)}>
             <Icon name="columns" size={16} />
             {excerpts.length > 0 && <span className="ws-count">{excerpts.length}</span>}
@@ -283,7 +339,11 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
         </div>
       </div>
       <div className="pdf-body">
-        <div className="pdf-scroll" ref={scroller} onScroll={onScroll}>
+        <div
+          className="pdf-scroll"
+          ref={scrollPane}
+          onScroll={onScroll}
+        >
           {error && <div className="view-empty">Couldn't open this PDF: {error}</div>}
           <div className="pdf-pages" ref={pagesEl}>
             {doc &&
@@ -299,6 +359,9 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
                   tool={inkTool}
                   color={tool === 'marker' ? markerColor : penColor}
                   marks={excerpts.filter((e) => e.page === i + 1)}
+                  cmarks={cmOn ? (item.comments ?? []).filter((c) => c.page === i + 1 && !c.resolved) : []}
+                  cmLit={cmLit}
+                  onCmark={(id) => setCmActive(id)}
                   flash={flash}
                   onStroke={(st) => addStroke(i + 1, st)}
                   onErase={(idx) => eraseStrokes(i + 1, idx)}
@@ -309,6 +372,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
                 />
               ))}
           </div>
+          <PageComments item={item} host={scrollEl} active={cmActive} fresh={cmFresh} onActive={setCmActive} onHover={setCmHover} onFresh={setCmFresh} />
         </div>
         {sel && (
           <div className="excerpt-pop" style={{ left: Math.min(sel.at.left + sel.at.width / 2, window.innerWidth - 80), top: Math.min(sel.at.bottom + 10, window.innerHeight - 60) }}>
@@ -320,6 +384,9 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
               onDragStart={(e) => e.dataTransfer.setData('text/plain', sel.text)}
             >
               <Icon name="columns" size={14} /> Excerpt
+            </button>
+            <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={() => addComment_(sel)} title={`Comment  ${MOD}⌥M`}>
+              <CommentGlyph size={14} /> Comment
             </button>
           </div>
         )}
@@ -360,7 +427,13 @@ function PdfPage({
   onStroke,
   onErase,
   onMark,
+  cmarks,
+  cmLit,
+  onCmark,
 }: {
+  cmarks: NoteComment[];
+  cmLit: string | null;
+  onCmark: (id: string) => void;
   doc: PDFDocumentProxy;
   n: number;
   w: number;
@@ -433,11 +506,23 @@ function PdfPage({
           )),
         )}
       </div>
+      <div className="cmarks" aria-hidden>
+        {cmarks.map((m) =>
+          (m.rects ?? []).map((r, i) => (
+            <span key={m.id + i} className={`cmark ${cmLit === m.id ? 'on' : ''}`} style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` }} />
+          )),
+        )}
+      </div>
       <div className="textLayer" ref={textLayer} />
       <InkSurface strokes={ink} ratio={h / w} tool={tool} color={color} onStroke={onStroke} onErase={onErase} />
       {marks.map((m) =>
         m.rects?.[0] ? (
           <button key={m.id} className="xmark-tab" style={{ top: `${m.rects[0][1] * 100}%`, ['--xc' as string]: m.color } as CSSProperties} onClick={() => onMark(m)} title="Show the excerpt" aria-label="Show the excerpt" />
+        ) : null,
+      )}
+      {cmarks.map((m) =>
+        m.rects?.[0] ? (
+          <button key={m.id} className={`cmark-tab ${cmLit === m.id ? 'on' : ''}`} style={{ top: `${m.rects[0][1] * 100}%` }} onClick={() => onCmark(m.id)} title="Show the comment" aria-label="Show the comment" />
         ) : null,
       )}
       {!visible && <span className="pdf-page-no">{n}</span>}

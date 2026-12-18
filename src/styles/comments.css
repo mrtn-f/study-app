@@ -1,0 +1,211 @@
+/* Comments beside notes, pages and PDFs (components/Comments.tsx) */
+
+:root {
+  --cm: #f0a73a;
+  --cm-soft: #f0a73a33;
+  --cm-strong: #f0a73a66;
+}
+
+/* room on the right of the scroller for the column (--cm-room is set by the component while comments are shown) */
+.note-read { position: relative; padding-right: calc(40px + var(--cm-room, 0px)); }
+.note-view.narrow .note-read { padding-right: calc(20px + var(--cm-room, 0px)); }
+.ne-scroll { padding-right: var(--cm-room, 0px); }
+.pdf-body .pdf-scroll { position: relative; padding-right: calc(24px + var(--cm-room, 0px)); }
+.note-read, .ne-scroll, .pdf-scroll { transition: padding-right 0.28s cubic-bezier(0.3, 0.7, 0.2, 1); }
+/* the column is not part of the centred text column */
+.note-read > .cm-col, .mode-read .note-read > .cm-col, .note-rich > .cm-col { max-width: none; margin: 0; }
+
+/* the words a comment is on */
+::highlight(mystudy-comment) { background-color: var(--cm-soft); text-decoration: underline 2px var(--cm); text-underline-offset: 3px; }
+::highlight(mystudy-comment-on) { background-color: var(--cm-strong); }
+
+/* ------------------------------------------------------------------ the column + blocks */
+.cm-col {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  z-index: 4;
+  pointer-events: none;
+  animation: cmIn 0.28s ease-out;
+}
+@keyframes cmIn {
+  from { opacity: 0; transform: translateX(12px); }
+}
+.cm-block {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  pointer-events: auto;
+  box-sizing: border-box;
+  padding: 9px 11px 7px 13px;
+  border-radius: 12px;
+  background: var(--panel-solid, #fff);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line), 0 6px 18px -10px #0006;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: default;
+  transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), box-shadow 0.2s, margin 0.2s, opacity 0.2s;
+}
+.cm-block::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--cm);
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+.cm-block:hover { box-shadow: 0 0 0 1px var(--line-strong, var(--line)), 0 8px 22px -10px #0007; }
+.cm-block.on {
+  margin-left: -10px;
+  margin-right: 10px;
+  box-shadow: 0 0 0 1.5px var(--cm), 0 14px 30px -12px #0008;
+  z-index: 2;
+}
+.cm-block.on::before { opacity: 1; }
+.cm-block.resolved { opacity: 0.6; }
+.cm-block.resolved::before { background: var(--faint); }
+.cm-block.lost::before { background: var(--faint); }
+.cm-quote {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-style: italic;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cm-lost { font-style: normal; font-weight: 600; }
+.cm-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-height: 22px; }
+.cm-when { font-size: 11px; color: var(--faint); }
+.cm-tools { margin-left: auto; display: flex; gap: 1px; opacity: 0; transition: opacity 0.15s; }
+.cm-block:hover .cm-tools, .cm-block.on .cm-tools, .cm-tools:focus-within { opacity: 1; }
+.cm-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.cm-icon:hover { background: var(--btn-bg); color: var(--text); }
+.cm-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 34px;
+  max-height: 260px;
+  resize: none;
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cm-acts { display: flex; justify-content: flex-end; gap: 6px; margin: 7px 0 2px; }
+.cm-btn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--btn-bg);
+  color: var(--btn-ink, var(--text));
+}
+.cm-btn:hover { background: var(--btn-hover, var(--btn-bg)); }
+.cm-btn.primary { background: var(--cm); color: #3a2604; }
+.cm-btn.primary:disabled { opacity: 0.45; }
+.cm-resolved-toggle {
+  position: absolute;
+  left: 4px;
+  pointer-events: auto;
+  font-size: 11.5px;
+  color: var(--faint);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.cm-resolved-toggle:hover { background: var(--btn-bg); color: var(--text); }
+
+/* ------------------------------------------------------------------ the top-bar switch */
+.cm-toggle { position: relative; }
+.cm-count {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--cm);
+  color: #3a2604;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.cm-toggle:not(.on) .cm-count { background: var(--faint); color: var(--bg); }
+/* a slash across the bubble while comments are hidden */
+.cm-off {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 1.8px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(-40deg);
+  box-shadow: 0 0 0 1.5px var(--panel-solid, #fff);
+}
+
+/* ------------------------------------------------------------------ "Comment" over a selection (read view) */
+.cm-pill {
+  position: fixed;
+  z-index: 70;
+  transform: translateX(-50%);
+  animation: toastIn 0.16s ease-out;
+}
+.cm-pill button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--panel-solid, #fff);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 22px -8px #0007;
+}
+.cm-pill kbd { font-size: 10.5px; opacity: 0.6; }
+
+/* ------------------------------------------------------------------ PDFs: marks on the page */
+.cmarks { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.cmark {
+  position: absolute;
+  background: var(--cm-soft);
+  border-bottom: 2px solid var(--cm);
+  mix-blend-mode: multiply;
+  transition: background 0.2s;
+}
+.cmark.on { background: var(--cm-strong); }
+.cmark-tab {
+  position: absolute;
+  right: -21px;
+  width: 8px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--cm);
+  box-shadow: 0 0 0 1px #0002;
+  z-index: 3;
+  cursor: pointer;
+}
+.cmark-tab.on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--cm); }
+.excerpt-pop { display: flex; gap: 6px; }

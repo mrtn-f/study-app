@@ -1,0 +1,143 @@
+/*
+ * Comments on notes and PDFs (Item.comments): pure helpers, shared by the app (components/Comments.tsx) and the
+ * connector (mcp/server.ts).
+ *
+ * A comment on a note is anchored to the words it was made on (`quote`) plus a few characters before them (`prefix`),
+ * so it survives edits elsewhere and nothing has to be written into the Markdown. Matching ignores whitespace, so the
+ * read view, the Text editor and the Notes editor (which put different whitespace between blocks) all find the same
+ * spot. A comment on a PDF remembers its page and the text rectangles (page coordinates 0..1), like an excerpt.
+ *
+ * Whether comments are shown is one switch for every document at once: `ui['comments.show']` ('0' = hidden).
+ */
+import type { Item, NoteComment } from '../types';
+
+export const SHOW_KEY = 'comments.show';
+export const RESOLVED_KEY = 'comments.resolved';
+export const shown = (ui: Record<string, string>) => ui[SHOW_KEY] !== '0';
+const PREFIX = 32;
+
+export const strip = (s: string) => s.replace(/\s+/g, '');
+/** what a comment block shows of its quote: one line, whitespace collapsed */
+export const tidyQuote = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** the open (not resolved) comments of an item */
+export const openComments = (item: Pick<Item, 'comments'>) => (item.comments ?? []).filter((c) => !c.resolved);
+
+/**
+ * Text of a page without whitespace, with where each character came from. `parts` are the page's text nodes in order;
+ * `at[i]` = [part, offset in that part] of character i.
+ */
+export interface TextIndex {
+  text: string;
+  at: [number, number][];
+}
+export function indexParts(parts: string[]): TextIndex {
+  let text = '';
+  const at: [number, number][] = [];
+  parts.forEach((p, n) => {
+    for (let i = 0; i < p.length; i++) {
+      if (/\s/.test(p[i])) continue;
+      text += p[i];
+      at.push([n, i]);
+    }
+  });
+  return { text, at };
+}
+
+/** the anchor for characters [start, end) of an index (whitespace-free positions) */
+export function anchorAt(ix: TextIndex, start: number): { prefix: string } {
+  return { prefix: ix.text.slice(Math.max(0, start - PREFIX), start) };
+}
+
+/** how many characters at the end of a match b's end */
+function commonTail(a: string, b: string) {
+  let n = 0;
+  while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
+  return n;
+}
+
+/**
+ * Where a comment's quote is in a page's whitespace-free text: [start, end) or null when the words are gone. With
+ * several matches, the one whose preceding text agrees best with the saved prefix wins (the first one on a tie).
+ */
+export function findQuote(text: string, c: Pick<NoteComment, 'quote' | 'prefix'>): [number, number] | null {
+  const q = strip(c.quote);
+  if (!q) return null;
+  let best: [number, number] | null = null;
+  let bestScore = -1;
+  const pre = strip(c.prefix ?? '');
+  for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + 1)) {
+    const score = pre ? commonTail(text.slice(Math.max(0, i - pre.length), i), pre) : 0;
+    if (score > bestScore) {
+      best = [i, i + q.length];
+      bestScore = score;
+      if (score === pre.length) break;
+    }
+  }
+  return best;
+}
+
+/**
+ * Lays comment blocks out in the margin: each as close to its text as it can be without overlapping the others. The
+ * active one sits exactly beside its text; blocks above it move up and blocks below move down to make room.
+ * `want` = top of its text (px), `h` = the block's height. Returns the tops, in the order given.
+ */
+export function layoutBlocks(blocks: { id: string; want: number; h: number }[], activeId: string | null, gap = 10): Record<string, number> {
+  const order = blocks.map((b, i) => ({ ...b, i })).sort((a, b) => a.want - b.want || a.i - b.i);
+  const top: Record<string, number> = {};
+  let k = order.findIndex((b) => b.id === activeId);
+  if (k < 0) {
+    let y = -Infinity;
+    for (const b of order) {
+      top[b.id] = Math.max(b.want, y);
+      y = top[b.id] + b.h + gap;
+    }
+    return clampTop(order, top, gap);
+  }
+  top[order[k].id] = order[k].want;
+  let y = order[k].want + order[k].h + gap;
+  for (let i = k + 1; i < order.length; i++) {
+    top[order[i].id] = Math.max(order[i].want, y);
+    y = top[order[i].id] + order[i].h + gap;
+  }
+  let limit = order[k].want - gap;
+  for (let i = k - 1; i >= 0; i--) {
+    top[order[i].id] = Math.min(order[i].want, limit - order[i].h);
+    limit = top[order[i].id] - gap;
+  }
+  return clampTop(order, top, gap);
+}
+/** nothing above the top of the page: push blocks down again from there */
+function clampTop(o: { id: string; h: number }[], t: Record<string, number>, g: number) {
+  let y = 0;
+  for (const b of o) {
+    if (t[b.id] < y) t[b.id] = y;
+    y = t[b.id] + b.h + g;
+  }
+  return t;
+}
+
+/** short "when" for a block: just now · 5 min · 3 h · 12 Mar */
+export function whenLabel(t: number, now = Date.now()): string {
+  const s = Math.max(0, now - t) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/* ---------------------------------------------------------------- changes (app + connector) */
+
+type WithComments = { items: Item[] };
+const onItem = <D extends WithComments>(d: D, itemId: string, fn: (l: NoteComment[]) => NoteComment[]): D => ({
+  ...d,
+  items: d.items.map((i) => {
+    if (i.id !== itemId) return i;
+    const next = fn(i.comments ?? []);
+    return { ...i, comments: next.length ? next : undefined };
+  }),
+});
+export const addComment = <D extends WithComments>(d: D, itemId: string, c: NoteComment) => onItem(d, itemId, (l) => [...l, c]);
+export const patchComment = <D extends WithComments>(d: D, itemId: string, id: string, patch: Partial<NoteComment>) =>
+  onItem(d, itemId, (l) => l.map((c) => (c.id === id ? { ...c, ...patch, updatedAt: Date.now() } : c)));
+export const removeComment = <D extends WithComments>(d: D, itemId: string, id: string) => onItem(d, itemId, (l) => l.filter((c) => c.id !== id));

@@ -43,6 +43,7 @@ a note without a typed title is named after its first line (`todo: …` when tha
 | `bin_list` | What is in the Bin and how many days each entry has left. |
 | `bin_move` | Moves a note, file, folder / Notes collection (with everything inside) or set (with its cards) to the Bin, like deleting in the app. |
 | `bin_restore` | Puts a Bin entry back in its old place (top level if that is gone). |
+| `comments` | Comments beside a note, page or PDF: `list`, `add` (on words of a note, quoted as they read; on a PDF page, placed at its top), `edit`, `resolve`, `reopen`, `delete` by id. `notes_read` lists a note's open comments at the end, `study_overview` counts them. |
 | `backups_list` | Lists the backups on this Mac and connected drives (date, place, pages / sets / cards / files). Read-only: restoring is done in the app (Settings → Backups and Bin → Restore…). |
 
 Names are matched case-insensitively; when two things share a name the tool lists their ids and asks for one. Emptying
