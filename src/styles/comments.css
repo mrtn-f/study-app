@@ -212,6 +212,8 @@
 
 /* ------------------------------------------------------------------ underline checkbox (top right of a block) */
 .cm-ul {
+  opacity: 0;
+  transition: opacity 0.15s;
   position: absolute;
   top: 7px;
   right: 8px;
@@ -237,26 +239,67 @@
 .cm-ul input:focus-visible + span { box-shadow: 0 0 0 2px var(--accent-soft); }
 .cm-block .cm-quote { padding-right: 20px; }
 
-/* ------------------------------------------------------------------ history */
-.cm-histbtn { position: relative; }
-.cm-hist { display: flex; flex-direction: column; max-height: min(70vh, 560px); }
-.cm-hist-empty { margin: 4px 0 8px; font-size: 13px; }
-.cm-hist-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin: 0 -4px; padding: 0 4px 4px; }
-.cm-hist-row { display: flex; gap: 10px; padding: 8px 6px; border-radius: 10px; font-size: 13px; line-height: 1.45; }
-.cm-hist-row:hover { background: var(--btn-bg); }
-.cm-hist-row.done .cm-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
-.cm-hist-check {
+/* the checkbox only shows while pointing at the block (or the block is active / focused) */
+.cm-block:hover .cm-ul, .cm-block.on .cm-ul, .cm-ul:focus-within { opacity: 1; }
+
+::highlight(mystudy-comment-flash) { background-color: var(--cm-strong); text-decoration: underline 2px var(--cm); }
+.cmark.flash { animation: cmFlash 2.4s ease-out; }
+@keyframes cmFlash {
+  0%, 60% { background: var(--cm-strong); }
+}
+
+/* ------------------------------------------------------------------ history sidebar (like the outline) */
+.ne-row { flex: 1; min-height: 0; display: flex; }
+.ne-row > .ne-scroll { flex: 1; min-width: 0; }
+.cm-side {
+  width: 270px;
   flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 22px 10px 14px 14px;
+  border-left: 1px solid var(--line);
+  box-sizing: border-box;
+  animation: cmSideIn 0.24s ease-out;
+}
+@keyframes cmSideIn {
+  from { opacity: 0; transform: translateX(10px); }
+}
+.cm-side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 8px; }
+.cm-side-head .eyebrow { margin: 0; }
+.cm-side-sum { margin: 4px 8px 10px; font-size: 12px; color: var(--faint); }
+.cm-side-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.cm-hist-row { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; cursor: pointer; }
+.cm-hist-row:hover, .cm-hist-row:focus-visible { background: var(--btn-bg); outline: none; }
+.cm-hist-row::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2.5px; border-radius: 2px; background: var(--cm); opacity: 0.7; }
+.cm-hist-row.done::before { background: var(--faint); opacity: 0.5; }
+.cm-hist-row.done .cm-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.cm-hist-body { min-width: 0; flex: 1; }
+.cm-hist-body .cm-quote { margin-bottom: 2px; padding: 0; }
+.cm-hist-events { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 1px 8px; font-size: 10.5px; color: var(--faint); }
+/* restore a done comment: a white round button on the right */
+.cm-restore {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  border: 1.5px solid var(--faint);
-  color: #3a2604;
+  background: #fff;
+  color: #2a2738;
+  box-shadow: 0 2px 8px -2px #0005, 0 0 0 1px #0001;
+  transition: transform 0.15s;
 }
-.cm-hist-check.on { background: var(--cm); border-color: var(--cm); }
-.cm-hist-body { min-width: 0; flex: 1; }
-.cm-hist-body .cm-quote { margin-bottom: 2px; }
-.cm-hist-events { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: var(--faint); }
+.cm-restore:hover { transform: scale(1.08); }
+.pdf-body > .cm-side { background: var(--stage-solid, transparent); }
+
+/* ------------------------------------------------------------------ printed notes with comments (ExportDialog) */
+.cm-print { background: #f0a73a40; border-bottom: 1.5px solid #f0a73a; }
+.cm-print.done { background: #0000000d; border-bottom-color: #bbb; }
+.cm-print-n { font-size: 9px; font-weight: 700; color: #b06d10; margin-left: 1px; }
+.cm-print-list { margin-top: 32px; padding-top: 12px; border-top: 1px solid #ddd; font-size: 12.5px; break-inside: avoid-page; }
+.cm-print-list h2 { font-size: 16px; margin: 0 0 8px; }
+.cm-print-list li { margin: 0 0 6px; }
+.cm-print-list li.done span { text-decoration: line-through; color: #777; }
+.cm-print-list i { color: #666; }
+.cm-print-list small { color: #999; }

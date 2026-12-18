@@ -21,7 +21,7 @@ import { uid } from '../lib/ids';
 import { Icon } from '../components/Icon';
 import { InkSurface, type InkTool } from '../components/InkSurface';
 import { usePinchZoom } from '../lib/pinch';
-import { CommentGlyph, CommentsToggle, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
+import { CommentGlyph, CommentSidebar, CommentsToggle, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
 import { MOD } from '../components/Search';
 import { addComment, shown, SHOW_KEY, RESOLVED_KEY } from '../lib/comments';
 
@@ -225,6 +225,11 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
   const [cmActive, setCmActive] = useState<string | null>(null);
   const [cmHover, setCmHover] = useState<string | null>(null);
   const [cmFresh, setCmFresh] = useState<string | null>(null);
+  const [cmFlash, setCmFlash] = useState<string | null>(null);
+  const flashCm = (id: string) => {
+    setCmFlash(id);
+    window.setTimeout(() => setCmFlash((f) => (f === id ? null : f)), 2400);
+  };
   const addComment_ = (s: { text: string; page: number; rects: Excerpt['rects'] }) => {
     const c = newPdfComment({ ...s, rects: s.rects ?? [] });
     update((d) => addComment(d, itemRef.current.id, c));
@@ -359,7 +364,8 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
                   tool={inkTool}
                   color={tool === 'marker' ? markerColor : penColor}
                   marks={excerpts.filter((e) => e.page === i + 1)}
-                  cmarks={cmOn ? (item.comments ?? []).filter((c) => c.page === i + 1 && !c.resolved && (!c.hoverOnly || c.id === cmLit)) : []}
+                  cmarks={(item.comments ?? []).filter((c) => c.page === i + 1 && (c.id === cmFlash || (cmOn && !c.resolved && (!c.hoverOnly || c.id === cmLit))))}
+                  cmFlash={cmFlash}
                   cmLit={cmLit}
                   onCmark={(id) => setCmActive(id)}
                   flash={flash}
@@ -372,7 +378,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
                 />
               ))}
           </div>
-          <PageComments item={item} host={scrollEl} active={cmActive} fresh={cmFresh} onActive={setCmActive} onHover={setCmHover} onFresh={setCmFresh} />
+          <PageComments item={item} host={scrollEl} active={cmActive} fresh={cmFresh} onActive={setCmActive} onHover={setCmHover} onFresh={setCmFresh} onFlash={flashCm} />
         </div>
         {sel && (
           <div className="excerpt-pop" style={{ left: Math.min(sel.at.left + sel.at.width / 2, window.innerWidth - 80), top: Math.min(sel.at.bottom + 10, window.innerHeight - 60) }}>
@@ -390,6 +396,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
             </button>
           </div>
         )}
+        {ui['comments.side'] === '1' && <CommentSidebar item={item} />}
         {wsOpen && (
           <Workspace
             ref={wsRef}
@@ -429,8 +436,10 @@ function PdfPage({
   onMark,
   cmarks,
   cmLit,
+  cmFlash,
   onCmark,
 }: {
+  cmFlash: string | null;
   cmarks: NoteComment[];
   cmLit: string | null;
   onCmark: (id: string) => void;
@@ -509,7 +518,7 @@ function PdfPage({
       <div className="cmarks" aria-hidden>
         {cmarks.map((m) =>
           (m.rects ?? []).map((r, i) => (
-            <span key={m.id + i} className={`cmark ${cmLit === m.id ? 'on' : ''}`} style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` }} />
+            <span key={m.id + i} className={`cmark ${cmLit === m.id ? 'on' : ''} ${cmFlash === m.id ? 'flash' : ''}`} style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` }} />
           )),
         )}
       </div>

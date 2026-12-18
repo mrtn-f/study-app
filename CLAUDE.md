@@ -117,8 +117,15 @@ with their words without overlapping (the active one exactly). **One switch for 
 the speech bubble (`CommentsToggle`) in NoteView's, PdfView's and the Notes page's top bar; resolved ones via
 `ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), "Comment" pill (read view, PDF), ⌥⌘M, ⌘K.
 The checkbox top right of a block = always underline (default); off (`NoteComment.hoverOnly`) underlines only while the
-block is hovered / active. Marking done keeps the comment (`resolveComment`: `resolvedAt` / `reopenedAt`); the clock beside
-the speech bubble opens the document's **comment history** (`CommentHistory`, `historyOf`: done ones too, with times).
+block is hovered / active (the checkbox itself only shows on hover). Marking done keeps the comment (`resolveComment`:
+`resolvedAt` / `reopenedAt`); the clock beside the speech bubble opens the **comment history sidebar** (`CommentSidebar`,
+`ui['comments.side']`, beside the outline in NoteView, the Notes page and PdfView; `historyOf`: done ones too, with times):
+a click scrolls to the comment (`jumpToComment` → `useJump` in TextComments / PageComments; done or hidden ones flash
+their words, `::highlight(mystudy-comment-flash)` / `.cmark.flash`), the white round button restores a done one.
+**Export**: the notes export window has a "Comments" switch (`ExportOptions.comments`: `commentsMarkdown` / `commentsText`
+at the end; PDF: words marked + numbered, list at the end, `printComments`); Library pages with comments get "Markdown or
+PDF… (with comments)" in the ⋯ menu; PDFs get "PDF with comments" (`src/lib/pdfComments.ts`, pdf-lib highlight + note
+annotations).
 Settings → Comments → "Ask before marking a comment done" (`ui['comments.confirmResolve']`): off for a new library, on
 for libraries that existed before the setting (`confirmDefault` in the store's normalise).
 

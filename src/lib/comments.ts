@@ -13,6 +13,8 @@ import type { Item, NoteComment } from '../types';
 
 export const SHOW_KEY = 'comments.show';
 export const RESOLVED_KEY = 'comments.resolved';
+/** the comment history sidebar is open ('1'), in every document */
+export const SIDE_KEY = 'comments.side';
 /** Settings → Comments: ask before marking a comment done ('1' = ask) */
 export const CONFIRM_KEY = 'comments.confirmResolve';
 /** the confirmation is off for a new (empty) library; libraries that existed before the setting keep it on */
@@ -164,3 +166,28 @@ export function historyOf(item: Pick<Item, 'comments'>): { c: NoteComment; event
     .sort((a, b) => b.events[b.events.length - 1].at - a.events[a.events.length - 1].at);
 }
 export const removeComment = <D extends WithComments>(d: D, itemId: string, id: string) => onItem(d, itemId, (l) => l.filter((c) => c.id !== id));
+
+/* ---------------------------------------------------------------- export (with the document) */
+
+const fmtTime = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
+const sorted = (item: Pick<Item, 'comments'>) => [...(item.comments ?? [])].sort((a, b) => (a.page ?? 0) - (b.page ?? 0) || a.createdAt - b.createdAt);
+
+/** a "Comments" section for the end of an exported note (Markdown): open ones and done ones, with their times */
+export function commentsMarkdown(item: Pick<Item, 'comments'>): string {
+  const list = sorted(item);
+  if (!list.length) return '';
+  const esc = (s: string) => s.replace(/\n+/g, ' ');
+  const rows = list.map((c) => {
+    const when = `added ${fmtTime(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${fmtTime(c.resolvedAt)}` : ''}`;
+    return `- ${c.resolved ? '~~' : ''}“${esc(c.quote)}”${c.page ? ` (p. ${c.page})` : ''}: ${esc(c.text)}${c.resolved ? '~~ ✓' : ''} *(${when})*`;
+  });
+  return `\n---\n\n## Comments\n\n${rows.join('\n')}\n`;
+}
+
+/** the same as plain text */
+export function commentsText(item: Pick<Item, 'comments'>): string {
+  const list = sorted(item);
+  if (!list.length) return '';
+  const rows = list.map((c) => `• “${tidyQuote(c.quote)}”${c.page ? ` (p. ${c.page})` : ''}: ${c.text.replace(/\n+/g, ' ')}${c.resolved ? ' [done]' : ''} (added ${fmtTime(c.createdAt)}${c.resolvedAt && c.resolved ? `, done ${fmtTime(c.resolvedAt)}` : ''})`);
+  return `\n————————————\nComments\n\n${rows.join('\n')}\n`;
+}

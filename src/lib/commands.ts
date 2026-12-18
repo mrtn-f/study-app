@@ -624,14 +624,19 @@ export const ACTIONS: Action[] = [
   {
     id: 'comments-history',
     title: 'Comment history',
-    hint: 'Every comment of the open note, page or PDF, done ones included, with times (the clock beside the speech bubble)',
+    hint: 'A sidebar with every comment of the open note, page or PDF, done ones included, with times (the clock beside the speech bubble)',
     icon: 'comment',
-    keywords: 'comments history log done resolved timeline past',
-    run: () => {
-      const b = document.querySelector<HTMLButtonElement>('.cm-histbtn');
-      if (b && b.offsetParent) window.setTimeout(() => b.click(), 40);
-      else toast('Open a note, page or PDF that has comments first');
-    },
+    keywords: 'comments history log done resolved timeline past sidebar restore',
+    run: (c) => c.setUi('comments.side', c.data.settings.ui['comments.side'] === '1' ? '0' : '1'),
+  },
+  {
+    id: 'comments-export',
+    title: 'Export with comments',
+    hint: 'The open note or page as Markdown, PDF or text with its comments (turn on “Comments” in the export window)',
+    icon: 'download',
+    keywords: 'comments export download markdown pdf print annotations',
+    when: (c) => !!openNoteId(c),
+    run: (c) => openNoteExport([openNoteId(c)], null),
   },
   {
     id: 'comments-resolved',

@@ -108,3 +108,31 @@ describe('comment history + settings', () => {
     expect(confirmDefault({ [CONFIRM_KEY]: '0' }, true)[CONFIRM_KEY]).toBe('0');
   });
 });
+
+describe('exporting comments', () => {
+  it('adds a Comments section to Markdown and text exports, done ones included', async () => {
+    const { commentsMarkdown, commentsText } = await import('../src/lib/comments');
+    const it = { comments: [
+      { id: 'a', quote: 'light', text: 'Check this', createdAt: Date.UTC(2026, 11, 18, 10) },
+      { id: 'b', quote: 'stroma', text: 'Old one', createdAt: Date.UTC(2026, 11, 17, 10), resolved: true, resolvedAt: Date.UTC(2026, 11, 18, 9) },
+    ] };
+    const md = commentsMarkdown(it);
+    expect(md).toContain('## Comments');
+    expect(md).toContain('“light”: Check this');
+    expect(md).toContain('~~“stroma”: Old one~~ ✓');
+    expect(md).toContain('done 2026-12-18 09:00');
+    expect(commentsText(it)).toContain('[done]');
+    expect(commentsMarkdown({})).toBe('');
+  });
+
+  it('writes PDF comments as highlight + note annotations', async () => {
+    const { PDFDocument, PDFArray, PDFName } = await import('pdf-lib');
+    const { pdfWithComments } = await import('../src/lib/pdfComments');
+    const src = await PDFDocument.create();
+    src.addPage([600, 800]);
+    const out = await pdfWithComments(await src.save(), [{ id: 'a', quote: 'Eigenvalues', text: 'Learn this', page: 1, rects: [[0.1, 0.2, 0.3, 0.03]], createdAt: 0 }]);
+    const doc = await PDFDocument.load(out);
+    const annots = doc.getPages()[0].node.lookup(PDFName.of('Annots'), PDFArray);
+    expect(annots.size()).toBe(2);
+  });
+});

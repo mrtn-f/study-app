@@ -20,9 +20,8 @@ import { uid } from '../lib/ids';
 import { MOD } from './Search';
 import { toast } from './Toast';
 import '../styles/comments.css';
-import { addComment, anchorAt, CONFIRM_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, RESOLVED_KEY, shown, SHOW_KEY, strip, tidyQuote, whenLabel } from '../lib/comments';
+import { addComment, anchorAt, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, RESOLVED_KEY, shown, SHOW_KEY, strip, tidyQuote, whenLabel } from '../lib/comments';
 import { confirmDialog } from './Confirm';
-import { Popover } from './FolderPicker';
 
 /* ---------------------------------------------------------------- the switch */
 
@@ -45,74 +44,96 @@ export function CommentsToggle({ item, className = 'tb-btn' }: { item: Item; cla
   const [on, setOn] = useCommentsShown();
   const n = (item.comments ?? []).filter((c) => !c.resolved).length;
   const label = on ? 'Hide comments (all documents)' : 'Show comments (all documents)';
-  const [hist, setHist] = useState<DOMRect | null>(null);
-  const any = (item.comments ?? []).length > 0;
+  const { ui, setUi } = useUi();
+  const side = ui[SIDE_KEY] === '1';
   return (
     <>
-    <button
-      className={`${className} cm-toggle ${on ? 'on' : ''}`}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => setOn(!on)}
-      title={`${label}\nComment on selected words: ${MOD}⌥M`}
-      aria-label={label}
-      aria-pressed={on}
-    >
-      <CommentGlyph />
-      {n > 0 && <span className="cm-count">{n}</span>}
-      {!on && <span className="cm-off" aria-hidden />}
-    </button>
-    {any && (
       <button
-        className={`${className} cm-histbtn ${hist ? 'on' : ''}`}
-        data-pop-toggle
+        className={`${className} cm-toggle ${on ? 'on' : ''}`}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => setHist(hist ? null : e.currentTarget.getBoundingClientRect())}
-        title="Comment history of this document"
+        onClick={() => setOn(!on)}
+        title={`${label}\nComment on selected words: ${MOD}⌥M`}
+        aria-label={label}
+        aria-pressed={on}
+      >
+        <CommentGlyph />
+        {n > 0 && <span className="cm-count">{n}</span>}
+        {!on && <span className="cm-off" aria-hidden />}
+      </button>
+      <button
+        className={`${className} cm-histbtn ${side ? 'on' : ''}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setUi(SIDE_KEY, side ? '0' : '1')}
+        title={side ? 'Hide the comment history' : 'Comment history: every comment of this document, done ones too'}
         aria-label="Comment history"
+        aria-pressed={side}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4.5l3 2" />
         </svg>
       </button>
-    )}
-    {hist && (
-      <Popover at={hist} onClose={() => setHist(null)} width={360} sheet="Comment history">
-        <CommentHistory item={item} />
-      </Popover>
-    )}
     </>
   );
 }
 
 const stamp = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric', hour: '2-digit', minute: '2-digit' });
 
-/** every comment of one document, done ones included, with when it was added, edited, marked done or reopened */
-export function CommentHistory({ item }: { item: Item }) {
-  const { data, update } = useStore();
-  const { ui } = useUi();
-  const live = data.items.find((i) => i.id === item.id) ?? item;
-  const rows = historyOf(live);
+/* ---------------------------------------------------------------- history sidebar */
+
+/** "show me this comment": the document's TextComments / PageComments scroll to its words (or where they were) */
+const JUMP = 'mystudy:comment-jump';
+export function jumpToComment(itemId: string, id: string) {
+  window.dispatchEvent(new CustomEvent(JUMP, { detail: { itemId, id } }));
+}
+function useJump(itemId: string, go: (id: string) => void) {
+  const ref = useRef(go);
+  ref.current = go;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ itemId: string; id: string }>).detail;
+      if (d.itemId === itemId) ref.current(d.id);
+    };
+    window.addEventListener(JUMP, on);
+    return () => window.removeEventListener(JUMP, on);
+  }, [itemId]);
+}
+
+/**
+ * The comment history beside a document, like the outline: every comment, done ones included, with when it was added,
+ * edited, marked done or reopened. A click shows it in the text (a done one: the words it was on flash); the round
+ * button on a done one restores it.
+ */
+export function CommentSidebar({ item }: { item: Item }) {
+  const { update } = useStore();
+  const { setUi } = useUi();
+  const rows = historyOf(item);
   const done = rows.filter((r) => r.c.resolved).length;
-  const flip = async (c: NoteComment) => {
-    if (!c.resolved && ui[CONFIRM_KEY] === '1' && !(await confirmDialog({ title: 'Mark this comment as done?', body: `“${c.text || c.quote}”`, ok: 'Mark done' }))) return;
-    update((d) => resolveComment(d, item.id, c.id, !c.resolved));
-  };
   return (
-    <div className="cm-hist">
-      <p className="fp-k">Comment history · {rows.length - done} open, {done} done</p>
-      {!rows.length && <p className="muted cm-hist-empty">No comments on this document yet.</p>}
-      <div className="cm-hist-list">
+    <aside className="cm-side" aria-label="Comment history">
+      <div className="cm-side-head">
+        <p className="eyebrow">COMMENT HISTORY</p>
+        <button className="cm-icon" onClick={() => setUi(SIDE_KEY, '0')} title="Close" aria-label="Close the comment history">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <p className="cm-side-sum">{rows.length ? `${rows.length - done} open · ${done} done` : 'No comments yet. Select words and press ' + MOD + '⌥M.'}</p>
+      <div className="cm-side-list">
         {rows.map(({ c, events }) => (
-          <div key={c.id} className={`cm-hist-row ${c.resolved ? 'done' : ''}`}>
-            <button className={`cm-hist-check ${c.resolved ? 'on' : ''}`} onClick={() => void flip(c)} title={c.resolved ? 'Reopen' : 'Mark done'} aria-label={c.resolved ? 'Reopen' : 'Mark done'} aria-pressed={!!c.resolved}>
-              {c.resolved && (
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M5 12.5l4.5 4.5L19 7" />
-                </svg>
-              )}
-            </button>
+          <div
+            key={c.id}
+            role="button"
+            tabIndex={0}
+            className={`cm-hist-row ${c.resolved ? 'done' : ''}`}
+            onClick={() => jumpToComment(item.id, c.id)}
+            onKeyDown={(e) => e.key === 'Enter' && jumpToComment(item.id, c.id)}
+            title={c.resolved ? 'Show where it was' : 'Show it in the text'}
+          >
             <div className="cm-hist-body">
-              <p className="cm-quote">{c.page ? `p. ${c.page} · ` : ''}“{c.quote}”</p>
+              <p className="cm-quote">
+                {c.page ? `p. ${c.page} · ` : ''}“{c.quote}”
+              </p>
               <p className="cm-text">{c.text || <i className="muted">(empty)</i>}</p>
               <p className="cm-hist-events">
                 {events.map((e, n) => (
@@ -122,10 +143,26 @@ export function CommentHistory({ item }: { item: Item }) {
                 ))}
               </p>
             </div>
+            {c.resolved && (
+              <button
+                className="cm-restore"
+                title="Restore: back beside the text"
+                aria-label="Restore the comment"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  update((d) => resolveComment(d, item.id, c.id, false));
+                  window.setTimeout(() => jumpToComment(item.id, c.id), 60);
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" />
+                </svg>
+              </button>
+            )}
           </div>
         ))}
       </div>
-    </div>
+    </aside>
   );
 }
 
@@ -149,6 +186,14 @@ export function commentOnSelection(): boolean {
 
 const HL = typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
 const painted = new Map<symbol, { all: Range[]; on: Range[] }>();
+/** the words of a comment shown from the history flash for a moment (also done ones and hidden comments) */
+let flashTimer = 0;
+function flashRange(r: Range) {
+  if (!HL) return;
+  window.clearTimeout(flashTimer);
+  CSS.highlights.set('mystudy-comment-flash', new Highlight(r));
+  flashTimer = window.setTimeout(() => CSS.highlights.delete('mystudy-comment-flash'), 2400);
+}
 function paint() {
   if (!HL) return;
   const all: Range[] = [];
@@ -307,6 +352,24 @@ export function TextComments({
     [root, nodes, update, item.id, on, setUi, showResolved],
   );
   if (handle) handle.current = { start: () => start() };
+
+  // from the history: scroll to its words; an open comment beside the text becomes active, anything else flashes
+  useJump(item.id, (id) => {
+    const c = comments.find((x) => x.id === id);
+    if (!c || !root || !host) return;
+    const ns = nodes();
+    const ix = indexParts(ns.map((n) => n.data));
+    const f = findQuote(ix.text, c);
+    if (!f) return toast(`The words “${c.quote.slice(0, 60)}” are no longer in the text`);
+    const [a, b] = [ix.at[f[0]], ix.at[f[1] - 1]];
+    const r = document.createRange();
+    r.setStart(ns[a[0]], a[1]);
+    r.setEnd(ns[b[0]], b[1] + 1);
+    const y = topOf(r, root) - host.getBoundingClientRect().top + host.scrollTop;
+    host.scrollTo({ top: Math.max(0, y - host.clientHeight / 3), behavior: 'smooth' });
+    if (visible && list.some((x) => x.id === id)) setActive(id);
+    else flashRange(r);
+  });
 
   // the caret in commented words makes that comment active; a selection offers "Comment"
   useEffect(() => {
@@ -676,6 +739,7 @@ export function PageComments({
   onActive,
   onHover,
   onFresh,
+  onFlash,
 }: {
   item: Item;
   host: HTMLElement | null;
@@ -684,6 +748,8 @@ export function PageComments({
   onActive: (id: string | null) => void;
   onHover: (id: string | null) => void;
   onFresh: (id: string | null) => void;
+  /** show a comment's words for a moment (a done one, or while comments are hidden) */
+  onFlash: (id: string) => void;
 }) {
   const { ui } = useUi();
   const on = shown(ui);
@@ -721,6 +787,15 @@ export function PageComments({
     }
     setWant((w) => (same(w, next) ? w : next));
   }, [host, visible, list, tick]);
+  useJump(item.id, (id) => {
+    const c = (item.comments ?? []).find((x) => x.id === id);
+    const pg = c && host?.querySelector<HTMLElement>(`.pdf-page[data-page="${c.page}"]`);
+    if (!c || !host || !pg) return;
+    const y = pg.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop + (c.rects?.[0]?.[1] ?? 0) * pg.offsetHeight;
+    host.scrollTo({ top: Math.max(0, y - host.clientHeight / 3), behavior: 'smooth' });
+    if (visible && list.some((x) => x.id === id)) onActive(id);
+    else onFlash(id);
+  });
   if (!host || !visible) return null;
   return <CommentColumn itemId={item.id} comments={list} want={want} active={active} fresh={fresh} width={room - 36} onActive={onActive} onHover={onHover} onFresh={onFresh} />;
 }

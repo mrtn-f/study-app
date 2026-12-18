@@ -6,9 +6,9 @@
  * top of the page. Everything saves as you type.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CommentsToggle, TextComments, type CommentHandle } from '../Comments';
+import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../Comments';
 import type { Item, NoteFloat } from '../../types';
-import { useStore } from '../../store';
+import { useStore, useUi } from '../../store';
 import { RichEditor, type RichApi } from '../RichEditor';
 import { resolveWiki } from '../WindowManager';
 import { useNav } from '../../nav';
@@ -163,6 +163,7 @@ export function NoteEditor({
   const scrollRef = useRef<HTMLDivElement>(null);
   // comments beside the text: only on the full Notes page (the ⌘N side window and the New note box are too narrow)
   const comments = variant === 'page';
+  const sideOpen = useUi().ui['comments.side'] === '1';
   const cmHandle = useRef<CommentHandle | null>(null);
   const [cm, setCm] = useState<{ host: HTMLDivElement | null; root: HTMLElement | null }>({ host: null, root: null });
   useLayoutEffect(() => {
@@ -370,6 +371,7 @@ export function NoteEditor({
           </button>
         </div>
       </div>
+      <div className="ne-row">
       <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
         <OverlayScroll target={scrollRef} bar={false} />
         {comments && <TextComments item={item} root={cm.root} host={cm.host} skip=".ne-title-row" pill={false} handle={cmHandle} />}
@@ -428,6 +430,8 @@ export function NoteEditor({
             </div>
           )}
         </div>
+      </div>
+      {comments && sideOpen && <CommentSidebar item={item} />}
       </div>
       {insert && (
         <Popover at={insert} onClose={() => setInsert(null)} width={372} sheet="Insert">

@@ -14,7 +14,7 @@ import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
-import { CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
+import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -316,6 +316,7 @@ export function NoteView({
             {mode === 'read' && <TextComments item={item} root={cmRoot} host={cmHost} handle={cmHandle} />}
           </div>
         )}
+        {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
         {mode !== 'edit' && showOutline && headings.length > 1 && !narrow && (
           <nav className="note-outline">
             <p className="eyebrow">ON THIS PAGE</p>
