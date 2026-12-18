@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { emptyDataset } from '../src/types';
-import { dropEmptyDrafts, isEmptyNote, moveToLibrary, newNote, noteFileIds, notesIn, snippet, splitTitleLine, titleFrom, uncreate, UNTITLED } from '../src/lib/notes';
+import { dropEmptyDrafts, isEmptyNote, moveToLibrary, newNote, placePinned, sortPinned, noteFileIds, notesIn, snippet, splitTitleLine, titleFrom, uncreate, UNTITLED } from '../src/lib/notes';
 import { renderMarkdown } from '../src/lib/markdown';
 import { htmlToMarkdown } from '../src/lib/htmlToMarkdown';
 
@@ -78,5 +78,34 @@ describe('titles from the text', () => {
     expect(splitPastedTitle('one line')).toBeNull();
     expect(splitPastedTitle('\nTitle\nfirst\nsecond\n')).toEqual({ first: 'Title', rest: 'first\nsecond' });
     expect(splitPastedTitle('# Heading\n\nbody')).toEqual({ first: 'Heading', rest: 'body' });
+  });
+});
+
+describe('pinned order', () => {
+  const mk = () => {
+    const d = emptyDataset();
+    const a = newNote({ id: 'a', title: 'A', pinned: true, updatedAt: 3, folderId: 'c1' });
+    const b = newNote({ id: 'b', title: 'B', pinned: true, updatedAt: 2 });
+    const c = newNote({ id: 'c', title: 'C', pinned: true, updatedAt: 1, folderId: 'c2' });
+    const x = newNote({ id: 'x', title: 'X', updatedAt: 9, folderId: 'c1' });
+    return { ...d, items: [a, b, c, x] };
+  };
+  it('sorts by hand-set order, then newest first', () => {
+    expect(sortPinned(mk().items).map((n) => n.id)).toEqual(['a', 'b', 'c']);
+  });
+  it('moves a pinned note before another and keeps its collection', () => {
+    const d = placePinned(mk(), 'c', 'a');
+    expect(sortPinned(d.items).map((n) => n.id)).toEqual(['c', 'a', 'b']);
+    expect(d.items.find((i) => i.id === 'c')!.folderId).toBe('c2');
+    const e = placePinned(d, 'c', null);
+    expect(sortPinned(e.items).map((n) => n.id)).toEqual(['a', 'b', 'c']);
+  });
+  it('pins a note dropped among the pinned ones', () => {
+    const d = placePinned(mk(), 'x', 'b');
+    expect(sortPinned(d.items).map((n) => n.id)).toEqual(['a', 'x', 'b', 'c']);
+    expect(d.items.find((i) => i.id === 'x')!.folderId).toBe('c1');
+  });
+  it('drops the order when a note moves to the Library', () => {
+    expect(moveToLibrary(placePinned(mk(), 'c', 'a'), 'c', null).items.find((i) => i.id === 'c')!.pinOrder).toBeUndefined();
   });
 });

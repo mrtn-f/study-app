@@ -198,6 +198,10 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   text, title, pictures, several notes as a .zip (collections = folders) or one file; pure parts in `lib/noteBatch.ts`.
   **Import** (`notes/ImportNotes.tsx`, `openNoteImport`): .md / .txt / .html / .zip or pasted text, from the sidebar,
   the Notes screen, a file drop on either or ⌘K. Making a note temporary asks first (not in the New note box).
+- **Pinned order** (`Item.pinOrder`, `sortPinned` / `placePinned` in notes.ts, drag hook `notes/PinDrag.tsx`): drag pinned
+  notes in the sidebar's Pinned section (`.nav-pins`, catches the drop before the collection tree) or the Notes screen's
+  Pinned shelf; one shared order, a note's collection never changes there; a note dropped in from elsewhere is pinned at
+  that spot. Connector: `notes_organize pin_position`, "pinned #n" in the overview.
 - **⌘N** anywhere (`QuickNote.tsx`, mounted in App): on the Start page it goes to Notes and opens the New note box, on
   the Notes screen it opens that box (always: an empty side note is dropped, one with text tucked away), elsewhere a
   side window on the right with a `draft` note (stored only once something is written, removed again when emptied:
