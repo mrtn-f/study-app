@@ -4,7 +4,7 @@
  * On:  every entry, in a box of two rows that scrolls up and down (mouse wheel, trackpad, a slim bar on the right).
  * Remembered per section in `settings.ui['notes.shelf.<name>']`.
  */
-import { Children, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Children, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import { useUi } from '../../store';
 
 export function useShelf(name: string) {
@@ -170,7 +170,7 @@ export function ShelfHead({ children, on, onChange, label, show = true }: { chil
  * them in a box `scrollRows` rows high (two by default) that scrolls vertically. Switching pours the cards in / folds
  * the box back.
  */
-export function ShelfBox({ on, className, rows, scrollRows = 2, tail, children }: { on: boolean; className: string; rows?: number; scrollRows?: number; tail?: ReactNode; children: ReactNode }) {
+export function ShelfBox({ on, className, rows, scrollRows = 2, tail, children, box }: { on: boolean; className: string; rows?: number; scrollRows?: number; tail?: ReactNode; children: ReactNode; box?: HTMLAttributes<HTMLDivElement> }) {
   const ref = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(4);
   const [rowH, setRowH] = useState(0);
@@ -206,6 +206,7 @@ export function ShelfBox({ on, className, rows, scrollRows = 2, tail, children }
   const shown = on ? all : all.slice(0, Math.max(0, room));
   return (
     <div
+      {...box}
       ref={ref}
       className={`${className} ${on ? 'shelf' : ''} ${anim}`}
       style={on && rowH ? ({ maxHeight: rowH * scrollRows - gap + 8 } as CSSProperties) : undefined}

@@ -29,6 +29,8 @@ import { focusTitle } from './notes/NoteEditor';
 import { confirmDialog } from './Confirm';
 import { pickNote, useNoteSelection } from './notes/Selection';
 import { openNoteImport } from './notes/ImportNotes';
+import { usePinDrag } from './notes/PinDrag';
+import { sortPinned } from '../lib/notes';
 
 
 
@@ -104,6 +106,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
 
   const mine = isPages ? inPages : inLibrary;
   const items = data.items.filter(mine);
+  const pinDrag = usePinDrag(isPages ? sortPinned(items).map((i) => i.id) : [], 'y');
   const folders = data.folders.filter(mine);
   const query = q.trim().toLowerCase();
   const hits = query ? items.filter((i) => i.title.toLowerCase().includes(query) || (i.kind === 'note' && i.content?.toLowerCase().includes(query))) : [];
@@ -278,17 +281,19 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     );
   }
 
-  function renderItem(i: Item, depth: number) {
+  function renderItem(i: Item, depth: number, pin?: ReturnType<typeof usePinDrag>) {
     return (
       <div
         key={i.id}
         data-id={i.id}
-        className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''} ${isPages && sel.has(i.id) ? 'ns-on' : ''} ${isPages && depth ? 'in-coll' : ''}`}
+        data-pin={pin ? i.id : undefined}
+        className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''} ${isPages && sel.has(i.id) ? 'ns-on' : ''} ${isPages && depth ? 'in-coll' : ''} ${pin ? `pin-row ${pin.cls(i.id)}` : ''}`}
         style={{ paddingLeft: 10 + depth * (isPages ? 26 : 16), ...(isPages && depth ? { '--guide': `${10 + (depth - 1) * 16 + 5}px` } : {}) } as CSSProperties}
         data-nid={isPages ? i.id : undefined}
         tabIndex={0}
         draggable
         onDragStart={(e) => {
+          if (pin) return pin.start(e, i.id);
           e.dataTransfer.setData(ITEM_MIME, i.id);
           e.dataTransfer.effectAllowed = 'copyMove';
         }}
@@ -388,7 +393,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   }
 
   function full(extra: string) {
-    const pinned = isPages ? items.filter((i) => i.pinned) : [];
+    const pinned = isPages ? sortPinned(items) : [];
     const temp = isPages ? items.filter((i) => i.expiresAt && !i.pinned).sort((a, b) => a.expiresAt! - b.expiresAt!) : [];
     // pages without a folder that are already listed under Pinned / Temporary aren't repeated
     const loose = itemsIn(null).filter((i) => !i.pinned && !i.expiresAt);
@@ -463,7 +468,10 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
               {pinned.length > 0 && (
                 <>
                   <p className="k">PINNED</p>
-                  {pinned.map((i) => renderItem(i, 0))}
+                  {/* its own list: dragging here only reorders the pins, the notes stay in their collections */}
+                  <div className="nav-pins" {...pinDrag.box}>
+                    {pinned.map((i) => renderItem(i, 0, pinDrag))}
+                  </div>
                 </>
               )}
               {temp.length > 0 && (

@@ -422,3 +422,10 @@ html[data-design='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
 .rt > .ne-title-row + :is(p, ul, ol, h1, h2, h3, h4, blockquote, pre) { margin-top: 0; }
 .rt > .ne-title-row.is-empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; position: absolute; }
 .ne .rt.rt-empty-body > .ne-title-row + p:last-child::before { content: 'Write, or type “/”'; color: var(--faint); pointer-events: none; position: absolute; }
+
+/* ------------------------------------------------------------------ pinned notes: drag to reorder (PinDrag.tsx) */
+.nav-pins .tr.pin-before { box-shadow: inset 0 2px 0 var(--accent); }
+.nav-pins .tr.pin-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.ph-pins .ph-card.pin-before::before, .ph-pins .ph-card.pin-after::before { content: ''; position: absolute; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.ph-pins .ph-card.pin-before::before { left: -7.5px; }
+.ph-pins .ph-card.pin-after::before { right: -7.5px; }

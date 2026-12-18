@@ -174,6 +174,15 @@ export const ACTIONS: Action[] = [
       },
     }),
   ),
+  {
+    id: 'notes-reorder-pinned',
+    title: 'Reorder pinned notes',
+    hint: 'Drag them in the sidebar’s Pinned section or on the Notes screen (the order is shared; notes stay in their collections)',
+    icon: 'pin',
+    keywords: 'pin pinned order sort arrange drag move up down',
+    when: (c) => c.data.items.some((i) => i.space === 'pages' && i.pinned),
+    run: (c) => c.nav.openPage(''),
+  },
   { id: 'fold-all', title: 'Fold all sections', hint: 'Collapse every heading of the open note or page (or click the arrow beside a heading)', icon: 'chevronDown', keywords: 'collapse headings outline hide sections', run: () => foldAll(true) },
   { id: 'unfold-all', title: 'Unfold all sections', hint: 'Show every section of the open note or page again', icon: 'chevronDown', keywords: 'expand headings outline show sections', run: () => foldAll(false) },
   {
