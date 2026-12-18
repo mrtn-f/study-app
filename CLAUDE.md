@@ -204,7 +204,12 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   `NoteEditor onlyWithText`, the window keeps an unstored `ghost`; saves live and is listed in Notes from then on; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes
   it after a confirmation, ✓ keeps it and closes, so the next ⌘N starts empty; "Open" continues in Notes; clicking
   outside only dims it). A draft with text left when the app closed comes back on the next ⌘N; empty ones are dropped
-  on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. `confirmNote` (`Confirm.tsx`) is the small
+  on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. **Sidebar notes**: any note can be pinned to that
+  window (`ui['qn.pinned']`, pure helpers `src/lib/sidebarNotes.ts`, also used by the connector's `notes_organize sidebar`;
+  pin / + buttons in its header, note menu, ⌘K "Add a note to the sidebar" (`pickSidebarNote`) / "Pin this note to the
+  sidebar" (`pinToSidebar`)). With pinned notes it is a sidebar with a numbered switcher (`.qn-tabs`: dashed + = the quick
+  note, 1 … n), ⌘N toggles it everywhere and shows `ui['qn.last']`; tucked away the numbers sit at the screen edge and
+  pointing at them opens it as a "peek" that tucks itself away when the pointer moves off. `confirmNote` (`Confirm.tsx`) is the small
   confirmation dialog.
 - New note box: shows its ghost second line while closed, flows down a little on hover, all the way on click. ⌘N
   starts in its title. Top right while open: temporary (can be changed after writing), collection, Open (also when
