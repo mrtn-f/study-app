@@ -596,6 +596,14 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'outline-pin',
+    title: 'Keep "On this page" open',
+    hint: 'Library pages show their headings as bars on the right that open on hover; this keeps the heading list open instead (run it again for the bars)',
+    icon: 'menu',
+    keywords: 'on this page outline headings table of contents toc minimap bars sections pin sidebar',
+    run: (c) => c.setUi('note.outlinePin', c.data.settings.ui['note.outlinePin'] === '1' ? '0' : '1'),
+  },
+  {
     id: 'linegen',
     title: 'Insert a line generator',
     hint: `Type a line, ↵ adds it to the list or text above; ${lineGenKeyLabel(0)} … jumps to it`,

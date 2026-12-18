@@ -14,6 +14,7 @@ import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
+import { PageMinimap } from '../components/PageMinimap';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -51,9 +52,11 @@ export function NoteView({
   const { ui, setUi } = useUi();
   const [mode, setMode] = useState<Mode>(() => (ui[`note.mode.${item.id}`] as Mode) || defaultMode || (item.content && item.content.length > 40 ? 'read' : 'edit'));
   const readRef = useRef<HTMLDivElement>(null);
-  const [showOutline, setShowOutline] = useState(ui['note.outline'] !== '0');
+  // "On this page": bars on the right that open on hover, or (pinned) the heading list always open
+  const pinOutline = ui['note.outlinePin'] === '1';
   const content = item.content ?? '';
-  const headings = useMemo(() => headingsOf(content), [content]);
+  // the headings as rendered in Read (a first "# Title" repeating the title isn't shown, slugs counted without it)
+  const shownHeadings = useMemo(() => headingsOf(stripTitle(content, item.title)), [content, item.title]);
   const folder = data.folders.find((f) => f.id === item.folderId);
   const linkedDecks = data.decks.filter((d) => d.sourceItemId === item.id || data.cards.some((c) => c.deckId === d.id && c.source?.itemId === item.id));
 
@@ -223,14 +226,14 @@ export function NoteView({
           >
             <Icon name="check" size={14} /> {item.reviewDue ? 'Marked for review' : 'Mark for review'}
           </button>
-          {headings.length > 1 && !narrow && (
+          {mode !== 'edit' && shownHeadings.length > 1 && !narrow && (
             <button
-              className={`tb-btn ${showOutline ? 'on' : ''}`}
-              title="Outline"
-              aria-label="Outline"
+              className={`tb-btn ${pinOutline ? 'on' : ''}`}
+              title={pinOutline ? 'On this page: always open (click to show it on hover only)' : 'On this page: opens on hover (click to keep it open)'}
+              aria-label="Keep On this page open"
+              aria-pressed={pinOutline}
               onClick={() => {
-                setShowOutline(!showOutline);
-                setUi('note.outline', showOutline ? '0' : '1');
+                setUi('note.outlinePin', pinOutline ? '0' : '1');
               }}
             >
               <Icon name="menu" size={16} />
@@ -296,15 +299,8 @@ export function NoteView({
             </ReadFolds>
           </div>
         )}
-        {mode !== 'edit' && showOutline && headings.length > 1 && !narrow && (
-          <nav className="note-outline">
-            <p className="eyebrow">ON THIS PAGE</p>
-            {headings.map((h) => (
-              <button key={h.slug} style={{ paddingLeft: 8 + (h.level - 1) * 10 }} onClick={() => jump(h.slug)}>
-                {h.text.replace(/[$=*`]/g, '')}
-              </button>
-            ))}
-          </nav>
+        {mode !== 'edit' && shownHeadings.length > 1 && !narrow && (
+          <PageMinimap headings={shownHeadings} scroller={readRef} pinned={pinOutline} onJump={jump} />
         )}
       </div>
     </div>
