@@ -125,6 +125,12 @@ export interface NoteComment {
   createdAt: number;
   updatedAt?: number;
   resolved?: boolean;
+  /** when it was last marked done (kept for the history when it is reopened: then `resolved` goes) */
+  resolvedAt?: number;
+  /** when it was last reopened */
+  reopenedAt?: number;
+  /** the checkbox top right of the block is off: its words are underlined only while the block is hovered / active */
+  hoverOnly?: boolean;
 }
 
 export interface Item {

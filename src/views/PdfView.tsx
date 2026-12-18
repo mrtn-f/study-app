@@ -359,7 +359,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
                   tool={inkTool}
                   color={tool === 'marker' ? markerColor : penColor}
                   marks={excerpts.filter((e) => e.page === i + 1)}
-                  cmarks={cmOn ? (item.comments ?? []).filter((c) => c.page === i + 1 && !c.resolved) : []}
+                  cmarks={cmOn ? (item.comments ?? []).filter((c) => c.page === i + 1 && !c.resolved && (!c.hoverOnly || c.id === cmLit)) : []}
                   cmLit={cmLit}
                   onCmark={(id) => setCmActive(id)}
                   flash={flash}

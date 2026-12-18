@@ -69,7 +69,9 @@ In the app a collection opens from the Notes sidebar (one click) or its stack on
 previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
 
 Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
-on (one switch in the top bar shows or hides all of them; resolved ones are hidden). The user adds them by selecting
+on (one switch in the top bar shows or hides all of them; done ones are hidden beside the text but stay in each
+document's comment history with their times; a checkbox on each block chooses whether its words are always underlined
+or only while pointing at it; Settings → Comments can ask before a comment is marked done). The user adds them by selecting
 words (⌥⌘M). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
 answer by editing, resolve or delete them; notes_read lists a note's open comments at the end, study_overview counts
 them. Comments are never part of the note's Markdown, so rewriting a note keeps them as long as their words stay.

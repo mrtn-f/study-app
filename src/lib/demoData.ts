@@ -308,7 +308,8 @@ export function demoDataset(): Dataset {
     comments: [
       { id: uid('cm'), quote: 'light, water and CO₂', text: 'Write the full equation here: 6 CO₂ + 6 H₂O → C₆H₁₂O₆ + 6 O₂', createdAt: now - 4.5e6 },
       { id: uid('cm'), quote: 'Water is split', prefix: 'thylakoidmembranes.', text: 'Photolysis! Asked in last year’s exam.', createdAt: now - 3e6 },
-      { id: uid('cm'), quote: 'RuBisCO', text: 'Look up why it is so slow (and binds O₂ too).', createdAt: now - 9e5 },
+      { id: uid('cm'), quote: 'RuBisCO', text: 'Look up why it is so slow (and binds O₂ too).', createdAt: now - 9e5, hoverOnly: true },
+      { id: uid('cm'), quote: 'stroma', text: 'Stroma ≠ stoma! (stoma = leaf pore)', createdAt: now - 8e6, resolved: true, resolvedAt: now - 2e6 },
     ] };
   const items = d.items.map((i) => (i.kind === 'note' && i.folderId ? { ...i, lastOpenedAt: now - 1e6 } : i));
   // a nested Library folder, and Pages of their own (folder, pinned, temporary, code)

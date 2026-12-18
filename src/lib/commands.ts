@@ -610,6 +610,30 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'comments-confirm',
+    title: 'Ask before marking a comment done',
+    hint: 'Switch the confirmation on or off (Settings → Comments)',
+    icon: 'comment',
+    keywords: 'comments confirm resolve done check tick dialog ask setting',
+    run: (c) => {
+      const on = c.data.settings.ui['comments.confirmResolve'] === '1';
+      c.setUi('comments.confirmResolve', on ? '0' : '1');
+      toast(on ? 'Comments are marked done without asking' : 'Marking a comment done now asks first');
+    },
+  },
+  {
+    id: 'comments-history',
+    title: 'Comment history',
+    hint: 'Every comment of the open note, page or PDF, done ones included, with times (the clock beside the speech bubble)',
+    icon: 'comment',
+    keywords: 'comments history log done resolved timeline past',
+    run: () => {
+      const b = document.querySelector<HTMLButtonElement>('.cm-histbtn');
+      if (b && b.offsetParent) window.setTimeout(() => b.click(), 40);
+      else toast('Open a note, page or PDF that has comments first');
+    },
+  },
+  {
     id: 'comments-resolved',
     title: 'Show resolved comments',
     hint: 'Bring resolved comments back beside the text (greyed), or hide them again',

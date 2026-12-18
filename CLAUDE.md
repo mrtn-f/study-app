@@ -116,6 +116,11 @@ which gets `--cm-room` as extra right padding (PdfView fits pages to the width w
 with their words without overlapping (the active one exactly). **One switch for all**: `ui['comments.show']` ('0' = hidden),
 the speech bubble (`CommentsToggle`) in NoteView's, PdfView's and the Notes page's top bar; resolved ones via
 `ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), "Comment" pill (read view, PDF), ⌥⌘M, ⌘K.
+The checkbox top right of a block = always underline (default); off (`NoteComment.hoverOnly`) underlines only while the
+block is hovered / active. Marking done keeps the comment (`resolveComment`: `resolvedAt` / `reopenedAt`); the clock beside
+the speech bubble opens the document's **comment history** (`CommentHistory`, `historyOf`: done ones too, with times).
+Settings → Comments → "Ask before marking a comment done" (`ui['comments.confirmResolve']`): off for a new library, on
+for libraries that existed before the setting (`confirmDefault` in the store's normalise).
 
 ## Bin, backups, sync
 

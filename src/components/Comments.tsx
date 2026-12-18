@@ -20,7 +20,9 @@ import { uid } from '../lib/ids';
 import { MOD } from './Search';
 import { toast } from './Toast';
 import '../styles/comments.css';
-import { addComment, anchorAt, findQuote, indexParts, layoutBlocks, patchComment, removeComment, RESOLVED_KEY, shown, SHOW_KEY, strip, tidyQuote, whenLabel } from '../lib/comments';
+import { addComment, anchorAt, CONFIRM_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, RESOLVED_KEY, shown, SHOW_KEY, strip, tidyQuote, whenLabel } from '../lib/comments';
+import { confirmDialog } from './Confirm';
+import { Popover } from './FolderPicker';
 
 /* ---------------------------------------------------------------- the switch */
 
@@ -43,7 +45,10 @@ export function CommentsToggle({ item, className = 'tb-btn' }: { item: Item; cla
   const [on, setOn] = useCommentsShown();
   const n = (item.comments ?? []).filter((c) => !c.resolved).length;
   const label = on ? 'Hide comments (all documents)' : 'Show comments (all documents)';
+  const [hist, setHist] = useState<DOMRect | null>(null);
+  const any = (item.comments ?? []).length > 0;
   return (
+    <>
     <button
       className={`${className} cm-toggle ${on ? 'on' : ''}`}
       onMouseDown={(e) => e.preventDefault()}
@@ -56,6 +61,71 @@ export function CommentsToggle({ item, className = 'tb-btn' }: { item: Item; cla
       {n > 0 && <span className="cm-count">{n}</span>}
       {!on && <span className="cm-off" aria-hidden />}
     </button>
+    {any && (
+      <button
+        className={`${className} cm-histbtn ${hist ? 'on' : ''}`}
+        data-pop-toggle
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => setHist(hist ? null : e.currentTarget.getBoundingClientRect())}
+        title="Comment history of this document"
+        aria-label="Comment history"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4.5l3 2" />
+        </svg>
+      </button>
+    )}
+    {hist && (
+      <Popover at={hist} onClose={() => setHist(null)} width={360} sheet="Comment history">
+        <CommentHistory item={item} />
+      </Popover>
+    )}
+    </>
+  );
+}
+
+const stamp = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** every comment of one document, done ones included, with when it was added, edited, marked done or reopened */
+export function CommentHistory({ item }: { item: Item }) {
+  const { data, update } = useStore();
+  const { ui } = useUi();
+  const live = data.items.find((i) => i.id === item.id) ?? item;
+  const rows = historyOf(live);
+  const done = rows.filter((r) => r.c.resolved).length;
+  const flip = async (c: NoteComment) => {
+    if (!c.resolved && ui[CONFIRM_KEY] === '1' && !(await confirmDialog({ title: 'Mark this comment as done?', body: `“${c.text || c.quote}”`, ok: 'Mark done' }))) return;
+    update((d) => resolveComment(d, item.id, c.id, !c.resolved));
+  };
+  return (
+    <div className="cm-hist">
+      <p className="fp-k">Comment history · {rows.length - done} open, {done} done</p>
+      {!rows.length && <p className="muted cm-hist-empty">No comments on this document yet.</p>}
+      <div className="cm-hist-list">
+        {rows.map(({ c, events }) => (
+          <div key={c.id} className={`cm-hist-row ${c.resolved ? 'done' : ''}`}>
+            <button className={`cm-hist-check ${c.resolved ? 'on' : ''}`} onClick={() => void flip(c)} title={c.resolved ? 'Reopen' : 'Mark done'} aria-label={c.resolved ? 'Reopen' : 'Mark done'} aria-pressed={!!c.resolved}>
+              {c.resolved && (
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M5 12.5l4.5 4.5L19 7" />
+                </svg>
+              )}
+            </button>
+            <div className="cm-hist-body">
+              <p className="cm-quote">{c.page ? `p. ${c.page} · ` : ''}“{c.quote}”</p>
+              <p className="cm-text">{c.text || <i className="muted">(empty)</i>}</p>
+              <p className="cm-hist-events">
+                {events.map((e, n) => (
+                  <span key={n}>
+                    {e.what} {stamp(e.at)}
+                  </span>
+                ))}
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -203,7 +273,7 @@ export function TextComments({
     ranges.current = rs;
     setWant((w) => (same(w, next) ? w : next));
     const lit = active ?? hover;
-    painted.set(me, { all: list.filter((c) => !c.resolved && rs[c.id]).map((c) => rs[c.id]), on: lit && rs[lit] ? [rs[lit]] : [] });
+    painted.set(me, { all: list.filter((c) => !c.resolved && !c.hoverOnly && rs[c.id]).map((c) => rs[c.id]), on: lit && rs[lit] ? [rs[lit]] : [] });
     paint();
   }, [root, host, visible, list, tick, active, hover, nodes, me]);
   useEffect(() => () => void (painted.delete(me), paint()), [me]);
@@ -377,6 +447,7 @@ export function CommentColumn({
   const { update } = useStore();
   const { ui, setUi } = useUi();
   const showResolved = ui[RESOLVED_KEY] === '1';
+  const askDone = ui[CONFIRM_KEY] === '1';
   const els = useRef<Record<string, HTMLDivElement | null>>({});
   const [h, setH] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<string | null>(null);
@@ -432,9 +503,11 @@ export function CommentColumn({
               update((d) => removeComment(d, itemId, c.id));
             }
           }}
-          onResolve={() => {
-            set(c.id, { resolved: !c.resolved || undefined });
-            if (!c.resolved) toast('Comment resolved', { label: 'Undo', run: () => set(c.id, { resolved: undefined }) });
+          onUnderline={(always) => set(c.id, { hoverOnly: always ? undefined : true })}
+          onResolve={async () => {
+            if (!c.resolved && askDone && !(await confirmDialog({ title: 'Mark this comment as done?', body: `“${c.text || c.quote}”`, ok: 'Mark done' }))) return;
+            update((d) => resolveComment(d, itemId, c.id, !c.resolved));
+            if (!c.resolved) toast('Comment marked done (still in the history)', { label: 'Undo', run: () => update((d) => resolveComment(d, itemId, c.id, false)) });
             onActive(null);
           }}
           onDelete={() => drop(c)}
@@ -442,7 +515,7 @@ export function CommentColumn({
       ))}
       {showResolved && (
         <button className="cm-resolved-toggle" style={{ top: y }} onClick={() => setUi(RESOLVED_KEY, '0')}>
-          Hide resolved
+          Hide done
         </button>
       )}
       {!showResolved && <ResolvedHint itemId={itemId} top={y} onShow={() => setUi(RESOLVED_KEY, '1')} />}
@@ -457,7 +530,7 @@ function ResolvedHint({ itemId, top, onShow }: { itemId: string; top: number; on
   if (!n) return null;
   return (
     <button className="cm-resolved-toggle" style={{ top }} onClick={onShow}>
-      ✓ {n} resolved
+      ✓ {n} done
     </button>
   );
 }
@@ -476,7 +549,9 @@ function Block({
   onCancel,
   onResolve,
   onDelete,
+  onUnderline,
 }: {
+  onUnderline: (always: boolean) => void;
   c: NoteComment;
   top: number;
   on: boolean;
@@ -488,7 +563,7 @@ function Block({
   onEdit: () => void;
   onSave: (text: string) => void;
   onCancel: () => void;
-  onResolve: () => void;
+  onResolve: () => void | Promise<void>;
   onDelete: () => void;
 }) {
   const [draft, setDraft] = useState(c.text);
@@ -523,6 +598,12 @@ function Block({
       onDoubleClick={() => !edit && !c.resolved && onEdit()}
       data-cm={c.id}
     >
+      {!edit && !c.resolved && (
+        <label className="cm-ul" title={c.hoverOnly ? 'Underline the words only while pointing at this comment (tick to always underline)' : 'Words always underlined (untick: only while pointing at this comment)'} onMouseDown={(e) => e.stopPropagation()}>
+          <input type="checkbox" checked={!c.hoverOnly} onChange={(e) => onUnderline(e.target.checked)} aria-label="Always underline its words" />
+          <span aria-hidden />
+        </label>
+      )}
       <p className="cm-quote" title={c.quote}>
         {lost ? <span className="cm-lost">Its words are gone · </span> : null}“{c.quote}”
       </p>
@@ -560,7 +641,7 @@ function Block({
                   <path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4" />
                 </IconBtn>
               )}
-              <IconBtn label={c.resolved ? 'Reopen' : 'Resolve'} onClick={onResolve}>
+              <IconBtn label={c.resolved ? 'Reopen' : 'Mark done'} onClick={() => void onResolve()}>
                 {c.resolved ? <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" /> : <path d="M5 12.5l4.5 4.5L19 7" />}
               </IconBtn>
               <IconBtn label="Delete" onClick={onDelete}>

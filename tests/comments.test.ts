@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addComment, anchorAt, findQuote, indexParts, layoutBlocks, openComments, patchComment, removeComment } from '../src/lib/comments';
+import { addComment, anchorAt, CONFIRM_KEY, confirmDefault, findQuote, historyOf, indexParts, layoutBlocks, openComments, patchComment, removeComment, resolveComment } from '../src/lib/comments';
 import type { Item } from '../src/types';
 
 describe('comment anchors', () => {
@@ -84,5 +84,27 @@ describe('comment changes', () => {
     expect(openComments(d.items[0])).toHaveLength(0);
     d = removeComment(d, 'n1', 'c1');
     expect(d.items[0].comments).toBeUndefined();
+  });
+});
+
+describe('comment history + settings', () => {
+  const item = { id: 'n1', kind: 'note', title: 'N', folderId: null, createdAt: 0, updatedAt: 0, content: 'x' } as Item;
+  it('keeps done comments with their times, newest activity first', () => {
+    let d = { items: [item] };
+    d = addComment(d, 'n1', { id: 'a', quote: 'x', text: 'one', createdAt: 1000 });
+    d = addComment(d, 'n1', { id: 'b', quote: 'x', text: 'two', createdAt: 2000 });
+    d = resolveComment(d, 'n1', 'a', true, 5000);
+    const h = historyOf(d.items[0]);
+    expect(h.map((r) => r.c.id)).toEqual(['a', 'b']);
+    expect(h[0].events.map((e) => e.what)).toEqual(['Added', 'Marked done']);
+    d = resolveComment(d, 'n1', 'a', false, 6000);
+    expect(d.items[0].comments![0].resolved).toBeUndefined();
+    expect(historyOf(d.items[0])[0].events.map((e) => e.what)).toEqual(['Added', 'Marked done', 'Reopened']);
+  });
+
+  it('asks before marking done only in libraries that existed before the setting', () => {
+    expect(confirmDefault({}, false)[CONFIRM_KEY]).toBe('0');
+    expect(confirmDefault({}, true)[CONFIRM_KEY]).toBe('1');
+    expect(confirmDefault({ [CONFIRM_KEY]: '0' }, true)[CONFIRM_KEY]).toBe('0');
   });
 });

@@ -13,6 +13,12 @@ import type { Item, NoteComment } from '../types';
 
 export const SHOW_KEY = 'comments.show';
 export const RESOLVED_KEY = 'comments.resolved';
+/** Settings → Comments: ask before marking a comment done ('1' = ask) */
+export const CONFIRM_KEY = 'comments.confirmResolve';
+/** the confirmation is off for a new (empty) library; libraries that existed before the setting keep it on */
+export function confirmDefault(ui: Record<string, string>, hasData: boolean): Record<string, string> {
+  return CONFIRM_KEY in ui ? ui : { ...ui, [CONFIRM_KEY]: hasData ? '1' : '0' };
+}
 export const shown = (ui: Record<string, string>) => ui[SHOW_KEY] !== '0';
 const PREFIX = 32;
 
@@ -140,4 +146,21 @@ const onItem = <D extends WithComments>(d: D, itemId: string, fn: (l: NoteCommen
 export const addComment = <D extends WithComments>(d: D, itemId: string, c: NoteComment) => onItem(d, itemId, (l) => [...l, c]);
 export const patchComment = <D extends WithComments>(d: D, itemId: string, id: string, patch: Partial<NoteComment>) =>
   onItem(d, itemId, (l) => l.map((c) => (c.id === id ? { ...c, ...patch, updatedAt: Date.now() } : c)));
+/** mark done / reopen, keeping the times for the history */
+export const resolveComment = <D extends WithComments>(d: D, itemId: string, id: string, done: boolean, now = Date.now()) =>
+  onItem(d, itemId, (l) => l.map((c) => (c.id !== id ? c : done ? { ...c, resolved: true, resolvedAt: now } : { ...c, resolved: undefined, reopenedAt: now })));
+
+/** every comment of a document for the history: newest first, with what happened when */
+export function historyOf(item: Pick<Item, 'comments'>): { c: NoteComment; events: { at: number; what: string }[] }[] {
+  return (item.comments ?? [])
+    .map((c) => {
+      const events = [{ at: c.createdAt, what: 'Added' }];
+      if (c.updatedAt && c.updatedAt - c.createdAt > 60_000) events.push({ at: c.updatedAt, what: 'Edited' });
+      if (c.resolvedAt) events.push({ at: c.resolvedAt, what: 'Marked done' });
+      if (c.reopenedAt) events.push({ at: c.reopenedAt, what: 'Reopened' });
+      events.sort((a, b) => a.at - b.at);
+      return { c, events };
+    })
+    .sort((a, b) => b.events[b.events.length - 1].at - a.events[a.events.length - 1].at);
+}
 export const removeComment = <D extends WithComments>(d: D, itemId: string, id: string) => onItem(d, itemId, (l) => l.filter((c) => c.id !== id));

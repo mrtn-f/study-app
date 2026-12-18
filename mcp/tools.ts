@@ -5,7 +5,7 @@
  * when nothing could be done) and the message Claude gets back.
  */
 import type { BinEntry, Dataset, DeckGroup, Folder, Item, NoteComment, QuizSet } from '../src/types';
-import { addComment, patchComment, removeComment, strip, tidyQuote } from '../src/lib/comments';
+import { addComment, patchComment, removeComment, resolveComment, strip, tidyQuote } from '../src/lib/comments';
 import { binOf, daysLeft, restoreOf } from '../src/lib/bin';
 import { toCardMarkdown } from '../src/lib/cardFormat';
 import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
@@ -477,7 +477,8 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
   const { hit, err } = pick(docs, a.document, (i) => i.title, 'note or PDF');
   if (!hit) return { d, msg: err! };
   const list = hit.comments ?? [];
-  const label = (c: NoteComment) => `- (${c.id})${c.resolved ? ' [resolved]' : ''}${c.page ? ` p. ${c.page}` : ''} on “${c.quote}”: ${c.text}`;
+  const day = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
+  const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on “${c.quote}”: ${c.text}`;
   if (a.action === 'list') {
     if (!list.length) return { d, msg: `"${hit.title}" has no comments.` };
     return { d, msg: `Comments on "${hit.title}" (${list.filter((c) => !c.resolved).length} open):\n${list.map(label).join('\n')}` };
@@ -511,5 +512,5 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
     return { d: patchComment(d, hit.id, c.id, { text: a.text.trim() }), msg: `Comment on “${c.quote}” changed.` };
   }
   const resolved = a.action === 'resolve';
-  return { d: patchComment(d, hit.id, c.id, { resolved: resolved || undefined }), msg: `Comment on “${c.quote}” ${resolved ? 'resolved (hidden in the app until the user shows resolved comments)' : 'reopened'}.` };
+  return { d: resolveComment(d, hit.id, c.id, resolved), msg: `Comment on “${c.quote}” ${resolved ? 'marked done (it stays in the comment history)' : 'reopened'}.` };
 }
