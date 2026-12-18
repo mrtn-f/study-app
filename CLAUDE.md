@@ -105,6 +105,16 @@ outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
+**Find (⌘F)** (`components/FindBar.tsx`, pure search in `src/lib/find.ts`, tested in `tests/find.test.ts`): a bar top right
+of the open view (the `.wm-content` pane, a `[data-find-root]` like NoteEditor, the ⌘N window; else the page on screen):
+count, ↵ / ⇧↵ / ⌘G / ⇧⌘G, match case ⌥⌘C, whole word ⌥⌘W, regex ⌥⌘R, in selection ⌥⌘L (a multi-line selection turns it
+on), ↑ / ↓ history, Esc leaves the match selected. Highlights use the CSS Custom Highlight API (`::highlight(find-all |
+find-current | find-scope)` in features.css), so the DOM and undo are untouched. Replace (chevron, ⌥⌘F in the bar,
+⇧⌘H): `execCommand('insertText')` on editable text only (Replace all = one undo step; $1 / $<name> for regex); the
+Markdown textarea is searched / replaced on its value. PDFs register a `FindProvider` (all pages' text from pdf.js; the
+n-th match on a page = the n-th in its text layer once rendered). Buttons, toolbars, `.g-bar`, `[data-find-skip]` are
+never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
+
 ## Bin, backups, sync
 
 - **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): tabs Library / Notes / Flashcard decks (`ui['bin.tab']`), list / grid /

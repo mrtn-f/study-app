@@ -34,6 +34,7 @@ import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design } from './types';
+import { FindBar } from './components/FindBar';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -49,6 +50,7 @@ export function App() {
         <NoteSelectionHost />
         <NoteExportHost />
         <NoteImportHost />
+        <FindBar />
         <ToastHost />
         <ConfirmHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
