@@ -112,6 +112,7 @@ export function SettingsPage() {
         </section>
 
         <NoteSettings />
+        <CommentSettings />
         <NotebookSettings />
 
         <ShortcutSettings />
@@ -652,6 +653,44 @@ function NoteSettings() {
           {(['tight', 'roomy'] as const).map((v) => (
             <button key={v} role="radio" aria-checked={spacing === v} className={spacing === v ? 'on' : ''} onClick={() => setUi('notes.lineSpacing', v)}>
               {v === 'tight' ? 'Tight' : 'Roomy'}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Settings → Comments: ask before marking a comment done (lib/comments.ts CONFIRM_KEY) */
+function CommentSettings() {
+  const { ui, setUi } = useUi();
+  const on = ui['comments.confirmResolve'] === '1';
+  const shownAll = ui['comments.show'] !== '0';
+  return (
+    <section className="set-group">
+      <h2>Comments</h2>
+      <div className="set-row">
+        <div>
+          <b>Ask before marking a comment done</b>
+          <p className="muted">{on ? 'A small dialog asks first when you tick a comment off.' : 'Ticking a comment off marks it done at once (with Undo).'} Done comments stay in the document’s comment history.</p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Ask before marking a comment done">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={on === v} className={on === v ? 'on' : ''} onClick={() => setUi('comments.confirmResolve', v ? '1' : '0')}>
+              {v ? 'Ask' : 'Don’t ask'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Show comments</b>
+          <p className="muted">Beside notes, pages and PDFs. Same as the speech bubble in a document’s top bar.</p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Show comments">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={shownAll === v} className={shownAll === v ? 'on' : ''} onClick={() => setUi('comments.show', v ? '1' : '0')}>
+              {v ? 'Shown' : 'Hidden'}
             </button>
           ))}
         </div>
