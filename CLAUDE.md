@@ -35,7 +35,7 @@ rail + file navigator in the library) or `launcher` (C2: centred search, side ti
 blob `.sc-blob`). Set as `html[data-design]`; variables and the three start pages in `src/styles/designs.css`,
 `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
 **App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
-the approved μ logos (myStudy / mewStudy) or `classic` (the book tile, default); shown in the A rail, the B sidebar, beside
+the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile); shown in the A rail, the B sidebar, beside
 the C2 wordmark and as the tab icon. **Theme μ** (`mu-theme`) is drawn in the current theme's colours: `--logo-mu-bg` /
 `--logo-mu-ink`, falling back to `--bg` / `--accent` — every new theme gets it for free, set the two variables only if
 the fallback looks wrong. The Mac / iPad app icons (`build/icon*.svg`) don't follow yet.
