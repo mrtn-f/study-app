@@ -442,7 +442,7 @@ export function StartB() {
   );
 }
 
-/* ================================================================== C · Launcher */
+/* ================================================================== B · Launcher (was C2) */
 
 export function StartC({ preview }: { preview?: boolean } = {}) {
   const s = useStart();
