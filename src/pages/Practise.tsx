@@ -23,6 +23,8 @@ import { transition } from '../lib/transition';
 import { api, type ClaudeStatus } from '../lib/api';
 import { DEMO } from '../demo';
 import { Review } from '../components/Review';
+import { openStudyOptions } from '../components/StudyOptions';
+import { optionsSummary } from '../lib/studyOptions';
 import { Quiz } from '../components/Quiz';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
@@ -288,6 +290,9 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
           <button className="btn" onClick={() => nav.openWorkshop({ panel: 'sets' })}>
             <Icon name="wand" size={15} /> Flashcard Workshop
           </button>
+          <button className="btn" onClick={() => openStudyOptions('root')} title="New cards per day, order, card types, timing — for all sets">
+            <Icon name="sliders" size={15} /> Review options
+          </button>
         </div>
       </header>
       <div className={`page-body ${entering ? 'entering' : ''}`} key={openId || 'root'}>
@@ -497,6 +502,7 @@ function GroupBar({ group, start, onRemoved }: { group: DeckGroup; start: (s: Se
       <input className="fc-group-title" value={group.title} onChange={(e) => setGroup({ title: e.target.value })} aria-label="Superset name" />
       <span className="muted">
         {s.sets} sets · {s.total} cards · {s.mature} learned
+        {optionsSummary(data, `g:${group.id}`) && <span className="fc-opts"> · {optionsSummary(data, `g:${group.id}`)}</span>}
       </span>
       <span className="de-colors">
         {DECK_COLORS.map((c) => (
@@ -527,6 +533,9 @@ function GroupBar({ group, start, onRemoved }: { group: DeckGroup; start: (s: Se
             what="superset"
           />
         )}
+        <button className="icon-btn" title="Review options for everything in this superset" aria-label="Review options" onClick={() => openStudyOptions(`g:${group.id}`)}>
+          <Icon name="sliders" size={15} />
+        </button>
         <button
           className="icon-btn"
           title="Remove superset (its sets and supersets move up one level)"
@@ -544,6 +553,25 @@ function GroupBar({ group, start, onRemoved }: { group: DeckGroup; start: (s: Se
         </button>
       </span>
     </div>
+  );
+}
+
+/** ⚙ review options of a set or superset; tinted when it sets options of its own */
+function OptionsButton({ owner, what }: { owner: string; what: string }) {
+  const { data } = useStore();
+  const summary = optionsSummary(data, owner);
+  return (
+    <button
+      className={`icon-btn so-btn ${summary ? 'has' : ''}`}
+      title={summary ? `Review options of this ${what}: ${summary}` : `Review options of this ${what}`}
+      aria-label="Review options"
+      onClick={(e) => {
+        e.stopPropagation();
+        openStudyOptions(owner);
+      }}
+    >
+      <Icon name="sliders" size={15} />
+    </button>
   );
 }
 
@@ -642,6 +670,7 @@ function GroupCard({
         </button>
         <span className="deck-tools">
           {s.sets > 0 && <ActiveToggle active={!inactive} onToggle={onToggle} what="superset" />}
+          <OptionsButton owner={`g:${group.id}`} what="superset" />
           <button className="icon-btn" title="Open" aria-label="Open superset" onClick={onOpen}>
             <Icon name="chevronRight" size={16} />
           </button>
@@ -703,6 +732,7 @@ function DeckCard({
         </button>
         <span className="deck-tools">
           <ActiveToggle active={!deck.inactive} onToggle={onToggle} what="set" />
+          <OptionsButton owner={deck.id} what="set" />
           <button
             className="icon-btn"
             title="Open beside your notes in the Library"

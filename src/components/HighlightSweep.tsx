@@ -1,5 +1,5 @@
 /*
- * The "Reveal" highlight style for flashcards (Settings → Flashcards → Highlights).
+ * The "Reveal" highlight style for flashcards (Flashcards → Review options → Card look).
  *
  * Highlights start as plain text. When a side of the card appears, an invisible cursor runs through its text in
  * reading order (left to right, top to bottom) at `cards.hlSpeed` letters per second; every highlighted letter it

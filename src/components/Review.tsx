@@ -9,7 +9,8 @@ import type { Card, CardSource, ReviewLog } from '../types';
 import { useStore } from '../store';
 import { queueFor } from '../lib/derived';
 import { scopeTitle } from '../lib/supersets';
-import { previewLabel, schedule, type Grade } from '../lib/srs';
+import { previewLabel, type Grade } from '../lib/srs';
+import { askedSide, effectiveOptions, scheduleCard } from '../lib/studyOptions';
 import { api } from '../lib/api';
 import { CardView, type Outcome } from './CardView';
 import { Icon } from './Icon';
@@ -66,7 +67,7 @@ export function Review({
   const rate = (g: Grade) => {
     if (!card) return;
     const now = Date.now();
-    const srs = schedule(card.srs, g, now);
+    const srs = scheduleCard(data, card, g, now);
     const log: ReviewLog = { cardId: card.id, deckId: card.deckId, at: now, grade: g };
     update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, srs } : c)), reviews: [...d.reviews, log] }));
     setStats((s) => ({ done: s.done + 1, right: s.right + (g >= 3 ? 1 : 0), again: s.again + (g === 1 ? 1 : 0) }));
@@ -141,7 +142,7 @@ export function Review({
             <Icon name="check" size={30} stroke={2.4} />
           </span>
           <h2>Nothing due{scopeName ? ` in “${scopeName}”` : ''}</h2>
-          <p>All caught up. New cards come in each day (Settings → new cards per day).</p>
+          <p>All caught up. New cards come in each day (Flashcards → Review options → new cards per day).</p>
           {onClose && (
             <button className="btn" onClick={onClose}>
               Back
@@ -186,6 +187,9 @@ export function Review({
     );
 
   const suggested: Grade | null = outcome === 'wrong' ? 1 : outcome === 'right' ? 3 : null;
+  const opts = effectiveOptions(data, card.deckId);
+  // basic cards may be asked back → front (the set's review options)
+  const asked = askedSide(data, card);
 
   return (
     <div className={`review ${embedded ? 'embedded' : ''}`}>
@@ -209,13 +213,13 @@ export function Review({
         style={swipe ? { transform: `translateX(${swipe}px) rotate(${swipe / 40}deg)` } : undefined}
         {...swipeProps}
       >
-        <CardView key={card.id + pos} card={card} animate={animate} onAnswered={setOutcome} onSource={onSource} onWiki={onWiki} />
+        <CardView key={card.id + pos} card={asked} animate={animate} onAnswered={setOutcome} onSource={onSource} onWiki={onWiki} />
       </div>
       <div className={`grade-row ${outcome ? 'show' : ''}`}>
         {GRADES.map(({ g, label, cls }) => (
           <button key={g} className={`grade ${cls} ${suggested === g ? 'suggested' : ''}`} disabled={!outcome} onClick={() => rate(g)}>
             <b>{label}</b>
-            <span>{previewLabel(card.srs, g)}</span>
+            <span>{previewLabel(card.srs, g, Date.now(), opts)}</span>
             <kbd>{g}</kbd>
           </button>
         ))}

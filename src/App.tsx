@@ -24,6 +24,7 @@ import { ToastHost } from './components/Toast';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
 import { NotebookExportHost } from './components/NotebookExport';
+import { StudyOptionsHost } from './components/StudyOptions';
 import { QuickNoteHost } from './components/notes/QuickNote';
 import { NoteSelectionHost } from './components/notes/Selection';
 import { NoteExportHost } from './components/notes/ExportDialog';
@@ -45,6 +46,7 @@ export function App() {
         <BackupHost />
         <ImportHost />
         <NotebookExportHost />
+        <StudyOptionsHost />
         <QuickNoteHost />
         <NoteSelectionHost />
         <NoteExportHost />
