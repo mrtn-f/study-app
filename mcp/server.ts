@@ -22,6 +22,7 @@ import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supe
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
 import { exportName, notebookPdf } from '../src/lib/nbExport';
+import { sidebarIds } from '../src/lib/sidebarNotes';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -86,7 +87,9 @@ Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "lin
 that appends what the user types to the list or text above it (a line inside the fence is text typed there and not
 sent yet). Keep these fences where they are when you rewrite a
 note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
-notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here.
+notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here. It also
+lists the notes on the ⌘N sidebar (numbered notes kept beside the app, switched with a click); notes_organize with
+sidebar true / false adds a Notes-section note there or takes it off.
 
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
@@ -122,7 +125,7 @@ const findDeck = (d: Dataset, ref: string) =>
 
 server.registerTool(
   'study_overview',
-  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive), quizzes (documents, last score) and the notes on a ⌘1 … ⌘0 shortcut.', inputSchema: {} },
+  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive), quizzes (documents, last score) the notes on a ⌘1 … ⌘0 shortcut and the notes on the ⌘N sidebar.', inputSchema: {} },
   async () => {
     const d = readData();
     const folder = (id: string | null) => d.folders.find((f) => f.id === id)?.name ?? '—';
@@ -170,6 +173,11 @@ server.registerTool(
       return it ? [`- ⌘${(n + 1) % 10} opens “${it.title}” (${it.id})`] : [];
     });
     if (fixed.length) lines.push('', '## Notes on a shortcut', ...fixed);
+    const side = sidebarIds(d).flatMap((id, n) => {
+      const it = d.items.find((i) => i.id === id);
+      return it ? [`- ${n + 1}. “${it.title}” (${it.id})`] : [];
+    });
+    if (side.length) lines.push('', '## Notes on the ⌘N sidebar', ...side);
     const nb = d.settings.notebook;
     lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);
@@ -497,11 +505,12 @@ server.registerTool(
 server.registerTool(
   'notes_organize',
   {
-    description: `Organise a note in the Notes section (quick notes): rename, pin / unpin, move to a collection (created if missing; "" takes it out), make it temporary (${TEMP_LABELS.join(', ')}: it goes to the Bin when the time is up) or "keep" it, or copy it into a Library folder.`,
+    description: `Organise a note in the Notes section (quick notes): rename, pin / unpin, add to / take off the ⌘N sidebar, move to a collection (created if missing; "" takes it out), make it temporary (${TEMP_LABELS.join(', ')}: it goes to the Bin when the time is up) or "keep" it, or copy it into a Library folder.`,
     inputSchema: {
       note: z.string().describe('Title or id of the note in the Notes section'),
       rename: z.string().optional(),
       pinned: z.boolean().optional(),
+      sidebar: z.boolean().optional().describe('true = add it to the ⌘N sidebar (numbered notes beside the app), false = take it off'),
       collection: z.string().optional().describe('Collection name; "" = no collection'),
       temporary: z.string().optional().describe(`One of ${TEMP_LABELS.map((l) => `"${l}"`).join(', ')}, or "keep"`),
       copy_to_library: z.string().optional().describe('Library folder name or id to copy it into ("" = Library top level); the copy is independent'),

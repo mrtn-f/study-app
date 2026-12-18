@@ -177,3 +177,4 @@ export function imageSize(url: string, maxW: number): Promise<{ w: number; h: nu
 
 // Markdown images with 'file:<id>' sources render through the file API
 setImageResolver(imageUrl);
+

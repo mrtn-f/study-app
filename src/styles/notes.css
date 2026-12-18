@@ -90,6 +90,30 @@
 .qn.closing { transform: translateX(calc(100% + 30px)); transition: transform 0.26s cubic-bezier(0.5, 0, 0.75, 0); }
 .qn.away { opacity: 0.86; transform: translateX(8px) scale(0.99); box-shadow: 0 20px 50px -26px #000a, 0 0 0 1px var(--line); }
 .qn.away:hover { opacity: 1; transform: none; }
+/* sidebar notes (QuickNote.tsx): numbered switcher beside the window, or at the screen edge while tucked away */
+.qn-tabs { position: fixed; z-index: 7001; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 16px;
+  background: var(--panel-solid); box-shadow: 0 14px 36px -18px #000b, 0 0 0 1px var(--line); width: 44px; overflow: hidden;
+  transition: width 0.22s cubic-bezier(.3,1.2,.5,1), right 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.2s; }
+.qn-tabs.beside { top: 60px; right: calc(min(440px, 100vw - 28px) + 22px); }
+.qn-tabs.edge { top: 50%; translate: 0 -50%; right: 0; border-radius: 14px 0 0 14px; width: 38px; padding: 6px 4px 6px 6px; opacity: 0.85; }
+.qn-tabs:hover { width: 220px; opacity: 1; }
+.qn-tab { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0; border-radius: 9px; color: var(--text); text-align: left; white-space: nowrap; min-width: 0; }
+.qn-tab:hover { background: var(--btn-hover); }
+.qn-tab-n, .qn-tab.add > svg { flex: none; width: 30px; height: 30px; box-sizing: border-box; display: grid; place-items: center; border-radius: 9px; border: 1.5px solid var(--line-strong); font-size: 12.5px; font-weight: 650; }
+.qn-tab.add > svg { padding: 7px; border-style: dashed; color: var(--muted); }
+.qn-tab.on .qn-tab-n, .qn-tab.add.on > svg { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.qn-tab-lab { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 550; opacity: 0; transition: opacity 0.15s; padding-right: 8px; }
+.qn-tabs:hover .qn-tab-lab { opacity: 1; }
+.qn.side { border-radius: 22px; }
+.qn-round.pin, .qn-round.add { background: var(--btn-bg); color: var(--muted); }
+.qn-round.pin.on, .qn-round.add.on { background: var(--accent-soft); color: var(--accent); }
+.qn-pick { margin: 6px 12px 4px; padding: 8px; border-radius: 14px; background: var(--btn-bg); display: flex; flex-direction: column; gap: 6px; }
+.qn-pick input { width: 100%; height: 34px; border-radius: 10px; padding: 0 10px; font-size: 14px; }
+.qn-pick-list { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; }
+.qn-pick-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 9px; text-align: left; color: var(--text); }
+.qn-pick-list button.on { background: var(--btn-hover); }
+.qn-pick-list p { margin: 6px 8px; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .qn-tabs, .qn-tab-lab { transition: none; } }
 .qn-head { display: flex; align-items: center; gap: 6px; padding: 12px 12px 4px 16px; }
 .qn-k { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
 .qn-k kbd { font-size: 10.5px; }
@@ -229,7 +253,7 @@
   .fn.open { animation: none; }
 }
 @media print {
-  .ne-bar, .page-pane-top, .rail, .navigator, .qn { display: none !important; }
+  .ne-bar, .page-pane-top, .rail, .navigator, .qn, .qn-tabs { display: none !important; }
 }
 
 /* ------------------------------------------------------------------ to-dos: just the box, no bullet in front of it */
