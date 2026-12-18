@@ -23,7 +23,7 @@ export const GALLERY_SIZES: { id: GallerySize; label: string }[] = [
 /**
  * The tile's cutout. Inside the picture: x / y = focus point in % of the picture (50 / 50 = centred), z = zoom (1 = the
  * whole tile filled). Past the picture's edges ("free", the cutout editor's toggle): the frame itself in % of the
- * picture (l / t may be negative, w / h over 100); the tile fills what lies outside the picture with black.
+ * picture (l / t may be negative, w / h over 100); the tile fills what lies outside the picture with a soft colour of the theme.
  */
 export type GalleryCrop = { free?: false; x: number; y: number; z: number } | { free: true; l: number; t: number; w: number; h: number };
 export interface GalleryPic {
