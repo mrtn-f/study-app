@@ -26,7 +26,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
-import { binList, binMove, binRestore, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
+import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
@@ -67,6 +67,14 @@ pages embedded, typed text selectable); in the app the same export (also as PNG 
 the share sheet on the iPad) is in the notebook's ⋯ menu → Export, the Library's right-click menu and ⌘K.
 In the app a collection opens from the Notes sidebar (one click) or its stack on the Notes screen; its notes show as big
 previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
+
+Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
+on (one switch in the top bar shows or hides all of them; done ones are hidden beside the text but stay in each
+document's comment history with their times; a checkbox on each block chooses whether its words are always underlined
+or only while pointing at it; Settings → Comments can ask before a comment is marked done). The user adds them by selecting
+words (⌥⌘M). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
+answer by editing, resolve or delete them; notes_read lists a note's open comments at the end, study_overview counts
+them. Comments are never part of the note's Markdown, so rewriting a note keeps them as long as their words stay.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
@@ -134,11 +142,12 @@ server.registerTool(
     const lines = ['# MyStudy', '', '## Library folders', ...lib.map((f) => `- ${fpath(f.id)} (${f.id})`), '', '## Library notes & files'];
     for (const i of d.items.filter((x) => x.space !== 'pages' && !x.draft)) {
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
-      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
+      const cm = (i.comments ?? []).filter((c) => !c.resolved).length;
+      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
-    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}`));
+    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}${i.comments?.some((c) => !c.resolved) ? ` · ${i.comments.filter((c) => !c.resolved).length} open comment(s)` : ''}`));
     lines.push('', '## Flashcard supersets', ...(d.deckGroups.length ? d.deckGroups.map((g) => `- ${pathLabel(d, g.id).replace(/ › /g, ' / ')} (${g.id})`) : ['(none)']));
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
@@ -277,10 +286,14 @@ server.registerTool(
     const d = readData();
     const i = findItem(d, a.note);
     if (!i) return text(`No note called "${a.note}". Use study_overview to see the titles.`);
+    const pdfCm = i.kind === 'pdf' ? (i.comments ?? []).filter((c) => !c.resolved) : [];
+    if (i.kind === 'pdf' && !i.excerpts?.length && pdfCm.length)
+      return text(`# ${i.title} — comments\n\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}`);
     if (i.kind === 'pdf' && i.excerpts?.length)
       return text(
         `# ${i.title} — workspace\n\n` +
-          i.excerpts.map((e) => (e.kind === 'excerpt' ? `> ${e.text}${e.page ? ` (p. ${e.page})` : ''}${e.note ? `\n\n${e.note}` : ''}` : `Note: ${e.text}`)).join('\n\n'),
+          i.excerpts.map((e) => (e.kind === 'excerpt' ? `> ${e.text}${e.page ? ` (p. ${e.page})` : ''}${e.note ? `\n\n${e.note}` : ''}` : `Note: ${e.text}`)).join('\n\n') +
+          (pdfCm.length ? `\n\n## Comments\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}` : ''),
       );
     if (i.kind === 'notebook') {
       const pages = (i.sheets ?? []).map((s, n) => {
@@ -301,7 +314,9 @@ server.registerTool(
       return text(`# ${i.title} (notebook — handwriting can't be read here, only typed text)\n\n${pages.join('\n\n')}`);
     }
     if (i.kind !== 'note') return text(`"${i.title}" is a ${i.kind}; only notes can be read here.`);
-    return text(`# ${i.title}\n\n${i.content ?? ''}`);
+    const open = (i.comments ?? []).filter((c) => !c.resolved);
+    const cm = open.length ? `\n\n---\nComments beside the text (comments tool to change them):\n${open.map((c) => `- (${c.id}) on “${c.quote}”: ${c.text}`).join('\n')}` : '';
+    return text(`# ${i.title}\n\n${i.content ?? ''}${cm}`);
   },
 );
 
@@ -607,6 +622,26 @@ server.registerTool(
     },
   },
   async (a) => change((d) => supersetManage(d, a)),
+);
+
+server.registerTool(
+  'comments',
+  {
+    description:
+      'Comments beside a note, page or PDF (in the app they show as blocks next to the words they are on; one switch in the top bar shows or hides all of them). list them, add one on words of a note (quote them exactly as they read) or on a PDF page, edit, resolve, reopen or delete one by id.',
+    inputSchema: {
+      document: z.string().describe('Title or id of the note, page or PDF'),
+      action: z.enum(['list', 'add', 'edit', 'resolve', 'reopen', 'delete']),
+      quote: z.string().optional().describe('add on a note: the words the comment is on, as they read in the note (a few words that appear in it)'),
+      text: z.string().optional().describe('add / edit: the comment'),
+      page: z.number().optional().describe('add on a PDF: the page (the comment sits at the top of that page)'),
+      id: z.string().optional().describe('edit / resolve / reopen / delete: the comment id from "list"'),
+    },
+  },
+  async (a) => {
+    if (a.action === 'list') return text(commentsChange(readData(), a).msg);
+    return change((d) => commentsChange(d, a));
+  },
 );
 
 await server.connect(new StdioServerTransport());
