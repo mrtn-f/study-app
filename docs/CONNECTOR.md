@@ -23,7 +23,7 @@ a note without a typed title is named after its first line (`todo: …` when tha
 
 | Tool | What it does |
 | --- | --- |
-| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes, notebooks with their page count, the notebook paper for new pages, the look (design + colour theme, read-only) and the notes on a ⌘1 … ⌘0 shortcut (Settings → Shortcuts → "Open a fixed note…"). A note still being written in the ⌘N side window (a draft, stored only once it has text) is left out until it is kept. |
+| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes, notebooks with their page count, the notebook paper for new pages, the look (design + colour theme) and the app logo picked in Settings → App logo (both read-only) and the notes on a ⌘1 … ⌘0 shortcut (Settings → Shortcuts → "Open a fixed note…"). A note still being written in the ⌘N side window (a draft, stored only once it has text) is left out until it is kept. |
 | `flashcards_format_guide` | The Card Markdown reference incl. the language rule. Claude reads it before writing cards or quiz questions. |
 | `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `lecture`: a note imported too, with every `[[#Section]]` link pointing into it. `superset`: a path like `Uni / Semester 3 / Algorithms` (created if missing); `inactive`. |
 | `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged between the Active and Inactive sections.) |
@@ -43,6 +43,7 @@ a note without a typed title is named after its first line (`todo: …` when tha
 | `bin_list` | What is in the Bin and how many days each entry has left. |
 | `bin_move` | Moves a note, file, folder / Notes collection (with everything inside) or set (with its cards) to the Bin, like deleting in the app. |
 | `bin_restore` | Puts a Bin entry back in its old place (top level if that is gone). |
+| `comments` | Comments beside a note, page or PDF: `list`, `add` (on words of a note, quoted as they read; on a PDF page, placed at its top), `edit`, `resolve`, `reopen`, `delete` by id. `notes_read` lists a note's open comments at the end, `study_overview` counts them. |
 | `backups_list` | Lists the backups on this Mac and connected drives (date, place, pages / sets / cards / files). Read-only: restoring is done in the app (Settings → Backups and Bin → Restore…). |
 
 Names are matched case-insensitively; when two things share a name the tool lists their ids and asks for one. Emptying

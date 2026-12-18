@@ -47,6 +47,11 @@ our variables, so bringing one over = copy its palette block + a `THEMES` entry 
 `applyTheme` sets `data-theme`, `data-dark` (light type on the page), `data-cards` (dark flash cards), `data-family`,
 `data-draft`. Use `[data-dark]` / `[data-theme]` for colour tweaks, never `[data-design]`. ⌘K: "Theme: …", "Next colour
 theme", "Start page A / B", design switches. Demo build: the preview bar has A / B / C2 + a theme menu.
+**App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
+the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile); shown in the A rail, the B sidebar, beside
+the C2 wordmark and as the tab icon. **Theme μ** (`mu-theme`) is drawn in the current theme's colours: `--logo-mu-bg` /
+`--logo-mu-ink`, falling back to `--bg` / `--accent` — every new theme gets it for free, set the two variables only if
+the fallback looks wrong. The Mac / iPad app icons (`build/icon*.svg`) don't follow yet.
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
@@ -117,6 +122,30 @@ outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```
 ↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); a triple click selects only its own line (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. The dock beside the editor lists the page's
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
+
+## Comments (notes, pages, PDFs)
+
+`Item.comments` (`NoteComment`), pure helpers in `src/lib/comments.ts` (anchors, layout, add / patch / remove; shared
+with the connector's `comments` tool), UI in `src/components/Comments.tsx` + `src/styles/comments.css`. A note comment is
+anchored to its words (`quote` + `prefix`, matched ignoring whitespace, so read view / Text editor / Notes editor agree);
+nothing is written into the Markdown. The words are underlined with the CSS Custom Highlight API (`::highlight(mystudy-comment)`).
+PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks sit in a column on the right of the scroller,
+which gets `--cm-room` as extra right padding (PdfView fits pages to the width without it); `layoutBlocks` keeps them level
+with their words without overlapping (the active one exactly). **One switch for all**: `ui['comments.show']` ('0' = hidden),
+the speech bubble (`CommentsToggle`) in NoteView's, PdfView's and the Notes page's top bar; resolved ones via
+`ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), "Comment" pill (read view, PDF), ⌥⌘M, ⌘K.
+The checkbox top right of a block = always underline (default); off (`NoteComment.hoverOnly`) underlines only while the
+block is hovered / active (the checkbox itself only shows on hover). Marking done keeps the comment (`resolveComment`:
+`resolvedAt` / `reopenedAt`); the clock beside the speech bubble opens the **comment history sidebar** (`CommentSidebar`,
+`ui['comments.side']`, beside the outline in NoteView, the Notes page and PdfView; `historyOf`: done ones too, with times):
+a click scrolls to the comment (`jumpToComment` → `useJump` in TextComments / PageComments; done or hidden ones flash
+their words, `::highlight(mystudy-comment-flash)` / `.cmark.flash`), the white round button restores a done one.
+**Export**: the notes export window has a "Comments" switch (`ExportOptions.comments`: `commentsMarkdown` / `commentsText`
+at the end; PDF: words marked + numbered, list at the end, `printComments`); Library pages with comments get "Markdown or
+PDF… (with comments)" in the ⋯ menu; PDFs get "PDF with comments" (`src/lib/pdfComments.ts`, pdf-lib highlight + note
+annotations).
+Settings → Comments → "Ask before marking a comment done" (`ui['comments.confirmResolve']`): off for a new library, on
+for libraries that existed before the setting (`confirmDefault` in the store's normalise).
 
 ## Bin, backups, sync
 

@@ -17,6 +17,7 @@ import { revealInNavigator } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { hasEditor, runEditorCmd, toggleNoteWide } from './editorBus';
+import { DEFAULT_LOGO, LOGOS, LOGO_KEY, logoById } from './logos';
 import { MAX_FAVORITES, NOTE_FAV, favKeyLabel, navKeyLabel, noteOfFav, parseFavorites } from './shortcuts';
 import { lineGenKeyLabel } from './lineGen';
 import { confirmDialog } from '../components/Confirm';
@@ -49,6 +50,8 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 };
 
 import { foldAll } from '../components/HeadingFolds';
+import { commentOnSelection } from '../components/Comments';
+import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 
 /** the note open in front: in Notes, or the active tab of the focused Library group */
 function openNoteId(c: ActionCtx): string {
@@ -609,6 +612,70 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'comment-add',
+    title: 'Comment on the selection',
+    hint: 'A comment block beside the selected words of a note, page or PDF',
+    icon: 'comment',
+    keys: '⌥⌘M',
+    keywords: 'comment annotate remark margin note feedback add new',
+    run: () => {
+      if (!commentOnSelection()) toast('Select some words in a note, page or PDF first, then run it again');
+    },
+  },
+  {
+    id: 'comments-toggle',
+    title: 'Show / hide comments',
+    hint: 'All comments beside notes, pages and PDFs at once (the speech bubble in the top bar)',
+    icon: 'comment',
+    keywords: 'comments margin annotations hide show toggle on off',
+    run: (c) => {
+      const on = shownComments(c.data.settings.ui);
+      c.setUi(COMMENTS_SHOW, on ? '0' : '1');
+      toast(on ? 'Comments hidden' : 'Comments shown');
+    },
+  },
+  {
+    id: 'comments-confirm',
+    title: 'Ask before marking a comment done',
+    hint: 'Switch the confirmation on or off (Settings → Comments)',
+    icon: 'comment',
+    keywords: 'comments confirm resolve done check tick dialog ask setting',
+    run: (c) => {
+      const on = c.data.settings.ui['comments.confirmResolve'] === '1';
+      c.setUi('comments.confirmResolve', on ? '0' : '1');
+      toast(on ? 'Comments are marked done without asking' : 'Marking a comment done now asks first');
+    },
+  },
+  {
+    id: 'comments-history',
+    title: 'Comment history',
+    hint: 'A sidebar with every comment of the open note, page or PDF, done ones included, with times (the clock beside the speech bubble)',
+    icon: 'comment',
+    keywords: 'comments history log done resolved timeline past sidebar restore',
+    run: (c) => c.setUi('comments.side', c.data.settings.ui['comments.side'] === '1' ? '0' : '1'),
+  },
+  {
+    id: 'comments-export',
+    title: 'Export with comments',
+    hint: 'The open note or page as Markdown, PDF or text with its comments (turn on “Comments” in the export window)',
+    icon: 'download',
+    keywords: 'comments export download markdown pdf print annotations',
+    when: (c) => !!openNoteId(c),
+    run: (c) => openNoteExport([openNoteId(c)], null),
+  },
+  {
+    id: 'comments-resolved',
+    title: 'Show resolved comments',
+    hint: 'Bring resolved comments back beside the text (greyed), or hide them again',
+    icon: 'comment',
+    keywords: 'comments resolved done reopen history',
+    run: (c) => {
+      const on = c.data.settings.ui[COMMENTS_RESOLVED] === '1';
+      c.setUi(COMMENTS_RESOLVED, on ? '0' : '1');
+      if (!on) c.setUi(COMMENTS_SHOW, '1');
+    },
+  },
+  {
     id: 'note-wide',
     title: 'Full width page',
     hint: 'Use the whole width for the open note or page instead of the centred column (switch it back the same way)',
@@ -817,4 +884,28 @@ export const ACTIONS: Action[] = [
     },
   },
   ...themeActions,
+  {
+    id: 'app-logo',
+    title: 'Change the app logo',
+    hint: 'Pick a μ logo or the classic one in Settings',
+    icon: 'settings',
+    keywords: 'logo icon brand mu μ mew mewstudy favicon look appearance',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('app-logo')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    },
+  },
+  {
+    id: 'app-logo-next',
+    title: 'Try the next app logo',
+    hint: 'Steps through the logos one by one',
+    icon: 'settings',
+    keywords: 'logo icon brand mu μ mew mewstudy cycle next',
+    run: (c) => {
+      const cur = LOGOS.indexOf(logoById(c.data.settings.ui[LOGO_KEY] || DEFAULT_LOGO));
+      const next = LOGOS[(cur + 1) % LOGOS.length];
+      c.setUi(LOGO_KEY, next.id);
+      toast(`Logo: ${next.name}`);
+    },
+  },
 ];

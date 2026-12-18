@@ -115,13 +115,26 @@ export interface Sheet {
   texts?: SheetText[];
 }
 
+/** a comment beside a note or PDF (lib/comments.ts, components/Comments.tsx) */
 export interface NoteComment {
   id: string;
-  /** the text the comment is attached to (first match in the page) */
+  /** the words the comment is on (notes: matched ignoring whitespace; PDFs: the selected text) */
   quote: string;
+  /** notes: a few characters before the quote, to pick the right one when the words appear more than once */
+  prefix?: string;
+  /** PDFs: page number (1-based) and the text rectangles on it (page coordinates 0..1: x, y, w, h) */
+  page?: number;
+  rects?: [number, number, number, number][];
   text: string;
   createdAt: number;
+  updatedAt?: number;
   resolved?: boolean;
+  /** when it was last marked done (kept for the history when it is reopened: then `resolved` goes) */
+  resolvedAt?: number;
+  /** when it was last reopened */
+  reopenedAt?: number;
+  /** the checkbox top right of the block is off: its words are underlined only while the block is hovered / active */
+  hoverOnly?: boolean;
 }
 
 export interface Item {

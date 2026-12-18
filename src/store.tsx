@@ -9,6 +9,7 @@
  * reload goes back to your data. Your data keeps loading and saving underneath; `settings` (design, ui flags …) are
  * shared, so changing a setting in demo mode changes it for real.
  */
+import { confirmDefault } from './lib/comments';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { emptyDataset, type Dataset } from './types';
 import { settingsFrom } from './lib/themes';
@@ -41,7 +42,10 @@ function normalise(d: Partial<Dataset> | undefined): Dataset {
   return {
     ...e,
     ...d,
-    settings: settingsFrom(e.settings, d.settings),
+    settings: (() => {
+      const s = settingsFrom(e.settings, d.settings);
+      return { ...s, ui: confirmDefault(s.ui, !!(d.items?.length || d.decks?.length)) };
+    })(),
     folders: d.folders ?? [],
     items: d.items ?? [],
     decks: d.decks ?? [],
