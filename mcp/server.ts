@@ -87,6 +87,8 @@ that appends what the user types to the list or text above it (a line inside the
 sent yet). Keep these fences where they are when you rewrite a
 note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here.
+In the app, ⌘F finds (and ⇧⌘H replaces) text in the open note, page or PDF; to change words across many notes from
+here, read and write the notes instead.
 
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves

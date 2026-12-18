@@ -48,6 +48,9 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 };
 
 import { foldAll } from '../components/HeadingFolds';
+import { findIsOpen, findStep, openFind } from '../components/FindBar';
+import { isMacPlatform } from './platform';
+const FMOD = isMacPlatform ? '⌘' : 'Ctrl+';
 
 /** the note open in front: in Notes, or the active tab of the focused Library group */
 function openNoteId(c: ActionCtx): string {
@@ -495,6 +498,35 @@ export const ACTIONS: Action[] = [
       void confirmDialog({ title: 'Empty the whole Bin?', body: `All ${c.data.bin.length} entries are deleted for good. This can’t be undone.`, ok: 'Empty', danger: true }).then(
         (ok) => ok && emptyBin(c.update),
       ),
+  },
+  {
+    id: 'find',
+    title: 'Find in this file',
+    hint: 'Search the open note, page or PDF: match case, whole word, regex, in selection, every match highlighted',
+    icon: 'search',
+    keywords: 'find search text word ctrl f command f in page document pdf highlight occurrences matches',
+    keys: `${FMOD}F`,
+    run: () => openFind(false),
+  },
+  {
+    id: 'find-replace',
+    title: 'Find and replace',
+    hint: 'Replace one match or all of them in the note or page you are editing ($1 for regex groups)',
+    icon: 'search',
+    keywords: 'replace substitute rename change all occurrences find text regex',
+    keys: isMacPlatform ? '⇧⌘H' : 'Ctrl+Shift+H',
+    run: () => openFind(true),
+  },
+  { id: 'find-next', title: 'Find next', hint: 'The next match of the last search', icon: 'chevronDown', keywords: 'find again next match search', keys: `${FMOD}G`, run: () => findStep(1) },
+  {
+    id: 'find-prev',
+    title: 'Find previous',
+    hint: 'The previous match of the last search',
+    icon: 'chevronDown',
+    keywords: 'find again previous match search back',
+    keys: isMacPlatform ? '⇧⌘G' : 'Ctrl+Shift+G',
+    when: () => findIsOpen(),
+    run: () => findStep(-1),
   },
   {
     id: 'math-inline',
