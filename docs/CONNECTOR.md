@@ -20,10 +20,13 @@ sources and cutouts unchanged.
 They also say how notes are written: signs the app's Text editor would otherwise read as Markdown are saved escaped
 (`\$5`, `\*`, `\\`, `1\. not a list`), so Claude writes a literal dollar sign as `\$` (an unescaped `$…$` is math), and
 a note without a typed title is named after its first line (`todo: …` when that is a to-do).
+They mention locked folded sections (the padlock beside a folded heading keeps it folded whenever the note / page
+opens, `Item.foldLocks`): `study_overview` lists them as "kept folded", and Claude keeps those headings when it
+rewrites a note.
 
 | Tool | What it does |
 | --- | --- |
-| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes, notebooks with their page count, the notebook paper for new pages and the notes on a ⌘1 … ⌘0 shortcut (Settings → Shortcuts → "Open a fixed note…"). A note still being written in the ⌘N side window (a draft, stored only once it has text) is left out until it is kept. |
+| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes, notebooks with their page count, the notebook paper for new pages and the notes on a ⌘1 … ⌘0 shortcut (Settings → Shortcuts → "Open a fixed note…"), and per note / page the sections locked folded ("kept folded"). A note still being written in the ⌘N side window (a draft, stored only once it has text) is left out until it is kept. |
 | `flashcards_format_guide` | The Card Markdown reference incl. the language rule. Claude reads it before writing cards or quiz questions. |
 | `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `lecture`: a note imported too, with every `[[#Section]]` link pointing into it. `superset`: a path like `Uni / Semester 3 / Algorithms` (created if missing); `inactive`. |
 | `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged between the Active and Inactive sections.) |

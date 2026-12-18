@@ -7,20 +7,43 @@
  * - Hidden blocks get the class `hf-hidden` (display: none); the folded heading `hf-folded`. Both are re-applied
  *   whenever the text changes (the editor may rebuild its HTML), and taken off again by htmlToMarkdown ignoring them.
  * - Moving the caret into a folded section (typing Enter at a folded heading, search, ↑ ↓) opens it again.
- * - Fold state is kept per text (`id`) while the app runs.
+ * - Fold state is kept per text (`id`) while it is on screen (also across Read ↔ Edit); closing the note / page and
+ *   opening it again starts with every section open, except the locked ones.
+ * - Lock: a folded section shows an open padlock beside it (the shackle closes when hovered); clicking it locks the
+ *   section, which is then folded every time the page opens, even after it was opened in between, until it is
+ *   unlocked (the closed padlock stays beside it, it opens when hovered). Saved as `Item.foldLocks`
+ *   (`src/lib/foldLocks.ts`), so it works for notes and Library pages alike and syncs.
  * - `place="after"` (narrow editors: the New note box, the ⌘N side window) puts the arrow right after the heading's
  *   text instead of left of the page, and only once the caret has left that heading, so it never covers the text.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useStore } from '../store';
+import { setFoldLocks, startFolds } from '../lib/foldLocks';
 
 const HEAD = /^H[1-4]$/;
 const memory = new Map<string, Set<string>>();
+/** how many fold layers show a text; when the last one goes (the note was closed) its unlocked folds are forgotten */
+const mounted = new Map<string, number>();
+const forget = new Map<string, number>();
 
 /** fold / unfold every section of the texts on screen (search actions) */
 export const FOLD_EVENT = 'mystudy:fold-all';
 export const foldAll = (fold: boolean) => window.dispatchEvent(new CustomEvent(FOLD_EVENT, { detail: fold }));
+/** lock every folded section of the text on screen (true) / unlock all of its sections (false) */
+export const LOCK_EVENT = 'mystudy:fold-lock-all';
+export const lockAll = (lock: boolean) => window.dispatchEvent(new CustomEvent(LOCK_EVENT, { detail: lock }));
 
-type Spot = { key: string; y: number; h: number; folded: boolean; level: number; x?: number; caret?: boolean };
+type Spot = { key: string; y: number; h: number; folded: boolean; locked: boolean; level: number; x?: number; caret?: boolean; lx: number; ly: number };
+
+/** width of the " …" a folded heading gets (CSS ::after), to put the padlock after it */
+let measure: CanvasRenderingContext2D | null | undefined;
+function dotsWidth(el: HTMLElement) {
+  if (measure === undefined) measure = document.createElement('canvas').getContext?.('2d') ?? null;
+  const cs = getComputedStyle(el);
+  if (!measure) return parseFloat(cs.fontSize) * 1.3 || 20;
+  measure.font = `400 ${cs.fontSize} ${cs.fontFamily}`;
+  return measure.measureText(' …').width;
+}
 
 /** keys of the headings: level, text and how often that heading occurred before (two "Notes" headings differ) */
 function headings(root: HTMLElement) {
@@ -36,16 +59,34 @@ function headings(root: HTMLElement) {
   return out;
 }
 
+const NONE: string[] = [];
+
 export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 'left' }: { root: HTMLElement | null; id: string; edge?: string; place?: 'left' | 'after' }) {
   const layer = useRef<HTMLDivElement>(null);
-  const [folded, setFolded] = useState<Set<string>>(() => memory.get(id) ?? new Set());
+  const { data, update } = useStore();
+  const locks = (id && data.items.find((i) => i.id === id)?.foldLocks) || NONE;
+  const locksRef = useRef(locks);
+  locksRef.current = locks;
+  const [folded, setFolded] = useState<Set<string>>(() => startFolds(memory.get(id), locks));
   const [spots, setSpots] = useState<Spot[]>([]);
   const [x, setX] = useState(-26);
   const foldedRef = useRef(folded);
   foldedRef.current = folded;
+  const [snap, setSnap] = useState('');
 
-  useEffect(() => setFolded(memory.get(id) ?? new Set()), [id]);
+  useEffect(() => setFolded(startFolds(memory.get(id), locksRef.current)), [id]);
   useEffect(() => void memory.set(id, folded), [id, folded]);
+  // closing the note: forget its folds a moment later (Read ↔ Edit mounts a new layer at once and keeps them)
+  useEffect(() => {
+    if (!id) return;
+    clearTimeout(forget.get(id));
+    mounted.set(id, (mounted.get(id) ?? 0) + 1);
+    return () => {
+      const n = (mounted.get(id) ?? 1) - 1;
+      mounted.set(id, n);
+      if (n <= 0) forget.set(id, window.setTimeout(() => !mounted.get(id) && memory.delete(id), 800));
+    };
+  }, [id]);
 
   /** hide / show the blocks and measure where the arrows go */
   const apply = useCallback(() => {
@@ -72,30 +113,37 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
     while (clip && clip !== document.body && getComputedStyle(clip).overflowX === 'visible' && getComputedStyle(clip).overflowY === 'visible') clip = clip.parentElement;
     const min = (clip?.getBoundingClientRect().left ?? 0) + 4;
     setX(Math.max(page.getBoundingClientRect().left - 26, min, lr.left - 60) - lr.left);
+    const lk = locksRef.current;
     setSpots(
       hs
         .filter((h) => !h.el.classList.contains('hf-hidden'))
         .map((h) => {
           const r = h.el.getBoundingClientRect();
           const lh = parseFloat(getComputedStyle(h.el).lineHeight) || r.height;
+          const isFolded = f.has(h.key);
+          const locked = lk.includes(h.key);
+          // right after the last line of the heading's text
+          const rg = document.createRange();
+          rg.selectNodeContents(h.el);
+          const rects = Array.from(rg.getClientRects()).filter((q) => q.width || q.height);
+          const end = rects[rects.length - 1];
+          const right = end ? end.right : r.left;
+          const mid = end ? end.top + end.height / 2 : r.top + Math.min(r.height, lh) / 2;
+          // the padlock: after the text (and its " …" when folded), after the arrow when that sits there too
+          const tail = right + (isFolded ? dotsWidth(h.el) : 0) - lr.left;
+          const ly = mid - lr.top;
           if (place === 'after') {
-            // right after the last line of the heading's text
-            const rg = document.createRange();
-            rg.selectNodeContents(h.el);
-            const rects = Array.from(rg.getClientRects()).filter((q) => q.width || q.height);
-            const end = rects[rects.length - 1];
-            const right = end ? end.right : r.left;
-            const top = end ? end.top + end.height / 2 : r.top + Math.min(r.height, lh) / 2;
             const sel = window.getSelection();
             const caret = !!sel?.anchorNode && h.el.contains(sel.anchorNode) && document.activeElement === root;
-            return { key: h.key, y: top - lr.top - 11, h: 22, folded: f.has(h.key), level: h.level, x: Math.min(right - lr.left + 6, lr.width - 24), caret };
+            const ax = Math.min(tail + 6, lr.width - 24);
+            return { key: h.key, y: mid - lr.top - 11, h: 22, folded: isFolded, locked, level: h.level, x: ax, caret, lx: Math.min(ax + 22, lr.width - 22), ly };
           }
-          return { key: h.key, y: r.top - lr.top, h: Math.min(r.height, lh), folded: f.has(h.key), level: h.level };
+          return { key: h.key, y: r.top - lr.top, h: Math.min(r.height, lh), folded: isFolded, locked, level: h.level, lx: Math.min(tail + 6, lr.width - 22), ly };
         }),
     );
   }, [root, edge, place]);
 
-  useLayoutEffect(apply, [apply, folded]);
+  useLayoutEffect(apply, [apply, folded, locks]);
 
   useEffect(() => {
     if (!root) return;
@@ -150,6 +198,24 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
     return () => window.removeEventListener(FOLD_EVENT, on);
   }, [root]);
 
+  useEffect(() => {
+    const on = (e: Event) => {
+      if (!root || !id || !root.getClientRects().length) return; // only the text on screen, not hidden tabs
+      const keys = headings(root).map((h) => h.key);
+      const lock = (e as CustomEvent<boolean>).detail;
+      update((d) => setFoldLocks(d, id, lock ? keys.filter((k) => foldedRef.current.has(k)) : keys, lock, keys));
+    };
+    window.addEventListener(LOCK_EVENT, on);
+    return () => window.removeEventListener(LOCK_EVENT, on);
+  }, [root, id, update]);
+
+  const toggleLock = (key: string) => {
+    if (!root || !id) return;
+    const on = !locksRef.current.includes(key);
+    update((d) => setFoldLocks(d, id, [key], on, headings(root).map((h) => h.key)));
+    setSnap(key);
+  };
+
   const toggle = (key: string) =>
     setFolded((f) => {
       const n = new Set(f);
@@ -176,6 +242,27 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
           </svg>
         </button>
       ))}
+      {id &&
+        spots
+          .filter((s) => s.locked || (s.folded && !s.caret))
+          .map((s) => (
+            <button
+              key={`lock:${s.key}`}
+              className={`hf-lock ${s.locked ? 'locked' : ''} ${s.folded ? 'folded' : ''} ${snap === s.key ? 'snap' : ''}`}
+              style={{ top: s.ly, left: s.lx }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => toggleLock(s.key)}
+              onAnimationEnd={() => setSnap('')}
+              title={s.locked ? 'Unlock: open this section again when the page opens' : 'Lock: keep this section folded whenever the page opens'}
+              aria-label={s.locked ? 'Unlock this section' : 'Lock this section folded'}
+              aria-pressed={s.locked}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <path className="hf-shackle" d="M5.2 7.2V5.1a2.8 2.8 0 0 1 5.6 0v2.1" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                <rect className="hf-body" x="3.2" y="7.2" width="9.6" height="6.8" rx="1.8" fill="currentColor" />
+              </svg>
+            </button>
+          ))}
     </div>
   );
 }

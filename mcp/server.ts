@@ -58,6 +58,9 @@ notes in the app (Notes → Import, or drop files onto Notes) and export notes t
 Notes and pages can be shown full width (no centred column; "wide" in notes_write_note, "full width" in study_overview).
 In the app the user can also select text and move it to the end of another heading's section; to reorganise a note
 from here, rewrite it with notes_write_note.
+Sections can be folded under their heading in the app; a folded section can be locked (padlock), which keeps it folded
+every time the note / page opens ("kept folded" in study_overview). Renaming a heading drops its lock, so keep the
+headings of locked sections when rewriting a note unless the user asks otherwise.
 Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
@@ -134,7 +137,8 @@ server.registerTool(
     const lines = ['# MyStudy', '', '## Library folders', ...lib.map((f) => `- ${fpath(f.id)} (${f.id})`), '', '## Library notes & files'];
     for (const i of d.items.filter((x) => x.space !== 'pages' && !x.draft)) {
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
-      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
+      const kept = (i.foldLocks ?? []).map((k) => k.replace(/^H\d:/, '').replace(/:\d+$/, ''));
+      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}`);
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);

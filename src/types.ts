@@ -165,6 +165,8 @@ export interface Item {
   autoTitle?: boolean;
   /** Notes: made by the ⌘P quick note and not kept yet — removed (not binned) when it is still empty */
   draft?: boolean;
+  /** notes + Library pages: locked folded sections (HeadingFolds keys `H2:Text:0`) — folded every time the page opens */
+  foldLocks?: string[];
 }
 
 /* ---------------------------------------------------------------- flashcards */

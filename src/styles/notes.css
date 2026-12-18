@@ -422,3 +422,29 @@ html[data-design='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
 .rt > .ne-title-row + :is(p, ul, ol, h1, h2, h3, h4, blockquote, pre) { margin-top: 0; }
 .rt > .ne-title-row.is-empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; position: absolute; }
 .ne .rt.rt-empty-body > .ne-title-row + p:last-child::before { content: 'Write, or type “/”'; color: var(--faint); pointer-events: none; position: absolute; }
+
+/* ---------- locked folds (HeadingFolds.tsx): an open padlock beside a folded heading; hover closes the shackle, on a
+   locked one hover opens it. The shackle turns around its right leg (lifted = open). ---------- */
+.hf-lock {
+  position: absolute; width: 22px; height: 22px; margin: -11px 0 0; padding: 0; border: 0; border-radius: 6px;
+  display: grid; place-items: center; background: none; color: var(--muted); pointer-events: auto; cursor: pointer;
+  opacity: 0; transition: opacity 0.18s, background 0.15s, color 0.15s;
+}
+:is(.rt-wrap, .hf-host):hover .hf-lock, .hf-lock:focus-visible { opacity: 0.5; }
+.hf-lock.locked { opacity: 0.75; color: var(--text); }
+.hf-lock:hover { opacity: 1 !important; color: var(--text); background: var(--btn-bg); }
+.hf-lock svg { overflow: visible; }
+.hf-shackle {
+  transform-box: view-box; transform-origin: 10.8px 7.2px;
+  transition: transform 0.38s cubic-bezier(.34,1.56,.64,1);
+}
+/* open */
+.hf-lock .hf-shackle { transform: translateY(-1.6px) rotate(26deg); }
+.hf-lock:hover .hf-shackle { transform: none; }
+/* locked */
+.hf-lock.locked .hf-shackle { transform: none; }
+.hf-lock.locked:hover .hf-shackle { transform: translateY(-1.6px) rotate(26deg); }
+.hf-body { transform-box: view-box; transform-origin: 8px 14px; }
+.hf-lock.snap .hf-body { animation: hf-snap 0.32s cubic-bezier(.3,1.5,.5,1); }
+@keyframes hf-snap { 0% { transform: scale(1); } 40% { transform: scale(0.86, 0.8); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .hf-shackle { transition: none; } .hf-lock.snap .hf-body { animation: none; } }
