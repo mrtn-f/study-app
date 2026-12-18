@@ -989,3 +989,21 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 /* "Past the edges": the toolbar goes to the bottom of the window, so the frame has room around the picture */
 .gv:has(.gv-cropbox.free) .gv-tools { position: absolute; bottom: 18px; left: 50%; translate: -50% 0; z-index: 2; width: max-content; max-width: 94vw; }
 .gv:has(.gv-cropbox.free) .gv-cropbox { flex: 1; align-self: stretch; }
+
+/* App logo (Settings → App logo, components/AppLogo.tsx): a picked picture fills the tile it sits in */
+.logo-img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.rail-logo.has-img, .logo-tile.has-img { overflow: hidden; background: none; padding: 0; }
+.rail-logo.has-img { box-shadow: var(--logo-shadow), 0 0 0 1px #00000014; }
+.logo-tile.has-img { box-shadow: 0 0 0 1px #00000014; }
+.wordmark { display: inline-flex; align-items: center; gap: 9px; }
+.wordmark-logo { width: 26px; height: 26px; border-radius: 8px; overflow: hidden; flex: none; box-shadow: 0 0 0 1px #00000014; }
+.logo-group + .logo-group { margin-top: 14px; }
+.logo-group .k { margin: 10px 0 8px; }
+.logo-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.logo-opt { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px 10px; border-radius: 16px;
+  background: var(--panel); box-shadow: var(--panel-shadow); font-size: 12.5px; text-align: center; }
+.logo-opt b { font-weight: 600; }
+.logo-opt.on { box-shadow: var(--panel-shadow), 0 0 0 2px var(--accent); }
+.logo-prev { width: 64px; height: 64px; border-radius: 16px; overflow: hidden; display: grid; place-items: center; box-shadow: 0 0 0 1px #00000014; }
+.logo-prev img { width: 100%; height: 100%; display: block; }
+.logo-prev.classic { background: var(--logo-bg); color: var(--logo-ink); }

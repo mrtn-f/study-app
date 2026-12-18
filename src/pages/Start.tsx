@@ -4,6 +4,7 @@
  *   B  Glass     sidebar with folders, a "Start something" drop zone, Continue; Today + Flashcards on the right
  *   C  Launcher  one question, a search / create field, side tiles, Pick up where you left off + Up next (drifting blob)
  */
+import { LogoMark, useLogo } from '../components/AppLogo';
 import { useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -247,13 +248,14 @@ export function StartB() {
   const s = useStart();
   const { data, nav } = s;
   const [over, setOver] = useState(false);
+  const logo = useLogo();
   return (
     <div className="start start-b">
       {s.input}
       <aside className="glass sb-side">
         <div className="sb-logo">
-          <span className="logo-tile">
-            <Icon name="book" size={18} stroke={2.2} />
+          <span className={`logo-tile ${logo.src ? 'has-img' : ''}`}>
+            <LogoMark size={18} stroke={2.2} />
           </span>
           <b>MyStudy</b>
         </div>

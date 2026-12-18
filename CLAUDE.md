@@ -34,6 +34,9 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
 rail + file navigator in the library) or `launcher` (C2: centred search, side tiles, Pick up / Up next, drifting colour
 blob `.sc-blob`). Set as `html[data-design]`; variables and the three start pages in `src/styles/designs.css`,
 `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
+**App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
+draft logos (μ ones for myStudy / mewStudy + study ones) or `classic` (the book tile, default); shown in the A rail, the B
+sidebar, beside the C2 wordmark and as the tab icon. The Mac / iPad app icons (`build/icon*.svg`) don't follow yet.
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
