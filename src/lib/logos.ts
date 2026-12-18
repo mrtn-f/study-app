@@ -1,9 +1,13 @@
 /*
- * App logo (Settings → App logo, ui['app.logo']). Draft logos for review — placeholders until one is picked and
- * finished. 'classic' is the logo the app always had (the book tile in the theme's colours); every other one is an
- * SVG in src/assets/logos/ (swap a file there to change its picture). Shown in the rail (A), the start page sidebar
- * (B), beside the wordmark (C2) and as the browser tab's icon (`AppLogo.tsx`).
+ * App logo (Settings → App logo, ui['app.logo']): the μ logos approved for myStudy / mewStudy, or 'classic' (the book
+ * tile the app always had, default). Pictures are SVGs in src/assets/logos/ (swap a file there to change one).
+ * 'mu-theme' has no file: it is drawn in the current theme's colours (`--logo-mu-bg` / `--logo-mu-ink`, falling back
+ * to `--bg` / `--accent`), so every theme — new ones too — gets its own version. Shown in the rail (A), the start page
+ * sidebar (B), beside the wordmark (C2) and as the browser tab's icon (`AppLogo.tsx`).
  */
+
+/** the μ glyph (100 × 100 box), shared by the theme logo and its tab icon */
+export const MU_PATH = 'M36 34V82M36 50c0 10 5.5 16 13.5 16S64 60 64 50M64 34v26c0 4 1.6 6 5 6';
 import muCalm from '../assets/logos/mu-calm.svg';
 import muNight from '../assets/logos/mu-night.svg';
 import muInk from '../assets/logos/mu-ink.svg';
@@ -11,21 +15,17 @@ import muCat from '../assets/logos/mu-cat.svg';
 import muMarker from '../assets/logos/mu-marker.svg';
 import muCards from '../assets/logos/mu-cards.svg';
 import muPage from '../assets/logos/mu-page.svg';
-import muSeal from '../assets/logos/mu-seal.svg';
-import muDusk from '../assets/logos/mu-dusk.svg';
-import openBook from '../assets/logos/open-book.svg';
-import cardCheck from '../assets/logos/card-check.svg';
-import gradCap from '../assets/logos/grad-cap.svg';
-import recallCurve from '../assets/logos/recall-curve.svg';
 
 export interface AppLogo {
   id: string;
   name: string;
   /** one line on the idea */
   desc: string;
-  group: 'classic' | 'mu' | 'study';
-  /** picture (URL); none for 'classic' */
+  group: 'classic' | 'mu';
+  /** picture (URL); none for 'classic' and the theme one */
   src?: string;
+  /** drawn in the current theme's colours */
+  themed?: boolean;
 }
 
 export const LOGO_KEY = 'app.logo';
@@ -40,21 +40,21 @@ export const LOGOS: AppLogo[] = [
   { id: 'mu-marker', name: 'Highlighted μ', desc: 'μ with a yellow marker stroke, like a highlight in your notes', group: 'mu', src: muMarker },
   { id: 'mu-cards', name: 'μ flashcards', desc: 'μ on the front card of a small stack', group: 'mu', src: muCards },
   { id: 'mu-page', name: 'μ page', desc: 'μ on a sheet with a folded corner', group: 'mu', src: muPage },
-  { id: 'mu-seal', name: 'μ seal', desc: 'A thin ring like a university seal: MYSTUDY · MEWSTUDY', group: 'mu', src: muSeal },
-  { id: 'mu-dusk', name: 'Dusk μ', desc: 'μ on the current icon’s dusk gradient and warm glow', group: 'mu', src: muDusk },
-  { id: 'open-book', name: 'Open book', desc: 'An open book with a bookmark', group: 'study', src: openBook },
-  { id: 'card-check', name: 'Card + tick', desc: 'A flashcard you got right', group: 'study', src: cardCheck },
-  { id: 'grad-cap', name: 'Graduation cap', desc: 'The classic study sign, on warm yellow', group: 'study', src: gradCap },
-  { id: 'recall-curve', name: 'Recall curve', desc: 'The forgetting curve, reset by each review (spaced repetition)', group: 'study', src: recallCurve },
+  { id: 'mu-theme', name: 'Theme μ', desc: 'μ in the colours of the theme you use, changing with it', group: 'mu', themed: true },
 ];
 
 export const LOGO_GROUPS: { id: AppLogo['group']; label: string }[] = [
   { id: 'classic', label: 'Today' },
   { id: 'mu', label: 'μ — myStudy / mewStudy' },
-  { id: 'study', label: 'Study' },
 ];
 
-/** the picked logo (unknown ids fall back to the classic one) */
+/** the picked logo (unknown ids fall back to the classic one; the old draft 'mu-dusk' became the theme one) */
 export function logoById(id: string | undefined): AppLogo {
+  if (id === 'mu-dusk') id = 'mu-theme';
   return LOGOS.find((l) => l.id === id) ?? LOGOS[0];
+}
+
+/** the theme logo as a stand-alone SVG (for the tab icon), in the given colours */
+export function themeLogoSvg(bg: string, ink: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="${bg}"/><path d="${MU_PATH}" transform="translate(50 52) scale(.62) translate(-50 -55)" fill="none" stroke="${ink}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }

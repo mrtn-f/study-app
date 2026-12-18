@@ -782,7 +782,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'app-logo',
     title: 'Change the app logo',
-    hint: 'Pick one of the draft logos (μ and study ones) in Settings',
+    hint: 'Pick a μ logo or the classic one in Settings',
     icon: 'settings',
     keywords: 'logo icon brand mu μ mew mewstudy favicon look appearance',
     run: (c) => {
@@ -793,7 +793,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'app-logo-next',
     title: 'Try the next app logo',
-    hint: 'Steps through the draft logos one by one',
+    hint: 'Steps through the logos one by one',
     icon: 'settings',
     keywords: 'logo icon brand mu μ mew mewstudy cycle next',
     run: (c) => {

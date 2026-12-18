@@ -34,7 +34,7 @@ import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design } from './types';
-import { LogoMark, useLogo, useLogoFavicon } from './components/AppLogo';
+import { LogoMark, hasPicture, useLogo, useLogoFavicon } from './components/AppLogo';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -161,7 +161,7 @@ function Rail() {
   const logo = useLogo();
   return (
     <nav className="rail" aria-label="Sections">
-      <button className={`rail-logo ${logo.src ? 'has-img' : ''}`} onClick={() => nav.go('start')} aria-label="MyStudy start">
+      <button className={`rail-logo ${hasPicture(logo) ? 'has-img' : ''}`} onClick={() => nav.go('start')} aria-label="MyStudy start">
         <LogoMark size={26} stroke={2} />
       </button>
       <div className="rail-sep" />
@@ -276,7 +276,7 @@ function Wordmark() {
       }}
     >
       <button className="wordmark" onClick={go} aria-label={`mystudy — go to ${label[target]}`}>
-        {logo.src && (
+        {hasPicture(logo) && (
           <span className="wordmark-logo">
             <LogoMark />
           </span>
