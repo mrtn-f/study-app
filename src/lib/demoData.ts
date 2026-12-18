@@ -10,6 +10,7 @@ import { importParsed } from './importers';
 import { uid } from './ids';
 import { quizFromMarkdown } from './quizzes';
 import type { Dataset, Item } from '../types';
+import { demoNotebook } from './demoNotebook';
 
 /** true while demo mode is on (set by the store): uploads then stay in memory */
 export const demoState = { on: false };
@@ -330,11 +331,12 @@ export function demoDataset(): Dataset {
     pg('Podcast notes', '# Podcast notes\n\n“Habits are the compound interest of self-improvement.” Try the 2-minute rule.\n', { updatedAt: now - 2.4e6 }),
     pg('Bike repair', '# Bike repair\n\n- [ ] New brake pads (front)\n- [ ] Pump the tyres to 4 bar\n', { updatedAt: now - 2.8e6 }),
     pg('Weekend trip', '# Weekend trip\n\nTrain to Cologne Sat 9:12, back Sun evening. Book the hostel by Friday.\n', { updatedAt: now - 3.4e6 }),
+    pg('Botanical garden trip', GARDEN_NOTE(), { updatedAt: now - 5e4 }),
     pg('Movie list', '# Movie list\n\n1. *Past Lives*\n2. *Perfect Days*\n3. *Aftersun*\n', { updatedAt: now - 4.1e6 }),
     pg('Meeting with Prof. Weber', '# Meeting with Prof. Weber\n\nAsk about the seminar topic and whether the thesis can start in April.\n', { folderId: ideas.id, updatedAt: now - 4.6e6 }),
     pg('Flat chores', '# Flat chores\n\nBins on Tuesday, bathroom this week, plants every Sunday.\n', { updatedAt: now - 5.2e6 }),
   );
-  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, reading, note, sheet, ...pages] };
+  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, reading, note, sheet, demoNotebook(la.id, pdfId, now), ...pages] };
   const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });
   // supersets: Uni › Winter term › Linear Algebra, Biology, Languages › Spanish (with an inactive set)
   const g = (title: string, parentId: string | null, color: string) => ({ id: uid('sg'), title, parentId, color, createdAt: now, updatedAt: now });
@@ -373,3 +375,34 @@ export function demoDataset(): Dataset {
   const quizzes = [{ id: uid('q'), deckId: '', quizId: quiz.id, at: now - 2 * 864e5, total: quiz.questions.length, correct: quiz.questions.length - 1, answered: quiz.questions.length, cardIds: quiz.questions.map((q) => q.id) }];
   return { ...base, deckGroups, quizSets, quizzes, bin, decks, cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards] };
 }
+
+/* ------------------------------------------------------------------ a note with pictures (inline + a gallery) */
+/** a small flat illustration as an SVG data: URL (the preview has no server for picture files) */
+function sketch(bg: string, body: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="${bg}"/>${body}</svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
+}
+const LEAF = sketch('#dff0e2', '<path d="M200 260C120 230 90 140 200 40c110 100 80 190 0 220z" fill="#3f9a5b"/><path d="M200 260V60M200 120l-40-30M200 160l45-35M200 200l-50-30" stroke="#d9f2df" stroke-width="6" fill="none" stroke-linecap="round"/>');
+const FERN = sketch('#e8f1e4', '<path d="M200 280C200 180 180 110 120 40" stroke="#2f6e3c" stroke-width="7" fill="none"/><g fill="#4d9a5e">' + Array.from({ length: 9 }, (_, i) => `<ellipse cx="${178 - i * 6}" cy="${250 - i * 24}" rx="${46 - i * 4}" ry="9" transform="rotate(${-20 - i * 3} ${178 - i * 6} ${250 - i * 24})"/><ellipse cx="${218 - i * 9}" cy="${244 - i * 24}" rx="${40 - i * 3}" ry="8" transform="rotate(${30 - i * 2} ${218 - i * 9} ${244 - i * 24})"/>`).join('') + '</g>');
+const CACTUS = sketch('#f6ead7', '<rect x="120" y="240" width="160" height="50" rx="8" fill="#c9734a"/><rect x="175" y="70" width="50" height="180" rx="25" fill="#4f9b6a"/><rect x="120" y="130" width="40" height="70" rx="20" fill="#4f9b6a"/><rect x="240" y="110" width="40" height="80" rx="20" fill="#4f9b6a"/><rect x="140" y="180" width="50" height="22" fill="#4f9b6a"/><rect x="215" y="170" width="45" height="22" fill="#4f9b6a"/><circle cx="200" cy="66" r="14" fill="#f08bb0"/>');
+const LILY = sketch('#dceaf5', '<ellipse cx="200" cy="220" rx="150" ry="40" fill="#5ea36f"/><path d="M200 210l-50-70 50 20 50-20z" fill="#f3b6cf"/><path d="M200 200l-25-95 25 40 25-40z" fill="#f7cde0"/><circle cx="200" cy="175" r="10" fill="#f4c542"/>');
+const GREENHOUSE = sketch('#cfe3f3', '<path d="M60 250V140L200 60l140 80v110z" fill="#eef6fb" stroke="#7aa3c2" stroke-width="6"/><path d="M200 60v190M60 140h280M130 100v150M270 100v150" stroke="#7aa3c2" stroke-width="5"/><g fill="#4f9b6a"><circle cx="100" cy="225" r="22"/><circle cx="165" cy="230" r="18"/><circle cx="240" cy="222" r="24"/><circle cx="305" cy="230" r="18"/></g><rect x="40" y="250" width="320" height="18" fill="#9b7b5c"/>');
+
+const GARDEN_NOTE = () => `# Botanical garden trip
+
+Biology field trip, Saturday. The tropical greenhouse was the best part:
+
+![Greenhouse|360](${GREENHOUSE})
+
+What we saw, for the plant families sheet:
+
+::: gallery m
+![Monstera leaf](${LEAF}) Split leaves let wind and light through
+![Tree fern](${FERN}) Spores under the fronds, no seeds
+![Barrel cactus](${CACTUS}) Stores water, spines are leaves
+![Water lily](${LILY}) Stomata on the upper side of the leaf
+:::
+
+- [ ] Label the photos for the sheet
+- [ ] Ask about the seed bank tour
+`;

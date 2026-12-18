@@ -1,6 +1,7 @@
 /*
- * The iPhone frame (any design): the page fills the screen, a tab bar at the bottom with the main sections, and
- * "More" for the rest (a sheet). Section labels and icons come from the desktop rail (RAIL in App.tsx), so a renamed
+ * The iPhone frame (any design): the page fills the screen, a floating glass tab bar at the bottom with the main
+ * sections and "More" for the rest (a sheet), and a round Search button beside it. Scrolling down shrinks the bar to
+ * its icons; scrolling up (or reaching the top) brings the labels back. Section labels and icons come from the desktop rail (RAIL in App.tsx), so a renamed
  * section is renamed here too. Used by App.tsx's Shell when usePhone() is true (iPhone app, narrow windows of it).
  */
 import { useEffect, useState, type ReactNode } from 'react';
@@ -40,7 +41,6 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
   const tabs = rail.filter((r) => r.page !== 'start').slice(0, MAIN - 1);
   const rest: { page?: Page; label: string; icon: string; run?: () => void }[] = [
     ...rail.filter((r) => r.page !== 'start' && !tabs.includes(r)),
-    { label: 'Search', icon: 'search', run: open },
     { page: 'bin', label: 'Bin', icon: 'trash' },
     { page: 'settings', label: 'Settings', icon: 'settings' },
   ];
@@ -58,9 +58,28 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
     </button>
   );
   const moreOn = rest.some((r) => r.page === nav.page);
+  // scrolling down anywhere in the page shrinks the tab bar (iOS 26 style); up brings it back
+  const [mini, setMini] = useState(false);
+  useEffect(() => {
+    const last = new WeakMap<EventTarget, number>();
+    const f = (e: Event) => {
+      const el = e.target as HTMLElement;
+      const y = el === (document as unknown as HTMLElement) ? window.scrollY : el.scrollTop;
+      if (typeof y !== 'number') return;
+      const prev = last.get(el) ?? y;
+      last.set(el, y);
+      if (y < 24) setMini(false);
+      else if (y - prev > 6) setMini(true);
+      else if (prev - y > 6) setMini(false);
+    };
+    document.addEventListener('scroll', f, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', f, { capture: true });
+  }, []);
+  useEffect(() => setMini(false), [nav.page]);
   return (
     <div className={`shell phone page-${nav.page} ${files ? 'show-files' : ''}`}>
       <main className="stage">{children}</main>
+      <div className={`phone-dock ${mini ? 'mini' : ''}`}>
       <nav className="phone-tabs" aria-label="Sections">
         {tab('start', 'Start', 'home')}
         {tabs.map((r) => tab(r.page, r.label, r.icon))}
@@ -69,6 +88,10 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
           <span>More</span>
         </button>
       </nav>
+      <button className="phone-search" onClick={open} aria-label="Search">
+        <Icon name="search" size={22} stroke={2} />
+      </button>
+      </div>
       {more && (
         <div className="phone-more" onClick={() => setMore(false)}>
           <div className="pm-sheet" onClick={(e) => e.stopPropagation()} role="menu">

@@ -7,14 +7,17 @@
  */
 import type { Dataset, Design } from '../types';
 import type { useNav } from '../nav';
-import type { useWorkspace } from '../workspace';
+import type { useWorkspace, Group, Node as WsNode } from '../workspace';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
-import { createNotebook } from './notebook';
+import { addPaper, createNotebook, importPaper } from './notebook';
+import { notebookCmd } from './notebookBus';
+import { revealInNavigator } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
-import { hasEditor, runEditorCmd } from './editorBus';
-import { navKeyLabel } from './shortcuts';
+import { hasEditor, runEditorCmd, toggleNoteWide } from './editorBus';
+import { MAX_FAVORITES, NOTE_FAV, favKeyLabel, navKeyLabel, noteOfFav, parseFavorites } from './shortcuts';
+import { lineGenKeyLabel } from './lineGen';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
@@ -23,6 +26,7 @@ import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
 import { openImport } from '../components/ImportDialog';
+import { newLibraryPage } from '../components/NewFileMenu';
 import { syncNow } from './syncClient';
 import { hasExamples, removeExamples } from './seed';
 import { DEMO } from '../demo';
@@ -31,6 +35,8 @@ import { HOUR } from './spaces';
 import { newNote } from './notes';
 import { openQuickNote } from '../components/notes/QuickNote';
 import { openCollectionList } from '../components/notes/Collections';
+import { openNotebookExport } from '../components/NotebookExport';
+import { canShareFiles } from './notebookExport';
 
 const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
   const n = newNote(patch);
@@ -39,6 +45,41 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 };
 
 import { foldAll } from '../components/HeadingFolds';
+
+/** the note open in front: in Notes, or the active tab of the focused Library group */
+function openNoteId(c: ActionCtx): string {
+  if (c.nav.page === 'pages') return c.nav.pageId;
+  if (c.nav.page !== 'library') return '';
+  const { root, floats, focus } = c.ws.ws;
+  const find = (n: WsNode | null): Group | null => (!n ? null : n.type === 'group' ? (n.id === focus ? n : null) : (find(n.a) ?? find(n.b)));
+  const g = find(root) ?? floats.find((f) => f.group.id === focus)?.group;
+  const tab = g?.tabs.find((t) => t.id === g.active);
+  return tab?.kind === 'item' && c.data.items.find((i) => i.id === tab.ref)?.kind === 'note' ? tab.ref : '';
+}
+
+/** the file in the focused Library window */
+/** the focused window shows a notebook */
+const notebookFocused = (c: ActionCtx) => {
+  const id = focusedItem(c);
+  return !!id && c.data.items.find((i) => i.id === id)?.kind === 'notebook';
+};
+
+const focusedItem = (c: ActionCtx): string | undefined => {
+  const { ws } = c.ws;
+  const find = (n: typeof ws.root): string | undefined => {
+    if (!n) return undefined;
+    if (n.type === 'group') return n.id === ws.focus ? n.tabs.find((t) => t.id === n.active && t.kind === 'item')?.ref : undefined;
+    return find(n.a) ?? find(n.b);
+  };
+  return [ws.root, ...ws.floats.map((f) => f.group)].map(find).find(Boolean);
+};
+
+/** the notebook to export: the one in the focused window, else the one used last */
+const exportTarget = (c: ActionCtx): string | undefined => {
+  const f = focusedItem(c);
+  if (f && c.data.items.some((i) => i.id === f && i.kind === 'notebook')) return f;
+  return c.data.items.filter((i) => i.kind === 'notebook' && !i.space).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id;
+};
 
 export interface ActionCtx {
   data: Dataset;
@@ -162,10 +203,184 @@ export const ACTIONS: Action[] = [
     keywords: 'handwriting pencil draw sketch paper goodnotes ink lined grid',
     run: (c) => c.nav.openItem(createNotebook(c.update)),
   },
+  ...(
+    [
+      ['pen', 'Pen', 'pen', 'write draw ink pencil fountain ballpoint brush fineliner', 'P'],
+      ['marker', 'Highlighter', 'marker', 'highlight marker', 'M'],
+      ['eraser', 'Eraser', 'eraser', 'erase rubber delete strokes segments', 'E'],
+      ['shape', 'Shapes', 'shapes', 'shape line arrow rectangle circle ellipse triangle perfect', 'S'],
+      ['lasso', 'Lasso', 'lasso', 'select move resize rotate copy cut paste recolour recolor selection', 'L'],
+      ['laser', 'Laser pointer', 'laser', 'present presentation pointer laser glow', 'K'],
+      ['hand', 'Hand', 'hand', 'scroll pan move', 'H'],
+      ['text', 'Text box', 'text', 'type typing text box', 'T'],
+    ] as const
+  ).map(
+    ([tool, label, icon, kw, key]): Action => ({
+      id: `nb-tool-${tool}`,
+      title: `Notebook: ${label}`,
+      hint: `Pick the ${label.toLowerCase()} in the notebook (${key})`,
+      icon,
+      keywords: `notebook goodnotes tool ${kw}`,
+      keys: key,
+      when: (c) => notebookFocused(c),
+      run: () => notebookCmd({ cmd: 'tool', tool }),
+    }),
+  ),
+  {
+    id: 'nb-colors',
+    title: 'Notebook colours',
+    hint: 'All quick colours, your own colours, add or remove them',
+    icon: 'palette',
+    keywords: 'notebook colour color palette custom picker hex pen highlighter',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'colors' }),
+  },
+  {
+    id: 'nb-pen-options',
+    title: 'Pen tips and smoothing',
+    hint: 'Fountain, ballpoint, fineliner, brush, pencil; smoothing; tidy handwriting',
+    icon: 'sliders',
+    keywords: 'notebook pen type tip stabiliser stabilizer streamline smoothing beautify tidy straighten handwriting finger pencil only',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'penOptions' }),
+  },
+  ...(
+    [
+      ['dot', 'Laser pointer: dot', 'Only the tip glows'],
+      ['trail', 'Laser pointer: trail', 'A short tail follows the tip'],
+      ['stay', 'Laser pointer: lines stay', 'What you point stays, fades 1 s after you lift'],
+    ] as const
+  ).map(([mode, title, hint]) => ({
+    id: `nb-laser-${mode}`,
+    title,
+    hint,
+    icon: 'laser',
+    keywords: 'notebook laser pointer present presentation dot trail stay fade mode',
+    when: (c: Parameters<typeof notebookFocused>[0]) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'laserMode', mode }),
+  })),
+  {
+    id: 'nb-eraser-mode',
+    title: 'Switch eraser: whole strokes / segments',
+    hint: 'Segments removes only the small pieces you rub over',
+    icon: 'eraser',
+    keywords: 'notebook eraser partial precise segment stroke mode',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'eraserMode' }),
+  },
+  {
+    id: 'nb-tidy-page',
+    title: 'Tidy handwriting on this page',
+    hint: 'Level words, smooth them and set them on the lines',
+    icon: 'wand',
+    keywords: 'notebook beautify straighten neat handwriting clean up align',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'tidyPage' }),
+  },
+  {
+    id: 'nb-paste',
+    title: 'Paste into the notebook',
+    hint: 'What the lasso copied, on this page',
+    icon: 'paste',
+    keywords: 'notebook paste lasso clipboard',
+    when: (c) => notebookFocused(c),
+    run: () => notebookCmd({ cmd: 'paste' }),
+  },
+  { id: 'nb-zoom-in', title: 'Notebook: zoom in', icon: 'zoomIn', keywords: 'notebook zoom bigger magnify', when: (c) => notebookFocused(c), run: () => notebookCmd({ cmd: 'zoom', to: 'in' }) },
+  { id: 'nb-zoom-out', title: 'Notebook: zoom out', icon: 'zoomOut', keywords: 'notebook zoom smaller', when: (c) => notebookFocused(c), run: () => notebookCmd({ cmd: 'zoom', to: 'out' }) },
+  { id: 'nb-zoom-reset', title: 'Notebook: actual size (100 %)', icon: 'zoomIn', keywords: 'notebook zoom reset fit 100', when: (c) => notebookFocused(c), run: () => notebookCmd({ cmd: 'zoom', to: 'reset' }) },
+  {
+    id: 'nb-writing-settings',
+    title: 'Notebook writing settings',
+    hint: 'Smoothing, tidy handwriting, finger drawing, two-finger undo',
+    icon: 'settings',
+    keywords: 'notebook pencil only finger draw palm stabiliser tidy settings',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    },
+  },
+  {
+    id: 'notebook-export-pdf',
+    title: 'Export notebook as PDF',
+    hint: 'The open notebook (or the last one you used) as a sharp PDF: all pages or a range, with or without paper',
+    icon: 'pdf',
+    keywords: 'export save download pdf notebook handwriting pages print goodnotes',
+    when: (c) => !!exportTarget(c),
+    run: (c) => openNotebookExport(exportTarget(c)!, { format: 'pdf' }),
+  },
+  {
+    id: 'notebook-export-images',
+    title: 'Export notebook as images',
+    hint: 'Every page as a PNG or JPEG, in a zip',
+    icon: 'image',
+    keywords: 'export save download png jpeg jpg pictures zip notebook pages photos',
+    when: (c) => !!exportTarget(c),
+    run: (c) => openNotebookExport(exportTarget(c)!, { format: 'images' }),
+  },
+  {
+    id: 'notebook-share',
+    title: 'Share notebook',
+    hint: 'Send it as a PDF or images through the share sheet (Files, AirDrop, Mail …)',
+    icon: 'upload',
+    keywords: 'share send airdrop mail files icloud notebook pdf',
+    when: (c) => !!exportTarget(c) && canShareFiles(),
+    run: (c) => openNotebookExport(exportTarget(c)!),
+  },
+  {
+    id: 'library-files',
+    title: 'Browse Library files',
+    hint: 'The file explorer on the Library page: rename, copy, move, delete, new folders',
+    icon: 'folder',
+    keywords: 'finder explorer files folders browse rename copy move duplicate paste organise organize manage',
+    run: (c) => {
+      c.nav.go('library');
+      window.setTimeout(() => document.querySelector<HTMLElement>('.fx-body')?.focus(), 120);
+    },
+  },
+  {
+    id: 'notebook-paper',
+    title: 'Notebook paper',
+    hint: 'Default paper for new notebooks and pages: light, dark or your own',
+    icon: 'notebook',
+    keywords: 'template dark paper lined grid dotted cornell custom import default page background',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    },
+  },
+  {
+    id: 'notebook-paper-import',
+    title: 'Import a notebook paper',
+    hint: 'Use an image or a PDF page as paper for notebook pages',
+    icon: 'upload',
+    keywords: 'custom template paper background notebook',
+    run: (c) => {
+      void pickFiles('image/*,.pdf,application/pdf').then(async ([f]) => {
+        if (!f) return;
+        if (c.demo) return toast('Custom papers can’t be added in demo mode');
+        const p = await importPaper(f);
+        c.update((d) => addPaper(d, p));
+        toast(`“${p.name}” is now a paper — pick it in a notebook's Paper menu`);
+      });
+    },
+  },
+  {
+    id: 'library-show-file',
+    title: 'Show this file in the navigator',
+    hint: 'Folds open the folders of the file in the focused window',
+    icon: 'folder',
+    keywords: 'reveal locate find where folder tab',
+    when: (c) => !!focusedItem(c),
+    run: (c) => {
+      const id = focusedItem(c);
+      if (id) revealInNavigator(id, true);
+    },
+  },
   { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: () => openImport() },
   { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => openImport() },
   { id: 'new-temp-page', title: 'New temporary note', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer page', run: (c) => addNote(c, { expiresAt: Date.now() + 24 * HOUR }) },
-  { id: 'new-library-page', title: 'New page in the Library', hint: 'Choose its folder in the Library', icon: 'page', keywords: 'create note file folder', run: (c) => c.nav.go('library') },
+  { id: 'new-library-page', title: 'New page in the Library', hint: 'Opens right away; type its name', icon: 'page', keywords: 'create note file folder document', run: (c) => void newLibraryPage(c.update, c.nav, null) },
   { id: 'import-pdf', title: 'Import a PDF', icon: 'pdf', keywords: 'slides script upload', run: (c) => void pickFiles('.pdf').then((f) => importAny(c, f)) },
   {
     id: 'review',
@@ -270,6 +485,52 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'gallery',
+    title: 'Insert a gallery',
+    hint: 'A grid of pictures with headers and captions (or type /gallery)',
+    icon: 'image',
+    keywords: 'gallery pictures images photos grid album insert block',
+    run: () => {
+      if (!runEditorCmd('gallery')) toast('Click into a page you are editing first, then run it again');
+    },
+  },
+  {
+    id: 'gallery-view',
+    title: 'Show the gallery pictures large',
+    hint: 'Or click a gallery picture; ← / → walk through them',
+    icon: 'image',
+    keywords: 'gallery picture image photo large full size view lightbox zoom open',
+    run: () => {
+      const img = document.querySelector<HTMLImageElement>('.gallery img.g-pic');
+      if (img) img.click();
+      else toast('Open a page with a gallery first');
+    },
+  },
+  {
+    id: 'gallery-scroll',
+    title: 'Gallery: scroll inside (two rows high)',
+    hint: 'Switches it on / off for the gallery clicked last (or the first one), also the Scroll switch on the gallery',
+    icon: 'image',
+    keywords: 'gallery scroll scrollable two rows height limit compact',
+    run: () => {
+      const btn = document.querySelector<HTMLElement>('.gallery.g-edit.g-picked .g-scroll-t') ?? document.querySelector<HTMLElement>('.gallery.g-edit .g-scroll-t');
+      if (btn) btn.click();
+      else toast('Edit a page with a gallery first');
+    },
+  },
+  {
+    id: 'gallery-crop',
+    title: "Adjust a gallery picture's cutout",
+    hint: 'Or double-click a gallery picture: move the dashed frame, zoom to take in more or less',
+    icon: 'image',
+    keywords: 'gallery picture crop cutout frame preview tile focus zoom position adjust',
+    run: () => {
+      const img = document.querySelector<HTMLImageElement>('.gallery.g-edit img.g-pic');
+      if (img) img.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+      else toast('Edit a page with a gallery first');
+    },
+  },
+  {
     id: 'highlight',
     title: 'Highlight the selection',
     hint: 'Or remove the highlight it is in',
@@ -278,6 +539,81 @@ export const ACTIONS: Action[] = [
     keys: '⌘E',
     when: () => hasEditor(),
     run: () => void runEditorCmd('highlight'),
+  },
+  {
+    id: 'move-to-section',
+    title: 'Move selection to a section',
+    hint: 'Moves the selected text to the end of another heading’s section (or the arrow button in the selection menu)',
+    icon: 'layers',
+    keywords: 'move cut paste heading section reorder selection text',
+    when: () => hasEditor(),
+    run: () => {
+      if (!runEditorCmd('move-section')) toast('Select some text in a note first, then run it again');
+    },
+  },
+  {
+    id: 'note-wide',
+    title: 'Full width page',
+    hint: 'Use the whole width for the open note or page instead of the centred column (switch it back the same way)',
+    icon: 'columns',
+    keywords: 'wide width layout margins padding column stretch full',
+    when: () => hasEditor(),
+    run: () => {
+      if (!toggleNoteWide()) toast('Click into a note or page first, then run it again');
+    },
+  },
+  {
+    id: 'linegen',
+    title: 'Insert a line generator',
+    hint: `Type a line, ↵ adds it to the list or text above; ${lineGenKeyLabel(0)} … jumps to it`,
+    icon: 'edit',
+    keywords: 'line generator append add lines list bullet todo to-do numbered quick entry input slash drag move grip',
+    run: () => {
+      if (!runEditorCmd('linegen')) toast('Click into a page or note you are editing first, then run it again');
+    },
+  },
+  {
+    id: 'linegen-jump',
+    title: 'Jump to a line generator',
+    hint: `The first one in the page you are editing (${lineGenKeyLabel(0)} … ${lineGenKeyLabel(8)} pick one)`,
+    icon: 'edit',
+    keywords: 'line generator go focus shortcut quick menu',
+    when: () => !!document.querySelector('.rt .linegen'),
+    run: () => {
+      if (!runEditorCmd('linegen-jump')) toast('Click into a page or note you are editing first, then run it again');
+    },
+  },
+  {
+    id: 'fixed-note-shortcut',
+    title: 'Open a fixed note with a shortcut',
+    hint: 'Settings → Shortcuts → “Open a fixed note…”, then pick the note',
+    icon: 'settings',
+    keywords: 'fixed note shortcut hotkey key favourite favorite pin note open quick',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('shortcuts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+    },
+  },
+  {
+    id: 'fixed-note-this',
+    title: 'Put this note on a shortcut',
+    hint: `The next free key of ${favKeyLabel(0)} … ${favKeyLabel(9)} opens the note you have open`,
+    icon: 'page',
+    keywords: 'fixed note shortcut hotkey key favourite favorite pin open quick',
+    when: (c) => !!openNoteId(c),
+    run: (c) => {
+      const id = openNoteId(c);
+      const favs = parseFavorites(c.data.settings.ui['cmd.favorites']);
+      const title = c.data.items.find((i) => i.id === id)?.title || 'This note';
+      const at = favs.findIndex((f) => noteOfFav(f) === id);
+      if (at >= 0) return toast(`${favKeyLabel(at)} already opens “${title}”`);
+      // an unpicked "Open a fixed note" row takes it first
+      const free = favs.indexOf(NOTE_FAV);
+      if (free < 0 && favs.length >= MAX_FAVORITES) return toast(`All ${MAX_FAVORITES} shortcuts are taken. Free one in Settings → Shortcuts.`);
+      const next = free >= 0 ? favs.map((f, i) => (i === free ? NOTE_FAV + id : f)) : [...favs, NOTE_FAV + id];
+      c.setUi('cmd.favorites', JSON.stringify(next));
+      toast(`${favKeyLabel(free >= 0 ? free : next.length - 1)} now opens “${title}”`);
+    },
   },
   { id: 'shortcuts', title: 'Keyboard shortcuts and favourites', hint: `Star actions to run them with ⌘1 … ⌘0`, icon: 'settings', keywords: 'keys hotkeys favourite favorites star shortcut', run: (c) => c.nav.go('settings') },
   {
@@ -341,6 +677,15 @@ export const ACTIONS: Action[] = [
     icon: 'columns',
     keywords: 'sidebar collapse expand',
     run: (c) => c.setUi('nav.collapsed', c.data.settings.ui['nav.collapsed'] === '1' ? '0' : '1'),
+  },
+  {
+    id: 'tablet-sidebar',
+    title: 'iPad: switch between tab bar and sidebar',
+    hint: 'The sections as a floating tab bar at the top, or as a sidebar on the left',
+    icon: 'sidebar',
+    keywords: 'ipad tab bar tabs sidebar navigation sections layout',
+    when: () => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet',
+    run: (c) => c.setUi('tablet.sidebar', c.data.settings.ui['tablet.sidebar'] === '1' ? '0' : '1'),
   },
   {
     id: 'nav-mode',

@@ -18,14 +18,14 @@ import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 
 export type BinTab = 'library' | 'notes' | 'decks';
-type View = 'list' | 'grid' | 'large';
+export type BinView = 'list' | 'grid' | 'large';
 
 const TABS: { id: BinTab; label: string; icon: string }[] = [
   { id: 'library', label: 'Library', icon: 'folder' },
   { id: 'notes', label: 'Notes', icon: 'page' },
   { id: 'decks', label: 'Flashcard decks', icon: 'cards' },
 ];
-const VIEWS: { id: View; label: string; icon: string }[] = [
+const VIEWS: { id: BinView; label: string; icon: string }[] = [
   { id: 'list', label: 'List', icon: 'menu' },
   { id: 'grid', label: 'Grid', icon: 'grid' },
   { id: 'large', label: 'Large grid with previews', icon: 'columns' },
@@ -43,7 +43,7 @@ export function BinPage() {
   const { ui, setUi } = useUi();
   const bin = data.bin;
   const tab = (TABS.some((t) => t.id === ui['bin.tab']) ? ui['bin.tab'] : 'library') as BinTab;
-  const view = (VIEWS.some((v) => v.id === ui['bin.view']) ? ui['bin.view'] : 'list') as View;
+  const view = (VIEWS.some((v) => v.id === ui['bin.view']) ? ui['bin.view'] : 'list') as BinView;
   const counts = useMemo(() => {
     const c: Record<BinTab, number> = { library: 0, notes: 0, decks: 0 };
     for (const e of bin) c[binTabOf(e)]++;
@@ -204,7 +204,7 @@ const whatOf = (e: BinEntry) => {
 const iconOf = (e: BinEntry) => (e.kind === 'folder' ? 'folder' : e.kind === 'deck' ? 'cards' : itemIcon(e.items[0]?.kind ?? 'file'));
 
 /** small drawn icons for the view switch (list / grid / large grid) */
-function ViewIcon({ v }: { v: View }) {
+export function ViewIcon({ v }: { v: BinView }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -264,7 +264,7 @@ function Thumb({ e }: { e: BinEntry }) {
 }
 
 /** the first page of a PDF, rendered small (only once it scrolls into view) */
-function PdfThumb({ fileId }: { fileId: string }) {
+export function PdfThumb({ fileId }: { fileId: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'wait' | 'ok' | 'fail'>('wait');
   useEffect(() => {

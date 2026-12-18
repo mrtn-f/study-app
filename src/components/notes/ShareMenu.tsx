@@ -2,7 +2,7 @@
  * The share button of a note: move it to the Library, copy it, export it (Markdown / PDF), or send it (system share
  * sheet where the platform has one, WhatsApp, mail).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Item } from '../../types';
 import { useStore } from '../../store';
 import { useNav } from '../../nav';
@@ -10,7 +10,8 @@ import { FolderList, Popover } from '../FolderPicker';
 import { toast } from '../Toast';
 import { downloadText } from '../../lib/api';
 import { moveToLibrary, splitTitleLine } from '../../lib/notes';
-import { renderMarkdown } from '../../lib/markdown';
+import { imageSrc, renderMarkdown } from '../../lib/markdown';
+import { htmlWithDataUrls, imageFiles } from '../../lib/clipboard';
 import { Glyph } from './glyphs';
 
 /** the note as text for messages: title + its Markdown without pictures */
@@ -20,6 +21,22 @@ export function shareText(item: Item): string {
     .replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')
     .trim();
   return `${item.title}\n\n${body}`.trim();
+}
+
+/** the note as HTML for the clipboard: title, text, its pictures (in the text, galleries and free ones) as data: URLs */
+export async function shareHtml(item: Item): Promise<string> {
+  const md = item.content ?? '';
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const free = (item.floats ?? []).map((f) => `<p><img src="${imageSrc(f.src).replace(/"/g, '&quot;')}" width="${Math.round(f.w)}" alt=""></p>`).join('');
+  return htmlWithDataUrls(`${item.autoTitle ? '' : `<h1>${esc(item.title)}</h1>`}${renderMarkdown(splitTitleLine(md, item.title, item.autoTitle).body)}${free}`);
+}
+
+/** URLs of every picture of a note (text, galleries, free pictures) */
+export function noteImageUrls(item: Item): string[] {
+  const out: string[] = [];
+  for (const m of (item.content ?? '').matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) out.push(imageSrc(m[1]));
+  for (const f of item.floats ?? []) out.push(imageSrc(f.src));
+  return [...new Set(out.filter(Boolean))];
 }
 
 const fileName = (t: string) => (t.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Note').slice(0, 80);
@@ -58,13 +75,22 @@ export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at
   const [step, setStep] = useState<'main' | 'library'>('main');
   const text = shareText(item);
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  // the pictures for the share sheet are read in when the menu opens, so sharing runs straight in the click
+  const [files, setFiles] = useState<File[]>([]);
+  useEffect(() => {
+    if (!canShare) return;
+    let live = true;
+    void imageFiles(noteImageUrls(item)).then((f) => live && setFiles(f));
+    return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id, canShare]);
 
   const copy = async () => {
     try {
-      const md = item.content ?? '';
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
-        const html = `${item.autoTitle ? '' : `<h1>${item.title}</h1>`}${renderMarkdown(splitTitleLine(md, item.title, item.autoTitle).body)}`;
-        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+        // pictures are read in first: handed over as a promise, so the click still counts as the user's (Safari)
+        const html = shareHtml(item).then((h) => new Blob([h], { type: 'text/html' }));
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': html })]);
       } else await navigator.clipboard.writeText(text);
       toast('Copied. Paste it anywhere');
     } catch {
@@ -91,7 +117,9 @@ export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at
       glyph: 'share',
       hide: !canShare,
       run: () => {
-        void navigator.share({ title: item.title, text }).catch(() => undefined);
+        // with the note's pictures where the share sheet takes files
+        const withFiles = files.length && navigator.canShare?.({ files }) ? { files } : {};
+        void navigator.share({ title: item.title, text, ...withFiles }).catch(() => undefined);
         onClose();
       },
     },
