@@ -1222,6 +1222,7 @@ export function RichEditor({
     const back = e.key === 'Backspace';
     const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && (n as HTMLElement).classList.contains('gallery');
     let gal: HTMLElement | null = null;
+    let line: HTMLElement | null = null;
     if (r.startContainer === root) {
       const c = root.childNodes[back ? r.startOffset - 1 : r.startOffset];
       if (isGal(c)) gal = c;
@@ -1229,7 +1230,7 @@ export function RichEditor({
       let top: Node = r.startContainer;
       while (top.parentNode && top.parentNode !== root) top = top.parentNode;
       if (top.parentNode !== root || top.nodeType !== 1) return false;
-      const line = top as HTMLElement;
+      line = top as HTMLElement;
       const sib = back ? line.previousElementSibling : line.nextElementSibling;
       if (!isGal(sib)) return false;
       // only with the caret at the very start (end) of that block
@@ -1242,6 +1243,29 @@ export function RichEditor({
     }
     if (!gal) return false;
     e.preventDefault();
+    if (line && back && /^(UL|OL)$/.test(line.tagName)) {
+      // a list right below: Backspace takes the first item's bullet / number / box away (it becomes a text line)
+      const li = line.firstElementChild as HTMLElement | null;
+      if (li?.tagName === 'LI') {
+        const kind: ListKind = li.querySelector(':scope > input[type=checkbox]') ? 'todo' : line.tagName === 'OL' ? 'ol' : 'ul';
+        const rr = document.createRange();
+        rr.selectNodeContents(li);
+        rr.collapse(true);
+        toggleList(root, rr, kind);
+        const p = gal.nextElementSibling as HTMLElement | null;
+        if (p && p.tagName === 'P') {
+          p.querySelector(':scope > input[type=checkbox]')?.remove();
+          caretIn(p, true);
+        }
+        save(true);
+        return true;
+      }
+    }
+    if (line && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) {
+      // an empty line beside the gallery goes; the caret to the line past the gallery
+      line.remove();
+      save(true);
+    }
     jumpPast(gal, back);
     return true;
   };
