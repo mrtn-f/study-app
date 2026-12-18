@@ -11,6 +11,7 @@ import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
 import { decksInGroup, ensureGroupPath, groupPath, moveGroup, pathLabel, removeGroup, setActive } from '../src/lib/supersets';
 import { folderPath, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
 import { uid } from '../src/lib/ids';
+import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
 import { DECK_COLORS } from '../src/lib/palette';
 import { copyEntries, moveEntries, renameEntry, type Picked } from '../src/lib/explorer';
 
@@ -152,6 +153,50 @@ function ensureCollection(d: Dataset, name: string): { d: Dataset; id: string } 
   if (c) return { d, id: c.id };
   const nc: Folder = { id: uid('f'), name: name.trim(), parentId: null, color: DECK_COLORS[d.folders.length % DECK_COLORS.length], createdAt: Date.now(), space: 'pages' };
   return { d: { ...d, folders: [...d.folders, nc] }, id: nc.id };
+}
+
+export interface NotesBulk {
+  notes: string[];
+  action: 'move' | 'pin' | 'unpin' | 'delete' | 'export';
+  /** move: collection name ("" = none; created if missing) */
+  collection?: string;
+  /** export: 'md' (default) or 'txt' */
+  format?: 'md' | 'txt';
+}
+
+/** several Notes-section notes at once (like multi-select in the app): move, pin / unpin, delete (Bin) or export */
+export function notesBulk(d0: Dataset, a: NotesBulk, now = Date.now()): Out & { text?: string } {
+  const pool = d0.items.filter((i) => i.space === 'pages' && !i.draft);
+  const found: Item[] = [];
+  const errs: string[] = [];
+  for (const ref of a.notes) {
+    const { hit, err } = pick(pool, ref, (i) => i.title, 'note in the Notes section');
+    if (hit) !found.includes(hit) && found.push(hit);
+    else errs.push(err!);
+  }
+  if (errs.length) return { d: d0, msg: `Nothing changed. ${errs.join(' ')}` };
+  if (!found.length) return { d: d0, msg: 'No notes given.' };
+  const ids = found.map((n) => n.id);
+  const label = `${found.length} note${found.length === 1 ? '' : 's'}`;
+  switch (a.action) {
+    case 'move': {
+      if (a.collection === undefined) return { d: d0, msg: 'Pass "collection" (a name, or "" for none).' };
+      if (!a.collection.trim()) return { d: moveNotes(d0, ids, null, now), msg: `${label} taken out of their collections.` };
+      const r = ensureCollection(d0, a.collection);
+      return { d: moveNotes(r.d, ids, r.id, now), msg: `${label} moved to collection ${a.collection.trim()}.` };
+    }
+    case 'pin':
+    case 'unpin':
+      return { d: pinNotes(d0, ids, a.action === 'pin'), msg: `${label} ${a.action === 'pin' ? 'pinned' : 'unpinned'}.` };
+    case 'delete': {
+      const r = binNotes(d0, ids, now);
+      return { d: r.data, msg: `${label} moved to the Bin (restorable for 14 days).` };
+    }
+    case 'export': {
+      const files = exportFiles(found, d0.folders, { format: a.format ?? 'md', title: true, images: false, together: true });
+      return { d: d0, msg: `${label} as ${a.format === 'txt' ? 'plain text' : 'Markdown'} (pictures left out):`, text: files[0].text };
+    }
+  }
 }
 
 export function pageOrganize(d0: Dataset, a: PageChange, now = Date.now()): Out {

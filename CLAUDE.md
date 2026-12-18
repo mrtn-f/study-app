@@ -178,6 +178,12 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
+- **Several notes** (`notes/Selection.tsx`, one shared selection): ⌘-click / ⇧-click or the Select button on the Notes
+  screen, a collection view, the "All n" window and the Notes sidebar; a bar at the bottom (`NoteSelectionHost`) moves,
+  pins, exports or deletes them. **Export…** (`notes/ExportDialog.tsx`, `openNoteExport(ids, page?)`): Markdown / PDF /
+  text, title, pictures, several notes as a .zip (collections = folders) or one file; pure parts in `lib/noteBatch.ts`.
+  **Import** (`notes/ImportNotes.tsx`, `openNoteImport`): .md / .txt / .html / .zip or pasted text, from the sidebar,
+  the Notes screen, a file drop on either or ⌘K. Making a note temporary asks first (not in the New note box).
 - **⌘N** anywhere (`QuickNote.tsx`, mounted in App): on the Start page it goes to Notes and opens the New note box, on
   the Notes screen it opens that box (always: an empty side note is dropped, one with text tucked away), elsewhere a
   side window on the right with a `draft` note (stored only once something is written, removed again when emptied:
@@ -200,7 +206,7 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   hover lines the notes up in a row above the stack — the second and third note plus "All n" for 3+, the top note and
   the second for 2, the note itself for 1.
 - Note menu (`NoteMenu.tsx`, `useNoteMenu`): right-click a note card or temporary row on the Notes screen, or a note in
-  a collection view / "All n" window: open, rename, pin, copy, export Markdown / PDF, share, move / take out, delete.
+  a collection view / "All n" window: open, rename, pin, copy, Export…, share, Move to / Change collection (incl. "No collection"), select, delete.
   In collection views and the window, hovering a note blends in ⋯ (the same menu) and a bin button (asks first).
   Collection view (`cv`) has the same views as the window: big previews | grid | list (`ui['notes.cvView']`).
 - Enter on the Notes screen or in a collection view (nothing focused, no popover) opens the New note box, cursor in its

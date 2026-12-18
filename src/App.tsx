@@ -25,6 +25,9 @@ import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
 import { NotebookExportHost } from './components/NotebookExport';
 import { QuickNoteHost } from './components/notes/QuickNote';
+import { NoteSelectionHost } from './components/notes/Selection';
+import { NoteExportHost } from './components/notes/ExportDialog';
+import { NoteImportHost } from './components/notes/ImportNotes';
 import { queueFor } from './lib/derived';
 import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
@@ -43,6 +46,9 @@ export function App() {
         <ImportHost />
         <NotebookExportHost />
         <QuickNoteHost />
+        <NoteSelectionHost />
+        <NoteExportHost />
+        <NoteImportHost />
         <ToastHost />
         <ConfirmHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}

@@ -1,6 +1,6 @@
 /*
- * The share button of a note: move it to the Library, copy it, export it (Markdown / PDF), or send it (system share
- * sheet where the platform has one, WhatsApp, mail).
+ * The share button of a note: send it (system share sheet where the platform has one, WhatsApp, Mail, Message — round
+ * buttons on top), then Copy, Export… (the export window: Markdown / PDF / text) and Move to Library as rows.
  */
 import { useEffect, useState } from 'react';
 import type { Item } from '../../types';
@@ -8,7 +8,7 @@ import { useStore } from '../../store';
 import { useNav } from '../../nav';
 import { FolderList, Popover } from '../FolderPicker';
 import { toast } from '../Toast';
-import { downloadText } from '../../lib/api';
+import { openNoteExport } from './ExportDialog';
 import { moveToLibrary, splitTitleLine } from '../../lib/notes';
 import { imageSrc, renderMarkdown } from '../../lib/markdown';
 import { htmlWithDataUrls, imageFiles } from '../../lib/clipboard';
@@ -38,8 +38,6 @@ export function noteImageUrls(item: Item): string[] {
   for (const f of item.floats ?? []) out.push(imageSrc(f.src));
   return [...new Set(out.filter(Boolean))];
 }
-
-const fileName = (t: string) => (t.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Note').slice(0, 80);
 
 /** print the note page (its live DOM: text, free images, drawing) — the system dialog offers "Save as PDF" */
 export function printNote(page: HTMLElement | null, title: string, addTitle = false) {
@@ -98,19 +96,7 @@ export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at
     }
     onClose();
   };
-  const tiles: { id: string; label: string; glyph: string; run: () => void; hide?: boolean }[] = [
-    { id: 'lib', label: 'Move to Library', glyph: 'library', run: () => setStep('library') },
-    { id: 'copy', label: 'Copy', glyph: 'clipboard', run: () => void copy() },
-    {
-      id: 'md',
-      label: 'Export Markdown',
-      glyph: 'export',
-      run: () => {
-        downloadText(`${fileName(item.title)}.md`, item.content ?? '');
-        onClose();
-      },
-    },
-    { id: 'pdf', label: 'Export PDF', glyph: 'pdf', run: () => (page ? printNote(page, item.title) : printMarkdown(item), onClose()) },
+  const send: { id: string; label: string; glyph: string; run: () => void; hide?: boolean }[] = [
     {
       id: 'share',
       label: 'Share…',
@@ -127,25 +113,58 @@ export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at
     { id: 'mail', label: 'Mail', glyph: 'mail', run: () => ((window.location.href = `mailto:?subject=${encodeURIComponent(item.title)}&body=${encodeURIComponent(text)}`), onClose()) },
     { id: 'sms', label: 'Message', glyph: 'message', run: () => ((window.location.href = `sms:?&body=${encodeURIComponent(text)}`), onClose()) },
   ];
+  const rows: { id: string; label: string; hint: string; glyph: string; run: () => void }[] = [
+    { id: 'copy', label: 'Copy', hint: 'Text and formatting, ready to paste', glyph: 'clipboard', run: () => void copy() },
+    { id: 'export', label: 'Export…', hint: 'Markdown, PDF or plain text', glyph: 'export', run: () => (onClose(), openNoteExport([item.id], page)) },
+    { id: 'lib', label: 'Move to Library', hint: 'File it with your course material', glyph: 'library', run: () => setStep('library') },
+  ];
 
   return (
-    <Popover at={at} onClose={onClose} width={step === 'main' ? 330 : 280}>
+    <Popover at={at} onClose={onClose} width={step === 'main' ? 320 : 280}>
       {step === 'main' ? (
-        <>
-          <p className="fp-k">Share “{item.title}”</p>
-          <div className="nt-grid share">
-            {tiles
+        <div className="sh-menu">
+          <div className="sh-head">
+            <span className="sh-icon">
+              <Glyph name="share" size={18} stroke={2} />
+            </span>
+            <span className="sh-title">
+              <b>Share</b>
+              <small>{item.title}</small>
+            </span>
+          </div>
+          <p className="sh-k">Send</p>
+          <div className="sh-send">
+            {send
               .filter((t) => !t.hide)
               .map((t) => (
-                <button key={t.id} className="nt-tile" onClick={t.run}>
-                  <Glyph name={t.glyph} size={26} />
+                <button key={t.id} className={`sh-app ${t.id}`} onClick={t.run}>
+                  <span className="sh-bubble">
+                    <Glyph name={t.glyph} size={22} stroke={1.8} />
+                  </span>
                   <span>{t.label}</span>
                 </button>
               ))}
           </div>
-        </>
+          <div className="sh-rows">
+            {rows.map((r) => (
+              <button key={r.id} className="sh-row" onClick={r.run}>
+                <span className="sh-ri">
+                  <Glyph name={r.glyph} size={19} stroke={1.9} />
+                </span>
+                <span className="sh-rt">
+                  <b>{r.label}</b>
+                  <small>{r.hint}</small>
+                </span>
+                {r.id === 'lib' && <span className="sh-chev">›</span>}
+              </button>
+            ))}
+          </div>
+        </div>
       ) : (
         <>
+          <button className="sh-backbtn" onClick={() => setStep('main')}>
+            ‹ Back
+          </button>
           <p className="fp-k">Move into which Library folder?</p>
           <FolderList
             space="library"

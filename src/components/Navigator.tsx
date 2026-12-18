@@ -27,6 +27,8 @@ import { toast } from './Toast';
 import { COLLECTION_EVENT, openCollectionList } from './notes/Collections';
 import { focusTitle } from './notes/NoteEditor';
 import { confirmDialog } from './Confirm';
+import { pickNote, useNoteSelection } from './notes/Selection';
+import { openNoteImport } from './notes/ImportNotes';
 
 
 
@@ -43,6 +45,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   const [moving, setMoving] = useState<{ at: DOMRect; kind: 'item' | 'folder'; id: string } | null>(null);
   const [copying, setCopying] = useState<{ at: DOMRect; id: string } | null>(null);
   const isPages = space === 'pages';
+  // Notes: ⌘-click / ⇧-click picks several notes (the bar at the bottom acts on them, notes/Selection.tsx)
+  const sel = useNoteSelection();
   const prefix = isPages ? 'pnav' : 'nav';
   const collapsed = ui[`${prefix}.collapsed`] === '1';
   const open = useMemo(() => new Set((ui[`${prefix}.open`] ?? '').split(',').filter(Boolean)), [ui, prefix]);
@@ -196,7 +200,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     const at = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const list: MenuItem[] = [{ label: 'Open', icon: 'page', run: () => openIt(i) }];
     if (!isPages) list.push({ label: 'Open beside', icon: 'splitRight', run: () => nav.openItem(i.id, undefined, 'right') });
-    list.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(i.id) }, { label: 'Move to…', icon: 'folder', run: () => setMoving({ at, kind: 'item', id: i.id }) });
+    list.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(i.id) }, { label: isPages ? (i.folderId ? 'Change collection…' : 'Move to collection…') : 'Move to…', icon: 'folder', run: () => setMoving({ at, kind: 'item', id: i.id }) });
     if (isPages) {
       list.push({ label: i.pinned ? 'Unpin' : 'Pin', icon: 'pin', run: () => setItem(i.id, { pinned: !i.pinned }) });
       list.push({ label: 'Copy to Library…', icon: 'copy', run: () => setCopying({ at, id: i.id }) });
@@ -272,15 +276,23 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
       <div
         key={i.id}
         data-id={i.id}
-        className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''}`}
+        className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''} ${isPages && sel.has(i.id) ? 'ns-on' : ''}`}
         style={{ paddingLeft: 10 + depth * 16 }}
+        data-nid={isPages ? i.id : undefined}
         tabIndex={0}
         draggable
         onDragStart={(e) => {
           e.dataTransfer.setData(ITEM_MIME, i.id);
           e.dataTransfer.effectAllowed = 'copyMove';
         }}
-        onClick={() => openIt(i)}
+        onClick={(e) => {
+          if (isPages) {
+            // the notes in the order they show in the sidebar, for ⇧-click ranges
+            const order = Array.from(e.currentTarget.closest('.nav-tree')?.querySelectorAll<HTMLElement>('[data-nid]') ?? []).map((el) => el.dataset.nid!);
+            if (pickNote(e, i.id, order)) return;
+          }
+          openIt(i);
+        }}
         onDoubleClick={() => setRenaming(i.id)}
         onContextMenu={(e) => itemMenu(e, i)}
         onKeyDown={(e) => rowKeys(e, () => void askDeleteItem(i), () => setRenaming(i.id), () => openIt(i))}
@@ -373,12 +385,13 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     return (
       <aside
         className={`navigator ${extra} ${isPages ? 'pages-nav' : ''}`}
-        onDragOver={(e) => !isPages && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+        onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
         onDrop={(e) => {
-          if (!isPages && e.dataTransfer.files.length) {
-            e.preventDefault();
-            openImport({ folderId: selFolder, dropped: e.dataTransfer });
-          }
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          // Notes: dropped Markdown / text / HTML files become notes (in the selected collection)
+          if (isPages) openNoteImport({ collectionId: selFolder, files: Array.from(e.dataTransfer.files) });
+          else openImport({ folderId: selFolder, dropped: e.dataTransfer });
         }}
       >
         <div className="nav-top">
@@ -409,11 +422,9 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'}>
             <Icon name="folder" size={14} /> {isPages ? 'Collection' : 'Folder'}
           </button>
-          {!isPages && (
-            <button onClick={() => openImport({ folderId: selFolder })}>
-              <Icon name="upload" size={14} /> Import
-            </button>
-          )}
+          <button onClick={() => (isPages ? openNoteImport({ collectionId: selFolder }) : openImport({ folderId: selFolder }))} title={isPages ? 'Import Markdown, text or HTML files as notes' : undefined}>
+            <Icon name="upload" size={14} /> Import
+          </button>
         </div>
         <div
           className="nav-tree"
