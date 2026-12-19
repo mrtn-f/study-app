@@ -20,6 +20,9 @@ export function imageFilesOf(dt: DataTransfer | null): File[] {
     .filter(isImage);
 }
 
+/** true when pasted HTML holds a list (copied bullet points, numbered lines, to-dos) */
+export const isListHtml = (html: string) => /<li[\s>]/i.test(html);
+
 /** true when pasted HTML holds pictures worth keeping */
 export const htmlHasImages = (html: string) => /<img\b[^>]*\bsrc\s*=/i.test(html);
 
@@ -137,6 +140,9 @@ export async function pastedHtmlToMarkdown(html: string, store?: (b: Blob) => Pr
 /** pictures of a piece of the editor → data: URLs (synchronous, for a copy event: the pictures are already loaded) */
 export function inlineLoadedImages(root: Element): void {
   for (const img of Array.from(root.querySelectorAll('img'))) {
+    // pasted back into MyStudy, the picture's own file is used again (not stored a second time)
+    const own = ownSource(img);
+    if (own) img.setAttribute('data-src', own);
     const url = dataUrlOf(img as HTMLImageElement);
     if (url) img.setAttribute('src', url);
   }

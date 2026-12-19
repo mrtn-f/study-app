@@ -141,17 +141,30 @@ export function galleryHtml(g: Gallery, resolve: (src: string) => string, editab
 /** an empty gallery for the "/gallery" block */
 export const NEW_GALLERY: Gallery = { size: 'm', pics: [] };
 
-/** the gallery of an editable block (the DOM the Text editor holds), from its data attributes */
+/**
+ * The gallery of an editable block (the DOM the Text editor holds), from its data attributes. A read-only gallery
+ * (copied from read mode, Share → Copy, or cleaned up by the editor's copy) has none: then the size comes from its
+ * class, header / caption from their elements and the picture from its <img> (`data-src` = the file it was stored as
+ * when pasted, else its src).
+ */
 export function galleryOfElement(el: Element): Gallery {
-  const size = el.getAttribute('data-size');
+  const cls = /\bg-([sml])\b/.exec(el.getAttribute('class') ?? '')?.[1];
+  const size = el.getAttribute('data-size') ?? cls;
+  const text = (f: Element, sel: string) => {
+    const n = f.querySelector(sel);
+    return n ? ((n as HTMLInputElement).value ?? n.textContent ?? '').trim() : '';
+  };
   return {
     size: size === 's' || size === 'l' ? size : 'm',
-    ...(el.getAttribute('data-scroll') ? { scroll: true } : {}),
-    pics: Array.from(el.querySelectorAll('figure.g-item')).map((f) => ({
-      src: f.getAttribute('data-src') ?? '',
-      head: f.getAttribute('data-head') ?? '',
-      cap: f.getAttribute('data-cap') ?? '',
-      ...(parseCrop(f.getAttribute('data-crop')) ? { crop: parseCrop(f.getAttribute('data-crop')) } : {}),
-    })),
+    ...(el.getAttribute('data-scroll') || (!el.hasAttribute('data-size') && el.classList.contains('g-scroll')) ? { scroll: true } : {}),
+    pics: Array.from(el.querySelectorAll('figure.g-item')).map((f) => {
+      const img = f.querySelector('img');
+      return {
+        src: f.getAttribute('data-src') ?? img?.getAttribute('data-src') ?? img?.getAttribute('src') ?? '',
+        head: f.getAttribute('data-head') ?? text(f, '.g-head'),
+        cap: f.getAttribute('data-cap') ?? text(f, '.g-cap'),
+        ...(parseCrop(f.getAttribute('data-crop')) ? { crop: parseCrop(f.getAttribute('data-crop')) } : {}),
+      };
+    }),
   };
 }
