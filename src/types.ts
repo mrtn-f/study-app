@@ -312,7 +312,7 @@ export interface Settings {
   theme?: string;
   /** design A's start page */
   startStyle?: StartStyle;
-  /** small UI state (navigator open, …), shared between devices */
+  /** small UI state (navigator open, …): stays on this device, never synced (src/lib/deviceState.ts) */
   ui: Record<string, string>;
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */
   reviewHabitId?: string;

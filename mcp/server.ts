@@ -98,7 +98,8 @@ note; add one only when the user asks (e.g. "put a line generator under my shopp
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here.
 The app's look is two separate settings: the design (layout: A · Rail with start page A or B, or C · Launcher) and the
 colour theme (MyStudy's Dusk, Glass, Daylight plus all of MyCalendar's themes). study_overview shows both; the user
-changes them in Settings → Design or with ⌘K "Theme: …", not from here.
+changes them in Settings → Design or with ⌘K "Theme: …", not from here. The look and all interface state (folded
+sidebars and collections, panels, views) are per device: sync carries only content and progress.
 
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves

@@ -263,6 +263,10 @@ function SyncSettings() {
         Keeps MyStudy the same on all your devices through your own Azure storage. Changes show up on the other devices within a few seconds. Set up the backend once with{' '}
         <code>npm run azure:deploy</code> (fills in the address and key below).
       </p>
+      <p className="muted">
+        What syncs: your files, pages, notes, collections, flashcards and their progress, quizzes, comments and the Bin. What stays on each device: the
+        design and colour theme, folded sidebars and collections, open panels and tabs, views and sorting.
+      </p>
       <div className="set-row">
         <div>
           <b>Sync with the cloud</b>
