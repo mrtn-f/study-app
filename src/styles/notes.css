@@ -68,7 +68,7 @@
   background: var(--btn-bg); box-shadow: var(--btn-shadow); color: var(--text); transition: background 0.15s, transform 0.15s; text-align: center; }
 .nt-tile:hover { background: var(--btn-hover); transform: translateY(-2px); }
 .nt-tile svg { color: var(--accent); }
-:root[data-design='launcher'] .nt-tile svg { color: var(--text); }
+:root[data-dark='false'] .nt-tile svg { color: var(--text); }
 .nt-tile span { font-size: 11.5px; font-weight: 600; line-height: 1.15; }
 .nt-tile small { font-size: 10px; color: var(--faint); line-height: 1; margin-top: -3px; }
 
@@ -122,7 +122,7 @@
 .fn.shut .fn-body { pointer-events: none; opacity: 1; overflow: hidden; }
 .fn.shut .fn-body .rt { min-height: 0; }
 /* hovering already lets it flow down a little; a click opens it all the way */
-.fn.shut:hover { border-color: var(--accent); height: 136px; margin-left: -6px; margin-right: -6px; padding: 0 28px; animation: fnBlobPeek 0.8s ease-out; }
+@media (hover: hover) { .fn.shut:hover { border-color: var(--accent); height: 136px; margin-left: -6px; margin-right: -6px; padding: 0 28px; animation: fnBlobPeek 0.8s ease-out; } }
 .fn.open { height: calc(46vh - 30px); min-height: 260px; margin-left: -18px; margin-right: -18px; padding: 0 28px; animation: fnBlobOpen 0.9s ease-out; }
 .fn.shut.was { animation: fnBlobShut 0.7s ease-out; }
 .ph-fresh.fn .rt { min-height: 100%; padding-bottom: 20px; }
@@ -168,14 +168,15 @@
   background: color-mix(in srgb, var(--cc) 22%, var(--panel-solid)); }
 .cs-more b { font-size: 13px; }
 .n1 .cs-top { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cc) 55%, transparent), 0 14px 30px -18px #0009; }
-/* pointing at the stack: the back cards (and "All n") rise into a row above it */
-.cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { top: calc(-1 * var(--row) - 10px); height: var(--row); transform: none; opacity: 1; border-radius: 14px; padding: 9px 11px; }
-.cstack:hover .cs-card:not(.cs-top) span, .cstack:focus-within .cs-card:not(.cs-top) span { -webkit-line-clamp: 2; font-size: 11px; }
-.cstack:hover .cs-card:not(.cs-top) b, .cstack:focus-within .cs-card:not(.cs-top) b { font-size: 12px; }
+/* pointing at the stack: the back cards (and "All n") rise into a row above it. Only where there is a pointer that
+   hovers: on a touch screen the first tap would only "hover" (iOS), so a tap opens the collection at once */
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { top: calc(-1 * var(--row) - 10px); height: var(--row); transform: none; opacity: 1; border-radius: 14px; padding: 9px 11px; } }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top) span, .cstack:focus-within .cs-card:not(.cs-top) span { -webkit-line-clamp: 2; font-size: 11px; } }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top) b, .cstack:focus-within .cs-card:not(.cs-top) b { font-size: 12px; } }
 /* each row card sits at its slot --j of --k equal slots */
-.cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { --cw: calc((100% - (var(--k) - 1) * 8px) / var(--k)); width: var(--cw); left: calc(var(--j) * (var(--cw) + 8px)); transition-delay: calc(var(--j) * 0.04s); }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { --cw: calc((100% - (var(--k) - 1) * 8px) / var(--k)); width: var(--cw); left: calc(var(--j) * (var(--cw) + 8px)); transition-delay: calc(var(--j) * 0.04s); } }
 .cs-r0 { z-index: 0; opacity: 0; transform: scale(0.94); cursor: pointer; background: color-mix(in srgb, var(--cc) 8%, var(--panel-solid)); }
-.cstack:hover .cs-card:not(.cs-top):hover { transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top):hover { transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; } }
 .cstack.over .cs-top { box-shadow: 0 0 0 2.5px var(--cc), 0 18px 40px -16px var(--cc); transform: scale(1.03); }
 .cs-label { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; padding: 0 4px; }
 .cs-label b { font-weight: 600; }
@@ -319,9 +320,9 @@
 
 /* in the sideways-scrolling rows there is no room above: the back cards line up over the top of the stack instead,
    and the top card makes room below them */
-.cs-grid.shelf .cstack:hover .cs-card:not(.cs-top), .cs-grid.shelf .cstack:focus-within .cs-card:not(.cs-top) { top: 0; z-index: 4; }
-.cs-grid.shelf .cstack:hover .cs-top, .cs-grid.shelf .cstack:focus-within .cs-top { top: calc(var(--row) + 8px); height: calc(var(--h) - var(--row) - 8px); }
-.cs-grid.shelf .cstack:hover .cs-top span, .cs-grid.shelf .cstack:focus-within .cs-top span { -webkit-line-clamp: 1; }
+@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-card:not(.cs-top), .cs-grid.shelf .cstack:focus-within .cs-card:not(.cs-top) { top: 0; z-index: 4; } }
+@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-top, .cs-grid.shelf .cstack:focus-within .cs-top { top: calc(var(--row) + 8px); height: calc(var(--h) - var(--row) - 8px); } }
+@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-top span, .cs-grid.shelf .cstack:focus-within .cs-top span { -webkit-line-clamp: 1; } }
 
 /* ------------------------------------------------------------------ scrollbars: only a slim white rounded bar */
 .ovs-host { scrollbar-width: none; }
@@ -365,9 +366,9 @@
 .nl-item { position: relative; min-width: 0; }
 .nl-item > button { width: 100%; }
 .nm-hover { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; translate: 0 -3px; pointer-events: none; transition: opacity 0.18s, translate 0.25s cubic-bezier(0.2, 1.4, 0.35, 1); z-index: 2; }
-.nl-item:hover .nm-hover, .nl-item:focus-within .nm-hover { opacity: 1; translate: 0 0; pointer-events: auto; }
+@media (hover: hover) { .nl-item:hover .nm-hover, .nl-item:focus-within .nm-hover { opacity: 1; translate: 0 0; pointer-events: auto; } }
 .nl-item.row .nm-hover { top: 50%; translate: 0 -50%; right: 74px; }
-.nl-item.row:hover .nm-hover { translate: 0 -50%; }
+@media (hover: hover) { .nl-item.row:hover .nm-hover { translate: 0 -50%; } }
 .nl-item.tile.grid .nm-hover { top: 6px; right: 6px; }
 .nm-btn { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; color: var(--text); background: color-mix(in srgb, var(--panel-solid) 88%, transparent);
   box-shadow: 0 0 0 1px var(--line), 0 4px 12px -6px #0008; backdrop-filter: blur(6px); }
@@ -400,12 +401,12 @@
 @media (prefers-reduced-motion: reduce) { .hf-btn { transition: none; } }
 
 /* ---------- design A: light check boxes ---------- */
-html[data-design='dusk'] :is(.rt, .md) input[type='checkbox'] {
+html[data-theme='dusk'] :is(.rt, .md) input[type='checkbox'] {
   appearance: none; -webkit-appearance: none; width: 15px !important; height: 15px !important; min-width: 0; padding: 0; border-radius: 4px; flex: none;
   background: #f4f2fb; border: 1.5px solid rgba(255, 255, 255, 0.85); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   display: inline-grid; place-items: center; cursor: pointer; vertical-align: -2px;
 }
-html[data-design='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
+html[data-theme='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
   background: #f4f2fb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.3 5 8.6 9.6 3.6' fill='none' stroke='%237b62e0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px no-repeat;
 }
 
@@ -422,3 +423,29 @@ html[data-design='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
 .rt > .ne-title-row + :is(p, ul, ol, h1, h2, h3, h4, blockquote, pre) { margin-top: 0; }
 .rt > .ne-title-row.is-empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; position: absolute; }
 .ne .rt.rt-empty-body > .ne-title-row + p:last-child::before { content: 'Write, or type “/”'; color: var(--faint); pointer-events: none; position: absolute; }
+
+/* ---------- locked folds (HeadingFolds.tsx): an open padlock beside a folded heading; hover closes the shackle, on a
+   locked one hover opens it. The shackle turns around its right leg (lifted = open). ---------- */
+.hf-lock {
+  position: absolute; width: 22px; height: 22px; margin: -11px 0 0; padding: 0; border: 0; border-radius: 6px;
+  display: grid; place-items: center; background: none; color: var(--muted); pointer-events: auto; cursor: pointer;
+  opacity: 0; transition: opacity 0.18s, background 0.15s, color 0.15s;
+}
+:is(.rt-wrap, .hf-host):hover .hf-lock, .hf-lock:focus-visible { opacity: 0.5; }
+.hf-lock.locked { opacity: 0.75; color: var(--text); }
+.hf-lock:hover { opacity: 1 !important; color: var(--text); background: var(--btn-bg); }
+.hf-lock svg { overflow: visible; }
+.hf-shackle {
+  transform-box: view-box; transform-origin: 10.8px 7.2px;
+  transition: transform 0.38s cubic-bezier(.34,1.56,.64,1);
+}
+/* open */
+.hf-lock .hf-shackle { transform: translateY(-1.6px) rotate(26deg); }
+.hf-lock:hover .hf-shackle { transform: none; }
+/* locked */
+.hf-lock.locked .hf-shackle { transform: none; }
+.hf-lock.locked:hover .hf-shackle { transform: translateY(-1.6px) rotate(26deg); }
+.hf-body { transform-box: view-box; transform-origin: 8px 14px; }
+.hf-lock.snap .hf-body { animation: hf-snap 0.32s cubic-bezier(.3,1.5,.5,1); }
+@keyframes hf-snap { 0% { transform: scale(1); } 40% { transform: scale(0.86, 0.8); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .hf-shackle { transition: none; } .hf-lock.snap .hf-body { animation: none; } }
