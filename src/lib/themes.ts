@@ -55,7 +55,7 @@ export function settingsFrom(base: Settings, s: Partial<Settings> | undefined): 
 
 export const themeById = (id: string | undefined): ThemeDef | undefined => THEMES.find((t) => t.id === id);
 
-/** each design's own look when no theme was picked: A → Dusk, C2 → Daylight */
+/** each design's own look when no theme was picked: A → Dusk, B → Daylight */
 export function defaultTheme(design: Design): string {
   return design === 'launcher' ? 'daylight' : 'dusk';
 }

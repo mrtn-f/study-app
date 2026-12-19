@@ -107,7 +107,7 @@ that appends what the user types to the list or text above it (a line inside the
 sent yet). Keep these fences where they are when you rewrite a
 note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here.
-The app's look is two separate settings: the design (layout: A · Rail with start page A or B, or C · Launcher) and the
+The app's look is two separate settings: the design (layout: A · Rail with start page 1 (cards) or 2 (sidebar), or B · Launcher) and the
 colour theme (MyStudy's Dusk, Glass, Daylight plus all of MyCalendar's themes). study_overview shows both; the user
 changes them in Settings → Design or with ⌘K "Theme: …", not from here. The look and all interface state (folded
 sidebars and collections, panels, views) are per device: sync carries only content and progress.
@@ -208,7 +208,7 @@ server.registerTool(
     lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
     // look: design (layout) and colour theme are separate settings (Settings → Design, src/lib/themes.ts)
     const look = settingsFrom(d.settings, d.settings);
-    lines.push(`Look: design ${look.design === 'launcher' ? 'C · Launcher' : `A · Rail, start page ${look.startStyle === 'sidebar' ? 'B (sidebar)' : 'A (cards)'}`} · colour theme ${themeOf(look).name} (the user changes these in Settings → Design)`);
+    lines.push(`Look: design ${look.design === 'launcher' ? 'B · Launcher' : `A · Rail, start page ${look.startStyle === 'sidebar' ? '2 (sidebar)' : '1 (cards)'}`} · colour theme ${themeOf(look).name} (the user changes these in Settings → Design)`);
     // Settings → App logo (src/lib/logos.ts ids; none = 'mu-calm', the default; 'classic' = the old book tile)
     lines.push(`App logo: ${d.settings.ui?.['app.logo'] || 'mu-calm'} (changed in Settings → App logo, not from here)`);
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);

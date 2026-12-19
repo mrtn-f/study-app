@@ -1,5 +1,5 @@
 /*
- * Everything the app can DO, as searchable actions — shown in the launcher search (design C) and the ⌘K spotlight
+ * Everything the app can DO, as searchable actions — shown in the launcher search (design B) and the ⌘K spotlight
  * (all designs) under the "Actions" filter.
  *
  * ⚠ When you add a feature, add its actions here (title in the words a user would type, keywords for other words they
@@ -144,7 +144,7 @@ const design = (id: Design, name: string, hint: string): Action => ({
   title: `Switch to design ${name}`,
   hint,
   icon: 'sparkle',
-  keywords: 'layout look appearance design style rail launcher',
+  keywords: 'layout look appearance design style rail launcher a b c',
   when: (c) => c.data.settings.design !== id,
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: id } })),
 });
@@ -155,7 +155,7 @@ const startStyle = (style: StartStyle, id: string, title: string, hint: string):
   title,
   hint,
   icon: 'sparkle',
-  keywords: 'start page home layout design a b cards sidebar folders glass',
+  keywords: 'start page home layout design a 1 2 cards sidebar folders glass',
   when: (c) => c.data.settings.design !== 'dusk' || (c.data.settings.startStyle ?? 'cards') !== style,
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: 'dusk', startStyle: style } })),
 });
@@ -943,10 +943,10 @@ export const ACTIONS: Action[] = [
   { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => openSettings(c, 'connector') },
   { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => openSettings(c, 'highlights') },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
-  design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (or B’s sidebar)'),
-  design('launcher', 'C · Launcher', 'A top bar and a centred search on the start page'),
-  startStyle('cards', 'start-cards', 'Start page A: cards', 'Design A’s start page with Continue, Due and Today cards'),
-  startStyle('sidebar', 'design-glass', 'Start page B: sidebar of folders', 'Design A’s start page with its own sidebar and a drop zone'),
+  design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (1) or a sidebar (2)'),
+  design('launcher', 'B · Launcher', 'A top bar and a centred search on the start page'),
+  startStyle('cards', 'start-cards', 'Start page 1: cards', 'Design A’s start page with Continue, Due and Today cards'),
+  startStyle('sidebar', 'design-glass', 'Start page 2: sidebar of folders', 'Design A’s start page with its own sidebar and a drop zone'),
   {
     id: 'theme-next',
     title: 'Next colour theme',

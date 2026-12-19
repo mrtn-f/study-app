@@ -38,30 +38,30 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
 
 **Design = layout only, theme = colours only**; every theme works in every design.
 `settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it) or `launcher`
-(C2: centred search, side tiles, Pick up / Up next, drifting colour blob `.sc-blob`). Design A has a start page toggle
-`settings.startStyle` = `cards` (A, default) | `sidebar` (B: own sidebar on the start page, no rail there; rail + file
-navigator elsewhere). An old stored `design: 'glass'` (the former design B) is read as A + `sidebar` + theme `glass`
+(**B** · Launcher, called C2 before Dec 2026: centred search, side tiles, Pick up / Up next, drifting colour blob `.sc-blob`). Design A has a start page toggle
+`settings.startStyle` = `cards` (start page **1**, default) | `sidebar` (start page **2**: own sidebar on the start page, no rail there; rail + file
+navigator elsewhere). Names shown to the user: designs **A / B**, start pages **1 / 2** (older notes say C2 for design B and B for start page 2). An old stored `design: 'glass'` (the very first design B) is read as A + `sidebar` + theme `glass`
 (`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise). Set as `html[data-design]` / `html[data-start]`;
 layout variables and the start pages in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()`
 on them, tested), `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
 **Themes** (`settings.theme`, `THEMES` in `src/lib/themes.ts`, colours in `src/styles/themes.css`; unset = the design's own:
-A → Dusk, C2 → Daylight): MyStudy's own Dusk / Glass / Daylight (every variable written out) plus all of MyCalendar's
+A → Dusk, B → Daylight): MyStudy's own Dusk / Glass / Daylight (every variable written out) plus all of MyCalendar's
 themes from its current code (Original, Minimal (light / dark follows the device), Moon Garden, Nebula, Sol Studio, Iris,
 Halo, Studio Grey, Lilac, Espresso, Sage, Ember; its Dusk and Glass are ours). Those keep MyCalendar's variable names
 prefixed `--c-…`, and one "engine" block (`html[data-family='cal']`, `:where()` so a theme can override) maps them onto
 our variables, so bringing one over = copy its palette block + a `THEMES` entry (`tests/themes.test.ts` checks both).
 `applyTheme` sets `data-theme`, `data-dark` (light type on the page), `data-cards` (dark flash cards), `data-family`,
 `data-draft`. Use `[data-dark]` / `[data-theme]` for colour tweaks, never `[data-design]`. ⌘K: "Theme: …", "Next colour
-theme", "Start page A / B", design switches. Demo build: the preview bar has A / B / C2 + a theme menu.
+theme", "Start page 1 / 2", design switches. Demo build: the preview bar has A1 / A2 / B + a theme menu.
 **App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
 the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile, in the
-theme's colours); shown in the A rail, the B sidebar, beside the C2 wordmark, as the tab icon **and as the app icon**:
+theme's colours); shown in the A rail, the start page 2 sidebar, beside the B wordmark, as the tab icon **and as the app icon**:
 Mac Dock + Finder (`electron/appIcon.ts` reads the logo from the data file at launch and on every change, PNGs in
 `build/app-icons/` shipped as extraResources), iPad / iPhone home screen (alternate icons `AppIcon-<id>.appiconset`,
 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS`, `src/native/appIcon.ts` → `AppIconBridge` in SceneDelegate.swift).
 The main icons (`build/icon.*`, `AppIcon`) are the default logo; the old ones are `build/icon*-classic.svg`. **After
 adding or changing a logo run `node scripts/app-icons.mjs`** (Playwright's Chromium) to make all icon pictures.
-At the top left (`LogoMark`: A rail, B sidebar, C2 wordmark) every μ logo is redrawn in the theme's logo tile colours
+At the top left (`LogoMark`: A rail, start page 2 sidebar, B wordmark) every μ logo is redrawn in the theme's logo tile colours
 `--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`, light colours →
 see-through ink, Night μ / μ flashcards cut out with masks); the picker, tab icon and app icons keep the originals. A new
 logo file needs an entry there too.
@@ -70,14 +70,14 @@ logo file needs an entry there too.
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
 A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
 note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
-C2 always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
-(search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. B: moving between the
+Design B always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
+(search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. Start page 2: moving between the
 start page and the rest morphs the sidebar into the rail (View Transitions, `show()` in nav.tsx, names in features.css).
 
 ## Search + actions (⌘K)
 
-- One search for every design: `src/components/Search.tsx` (`SearchBox`: the C2 start-page bar, and the ⌘K spotlight
-  in A / B / other C2 pages; Search buttons at the bottom of the rail / B sidebar / C2 top bar). Ranking + filters in
+- One search for every design: `src/components/Search.tsx` (`SearchBox`: design B's start-page bar, and the ⌘K spotlight
+  in A and on B's other pages; Search buttons at the bottom of the rail / start page 2 sidebar / B top bar). Ranking + filters in
   `src/lib/search.ts`: All / Pages / Files / Sets / Actions, Tab / ⇧Tab cycle, ⌥1–5 pick one, `>` prefix = actions. The star on an action row
   makes it a favourite. Actions that act on the editor in use (inline math, math block, highlight) go through
   `src/lib/editorBus.ts`.

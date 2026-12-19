@@ -3,7 +3,7 @@
  * only the colours:
  *   dusk      A · Rail: rail on the left + rounded stage. Start page A (cards) or, with settings.startStyle 'sidebar',
  *             B: the start page has its own sidebar (no rail) that morphs into the rail on the other pages
- *   launcher  C2: a top bar with the wordmark and links
+ *   launcher  B (was C2): a top bar with the wordmark and links
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
@@ -333,9 +333,9 @@ function DemoBar() {
   const { data, update } = useStore();
   const s = data.settings;
   const opts: [string, string, Partial<typeof s>][] = [
-    ['a', 'A', { design: 'dusk', startStyle: 'cards' }],
-    ['b', 'B', { design: 'dusk', startStyle: 'sidebar' }],
-    ['c', 'C2', { design: 'launcher' }],
+    ['a', 'A1', { design: 'dusk', startStyle: 'cards' }],
+    ['b', 'A2', { design: 'dusk', startStyle: 'sidebar' }],
+    ['c', 'B', { design: 'launcher' }],
   ];
   const on = s.design === 'launcher' ? 'c' : s.startStyle === 'sidebar' ? 'b' : 'a';
   const reset = () => {

@@ -36,8 +36,8 @@ import { Icon } from '../components/Icon';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, searchSettings, sectionOf, takeSettingsTarget, type SettingsCat } from '../lib/settingsIndex';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
-  { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards, or B’s sidebar of folders.' },
-  { id: 'launcher', letter: 'C', name: 'Launcher', desc: 'A top bar, one question, a search field and a drifting colour blob on the start page.' },
+  { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards (1) or a sidebar of folders (2).' },
+  { id: 'launcher', letter: 'B', name: 'Launcher', desc: 'A top bar, one question, a search field and a drifting colour blob on the start page.' },
 ];
 
 type Info = { dataDir: string; mcp: string; node: string; mcpBuilt: boolean } | null;
@@ -1076,16 +1076,16 @@ function StartStyleRow() {
         <b>Start page</b>
         <p className="muted">
           {!a
-            ? 'Only in design A: C has its own start page with the search.'
+            ? 'Only in design A: B has its own start page with the search.'
             : style === 'cards'
-              ? 'A: Continue, Due today and Today’s appointments as cards, with the rail beside them.'
-              : 'B: its own sidebar of folders and a drop zone; the sidebar turns into the rail on the other pages.'}
+              ? '1: Continue, Due today and Today’s appointments as cards, with the rail beside them.'
+              : '2: its own sidebar of folders and a drop zone; the sidebar turns into the rail on the other pages.'}
         </p>
       </div>
       <div className="seg-pick" role="radiogroup" aria-label="Start page">
         {(['cards', 'sidebar'] as const).map((v) => (
           <button key={v} role="radio" disabled={!a} aria-checked={style === v} className={style === v ? 'on' : ''} onClick={() => pick(v)}>
-            {v === 'cards' ? 'A · Cards' : 'B · Sidebar'}
+            {v === 'cards' ? '1 · Cards' : '2 · Sidebar'}
           </button>
         ))}
       </div>

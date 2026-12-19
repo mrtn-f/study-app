@@ -57,8 +57,8 @@ export interface SettingEntry {
 }
 
 export const SETTINGS: SettingEntry[] = [
-  { id: 'design-pick', section: 'design', label: 'Design', hint: 'A · Rail or C · Launcher', keywords: 'layout rail launcher look appearance' },
-  { id: 'start-page', section: 'design', label: 'Start page', hint: 'Design A: cards or B’s sidebar', keywords: 'home cards sidebar start style b' },
+  { id: 'design-pick', section: 'design', label: 'Design', hint: 'A · Rail or B · Launcher', keywords: 'layout rail launcher look appearance' },
+  { id: 'start-page', section: 'design', label: 'Start page', hint: 'Design A: 1 cards or 2 sidebar', keywords: 'home cards sidebar start style 1 2' },
   { id: 'theme-pick', section: 'theme', label: 'Colour theme', hint: 'Dusk, Glass, Daylight and MyCalendar’s themes', keywords: 'colour color dark light mode palette look' },
   { id: 'logo-pick', section: 'app-logo', label: 'App logo', hint: 'μ logos or the classic book', keywords: 'icon mu μ mew favicon brand dock home screen app icon' },
   { id: 'line-spacing', section: 'notes', label: 'Line spacing', hint: 'Tight or roomy lines in notes', keywords: 'enter paragraph gap spacing editor text' },

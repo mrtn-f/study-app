@@ -1,6 +1,6 @@
 /*
  * The μ logos redrawn in the current theme's colours, for the logo at the top left of the app (the rail in A, the
- * start page sidebar in B, beside the wordmark in C2). The Settings picker, the browser tab and the Mac / iPad app
+ * start page 2 sidebar, beside the wordmark in design B). The Settings picker, the browser tab and the Mac / iPad app
  * icons keep the logos as drawn.
  *
  * The tile behind the picture is the theme's logo tile (`--logo-bg`, which may be a gradient), so the tile rect of
