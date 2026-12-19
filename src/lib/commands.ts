@@ -29,7 +29,7 @@ import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
 import { openImport } from '../components/ImportDialog';
 import { newLibraryPage } from '../components/NewFileMenu';
-import { syncNow } from './syncClient';
+import { downloadAllFiles, saveSync, syncNow, syncStatus } from './syncClient';
 import { hasExamples, removeExamples } from './seed';
 import { DEMO } from '../demo';
 
@@ -806,6 +806,42 @@ export const ACTIONS: Action[] = [
     keywords: 'cloud azure upload',
     when: (c) => c.data.settings.ui['sync.enabled'] === '1',
     run: () => void syncNow(),
+  },
+  {
+    id: 'sync-storage',
+    title: 'Cloud storage and other devices',
+    hint: 'All files here, last 30 days, or all in the cloud · cross-device sync',
+    icon: 'settings',
+    keywords: 'sync cloud azure storage offline local download space devices ipad iphone cross-device connect',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('sync')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+    },
+  },
+  {
+    id: 'sync-download-all',
+    title: 'Download every file now',
+    hint: 'Fetch the files that are only in the cloud',
+    icon: 'download',
+    keywords: 'sync cloud offline complete download all files local',
+    when: (c) => c.data.settings.ui['sync.enabled'] === '1',
+    run: () =>
+      void downloadAllFiles()
+        .then((r) => toast(r.queued ? `Downloading ${r.queued} file${r.queued === 1 ? '' : 's'}…` : 'Every file is already here'))
+        .catch((e: Error) => toast(e.message)),
+  },
+  {
+    id: 'sync-cross-device',
+    title: 'Cross-device sync on / off',
+    hint: 'Let your iPad, iPhone and other devices sync with this Mac',
+    icon: 'undo',
+    keywords: 'sync cloud devices ipad iphone allow share unify cross',
+    when: (c) => !NATIVE && c.data.settings.ui['sync.enabled'] === '1',
+    run: () =>
+      void syncStatus()
+        .then((st) => saveSync({ crossDevice: !st.crossDevice }))
+        .then((st) => toast(st.crossDevice ? 'Cross-device sync is on' : 'Cross-device sync is off: other devices pause'))
+        .catch((e: Error) => toast(e.message)),
   },
   {
     id: 'nav-toggle',
