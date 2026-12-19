@@ -23,7 +23,7 @@ import { InkSurface, type InkTool } from '../components/InkSurface';
 import { usePinchZoom } from '../lib/pinch';
 import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
 import { AskButton, AskRow, ClaudeMark, askAboutSelection } from '../components/AskClaude';
-import { addComment, shown, SHOW_KEY, RESOLVED_KEY } from '../lib/comments';
+import { addComment, shown, SHOW_KEY, RESOLVED_KEY, tidyQuote } from '../lib/comments';
 import { findMatches, registerFindProvider, type ProviderMatch } from '../lib/find';
 
 
@@ -434,7 +434,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
             <button
               className="btn small ask-sel"
               onPointerDown={(e) => e.preventDefault()}
-              onClick={() => askAboutSelection({ text: sel.text, rect: sel.at, page: sel.page, itemId: item.id })}
+              onClick={() => askAboutSelection({ text: sel.text, rect: sel.at, page: sel.page, itemId: item.id, cm: { quote: tidyQuote(sel.text), page: sel.page, rects: sel.rects ?? [] } })}
               title="Ask Claude about the selected words"
             >
               <ClaudeMark size={14} /> Ask Claude

@@ -87,3 +87,13 @@ describe('@ask / @answer in Card Markdown', () => {
     expect(z.quiz.questions[0].asks?.[0].q).toBe('Why?');
   });
 });
+
+describe('answers saved as comments', () => {
+  it('read as "Asked Claude" in lists and exports', async () => {
+    const { commentBody, commentsMarkdown } = await import('../src/lib/comments');
+    const c = { id: 'c', quote: 'the words', text: 'Because.', createdAt: 0, ai: { q: 'Why?' } };
+    expect(commentBody(c)).toBe('Asked Claude: Why? — Because.');
+    expect(commentBody({ text: 'plain' })).toBe('plain');
+    expect(commentsMarkdown({ comments: [c] })).toContain('“the words”: Asked Claude: Why? — Because.');
+  });
+});

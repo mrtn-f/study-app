@@ -448,7 +448,11 @@ changing words + bouncing dots (`Waiting`), the answer typed in (`Typed`, half-o
 the bubble's height follows (`Bubble`). The bookmark top right saves (`saveAsk`) as is or as Claude's shorter version
 (`POST /api/claude/ask/summary` → JSON, `parseSummary`). Saved: `Card.asks`, `QuizQuestion.asks`, `Item.asks`
 (`AskNote`: q, a, at, quote?, page?, short?). Shown by `AskAround` (boxes left / right of the card, below it when the stage
-is under 1140 px; a box grows towards the card) and `AskRow` (below a document's top bar). Server: `askPrompt` /
+is under 1140 px; a box grows towards the card) and `AskRow` (below a document's top bar, for questions about the whole
+document). **A question about selected words is saved as a comment** on them instead: `AskOpen.cm` (notes: quote + prefix
+from `CommentHandle.anchor()` / `anchorOf` in TextComments; PDFs: page + rects), `NoteComment.ai = { q, short? }` with the
+answer as `text` (Markdown, rendered in the block under an "Asked Claude" tag, terracotta bar; `commentBody` for
+lists / exports / the connector). Server: `askPrompt` /
 `askSummaryPrompt` in server/claude.ts; the demo answers with `sampleAnswer`; the device says "runs on your Mac".
 Card Markdown: `@ask` / `@answer` lines (`toCardMarkdown(…, {asks})`; set download asks first via `chooseDialog`; the
 deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContext`) / "… the selection".

@@ -16,7 +16,8 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { AskNote, Card, Dataset, Item, QuizQuestion } from '../types';
+import type { AskNote, Card, Dataset, Item, NoteComment, QuizQuestion } from '../types';
+import { addComment, patchComment, SHOW_KEY as COMMENTS_SHOW } from '../lib/comments';
 import { useStore } from '../store';
 import { api } from '../lib/api';
 import { uid } from '../lib/ids';
@@ -50,6 +51,16 @@ export interface AskOpen {
   /** the selected words: always sent */
   quote?: string;
   page?: number;
+  /** where a comment on the selected words sits (notes: quote + prefix; PDFs: page + rects): a saved answer becomes a
+   *  comment there, marked as a question to Claude (NoteComment.ai) */
+  cm?: AskAnchor;
+}
+
+export interface AskAnchor {
+  quote: string;
+  prefix?: string;
+  page?: number;
+  rects?: [number, number, number, number][];
 }
 
 let show: ((o: AskOpen) => void) | null = null;
@@ -69,18 +80,20 @@ function itemOfNode(n: Node | null): string | undefined {
 }
 
 /** asks about the selected words (or `over`, e.g. the PDF's own selection); false when nothing is selected */
-export function askAboutSelection(over?: { text?: string; rect?: DOMRect; page?: number; itemId?: string }): boolean {
+export function askAboutSelection(over?: { text?: string; rect?: DOMRect; page?: number; itemId?: string; cm?: AskAnchor }): boolean {
   const s = window.getSelection();
   const r = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null;
   let text = over?.text ?? r?.toString() ?? '';
   let itemId = over?.itemId ?? (r ? itemOfNode(r.commonAncestorContainer) : undefined);
   let rect = over?.rect ?? r?.getBoundingClientRect();
   let page = over?.page;
+  let cm = over?.cm;
   if ((!text.trim() || !itemId) && lastSel?.alive() && Date.now() - lastSel.at < 5 * 60_000) {
     ({ text, itemId, rect, page } = lastSel);
+    cm = undefined;
   }
   if (!text.trim() || !itemId || !rect) return false;
-  openAsk({ target: { kind: 'item', id: itemId }, anchor: rect, quote: text.trim().slice(0, 12_000), page });
+  openAsk({ target: { kind: 'item', id: itemId }, anchor: rect, quote: text.trim().slice(0, 12_000), page, cm });
   return true;
 }
 
@@ -304,6 +317,29 @@ export function AskHost() {
 
   const save = (short?: { q: string; a: string }) => {
     if (!o || phase.k !== 'answer') return;
+    // selected words in a document: the answer becomes a comment on them, marked as a question to Claude
+    if (o.target.kind === 'item' && o.cm) {
+      const itemId = o.target.id;
+      const c: NoteComment = {
+        id: phase.saved ?? uid('cm'),
+        quote: o.cm.quote,
+        ...(o.cm.prefix !== undefined ? { prefix: o.cm.prefix } : {}),
+        ...(o.cm.page ? { page: o.cm.page, rects: o.cm.rects ?? [] } : {}),
+        text: short?.a ?? phase.a,
+        ai: { q: short?.q ?? phase.q, ...(short ? { short: true } : {}) },
+        createdAt: Date.now(),
+      };
+      update((d) => {
+        const it = d.items.find((i) => i.id === itemId);
+        const had = it?.comments?.some((x) => x.id === c.id);
+        const next = had ? patchComment(d, itemId, c.id, { text: c.text, ai: c.ai, updatedAt: Date.now() }) : addComment(d, itemId, c);
+        // comments hidden → show them, so the new one is seen
+        return next.settings.ui[COMMENTS_SHOW] === '0' ? { ...next, settings: { ...next.settings, ui: { ...next.settings.ui, [COMMENTS_SHOW]: '1' } } } : next;
+      });
+      setPhase({ ...phase, saved: c.id, ...(short ? { q: short.q, a: short.a, short: true } : {}) });
+      toast(short ? 'Saved the shorter version as a comment' : 'Saved as a comment on the selected words');
+      return;
+    }
     const n: AskNote = {
       id: phase.saved ?? uid('ak'),
       q: short?.q ?? phase.q,
@@ -336,14 +372,21 @@ export function AskHost() {
   const unsave = () => {
     if (!o || phase.k !== 'answer' || !phase.saved) return;
     const id = phase.saved;
-    update((d) => removeAsk(d, o.target, id));
+    const t = o.target;
+    if (t.kind === 'item' && o.cm) update((d) => ({ ...d, items: d.items.map((i) => (i.id === t.id ? { ...i, comments: i.comments?.filter((c) => c.id !== id) } : i)) }));
+    else update((d) => removeAsk(d, t, id));
     setPhase({ ...phase, saved: undefined });
     toast('Removed from the saved questions');
   };
 
   // saved elsewhere meanwhile (the box's ×)
   useEffect(() => {
-    if (o && phase.k === 'answer' && phase.saved && !asksOf(data, o.target).some((n) => n.id === phase.saved)) setPhase({ ...phase, saved: undefined });
+    if (!o || phase.k !== 'answer' || !phase.saved) return;
+    const there =
+      o.target.kind === 'item' && o.cm
+        ? !!data.items.find((i) => i.id === o.target.id)?.comments?.some((c) => c.id === phase.saved)
+        : asksOf(data, o.target).some((n) => n.id === phase.saved);
+    if (!there) setPhase({ ...phase, saved: undefined });
   }, [data, o, phase]);
 
   if (!o || !ctx) return null;
@@ -430,7 +473,7 @@ export function AskHost() {
                   <div className="ask-menu">
                     <button onClick={() => (setMenu(false), save())}>
                       <b>Save</b>
-                      <span>The question and the whole answer</span>
+                      <span>{o.cm ? 'As a comment on the selected words' : 'The question and the whole answer'}</span>
                     </button>
                     <button onClick={() => void summarise()}>
                       <b>
