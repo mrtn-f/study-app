@@ -78,6 +78,21 @@ export function targetKind(prev: Element | null, gen?: HTMLElement): string {
 }
 
 /**
+ * One pasted line for a generator: its own list marker taken off ("- ", "* ", "• ", "1. ", "- [ ] ", "- [x] ") and
+ * remembered as `kind` (ul | ol | todo, '' for plain text), `done` for a ticked to-do.
+ */
+export function genLine(line: string): { text: string; kind: string; done: boolean } {
+  const t = line.replace(/\u00a0/g, ' ').trim();
+  const todo = /^(?:[-*+•]\s+)?\[( |x|X)\]\s+(.*)$/.exec(t);
+  if (todo) return { text: todo[2], kind: 'todo', done: todo[1] !== ' ' };
+  const ul = /^[-*+•◦▪‣]\s+(.*)$/.exec(t);
+  if (ul) return { text: ul[1], kind: 'ul', done: false };
+  const ol = /^\d{1,4}[.)]\s+(.*)$/.exec(t);
+  if (ol) return { text: ol[1], kind: 'ol', done: false };
+  return { text: t, kind: '', done: false };
+}
+
+/**
  * Append a line to the block above the generator. `html` is the line rendered as inline Markdown, `text` the plain
  * text (for code blocks). Returns the element that holds the new line.
  */

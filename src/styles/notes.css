@@ -462,7 +462,12 @@ html[data-theme='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
    and a selection from the text into the title has no hole. */
 .rt > .ne-title-row { margin: 0; padding: 0 0 2px; line-height: 1.6; }
 .rt > .ne-title-row + :is(p, ul, ol, h1, h2, h3, h4, blockquote, pre) { margin-top: 0; }
-.rt > .ne-title-row.is-empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; position: absolute; }
+.rt > .ne-title-row { position: relative; }
+/* the ghost title (the note's first line): two lines at most, the row as tall as it (--ph-lines, set by RichEditor) */
+.rt > .ne-title-row.is-empty { min-height: calc(var(--ph-lines, 1) * 1.6em); }
+.rt > .ne-title-row.is-empty::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; position: absolute; left: 0; right: 0; top: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* a long title: two lines unless the caret is in it */
+.rt > .ne-title-row:not(.caret-in):not(.is-empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .ne .rt.rt-empty-body > .ne-title-row + p:last-child::before { content: 'Write, or type “/”'; color: var(--faint); pointer-events: none; position: absolute; }
 
 /* ------------------------------------------------------------------ pinned notes: drag to reorder (PinDrag.tsx) */
