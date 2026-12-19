@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import 'katex/dist/katex.min.css';
 import './styles/base.css';
 import './styles/designs.css';
+import './styles/themes.css';
 import './styles/cards.css';
 import './styles/features.css';
 import './styles/ink.css';

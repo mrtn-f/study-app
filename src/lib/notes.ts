@@ -112,11 +112,32 @@ export function notesIn(d: Dataset, collectionId: string | null): Item[] {
   return notes.filter((n) => n.folderId && ids.has(n.folderId)).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** pure: pinned notes in their own order (`pinOrder`, set by dragging), the rest after them, newest first */
+export function sortPinned(notes: Item[]): Item[] {
+  return notes
+    .filter((n) => n.pinned)
+    .sort((a, b) => (a.pinOrder ?? Infinity) - (b.pinOrder ?? Infinity) || b.updatedAt - a.updatedAt);
+}
+
+/**
+ * pure: put note `id` among the pinned notes right before `beforeId` (null = at the end) and number them all again.
+ * A note that wasn't pinned gets pinned there. Only the pin order changes: the collection a note is in stays.
+ */
+export function placePinned(d: Dataset, id: string, beforeId: string | null): Dataset {
+  if (id === beforeId || !d.items.some((i) => i.id === id && isNote(i))) return d;
+  const list = sortPinned(d.items.filter(isNote)).filter((n) => n.id !== id);
+  const at = beforeId ? list.findIndex((n) => n.id === beforeId) : -1;
+  const ids = list.map((n) => n.id);
+  ids.splice(at < 0 ? ids.length : at, 0, id);
+  const pos = new Map(ids.map((x, k) => [x, k]));
+  return { ...d, items: d.items.map((i) => (pos.has(i.id) ? { ...i, pinned: true, pinOrder: pos.get(i.id) } : i)) };
+}
+
 /** pure: move a note into the Library (it stops being a note; pin / timer go) */
 export function moveToLibrary(d: Dataset, id: string, folderId: string | null): Dataset {
   return {
     ...d,
-    items: d.items.map((i) => (i.id === id ? { ...i, space: undefined, folderId, pinned: undefined, expiresAt: undefined, draft: undefined, updatedAt: Date.now() } : i)),
+    items: d.items.map((i) => (i.id === id ? { ...i, space: undefined, folderId, pinned: undefined, pinOrder: undefined, expiresAt: undefined, draft: undefined, updatedAt: Date.now() } : i)),
   };
 }
 
@@ -177,3 +198,32 @@ export function imageSize(url: string, maxW: number): Promise<{ w: number; h: nu
 
 // Markdown images with 'file:<id>' sources render through the file API
 setImageResolver(imageUrl);
+
+/** iPhone Notes list sections, like Apple Notes: Today, Yesterday, Previous 7 days, Previous 30 days, then by month */
+export function dateGroup(ts: number, now = Date.now()): string {
+  const day = (t: number) => {
+    const d = new Date(t);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+  const days = Math.round((day(now) - day(ts)) / 86_400_000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return 'Previous 7 days';
+  if (days < 30) return 'Previous 30 days';
+  const d = new Date(ts);
+  const month = d.toLocaleString('en', { month: 'long' });
+  return d.getFullYear() === new Date(now).getFullYear() ? month : `${month} ${d.getFullYear()}`;
+}
+
+/** consecutive runs of notes (already sorted newest first) with the same dateGroup */
+export function byDate<T extends { updatedAt: number }>(notes: T[], now = Date.now()): { label: string; notes: T[] }[] {
+  const out: { label: string; notes: T[] }[] = [];
+  for (const n of notes) {
+    const label = dateGroup(n.updatedAt, now);
+    const last = out[out.length - 1];
+    if (last?.label === label) last.notes.push(n);
+    else out.push({ label, notes: [n] });
+  }
+  return out;
+}

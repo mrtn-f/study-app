@@ -1,25 +1,28 @@
 /*
- * Settings: the design (A Dusk · B Glass · C Launcher), a pointer to the flashcard review options (Flashcards page), the MyCalendar habit that gets ticked after
- * reviews, the way to Claude (Claude Code login or an API key, kept on this Mac only) and the Claude connector setup.
+ * Settings, in categories (lib/settingsIndex.ts: menu + search): the design (layout: A Rail with start page A or B · C
+ * Launcher) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
+ * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the MyCalendar habit, backups.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { LogoSettings } from '../components/AppLogo';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PaperPicker, usePapers } from '../components/PaperPicker';
 import { useInkPrefs } from '../components/notebook/inkPrefs';
 import { Toggle } from '../components/notebook/InkToolbar';
 import { paperLabel } from '../lib/notebook';
-import type { Design } from '../types';
+import type { Design, StartStyle } from '../types';
+import { THEMES, swatch, themeOf, type ThemeDef } from '../lib/themes';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
 import { useCalendarToday } from '../lib/useCalendar';
 import { useNav } from '../nav';
 import { useUi } from '../store';
-import { connectionCode, connectWithCode, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { connectionCode, connectWithCode, downloadAllFiles, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { RECENT_DAYS, type StorageMode } from '../lib/storageModes';
 import { NATIVE } from '../native/platform';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
 import { BIN_DAYS } from '../lib/bin';
 import { openStudyOptions } from '../components/StudyOptions';
-import { Icon } from '../components/Icon';
 import { ACTIONS } from '../lib/commands';
 import { MOD } from '../components/Search';
 import { MAX_FAVORITES, NAV_KEYS, NOTE_FAV, favKeyLabel, isNoteFav, navKeyLabel, noteOfFav, parseFavorites } from '../lib/shortcuts';
@@ -28,45 +31,141 @@ import { DEMO } from '../demo';
 import { hasExamples, removeExamples } from '../lib/seed';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
+import { Icon } from '../components/Icon';
+import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, searchSettings, sectionOf, takeSettingsTarget, type SettingsCat } from '../lib/settingsIndex';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
-  { id: 'dusk', letter: 'A', name: 'Dusk', desc: 'MyCalendar’s Dusk look: violet glass, a warm glow at the horizon, a rail on the left.' },
-  { id: 'glass', letter: 'B', name: 'Glass', desc: 'Dark glass with a sidebar of folders. The Library uses the slide-3 file navigator.' },
-  { id: 'launcher', letter: 'C', name: 'Launcher', desc: 'Light and quiet: one question, a search field and a drifting colour blob.' },
+  { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards (1) or a sidebar of folders (2).' },
+  { id: 'launcher', letter: 'B', name: 'Launcher', desc: 'A top bar, one question, a search field and a drifting colour blob on the start page.' },
 ];
 
-export function SettingsPage() {
-  const { data, update, offline } = useStore();
-  const cal = useCalendarToday();
-  const [status, setStatus] = useState<ClaudeStatus | null>(null);
-  const [key, setKey] = useState('');
-  const [info, setInfo] = useState<{ dataDir: string; mcp: string; node: string; mcpBuilt: boolean } | null>(null);
-  const [copied, setCopied] = useState('');
-  useEffect(() => {
-    api<ClaudeStatus>('/api/claude/status').then(setStatus).catch(() => setStatus(null));
-    api<typeof info>('/api/info').then(setInfo).catch(() => setInfo(null));
-  }, []);
-  const set = (patch: Partial<typeof data.settings>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
-  const nav = useNav();
+type Info = { dataDir: string; mcp: string; node: string; mcpBuilt: boolean } | null;
 
-  const saveKey = async (k: string) => {
-    try {
-      setStatus(await api<ClaudeStatus>('/api/claude/key', { method: 'POST', json: { key: k } }));
-      setKey('');
-    } catch (e) {
-      alert((e as Error).message);
+/**
+ * The page: a menu of categories on the left (lib/settingsIndex.ts) with a search bar on top, and the chosen category's
+ * sections on the right. While searching, the right side shows every section with a match (the matching rows marked),
+ * grouped by category; ↵ jumps to the first match. ⌘K actions open a section with `requestSettings`.
+ */
+export function SettingsPage() {
+  const { ui, setUi } = useUi();
+  const [info, setInfo] = useState<Info>(null);
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const saved = ui['settings.cat'] as SettingsCat | undefined;
+  const cat: SettingsCat = SETTINGS_CATS.some((c) => c.id === saved) ? saved! : 'look';
+  useEffect(() => {
+    api<Info>('/api/info').then(setInfo).catch(() => setInfo(null));
+  }, []);
+
+  const shown = (sectionId: string) => !(DEMO && sectionId === 'demo');
+  const hits = useMemo(() => searchSettings(q).filter((h) => shown(h.section.id)), [q]);
+  const hitSections = useMemo(() => new Set(hits.map((h) => h.section.id)), [hits]);
+  const hitIds = useMemo(() => new Set(hits.map((h) => h.entry.id)), [hits]);
+  const searching = q.trim().length > 0;
+
+  /** show one section / setting: its category, scrolled to it, a short flash */
+  const [target, setTarget] = useState<string | null>(null);
+  const goTo = (id: string) => {
+    if (id === 'search') {
+      window.setTimeout(() => searchRef.current?.focus(), 30);
+      return;
+    }
+    const c = catOf(id);
+    if (!c) return;
+    setQ('');
+    if (c !== cat) setUi('settings.cat', c);
+    setTarget(id);
+  };
+  const takeTarget = () => {
+    const t = takeSettingsTarget();
+    if (t) goTo(t);
+  };
+  useEffect(takeTarget, []); // asked for before the page was open
+  useEffect(() => onSettingsTarget(takeTarget));
+  useEffect(() => {
+    if (!target || searching) return;
+    const c = catOf(target);
+    if (c && c !== cat) {
+      setUi('settings.cat', c);
+      return;
+    }
+    if (target.startsWith('cat:')) {
+      bodyRef.current?.scrollTo({ top: 0 });
+      setTarget(null);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      const root = bodyRef.current;
+      const sec = sectionOf(target);
+      const el = root?.querySelector<HTMLElement>(`[data-sid="${target}"]`) ?? (sec ? root?.querySelector<HTMLElement>(`[data-sid="${sec.id}"]`) : null);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: el.matches('.set-group') ? 'start' : 'center' });
+        el.classList.remove('set-flash');
+        void el.offsetWidth;
+        el.classList.add('set-flash');
+        window.setTimeout(() => el.classList.remove('set-flash'), 1600);
+      }
+      setTarget(null);
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [target, cat, searching]);
+
+  // mark the matching rows while searching (rows carry data-sid = their entry id)
+  useEffect(() => {
+    bodyRef.current?.querySelectorAll<HTMLElement>('[data-sid]').forEach((el) => el.classList.toggle('set-hit', searching && hitIds.has(el.dataset.sid!)));
+  });
+
+  // ⌘F / "/" focuses the search while on this page
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]');
+      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') || (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const pickCat = (c: SettingsCat) => {
+    setQ('');
+    setUi('settings.cat', c);
+    bodyRef.current?.scrollTo({ top: 0 });
+  };
+
+  const section = (id: string): ReactNode => {
+    switch (id) {
+      case 'design': return <DesignSettings />;
+      case 'theme': return <ThemeSettings />;
+      case 'app-logo': return <LogoSettings />;
+      case 'notes': return <NoteSettings />;
+      case 'comments': return <CommentSettings />;
+      case 'notebooks': return <NotebookSettings />;
+      case 'flashcards': return <FlashcardSettings />;
+      case 'shortcuts': return <ShortcutSettings />;
+      case 'claude': return <ClaudeSettings />;
+      case 'connector': return <ConnectorSettings info={info} />;
+      case 'sync': return <SyncSettings />;
+      case 'mycalendar': return <CalendarSettings />;
+      case 'backups': return <BackupSettings />;
+      case 'demo': return <DemoSettings />;
+      case 'data': return <DataSettings info={info} />;
+      default: return null;
     }
   };
-
-  const desktopJson = info
-    ? JSON.stringify({ mcpServers: { 'my-study': { command: info.node, args: [info.mcp] } } }, null, 2)
-    : '';
-  const codeCmd = info ? `claude mcp add --scope user my-study -- "${info.node}" "${info.mcp}"` : '';
-  const copy = (t: string, what: string) => {
-    void navigator.clipboard?.writeText(t);
-    setCopied(what);
-    window.setTimeout(() => setCopied(''), 1500);
-  };
+  const catDef = SETTINGS_CATS.find((c) => c.id === cat)!;
+  const catSections = SETTINGS_SECTIONS.filter((s) => s.cat === cat);
+  const solo = catSections.length === 1 && catSections[0].label === catDef.label;
+  // the chosen category stays in view in the narrow (chip row) layout
+  const navRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector<HTMLElement>('.set-cat.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [cat]);
+  const count = (c: SettingsCat) => hits.filter((h) => h.section.cat === c).length;
 
   return (
     <div className="page settings">
@@ -76,153 +175,307 @@ export function SettingsPage() {
           <h1>Settings</h1>
         </div>
       </header>
-      <div className="page-body settings-body">
-        <section className="set-group">
-          <h2>Design</h2>
-          <p className="muted">Switch any time — your files, cards and layout stay the same.</p>
-          <div className="design-picker">
-            {DESIGNS.map((d) => (
-              <button key={d.id} className={`design-opt ${data.settings.design === d.id ? 'on' : ''}`} onClick={() => set({ design: d.id })}>
-                <span className={`design-mini mini-${d.id}`}>
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <b>
-                  {d.letter} · {d.name}
-                </b>
-                <span className="muted">{d.desc}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="set-group">
-          <h2>Flashcards</h2>
-          <div className="set-row">
-            <div>
-              <b>Review options moved to Flashcards</b>
-              <p className="muted">New cards per day, order, card types, timing and the highlight style are set on the Flashcards page, for all sets or for each set and superset.</p>
-            </div>
-            <button
-              className="btn"
-              onClick={() => {
-                nav.go('flashcards');
-                openStudyOptions('root');
+      <div className="settings-wrap">
+        <nav className="set-nav" aria-label="Settings sections">
+          <label className="set-search">
+            <Icon name="search" size={15} />
+            <input
+              ref={searchRef}
+              value={q}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              onChange={(e) => (setQ(e.target.value), setSel(0))}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  if (q) e.stopPropagation();
+                  setQ('');
+                } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSel((n) => Math.max(0, Math.min(hits.length - 1, n + (e.key === 'ArrowDown' ? 1 : -1))));
+                } else if (e.key === 'Enter' && hits[sel]) {
+                  goTo(hits[sel].entry.id);
+                  e.currentTarget.blur();
+                }
               }}
-            >
-              <Icon name="sliders" size={14} /> Review options
-            </button>
-          </div>
-        </section>
-
-        <NoteSettings />
-        <NotebookSettings />
-
-        <ShortcutSettings />
-
-        <section className="set-group">
-          <h2>MyCalendar</h2>
-          <p className="muted">
-            {cal === null
-              ? 'Looking for MyCalendar…'
-              : cal.connected
-                ? 'Connected: today’s appointments show on the start page.'
-                : 'MyCalendar’s data file was not found on this Mac (set MYCALENDAR_DATA_FILE if it lives elsewhere).'}
-          </p>
-          <div className="set-row">
-            <div>
-              <b>Tick a habit when today’s reviews are done</b>
-              <p className="muted">After your last due card, MyStudy marks this habit as done for today in MyCalendar.</p>
-            </div>
-            <select value={data.settings.reviewHabitId ?? ''} onChange={(e) => set({ reviewHabitId: e.target.value })} disabled={!cal?.connected}>
-              <option value="">— none —</option>
-              {cal?.habits.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.emoji ? `${h.emoji} ` : ''}
-                  {h.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </section>
-
-        <section className="set-group">
-          <h2>Claude (Deck Tailor)</h2>
-          <p className={`claude-status ${status?.available ? 'ok' : 'off'}`}>
-            {status === null
-              ? 'The local server is not running.'
-              : status.available
-                ? status.via === 'cli'
-                  ? 'Ready — uses your Claude Code login on this Mac. Runs count towards your Claude plan.'
-                  : 'Ready — uses your Anthropic API key (billed to your API account).'
-                : `Not available: ${status.reason}`}
-          </p>
-          <div className="set-row">
-            <div>
-              <b>Anthropic API key</b>
-              <p className="muted">
-                Only needed without Claude Code. Stored in MyStudy’s folder on this Mac (never in the browser or the repository). Uses Claude Opus 5.5 with automatic fallback to another model if a request is declined.
-              </p>
-            </div>
-            <div className="key-field">
-              <input type="password" placeholder={status?.hasKey ? 'A key is saved' : 'sk-ant-…'} value={key} onChange={(e) => setKey(e.target.value)} />
-              <button className="btn" disabled={!key.trim()} onClick={() => void saveKey(key)}>
-                Save
+            />
+            {q && (
+              <button className="set-search-x" onClick={() => (setQ(''), searchRef.current?.focus())} aria-label="Clear the search">
+                <Icon name="x" size={13} />
               </button>
-              {status?.hasKey && (
-                <button className="btn ghost" onClick={() => void saveKey('')}>
-                  Remove
+            )}
+          </label>
+          {searching && (
+            <div className="set-results" role="listbox" aria-label="Matching settings">
+              {hits.slice(0, 8).map((h, k) => (
+                <button key={h.entry.id} role="option" aria-selected={k === sel} className={k === sel ? 'on' : ''} onMouseMove={() => setSel(k)} onClick={() => goTo(h.entry.id)}>
+                  <b>{h.entry.label}</b>
+                  <small className="muted">
+                    {catLabel(h.section.cat)} › {h.section.label}
+                  </small>
                 </button>
-              )}
+              ))}
+              {!hits.length && <p className="muted">No setting matches “{q.trim()}”.</p>}
             </div>
-          </div>
-        </section>
-
-        <section className="set-group">
-          <h2>Claude connector</h2>
-          <p className="muted">
-            Lets Claude work in MyStudy: make card sets (with the lecture note they link to) and quizzes, write and organise notes, sort sets into supersets, and move
-            things to the Bin or restore them. Then say e.g. “Make flashcards from this lecture and import them into MyStudy” or “Add five questions to my Cells quiz”.
-          </p>
-          {info ? (
-            <>
-              {!info.mcpBuilt && <p className="err">Run “npm run build:mcp” in the MyStudy folder first.</p>}
-              <div className="set-row col">
-                <b>Claude desktop app</b>
-                <p className="muted">Settings → Developer → Edit Config, add this under “mcpServers” and restart Claude.</p>
-                <pre className="code">{desktopJson}</pre>
-                <button className="btn small" onClick={() => copy(desktopJson, 'desktop')}>
-                  {copied === 'desktop' ? 'Copied' : 'Copy'}
-                </button>
-              </div>
-              <div className="set-row col">
-                <b>Claude Code</b>
-                <pre className="code">{codeCmd}</pre>
-                <button className="btn small" onClick={() => copy(codeCmd, 'code')}>
-                  {copied === 'code' ? 'Copied' : 'Copy'}
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="muted">Start MyStudy with “npm run dev” to see the setup.</p>
           )}
-        </section>
-
-        <SyncSettings />
-
-        <BackupSettings />
-
-        {!DEMO && <DemoSettings />}
-
-        <section className="set-group">
-          <h2>Data</h2>
-          <p className="muted">
-            {offline ? 'Offline: saved in this browser only.' : info ? `Saved in ${info.dataDir}` : 'Saved on this Mac.'}
-          </p>
-        </section>
+          <div className="set-cats" ref={navRef}>
+            {SETTINGS_CATS.map((c) => {
+              const n = searching ? count(c.id) : 0;
+              return (
+                <button
+                  key={c.id}
+                  className={`set-cat ${!searching && cat === c.id ? 'on' : ''} ${searching && !n ? 'dim' : ''}`}
+                  aria-current={!searching && cat === c.id ? 'page' : undefined}
+                  onClick={() => pickCat(c.id)}
+                  title={c.blurb}
+                >
+                  <Icon name={c.icon} size={16} />
+                  <span>{c.label}</span>
+                  {searching && n > 0 && <i className="set-cat-n">{n}</i>}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+        <div className="page-body settings-body" ref={bodyRef}>
+          {searching ? (
+            hits.length ? (
+              SETTINGS_CATS.filter((c) => count(c.id)).map((c) => (
+                <div key={c.id} className="set-cat-block">
+                  <p className="eyebrow set-cat-head">{c.label}</p>
+                  {SETTINGS_SECTIONS.filter((s) => s.cat === c.id && hitSections.has(s.id)).map((s) => (
+                    <Fragment key={s.id}>{section(s.id)}</Fragment>
+                  ))}
+                </div>
+              ))
+            ) : (
+              <div className="set-empty">
+                <p>No setting matches “{q.trim()}”.</p>
+                <p className="muted">Try another word, or pick a section on the left.</p>
+              </div>
+            )
+          ) : (
+            <div key={cat} className={`set-cat-block ${solo ? 'solo' : ''}`}>
+              <div className="set-cat-title">
+                <h2>{catDef.label}</h2>
+                <p className="muted">{catDef.blurb}</p>
+              </div>
+              {SETTINGS_SECTIONS.filter((s) => s.cat === cat && shown(s.id)).map((s) => (
+                <Fragment key={s.id}>{section(s.id)}</Fragment>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+/** Settings → Appearance → Design: the layout (A Rail / C Launcher) and A's start page */
+function DesignSettings() {
+  const { data, update } = useStore();
+  const set = (design: Design) => update((d) => ({ ...d, settings: { ...d.settings, design } }));
+  return (
+    <section className="set-group" data-sid="design">
+      <h2>Design</h2>
+      <p className="muted">The design is the layout; the theme is only the colours. Every theme works in both designs.</p>
+      <div className="design-picker" data-sid="design-pick">
+        {DESIGNS.map((d) => (
+          <button key={d.id} className={`design-opt ${data.settings.design === d.id ? 'on' : ''}`} onClick={() => set(d.id)}>
+            <span className={`design-mini mini-${d.id}`}>
+              <i />
+              <i />
+              <i />
+            </span>
+            <b>
+              {d.letter} · {d.name}
+            </b>
+            <span className="muted">{d.desc}</span>
+          </button>
+        ))}
+      </div>
+      <StartStyleRow />
+    </section>
+  );
+}
+
+function ThemeSettings() {
+  return (
+    <section className="set-group" data-sid="theme">
+      <h2>Theme</h2>
+      <p className="muted">Only the colours. Changes at once; “Next colour theme” in {MOD}K steps through them.</p>
+      <ThemePicker />
+    </section>
+  );
+}
+
+function FlashcardSettings() {
+  const nav = useNav();
+  const open = () => {
+    nav.go('flashcards');
+    openStudyOptions('root');
+  };
+  return (
+    <section className="set-group" data-sid="flashcards">
+      <h2>Flashcards</h2>
+      <div className="set-row" data-sid="new-per-day">
+        <div>
+          <b>Review options moved to Flashcards</b>
+          <p className="muted">New cards per day, reviews per day, order, card types and timing are set on the Flashcards page, for all sets or for each set and superset.</p>
+        </div>
+        <button className="btn" onClick={open}>
+          <Icon name="sliders" size={14} /> Review options
+        </button>
+      </div>
+      <div className="set-row" data-sid="highlights">
+        <div>
+          <b>Highlights</b>
+          <p className="muted">How highlights appear on cards is in the same place, under Card look.</p>
+        </div>
+        <button className="btn ghost" onClick={open}>
+          Open
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function CalendarSettings() {
+  const { data, update } = useStore();
+  const cal = useCalendarToday();
+  return (
+    <section className="set-group" data-sid="mycalendar">
+      <h2>MyCalendar</h2>
+      <p className="muted">
+        {cal === null
+          ? 'Looking for MyCalendar…'
+          : cal.connected
+            ? 'Connected: today’s appointments show on the start page.'
+            : 'MyCalendar’s data file was not found on this Mac (set MYCALENDAR_DATA_FILE if it lives elsewhere).'}
+      </p>
+      <div className="set-row" data-sid="calendar-habit">
+        <div>
+          <b>Tick a habit when today’s reviews are done</b>
+          <p className="muted">After your last due card, MyStudy marks this habit as done for today in MyCalendar.</p>
+        </div>
+        <select
+          value={data.settings.reviewHabitId ?? ''}
+          onChange={(e) => update((d) => ({ ...d, settings: { ...d.settings, reviewHabitId: e.target.value } }))}
+          disabled={!cal?.connected}
+          aria-label="Habit to tick"
+        >
+          <option value="">— none —</option>
+          {cal?.habits.map((h) => (
+            <option key={h.id} value={h.id}>
+              {h.emoji ? `${h.emoji} ` : ''}
+              {h.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    </section>
+  );
+}
+
+function ClaudeSettings() {
+  const [status, setStatus] = useState<ClaudeStatus | null>(null);
+  const [key, setKey] = useState('');
+  useEffect(() => {
+    api<ClaudeStatus>('/api/claude/status').then(setStatus).catch(() => setStatus(null));
+  }, []);
+  const saveKey = async (k: string) => {
+    try {
+      setStatus(await api<ClaudeStatus>('/api/claude/key', { method: 'POST', json: { key: k } }));
+      setKey('');
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
+  return (
+    <section className="set-group" data-sid="claude">
+      <h2>Claude (Deck Tailor)</h2>
+      <p className={`claude-status ${status?.available ? 'ok' : 'off'}`} data-sid="claude-status">
+        {status === null
+          ? 'The local server is not running.'
+          : status.available
+            ? status.via === 'cli'
+              ? 'Ready — uses your Claude Code login on this Mac. Runs count towards your Claude plan.'
+              : 'Ready — uses your Anthropic API key (billed to your API account).'
+            : `Not available: ${status.reason}`}
+      </p>
+      <div className="set-row" data-sid="api-key">
+        <div>
+          <b>Anthropic API key</b>
+          <p className="muted">
+            Only needed without Claude Code. Stored in MyStudy’s folder on this Mac (never in the browser or the repository). Uses Claude Opus 5.5 with automatic fallback to another model if a request is declined.
+          </p>
+        </div>
+        <div className="key-field">
+          <input type="password" placeholder={status?.hasKey ? 'A key is saved' : 'sk-ant-…'} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Anthropic API key" />
+          <button className="btn" disabled={!key.trim()} onClick={() => void saveKey(key)}>
+            Save
+          </button>
+          {status?.hasKey && (
+            <button className="btn ghost" onClick={() => void saveKey('')}>
+              Remove
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ConnectorSettings({ info }: { info: Info }) {
+  const [copied, setCopied] = useState('');
+  const desktopJson = info ? JSON.stringify({ mcpServers: { 'my-study': { command: info.node, args: [info.mcp] } } }, null, 2) : '';
+  const codeCmd = info ? `claude mcp add --scope user my-study -- "${info.node}" "${info.mcp}"` : '';
+  const copy = (t: string, what: string) => {
+    void navigator.clipboard?.writeText(t);
+    setCopied(what);
+    window.setTimeout(() => setCopied(''), 1500);
+  };
+  return (
+    <section className="set-group" data-sid="connector">
+      <h2>Claude connector</h2>
+      <p className="muted">
+        Lets Claude work in MyStudy: make card sets (with the lecture note they link to) and quizzes, write and organise notes, sort sets into supersets, and move
+        things to the Bin or restore them. Then say e.g. “Make flashcards from this lecture and import them into MyStudy” or “Add five questions to my Cells quiz”.
+      </p>
+      {info ? (
+        <>
+          {!info.mcpBuilt && <p className="err">Run “npm run build:mcp” in the MyStudy folder first.</p>}
+          <div className="set-row col" data-sid="connector-desktop">
+            <b>Claude desktop app</b>
+            <p className="muted">Settings → Developer → Edit Config, add this under “mcpServers” and restart Claude.</p>
+            <pre className="code">{desktopJson}</pre>
+            <button className="btn small" onClick={() => copy(desktopJson, 'desktop')}>
+              {copied === 'desktop' ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <div className="set-row col" data-sid="connector-code">
+            <b>Claude Code</b>
+            <pre className="code">{codeCmd}</pre>
+            <button className="btn small" onClick={() => copy(codeCmd, 'code')}>
+              {copied === 'code' ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="muted">Start MyStudy with “npm run dev” to see the setup.</p>
+      )}
+    </section>
+  );
+}
+
+function DataSettings({ info }: { info: Info }) {
+  const { offline } = useStore();
+  return (
+    <section className="set-group" data-sid="data">
+      <h2>Data</h2>
+      <p className="muted" data-sid="data-folder">
+        {offline ? 'Offline: saved in this browser only.' : info ? `Saved in ${info.dataDir}` : 'Saved on this Mac.'}
+      </p>
+    </section>
   );
 }
 
@@ -235,6 +488,7 @@ function SyncSettings() {
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const { setUi } = useUi();
+  const { data } = useStore();
   useEffect(() => {
     const load = () =>
       syncStatus()
@@ -259,13 +513,17 @@ function SyncSettings() {
     }
   };
   return (
-    <section className="set-group">
+    <section className="set-group" id="sync" data-sid="sync">
       <h2>Sync</h2>
       <p className="muted">
         Keeps MyStudy the same on all your devices through your own Azure storage. Changes show up on the other devices within a few seconds. Set up the backend once with{' '}
         <code>npm run azure:deploy</code> (fills in the address and key below).
       </p>
-      <div className="set-row">
+      <p className="muted">
+        What syncs: your files, pages, notes, collections, flashcards and their progress, quizzes, comments and the Bin. What stays on each device: the
+        design and colour theme, folded sidebars and collections, open panels and tabs, views and sorting.
+      </p>
+      <div className="set-row" data-sid="sync-on">
         <div>
           <b>Sync with the cloud</b>
           <p className="muted">
@@ -274,8 +532,10 @@ function SyncSettings() {
               : !st.configured
                 ? 'Add the backend address and access key first.'
                 : st.enabled
-                  ? st.lastError
-                    ? `Can’t reach the cloud: ${st.lastError}`
+                  ? st.paused
+                    ? 'Paused: cross-device sync is off on your Mac (MyStudy → Settings → Sync there).'
+                    : st.lastError
+                    ? `Can’t reach the cloud: ${st.lastError} · syncs as soon as the connection is back`
                     : st.lastSync
                       ? `On · last synced ${timeAgo(st.lastSync)} with ${st.host}`
                       : `On · connecting to ${st.host}…`
@@ -292,7 +552,7 @@ function SyncSettings() {
         />
       </div>
       {NATIVE ? (
-        <div className="set-row">
+        <div className="set-row" data-sid="sync-code">
           <div>
             <b>Connection code</b>
             <p className="muted">On your Mac: MyStudy → Settings → Sync → Copy connection code. Paste it here to sync this device with the Mac.</p>
@@ -305,7 +565,26 @@ function SyncSettings() {
               onClick={async () => {
                 setErr('');
                 try {
-                  setSt(await connectWithCode(code));
+                  // this device already has its own things: combine them with the Mac's, or take the Mac's data
+                  const own = data.items.some((i) => !i.draft) || data.decks.length > 0;
+                  let take = true;
+                  if (own) {
+                    take = await confirmDialog({
+                      title: 'Use the data from your Mac?',
+                      body: 'This device already has its own notes or files. “Use the Mac’s data” replaces them with what is in the cloud; this device’s copy is kept aside on the device, not synced.',
+                      ok: 'Use the Mac’s data',
+                    });
+                    if (
+                      !take &&
+                      !(await confirmDialog({
+                        title: 'Combine both instead?',
+                        body: 'Everything on this device is added to the Mac’s data, on every device. Cancel connects nothing.',
+                        ok: 'Combine',
+                      }))
+                    )
+                      return;
+                  }
+                  setSt(await connectWithCode(code, take));
                   setUi('sync.enabled', '1');
                   setCode('');
                 } catch (e) {
@@ -318,8 +597,9 @@ function SyncSettings() {
           </div>
         </div>
       ) : (
-        st?.configured && (
-          <div className="set-row">
+        st?.configured &&
+        st.crossDevice && (
+          <div className="set-row" data-sid="sync-code">
             <div>
               <b>iPad and iPhone</b>
               <p className="muted">Copy the connection code and paste it in MyStudy on your iPad or iPhone (Settings → Sync). It contains the access key — keep it to yourself.</p>
@@ -342,7 +622,8 @@ function SyncSettings() {
           </div>
         )
       )}
-      <div className="set-row">
+      {st?.enabled && <StorageRows st={st} setSt={setSt} setErr={setErr} />}
+      <div className="set-row" data-sid="sync-url">
         <div>
           <b>Backend address</b>
           <p className="muted">Your Azure Function, e.g. https://mystudy-sync-1a2b3c.azurewebsites.net</p>
@@ -354,7 +635,7 @@ function SyncSettings() {
           </button>
         </div>
       </div>
-      <div className="set-row">
+      <div className="set-row" data-sid="sync-key">
         <div>
           <b>Access key</b>
           <p className="muted">{NATIVE ? 'Kept in the MyStudy app on this device only.' : 'Kept in MyStudy’s folder on this Mac only.'}</p>
@@ -376,6 +657,130 @@ function SyncSettings() {
   );
 }
 
+const STORAGE: Record<StorageMode, { label: string; text: string }> = {
+  local: { label: 'All on this device', text: 'Every file is kept here as well as in the cloud. Everything opens offline.' },
+  recent: {
+    label: `Last ${RECENT_DAYS} days`,
+    text: `Files opened or changed in the last ${RECENT_DAYS} days stay here; older ones live only in the cloud and download when you open them.`,
+  },
+  cloud: { label: 'All in the cloud', text: 'Files live in the cloud and download when you open them (kept here for a day). Opening one needs a connection.' },
+};
+
+/** Settings → Sync: cross-device sync (the Mac that owns the cloud decides), where this device keeps its files
+ *  (src/lib/storageModes.ts) and when they download */
+function StorageRows({ st, setSt, setErr }: { st: SyncStatus; setSt: (s: SyncStatus) => void; setErr: (e: string) => void }) {
+  const save = async (patch: Parameters<typeof saveSync>[0]) => {
+    setErr('');
+    try {
+      setSt(await saveSync(patch));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const pickStorage = async (m: StorageMode) => {
+    if (m === st.storage) return;
+    if (m !== 'local') {
+      const ok = await confirmDialog({
+        title: m === 'cloud' ? 'Keep files only in the cloud?' : `Keep only the last ${RECENT_DAYS} days on this device?`,
+        body:
+          'Files that are only in the cloud can’t be opened without an internet connection, and a backup made on this device won’t contain them. ' +
+          'Notes, flashcards, quizzes, every list and the previews stay on this device. A file is removed here only after the cloud has it.',
+        ok: 'Switch',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    await save({ storage: m });
+  };
+  const local = st.storage !== 'cloud';
+  return (
+    <>
+      <div className="set-row" data-sid="sync-devices">
+        <div>
+          <b>Other devices</b>
+          <p className="muted">
+            {st.primary
+              ? st.crossDevice
+                ? 'Cross-device sync is on: your iPad, iPhone and other Macs connected with the code stay the same as this Mac. When one connects, its data and this Mac’s are combined.'
+                : 'Off: the cloud only keeps this Mac’s data. Switch on to connect your iPad and iPhone; every device then has the same, live.'
+              : st.crossDevice
+                ? 'Cross-device sync is on (switched on your Mac).'
+                : 'Cross-device sync is off on your Mac, so this device is paused. Switch it on there: MyStudy → Settings → Sync.'}
+          </p>
+        </div>
+        {st.primary && (
+          <button
+            role="switch"
+            aria-checked={st.crossDevice}
+            className={`switch ${st.crossDevice ? 'on' : ''}`}
+            onClick={() => void save({ crossDevice: !st.crossDevice })}
+            aria-label="Cross-device sync"
+          />
+        )}
+      </div>
+      <div className="set-row" data-sid="sync-storage">
+        <div>
+          <b>Storage on this device</b>
+          <p className="muted">
+            {STORAGE[st.storage].text} {st.files.total ? `${st.files.local} of ${st.files.total} files are here${st.downloading ? `, ${st.downloading} downloading` : ''}.` : ''}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Storage on this device">
+          {(['local', 'recent', 'cloud'] as const).map((m) => (
+            <button key={m} role="radio" aria-checked={st.storage === m} className={st.storage === m ? 'on' : ''} onClick={() => void pickStorage(m)}>
+              {STORAGE[m].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {local && (
+        <div className="set-row">
+          <div>
+            <b>Download</b>
+            <p className="muted">
+              {st.download === 'complete'
+                ? 'Complete: every file this device keeps is downloaded in the background as soon as it is in the cloud.'
+                : 'Dynamic: a file downloads the first time you open it. Lists and previews show everything right away.'}
+            </p>
+          </div>
+          <div className="seg-pick" role="radiogroup" aria-label="Download">
+            {(['complete', 'dynamic'] as const).map((m) => (
+              <button key={m} role="radio" aria-checked={st.download === m} className={st.download === m ? 'on' : ''} onClick={() => void save({ download: m })}>
+                {m === 'complete' ? 'Complete' : 'Dynamic'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {st.files.cloudOnly > 0 && (
+        <div className="set-row">
+          <div>
+            <b>Download everything now</b>
+            <p className="muted">
+              {st.files.cloudOnly} file{st.files.cloudOnly === 1 ? ' is' : 's are'} only in the cloud.{' '}
+              {st.storage === 'local' ? 'Fetch them all at once.' : st.storage === 'recent' ? `Fetch the ones from the last ${RECENT_DAYS} days at once.` : 'Fetch them all for now (they leave again after a day unused).'}
+            </p>
+          </div>
+          <button
+            className="btn"
+            onClick={async () => {
+              try {
+                const r = await downloadAllFiles();
+                setSt(r);
+                toast(r.queued ? `Downloading ${r.queued} file${r.queued === 1 ? '' : 's'}…` : 'Nothing to download');
+              } catch (e) {
+                setErr((e as Error).message);
+              }
+            }}
+          >
+            Download
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Settings → Shortcuts: page letters and the favourite actions on ⌘1 … ⌘0 (lib/shortcuts.ts) */
 function ShortcutSettings() {
   const { ui, setUi } = useUi();
@@ -392,12 +797,12 @@ function ShortcutSettings() {
   };
   const free = ACTIONS.filter((a) => !favs.includes(a.id)).sort((a, b) => a.title.localeCompare(b.title));
   return (
-    <section className="set-group" id="shortcuts">
+    <section className="set-group" id="shortcuts" data-sid="shortcuts">
       <h2>Shortcuts</h2>
       <p className="muted">
         Up to {MAX_FAVORITES} favourite actions run with {favKeyLabel(0)} … {favKeyLabel(9)}. Add one here or with the star next to an action in the search ({MOD}K). “Open a fixed note…” puts one note of your choice on a key.
       </p>
-      <div className="fav-list">
+      <div className="fav-list" data-sid="favorites">
         {favs.map((id, i) => {
           const a = ACTIONS.find((x) => x.id === id);
           const noteFav = isNoteFav(id);
@@ -455,7 +860,7 @@ function ShortcutSettings() {
           </div>
         )}
       </div>
-      <div className="set-row col">
+      <div className="set-row col" data-sid="nav-keys">
         <div>
           <b>Go to a page</b>
           <p className="muted">Letters, so the number keys stay free for your favourites.</p>
@@ -542,9 +947,9 @@ function BackupSettings() {
   const { data } = useStore();
   const last = Number(ui['backup.last'] || 0);
   return (
-    <section className="set-group">
+    <section className="set-group" data-sid="backups">
       <h2>Backups and Bin</h2>
-      <div className="set-row">
+      <div className="set-row" data-sid="backup-remind">
         <div>
           <b>Monthly backup reminder</b>
           <p className="muted">
@@ -559,7 +964,7 @@ function BackupSettings() {
           aria-label="Monthly backup reminder"
         />
       </div>
-      <div className="set-row">
+      <div className="set-row" data-sid="backup-now">
         <div>
           <b>Back up now</b>
           <p className="muted">{ui['backup.dir'] ? `Last place: ${ui['backup.dir']}` : 'Default: Documents → MyStudy Backups.'}</p>
@@ -569,7 +974,7 @@ function BackupSettings() {
         </button>
       </div>
       {!NATIVE && (
-        <div className="set-row">
+        <div className="set-row" data-sid="backup-restore">
           <div>
             <b>Restore from a backup</b>
             <p className="muted">Puts a backup’s pages, PDFs and flashcards back in place. Your current data is saved as a backup first.</p>
@@ -579,7 +984,7 @@ function BackupSettings() {
           </button>
         </div>
       )}
-      <div className="set-row">
+      <div className="set-row" data-sid="bin">
         <div>
           <b>Bin</b>
           <p className="muted">
@@ -610,9 +1015,9 @@ function DemoSettings() {
     toast('Examples moved to the Bin', { label: 'Open the Bin', run: () => nav.go('bin') });
   };
   return (
-    <section className="set-group">
+    <section className="set-group" data-sid="demo">
       <h2>Demo mode</h2>
-      <div className="set-row">
+      <div className="set-row" data-sid="demo-on">
         <div>
           <b>Show sample data</b>
           <p className="muted">
@@ -623,7 +1028,7 @@ function DemoSettings() {
         <button role="switch" aria-checked={demo} className={`switch ${demo ? 'on' : ''}`} onClick={() => setDemo(!demo)} aria-label="Demo mode" />
       </div>
       {examples && (
-        <div className="set-row">
+        <div className="set-row" data-sid="demo-examples">
           <div>
             <b>Remove the examples</b>
             <p className="muted">Your library still has the example pages and set MyStudy made on its first start. They are in demo mode now.</p>
@@ -642,9 +1047,9 @@ function NoteSettings() {
   const { ui, setUi } = useUi();
   const spacing = ui['notes.lineSpacing'] === 'roomy' ? 'roomy' : 'tight';
   return (
-    <section className="set-group">
+    <section className="set-group" data-sid="notes">
       <h2>Notes</h2>
-      <div className="set-row">
+      <div className="set-row" data-sid="line-spacing">
         <div>
           <b>Line spacing</b>
           <p className="muted">
@@ -665,22 +1070,135 @@ function NoteSettings() {
   );
 }
 
+/** Settings → Design: design A's start page, A's cards (default) or B's sidebar of folders */
+function StartStyleRow() {
+  const { data, update } = useStore();
+  const a = data.settings.design === 'dusk';
+  const style = data.settings.startStyle ?? 'cards';
+  const pick = (v: StartStyle) => update((d) => ({ ...d, settings: { ...d.settings, startStyle: v } }));
+  return (
+    <div className={`set-row ${a ? '' : 'is-off'}`} data-sid="start-page">
+      <div>
+        <b>Start page</b>
+        <p className="muted">
+          {!a
+            ? 'Only in design A: B has its own start page with the search.'
+            : style === 'cards'
+              ? '1: Continue, Due today and Today’s appointments as cards, with the rail beside them.'
+              : '2: its own sidebar of folders and a drop zone; the sidebar turns into the rail on the other pages.'}
+        </p>
+      </div>
+      <div className="seg-pick" role="radiogroup" aria-label="Start page">
+        {(['cards', 'sidebar'] as const).map((v) => (
+          <button key={v} role="radio" disabled={!a} aria-checked={style === v} className={style === v ? 'on' : ''} onClick={() => pick(v)}>
+            {v === 'cards' ? '1 · Cards' : '2 · Sidebar'}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Settings → Design → Theme: every colour theme as a swatch tile (lib/themes.ts) */
+function ThemePicker() {
+  const { data, update } = useStore();
+  const on = themeOf(data.settings).id;
+  const pick = (id: string) => update((d) => ({ ...d, settings: { ...d.settings, theme: id } }));
+  const groups: [string, ThemeDef[]][] = [
+    ['MyStudy', THEMES.filter((t) => !t.cal)],
+    ['From MyCalendar', THEMES.filter((t) => t.cal)],
+  ];
+  return (
+    <div className="theme-picker" data-sid="theme-pick">
+      {groups.map(([label, list]) => (
+        <div key={label}>
+          <p className="muted theme-group">{label}</p>
+          <div className="theme-grid" role="radiogroup" aria-label={`Themes: ${label}`}>
+            {list.map((t) => (
+              <button key={t.id} role="radio" aria-checked={on === t.id} className={`theme-opt ${on === t.id ? 'on' : ''}`} onClick={() => pick(t.id)} title={t.blurb}>
+                <span className="theme-swatch" style={{ background: swatch(t) }} />
+                <span className="theme-name">{t.name}</span>
+                <span className="muted theme-blurb">{t.blurb}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Settings → Comments: ask before marking a comment done (lib/comments.ts CONFIRM_KEY) */
+function CommentSettings() {
+  const { ui, setUi } = useUi();
+  const on = ui['comments.confirmResolve'] === '1';
+  const shownAll = ui['comments.show'] !== '0';
+  const gone = ui['comments.showDeleted'] !== '0';
+  return (
+    <section className="set-group" data-sid="comments">
+      <h2>Comments</h2>
+      <div className="set-row" data-sid="comments-confirm">
+        <div>
+          <b>Ask before marking a comment done</b>
+          <p className="muted">{on ? 'A small dialog asks first when you tick a comment off.' : 'Ticking a comment off marks it done at once (with Undo).'} Done comments stay in the document’s comment history.</p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Ask before marking a comment done">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={on === v} className={on === v ? 'on' : ''} onClick={() => setUi('comments.confirmResolve', v ? '1' : '0')}>
+              {v ? 'Ask' : 'Don’t ask'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row" data-sid="comments-show">
+        <div>
+          <b>Show comments</b>
+          <p className="muted">Beside notes, pages and PDFs. Same as the speech bubble in a document’s top bar.</p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Show comments">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={shownAll === v} className={shownAll === v ? 'on' : ''} onClick={() => setUi('comments.show', v ? '1' : '0')}>
+              {v ? 'Shown' : 'Hidden'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row" data-sid="comments-deleted">
+        <div>
+          <b>Deleted comments in the history</b>
+          <p className="muted">
+            {gone ? 'The comment history lists deleted comments too, each with a button that restores it.' : 'The comment history leaves deleted comments out.'} They are kept either way, so
+            turning this back on shows them again.
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Deleted comments in the history">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={gone === v} className={gone === v ? 'on' : ''} onClick={() => setUi('comments.showDeleted', v ? '1' : '0')}>
+              {v ? 'Show' : 'Hide'}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 
 /** Settings → Notebooks: the paper new notebooks and "+ Page" use, imported custom papers (lib/notebook.ts), and how writing behaves (components/notebook/inkPrefs.ts) */
 function NotebookSettings() {
   const pp = usePapers();
   const ink = useInkPrefs();
   return (
-    <section className="set-group" id="notebooks">
+    <section className="set-group" id="notebooks" data-sid="notebooks">
       <h2>Notebooks</h2>
       <p className="muted">
         New notebooks and “+ Page” use this paper ({paperLabel(pp.paper, pp.papers)}). Import an image or a PDF page to use as your own paper; each page can still be changed in its ⋯ menu.
       </p>
-      <div className="set-papers">
+      <div className="set-papers" data-sid="nb-paper">
         <PaperPicker value={pp.paper} papers={pp.papers} busy={pp.busy} onPick={pp.setDefault} onImport={() => void pp.importOne()} onRemove={(p) => void pp.remove(p)} />
       </div>
       <h3 className="set-sub">Writing</h3>
-      <div className="set-ink">
+      <div className="set-ink" data-sid="nb-writing">
         <label className="ink-slider">
           <span>
             Smoothing <b>{Math.round(ink.prefs.smoothing * 100) || 'Off'}{ink.prefs.smoothing ? ' %' : ''}</b>

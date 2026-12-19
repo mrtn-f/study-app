@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
 import { NATIVE } from '../native/platform';
+import { usePhone } from '../native/PhoneShell';
 import type { Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
@@ -29,6 +30,8 @@ import { focusTitle } from './notes/NoteEditor';
 import { confirmDialog } from './Confirm';
 import { pickNote, useNoteSelection } from './notes/Selection';
 import { openNoteImport } from './notes/ImportNotes';
+import { usePinDrag } from './notes/PinDrag';
+import { sortPinned } from '../lib/notes';
 
 
 
@@ -55,7 +58,9 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   // Notes: ⌘-click / ⇧-click picks several notes (the bar at the bottom acts on them, notes/Selection.tsx)
   const sel = useNoteSelection();
   const prefix = isPages ? 'pnav' : 'nav';
-  const collapsed = ui[`${prefix}.collapsed`] === '1';
+  // the iPhone shows the navigator as a full screen list (or not at all): there is nothing to collapse it into
+  const phone = usePhone();
+  const collapsed = ui[`${prefix}.collapsed`] === '1' && !phone;
   const open = useMemo(() => new Set((ui[`${prefix}.open`] ?? '').split(',').filter(Boolean)), [ui, prefix]);
   const toggle = (id: string, force?: boolean) => {
     const s = new Set(open);
@@ -104,6 +109,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
 
   const mine = isPages ? inPages : inLibrary;
   const items = data.items.filter(mine);
+  const pinDrag = usePinDrag(isPages ? sortPinned(items).map((i) => i.id) : [], 'y');
   const folders = data.folders.filter(mine);
   const query = q.trim().toLowerCase();
   const hits = query ? items.filter((i) => i.title.toLowerCase().includes(query) || (i.kind === 'note' && i.content?.toLowerCase().includes(query))) : [];
@@ -250,8 +256,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   if (hoverMode) return <LiquidNav hold={busy}>{full('overlay')}</LiquidNav>;
   if (collapsed)
     return (
-      <button className="navigator slim" onClick={() => setUi(`${prefix}.collapsed`, '0')} aria-label="Open the navigator" title="Open the navigator">
-        <Icon name="chevronRight" size={12} stroke={2.4} />
+      <button className="navigator slim" onClick={() => setUi(`${prefix}.collapsed`, '0')} aria-label={isPages ? 'Show the notes sidebar' : 'Show the files sidebar'} title="Open the navigator">
+        <Icon name={NATIVE ? 'sidebar' : 'chevronRight'} size={NATIVE ? 20 : 12} stroke={NATIVE ? 1.9 : 2.4} />
       </button>
     );
   return full('');
@@ -278,17 +284,19 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     );
   }
 
-  function renderItem(i: Item, depth: number) {
+  function renderItem(i: Item, depth: number, pin?: ReturnType<typeof usePinDrag>) {
     return (
       <div
         key={i.id}
         data-id={i.id}
-        className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''} ${isPages && sel.has(i.id) ? 'ns-on' : ''} ${isPages && depth ? 'in-coll' : ''}`}
+        data-pin={pin ? i.id : undefined}
+        className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''} ${isPages && sel.has(i.id) ? 'ns-on' : ''} ${isPages && depth ? 'in-coll' : ''} ${pin ? `pin-row ${pin.cls(i.id)}` : ''}`}
         style={{ paddingLeft: 10 + depth * (isPages ? 26 : 16), ...(isPages && depth ? { '--guide': `${10 + (depth - 1) * 16 + 5}px` } : {}) } as CSSProperties}
         data-nid={isPages ? i.id : undefined}
         tabIndex={0}
         draggable
         onDragStart={(e) => {
+          if (pin) return pin.start(e, i.id);
           e.dataTransfer.setData(ITEM_MIME, i.id);
           e.dataTransfer.effectAllowed = 'copyMove';
         }}
@@ -388,7 +396,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   }
 
   function full(extra: string) {
-    const pinned = isPages ? items.filter((i) => i.pinned) : [];
+    const pinned = isPages ? sortPinned(items) : [];
     const temp = isPages ? items.filter((i) => i.expiresAt && !i.pinned).sort((a, b) => a.expiresAt! - b.expiresAt!) : [];
     // pages without a folder that are already listed under Pinned / Temporary aren't repeated
     const loose = itemsIn(null).filter((i) => !i.pinned && !i.expiresAt);
@@ -409,7 +417,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             <Icon name="search" size={14} stroke={2.2} />
             <input placeholder={isPages ? 'Find a note' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
-          {!hoverMode && (
+          {!hoverMode && !phone && (
             <button className="nav-collapse" onClick={() => setUi(`${prefix}.collapsed`, '1')} aria-label="Collapse the navigator" title="Collapse">
               <Icon name="chevronLeft" size={14} stroke={2.2} />
             </button>
@@ -463,7 +471,10 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
               {pinned.length > 0 && (
                 <>
                   <p className="k">PINNED</p>
-                  {pinned.map((i) => renderItem(i, 0))}
+                  {/* its own list: dragging here only reorders the pins, the notes stay in their collections */}
+                  <div className="nav-pins" {...pinDrag.box}>
+                    {pinned.map((i) => renderItem(i, 0, pinDrag))}
+                  </div>
                 </>
               )}
               {temp.length > 0 && (
@@ -482,6 +493,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             </>
           )}
         </div>
+        {/* touch screens have no hover, so no "Auto minimize" there */}
+        {!NATIVE && (
         <div className="nav-foot">
           <button
             className="nav-mode"
@@ -495,6 +508,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             Auto minimize
           </button>
         </div>
+        )}
         {newPage &&
           (isPages ? (
             <NewPagePop at={newPage} space={space} folderId={selFolder} onClose={() => setNewPage(null)} onCreate={createPage} />
