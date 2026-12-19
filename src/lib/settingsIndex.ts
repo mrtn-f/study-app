@@ -17,7 +17,7 @@ export interface SettingsCatDef {
 export const SETTINGS_CATS: SettingsCatDef[] = [
   { id: 'look', label: 'Appearance', icon: 'palette', blurb: 'Design, colour theme and app logo' },
   { id: 'notes', label: 'Notes and documents', icon: 'page', blurb: 'Notes, comments and notebooks' },
-  { id: 'cards', label: 'Flashcards', icon: 'cards', blurb: 'New cards per day and highlights' },
+  { id: 'cards', label: 'Flashcards', icon: 'cards', blurb: 'Review options moved to the Flashcards page' },
   { id: 'shortcuts', label: 'Shortcuts', icon: 'sliders', blurb: 'Favourite actions and page keys' },
   { id: 'claude', label: 'Claude', icon: 'sparkle', blurb: 'Deck Tailor and the connector' },
   { id: 'connections', label: 'Sync and calendar', icon: 'calendar', blurb: 'Azure sync and MyCalendar' },
@@ -67,7 +67,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'comments-show', section: 'comments', label: 'Show comments', hint: 'Beside notes, pages and PDFs', keywords: 'hide comments underline speech bubble' },
   { id: 'nb-paper', section: 'notebooks', label: 'Paper for new notebooks', hint: 'Lined, grid, dark or your own', keywords: 'notebook paper template lined grid dotted dark custom import background page' },
   { id: 'nb-writing', section: 'notebooks', label: 'Writing', hint: 'Smoothing, tidy handwriting, shapes, finger drawing', keywords: 'pencil pen ink smoothing tidy handwriting shape finger palm undo redo taps stabiliser' },
-  { id: 'new-per-day', section: 'flashcards', label: 'New cards per day', keywords: 'review limit daily new cards srs' },
+  { id: 'new-per-day', section: 'flashcards', label: 'New cards per day', hint: 'Now in Flashcards → Review options', keywords: 'review limit daily new cards srs options order per set superset' },
   { id: 'highlights', section: 'flashcards', label: 'Highlights', hint: 'Marker or reveal, letter stretch, cursor speed', keywords: 'highlight marker reveal stretch speed shimmer cursor' },
   { id: 'favorites', section: 'shortcuts', label: 'Favourite actions', hint: '⌘1 … ⌘0, also a fixed note', keywords: 'favourite favorite star hotkey keys fixed note command' },
   { id: 'nav-keys', section: 'shortcuts', label: 'Go to a page', hint: 'Page keys like ⌥⌘S', keywords: 'keyboard shortcut letters navigation page keys' },

@@ -18,7 +18,8 @@ import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
 import { settingsFrom, themeOf } from '../src/lib/themes';
 import { DECK_COLORS } from '../src/lib/palette';
-import { dueCount } from '../src/lib/srs';
+import { queueFor } from '../src/lib/derived';
+import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, STUDY_DEFAULTS } from '../src/lib/studyOptions';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
@@ -49,7 +50,11 @@ unless the user asks for another language; the Card Markdown keywords themselves
 Organising: put new sets where they belong — pass "superset" (a path like "Uni / Winter term / Linear Algebra", created
 if missing) to flashcards_import_set, or move sets later with flashcards_organize. Sets the user is not studying right
 now can be made inactive (they stay out of "Review all"; in the app they sit in the Inactive section). Quizzes are shown
-by topic = the Library folder of their documents, so link quizzes to their documents. Use study_overview first to see the existing folders,
+by topic = the Library folder of their documents, so link quizzes to their documents.
+Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
+aside cards forgotten too often, timing) live on the Flashcards page in the app, for all sets and for each superset and
+set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are
+budgets shared by everything below the level that sets them. Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
@@ -175,15 +180,21 @@ server.registerTool(
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
     const pinRank = new Map(sortPinned(pages).map((x, k) => [x.id, k + 1]));
     if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ` · pinned #${pinRank.get(i.id)}` : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}${i.comments?.some((c) => !c.resolved) ? ` · ${i.comments.filter((c) => !c.resolved).length} open comment(s)` : ''}`));
-    lines.push('', '## Flashcard supersets', ...(d.deckGroups.length ? d.deckGroups.map((g) => `- ${pathLabel(d, g.id).replace(/ › /g, ' / ')} (${g.id})`) : ['(none)']));
+    const opts = (o: string) => {
+      const t = optionsSummary(d, o);
+      return t ? ` · own review options: ${t}` : '';
+    };
+    lines.push('', '## Flashcard supersets', ...(d.deckGroups.length ? d.deckGroups.map((g) => `- ${pathLabel(d, g.id).replace(/ › /g, ' / ')} (${g.id})${opts(`g:${g.id}`)}`) : ['(none)']));
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
       const cs = d.cards.filter((c) => c.deckId === k.id);
       lines.push(
-        `- ${k.title} (${k.id}) · ${cs.length} cards · ${dueCount(cs, d.settings.newPerDay)} due today` +
-          `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}`,
+        `- ${k.title} (${k.id}) · ${cs.length} cards · ${queueFor(d, k.id).length} due today` +
+          `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}${opts(k.id)}`,
       );
     }
+    const rootOpts = optionsSummary(d, 'root');
+    lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset).`);
     const sy = syncStatus();
     lines.push(
       '',
@@ -428,6 +439,68 @@ server.registerTool(
       (id) => d.items.find((i) => i.id === id)?.title,
     );
     return text(md);
+  },
+);
+
+server.registerTool(
+  'flashcards_review_options',
+  {
+    description:
+      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, setting aside cards forgotten too often, and the timing of answers. A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
+    inputSchema: {
+      target: z.string().describe('"all" for all sets, a superset path / title / id, or a set title / id'),
+      newPerDay: z.number().int().min(0).nullable().optional().describe('New cards per day'),
+      reviewsPerDay: z.number().int().min(0).nullable().optional().describe('Reviews per day (0 = no limit)'),
+      newOrder: z.enum(['added', 'random']).nullable().optional(),
+      reviewOrder: z.enum(['due', 'random', 'hardest', 'set']).nullable().optional().describe('due = oldest due first, hardest = lowest ease first, set = one set after another'),
+      newMix: z.enum(['after', 'before', 'mixed']).nullable().optional().describe('Where new cards go in a session'),
+      direction: z.enum(['front', 'back', 'both']).nullable().optional().describe('Question cards: ask the front, the back, or either side'),
+      types: z.array(z.enum(['basic', 'mc', 'gap', 'tf'])).nullable().optional().describe('Card types that are studied'),
+      leechLapses: z.number().int().min(0).nullable().optional().describe('Set a card aside after it was forgotten this many times (0 = never)'),
+      againMinutes: z.number().int().min(1).nullable().optional(),
+      hardMinutes: z.number().int().min(1).nullable().optional(),
+      graduatingDays: z.number().int().min(1).nullable().optional(),
+      easyDays: z.number().int().min(1).nullable().optional(),
+      maxDays: z.number().int().min(1).nullable().optional(),
+      intervalPercent: z.number().int().min(50).max(300).nullable().optional(),
+      reset: z.boolean().optional(),
+    },
+  },
+  async ({ target, reset, ...patch }) => {
+    let msg = '';
+    update((d0) => {
+      let d = d0;
+      const t = target.trim();
+      let owner = '';
+      if (/^(all|all sets|root)$/i.test(t)) owner = 'root';
+      else {
+        const k = findDeck(d, t);
+        const g =
+          d.deckGroups.find((x) => x.id === t) ??
+          d.deckGroups.find((x) => pathLabel(d, x.id).toLowerCase() === t.replace(/\s*\/\s*/g, ' › ').toLowerCase()) ??
+          d.deckGroups.find((x) => x.title.toLowerCase() === t.toLowerCase());
+        owner = k ? k.id : g ? `g:${g.id}` : '';
+      }
+      if (!owner) {
+        msg = `No set or superset called "${target}".`;
+        return d;
+      }
+      const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v === null ? undefined : v]));
+      if (reset) d = resetOptions(d, owner);
+      if (Object.keys(given).length) d = setOptions(d, owner, sanitizeOptions(given));
+      const own = ownOptions(d, owner);
+      const eff = effectiveOptions(d, owner);
+      const changed = reset || Object.keys(given).length > 0;
+      msg = [
+        `${changed ? 'Updated' : 'Review options of'} ${ownerTitle(d, owner)}${owner === 'root' ? '' : owner.startsWith('g:') ? ' (superset)' : ' (set)'}.`,
+        `Own options: ${Object.keys(own).length ? JSON.stringify(own) : 'none (inherits everything)'}`,
+        `In effect: ${JSON.stringify(eff)}`,
+        `Defaults: ${JSON.stringify(STUDY_DEFAULTS)}`,
+        `Due today: ${queueFor(d, owner === 'root' ? '' : owner).length} cards.`,
+      ].join('\n');
+      return d;
+    });
+    return text(msg);
   },
 );
 

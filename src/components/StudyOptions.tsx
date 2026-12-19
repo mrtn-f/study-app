@@ -1,0 +1,432 @@
+/*
+ * Flashcards → Review options: the options of "All sets", one superset or one set (lib/studyOptions.ts).
+ * Open with openStudyOptions(owner): 'root', 'g:<superset id>' or a set id (⚙ on the Flashcards page, ⌘K).
+ *
+ * A value set here is the level's own; an empty field / dimmed choice shows what it inherits and from where. Daily
+ * limits are budgets for everything below the level that sets them. "All sets" also holds how highlights appear on
+ * cards (ui 'cards.hl*', HighlightSweep.tsx).
+ */
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { CardType, Dataset, StudyOptions } from '../types';
+import { useStore, useUi } from '../store';
+import {
+  STUDY_DEFAULTS,
+  ownOptions,
+  ownerChain,
+  ownerTitle,
+  resetOptions,
+  resolveOption,
+  sanitizeOptions,
+  setOptions,
+  type OptionsOwner,
+  type StudyKey,
+} from '../lib/studyOptions';
+import { decksInGroup, groupPath, subtreeGroupIds } from '../lib/supersets';
+import { queueFor } from '../lib/derived';
+import { isNew, previewLabel } from '../lib/srs';
+import { newSrs } from '../lib/importers';
+import { useHighlightPrefs } from './HighlightSweep';
+import { CardView } from './CardView';
+import { Icon } from './Icon';
+import { confirmDialog } from './Confirm';
+
+const EVENT = 'mystudy:study-options';
+let handoff: OptionsOwner = 'root';
+
+/** opens the review options of 'root' (All sets), 'g:<superset id>' or a set id */
+export function openStudyOptions(owner: OptionsOwner = 'root') {
+  handoff = owner;
+  window.dispatchEvent(new Event(EVENT));
+}
+
+export function StudyOptionsHost() {
+  const [owner, setOwner] = useState<OptionsOwner | null>(null);
+  useEffect(() => {
+    const on = () => setOwner(handoff);
+    window.addEventListener(EVENT, on);
+    return () => window.removeEventListener(EVENT, on);
+  }, []);
+  if (owner === null) return null;
+  return createPortal(<StudyOptionsDialog key={owner} owner={owner} onOwner={setOwner} onClose={() => setOwner(null)} />, document.body);
+}
+
+const TYPE_LABEL: Record<CardType, string> = { basic: 'Question', mc: 'Multiple choice', gap: 'Gaps', tf: 'True / false' };
+
+type Choice<V extends string> = { v: V; label: string };
+
+function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; onOwner: (o: OptionsOwner) => void; onClose: () => void }) {
+  const { data, update } = useStore();
+  const [advanced, setAdvanced] = useState(false);
+  const exists = owner === 'root' || (owner.startsWith('g:') ? data.deckGroups.some((g) => g.id === owner.slice(2)) : data.decks.some((k) => k.id === owner));
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+  useEffect(() => {
+    if (!exists) onClose();
+  }, [exists, onClose]);
+  if (!exists) return null;
+
+  const own = ownOptions(data, owner);
+  const isRoot = owner === 'root';
+  const kind = isRoot ? 'all sets' : owner.startsWith('g:') ? 'superset' : 'set';
+  const set = (patch: Partial<Record<StudyKey, unknown>>) => update((d) => setOptions(d, owner, sanitizeOptions(patch)));
+  const chain = ownerChain(data, owner);
+  const parents = chain.slice(1);
+  const scope = isRoot ? '' : owner;
+  const queue = queueFor(data, scope);
+  const freshToday = queue.filter(isNew).length;
+
+  /** where an inherited value comes from */
+  const fromLabel = (key: StudyKey) => {
+    const r = resolveOption(data, owner, key);
+    if (r.from === owner) return '';
+    return r.from ? `from ${ownerTitle(data, r.from)}` : 'default';
+  };
+  const reset = (key: StudyKey) =>
+    own[key] !== undefined && !(isRoot && key === 'newPerDay' && own.newPerDay === STUDY_DEFAULTS.newPerDay) ? (
+      <button className="so-reset" title={isRoot ? 'Back to the default' : 'Inherit again'} aria-label="Reset" onClick={() => set({ [key]: undefined })}>
+        <Icon name="undo" size={13} />
+      </button>
+    ) : null;
+
+  // sets / supersets below that set options themselves (only for supersets and All sets)
+  const below = belowWithOptions(data, owner);
+
+  const row = (key: StudyKey, title: string, desc: ReactNode, control: ReactNode) => (
+    <div className="set-row so-row" key={key}>
+      <div>
+        <b>
+          {title}
+          {own[key] === undefined && <span className="so-from">{fromLabel(key)}</span>}
+        </b>
+        <p className="muted">{desc}</p>
+      </div>
+      <span className="so-ctl">
+        {reset(key)}
+        {control}
+      </span>
+    </div>
+  );
+
+  const num = (key: StudyKey, opts: { min: number; max: number; unit?: string; empty?: string }) => {
+    const r = resolveOption(data, owner, key);
+    const mine = own[key] as number | undefined;
+    return (
+      <span className="so-num">
+        <input
+          type="number"
+          min={opts.min}
+          max={opts.max}
+          value={mine ?? ''}
+          placeholder={opts.empty ?? String(r.value)}
+          onChange={(e) => set({ [key]: e.target.value === '' ? undefined : Number(e.target.value) })}
+          aria-label={key}
+        />
+        {opts.unit && <span className="muted">{opts.unit}</span>}
+      </span>
+    );
+  };
+
+  const seg = <V extends string>(key: StudyKey, choices: Choice<V>[]) => {
+    const r = resolveOption(data, owner, key);
+    const mine = own[key] !== undefined;
+    return (
+      <div className="seg-pick" role="radiogroup" aria-label={key}>
+        {choices.map((c) => (
+          <button
+            key={c.v}
+            role="radio"
+            aria-checked={r.value === c.v}
+            className={r.value === c.v ? (mine ? 'on' : 'on inh') : ''}
+            onClick={() => set({ [key]: c.v })}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
+  /** a daily budget: shown with the nearest level above that limits it */
+  const limitDesc = (key: 'newPerDay' | 'reviewsPerDay', what: string) => {
+    const cap = parents.find((o) => {
+      const v = ownOptions(data, o)[key];
+      return typeof v === 'number' && (key === 'newPerDay' || v > 0);
+    });
+    const capV = cap ? (ownOptions(data, cap)[key] as number) : undefined;
+    const base =
+      owner === 'root'
+        ? `How many ${what} you get each day over all sets together.`
+        : `Caps this ${kind}${owner.startsWith('g:') ? ' and everything inside it together' : ''}. Empty = no own limit.`;
+    return cap && !isRoot ? `${base} Also within ${ownerTitle(data, cap)}’s ${capV} a day.` : base;
+  };
+
+  const types = resolveOption(data, owner, 'types');
+  const typesMine = own.types !== undefined;
+  const typeOn = new Set(types.value);
+  const toggleType = (t: CardType) => {
+    const next = typeOn.has(t) ? types.value.filter((x) => x !== t) : [...types.value, t];
+    if (next.length) set({ types: next });
+  };
+
+  const sched = {
+    againMinutes: own.againMinutes,
+    hardMinutes: own.hardMinutes,
+    graduatingDays: own.graduatingDays,
+    easyDays: own.easyDays,
+    maxDays: own.maxDays,
+    intervalPercent: own.intervalPercent,
+  };
+  const ownCount = Object.keys(own).filter((k) => !(isRoot && k === 'newPerDay')).length;
+  const eff = Object.fromEntries((['againMinutes', 'hardMinutes', 'graduatingDays', 'easyDays', 'maxDays', 'intervalPercent'] as const).map((k) => [k, resolveOption(data, owner, k).value]));
+
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal so-modal" role="dialog" aria-label="Review options">
+        <div className="so-head">
+          <div>
+            <p className="eyebrow">REVIEW OPTIONS</p>
+            <h2>{ownerTitle(data, owner)}</h2>
+            {!isRoot && (
+              <p className="so-path muted">
+                Inherits from{' '}
+                {parents.map((o, i) => (
+                  <span key={o}>
+                    {i > 0 && ' › '}
+                    <button className="so-link" onClick={() => onOwner(o)}>
+                      {ownerTitle(data, o)}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            )}
+            {isRoot && <p className="so-path muted">Every set uses these unless it or its superset sets its own.</p>}
+          </div>
+          <button className="icon-btn" aria-label="Close" onClick={onClose}>
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+        <p className="so-today">
+          <Icon name="cards" size={14} /> Today: <b>{queue.length}</b> to study{freshToday ? ` · ${freshToday} new` : ''}
+        </p>
+
+        <h3 className="so-sec">Daily limits</h3>
+        {row('newPerDay', 'New cards per day', limitDesc('newPerDay', 'never-seen cards'), num('newPerDay', { min: 0, max: 9999, empty: isRoot ? String(STUDY_DEFAULTS.newPerDay) : '–' }))}
+        {row('reviewsPerDay', 'Reviews per day', limitDesc('reviewsPerDay', 'due reviews') + (isRoot ? ' 0 or empty = no limit.' : ''), num('reviewsPerDay', { min: 0, max: 9999, empty: isRoot ? 'no limit' : '–' }))}
+
+        <h3 className="so-sec">Order</h3>
+        {row(
+          'newOrder',
+          'New cards',
+          'In the order they were added, or shuffled (a new shuffle each day).',
+          seg('newOrder', [
+            { v: 'added', label: 'As added' },
+            { v: 'random', label: 'Random' },
+          ]),
+        )}
+        {row(
+          'reviewOrder',
+          'Reviews',
+          'Oldest due first, shuffled, the hardest cards first (lowest ease), or one set after the other.',
+          seg('reviewOrder', [
+            { v: 'due', label: 'Due' },
+            { v: 'random', label: 'Random' },
+            { v: 'hardest', label: 'Hardest' },
+            { v: 'set', label: 'By set' },
+          ]),
+        )}
+        {row(
+          'newMix',
+          'New cards come',
+          'After the reviews, before them, or spread between them.',
+          seg('newMix', [
+            { v: 'after', label: 'After' },
+            { v: 'before', label: 'Before' },
+            { v: 'mixed', label: 'Mixed' },
+          ]),
+        )}
+
+        <h3 className="so-sec">Cards</h3>
+        {row(
+          'direction',
+          'Ask question cards',
+          'Show the front and ask for the back, the other way round, or either side (picked per card each day). Other card types are always asked as written.',
+          seg('direction', [
+            { v: 'front', label: 'Front → back' },
+            { v: 'back', label: 'Back → front' },
+            { v: 'both', label: 'Both' },
+          ]),
+        )}
+        <div className="set-row so-row">
+          <div>
+            <b>
+              Card types{!typesMine && <span className="so-from">{fromLabel('types')}</span>}
+            </b>
+            <p className="muted">Only these types are studied; the others wait.</p>
+          </div>
+          <span className="so-ctl">
+            {reset('types')}
+            <span className="so-chips">
+              {(['basic', 'mc', 'gap', 'tf'] as CardType[]).map((t) => (
+                <button key={t} className={`so-chip ${typeOn.has(t) ? 'on' : ''} ${typesMine ? '' : 'inh'}`} aria-pressed={typeOn.has(t)} onClick={() => toggleType(t)}>
+                  {TYPE_LABEL[t]}
+                </button>
+              ))}
+            </span>
+          </span>
+        </div>
+        {row(
+          'leechLapses',
+          'Set aside hard cards',
+          'A card forgotten this many times is left out of reviews until you change it here. 0 = never.',
+          num('leechLapses', { min: 0, max: 99, unit: 'lapses' }),
+        )}
+
+        <button className={`so-more ${advanced ? 'open' : ''}`} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
+          <Icon name="chevronRight" size={14} /> Timing{Object.values(sched).some((v) => v !== undefined) ? ' · changed' : ''}
+        </button>
+        {advanced && (
+          <>
+            {row('againMinutes', '“Again” brings a card back after', 'Minutes, within the same session.', num('againMinutes', { min: 1, max: 1440, unit: 'min' }))}
+            {row('hardMinutes', '“Hard” on a new card', 'Minutes until it comes back.', num('hardMinutes', { min: 1, max: 1440, unit: 'min' }))}
+            {row('graduatingDays', '“Good” on a new card', 'Days until it is due again.', num('graduatingDays', { min: 1, max: 365, unit: 'days' }))}
+            {row('easyDays', '“Easy” on a new card', 'Days until it is due again.', num('easyDays', { min: 1, max: 365, unit: 'days' }))}
+            {row('intervalPercent', 'Interval strength', 'Every interval is multiplied by this. Below 100 % you see cards more often (before an exam), above less often.', num('intervalPercent', { min: 50, max: 300, unit: '%' }))}
+            {row('maxDays', 'Longest interval', 'No card waits longer than this.', num('maxDays', { min: 1, max: 36500, unit: 'days' }))}
+            <p className="so-preview muted">
+              A new card now: Again {previewLabel(newSrs(), 1, Date.now(), eff)} · Hard {previewLabel(newSrs(), 2, Date.now(), eff)} · Good{' '}
+              {previewLabel(newSrs(), 3, Date.now(), eff)} · Easy {previewLabel(newSrs(), 4, Date.now(), eff)}
+            </p>
+          </>
+        )}
+
+        {isRoot && (
+          <>
+            <h3 className="so-sec">Card look</h3>
+            <HighlightSettings />
+          </>
+        )}
+
+        <div className="modal-acts so-acts">
+          {below.length > 0 && (
+            <button
+              className="btn ghost small"
+              title={below.map((o) => ownerTitle(data, o)).join(', ')}
+              onClick={async () => {
+                const ok = await confirmDialog({
+                  title: `Use these options everywhere inside?`,
+                  body: `${below.length} ${below.length === 1 ? 'set or superset' : 'sets and supersets'} inside ${isRoot ? 'your library' : `“${ownerTitle(data, owner)}”`} set${below.length === 1 ? 's' : ''} options of ${below.length === 1 ? 'its' : 'their'} own. They will inherit everything from here instead.`,
+                  ok: 'Use these everywhere',
+                });
+                if (ok) update((d) => below.reduce((acc, o) => resetOptions(acc, o), d));
+              }}
+            >
+              Override {below.length} inside
+            </button>
+          )}
+          {ownCount > 0 && (
+            <button className="btn ghost small" onClick={() => update((d) => resetOptions(d, owner))}>
+              {isRoot ? 'Back to defaults' : `Inherit everything`}
+            </button>
+          )}
+          <span className="so-spacer" />
+          <button className="btn primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** sets and supersets below an owner that set options themselves */
+function belowWithOptions(d: Dataset, owner: OptionsOwner): OptionsOwner[] {
+  if (owner !== 'root' && !owner.startsWith('g:')) return [];
+  const has = (o?: StudyOptions) => !!o && Object.keys(o).length > 0;
+  if (owner === 'root') return [...d.deckGroups.filter((g) => has(g.study)).map((g) => `g:${g.id}`), ...d.decks.filter((k) => has(k.study)).map((k) => k.id)];
+  const gid = owner.slice(2);
+  const groups = [...subtreeGroupIds(d, gid)].filter((id) => id !== gid);
+  return [
+    ...d.deckGroups.filter((g) => groups.includes(g.id) && has(g.study)).map((g) => `g:${g.id}`),
+    ...decksInGroup(d, gid)
+      .filter((k) => has(k.study))
+      .map((k) => k.id),
+  ];
+}
+
+/** "Uni › Semester 3" for the line under a set's name */
+export const ownerPath = (d: Dataset, owner: OptionsOwner) =>
+  owner === 'root'
+    ? ''
+    : groupPath(d, owner.startsWith('g:') ? d.deckGroups.find((g) => g.id === owner.slice(2))?.parentId : d.decks.find((k) => k.id === owner)?.groupId)
+        .map((g) => g.title)
+        .join(' › ');
+
+/* ------------------------------------------------------------------ highlights (moved here from Settings) */
+
+/** how ==highlights== appear on cards (components/HighlightSweep.tsx) */
+export function HighlightSettings() {
+  const { ui, setUi } = useUi();
+  const { style, stretch, speed } = useHighlightPrefs();
+  return (
+    <>
+      <div className="set-row">
+        <div>
+          <b>Highlights</b>
+          <p className="muted">
+            {style === 'marker'
+              ? 'Marker: highlights are drawn in like a marker the first time you see a card.'
+              : 'Reveal: highlights start hidden; an invisible cursor reads through the card and colours each highlighted word with a shimmer.'}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Highlight style">
+          {(['marker', 'reveal'] as const).map((s) => (
+            <button key={s} role="radio" aria-checked={style === s} className={style === s ? 'on' : ''} onClick={() => setUi('cards.hlStyle', s)}>
+              {s === 'marker' ? 'Marker' : 'Reveal'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {style === 'reveal' && (
+        <>
+          <div className="set-row">
+            <div>
+              <b>Stretch letters</b>
+              <p className="muted">The letter under the cursor is pulled up and squeezed a little, then springs back.</p>
+            </div>
+            <button role="switch" aria-checked={stretch} aria-label="Stretch letters" className={`switch ${stretch ? 'on' : ''}`} onClick={() => setUi('cards.hlStretch', stretch ? '0' : '1')} />
+          </div>
+          <div className="set-row">
+            <div>
+              <b>Cursor speed</b>
+              <p className="muted">{speed} letters per second{ui['cards.hlSpeed'] ? '' : ' (default)'}.</p>
+            </div>
+            <input className="set-range" type="range" min={15} max={180} step={5} value={speed} onChange={(e) => setUi('cards.hlSpeed', e.target.value)} aria-label="Cursor speed" />
+          </div>
+          <div className="set-row col">
+            <HighlightPreview key={`${stretch}-${speed}`} />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function HighlightPreview() {
+  const [n, setN] = useState(0);
+  const card = useMemo(
+    () => ({ id: `preview-${n}`, deckId: '', type: 'basic' as const, front: 'The enzyme =={green}RuBisCO== fixes ==carbon dioxide== in the ==Calvin cycle==.', srs: { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0 }, createdAt: 0 }),
+    [n],
+  );
+  return (
+    <div className="hl-preview">
+      <CardView card={card} />
+      <button className="btn ghost small" onClick={() => setN(n + 1)}>
+        Play again
+      </button>
+    </div>
+  );
+}

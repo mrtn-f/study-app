@@ -41,6 +41,7 @@ import { openNoteExport } from '../components/notes/ExportDialog';
 import { openNoteImport } from '../components/notes/ImportNotes';
 import { clearNoteSelection, toggleSelectMode } from '../components/notes/Selection';
 import { openNotebookExport } from '../components/NotebookExport';
+import { openStudyOptions } from '../components/StudyOptions';
 import { canShareFiles } from './notebookExport';
 
 const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
@@ -525,6 +526,26 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'review-options',
+    title: 'Flashcard review options',
+    hint: 'New cards per day, order, card types, timing — for all sets',
+    icon: 'sliders',
+    keywords: 'settings new cards per day limit reviews order random shuffle reverse direction back front types leech interval steps anki deck options',
+    run: (c) => {
+      c.nav.go('flashcards');
+      openStudyOptions('root');
+    },
+  },
+  {
+    id: 'superset-options',
+    title: 'Review options of this superset',
+    hint: 'Its own limits, order and timing for every set inside',
+    icon: 'sliders',
+    keywords: 'settings new cards per day limit superset group deck options',
+    when: (c) => c.nav.page === 'flashcards' && c.data.deckGroups.some((g) => g.id === c.data.settings.ui['cards.group']),
+    run: (c) => openStudyOptions(`g:${c.data.settings.ui['cards.group']}`),
+  },
+  {
     id: 'review-selected',
     title: 'Review the selected sets',
     hint: 'The sets quick-selected on the Flashcards page',
@@ -992,7 +1013,17 @@ export const ACTIONS: Action[] = [
     run: (c) => c.setUi('cards.hlStyle', c.data.settings.ui['cards.hlStyle'] === 'reveal' ? 'marker' : 'reveal'),
   },
   { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => openSettings(c, 'connector') },
-  { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => openSettings(c, 'highlights') },
+  {
+    id: 'hl-settings',
+    title: 'Highlight style settings',
+    hint: 'Flashcards → Review options → Card look',
+    icon: 'settings',
+    keywords: 'reveal speed slider stretch flashcards',
+    run: (c) => {
+      c.nav.go('flashcards');
+      openStudyOptions('root');
+    },
+  },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
   design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (1) or a sidebar (2)'),
   design('launcher', 'B · Launcher', 'A top bar and a centred search on the start page'),

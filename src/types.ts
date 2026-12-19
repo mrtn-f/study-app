@@ -264,6 +264,43 @@ export interface Deck {
   groupId?: string | null;
   /** inactive sets sit below the active ones and are left out of "Review all" */
   inactive?: boolean;
+  /** review options this set sets itself (the rest comes from its supersets / All sets — lib/studyOptions.ts) */
+  study?: StudyOptions;
+}
+
+/**
+ * Review options of a set, a superset or "All sets" (settings.study). Every field is optional: unset = inherited from
+ * the level above (lib/studyOptions.ts). The daily limits are budgets shared by everything below the level that sets them.
+ */
+export interface StudyOptions {
+  /** new cards per day */
+  newPerDay?: number;
+  /** reviews per day (0 = no limit) */
+  reviewsPerDay?: number;
+  /** order of new cards: as added or random */
+  newOrder?: 'added' | 'random';
+  /** order of due reviews: oldest due first, random, hardest first (lowest ease) or set by set */
+  reviewOrder?: 'due' | 'random' | 'hardest' | 'set';
+  /** where new cards go in a session: after the reviews, before them or mixed in */
+  newMix?: 'after' | 'before' | 'mixed';
+  /** basic cards: ask the front (default), the back, or either side */
+  direction?: 'front' | 'back' | 'both';
+  /** card types that are studied (default all) */
+  types?: CardType[];
+  /** learning: "Again" brings a card back after this many minutes (1) */
+  againMinutes?: number;
+  /** learning: "Hard" on a new card brings it back after this many minutes (8) */
+  hardMinutes?: number;
+  /** first interval after "Good" on a new card, days (1) */
+  graduatingDays?: number;
+  /** first interval after "Easy" on a new card, days (4) */
+  easyDays?: number;
+  /** longest interval, days */
+  maxDays?: number;
+  /** all intervals are multiplied by this percentage (100) */
+  intervalPercent?: number;
+  /** a card forgotten this many times is set aside (left out of reviews); 0 = never */
+  leechLapses?: number;
 }
 
 /** a superset: a group of card sets and other supersets, nested freely (Languages › Spanish, Uni › Semester › Course) */
@@ -274,6 +311,8 @@ export interface DeckGroup {
   color: string;
   createdAt: number;
   updatedAt: number;
+  /** review options for every set inside (lib/studyOptions.ts) */
+  study?: StudyOptions;
 }
 
 /** a quiz question: written in Card Markdown like a flashcard (mc / tf / gap / basic), but without scheduling */
@@ -326,7 +365,10 @@ export interface Settings {
   ui: Record<string, string>;
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */
   reviewHabitId?: string;
+  /** new cards per day over all sets (= "All sets" in the Flashcards review options; lib/studyOptions.ts) */
   newPerDay: number;
+  /** review options of "All sets" (Flashcards → Review options); sets and supersets can override them */
+  study?: StudyOptions;
   /** notebooks: the paper for new notebooks and "+ Page" (lib/notebook.ts paper ids) and imported custom papers */
   notebook?: { paper?: string; papers?: PaperTemplate[] };
 }

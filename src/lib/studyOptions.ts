@@ -1,0 +1,340 @@
+/*
+ * Review options per set and superset (Flashcards → ⚙ on a set, a superset or "All sets"). Pure functions.
+ *
+ * Where a value comes from:
+ *   - Daily limits (new cards / reviews per day) are budgets: a limit set on a level caps everything below it together.
+ *     "All sets" (settings.newPerDay + settings.study) caps everything; a superset with its own limit caps its sets
+ *     together; a set with its own limit caps only itself. A card is taken only while every level above it has room.
+ *   - Every other option is inherited: the set's own value, else the nearest superset above with one, else "All sets",
+ *     else the built-in default.
+ *   - Order and "new cards first / last / mixed" of a session come from what was opened (the set, the superset, or
+ *     "All sets" for Review all and the quick selection).
+ */
+import type { Card, Dataset, Deck, DeckGroup, StudyOptions } from '../types';
+import { schedule, type Grade, isDue, isNew } from './srs';
+import { startOfDay } from './ids';
+import { decksInScope, groupPath } from './supersets';
+
+export type { StudyOptions };
+export type StudyKey = keyof StudyOptions;
+
+export const STUDY_DEFAULTS: Required<StudyOptions> = {
+  newPerDay: 20,
+  reviewsPerDay: 0,
+  newOrder: 'added',
+  reviewOrder: 'due',
+  newMix: 'after',
+  direction: 'front',
+  types: ['basic', 'mc', 'gap', 'tf'],
+  againMinutes: 1,
+  hardMinutes: 8,
+  graduatingDays: 1,
+  easyDays: 4,
+  maxDays: 3650,
+  intervalPercent: 100,
+  leechLapses: 0,
+};
+
+/** the options that are budgets (shared by everything below) rather than inherited */
+export const LIMIT_KEYS: StudyKey[] = ['newPerDay', 'reviewsPerDay'];
+
+/** where options are stored: 'root' (All sets), 'g:<superset id>' or a set id */
+export type OptionsOwner = string;
+
+/** the options a level sets itself (not inherited) */
+export function ownOptions(d: Dataset, owner: OptionsOwner): StudyOptions {
+  if (owner === 'root') {
+    const s = d.settings.study ?? {};
+    return typeof d.settings.newPerDay === 'number' ? { ...s, newPerDay: d.settings.newPerDay } : s;
+  }
+  if (owner.startsWith('g:')) return d.deckGroups.find((g) => g.id === owner.slice(2))?.study ?? {};
+  return d.decks.find((k) => k.id === owner)?.study ?? {};
+}
+
+/** the levels above an owner, nearest first: set → its supersets (inner → outer) → root */
+export function ownerChain(d: Dataset, owner: OptionsOwner): OptionsOwner[] {
+  if (owner === 'root') return ['root'];
+  let groupId: string | null | undefined;
+  const out: OptionsOwner[] = [owner];
+  if (owner.startsWith('g:')) groupId = d.deckGroups.find((g) => g.id === owner.slice(2))?.parentId;
+  else groupId = d.decks.find((k) => k.id === owner)?.groupId;
+  for (const g of groupPath(d, groupId).reverse()) out.push(`g:${g.id}`);
+  out.push('root');
+  return out;
+}
+
+export function ownerTitle(d: Dataset, owner: OptionsOwner): string {
+  if (owner === 'root') return 'All sets';
+  if (owner.startsWith('g:')) return d.deckGroups.find((g) => g.id === owner.slice(2))?.title ?? 'Superset';
+  return d.decks.find((k) => k.id === owner)?.title ?? 'Set';
+}
+
+/** an option's value for an owner and who set it ('' = built-in default) */
+export function resolveOption<K extends StudyKey>(d: Dataset, owner: OptionsOwner, key: K): { value: Required<StudyOptions>[K]; from: OptionsOwner | '' } {
+  for (const o of ownerChain(d, owner)) {
+    const v = ownOptions(d, o)[key];
+    if (v !== undefined && v !== null) return { value: v as Required<StudyOptions>[K], from: o };
+  }
+  return { value: STUDY_DEFAULTS[key], from: '' };
+}
+
+/** every inherited option of a level (limits included as their nearest value, for display) */
+export function effectiveOptions(d: Dataset, owner: OptionsOwner): Required<StudyOptions> {
+  const out = { ...STUDY_DEFAULTS } as Record<StudyKey, unknown>;
+  for (const k of Object.keys(STUDY_DEFAULTS) as StudyKey[]) out[k] = resolveOption(d, owner, k).value;
+  return out as Required<StudyOptions>;
+}
+
+/** the options owner a review scope reads its order from ('' and 'sel' → root) */
+export const scopeOwner = (scope: string): OptionsOwner => (!scope || scope === 'sel' ? 'root' : scope);
+
+/* ------------------------------------------------------------------ changes */
+
+const clean = (o: StudyOptions): StudyOptions | undefined => {
+  const out: StudyOptions = {};
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null) (out as Record<string, unknown>)[k] = v;
+  return Object.keys(out).length ? out : undefined;
+};
+
+/** sets (or with `undefined` values: removes) options of one level */
+export function setOptions(d: Dataset, owner: OptionsOwner, patch: Partial<Record<StudyKey, unknown>>): Dataset {
+  const now = Date.now();
+  if (owner === 'root') {
+    const { newPerDay, ...rest } = patch as StudyOptions & Record<string, unknown>;
+    const study = clean({ ...(d.settings.study ?? {}), ...rest } as StudyOptions);
+    const settings = { ...d.settings, study };
+    // "All sets" always has a new-card limit (older versions read settings.newPerDay)
+    if ('newPerDay' in patch) settings.newPerDay = typeof newPerDay === 'number' ? newPerDay : STUDY_DEFAULTS.newPerDay;
+    if (!study) delete settings.study;
+    return { ...d, settings };
+  }
+  if (owner.startsWith('g:')) {
+    const id = owner.slice(2);
+    return {
+      ...d,
+      deckGroups: d.deckGroups.map((g): DeckGroup => {
+        if (g.id !== id) return g;
+        const study = clean({ ...(g.study ?? {}), ...patch } as StudyOptions);
+        const { study: _drop, ...rest } = g;
+        return study ? { ...rest, study, updatedAt: now } : { ...rest, updatedAt: now };
+      }),
+    };
+  }
+  return {
+    ...d,
+    decks: d.decks.map((k): Deck => {
+      if (k.id !== owner) return k;
+      const study = clean({ ...(k.study ?? {}), ...patch } as StudyOptions);
+      const { study: _drop, ...rest } = k;
+      return study ? { ...rest, study, updatedAt: now } : { ...rest, updatedAt: now };
+    }),
+  };
+}
+
+/** removes every option a level sets itself (it inherits everything again); root goes back to the defaults */
+export function resetOptions(d: Dataset, owner: OptionsOwner): Dataset {
+  const own = ownOptions(d, owner);
+  const patch = Object.fromEntries(Object.keys(own).map((k) => [k, undefined]));
+  return setOptions(d, owner, patch);
+}
+
+/** checks and clamps values from the connector or the UI */
+export function sanitizeOptions(o: Partial<Record<StudyKey, unknown>>): Partial<Record<StudyKey, unknown>> {
+  const out: Partial<Record<StudyKey, unknown>> = {};
+  const num = (v: unknown, lo: number, hi: number) => (v === null || v === undefined || v === '' ? undefined : Math.min(hi, Math.max(lo, Math.round(Number(v)) || 0)));
+  for (const [k, v] of Object.entries(o) as [StudyKey, unknown][]) {
+    if (v === null || v === undefined) {
+      out[k] = undefined;
+      continue;
+    }
+    switch (k) {
+      case 'newPerDay':
+      case 'reviewsPerDay':
+        out[k] = num(v, 0, 9999);
+        break;
+      case 'againMinutes':
+      case 'hardMinutes':
+        out[k] = num(v, 1, 1440);
+        break;
+      case 'graduatingDays':
+      case 'easyDays':
+        out[k] = num(v, 1, 365);
+        break;
+      case 'maxDays':
+        out[k] = num(v, 1, 36500);
+        break;
+      case 'intervalPercent':
+        out[k] = num(v, 50, 300);
+        break;
+      case 'leechLapses':
+        out[k] = num(v, 0, 99);
+        break;
+      case 'newOrder':
+        if (v === 'added' || v === 'random') out[k] = v;
+        break;
+      case 'reviewOrder':
+        if (v === 'due' || v === 'random' || v === 'hardest' || v === 'set') out[k] = v;
+        break;
+      case 'newMix':
+        if (v === 'after' || v === 'before' || v === 'mixed') out[k] = v;
+        break;
+      case 'direction':
+        if (v === 'front' || v === 'back' || v === 'both') out[k] = v;
+        break;
+      case 'types': {
+        const ok = Array.isArray(v) ? v.filter((t) => ['basic', 'mc', 'gap', 'tf'].includes(t)) : [];
+        out[k] = ok.length ? [...new Set(ok)] : undefined;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ the queue */
+
+/** stable pseudo-random number per card and day (the random order doesn't jump around while you study) */
+function rand(id: string, day: number): number {
+  let h = 2166136261 ^ day;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 100000) / 100000;
+}
+
+/** budget levels a set belongs to: the set, its supersets, root */
+const budgetChain = (d: Dataset, deck: Deck): OptionsOwner[] => ownerChain(d, deck.id);
+
+/** a card is a leech once it has been forgotten this many times (0 = never); leeches are left out of reviews */
+export const isLeech = (c: Card, lapses: number) => lapses > 0 && c.srs.lapses >= lapses;
+
+/**
+ * Today's queue for a scope with every set's options: card types, leeches, new / review budgets on every level,
+ * orders and where new cards go.
+ */
+export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] {
+  const decks = decksInScope(d, scope);
+  if (!decks.length) return [];
+  const deckById = new Map(d.decks.map((k) => [k.id, k]));
+  const t0 = startOfDay(now);
+  const day = Math.floor(t0 / 86_400_000);
+
+  // what was already studied today, per budget level
+  const firstAt = new Map<string, number>();
+  const reviewedToday = new Set<string>();
+  for (const r of d.reviews) {
+    if (!firstAt.has(r.cardId) || firstAt.get(r.cardId)! > r.at) firstAt.set(r.cardId, r.at);
+  }
+  const usedNew = new Map<string, number>();
+  const usedRev = new Map<string, number>();
+  const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+  for (const r of d.reviews) {
+    if (r.at < t0) continue;
+    const deck = deckById.get(r.deckId);
+    const chain = deck ? budgetChain(d, deck) : ['root'];
+    if (firstAt.get(r.cardId) === r.at) chain.forEach((o) => bump(usedNew, o));
+    else if (firstAt.get(r.cardId)! < t0 && !reviewedToday.has(r.cardId)) {
+      reviewedToday.add(r.cardId);
+      chain.forEach((o) => bump(usedRev, o));
+    }
+  }
+
+  const limitOf = (o: OptionsOwner, key: 'newPerDay' | 'reviewsPerDay'): number | undefined => {
+    const v = ownOptions(d, o)[key];
+    if (o === 'root' && key === 'newPerDay') return typeof v === 'number' ? v : STUDY_DEFAULTS.newPerDay;
+    if (typeof v !== 'number') return undefined;
+    return key === 'reviewsPerDay' && v === 0 ? undefined : v; // reviews: 0 = no limit
+  };
+  const take = (chain: OptionsOwner[], key: 'newPerDay' | 'reviewsPerDay', used: Map<string, number>) => {
+    for (const o of chain) {
+      const lim = limitOf(o, key);
+      if (lim !== undefined && (used.get(o) ?? 0) >= lim) return false;
+    }
+    chain.forEach((o) => bump(used, o));
+    return true;
+  };
+
+  const newCands: { c: Card; chain: OptionsOwner[]; key: number }[] = [];
+  const dueCands: { c: Card; chain: OptionsOwner[] }[] = [];
+  const deckOrder = new Map(decks.map((k, i) => [k.id, i]));
+  for (const deck of decks) {
+    const o = effectiveOptions(d, deck.id);
+    const types = new Set(o.types);
+    const chain = budgetChain(d, deck);
+    for (const c of d.cards) {
+      if (c.deckId !== deck.id || !types.has(c.type)) continue;
+      if (isNew(c)) newCands.push({ c, chain, key: o.newOrder === 'random' ? rand(c.id, day) : c.createdAt });
+      else if (isDue(c, now) && !isLeech(c, o.leechLapses)) dueCands.push({ c, chain });
+    }
+  }
+
+  // budgets: overdue reviews first, new cards in each set's own order (sets take turns)
+  dueCands.sort((a, b) => a.c.srs.due - b.c.srs.due);
+  const due = dueCands.filter((x) => take(x.chain, 'reviewsPerDay', usedRev)).map((x) => x.c);
+  const perDeck = new Map<string, typeof newCands>();
+  for (const x of newCands) perDeck.set(x.c.deckId, [...(perDeck.get(x.c.deckId) ?? []), x]);
+  for (const list of perDeck.values()) list.sort((a, b) => a.key - b.key);
+  const lists = [...perDeck.entries()].sort((a, b) => (deckOrder.get(a[0]) ?? 0) - (deckOrder.get(b[0]) ?? 0)).map((e) => e[1]);
+  const fresh: Card[] = [];
+  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length && take(l[i].chain, 'newPerDay', usedNew)) fresh.push(l[i].c);
+
+  // the session's order comes from what was opened
+  const so = effectiveOptions(d, scopeOwner(scope));
+  const ordered = orderReviews(due, so.reviewOrder, deckOrder, day);
+  if (so.newMix === 'before') return [...fresh, ...ordered];
+  if (so.newMix === 'mixed') return interleave(ordered, fresh);
+  return [...ordered, ...fresh];
+}
+
+function orderReviews(cards: Card[], order: Required<StudyOptions>['reviewOrder'], deckOrder: Map<string, number>, day: number): Card[] {
+  const out = [...cards];
+  if (order === 'random') out.sort((a, b) => rand(a.id, day) - rand(b.id, day));
+  else if (order === 'hardest') out.sort((a, b) => a.srs.ease - b.srs.ease || b.srs.lapses - a.srs.lapses || a.srs.due - b.srs.due);
+  else if (order === 'set') out.sort((a, b) => (deckOrder.get(a.deckId) ?? 0) - (deckOrder.get(b.deckId) ?? 0) || a.srs.due - b.srs.due);
+  return out; // 'due': already oldest due first
+}
+
+/** spreads new cards evenly between the reviews */
+function interleave(reviews: Card[], fresh: Card[]): Card[] {
+  if (!fresh.length) return reviews;
+  if (!reviews.length) return fresh;
+  const out: Card[] = [];
+  const every = (reviews.length + fresh.length) / fresh.length;
+  let r = 0;
+  let f = 0;
+  for (let i = 0; i < reviews.length + fresh.length; i++) {
+    if (f < fresh.length && (r >= reviews.length || i + 1 >= (f + 1) * every - 0.0001)) out.push(fresh[f++]);
+    else out.push(reviews[r++]);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ scheduling + showing */
+
+/** schedules an answer with the options of the card's set */
+export function scheduleCard(d: Dataset, card: Card, grade: Grade, now = Date.now()) {
+  return schedule(card.srs, grade, now, effectiveOptions(d, card.deckId));
+}
+
+/** the card as it is asked: basic cards can be asked back → front ("both" = each card picks a side per day) */
+export function askedSide(d: Dataset, card: Card, now = Date.now()): Card {
+  if (card.type !== 'basic' || !card.back?.trim()) return card;
+  const dir = resolveOption(d, card.deckId, 'direction').value;
+  const flip = dir === 'back' || (dir === 'both' && rand(card.id, Math.floor(startOfDay(now) / 86_400_000)) < 0.5);
+  return flip ? { ...card, front: card.back, back: card.front } : card;
+}
+
+/** a short summary of a level's options for a card or a line ("15 new · random · back → front") */
+export function optionsSummary(d: Dataset, owner: OptionsOwner): string {
+  const own = ownOptions(d, owner);
+  const bits: string[] = [];
+  if (owner !== 'root' && own.newPerDay !== undefined) bits.push(`${own.newPerDay} new/day`);
+  if (own.reviewsPerDay) bits.push(`${own.reviewsPerDay} reviews/day`);
+  if (own.newOrder === 'random') bits.push('new in random order');
+  if (own.reviewOrder && own.reviewOrder !== 'due') bits.push(`${own.reviewOrder === 'set' ? 'set by set' : own.reviewOrder}`);
+  if (own.direction && own.direction !== 'front') bits.push(own.direction === 'back' ? 'back → front' : 'both ways');
+  if (own.types && own.types.length < 4) bits.push(`only ${own.types.join(', ')}`);
+  const sched = (['againMinutes', 'hardMinutes', 'graduatingDays', 'easyDays', 'maxDays', 'intervalPercent', 'leechLapses', 'newMix'] as StudyKey[]).filter(
+    (k) => own[k] !== undefined,
+  ).length;
+  if (sched) bits.push(`${sched} more`);
+  return bits.join(' · ');
+}

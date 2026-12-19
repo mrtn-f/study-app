@@ -1,24 +1,13 @@
 /** numbers and lists the start pages and the flashcard pages show (pure functions of the dataset) */
 import type { Card, Dataset, Deck, Item } from '../types';
-import { dueQueue } from './srs';
+import { studyQueue } from './studyOptions';
 import { startOfDay } from './ids';
-import { decksInGroup, decksInScope } from './supersets';
-
-/** new cards still allowed today (settings.newPerDay minus cards first reviewed today) */
-export function newLeftToday(d: Dataset, now = Date.now()): number {
-  const t0 = startOfDay(now);
-  const first = new Map<string, number>();
-  for (const r of d.reviews) if (!first.has(r.cardId) || first.get(r.cardId)! > r.at) first.set(r.cardId, r.at);
-  let n = 0;
-  for (const at of first.values()) if (at >= t0) n++;
-  return Math.max(0, d.settings.newPerDay - n);
-}
+import { decksInGroup } from './supersets';
 
 /** today's queue for a scope: '' = all active sets, 'sel' = the quick selection, 'g:<id>' = a superset, else one set
- *  (lib/supersets.ts) */
+ *  (lib/supersets.ts), with the review options of every set (lib/studyOptions.ts) */
 export function queueFor(d: Dataset, scope: string, now = Date.now()): Card[] {
-  const ids = new Set(decksInScope(d, scope).map((k) => k.id));
-  return dueQueue(d.cards.filter((c) => ids.has(c.deckId)), newLeftToday(d, now), now);
+  return studyQueue(d, scope, now);
 }
 
 /** cards, due and learned counts of a superset (all levels below it) */
