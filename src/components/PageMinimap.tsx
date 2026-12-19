@@ -4,6 +4,7 @@
  * the list open instead (`ui['note.outlinePin']`). Works in Read, Split (read pane) and the Text editor: the headings
  * are read from the page on screen, so headings typed in the editor show up at once.
  */
+import type React from 'react';
 import { useEffect, useState } from 'react';
 
 export type MapHeading = { level: number; text: string; el: HTMLElement };
@@ -19,6 +20,11 @@ export function currentSection(tops: (number | null)[], line: number): number {
   return cur;
 }
 
+/** distance between two bars: roomy for a few headings, closer the more there are, never below 9 px */
+export function barPitch(n: number): number {
+  return Math.round(Math.max(9, Math.min(24, 24 - (n - 6) * 1.1)) * 10) / 10;
+}
+
 const HEADS = 'h1, h2, h3, h4, h5, h6';
 const clean = (t: string) => t.replace(/[\u200b$=*`]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -26,6 +32,8 @@ const clean = (t: string) => t.replace(/[\u200b$=*`]/g, '').replace(/\s+/g, ' ')
 function useHeadings(scroller: HTMLElement | null, rootSel: string) {
   const [heads, setHeads] = useState<MapHeading[]>([]);
   const [active, setActive] = useState(-1);
+  // where the bars sit: over the pane's right edge, just left of its scroll bar
+  const [place, setPlace] = useState<{ top: number; height: number; right: number } | null>(null);
   useEffect(() => {
     if (!scroller) return;
     let raf = 0;
@@ -44,6 +52,13 @@ function useHeadings(scroller: HTMLElement | null, rootSel: string) {
         setHeads(list);
       }
       const box = scroller.getBoundingClientRect();
+      const host = (scroller.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+      if (host) {
+        const cs = getComputedStyle(scroller);
+        const bar = scroller.offsetWidth - scroller.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+        const next = { top: Math.round(box.top - host.top), height: Math.round(scroller.clientHeight), right: Math.round(host.right - box.right + parseFloat(cs.borderRightWidth) + Math.max(0, bar)) };
+        setPlace((p) => (p && p.top === next.top && p.height === next.height && p.right === next.right ? p : next));
+      }
       // a heading inside a folded section has no box
       const tops = list.map((h) => (h.el.offsetParent ? h.el.getBoundingClientRect().top - box.top : null));
       let cur = currentSection(tops, Math.min(120, scroller.clientHeight * 0.3));
@@ -62,16 +77,19 @@ function useHeadings(scroller: HTMLElement | null, rootSel: string) {
     scroller.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
     // typing, folds, pictures loading
+    const ro = new ResizeObserver(queue);
+    ro.observe(scroller);
     const mo = new MutationObserver(queue);
     mo.observe(scroller, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
     return () => {
       scroller.removeEventListener('scroll', queue);
       window.removeEventListener('resize', queue);
       mo.disconnect();
+      ro.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
   }, [scroller, rootSel]);
-  return { heads, active };
+  return { heads, active, place };
 }
 
 export function PageMinimap({
@@ -90,7 +108,7 @@ export function PageMinimap({
   /** how many headings there are (the toolbar button shows from two) */
   onCount?: (n: number) => void;
 }) {
-  const { heads, active } = useHeadings(scroller, rootSel);
+  const { heads, active, place } = useHeadings(scroller, rootSel);
   useEffect(() => onCount?.(heads.length), [heads.length, onCount]);
   if (heads.length < 2) return null;
   const top = Math.min(...heads.map((h) => h.level));
@@ -113,8 +131,12 @@ export function PageMinimap({
   );
   if (pinned) return <nav className="note-outline pinned" aria-label="On this page">{list}</nav>;
   return (
-    <nav className="note-outline mini" aria-label="On this page">
-      <div className="pm-bars" aria-hidden="true">
+    <nav
+      className="note-outline mini"
+      aria-label="On this page"
+      style={place ? { top: place.top, height: place.height, right: place.right } : { visibility: 'hidden' }}
+    >
+      <div className="pm-bars" aria-hidden="true" style={{ '--pm-pitch': `${barPitch(heads.length)}px` } as React.CSSProperties}>
         {heads.map((h, i) => (
           <span key={i} className={`pm-bar${i === active ? ' on' : ''}`} data-depth={Math.min(3, h.level - top)} />
         ))}

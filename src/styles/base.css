@@ -1302,14 +1302,18 @@ body.resizing * {
   background: var(--text);
 }
 .note-outline.mini {
-  position: relative;
+  /* over the right edge of the scrolling pane, left of its scroll bar (top / height / right from PageMinimap) */
+  position: absolute;
   width: 44px;
-  flex: none;
   z-index: 5;
+}
+.note-body:has(> .note-outline.mini) > .note-read {
+  padding-right: 56px;
 }
 .pm-bars {
   position: absolute;
   inset: 26px 0 26px 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -1317,8 +1321,8 @@ body.resizing * {
   transition: opacity 0.18s;
 }
 .pm-bar {
-  flex: 0 1 22px;
-  min-height: 5px;
+  flex: 0 1 var(--pm-pitch, 22px);
+  min-height: 4px;
   display: flex;
   align-items: center;
   cursor: pointer;
