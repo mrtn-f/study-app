@@ -143,11 +143,11 @@ block is hovered / active (the checkbox itself only shows on hover). Marking don
 `ui['comments.side']`, beside the outline in NoteView, the Notes page and PdfView; `historyOf`: done ones too, with times):
 a click scrolls to the comment (`jumpToComment` → `useJump` in TextComments / PageComments; done or hidden ones flash
 their words, `::highlight(mystudy-comment-flash)` / `.cmark.flash`), the white round button restores a done one.
-**Pointing, not clicking**: moving the pointer onto a block for ~90 ms makes it active (slides out, level with its words,
-words lit; `pointAt` in CommentColumn: only real pointer moves count, so blocks moving under a still pointer don't
-switch); it goes back when the pointer leaves the column. The caret in commented words activates **every** comment on
+**Pointing, not clicking**: pointing at a block shows it active at once (outlined, slid out, words lit) where it is,
+with a thin curve to its words (`pointed` + `.cm-link` in CommentColumn); it is not moved, so it never slides away from
+under the pointer. The caret in commented words activates **every** comment on
 them (`act` list in TextComments; PDFs: `together`, overlapping rects): the first level with the words, the rest right
-below (`layoutBlocks` takes a list). Long comments show 5 lines and "…more" at the end of the last one (`.cm-more`).
+below (`layoutBlocks` takes a list). Long comments show 5 lines, the last cut a little early (whole word, measured in Block) with "… more" right after.
 Hidden comments (switch off) stay as 30 px comment-icon boxes (`mini`, `MINI_ROOM`) that open on hover. The line
 generator dock folds to its narrow form while the history is open or a comment column takes room (LineGenDock).
 **Deleted comments** are kept in `Item.deletedComments` (`removeComment` with text; `deletedAt`, `restoreComment` →

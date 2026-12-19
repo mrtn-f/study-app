@@ -446,6 +446,8 @@ export function TextComments({
   );
 }
 
+/** lines a long comment shows before "… more" */
+const LINES = 5;
 /** room on the right while comments are hidden: a slim strip of comment-icon boxes */
 const MINI_ROOM = 52;
 /** height of a hidden comment's box */
@@ -578,33 +580,14 @@ export function CommentColumn({
     acts.length ? acts : null,
   );
 
-  // pointing at a block does what a click used to: it slides out, level with its words, which light up. It only
-  // switches after the pointer really moved over it for a moment (blocks moving under a still pointer don't count),
-  // and the block stays out until the pointer leaves the column.
-  const timer = useRef(0);
-  const leaveT = useRef(0);
-  const byHover = useRef<string | null>(null);
-  const lastAt = useRef({ x: -1, y: -1 });
-  useEffect(() => () => (window.clearTimeout(timer.current), window.clearTimeout(leaveT.current)), []);
-  const pointAt = (id: string, e: React.PointerEvent) => {
-    if (mini || e.pointerType === 'touch') return;
-    if (e.clientX === lastAt.current.x && e.clientY === lastAt.current.y) return;
-    lastAt.current = { x: e.clientX, y: e.clientY };
-    window.clearTimeout(leaveT.current);
-    if (acts[0] === id || editing || fresh) return window.clearTimeout(timer.current);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      byHover.current = id;
-      onActive(id);
-    }, 90);
-  };
-  const leave = () => {
-    window.clearTimeout(timer.current);
-    window.clearTimeout(leaveT.current);
-    leaveT.current = window.setTimeout(() => {
-      if (byHover.current && acts[0] === byHover.current && !editing && !fresh) onActive(null);
-      byHover.current = null;
-    }, 220);
+  // pointing at a block shows it as active at once: outlined, slid out, its words lit, and a thin line from it to its
+  // words. It stays where it is (moving it would slide it away from under the pointer); the caret in its words or a
+  // jump from the history line it up with them.
+  const [pointed, setPointed] = useState<string | null>(null);
+  const point = (id: string | null) => {
+    if (mini) return onHover(id);
+    setPointed(id);
+    onHover(id);
   };
   let y = Math.max(0, ...placed.map((c) => tops[c.id] + (h[c.id] ?? 60) + 10));
   for (const c of lost) {
@@ -617,26 +600,36 @@ export function CommentColumn({
     update((d) => removeComment(d, itemId, c.id));
     if (c.text) toast('Comment deleted (restore it from the history)', { label: 'Undo', run: () => update((d) => restoreComment(d, itemId, c.id)) });
   };
+  const link = pointed && want[pointed] != null && tops[pointed] != null ? { from: want[pointed]! + 9, to: tops[pointed] + 16 } : null;
 
   return (
     <div
       className={`cm-col ${mini ? 'mini' : ''}`}
       style={{ width: mini ? MINI_H : width, height: y, ['--cm-w' as string]: `${Math.max(width, 220)}px` } as CSSProperties}
       onClick={(e) => e.target === e.currentTarget && onActive(null)}
-      onPointerLeave={leave}
     >
+      {link && Math.abs(link.from - link.to) > 6 && (
+        <svg className="cm-link" style={{ top: Math.min(link.from, link.to) - 2, height: Math.abs(link.from - link.to) + 4 }} viewBox={`0 0 30 ${Math.abs(link.from - link.to) + 4}`} preserveAspectRatio="none" aria-hidden>
+          <path
+            d={(() => {
+              const h = Math.abs(link.from - link.to);
+              const [a, b] = link.from < link.to ? [2, h + 2] : [h + 2, 2];
+              return `M0 ${a} C 18 ${a}, 12 ${b}, 30 ${b}`;
+            })()}
+          />
+        </svg>
+      )}
       {comments.map((c) => (
         <Block
           key={c.id}
           c={c}
           top={tops[c.id] ?? 0}
-          on={acts.includes(c.id)}
+          on={acts.includes(c.id) || pointed === c.id}
           lost={want[c.id] == null}
           edit={!mini && (editing === c.id || fresh === c.id)}
           mini={mini}
           refEl={(el) => (els.current[c.id] = el)}
-          onPoint={(e) => pointAt(c.id, e)}
-          onHover={(x) => onHover(x ? c.id : null)}
+          onHover={(x) => point(x ? c.id : null)}
           onEdit={() => setEditing(c.id)}
           onSave={(text) => {
             setEditing(null);
@@ -691,7 +684,6 @@ function Block({
   lost,
   edit,
   refEl,
-  onPoint,
   onHover,
   onEdit,
   onSave,
@@ -709,7 +701,6 @@ function Block({
   lost: boolean;
   edit: boolean;
   refEl: (el: HTMLDivElement | null) => void;
-  onPoint: (e: React.PointerEvent) => void;
   onHover: (on: boolean) => void;
   onEdit: () => void;
   onSave: (text: string) => void;
@@ -737,23 +728,40 @@ function Block({
     el.style.height = `${el.scrollHeight}px`;
   };
   useLayoutEffect(() => grow(ta.current), [draft, edit]);
-  // a long comment shows a few lines, with "…more" at the end of the last one
+  // a long comment shows five lines; the last one stops a little early with "… more" right after its words
   const [open, setOpen] = useState(false);
-  const [long, setLong] = useState(false);
+  const [cut, setCut] = useState<number | null>(null);
   const tx = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     const el = tx.current;
-    if (!el || open) return;
-    const l = el.scrollHeight > el.clientHeight + 2;
-    if (l !== long) setLong(l);
+    if (!el || edit) return;
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || 19;
+    const max = lh * LINES + 2;
+    const probe = el.cloneNode(false) as HTMLElement;
+    probe.style.cssText = `position:absolute;visibility:hidden;max-height:none;width:${el.clientWidth}px`;
+    el.parentElement!.appendChild(probe);
+    const fits = (n: number) => ((probe.textContent = c.text.slice(0, n).trimEnd() + '… more'), probe.offsetHeight <= max);
+    probe.textContent = c.text;
+    let n: number | null = null;
+    if (probe.offsetHeight > max) {
+      let [lo, hi] = [0, c.text.length];
+      while (lo < hi) {
+        const m = (lo + hi + 1) >> 1;
+        if (fits(m)) lo = m;
+        else hi = m - 1;
+      }
+      // end on a whole word, and leave a little room on the line
+      const sp = c.text.lastIndexOf(' ', Math.max(0, lo - 6));
+      n = sp > lo * 0.6 ? sp : Math.max(0, lo - 6);
+    }
+    probe.remove();
+    if (n !== cut) setCut(n);
   });
-
   return (
     <div
       ref={refEl}
       className={`cm-block ${on || edit ? 'on' : ''} ${c.resolved ? 'resolved' : ''} ${lost ? 'lost' : ''} ${mini ? 'mini' : ''}`}
       style={{ transform: `translateY(${top}px)` }}
-      onPointerMove={onPoint}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
       onDoubleClick={() => !edit && !c.resolved && onEdit()}
@@ -798,16 +806,16 @@ function Block({
         </>
       ) : (
         <>
-          <p ref={tx} className={`cm-text ${open ? 'open' : 'clamp'}`}>
-            {c.text}
-            {open && long && (
+          <p ref={tx} className="cm-text">
+            {cut != null && !open ? c.text.slice(0, cut).trimEnd() + '…' : c.text}
+            {open && cut != null && (
               <button className="cm-more less" onClick={(e) => (e.stopPropagation(), setOpen(false))}>
                 less
               </button>
             )}
-            {!open && long && (
+            {!open && cut != null && (
               <button className="cm-more" onClick={(e) => (e.stopPropagation(), setOpen(true))} onDoubleClick={(e) => e.stopPropagation()}>
-                …more
+                more
               </button>
             )}
           </p>
