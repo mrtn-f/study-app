@@ -366,7 +366,7 @@ export function NoteEditor({
               <WideGlyph wide={!!item.wide} />
             </button>
           )}
-          <button className={`ne-insert ${insert ? 'on' : ''} ${variant === 'side' ? 'icon' : ''}`} onMouseDown={keep} onClick={(e) => setInsert(insert ? null : e.currentTarget.getBoundingClientRect())} title="Insert code, math, pictures, a drawing…" aria-label="Insert">
+          <button data-pop-toggle className={`ne-insert ${insert ? 'on' : ''} ${variant === 'side' ? 'icon' : ''}`} onMouseDown={keep} onClick={(e) => setInsert(insert ? null : e.currentTarget.getBoundingClientRect())} title="Insert code, math, pictures, a drawing…" aria-label="Insert">
             <Icon name="plus" size={15} stroke={2.2} />
             {variant !== 'side' && ' Insert'}
           </button>
