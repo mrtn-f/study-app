@@ -133,6 +133,10 @@ export interface NoteComment {
   resolvedAt?: number;
   /** when it was last reopened */
   reopenedAt?: number;
+  /** in `Item.deletedComments`: when it was deleted */
+  deletedAt?: number;
+  /** when it was last restored from the deleted ones */
+  restoredAt?: number;
   /** the checkbox top right of the block is off: its words are underlined only while the block is hovered / active */
   hoverOnly?: boolean;
 }
@@ -163,6 +167,8 @@ export interface Item {
   /** notebook: cover colour */
   cover?: string;
   comments?: NoteComment[];
+  /** deleted comments, kept for the comment history (restore); Settings → Comments decides if the history shows them */
+  deletedComments?: NoteComment[];
   /** marked "review this" — shows in Up next */
   reviewDue?: string;
   tags?: string[];
@@ -312,7 +318,7 @@ export interface Settings {
   theme?: string;
   /** design A's start page */
   startStyle?: StartStyle;
-  /** small UI state (navigator open, …), shared between devices */
+  /** small UI state (navigator open, …): stays on this device, never synced (src/lib/deviceState.ts) */
   ui: Record<string, string>;
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */
   reviewHabitId?: string;
@@ -351,6 +357,8 @@ export interface Dataset {
   settings: Settings;
   /** deleted things, kept BIN_DAYS days (lib/bin.ts) */
   bin: BinEntry[];
+  /** cloud sync shared by all devices: cross-device sync on / off (set on the Mac, lib/storageModes.ts) */
+  syncShared?: { crossDevice?: boolean; changedAt?: number; by?: string };
 }
 
 /** one deleted thing with everything that went with it (a folder takes its sub-folders, files and sets) */

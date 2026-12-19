@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { LOGOS, logoById, themeLogoSvg } from '../src/lib/logos';
+import { LOGOS, iosIconName, logoById } from '../src/lib/logos';
 
 describe('app logos', () => {
-  it('offers the classic logo and the approved μ ones', () => {
-    expect(LOGOS.map((l) => l.id)).toEqual(['classic', 'mu-calm', 'mu-night', 'mu-ink', 'mu-cat', 'mu-marker', 'mu-cards', 'mu-page', 'mu-ribbon', 'mu-tick', 'mu-book', 'mu-pencil', 'mu-cap', 'mu-theme']);
+  it('offers the approved μ logos and the classic one', () => {
+    expect(LOGOS.map((l) => l.id)).toEqual(['classic', 'mu-calm', 'mu-night', 'mu-ink', 'mu-cat', 'mu-marker', 'mu-cards', 'mu-page', 'mu-ribbon', 'mu-tick', 'mu-book', 'mu-pencil', 'mu-cap']);
   });
-  it('falls back to Calm μ, and maps the old dusk draft to the theme one', () => {
+  it('falls back to Calm μ, also for the removed theme logo', () => {
     expect(logoById('nope').id).toBe('mu-calm');
     expect(logoById(undefined).id).toBe('mu-calm');
+    expect(logoById('mu-theme').id).toBe('mu-calm');
+    expect(logoById('mu-dusk').id).toBe('mu-calm');
     expect(logoById('classic').id).toBe('classic');
-    expect(logoById('mu-dusk').id).toBe('mu-theme');
-    expect(logoById('mu-theme').themed).toBe(true);
   });
-  it('draws the theme logo in the colours it is given', () => {
-    const svg = themeLogoSvg('#123456', '#abcdef');
-    expect(svg).toContain('fill="#123456"');
-    expect(svg).toContain('stroke="#abcdef"');
+  it('names the iOS icon: the default is the main icon, the others are alternates', () => {
+    expect(iosIconName('mu-calm')).toBeNull();
+    expect(iosIconName('mu-theme')).toBeNull();
+    expect(iosIconName('classic')).toBe('AppIcon-classic');
+    expect(iosIconName('mu-cat')).toBe('AppIcon-mu-cat');
   });
 });
 
@@ -32,9 +33,8 @@ describe('logos at the top left, in theme colours', async () => {
       if (!svg!.includes('<mask')) expect(svg!, l.id).not.toMatch(/#(fff|000)\b/);
     }
   });
-  it('leaves classic and Theme μ alone (they already follow the theme)', () => {
+  it('leaves classic alone (it already follows the theme)', () => {
     expect(tinted('classic')).toBeNull();
-    expect(tinted('mu-theme')).toBeNull();
   });
   it('keeps mask ids apart per instance', () => {
     expect(tinted('mu-night', ':r1:')).toContain('id="tl-r1"');

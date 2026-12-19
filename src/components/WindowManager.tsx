@@ -18,7 +18,7 @@ import { PdfView } from '../views/PdfViewLazy';
 import { Review } from './Review';
 import { Quiz } from './Quiz';
 import { DeckEditor } from './Workshop';
-import { fileUrl } from '../lib/api';
+import { fileUrl, useFileUrl } from '../lib/api';
 import { deleteItem } from '../lib/actions';
 import { revealInNavigator } from '../lib/explorer';
 import { DocMenu } from './DocMenu';
@@ -397,7 +397,7 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
   if (item.kind === 'image')
     return (
       <div className="image-view">
-        <img src={fileUrl(item.fileId ?? '', item.mime)} alt={item.title} />
+        <ImageFile fileId={item.fileId} mime={item.mime} title={item.title} />
       </div>
     );
   return (
@@ -409,4 +409,10 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
       </a>
     </div>
   );
+}
+
+/** an opened picture: waits for it on the iPad / iPhone when it lives in the cloud (storage modes) */
+function ImageFile({ fileId, mime, title }: { fileId?: string; mime?: string; title: string }) {
+  const src = useFileUrl(fileId, mime);
+  return src ? <img src={src} alt={title} /> : <p className="muted">Loading from the cloud…</p>;
 }

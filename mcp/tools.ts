@@ -5,7 +5,7 @@
  * when nothing could be done) and the message Claude gets back.
  */
 import type { BinEntry, Dataset, DeckGroup, Folder, Item, NoteComment, QuizSet } from '../src/types';
-import { addComment, patchComment, removeComment, resolveComment, strip, tidyQuote } from '../src/lib/comments';
+import { addComment, patchComment, removeComment, resolveComment, restoreComment, strip, tidyQuote } from '../src/lib/comments';
 import { binOf, daysLeft, restoreOf } from '../src/lib/bin';
 import { toCardMarkdown } from '../src/lib/cardFormat';
 import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
@@ -458,14 +458,14 @@ export function libraryOrganize(d0: Dataset, a: LibraryChange): Out {
 export interface CommentChange {
   /** note, page or PDF: title or id */
   document: string;
-  action: 'list' | 'add' | 'edit' | 'resolve' | 'reopen' | 'delete';
+  action: 'list' | 'add' | 'edit' | 'resolve' | 'reopen' | 'delete' | 'restore';
   /** add: the words to comment on (notes: as they read in the note; PDFs: optional) */
   quote?: string;
   /** add / edit: the comment */
   text?: string;
   /** PDFs (add): the page it is on */
   page?: number;
-  /** edit / resolve / reopen / delete: the comment's id (from list) */
+  /** edit / resolve / reopen / delete / restore: the comment's id (from list) */
   id?: string;
 }
 
@@ -480,8 +480,10 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
   const day = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
   const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on “${c.quote}”: ${c.text}`;
   if (a.action === 'list') {
-    if (!list.length) return { d, msg: `"${hit.title}" has no comments.` };
-    return { d, msg: `Comments on "${hit.title}" (${list.filter((c) => !c.resolved).length} open):\n${list.map(label).join('\n')}` };
+    const gone = hit.deletedComments ?? [];
+    if (!list.length && !gone.length) return { d, msg: `"${hit.title}" has no comments.` };
+    const del = gone.length ? `\nDeleted (restore with action "restore"):\n${gone.map((c) => `${label(c)} [deleted ${day(c.deletedAt ?? c.createdAt)}]`).join('\n')}` : '';
+    return { d, msg: `Comments on "${hit.title}" (${list.filter((c) => !c.resolved).length} open):\n${list.map(label).join('\n') || '(none)'}${del}` };
   }
   if (a.action === 'add') {
     const body = a.text?.trim();
@@ -504,9 +506,14 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
     };
     return { d: addComment(d, hit.id, c), msg: `Comment added to "${hit.title}" (${c.id}); it shows beside ${page ? `page ${page}` : `“${c.quote}”`} in the app.` };
   }
+  if (a.action === 'restore') {
+    const g = hit.deletedComments?.find((x) => x.id === a.id?.trim());
+    if (!g) return { d, msg: `No deleted comment ${a.id ? `"${a.id}" ` : ''}on "${hit.title}". Use action "list" to see the ids.` };
+    return { d: restoreComment(d, hit.id, g.id), msg: `Comment on “${g.quote}” restored beside the text.` };
+  }
   const c = list.find((x) => x.id === a.id?.trim());
   if (!c) return { d, msg: `No comment ${a.id ? `"${a.id}" ` : ''}on "${hit.title}". Use action "list" to see the ids.` };
-  if (a.action === 'delete') return { d: removeComment(d, hit.id, c.id), msg: `Comment on “${c.quote}” deleted.` };
+  if (a.action === 'delete') return { d: removeComment(d, hit.id, c.id), msg: `Comment on “${c.quote}” deleted (kept in the history: action "restore" brings it back).` };
   if (a.action === 'edit') {
     if (!a.text?.trim()) return { d, msg: 'Pass the new comment as "text".' };
     return { d: patchComment(d, hit.id, c.id, { text: a.text.trim() }), msg: `Comment on “${c.quote}” changed.` };
