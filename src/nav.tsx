@@ -41,10 +41,10 @@ export function NavProvider({ children }: { children: ReactNode }) {
   });
   const pageRef = useRef(page);
   pageRef.current = page;
-  const designRef = useRef(data.settings.design);
-  designRef.current = data.settings.design;
+  const sidebarRef = useRef(false);
+  sidebarRef.current = data.settings.design === 'dusk' && data.settings.startStyle === 'sidebar';
 
-  /** switch page. Design B morphs its start-page sidebar into the app's sidebar (View Transitions, where supported) */
+  /** switch page. Design A with the sidebar start page (B) morphs its start-page sidebar into the app's sidebar (View Transitions, where supported) */
   const show = useCallback((p: Page, also?: () => void) => {
     sessionStorage.setItem('mystudy/page', p);
     const apply = () => {
@@ -54,7 +54,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
     };
     const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
     const morph =
-      designRef.current === 'glass' &&
+      sidebarRef.current &&
       pageRef.current !== p &&
       (pageRef.current === 'start') !== (p === 'start') &&
       typeof doc.startViewTransition === 'function' &&

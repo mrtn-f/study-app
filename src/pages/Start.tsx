@@ -4,6 +4,7 @@
  *   B  Glass     sidebar with folders, a "Start something" drop zone, Continue; Today + Flashcards on the right
  *   C  Launcher  one question, a search / create field, side tiles, Pick up where you left off + Up next (drifting blob)
  */
+import { LogoMark, hasPicture, useLogo } from '../components/AppLogo';
 import { useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -164,7 +165,7 @@ export function StartA() {
             {s.cont.length ? (
               s.cont.map((c) => (
                 <button key={c.key} className="act col" onClick={() => s.openEntry(c)}>
-                  <span className="act-kicker" style={{ color: c.kind === 'quiz' ? '#a9e3cf' : c.itemId && data.items.find((i) => i.id === c.itemId)?.kind === 'pdf' ? '#ffd2a6' : '#c9c0ff' }}>
+                  <span className={`act-kicker k-${c.kind === 'quiz' ? 'quiz' : c.itemId && data.items.find((i) => i.id === c.itemId)?.kind === 'pdf' ? 'pdf' : 'page'}`}>
                     {c.detail.toUpperCase()}
                   </span>
                   <b>{c.title}</b>
@@ -247,13 +248,14 @@ export function StartB() {
   const s = useStart();
   const { data, nav } = s;
   const [over, setOver] = useState(false);
+  const logo = useLogo();
   return (
     <div className="start start-b">
       {s.input}
       <aside className="glass sb-side">
         <div className="sb-logo">
-          <span className="logo-tile">
-            <Icon name="book" size={18} stroke={2.2} />
+          <span className={`logo-tile ${hasPicture(logo) ? 'has-img' : ''}`}>
+            <LogoMark size={18} stroke={2.2} />
           </span>
           <b>MyStudy</b>
         </div>

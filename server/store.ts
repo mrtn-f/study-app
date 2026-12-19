@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync,
 import { dirname, join } from 'node:path';
 import { emptyDataset, type Dataset } from '../src/types';
 import { fileIdsOf } from '../src/lib/files';
-import { DATA_FILE, FILES_DIR } from './paths';
+import { DATA_FILE, FILES_DIR, THUMBS_DIR } from './paths';
 
 export function readData(): Dataset {
   if (!existsSync(DATA_FILE)) return emptyDataset();
@@ -52,6 +52,16 @@ export function gcFiles(data: Dataset, now = Date.now()) {
       /* ignore */
     }
   }
+  // previews of files nobody uses any more
+  if (existsSync(THUMBS_DIR))
+    for (const name of readdirSync(THUMBS_DIR)) {
+      const p = join(THUMBS_DIR, name);
+      try {
+        if (!used.has(name) && now - statSync(p).mtimeMs > 86_400_000) unlinkSync(p);
+      } catch {
+        /* ignore */
+      }
+    }
 }
 
 /** read → change → write in one go (the connector's way of editing) */
@@ -72,5 +82,18 @@ export function saveFile(id: string, bytes: Buffer) {
   const p = filePath(id);
   if (!p) throw new Error('bad file id');
   mkdirSync(FILES_DIR, { recursive: true });
+  writeFileSync(p, bytes);
+}
+
+/** small preview pictures of documents (thumbs/<fileId>, JPEG): always kept on this device and synced, even when the
+ *  file itself is only in the cloud (src/lib/storageModes.ts) */
+export function thumbPath(fileId: string): string | null {
+  return safeId(fileId) ? join(THUMBS_DIR, fileId) : null;
+}
+export function saveThumb(fileId: string, bytes: Buffer) {
+  const p = thumbPath(fileId);
+  if (!p) throw new Error('bad file id');
+  if (bytes.length > 600_000) throw new Error('preview too big');
+  mkdirSync(THUMBS_DIR, { recursive: true });
   writeFileSync(p, bytes);
 }

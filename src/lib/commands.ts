@@ -5,7 +5,8 @@
  * ⚠ When you add a feature, add its actions here (title in the words a user would type, keywords for other words they
  * might use). The search picks them up automatically; `when` hides an action that doesn't apply right now.
  */
-import type { Dataset, Design } from '../types';
+import type { Dataset, Design, StartStyle } from '../types';
+import { THEMES, themeOf } from './themes';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
@@ -16,6 +17,7 @@ import { revealInNavigator } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { hasEditor, runEditorCmd, toggleNoteWide } from './editorBus';
+import { DEFAULT_LOGO, LOGOS, LOGO_KEY, logoById } from './logos';
 import { MAX_FAVORITES, NOTE_FAV, favKeyLabel, navKeyLabel, noteOfFav, parseFavorites } from './shortcuts';
 import { lineGenKeyLabel } from './lineGen';
 import { confirmDialog } from '../components/Confirm';
@@ -27,7 +29,7 @@ import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
 import { openImport } from '../components/ImportDialog';
 import { newLibraryPage } from '../components/NewFileMenu';
-import { syncNow } from './syncClient';
+import { downloadAllFiles, saveSync, syncNow, syncStatus } from './syncClient';
 import { hasExamples, removeExamples } from './seed';
 import { DEMO } from '../demo';
 
@@ -48,6 +50,8 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 };
 
 import { foldAll, lockAll } from '../components/HeadingFolds';
+import { commentOnSelection } from '../components/Comments';
+import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 
 /** the note open in front: in Notes, or the active tab of the focused Library group */
 function openNoteId(c: ActionCtx): string {
@@ -134,14 +138,37 @@ export async function importAny(c: Pick<ActionCtx, 'update' | 'nav'>, files: Fil
   }
 }
 
-const design = (id: Design, name: string): Action => ({
+const design = (id: Design, name: string, hint: string): Action => ({
   id: `design-${id}`,
   title: `Switch to design ${name}`,
+  hint,
   icon: 'sparkle',
-  keywords: 'theme look appearance design style',
+  keywords: 'layout look appearance design style rail launcher',
   when: (c) => c.data.settings.design !== id,
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: id } })),
 });
+
+/** design A's start page; 'design-glass' keeps the id of the old design B so a ⌘1 … ⌘0 favourite still works */
+const startStyle = (style: StartStyle, id: string, title: string, hint: string): Action => ({
+  id,
+  title,
+  hint,
+  icon: 'sparkle',
+  keywords: 'start page home layout design a b cards sidebar folders glass',
+  when: (c) => c.data.settings.design !== 'dusk' || (c.data.settings.startStyle ?? 'cards') !== style,
+  run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: 'dusk', startStyle: style } })),
+});
+
+/** one action per colour theme (lib/themes.ts) */
+const themeActions: Action[] = THEMES.map((t) => ({
+  id: `theme-${t.id}`,
+  title: `Theme: ${t.name}`,
+  hint: t.blurb,
+  icon: 'sparkle',
+  keywords: `colour color theme palette appearance look ${t.cal ? 'mycalendar' : ''} ${t.dark === true ? 'dark' : t.dark === false ? 'light' : 'black white'}`,
+  when: (c) => themeOf(c.data.settings).id !== t.id,
+  run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, theme: t.id } })),
+}));
 
 export const ACTIONS: Action[] = [
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
@@ -587,6 +614,82 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'comment-add',
+    title: 'Comment on the selection',
+    hint: 'A comment block beside the selected words of a note, page or PDF',
+    icon: 'comment',
+    keys: '⌥⌘C',
+    keywords: 'comment annotate remark margin note feedback add new',
+    run: () => {
+      if (!commentOnSelection()) toast('Select some words in a note, page or PDF first, then run it again');
+    },
+  },
+  {
+    id: 'comments-toggle',
+    title: 'Show / hide comments',
+    hint: 'All comments beside notes, pages and PDFs at once (the speech bubble in the top bar)',
+    icon: 'comment',
+    keywords: 'comments margin annotations hide show toggle on off',
+    run: (c) => {
+      const on = shownComments(c.data.settings.ui);
+      c.setUi(COMMENTS_SHOW, on ? '0' : '1');
+      toast(on ? 'Comments hidden' : 'Comments shown');
+    },
+  },
+  {
+    id: 'comments-deleted',
+    title: 'Deleted comments in the comment history',
+    hint: 'Show or hide them there (they are kept either way; Settings → Comments)',
+    icon: 'comment',
+    keywords: 'comments deleted removed restore undelete history bin setting',
+    run: (c) => {
+      const on = c.data.settings.ui['comments.showDeleted'] !== '0';
+      c.setUi('comments.showDeleted', on ? '0' : '1');
+      toast(on ? 'Deleted comments are hidden in the history (still kept)' : 'The comment history shows deleted comments again');
+    },
+  },
+  {
+    id: 'comments-confirm',
+    title: 'Ask before marking a comment done',
+    hint: 'Switch the confirmation on or off (Settings → Comments)',
+    icon: 'comment',
+    keywords: 'comments confirm resolve done check tick dialog ask setting',
+    run: (c) => {
+      const on = c.data.settings.ui['comments.confirmResolve'] === '1';
+      c.setUi('comments.confirmResolve', on ? '0' : '1');
+      toast(on ? 'Comments are marked done without asking' : 'Marking a comment done now asks first');
+    },
+  },
+  {
+    id: 'comments-history',
+    title: 'Comment history',
+    hint: 'A sidebar with every comment of the open note, page or PDF, done ones included, with times (the clock beside the speech bubble)',
+    icon: 'comment',
+    keywords: 'comments history log done resolved timeline past sidebar restore',
+    run: (c) => c.setUi('comments.side', c.data.settings.ui['comments.side'] === '1' ? '0' : '1'),
+  },
+  {
+    id: 'comments-export',
+    title: 'Export with comments',
+    hint: 'The open note or page as Markdown, PDF or text with its comments (turn on “Comments” in the export window)',
+    icon: 'download',
+    keywords: 'comments export download markdown pdf print annotations',
+    when: (c) => !!openNoteId(c),
+    run: (c) => openNoteExport([openNoteId(c)], null),
+  },
+  {
+    id: 'comments-resolved',
+    title: 'Show resolved comments',
+    hint: 'Bring resolved comments back beside the text (greyed), or hide them again',
+    icon: 'comment',
+    keywords: 'comments resolved done reopen history',
+    run: (c) => {
+      const on = c.data.settings.ui[COMMENTS_RESOLVED] === '1';
+      c.setUi(COMMENTS_RESOLVED, on ? '0' : '1');
+      if (!on) c.setUi(COMMENTS_SHOW, '1');
+    },
+  },
+  {
     id: 'note-wide',
     title: 'Full width page',
     hint: 'Use the whole width for the open note or page instead of the centred column (switch it back the same way)',
@@ -707,6 +810,42 @@ export const ACTIONS: Action[] = [
     run: () => void syncNow(),
   },
   {
+    id: 'sync-storage',
+    title: 'Cloud storage and other devices',
+    hint: 'All files here, last 30 days, or all in the cloud · cross-device sync',
+    icon: 'settings',
+    keywords: 'sync cloud azure storage offline local download space devices ipad iphone cross-device connect',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('sync')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+    },
+  },
+  {
+    id: 'sync-download-all',
+    title: 'Download every file now',
+    hint: 'Fetch the files that are only in the cloud',
+    icon: 'download',
+    keywords: 'sync cloud offline complete download all files local',
+    when: (c) => c.data.settings.ui['sync.enabled'] === '1',
+    run: () =>
+      void downloadAllFiles()
+        .then((r) => toast(r.queued ? `Downloading ${r.queued} file${r.queued === 1 ? '' : 's'}…` : 'Every file is already here'))
+        .catch((e: Error) => toast(e.message)),
+  },
+  {
+    id: 'sync-cross-device',
+    title: 'Cross-device sync on / off',
+    hint: 'Let your iPad, iPhone and other devices sync with this Mac',
+    icon: 'undo',
+    keywords: 'sync cloud devices ipad iphone allow share unify cross',
+    when: (c) => !NATIVE && c.data.settings.ui['sync.enabled'] === '1',
+    run: () =>
+      void syncStatus()
+        .then((st) => saveSync({ crossDevice: !st.crossDevice }))
+        .then((st) => toast(st.crossDevice ? 'Cross-device sync is on' : 'Cross-device sync is off: other devices pause'))
+        .catch((e: Error) => toast(e.message)),
+  },
+  {
     id: 'nav-toggle',
     title: 'Show or hide the file navigator',
     icon: 'columns',
@@ -777,7 +916,46 @@ export const ACTIONS: Action[] = [
   { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => c.nav.go('settings') },
   { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => c.nav.go('settings') },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
-  design('dusk', 'A · Dusk'),
-  design('glass', 'B · Glass'),
-  design('launcher', 'C · Launcher'),
+  design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (or B’s sidebar)'),
+  design('launcher', 'C · Launcher', 'A top bar and a centred search on the start page'),
+  startStyle('cards', 'start-cards', 'Start page A: cards', 'Design A’s start page with Continue, Due and Today cards'),
+  startStyle('sidebar', 'design-glass', 'Start page B: sidebar of folders', 'Design A’s start page with its own sidebar and a drop zone'),
+  {
+    id: 'theme-next',
+    title: 'Next colour theme',
+    hint: 'Steps through the themes',
+    icon: 'sparkle',
+    keywords: 'colour color theme cycle switch palette appearance',
+    run: (c) => {
+      const i = THEMES.findIndex((t) => t.id === themeOf(c.data.settings).id);
+      const t = THEMES[(i + 1) % THEMES.length];
+      c.update((d) => ({ ...d, settings: { ...d.settings, theme: t.id } }));
+      toast(`Theme: ${t.name}`);
+    },
+  },
+  ...themeActions,
+  {
+    id: 'app-logo',
+    title: 'Change the app logo',
+    hint: 'Pick a μ logo or the classic one in Settings',
+    icon: 'settings',
+    keywords: 'logo icon brand mu μ mew mewstudy favicon look appearance',
+    run: (c) => {
+      c.nav.go('settings');
+      window.setTimeout(() => document.getElementById('app-logo')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    },
+  },
+  {
+    id: 'app-logo-next',
+    title: 'Try the next app logo',
+    hint: 'Steps through the logos one by one',
+    icon: 'settings',
+    keywords: 'logo icon brand mu μ mew mewstudy cycle next',
+    run: (c) => {
+      const cur = LOGOS.indexOf(logoById(c.data.settings.ui[LOGO_KEY] || DEFAULT_LOGO));
+      const next = LOGOS[(cur + 1) % LOGOS.length];
+      c.setUi(LOGO_KEY, next.id);
+      toast(`Logo: ${next.name}`);
+    },
+  },
 ];

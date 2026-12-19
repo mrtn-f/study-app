@@ -1,19 +1,22 @@
 /*
- * Settings: the design (A Dusk · B Glass · C Launcher), flashcards per day, the MyCalendar habit that gets ticked after
+ * Settings: the design (layout: A Rail with start page A or B · C Launcher) and the colour theme (lib/themes.ts), flashcards per day, the MyCalendar habit that gets ticked after
  * reviews, the way to Claude (Claude Code login or an API key, kept on this Mac only) and the Claude connector setup.
  */
+import { LogoSettings } from '../components/AppLogo';
 import { useEffect, useMemo, useState } from 'react';
 import { PaperPicker, usePapers } from '../components/PaperPicker';
 import { useInkPrefs } from '../components/notebook/inkPrefs';
 import { Toggle } from '../components/notebook/InkToolbar';
 import { paperLabel } from '../lib/notebook';
-import type { Design } from '../types';
+import type { Design, StartStyle } from '../types';
+import { THEMES, swatch, themeOf, type ThemeDef } from '../lib/themes';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
 import { useCalendarToday } from '../lib/useCalendar';
 import { useNav } from '../nav';
 import { useUi } from '../store';
-import { connectionCode, connectWithCode, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { connectionCode, connectWithCode, downloadAllFiles, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
+import { RECENT_DAYS, type StorageMode } from '../lib/storageModes';
 import { NATIVE } from '../native/platform';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
@@ -30,9 +33,8 @@ import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
-  { id: 'dusk', letter: 'A', name: 'Dusk', desc: 'MyCalendar’s Dusk look: violet glass, a warm glow at the horizon, a rail on the left.' },
-  { id: 'glass', letter: 'B', name: 'Glass', desc: 'Dark glass with a sidebar of folders. The Library uses the slide-3 file navigator.' },
-  { id: 'launcher', letter: 'C', name: 'Launcher', desc: 'Light and quiet: one question, a search field and a drifting colour blob.' },
+  { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards, or B’s sidebar of folders.' },
+  { id: 'launcher', letter: 'C', name: 'Launcher', desc: 'A top bar, one question, a search field and a drifting colour blob on the start page.' },
 ];
 
 export function SettingsPage() {
@@ -78,7 +80,7 @@ export function SettingsPage() {
       <div className="page-body settings-body">
         <section className="set-group">
           <h2>Design</h2>
-          <p className="muted">Switch any time — your files, cards and layout stay the same.</p>
+          <p className="muted">The design is the layout; the theme below is only the colours. Every theme works in both designs.</p>
           <div className="design-picker">
             {DESIGNS.map((d) => (
               <button key={d.id} className={`design-opt ${data.settings.design === d.id ? 'on' : ''}`} onClick={() => set({ design: d.id })}>
@@ -94,7 +96,11 @@ export function SettingsPage() {
               </button>
             ))}
           </div>
+          <StartStyleRow />
+          <ThemePicker />
         </section>
+
+        <LogoSettings />
 
         <section className="set-group">
           <h2>Flashcards</h2>
@@ -109,6 +115,7 @@ export function SettingsPage() {
         </section>
 
         <NoteSettings />
+        <CommentSettings />
         <NotebookSettings />
 
         <ShortcutSettings />
@@ -227,6 +234,7 @@ function SyncSettings() {
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
   const { setUi } = useUi();
+  const { data } = useStore();
   useEffect(() => {
     const load = () =>
       syncStatus()
@@ -251,11 +259,15 @@ function SyncSettings() {
     }
   };
   return (
-    <section className="set-group">
+    <section className="set-group" id="sync">
       <h2>Sync</h2>
       <p className="muted">
         Keeps MyStudy the same on all your devices through your own Azure storage. Changes show up on the other devices within a few seconds. Set up the backend once with{' '}
         <code>npm run azure:deploy</code> (fills in the address and key below).
+      </p>
+      <p className="muted">
+        What syncs: your files, pages, notes, collections, flashcards and their progress, quizzes, comments and the Bin. What stays on each device: the
+        design and colour theme, folded sidebars and collections, open panels and tabs, views and sorting.
       </p>
       <div className="set-row">
         <div>
@@ -266,8 +278,10 @@ function SyncSettings() {
               : !st.configured
                 ? 'Add the backend address and access key first.'
                 : st.enabled
-                  ? st.lastError
-                    ? `Can’t reach the cloud: ${st.lastError}`
+                  ? st.paused
+                    ? 'Paused: cross-device sync is off on your Mac (MyStudy → Settings → Sync there).'
+                    : st.lastError
+                    ? `Can’t reach the cloud: ${st.lastError} · syncs as soon as the connection is back`
                     : st.lastSync
                       ? `On · last synced ${timeAgo(st.lastSync)} with ${st.host}`
                       : `On · connecting to ${st.host}…`
@@ -297,7 +311,26 @@ function SyncSettings() {
               onClick={async () => {
                 setErr('');
                 try {
-                  setSt(await connectWithCode(code));
+                  // this device already has its own things: combine them with the Mac's, or take the Mac's data
+                  const own = data.items.some((i) => !i.draft) || data.decks.length > 0;
+                  let take = true;
+                  if (own) {
+                    take = await confirmDialog({
+                      title: 'Use the data from your Mac?',
+                      body: 'This device already has its own notes or files. “Use the Mac’s data” replaces them with what is in the cloud; this device’s copy is kept aside on the device, not synced.',
+                      ok: 'Use the Mac’s data',
+                    });
+                    if (
+                      !take &&
+                      !(await confirmDialog({
+                        title: 'Combine both instead?',
+                        body: 'Everything on this device is added to the Mac’s data, on every device. Cancel connects nothing.',
+                        ok: 'Combine',
+                      }))
+                    )
+                      return;
+                  }
+                  setSt(await connectWithCode(code, take));
                   setUi('sync.enabled', '1');
                   setCode('');
                 } catch (e) {
@@ -310,7 +343,8 @@ function SyncSettings() {
           </div>
         </div>
       ) : (
-        st?.configured && (
+        st?.configured &&
+        st.crossDevice && (
           <div className="set-row">
             <div>
               <b>iPad and iPhone</b>
@@ -334,6 +368,7 @@ function SyncSettings() {
           </div>
         )
       )}
+      {st?.enabled && <StorageRows st={st} setSt={setSt} setErr={setErr} />}
       <div className="set-row">
         <div>
           <b>Backend address</b>
@@ -365,6 +400,130 @@ function SyncSettings() {
       )}
       {err && <p className="err">{err}</p>}
     </section>
+  );
+}
+
+const STORAGE: Record<StorageMode, { label: string; text: string }> = {
+  local: { label: 'All on this device', text: 'Every file is kept here as well as in the cloud. Everything opens offline.' },
+  recent: {
+    label: `Last ${RECENT_DAYS} days`,
+    text: `Files opened or changed in the last ${RECENT_DAYS} days stay here; older ones live only in the cloud and download when you open them.`,
+  },
+  cloud: { label: 'All in the cloud', text: 'Files live in the cloud and download when you open them (kept here for a day). Opening one needs a connection.' },
+};
+
+/** Settings → Sync: cross-device sync (the Mac that owns the cloud decides), where this device keeps its files
+ *  (src/lib/storageModes.ts) and when they download */
+function StorageRows({ st, setSt, setErr }: { st: SyncStatus; setSt: (s: SyncStatus) => void; setErr: (e: string) => void }) {
+  const save = async (patch: Parameters<typeof saveSync>[0]) => {
+    setErr('');
+    try {
+      setSt(await saveSync(patch));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const pickStorage = async (m: StorageMode) => {
+    if (m === st.storage) return;
+    if (m !== 'local') {
+      const ok = await confirmDialog({
+        title: m === 'cloud' ? 'Keep files only in the cloud?' : `Keep only the last ${RECENT_DAYS} days on this device?`,
+        body:
+          'Files that are only in the cloud can’t be opened without an internet connection, and a backup made on this device won’t contain them. ' +
+          'Notes, flashcards, quizzes, every list and the previews stay on this device. A file is removed here only after the cloud has it.',
+        ok: 'Switch',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    await save({ storage: m });
+  };
+  const local = st.storage !== 'cloud';
+  return (
+    <>
+      <div className="set-row">
+        <div>
+          <b>Other devices</b>
+          <p className="muted">
+            {st.primary
+              ? st.crossDevice
+                ? 'Cross-device sync is on: your iPad, iPhone and other Macs connected with the code stay the same as this Mac. When one connects, its data and this Mac’s are combined.'
+                : 'Off: the cloud only keeps this Mac’s data. Switch on to connect your iPad and iPhone; every device then has the same, live.'
+              : st.crossDevice
+                ? 'Cross-device sync is on (switched on your Mac).'
+                : 'Cross-device sync is off on your Mac, so this device is paused. Switch it on there: MyStudy → Settings → Sync.'}
+          </p>
+        </div>
+        {st.primary && (
+          <button
+            role="switch"
+            aria-checked={st.crossDevice}
+            className={`switch ${st.crossDevice ? 'on' : ''}`}
+            onClick={() => void save({ crossDevice: !st.crossDevice })}
+            aria-label="Cross-device sync"
+          />
+        )}
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Storage on this device</b>
+          <p className="muted">
+            {STORAGE[st.storage].text} {st.files.total ? `${st.files.local} of ${st.files.total} files are here${st.downloading ? `, ${st.downloading} downloading` : ''}.` : ''}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Storage on this device">
+          {(['local', 'recent', 'cloud'] as const).map((m) => (
+            <button key={m} role="radio" aria-checked={st.storage === m} className={st.storage === m ? 'on' : ''} onClick={() => void pickStorage(m)}>
+              {STORAGE[m].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {local && (
+        <div className="set-row">
+          <div>
+            <b>Download</b>
+            <p className="muted">
+              {st.download === 'complete'
+                ? 'Complete: every file this device keeps is downloaded in the background as soon as it is in the cloud.'
+                : 'Dynamic: a file downloads the first time you open it. Lists and previews show everything right away.'}
+            </p>
+          </div>
+          <div className="seg-pick" role="radiogroup" aria-label="Download">
+            {(['complete', 'dynamic'] as const).map((m) => (
+              <button key={m} role="radio" aria-checked={st.download === m} className={st.download === m ? 'on' : ''} onClick={() => void save({ download: m })}>
+                {m === 'complete' ? 'Complete' : 'Dynamic'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {st.files.cloudOnly > 0 && (
+        <div className="set-row">
+          <div>
+            <b>Download everything now</b>
+            <p className="muted">
+              {st.files.cloudOnly} file{st.files.cloudOnly === 1 ? ' is' : 's are'} only in the cloud.{' '}
+              {st.storage === 'local' ? 'Fetch them all at once.' : st.storage === 'recent' ? `Fetch the ones from the last ${RECENT_DAYS} days at once.` : 'Fetch them all for now (they leave again after a day unused).'}
+            </p>
+          </div>
+          <button
+            className="btn"
+            onClick={async () => {
+              try {
+                const r = await downloadAllFiles();
+                setSt(r);
+                toast(r.queued ? `Downloading ${r.queued} file${r.queued === 1 ? '' : 's'}…` : 'Nothing to download');
+              } catch (e) {
+                setErr((e as Error).message);
+              }
+            }}
+          >
+            Download
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -649,6 +808,120 @@ function NoteSettings() {
           {(['tight', 'roomy'] as const).map((v) => (
             <button key={v} role="radio" aria-checked={spacing === v} className={spacing === v ? 'on' : ''} onClick={() => setUi('notes.lineSpacing', v)}>
               {v === 'tight' ? 'Tight' : 'Roomy'}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Settings → Design: design A's start page, A's cards (default) or B's sidebar of folders */
+function StartStyleRow() {
+  const { data, update } = useStore();
+  const a = data.settings.design === 'dusk';
+  const style = data.settings.startStyle ?? 'cards';
+  const pick = (v: StartStyle) => update((d) => ({ ...d, settings: { ...d.settings, startStyle: v } }));
+  return (
+    <div className={`set-row ${a ? '' : 'is-off'}`}>
+      <div>
+        <b>Start page</b>
+        <p className="muted">
+          {!a
+            ? 'Only in design A: C has its own start page with the search.'
+            : style === 'cards'
+              ? 'A: Continue, Due today and Today’s appointments as cards, with the rail beside them.'
+              : 'B: its own sidebar of folders and a drop zone; the sidebar turns into the rail on the other pages.'}
+        </p>
+      </div>
+      <div className="seg-pick" role="radiogroup" aria-label="Start page">
+        {(['cards', 'sidebar'] as const).map((v) => (
+          <button key={v} role="radio" disabled={!a} aria-checked={style === v} className={style === v ? 'on' : ''} onClick={() => pick(v)}>
+            {v === 'cards' ? 'A · Cards' : 'B · Sidebar'}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Settings → Design → Theme: every colour theme as a swatch tile (lib/themes.ts) */
+function ThemePicker() {
+  const { data, update } = useStore();
+  const on = themeOf(data.settings).id;
+  const pick = (id: string) => update((d) => ({ ...d, settings: { ...d.settings, theme: id } }));
+  const groups: [string, ThemeDef[]][] = [
+    ['MyStudy', THEMES.filter((t) => !t.cal)],
+    ['From MyCalendar', THEMES.filter((t) => t.cal)],
+  ];
+  return (
+    <div className="theme-picker">
+      <b>Theme</b>
+      {groups.map(([label, list]) => (
+        <div key={label}>
+          <p className="muted theme-group">{label}</p>
+          <div className="theme-grid" role="radiogroup" aria-label={`Themes: ${label}`}>
+            {list.map((t) => (
+              <button key={t.id} role="radio" aria-checked={on === t.id} className={`theme-opt ${on === t.id ? 'on' : ''}`} onClick={() => pick(t.id)} title={t.blurb}>
+                <span className="theme-swatch" style={{ background: swatch(t) }} />
+                <span className="theme-name">{t.name}</span>
+                <span className="muted theme-blurb">{t.blurb}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Settings → Comments: ask before marking a comment done (lib/comments.ts CONFIRM_KEY) */
+function CommentSettings() {
+  const { ui, setUi } = useUi();
+  const on = ui['comments.confirmResolve'] === '1';
+  const shownAll = ui['comments.show'] !== '0';
+  const gone = ui['comments.showDeleted'] !== '0';
+  return (
+    <section className="set-group">
+      <h2>Comments</h2>
+      <div className="set-row">
+        <div>
+          <b>Ask before marking a comment done</b>
+          <p className="muted">{on ? 'A small dialog asks first when you tick a comment off.' : 'Ticking a comment off marks it done at once (with Undo).'} Done comments stay in the document’s comment history.</p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Ask before marking a comment done">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={on === v} className={on === v ? 'on' : ''} onClick={() => setUi('comments.confirmResolve', v ? '1' : '0')}>
+              {v ? 'Ask' : 'Don’t ask'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Show comments</b>
+          <p className="muted">Beside notes, pages and PDFs. Same as the speech bubble in a document’s top bar.</p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Show comments">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={shownAll === v} className={shownAll === v ? 'on' : ''} onClick={() => setUi('comments.show', v ? '1' : '0')}>
+              {v ? 'Shown' : 'Hidden'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Deleted comments in the history</b>
+          <p className="muted">
+            {gone ? 'The comment history lists deleted comments too, each with a button that restores it.' : 'The comment history leaves deleted comments out.'} They are kept either way, so
+            turning this back on shows them again.
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Deleted comments in the history">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={gone === v} className={gone === v ? 'on' : ''} onClick={() => setUi('comments.showDeleted', v ? '1' : '0')}>
+              {v ? 'Show' : 'Hide'}
             </button>
           ))}
         </div>

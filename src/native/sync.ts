@@ -5,18 +5,29 @@
  *   only here changed   → PUT to the cloud (baseRev = last cloud rev; 409 → merged next round)
  *   only cloud changed  → download, replace the local copy (the store reloads within 2.5 s)
  *   both changed        → merged item by item (src/lib/merge.ts) and uploaded
+ *   interface state     → never leaves the device (src/lib/deviceState.ts): what goes up is `cloudCopy`, what comes
+ *                         down gets this device's design, theme and `settings.ui` back (`withDevice`)
  *   files (PDFs …)      → uploaded once when an item references them; downloaded when missing here (on demand for
  *                         one file via ensureFile, all of them in the background after a pull)
- * Offline nothing breaks: the device copy is the working copy, and the next round catches up.
+ *   storage             → src/lib/storageModes.ts: all files here too (default) / last 30 days / all in the cloud;
+ *                         complete (all in the background) or dynamic (on first open) download; previews th_<id>
+ *                         and pictures in notes are always here
+ * Offline nothing breaks: the device copy is the working copy, and the next round catches up (at once when iOS
+ * says the connection is back, `online`, or the app comes to the front).
+ * A device is never the owner of the cloud: it only syncs while the Mac allows other devices (`syncShared`).
  */
 import { merge3 } from '../lib/merge';
 import { fileIdsOf } from '../lib/files';
+import { crossDeviceOn, downloadMode, planFiles, storageCounts, storageMode, thumbFiles, thumbId, type DownloadMode, type StorageMode } from '../lib/storageModes';
 import { deviceStore } from './storage';
+import { cloudCopy, sameContent, withDevice } from '../lib/deviceState';
 
 export interface Conf {
   url: string;
   token: string;
   enabled?: boolean;
+  storage?: StorageMode;
+  download?: DownloadMode;
 }
 interface State {
   local?: number;
@@ -26,11 +37,19 @@ interface State {
   uploaded?: string[];
   /** rev of the local copy when it was only the first-start example pages (a fresh device takes the cloud copy) */
   seeded?: number;
+  used?: Record<string, number>;
+  noThumb?: Record<string, number>;
+  /** joining: the next first round takes the cloud copy (this device's copy is kept as study-data.before-sync.json) */
+  takeRemote?: boolean;
+  paused?: boolean;
 }
 export type Doc = Record<string, unknown> & { rev?: number; items?: { fileId?: string; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] }[]; bin?: { items?: Doc['items'] }[] };
 
 const LOCAL_EVERY = 2_000;
 const REMOTE_EVERY = 5_000;
+const OFFLINE_EVERY = 10_000;
+const THUMB_RETRY = 10 * 60_000;
+const PAUSED = 'cross-device sync is off on your Mac (MyStudy → Settings → Sync there)';
 
 let conf: Conf | null = null;
 let state: State = {};
@@ -44,7 +63,8 @@ export async function saveLocal(doc: Doc) {
 }
 
 const saveState = () => void deviceStore().writeText('sync-state.json', JSON.stringify(state));
-const saveBase = (d: Doc) => {
+const saveBase = (doc: Doc) => {
+  const d = cloudCopy(doc);
   base = d;
   void deviceStore().writeText('sync-base.json', JSON.stringify(d));
 };
@@ -64,6 +84,7 @@ export async function loadSync() {
   base = parse<Doc>(await s.readText('sync-base.json')) ?? undefined;
   window.setInterval(() => void round(), LOCAL_EVERY);
   document.addEventListener('visibilitychange', () => !document.hidden && void kick());
+  window.addEventListener('online', () => void kick());
 }
 
 /** the store just saved the first-start example pages */
@@ -87,20 +108,75 @@ export function syncStatus() {
     hasToken: !!conf?.token,
     lastSync: state.lastSync ?? null,
     lastError: state.lastError ?? null,
+    storage: storageMode(conf?.storage),
+    download: downloadMode(conf?.download),
+    primary: false,
+    crossDevice: crossDeviceOn(localDoc as { syncShared?: { crossDevice?: boolean } } | null),
+    paused: !!state.paused,
+    files: storageCounts(localDoc ?? {}, (id) => deviceStore().hasFile(id)),
+    downloading: queue.length,
   };
 }
 
-export async function saveConf(patch: Partial<Conf>) {
+export async function saveConf(patch: Partial<Conf> & { takeRemote?: boolean }) {
+  const { takeRemote, ...rest } = patch;
   const cur = conf ?? { url: '', token: '', enabled: false };
-  const next = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as Conf;
+  const next = { ...cur, ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)) } as Conf;
   if (next.url) next.url = String(next.url).trim().replace(/\/$/, '');
+  if (next.storage) next.storage = storageMode(next.storage);
+  if (next.download) next.download = downloadMode(next.download);
   conf = next;
   await deviceStore().writeText('sync.json', JSON.stringify(next));
   if (patch.url !== undefined || patch.token !== undefined) {
-    state = { seeded: state.seeded }; // another backend: start over (the first round merges both sides)
-    saveState();
+    state = { seeded: state.seeded, used: state.used }; // another backend: start over (the first round merges both sides)
   }
+  if (takeRemote !== undefined) state.takeRemote = takeRemote;
+  saveState();
   void kick();
+}
+
+/* background downloads, one after another */
+let queue: string[] = [];
+let draining = false;
+async function drain() {
+  if (draining) return;
+  draining = true;
+  try {
+    while (queue.length) {
+      await ensureFile(queue[0]);
+      queue = queue.slice(1);
+    }
+  } finally {
+    draining = false;
+  }
+}
+const enqueue = (ids: string[]) => {
+  if (!ids.length) return;
+  queue = [...new Set([...queue, ...ids])];
+  void drain();
+};
+
+/** Settings → Sync → "Download everything now" */
+export function downloadAll(): number {
+  if (!syncStatus().enabled || !localDoc) return 0;
+  const mode = storageMode(conf?.storage);
+  const have = (id: string) => deviceStore().hasFile(id);
+  const ids =
+    mode === 'cloud'
+      ? [...fileIdsOf(localDoc)].filter((id) => !have(id))
+      : planFiles(localDoc, { mode, download: 'complete', have, uploaded: new Set(state.uploaded ?? []), used: state.used }).download;
+  const now = Date.now();
+  if (mode === 'cloud') for (const id of ids) (state.used ??= {})[id] = now;
+  enqueue(ids);
+  return ids.length;
+}
+
+/** a preview picture of a document (always on the device, synced) */
+export async function thumbBlob(fileId: string): Promise<Blob | null> {
+  return deviceStore().fileBlob(thumbId(fileId));
+}
+export async function saveThumb(fileId: string, blob: Blob) {
+  await deviceStore().saveFile(thumbId(fileId), blob);
 }
 
 /** connection code from the Mac (Settings → Sync → Copy connection code): "mystudy1:" + base64 {url, token} */
@@ -133,6 +209,7 @@ export const fileIds = (d: Doc): Set<string> => fileIdsOf(d);
 const pending = new Map<string, Promise<boolean>>();
 export function ensureFile(id: string): Promise<boolean> {
   const s = deviceStore();
+  (state.used ??= {})[id] = Date.now();
   if (s.hasFile(id)) return Promise.resolve(true);
   if (!syncStatus().enabled) return Promise.resolve(false);
   let p = pending.get(id);
@@ -157,27 +234,48 @@ export function ensureFile(id: string): Promise<boolean> {
 
 let busy = false;
 let lastRemote = 0;
-const same = (a: Doc, b: Doc) => JSON.stringify({ ...a, rev: 0 }) === JSON.stringify({ ...b, rev: 0 });
+let lastFiles = 0;
+const same = (a: Doc, b: Doc) => sameContent(a, b);
 
-export function kick() {
+export async function kick() {
+  // a round already running: wait for it, then run a full one
+  while (running) await running;
   lastRemote = 0;
   return round(true);
 }
+let running: Promise<void> | null = null;
 
-async function round(force = false) {
+function round(force = false): Promise<void> {
+  if (busy) return running ?? Promise.resolve();
+  running = roundNow(force).finally(() => (running = null));
+  return running;
+}
+
+async function roundNow(force = false) {
   if (!conf?.url || !conf.token || !conf.enabled || busy) return;
   if (!force && document.hidden) return;
   busy = true;
   const writeLocal = async (doc: Doc) => {
     const rev = Number(localDoc?.rev ?? 0) + 1;
-    await saveLocal({ ...doc, rev });
+    // the cloud's content with this device's own interface state (sidebars, theme, …) kept
+    await saveLocal({ ...withDevice(doc, localDoc), rev });
     state.local = rev;
     state.remote = Number(doc.rev ?? 0);
     saveBase(doc);
   };
+  const mode = storageMode(conf.storage);
+  const dl = downloadMode(conf.download);
+  const allowed = (remote: Doc) => {
+    if (crossDeviceOn(remote as { syncShared?: { crossDevice?: boolean } })) {
+      state.paused = false;
+      return true;
+    }
+    state.paused = true;
+    throw new Error(PAUSED);
+  };
   const pushFiles = async (doc: Doc) => {
     const done = new Set(state.uploaded ?? []);
-    for (const id of fileIds(doc)) {
+    for (const id of [...fileIds(doc), ...thumbFiles(doc).map(thumbId)]) {
       if (done.has(id)) continue;
       const blob = await deviceStore().fileBlob(id);
       if (!blob) continue;
@@ -187,15 +285,32 @@ async function round(force = false) {
       state.uploaded = [...done];
     }
   };
-  const pullFiles = (doc: Doc) => {
-    // in the background, one after another: the data is usable before every PDF has arrived
-    void (async () => {
-      for (const id of fileIds(doc)) if (!deviceStore().hasFile(id)) await ensureFile(id);
-    })();
+  /** files follow the storage mode: downloads in the background, previews always, files that now live in the cloud go */
+  const pullFiles = async (doc: Doc) => {
+    const s = deviceStore();
+    const uploaded = new Set(state.uploaded ?? []);
+    const plan = planFiles(doc, { mode, download: dl, have: (id) => s.hasFile(id), uploaded, used: state.used });
+    enqueue(plan.download);
+    const now = Date.now();
+    for (const id of thumbFiles(doc)) {
+      if (s.hasFile(thumbId(id)) || now - (state.noThumb?.[id] ?? 0) < THUMB_RETRY) continue;
+      const res = await call(`/api/files/${thumbId(id)}`);
+      if (res.ok) {
+        await s.saveFile(thumbId(id), await res.blob());
+        uploaded.add(thumbId(id));
+      } else (state.noThumb ??= {})[id] = now;
+    }
+    for (const id of plan.evict) await s.removeFile(id);
+    state.uploaded = [...uploaded];
   };
   const push = async (L: Doc) => {
+    // only the interface changed here (a sidebar folded, another theme): nothing to upload
+    if (base && state.remote !== undefined && same(L, base)) {
+      state.local = Number(L.rev ?? 0);
+      return;
+    }
     await pushFiles(L);
-    const res = await call('/api/data', { method: 'PUT', body: JSON.stringify({ baseRev: state.remote ?? 0, data: L }) });
+    const res = await call('/api/data', { method: 'PUT', body: JSON.stringify({ baseRev: state.remote ?? 0, data: cloudCopy(L) }) });
     if (res.status === 409) return;
     if (!res.ok) throw new Error(`upload failed (${res.status})`);
     const { rev } = (await res.json()) as { rev: number };
@@ -210,9 +325,8 @@ async function round(force = false) {
     return (await res.json()) as Doc;
   };
   const conflict = async (L: Doc, remote: Doc) => {
-    const merged = merge3(base, L, remote) as Doc;
+    const merged = merge3(base && cloudCopy(base), cloudCopy(L), cloudCopy(remote)) as Doc;
     await writeLocal({ ...merged, rev: remote.rev });
-    pullFiles(merged);
     if (localDoc) await push(localDoc);
   };
 
@@ -221,7 +335,7 @@ async function round(force = false) {
     const first = state.local === undefined || state.remote === undefined;
     const localChanged = !!L && (first || Number(L.rev ?? 0) !== state.local);
     const since = Date.now() - lastRemote;
-    if (!force && ((!localChanged && since < REMOTE_EVERY) || (state.lastError && since < 30_000))) return;
+    if (!force && ((!localChanged && since < REMOTE_EVERY) || (state.lastError && since < OFFLINE_EVERY))) return;
     lastRemote = Date.now();
     const revRes = await call('/api/data/rev');
     if (!revRes.ok) throw new Error(`check failed (${revRes.status})`);
@@ -232,24 +346,30 @@ async function round(force = false) {
         if (L) await push(L);
       } else {
         const remote = await fetchRemote();
+        if (remote) allowed(remote);
+        if (remote && L && state.takeRemote) {
+          // joining with "Use the data from the cloud": this device's own copy is kept beside it
+          await deviceStore().writeText('study-data.before-sync.json', JSON.stringify(L));
+          await writeLocal(remote);
+        }
         // a fresh device (nothing but the welcome pages) simply takes the cloud copy
-        if (remote && (!L || Number(L.rev ?? 0) === state.seeded)) await writeLocal(remote);
+        else if (remote && (!L || Number(L.rev ?? 0) === state.seeded)) await writeLocal(remote);
         else if (remote && L && same(L, remote)) {
           state.local = Number(L.rev ?? 0);
           state.remote = remoteRev;
           saveBase(remote);
         } else if (remote && L) await conflict(L, remote);
-        if (remote) pullFiles(remote);
+        state.takeRemote = undefined;
       }
-    } else if (localChanged && !remoteChanged) await push(L!);
-    else if (!localChanged && remoteChanged) {
+    } else if (localChanged && !remoteChanged) {
+      if (state.paused) throw new Error(PAUSED);
+      await push(L!);
+    } else if (!localChanged && remoteChanged) {
       const remote = await fetchRemote();
-      if (remote) {
-        await writeLocal(remote);
-        pullFiles(remote);
-      }
+      if (remote && allowed(remote)) await writeLocal(remote);
     } else if (localChanged && remoteChanged) {
       const remote = await fetchRemote();
+      if (remote) allowed(remote);
       if (!remote) await push(L!);
       else if (same(L!, remote)) {
         state.local = Number(L!.rev ?? 0);
@@ -257,6 +377,11 @@ async function round(force = false) {
         saveBase(remote);
       } else await conflict(L!, remote);
     }
+    if (localDoc && (remoteChanged || force || Date.now() - lastFiles > 60_000)) {
+      lastFiles = Date.now();
+      await pullFiles(localDoc);
+    }
+    if (localDoc && localChanged) await pushFiles(localDoc); // previews made since
     state.lastSync = Date.now();
     state.lastError = undefined;
   } catch (e) {

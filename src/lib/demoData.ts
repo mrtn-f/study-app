@@ -303,7 +303,16 @@ export function demoDataset(): Dataset {
   const readingId = uid('file');
   files.set(readingId, URL.createObjectURL(readingPdf()));
   const reading: Item = { id: uid('i'), kind: 'pdf', title: 'Photosynthesis reading.pdf', folderId: bio.id, createdAt: now - 6e6, updatedAt: now - 6e6, fileId: readingId, mime: 'application/pdf', pages: READING.length };
-  const note: Item = { id: uid('i'), kind: 'note', title: 'Photosynthesis', folderId: bio.id, createdAt: now - 5e6, updatedAt: now - 5e6, lastOpenedAt: now - 4e6, content: BIO_NOTE };
+  const note: Item = { id: uid('i'), kind: 'note', title: 'Photosynthesis', folderId: bio.id, createdAt: now - 5e6, updatedAt: now - 5e6, lastOpenedAt: now - 4e6, content: BIO_NOTE,
+    // comments beside the text (components/Comments.tsx)
+    comments: [
+      { id: uid('cm'), quote: 'light, water and CO₂', text: 'Write the full equation here: 6 CO₂ + 6 H₂O → C₆H₁₂O₆ + 6 O₂', createdAt: now - 4.5e6 },
+      { id: uid('cm'), quote: 'Water is split', prefix: 'thylakoidmembranes.', text: 'Photolysis! Asked in last year’s exam.', createdAt: now - 3e6 },
+      { id: uid('cm'), quote: 'Water is split', prefix: 'thylakoidmembranes.', text: 'Also: the oxygen we breathe comes from this water, not from the CO₂. The electrons from the split water refill photosystem II, the protons build up the gradient that ATP synthase uses, and the O₂ is a by-product that leaves through the stomata. Worth drawing once as a diagram with all three outputs.', createdAt: now - 2.6e6 },
+      { id: uid('cm'), quote: 'RuBisCO', text: 'Look up why it is so slow (and binds O₂ too).', createdAt: now - 9e5, hoverOnly: true },
+      { id: uid('cm'), quote: 'stroma', text: 'Stroma ≠ stoma! (stoma = leaf pore)', createdAt: now - 8e6, resolved: true, resolvedAt: now - 2e6 },
+    ],
+    deletedComments: [{ id: uid('cm'), quote: 'chlorophyll', text: 'Old note: check the absorption spectrum figure.', createdAt: now - 9e6, deletedAt: now - 1.5e6 }] };
   const items = d.items.map((i) => (i.kind === 'note' && i.folderId ? { ...i, lastOpenedAt: now - 1e6 } : i));
   // a nested Library folder, and Pages of their own (folder, pinned, temporary, code)
   const ex = { id: uid('f'), name: 'Exercises', parentId: la.id, color: '#8fb8ff', createdAt: now };

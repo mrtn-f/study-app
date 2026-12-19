@@ -1,5 +1,5 @@
 /*
- * Notebook ink preferences. Synced with the data (settings.ui 'nb.ink', JSON): pen type, quick colours, the three
+ * Notebook ink preferences in the data file (settings.ui 'nb.ink', JSON; per device like all of `ui`, not synced): pen type, quick colours, the three
  * thickness presets per tool, smoothing, tidying, shapes, eraser options. Kept on this device only (localStorage
  * 'mystudy/ink-device'): the tool in hand and whether a finger draws (on the iPad it doesn't, like GoodNotes'
  * "Apple Pencil only").
