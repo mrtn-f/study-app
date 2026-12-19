@@ -13,6 +13,7 @@ import { decksInGroup, ensureGroupPath, groupPath, moveGroup, pathLabel, removeG
 import { folderPath, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
 import { uid } from '../src/lib/ids';
 import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
+import { setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
 import { DECK_COLORS } from '../src/lib/palette';
 import { copyEntries, moveEntries, renameEntry, type Picked } from '../src/lib/explorer';
 
@@ -143,6 +144,8 @@ export interface PageChange {
   note: string;
   rename?: string;
   pinned?: boolean;
+  /** add to (true) / take off (false) the ⌘N sidebar */
+  sidebar?: boolean;
   /** one of TEMP_LABELS, or 'keep' to make it permanent */
   temporary?: string;
   collection?: string;
@@ -219,6 +222,11 @@ export function pageOrganize(d0: Dataset, a: PageChange, now = Date.now()): Out 
   if (a.pinned !== undefined) {
     patch.pinned = a.pinned || undefined;
     done.push(a.pinned ? 'pinned' : 'unpinned');
+  }
+  if (a.sidebar !== undefined) {
+    const on = sidebarIds(d).includes(page.id);
+    if (on !== a.sidebar) d = setSidebar(d, page.id, a.sidebar);
+    done.push(a.sidebar ? 'on the ⌘N sidebar' : 'off the ⌘N sidebar');
   }
   if (a.temporary !== undefined) {
     if (lc(a.temporary) === 'keep') {

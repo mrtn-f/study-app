@@ -290,7 +290,16 @@ never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
   `NoteEditor onlyWithText`, the window keeps an unstored `ghost`; saves live and is listed in Notes from then on; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes
   it after a confirmation, ✓ keeps it and closes, so the next ⌘N starts empty; "Open" continues in Notes; clicking
   outside only dims it). A draft with text left when the app closed comes back on the next ⌘N; empty ones are dropped
-  on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. `confirmNote` (`Confirm.tsx`) is the small
+  on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. **Sidebar notes**: a quick note joins the sidebar
+  as the next number as soon as it has text (stays a `draft` there; emptied it leaves again, same id, so ⌘Z brings it
+  back: `emptied` in QuickNote.tsx), ✓ takes it off and keeps it as an ordinary note, ✕ discards it. Any other note is
+  added with the header's search bar ("Add a note…", `SidebarSearch`, suggestions float over the note), the note menu or
+  ⌘K "Add a note to the sidebar" (`pickSidebarNote`, focuses that search) / "Pin this note to the sidebar"
+  (`pinToSidebar`); `ui['qn.pinned']`, pure helpers `src/lib/sidebarNotes.ts`, also used by the connector's
+  `notes_organize sidebar`. With pinned notes it is a sidebar with a numbered switcher (`.qn-tabs`: dashed + = a new
+  quick note, 1 … n, an × on hover takes that note off with Undo), ⌘N toggles it everywhere and shows `ui['qn.last']`;
+  tucked away the numbers sit at the screen edge and pointing at them opens it as a "peek" that tucks itself away when
+  the pointer moves off. In the side window the format bar's Insert is a round + with Open left of it. `confirmNote` (`Confirm.tsx`) is the small
   confirmation dialog.
 - New note box: shows its ghost second line while closed, flows down a little on hover, all the way on click. ⌘N
   starts in its title. Top right while open: temporary (can be changed after writing), collection, Open (also when

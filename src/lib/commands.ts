@@ -35,7 +35,7 @@ import { DEMO } from '../demo';
 
 import { HOUR } from './spaces';
 import { newNote } from './notes';
-import { openQuickNote } from '../components/notes/QuickNote';
+import { openQuickNote, pickSidebarNote, pinToSidebar } from '../components/notes/QuickNote';
 import { openCollectionList } from '../components/notes/Collections';
 import { openNoteExport } from '../components/notes/ExportDialog';
 import { openNoteImport } from '../components/notes/ImportNotes';
@@ -206,7 +206,9 @@ const themeActions: Action[] = THEMES.map((t) => ({
 
 export const ACTIONS: Action[] = [
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
-  { id: 'quick-note', title: 'Quick note', hint: 'A note in a window on the right, kept once you write in it (⌘N again tucks it away; on Start and Notes it opens the New note box)', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘N', run: () => openQuickNote() },
+  { id: 'sidebar-add', title: 'Add a note to the sidebar', hint: 'Search any note to keep in the ⌘N sidebar (numbered, switch with a click)', icon: 'pin', keywords: 'sidebar side window quick note pin add keep switch numbered', run: () => pickSidebarNote() },
+  { id: 'sidebar-pin-this', title: 'Pin this note to the sidebar', hint: 'The note you have open joins the ⌘N sidebar', icon: 'pin', keywords: 'sidebar side window quick note pin add keep', when: (c) => !!openNoteId(c), run: (c) => pinToSidebar(openNoteId(c)) },
+  { id: 'quick-note', title: 'Quick note', hint: 'A note in a window on the right; once you write in it, it joins the ⌘N sidebar (✓ = done, keeps it in Notes). With sidebar notes ⌘N toggles the sidebar; without, on Start and Notes it opens the New note box', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘N', run: () => openQuickNote() },
   {
     id: 'new-collection',
     title: 'New collection',
