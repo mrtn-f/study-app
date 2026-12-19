@@ -13,8 +13,9 @@ describe('⌘N sidebar notes', () => {
     d = setSidebar(d, 'b', true);
     d = setSidebar(d, 'a', true);
     expect(sidebarIds(d)).toEqual(['a', 'b']);
-    // a pinned quick note is kept
-    expect(d.items.find((i) => i.id === 'b')?.draft).toBeUndefined();
+    // a quick note stays a draft on the sidebar, and is kept as an ordinary note once taken off
+    expect(d.items.find((i) => i.id === 'b')?.draft).toBe(true);
+    expect(setSidebar(d, 'b', false).items.find((i) => i.id === 'b')?.draft).toBeUndefined();
     d = { ...d, items: d.items.filter((i) => i.id !== 'a') };
     expect(sidebarIds(d)).toEqual(['b']);
     expect(sidebarIds(setSidebar(d, 'b', false))).toEqual([]);

@@ -108,8 +108,9 @@ that appends what the user types to the list or text above it (a line inside the
 sent yet). Keep these fences where they are when you rewrite a
 note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here. It also
-lists the notes on the ⌘N sidebar (numbered notes kept beside the app, switched with a click); notes_organize with
-sidebar true / false adds a Notes-section note there or takes it off.
+lists the notes on the ⌘N sidebar (numbered notes kept beside the app, switched with a click; a quick note joins it as
+soon as it has text and leaves it when the user ticks it done); notes_organize with sidebar true / false adds a
+Notes-section note there or takes it off (taking a quick note off keeps it as an ordinary note).
 The app's look is two separate settings: the design (layout: A · Rail with start page 1 (cards) or 2 (sidebar), or B · Launcher) and the
 colour theme (MyStudy's Dusk, Glass, Daylight plus all of MyCalendar's themes). study_overview shows both; the user
 changes them in Settings → Design or with ⌘K "Theme: …", not from here. The look and all interface state (folded
@@ -209,7 +210,7 @@ server.registerTool(
     if (fixed.length) lines.push('', '## Notes on a shortcut', ...fixed);
     const side = sidebarIds(d).flatMap((id, n) => {
       const it = d.items.find((i) => i.id === id);
-      return it ? [`- ${n + 1}. “${it.title}” (${it.id})`] : [];
+      return it ? [`- ${n + 1}. “${it.title}” (${it.id})${it.draft ? ' (quick note being written, not kept yet)' : ''}`] : [];
     });
     if (side.length) lines.push('', '## Notes on the ⌘N sidebar', ...side);
     const nb = d.settings.notebook;

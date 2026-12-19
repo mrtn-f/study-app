@@ -21,13 +21,14 @@ export function sidebarIds(d: Dataset): string[] {
   return [...new Set(raw.filter((x): x is string => typeof x === 'string' && ok.has(x)))];
 }
 
-/** pure: pin (add) or unpin (remove) a note on the ⌘N sidebar; a pinned note stops being a draft */
+/** pure: pin (add) or unpin (remove) a note on the ⌘N sidebar. A quick note (draft) stays a draft while it is on the
+ *  sidebar; taking it off keeps it as an ordinary note */
 export function setSidebar(d: Dataset, id: string, on: boolean): Dataset {
   const cur = sidebarIds(d);
   const next = on ? (cur.includes(id) ? cur : [...cur, id]) : cur.filter((x) => x !== id);
   return {
     ...d,
-    items: on ? d.items.map((i) => (i.id === id && i.draft ? { ...i, draft: undefined } : i)) : d.items,
+    items: on ? d.items : d.items.map((i) => (i.id === id && i.draft ? { ...i, draft: undefined } : i)),
     settings: { ...d.settings, ui: { ...d.settings.ui, [SIDEBAR_KEY]: JSON.stringify(next) } },
   };
 }

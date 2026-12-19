@@ -105,14 +105,31 @@
 .qn-tab-lab { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 550; opacity: 0; transition: opacity 0.15s; padding-right: 8px; }
 .qn-tabs:hover .qn-tab-lab { opacity: 1; }
 .qn.side { border-radius: 22px; }
-.qn-round.pin, .qn-round.add { background: var(--btn-bg); color: var(--muted); }
-.qn-round.pin.on, .qn-round.add.on { background: var(--accent-soft); color: var(--accent); }
-.qn-pick { margin: 6px 12px 4px; padding: 8px; border-radius: 14px; background: var(--btn-bg); display: flex; flex-direction: column; gap: 6px; }
-.qn-pick input { width: 100%; height: 34px; border-radius: 10px; padding: 0 10px; font-size: 14px; }
-.qn-pick-list { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; }
+.qn-tab-row { position: relative; display: flex; align-items: center; min-width: 0; }
+.qn-tab-row .qn-tab { flex: 1; min-width: 0; }
+.qn-tab-x { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--muted); background: var(--btn-bg); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.qn-tabs:hover .qn-tab-row:hover .qn-tab-x { opacity: 1; pointer-events: auto; }
+.qn-tabs:hover .qn-tab-row:hover .qn-tab-lab { padding-right: 30px; }
+.qn-tab-x:hover { background: var(--bad-soft); color: var(--bad); }
+.qn-num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; border: 1.5px solid var(--accent); color: var(--accent);
+  background: var(--accent-soft); font-size: 12px; font-weight: 700; }
+/* header search: + icon and a field; the suggestions float over the note */
+.qn-search { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; margin: 0 4px;
+  border-radius: 999px; background: var(--btn-bg); color: var(--muted); }
+.qn-search.open { box-shadow: 0 0 0 2px var(--accent-soft); color: var(--accent); }
+.qn-search > svg { flex: none; }
+.qn-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; padding: 0; font-size: 13.5px; color: var(--text); box-shadow: none; }
+.qn-search .qn-pick-list { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; padding: 6px; border-radius: 14px;
+  background: var(--panel-solid); border: 1px solid var(--line-strong); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.22); }
+.qn-pick-list { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
 .qn-pick-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 9px; text-align: left; color: var(--text); }
+.qn-pick-list button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qn-pick-list button.on { background: var(--btn-hover); }
 .qn-pick-list p { margin: 6px 8px; font-size: 13px; }
+.ne-insert.icon { width: 32px; padding: 0; justify-content: center; }
+.qn .ne-insert.icon { padding: 0; }
+.qn-open { height: 32px; padding: 0 9px 0 12px; flex: none; }
 @media (prefers-reduced-motion: reduce) { .qn-tabs, .qn-tab-lab { transition: none; } }
 .qn-head { display: flex; align-items: center; gap: 6px; padding: 12px 12px 4px 16px; }
 .qn-k { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
