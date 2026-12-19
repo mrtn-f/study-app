@@ -313,7 +313,7 @@ export function NoteEditor({
   const minH = canvasBottom(floats, sketch) + (drawing ? 320 : 60);
 
   return (
-    <div ref={rootRef} className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
+    <div ref={rootRef} data-find-root className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
       <div className="ne-bar">
         {drawing ? (
           <div className="ne-fmt ne-draw" role="toolbar" aria-label="Drawing">

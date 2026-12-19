@@ -37,6 +37,7 @@ import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design, StartStyle } from './types';
 import { THEMES, applyTheme, themeOf } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
+import { FindBar } from './components/FindBar';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -52,6 +53,7 @@ export function App() {
         <NoteSelectionHost />
         <NoteExportHost />
         <NoteImportHost />
+        <FindBar />
         <ToastHost />
         <ConfirmHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}

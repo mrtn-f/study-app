@@ -70,7 +70,7 @@ from here, rewrite it with notes_write_note.
 Sections can be folded under their heading in the app; a folded section can be locked (padlock), which keeps it folded
 every time the note / page opens ("kept folded" in study_overview). Renaming a heading drops its lock, so keep the
 headings of locked sections when rewriting a note unless the user asks otherwise.
-Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
+Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting that also beautifies each letter); notes_read shows a notebook's
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
 or folder with everything inside (copies get a free name like "Notes copy"), like the file explorer on the Library page.
@@ -115,6 +115,8 @@ The app's look is two separate settings: the design (layout: A · Rail with star
 colour theme (MyStudy's Dusk, Glass, Daylight plus all of MyCalendar's themes). study_overview shows both; the user
 changes them in Settings → Design or with ⌘K "Theme: …", not from here. The look and all interface state (folded
 sidebars and collections, panels, views) are per device: sync carries only content and progress.
+In the app, ⌘F finds (and ⇧⌘H replaces) text in the open note, page or PDF; to change words across many notes from
+here, read and write the notes instead.
 
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves

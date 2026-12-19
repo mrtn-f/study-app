@@ -940,6 +940,8 @@
 }
 .ink-pen .ink-sample {
   height: 28px;
+  /* the pen menu's samples ignore the picked colour: black, or the ink colour a theme sets */
+  color: var(--ink-sample, #1c1c1e);
 }
 .ink-sample {
   display: block;

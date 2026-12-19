@@ -1011,3 +1011,48 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .logo-tinted { background: var(--logo-bg); color: var(--logo-ink); }
 .logo-tinted svg { width: 100%; height: 100%; display: block; }
 .logo-prev.classic { background: var(--logo-bg); color: var(--logo-ink); }
+
+/* ------------------------------------------------------------------ ⌘F find bar (components/FindBar.tsx) */
+.findbar {
+  position: fixed; z-index: 900; display: flex; align-items: flex-start; gap: 4px; padding: 5px 6px 5px 4px;
+  width: 440px; border-radius: 12px; background: var(--panel-solid); color: var(--text);
+  border: 1px solid var(--line-strong); box-shadow: var(--panel-shadow); font-size: 13px;
+  animation: fb-in 0.14s ease-out;
+}
+@keyframes fb-in { from { opacity: 0; transform: translateY(-6px); } }
+.findbar button { display: inline-grid; place-items: center; color: var(--muted); border-radius: 6px; flex: none; }
+.findbar button:hover:not(:disabled) { background: var(--btn-bg); color: var(--text); }
+.findbar button:disabled { opacity: 0.35; }
+.fb-chev { width: 20px; height: 28px; }
+.fb-chev svg { transition: transform 0.15s; }
+.fb-chev.open svg { transform: rotate(90deg); }
+.fb-rows { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.fb-row { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.fb-field {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 1px; height: 28px; padding: 0 3px 0 8px;
+  border-radius: 7px; background: var(--input-bg, var(--btn-bg)); border: 1px solid var(--line);
+}
+.fb-field:focus-within { border-color: var(--accent); }
+.fb-field.none { border-color: color-mix(in srgb, var(--bad, #e5484d) 55%, transparent); }
+.fb-field.bad { border-color: var(--bad, #e5484d); }
+.findbar .fb-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; padding: 0; border-radius: 0; box-shadow: none; }
+.findbar .fb-opt { width: 24px; height: 22px; font-size: 11.5px; font-weight: 600; font-family: var(--mono, ui-monospace, monospace); }
+.findbar .fb-opt.on, .findbar .fb-btn.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.fb-word { text-decoration: underline; text-underline-offset: 2px; }
+.fb-count { min-width: 74px; padding: 0 4px; font-size: 12px; color: var(--muted); text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fb-field.none + .fb-count, .fb-field.bad + .fb-count { color: var(--bad, #e5484d); }
+.fb-btn { width: 26px; height: 26px; }
+.fb-up { transform: rotate(-90deg); }
+.findbar .fb-text { height: 26px; padding: 0 9px; font-size: 12px; color: var(--text); background: var(--btn-bg); }
+.fb-note { font-size: 11.5px; color: var(--faint); padding: 0 4px; white-space: nowrap; }
+
+/* every match, the current one, the "in selection" scope (CSS Custom Highlight API: the DOM is never touched) */
+::highlight(find-all) { background-color: rgba(255, 196, 0, 0.38); }
+::highlight(find-current) { background-color: #ff9632; color: #111; }
+::highlight(find-scope) { background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
+.textLayer ::highlight(find-current) { color: transparent; }
+
+@media (max-width: 560px) {
+  .findbar { width: auto; left: 8px; }
+  .fb-count { min-width: 52px; }
+}

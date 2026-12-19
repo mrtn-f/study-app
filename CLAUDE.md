@@ -170,6 +170,16 @@ annotations).
 Settings → Comments → "Ask before marking a comment done" (`ui['comments.confirmResolve']`): off for a new library, on
 for libraries that existed before the setting (`confirmDefault` in the store's normalise).
 
+**Find (⌘F)** (`components/FindBar.tsx`, pure search in `src/lib/find.ts`, tested in `tests/find.test.ts`): a bar top right
+of the open view (the `.wm-content` pane, a `[data-find-root]` like NoteEditor, the ⌘N window; else the page on screen):
+count, ↵ / ⇧↵ / ⌘G / ⇧⌘G, match case ⌥⌘C, whole word ⌥⌘W, regex ⌥⌘R, in selection ⌥⌘L (a multi-line selection turns it
+on), ↑ / ↓ history, Esc leaves the match selected. Highlights use the CSS Custom Highlight API (`::highlight(find-all |
+find-current | find-scope)` in features.css), so the DOM and undo are untouched. Replace (chevron, ⌥⌘F in the bar,
+⇧⌘H): `execCommand('insertText')` on editable text only (Replace all = one undo step; $1 / $<name> for regex); the
+Markdown textarea is searched / replaced on its value. PDFs register a `FindProvider` (all pages' text from pdf.js; the
+n-th match on a page = the n-th in its text layer once rendered). Buttons, toolbars, `.g-bar`, `[data-find-skip]` are
+never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
+
 ## Bin, backups, sync
 
 - **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): tabs Library / Notes / Flashcard decks (`ui['bin.tab']`), list / grid /
@@ -243,9 +253,9 @@ for libraries that existed before the setting (`confirmDefault` in the store's n
   Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, coalesced
   points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
-  (pure; perfect-freehand outlines per `InkStroke.pen`, shapes / highlighter as lines) — screen and notebook export both
+  (pure; perfect-freehand outlines per `InkStroke.pen`, the ballpoint's input calmed by `steadyPts`, taps as a round `dotOutline`, shapes / highlighter as lines) — screen and notebook export both
   use it, so change looks only there. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
-  `tidyWords`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
+  `tidyWords` + per-letter `beautifyLetters`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
   (`InkToolbar.tsx` tools + colour window + width slider + tool menus, `Selection.tsx` lasso frame, `inkPrefs.ts`:
   `ui['nb.ink']` JSON (per device like all of `ui`), per-device tool + finger drawing in localStorage `mystudy/ink-device`). Touch zoom: pinch +
   pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`). Pencil double-tap:
