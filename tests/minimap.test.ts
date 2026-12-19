@@ -14,3 +14,13 @@ describe('On this page: section in view', () => {
     expect(currentSection([null, 300], 120)).toBe(1);
   });
 });
+
+import { barPitch } from '../src/components/PageMinimap';
+describe('On this page: bar spacing', () => {
+  it('gets closer with more headings, down to a minimum', () => {
+    expect(barPitch(3)).toBe(24);
+    expect(barPitch(10)).toBeLessThan(barPitch(6));
+    expect(barPitch(20)).toBeLessThan(barPitch(10));
+    expect(barPitch(80)).toBe(9);
+  });
+});
