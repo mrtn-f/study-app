@@ -667,3 +667,417 @@
   min-width: 0;
   max-width: 100%;
 }
+
+/* ------------------------------------------------------------------ touch: no hover-only controls, finger-sized targets */
+/* the folded navigator on the iPad: a real button with the sidebar icon, not a 17 px sliver */
+:root[data-native] .navigator.slim {
+  width: 48px;
+  min-width: 48px;
+  flex: 0 0 48px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14px;
+  color: var(--text);
+}
+/* what only appears on hover on the Mac is always there (softly) on a touch screen */
+:root[data-native] .cm-block .cm-tools,
+:root[data-native] .gallery.g-edit .g-bar,
+:root[data-native] .gallery .g-item .g-del,
+:root[data-native] .sr-item .sr-star {
+  opacity: 1;
+}
+:root[data-native] .hf-btn {
+  opacity: 0.45;
+}
+:root[data-native] .fc-section.inactive .deck-card {
+  opacity: 0.8;
+}
+:root[data-native] .nav-collapse,
+:root[data-native] .navigator .tr {
+  min-height: 40px;
+}
+:root[data-native] .nav-collapse {
+  min-width: 40px;
+}
+
+/* ------------------------------------------------------------------ iPhone: the open note */
+.shell.phone .pages .page-pane-top {
+  flex-wrap: nowrap;
+  padding: 6px 8px 0;
+  gap: 6px;
+}
+.shell.phone .pages .page-pane-top > .btn {
+  min-height: 40px;
+  font-size: 16px;
+  flex: none;
+}
+.shell.phone .pages .page-saved {
+  display: none;
+}
+.shell.phone .pages .ne-coll {
+  min-height: 36px;
+  min-width: 0;
+  max-width: 55vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the format buttons scroll sideways in one line instead of running off the screen; the note's actions wrap below */
+.shell.phone .ne-bar {
+  padding: 6px 10px;
+  row-gap: 6px;
+}
+.shell.phone .ne-fmt {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shell.phone .ne-fmt::-webkit-scrollbar {
+  display: none;
+}
+.shell.phone .ne-fmt > * {
+  flex: none;
+}
+.shell.phone .ne-fmt .nfb {
+  min-width: 38px;
+  min-height: 38px;
+}
+.shell.phone .pages .library-main {
+  padding: 0;
+}
+
+/* ------------------------------------------------------------------ iPhone: the Notes screen (native/PhoneNotes.tsx) */
+.phone-notes {
+  display: flex;
+}
+.phone-notes .library-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pn {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 16px 28px;
+  scrollbar-width: none;
+}
+.pn::-webkit-scrollbar {
+  display: none;
+}
+.pn-head {
+  padding: 10px 4px 4px;
+}
+.pn-head h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.pn-head p {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.pn .cv-head {
+  padding: 6px 4px 4px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pn .cv-head .btn {
+  min-height: 38px;
+}
+.pn .cv-name input {
+  font-size: 28px;
+}
+.pn-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.pn-search {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--btn-bg);
+  color: var(--muted);
+}
+.pn-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px; /* 16 px or more: iOS doesn't zoom into the field */
+  -webkit-appearance: none;
+  appearance: none;
+}
+.pn-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.pn-clear {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--line-strong);
+  color: var(--text);
+}
+.pn-round {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  background: var(--btn-bg);
+  color: var(--text);
+}
+.pn-round.pn-new {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  box-shadow: var(--primary-shadow);
+}
+.pn-round:active,
+.pn-row:active,
+.pn-card:active,
+.pn-chip:active {
+  transform: scale(0.97);
+  filter: brightness(1.08);
+}
+.pn section {
+  margin-top: 18px;
+}
+.pn-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pn-chips,
+.pn-cards {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 16px;
+  margin: 0 -16px;
+  padding: 2px 16px 6px;
+  scrollbar-width: none;
+}
+.pn-chips::-webkit-scrollbar,
+.pn-cards::-webkit-scrollbar {
+  display: none;
+}
+.pn-chip {
+  flex: none;
+  scroll-snap-align: start;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 0 14px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--cc) 16%, var(--btn-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 40%, transparent);
+  color: var(--text);
+  font-size: 15px;
+  transition: transform 0.15s;
+}
+.pn-chip .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cc);
+}
+.pn-chip .muted {
+  font-size: 13px;
+}
+.pn-make {
+  margin-top: 10px;
+}
+.pn-make .cs-new.open {
+  min-height: 0;
+}
+.pn-card {
+  flex: none;
+  scroll-snap-align: start;
+  width: min(72vw, 260px);
+  min-height: 128px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--panel-solid);
+  box-shadow: inset 0 0 0 1px var(--line), 0 10px 26px -18px #000a;
+  color: var(--text);
+  text-align: left;
+  transition: transform 0.15s;
+}
+.pn-card b {
+  font-size: 16px;
+}
+.pn-card span {
+  font-size: 14px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pn-card small {
+  margin-top: auto;
+  font-size: 12px;
+}
+.pn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--panel-solid);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pn-list li + li .pn-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  border-top: 1px solid var(--line);
+}
+.pn-row {
+  position: relative;
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  transition: transform 0.15s, background 0.15s;
+}
+.pn-row.ns-on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.pn-row .ns-mark,
+.pn-card .ns-mark {
+  position: static;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.pn-card .ns-mark {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  left: auto;
+}
+.pn-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pn-row-main b {
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pn-row-sub {
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pn-when {
+  color: var(--text);
+  opacity: 0.75;
+  margin-right: 8px;
+}
+.pn-row-coll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pn-row-coll .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pn-pin {
+  flex: none;
+  color: var(--muted);
+}
+.pn-pin.temp {
+  color: var(--warn, #f0b35a);
+}
+.pn-none {
+  margin: 4px;
+}
+.pn-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 60px;
+  color: var(--muted);
+  text-align: center;
+}
+.pn-empty .btn {
+  min-height: 46px;
+  padding: 0 22px;
+  font-size: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pn-round:active,
+  .pn-row:active,
+  .pn-card:active,
+  .pn-chip:active {
+    transform: none;
+  }
+}
+
+/* iPad in portrait / Split View: the centred tab bar would run under Search, New and More at the top right; it moves to
+   the left and scrolls sideways when the sections don't fit */
+@media (max-width: 1180px) {
+  .shell.tablet .tt-bar {
+    left: max(14px, env(safe-area-inset-left));
+    transform: none;
+    max-width: calc(100% - 214px - env(safe-area-inset-right));
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .shell.tablet .tt-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .shell.tablet .tt-bar > * {
+    flex: none;
+  }
+}

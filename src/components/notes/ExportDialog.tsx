@@ -17,13 +17,15 @@ import { Icon } from '../Icon';
 import { toast } from '../Toast';
 import { printNote } from './ShareMenu';
 import { Glyph } from './glyphs';
+import { findQuote, indexParts } from '../../lib/comments';
+import '../../styles/comments.css';
 
 const EVENT = 'mystudy:note-export';
-let handoff: { ids: string[]; page: HTMLElement | null } = { ids: [], page: null };
+let handoff: { ids: string[]; page: HTMLElement | null; format?: ExportFormat } = { ids: [], page: null };
 
-/** show the export window for these notes */
-export function openNoteExport(ids: string[], page: HTMLElement | null = null) {
-  handoff = { ids, page };
+/** show the export window for these notes (optionally with a format picked) */
+export function openNoteExport(ids: string[], page: HTMLElement | null = null, format?: ExportFormat) {
+  handoff = { ids, page, format };
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -49,17 +51,18 @@ export function NoteExportHost() {
     return () => window.removeEventListener(EVENT, go);
   }, []);
   if (!req) return null;
-  return <ExportDialog ids={req.ids} page={req.page} onClose={() => setReq(null)} />;
+  return <ExportDialog ids={req.ids} page={req.page} format={req.format} onClose={() => setReq(null)} />;
 }
 
-function ExportDialog({ ids, page, onClose }: { ids: string[]; page: HTMLElement | null; onClose: () => void }) {
+function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTMLElement | null; format?: ExportFormat; onClose: () => void }) {
   const { data } = useStore();
   const { ui, setUi } = useUi();
-  const [o, setO] = useState(() => readOpts(ui['notes.export']));
+  const [o, setO] = useState(() => ({ ...readOpts(ui['notes.export']), ...(format ? { format } : {}) }));
   const [busy, setBusy] = useState(false);
-  const notes = ids.map((id) => data.items.find((i) => i.id === id && isNote(i))).filter((i): i is Item => !!i);
+  const notes = ids.map((id) => data.items.find((i) => i.id === id && (isNote(i) || i.kind === 'note'))).filter((i): i is Item => !!i);
   const many = notes.length > 1;
   const pics = notes.some((n) => imageIdsOf(n.content ?? '').length);
+  const cms = notes.reduce((k, n) => k + (n.comments?.length ?? 0), 0);
   const set = (patch: Partial<ExportOptions>) => setO((x) => ({ ...x, ...patch }));
 
   useEffect(() => {
@@ -105,6 +108,14 @@ function ExportDialog({ ids, page, onClose }: { ids: string[]; page: HTMLElement
         <div className="nx-opts">
           <Toggle on={o.title} onChange={(v) => set({ title: v })} label="Title on top" hint={o.format === 'md' ? 'As a “# Title” heading' : 'The note’s name above the text'} />
           {o.format === 'md' && pics && <Toggle on={o.images} onChange={(v) => set({ images: v })} label="Pictures" hint={zip ? 'In an images folder inside the .zip' : 'Put inside the file, so it works anywhere'} />}
+          {cms > 0 && (
+            <Toggle
+              on={!!o.comments}
+              onChange={(v) => set({ comments: v })}
+              label={`Comments (${cms})`}
+              hint={o.format === 'pdf' ? 'Beside the words they are on, done ones greyed, all listed at the end with times' : 'Listed at the end with the words they are on and their times, done ones too'}
+            />
+          )}
           {many && o.format !== 'pdf' && (
             <div className="nx-row">
               <span>
@@ -177,7 +188,7 @@ const dataUrl = (b: Blob) =>
   });
 
 export async function exportNotes(notes: Item[], folders: Parameters<typeof exportFiles>[1], o: ExportOptions, page: HTMLElement | null = null) {
-  if (o.format === 'pdf') return printNotes(notes, o.title, page);
+  if (o.format === 'pdf') return printNotes(notes, o.title, page, !!o.comments);
   const files = exportFiles(notes, folders, o);
   const withPics = o.format === 'md' && o.images;
   const ids = withPics ? [...new Set(files.flatMap((f) => imageIdsOf(f.text)))] : [];
@@ -206,8 +217,58 @@ export async function exportNotes(notes: Item[], folders: Parameters<typeof expo
 }
 
 /** one print window: the open note as it is on screen, or the notes rendered from Markdown, each on its own page */
-function printNotes(notes: Item[], title: boolean, page: HTMLElement | null) {
-  if (notes.length === 1 && page) {
+/** comments in a printed note: the words underlined with a small number, the comments listed at the end */
+function printComments(div: HTMLElement, n: Item) {
+  const list = [...(n.comments ?? [])].sort((a, b) => a.createdAt - b.createdAt);
+  const ns: Text[] = [];
+  const w = document.createTreeWalker(div, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.parentElement?.closest('.ne-print-title, .katex-mathml') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  while (w.nextNode()) ns.push(w.currentNode as Text);
+  const ix = indexParts(ns.map((t) => t.data));
+  // mark from the last match backwards, so earlier text nodes stay where the index says
+  const hits = list
+    .map((c, k) => ({ c, k, f: findQuote(ix.text, c) }))
+    .filter((h) => h.f)
+    .sort((a, b) => b.f![0] - a.f![0]);
+  for (const { c, k, f } of hits) {
+    const s = ix.at[f![0]];
+    const e = ix.at[f![1] - 1];
+    const r = document.createRange();
+    r.setStart(ns[s[0]], s[1]);
+    r.setEnd(ns[e[0]], e[1] + 1);
+    const mark = document.createElement('span');
+    mark.className = `cm-print ${c.resolved ? 'done' : ''}`;
+    try {
+      r.surroundContents(mark);
+    } catch {
+      // the words cross an element boundary: only the number then
+      r.collapse(false);
+    }
+    const sup = document.createElement('sup');
+    sup.className = 'cm-print-n';
+    sup.textContent = String(k + 1);
+    (mark.isConnected ? mark : r.startContainer.parentElement)?.after(sup);
+  }
+  const sec = document.createElement('section');
+  sec.className = 'cm-print-list';
+  const stamp = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  sec.innerHTML = '<h2>Comments</h2>';
+  const ol = document.createElement('ol');
+  for (const c of list) {
+    const li = document.createElement('li');
+    if (c.resolved) li.className = 'done';
+    li.append(
+      Object.assign(document.createElement('i'), { textContent: `“${c.quote}” ` }),
+      Object.assign(document.createElement('span'), { textContent: c.text }),
+      Object.assign(document.createElement('small'), { textContent: ` · added ${stamp(c.createdAt)}${c.resolved && c.resolvedAt ? ` · done ${stamp(c.resolvedAt)}` : ''}` }),
+    );
+    ol.append(li);
+  }
+  sec.append(ol);
+  div.append(sec);
+}
+
+function printNotes(notes: Item[], title: boolean, page: HTMLElement | null, comments = false) {
+  if (notes.length === 1 && page && !comments) {
     const clone = page.cloneNode(true) as HTMLElement;
     if (!title) clone.querySelectorAll('input.ne-title').forEach((n) => n.remove());
     return printNote(clone, notes[0].title);
@@ -220,6 +281,7 @@ function printNotes(notes: Item[], title: boolean, page: HTMLElement | null) {
     if (k > 0) div.style.breakBefore = 'page';
     div.innerHTML = renderMarkdown(splitTitleLine(n.content ?? '', n.title, n.autoTitle).body);
     if (title && !n.autoTitle) div.prepend(Object.assign(document.createElement('h1'), { className: 'ne-print-title', textContent: n.title }));
+    if (comments && n.comments?.length) printComments(div, n);
     wrap.append(div);
   });
   printNote(wrap, notes.length === 1 ? notes[0].title : `Notes (${notes.length})`);

@@ -1,5 +1,5 @@
 /*
- * The one search behind the launcher field (design C) and the ⌘K spotlight: pages (titles + their headings),
+ * The one search behind the launcher field (design B) and the ⌘K spotlight: pages (titles + their headings),
  * files, flashcard sets and actions (lib/commands.ts). Pure; ranking: title start > word start > anywhere >
  * letters in order.
  */

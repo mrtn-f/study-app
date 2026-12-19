@@ -370,7 +370,8 @@ function PenPop({ prefs, set, finger, onFinger }: { prefs: InkPrefs; set: (p: Pa
       <div className="ink-pens">
         {PEN_TYPES.map((p) => (
           <button key={p.id} className={`ink-pen ${prefs.pen === p.id ? 'on' : ''}`} onClick={() => set({ pen: p.id })} title={p.hint}>
-            <PenSample pen={p.id} color={prefs.penColor} size={1} />
+            {/* always in the theme's ink colour (--ink-sample), so the pens compare by shape, not by the colour picked */}
+            <PenSample pen={p.id} color="currentColor" size={1} />
             <span>{p.label}</span>
           </button>
         ))}

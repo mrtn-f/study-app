@@ -94,7 +94,22 @@ const NO_CLAUDE = {
   reason: 'Not available in this browser preview. On your Mac it uses Claude Code or an API key.',
 };
 
-let sync = { configured: false, enabled: false, url: '', host: null as string | null, hasToken: false, lastSync: null, lastError: null as string | null };
+let sync = {
+  configured: false,
+  enabled: false,
+  url: '',
+  host: null as string | null,
+  hasToken: false,
+  lastSync: null,
+  lastError: null as string | null,
+  storage: 'local' as string,
+  download: 'complete' as string,
+  primary: true,
+  crossDevice: false,
+  paused: false,
+  files: { total: 5, local: 5, cloudOnly: 0 },
+  downloading: 0,
+};
 
 const reply = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -140,7 +155,16 @@ if (DEMO) {
       return reply({ path: `${dir}/MyStudy Backup ${new Date().toISOString().slice(0, 10)} (preview — nothing was copied)`, at: Date.now() });
     }
     if (path.startsWith('/api/sync/')) {
-      if (path === '/api/sync/config') sync = { ...sync, ...(body?.url ? { url: body.url, host: String(body.url).replace(/^https?:\/\//, '').split('/')[0], configured: true } : {}), ...(body?.token ? { hasToken: true } : {}), ...(body?.enabled !== undefined ? { enabled: !!body.enabled && !!sync.url } : {}) };
+      if (path === '/api/sync/config')
+        sync = {
+          ...sync,
+          ...(body?.url ? { url: body.url, host: String(body.url).replace(/^https?:\/\//, '').split('/')[0], configured: true } : {}),
+          ...(body?.token ? { hasToken: true } : {}),
+          ...(body?.enabled !== undefined ? { enabled: !!body.enabled && !!sync.url } : {}),
+          ...(body?.storage ? { storage: body.storage } : {}),
+          ...(body?.download ? { download: body.download } : {}),
+          ...(body?.crossDevice !== undefined ? { crossDevice: !!body.crossDevice } : {}),
+        };
       return reply({ ...sync, lastError: sync.enabled ? 'not available in the browser preview' : null });
     }
     if (path === '/api/info')

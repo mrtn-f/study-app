@@ -2,7 +2,7 @@
  * A page (Markdown note): Read, Edit or Split view, an outline of its headings, [[links]] to other pages, math and
  * ==highlights==. Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { useStore, useUi } from '../store';
 import { headingsOf, todayKey } from '../lib/ids';
@@ -14,6 +14,8 @@ import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
+import { PageMinimap } from '../components/PageMinimap';
+import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -50,10 +52,12 @@ export function NoteView({
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const [mode, setMode] = useState<Mode>(() => (ui[`note.mode.${item.id}`] as Mode) || defaultMode || (item.content && item.content.length > 40 ? 'read' : 'edit'));
-  const readRef = useRef<HTMLDivElement>(null);
-  const [showOutline, setShowOutline] = useState(ui['note.outline'] !== '0');
+  const readRef = useRef<HTMLDivElement | null>(null);
+  // "On this page": bars on the right that open on hover, or (pinned) the heading list always open
+  const pinOutline = ui['note.outlinePin'] === '1';
   const content = item.content ?? '';
-  const headings = useMemo(() => headingsOf(content), [content]);
+  // the headings as rendered in Read (a first "# Title" repeating the title isn't shown, slugs counted without it)
+  const shownHeadings = useMemo(() => headingsOf(stripTitle(content, item.title)), [content, item.title]);
   const folder = data.folders.find((f) => f.id === item.folderId);
   const linkedDecks = data.decks.filter((d) => d.sourceItemId === item.id || data.cards.some((c) => c.deckId === d.id && c.source?.itemId === item.id));
 
@@ -105,6 +109,19 @@ export function NoteView({
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
   };
+  // comments beside the text (read view and the Text editor; not in Split or Markdown)
+  const [cmHost, setCmHost] = useState<HTMLDivElement | null>(null);
+  const [cmRoot, setCmRoot] = useState<HTMLElement | null>(null);
+  const cmHandle = useRef<CommentHandle | null>(null);
+  const readPane = useCallback(
+    (el: HTMLDivElement | null) => {
+      readRef.current = el;
+      if (mode === 'read') setCmHost(el);
+    },
+    [mode],
+  );
+  const commentable = mode === 'read' || (mode === 'edit' && editor === 'text');
+  useLayoutEffect(() => setCmRoot(commentable ? (cmHost?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null) : null));
   const changeMode = (m: Mode) => {
     setMode(m);
     setUi(`note.mode.${item.id}`, m);
@@ -203,6 +220,7 @@ export function NoteView({
             </button>
           )}
           {extra}
+          <CommentsToggle item={item} />
           {!narrow && (
             <button
               className={`tb-btn ${item.wide ? 'on' : ''}`}
@@ -223,14 +241,14 @@ export function NoteView({
           >
             <Icon name="check" size={14} /> {item.reviewDue ? 'Marked for review' : 'Mark for review'}
           </button>
-          {headings.length > 1 && !narrow && (
+          {mode !== 'edit' && shownHeadings.length > 1 && !narrow && (
             <button
-              className={`tb-btn ${showOutline ? 'on' : ''}`}
-              title="Outline"
-              aria-label="Outline"
+              className={`tb-btn ${pinOutline ? 'on' : ''}`}
+              title={pinOutline ? 'On this page: always open (click to show it on hover only)' : 'On this page: opens on hover (click to keep it open)'}
+              aria-label="Keep On this page open"
+              aria-pressed={pinOutline}
               onClick={() => {
-                setShowOutline(!showOutline);
-                setUi('note.outline', showOutline ? '0' : '1');
+                setUi('note.outlinePin', pinOutline ? '0' : '1');
               }}
             >
               <Icon name="menu" size={16} />
@@ -240,12 +258,13 @@ export function NoteView({
       </div>
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
         {mode === 'edit' && editor === 'text' && (
-          <div className="note-read note-rich">
+          <div className="note-read note-rich" ref={setCmHost}>
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
             </div>
-            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} />
+            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} />
+            <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} />
           </div>
         )}
         {((mode === 'edit' && editor === 'markdown') || mode === 'split') && (
@@ -277,7 +296,10 @@ export function NoteView({
         {sourceShown && (held || sheet) && <Cheatsheet text={mode === 'edit' && editor === 'text'} onClose={sheet ? () => setSheet(false) : undefined} />}
         {mode === 'split' && <div className="note-split" role="separator" aria-orientation="vertical" aria-label="Drag to resize" onPointerDown={dragSplit} onDoubleClick={() => (setSplit(0.5), setUi('note.split', '0.5'))} />}
         {(mode === 'read' || mode === 'split') && (
-          <div className="note-read" ref={readRef}>
+          <div
+            className="note-read"
+            ref={readPane}
+          >
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
@@ -294,18 +316,13 @@ export function NoteView({
             <ReadFolds id={item.id}>
               <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />
             </ReadFolds>
+            {mode === 'read' && <TextComments item={item} root={cmRoot} host={cmHost} handle={cmHandle} />}
           </div>
         )}
-        {mode !== 'edit' && showOutline && headings.length > 1 && !narrow && (
-          <nav className="note-outline">
-            <p className="eyebrow">ON THIS PAGE</p>
-            {headings.map((h) => (
-              <button key={h.slug} style={{ paddingLeft: 8 + (h.level - 1) * 10 }} onClick={() => jump(h.slug)}>
-                {h.text.replace(/[$=*`]/g, '')}
-              </button>
-            ))}
-          </nav>
+        {mode !== 'edit' && shownHeadings.length > 1 && !narrow && (
+          <PageMinimap headings={shownHeadings} scroller={readRef} pinned={pinOutline} onJump={jump} />
         )}
+        {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
       </div>
     </div>
   );

@@ -18,6 +18,7 @@ import { toast } from './Toast';
 import { codeText, htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
+import { COMMENT_KEY, CommentGlyph } from './Comments';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 import { createHistory, type EditorHistory } from '../lib/editorHistory';
@@ -220,7 +221,10 @@ export function RichEditor({
   titleRow,
   foldPlace,
   onPicMoved,
+  onComment,
 }: {
+  /** the selection menu's comment button (components/Comments.tsx) */
+  onComment?: () => void;
   /** Notes: the title is the first row of the text (lib/titleRow.ts); its text is reported through onChange */
   titleRow?: { text: string; placeholder: string; onChange: (title: string) => void };
   /** remembers which headings are folded (the note's id) */
@@ -2663,6 +2667,11 @@ export function RichEditor({
             <button className={moveMenu ? 'on' : ''} onClick={openMove} title="Move to the end of a section" aria-label="Move to a section">
               <MoveGlyph />
             </button>
+            {onComment && (
+              <button onClick={() => (setBubble(null), onComment())} title={`Comment  ${COMMENT_KEY}`} aria-label="Comment">
+                <CommentGlyph size={15} />
+              </button>
+            )}
           </div>
           {moveMenu && (
             <div className="rt-menu rt-move">

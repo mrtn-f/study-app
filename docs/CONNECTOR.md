@@ -20,10 +20,13 @@ sources and cutouts unchanged.
 They also say how notes are written: signs the app's Text editor would otherwise read as Markdown are saved escaped
 (`\$5`, `\*`, `\\`, `1\. not a list`), so Claude writes a literal dollar sign as `\$` (an unescaped `$…$` is math), and
 a note without a typed title is named after its first line (`todo: …` when that is a to-do).
+They mention locked folded sections (the padlock beside a folded heading keeps it folded whenever the note / page
+opens, `Item.foldLocks`): `study_overview` lists them as "kept folded", and Claude keeps those headings when it
+rewrites a note.
 
 | Tool | What it does |
 | --- | --- |
-| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes, notebooks with their page count, the notebook paper for new pages and the notes on a ⌘1 … ⌘0 shortcut (Settings → Shortcuts → "Open a fixed note…"). A note still being written in the ⌘N side window (a draft, stored only once it has text) is left out until it is kept. |
+| `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes, notebooks with their page count, the notebook paper for new pages, the look (design + colour theme) and the app logo picked in Settings → App logo (both read-only) the notes on a ⌘1 … ⌘0 shortcut (Settings → Shortcuts → "Open a fixed note…") and the cloud sync state (on / off, where this Mac keeps its files, how many are here, whether other devices may sync; read-only), and per note / page the sections locked folded ("kept folded"), and the notes on the ⌘N sidebar (a quick note joins it as soon as it has text and is marked as not kept yet until the user ticks it done). Quick notes still being written are otherwise left out until kept. |
 | `flashcards_format_guide` | The Card Markdown reference incl. the language rule. Claude reads it before writing cards or quiz questions. |
 | `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `lecture`: a note imported too, with every `[[#Section]]` link pointing into it. `superset`: a path like `Uni / Semester 3 / Algorithms` (created if missing); `inactive`. |
 | `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged between the Active and Inactive sections.) |
@@ -36,13 +39,14 @@ a note without a typed title is named after its first line (`todo: …` when tha
 | `quiz_read` | A quiz as Card Markdown, with its documents, when it is due and past scores. |
 | `quiz_update` | Renames a quiz, sets its description, refiles it under another Library folder, relinks its documents, adds questions or replaces them all. Scores are kept. |
 | `quiz_delete` | Deletes a quiz and its results for good (quizzes have no Bin, same as in the app). Needs `confirm: true`; the instructions tell Claude to ask you first. |
-| `notes_organize` | For a note in the Notes section: rename, pin / unpin, move to a collection (made if missing) or out of one, make it temporary (`1 hour` … `1 week`, then it goes to the Bin) or `keep` it, copy it into a Library folder. |
+| `notes_organize` | For a note in the Notes section: rename, pin / unpin, add to / take off the ⌘N sidebar (`sidebar`), set its place among the pinned notes (`pin_position`, 1 = first; the collection stays), move to a collection (made if missing) or out of one, make it temporary (`1 hour` … `1 week`, then it goes to the Bin) or `keep` it, copy it into a Library folder. |
 | `notes_bulk` | Several Notes-section notes at once, like selecting them in the app: move to a collection (made if missing; `""` = none), pin / unpin, delete (to the Bin), or export them as one Markdown / plain-text document (pictures left out; nothing is written). |
 | `library_organize` | Like the Library's file explorer: creates a folder path, renames, moves or copies a Library file (note, PDF, image, notebook) or folder with everything inside; destinations are paths like `Uni / Algebra` (made if missing), copies get a free name (`Slides copy.pdf`). |
-| `notebook_export_pdf` | Saves a handwritten notebook as a PDF on this Mac (`~/Downloads` unless `to` names a folder; `pages` like `1-3, 5`; `paper: false` leaves the paper out). Same renderer as Export → PDF in the app: vector handwriting and paper, imported PDF pages embedded, typed text selectable. Page images (PNG / JPEG) and the share sheet are only in the app. |
+| `notebook_export_pdf` | Saves a handwritten notebook as a PDF on this Mac (pages whose files live only in the cloud are fetched first) (`~/Downloads` unless `to` names a folder; `pages` like `1-3, 5`; `paper: false` leaves the paper out). Same renderer as Export → PDF in the app: vector handwriting and paper, imported PDF pages embedded, typed text selectable. Page images (PNG / JPEG) and the share sheet are only in the app. |
 | `bin_list` | What is in the Bin and how many days each entry has left. |
 | `bin_move` | Moves a note, file, folder / Notes collection (with everything inside) or set (with its cards) to the Bin, like deleting in the app. |
 | `bin_restore` | Puts a Bin entry back in its old place (top level if that is gone). |
+| `comments` | Comments beside a note, page or PDF: `list`, `add` (on words of a note, quoted as they read; on a PDF page, placed at its top), `edit`, `resolve`, `reopen`, `delete` by id (deleted ones are kept: `list` shows them, `restore` brings one back). `notes_read` lists a note's open comments at the end, `study_overview` counts them. |
 | `backups_list` | Lists the backups on this Mac and connected drives (date, place, pages / sets / cards / files). Read-only: restoring is done in the app (Settings → Backups and Bin → Restore…). |
 
 Names are matched case-insensitively; when two things share a name the tool lists their ids and asks for one. Emptying

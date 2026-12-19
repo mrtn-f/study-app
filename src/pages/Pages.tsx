@@ -21,7 +21,7 @@ import { toast } from '../components/Toast';
 import { deleteFolder, deleteItem, timeAgo } from '../lib/actions';
 import { leftLabel, TEMP_CHOICES } from '../lib/spaces';
 import { headingsOf, uid } from '../lib/ids';
-import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
+import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, sortPinned, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
 import { jumpToTitle, NoteEditor } from '../components/notes/NoteEditor';
 import { ShareMenu } from '../components/notes/ShareMenu';
 import { COLLECTION_EVENT, CollectionStack, NoteTiles, ViewSwitch, viewOf } from '../components/notes/Collections';
@@ -30,11 +30,14 @@ import { confirmNote } from '../components/notes/Confirm';
 import { FRESH_EVENT } from '../components/notes/QuickNote';
 import { OverlayScroll } from '../components/notes/OverlayScroll';
 import { FormatIsland } from '../components/notes/FormatIsland';
+import { usePinDrag } from '../components/notes/PinDrag';
 import { ShelfBox, ShelfHead, ShelfKnob, useShelf } from '../components/notes/Shelf';
 import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
 import { pickNote, SelectButton, SelectMark, useNoteSelection } from '../components/notes/Selection';
 import { openNoteImport } from '../components/notes/ImportNotes';
+import { usePhone } from '../native/PhoneShell';
+import { PhoneNotes } from '../native/PhoneNotes';
 import '../styles/notes.css';
 
 const SS = 'mystudy/collection';
@@ -43,6 +46,14 @@ export function PagesPage({ preview }: { preview?: boolean }) {
   const { data } = useStore();
   const nav = useNav();
   const item = nav.pageId ? data.items.find((i) => i.id === nav.pageId && isNote(i)) : undefined;
+  const phone = usePhone();
+  // the iPhone: one screen at a time, its own Notes screen (native/PhoneNotes.tsx) or the open note
+  if (phone && !preview)
+    return (
+      <div className="library pages phone-notes">
+        <div className="library-main">{item ? <PageEditor item={item} /> : <PhoneNotes />}</div>
+      </div>
+    );
   return (
     <div className="library pages">
       <Navigator space="pages" />
@@ -245,7 +256,8 @@ function NotesHome({ preview }: { preview?: boolean }) {
   const [shelfLatest, setShelfLatest] = useShelf('latest');
   const [shelfColls, setShelfColls] = useShelf('collections');
   const [shelfColl, setShelfColl] = useShelf('collection');
-  const pinned = shown.filter((p) => p.pinned);
+  const pinned = sortPinned(shown);
+  const pinDrag = usePinDrag(pinned.map((p) => p.id), 'x');
   const latest = shown.filter((p) => !p.pinned);
   const temp = shown.filter((p) => p.expiresAt).sort((a, b) => a.expiresAt! - b.expiresAt!);
   const subColls = colls.filter((f) => f.parentId === (cur?.id ?? null)).sort((a, b) => a.name.localeCompare(b.name));
@@ -330,9 +342,9 @@ function NotesHome({ preview }: { preview?: boolean }) {
               <ShelfHead on={shelfPinned} onChange={setShelfPinned} label="Pinned">
                 <Icon name="pin" size={12} /> PINNED
               </ShelfHead>
-              <ShelfBox on={shelfPinned} className="ph-grid" rows={1}>
+              <ShelfBox on={shelfPinned} className="ph-grid ph-pins" rows={1} box={pinDrag.box}>
                 {pinned.map((p, i) => (
-                  <NoteCard key={p.id} i={i} p={p} order={pinned} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
+                  <NoteCard key={p.id} i={i} p={p} order={pinned} pin={pinDrag} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
                 ))}
               </ShelfBox>
             </>
@@ -383,7 +395,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
   );
 }
 
-function CollectionHead({ c, count, onBack }: { c: Folder; count: number; onBack: () => void }) {
+export function CollectionHead({ c, count, onBack }: { c: Folder; count: number; onBack: () => void }) {
   const { data, update } = useStore();
   const [colors, setColors] = useState<DOMRect | null>(null);
   const set = (patch: Partial<Folder>) => update((d) => ({ ...d, folders: d.folders.map((f) => (f.id === c.id ? { ...f, ...patch } : f)) }));
@@ -425,9 +437,13 @@ function CollectionHead({ c, count, onBack }: { c: Folder; count: number; onBack
   );
 }
 
-function NewCollection({ parentId, label = 'New collection' }: { parentId: string | null; label?: string }) {
+export function NewCollection({ parentId, label = 'New collection', startOpen = false, onDone }: { parentId: string | null; label?: string; startOpen?: boolean; onDone?: () => void }) {
   const { data, update } = useStore();
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(startOpen);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    if (!v) onDone?.();
+  };
   const [name, setName] = useState('');
   const [color, setColor] = useState(COLLECTION_COLORS[data.folders.filter(isCollection).length % COLLECTION_COLORS.length]);
   const make = () => {
@@ -463,15 +479,20 @@ function NewCollection({ parentId, label = 'New collection' }: { parentId: strin
   );
 }
 
-function NoteCard({ p, onOpen, onMenu, i = 0, order }: { p: Item; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; i?: number; order: Item[] }) {
+function NoteCard({ p, onOpen, onMenu, i = 0, order, pin }: { p: Item; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; i?: number; order: Item[]; pin?: ReturnType<typeof usePinDrag> }) {
   const { data } = useStore();
   const sel = useNoteSelection();
   const coll = data.folders.find((f) => f.id === p.folderId);
   return (
     <button
-      className={`ph-card ${sel.has(p.id) ? 'ns-on' : ''}`}
+      className={`ph-card ${sel.has(p.id) ? 'ns-on' : ''} ${pin ? pin.cls(p.id) : ''}`}
+      data-pin={pin ? p.id : undefined}
       style={{ '--i': i } as CSSProperties}
-      onClick={(e) => !pickNote(e, p.id, order.map((x) => x.id)) && onOpen()} onContextMenu={onMenu} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
+      onClick={(e) => !pickNote(e, p.id, order.map((x) => x.id)) && onOpen()}
+      onContextMenu={onMenu}
+      draggable
+      onDragStart={(e) => (pin ? pin.start(e, p.id) : (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move')))}
+      title={pin ? 'Drag to reorder the pinned notes, or onto a collection to put it there' : 'Drag onto a collection to put it there, or onto Pinned to pin it'}>
       {sel.active && <SelectMark on={sel.has(p.id)} />}
       <b>{p.title}</b>
       <span className="ph-snip">{snippet(p.content, p.title, 160, p.autoTitle) || 'Empty note'}</span>

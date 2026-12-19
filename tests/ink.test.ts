@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InkStroke } from '../src/types';
-import { inkPaths } from '../src/lib/inkRender';
-import { eraseSegments, evenShape, lassoBox, lassoStrokes, matScaleRotate, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, transformStroke, type Pt } from '../src/lib/inkGeom';
+import { dotOutline, inkPaths, steadyPts } from '../src/lib/inkRender';
+import { beautifyLetters, beautifyStroke, cornersOf, eraseSegments, evenShape, evenSpacing, lassoBox, lassoStrokes, matScaleRotate, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, transformStroke, type Pt } from '../src/lib/inkGeom';
 import { hexToHsv, hsvToHex } from '../src/components/notebook/InkToolbar';
 import { parsePrefs, DEFAULT_PREFS } from '../src/components/notebook/inkPrefs';
 
@@ -26,6 +26,74 @@ describe('ink rendering', () => {
     const s = line([[0.5, 0.5], [0.5, 0.5]]);
     expect(inkPaths(s, R)).toBe(inkPaths(s, R));
     expect(inkPaths(s, R)[0].d.length).toBeGreaterThan(10);
+  });
+  it('draws a tap as a dot clearly wider than the line, but not the start of a stroke being drawn', () => {
+    const size = 3.2;
+    const dot = dotOutline([[500, 500, 0.2], [500.3, 500.3, 0.2]], size, 'ballpoint')!;
+    const r = Math.hypot(dot[0][0] - 500.15, dot[0][1] - 500.15);
+    expect(r).toBeGreaterThan(size);
+    expect(dotOutline([[500, 500], [520, 500]], size, 'ballpoint')).toBeNull();
+  });
+  it('calms the ballpoint: drops crowded samples, averages pressure, keeps the ends', () => {
+    const pts = Array.from({ length: 200 }, (_, i) => [100 + i * 0.3, 200 + (i % 2) * 0.4, 0.5 + 0.4 * Math.sin(i * 2.3)]);
+    const out = steadyPts(pts, 3);
+    expect(out.length).toBeLessThan(100);
+    expect(out[0].slice(0, 2)).toEqual(pts[0].slice(0, 2));
+    expect(out[out.length - 1].slice(0, 2)).toEqual(pts[pts.length - 1].slice(0, 2));
+    const sd = (ps: number[]) => Math.sqrt(ps.reduce((a, p) => a + (p - 0.5) ** 2, 0) / ps.length);
+    expect(sd(out.map((q) => q[2]))).toBeLessThan(sd(pts.map((q) => q[2])) * 0.5);
+  });
+});
+
+describe('beautifying letters', () => {
+  type P = [number, number, number];
+  it('spaces points evenly and keeps their number', () => {
+    const pts: P[] = [[0, 0, 0.5], [0.001, 0, 0.5], [0.002, 0, 0.5], [0.01, 0, 0.5], [0.02, 0, 0.5]];
+    const e = evenSpacing(pts);
+    expect(e).toHaveLength(5);
+    expect(e[2][0]).toBeCloseTo(0.01);
+  });
+  it('finds the corner of a V and straightens its wobbly sides', () => {
+    const v: P[] = Array.from({ length: 60 }, (_, i) => {
+      const t = i / 59;
+      const x = t * 0.02, w = Math.sin(i * 1.7) * 0.0002;
+      return [x, (t < 0.5 ? t * 0.04 : (1 - t) * 0.04) + w, 0.5];
+    });
+    const c = cornersOf(evenSpacing(v));
+    expect(c.length).toBe(3);
+    const out = beautifyStroke(v);
+    expect(out).toHaveLength(60);
+    // the first side is a straight line from the start to the corner
+    const a = out[0], b = out[c[1]];
+    for (const q of out.slice(1, c[1])) {
+      const d = Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+      expect(d).toBeLessThan(1e-9);
+    }
+  });
+  it('rounds a lumpy loop towards an oval without shrinking it', () => {
+    const o: P[] = Array.from({ length: 80 }, (_, i) => {
+      const a = (i / 79) * Math.PI * 2;
+      const r = 0.01 * (1 + 0.18 * Math.sin(a * 5));
+      return [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, 0.5];
+    });
+    const spread = (pts: P[]) => {
+      const rs = pts.map((q) => Math.hypot(q[0] - 0.5, q[1] - 0.5));
+      const m = rs.reduce((x, y) => x + y, 0) / rs.length;
+      return { m, sd: Math.sqrt(rs.reduce((x, y) => x + (y - m) ** 2, 0) / rs.length) };
+    };
+    const before = spread(o), after = spread(beautifyStroke(o));
+    expect(after.sd).toBeLessThan(before.sd * 0.6);
+    expect(after.m).toBeGreaterThan(before.m * 0.9);
+  });
+  it('turns a stray upright stroke towards the word’s slant and sets strokes on the baseline', () => {
+    const up = (x: number, lean: number, bottom: number): P[] => Array.from({ length: 30 }, (_, i) => [x + (i / 29) * lean, bottom - 0.012 + (i / 29) * 0.012, 0.5]);
+    // two upright, one leaning 20° to the right, ending a little above the baseline
+    const letters = [up(0.1, 0, 0.3), up(0.11, 0, 0.3), up(0.12, -0.012 * Math.tan(0.35), 0.2985)];
+    const out = beautifyLetters(letters, 0.3);
+    const lean = (p: P[]) => Math.atan2(p[0][0] - p[p.length - 1][0], p[p.length - 1][1] - p[0][1]);
+    expect(Math.abs(lean(out[2]))).toBeLessThan(Math.abs(lean(letters[2])) - 0.08);
+    const bottom = Math.max(...out[2].map((q) => q[1]));
+    expect(Math.abs(bottom - 0.3)).toBeLessThan(0.0006);
   });
 });
 

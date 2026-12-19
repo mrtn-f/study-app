@@ -11,14 +11,14 @@
  *           the colour window (lib/pencil.ts).
  *   Touch   pinch zooms and pans with two fingers at once (lib/pinch.ts), two-finger double tap = undo, three-finger double tap = redo.
  *   Pages   + Page adds a page on the default paper (no question); the Paper menu picks that default (light, dark or an
- *           imported custom paper, settings.notebook) and imports papers; each page's ⋯ menu: paper, duplicate,
+ *           imported custom paper, settings.notebook) and puts the page in view on it too, and imports papers; each page's ⋯ menu: paper, duplicate,
  *           move, delete.
  *   Insert  an image or photo onto the page, an image as a new page, the pages of a PDF (from the device or from a
  *           PDF in the Library, all or a range like "1-3, 5") as pages you write on.
  *   Undo / redo (⌘Z / ⇧⌘Z) for everything.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
-import type { InkStroke, Item, PlacedImage, Sheet, SheetText } from '../types';
+import type { InkStroke, Item, PaperTemplate, PlacedImage, Sheet, SheetText } from '../types';
 import { useStore } from '../store';
 import { useFileUrl } from '../lib/api';
 import { uid } from '../lib/ids';
@@ -108,8 +108,9 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     onLive: showPill,
     onTaps: (n) => {
       if (!prefs.taps) return;
-      if (n === 2) undo(true);
-      else redo(true);
+      // quietly, like the Pencil apps: the page changing is the feedback
+      if (n === 2) undo();
+      else redo();
     },
   });
   const zoomTo = (z: number) => {
@@ -135,19 +136,23 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     [item.id, update],
   );
   const edit = (id: string, fn: (s: Sheet) => Sheet, undoable = true) => save(sheetsRef.current.map((s) => (s.id === id ? fn(s) : s)), undoable);
-  const undo = (say = false) => {
+  const undo = () => {
     const prev = past.current.pop();
     if (!prev) return;
     future.current.push(sheetsRef.current);
     save(prev, false);
-    if (say) toast('Undone');
   };
-  const redo = (say = false) => {
+  const redo = () => {
     const next = future.current.pop();
     if (!next) return;
     past.current.push(sheetsRef.current);
     save(next, false);
-    if (say) toast('Redone');
+  };
+  /** the Paper menu: the page in view takes the picked paper too (not a PDF page / image, which isn't paper) */
+  const paperHere = (paper: string, papers: PaperTemplate[]) => {
+    const s = sheetsRef.current[Math.min(cur, sheetsRef.current.length - 1)];
+    if (!s || (s.bg && !s.bg.paper) || paperOf(s) === paper) return;
+    edit(s.id, (x) => withPaper(x, paper, papers));
   };
   const insertAfter = (at: number, add: Sheet[]) => {
     const list = [...sheetsRef.current];
@@ -492,15 +497,27 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
               className="btn small nb-icon-btn"
               onClick={() => setMenu(menu === 'paper' ? null : 'paper')}
               aria-expanded={menu === 'paper'}
-              title="Paper for new pages and new notebooks"
+              title="Paper for this page, new pages and new notebooks"
               aria-label="Paper"
             >
               <PaperIcon />
             </button>
             {menu === 'paper' && (
-              <div className="nb-pop nb-paper-pop" role="dialog" aria-label="Paper for new pages" ref={fitInView}>
-                <p className="nb-pop-k">New pages and notebooks use</p>
-                <PaperPicker value={pp.paper} papers={pp.papers} busy={pp.busy} onPick={(id) => (pp.setDefault(id), setMenu(null))} onImport={() => void pp.importOne().then((id) => id && pp.setDefault(id))} />
+              <div className="nb-pop nb-paper-pop" role="dialog" aria-label="Paper for this page and new pages" ref={fitInView}>
+                <p className="nb-pop-k">This page, new pages and notebooks use</p>
+                <PaperPicker
+                  value={pp.paper}
+                  papers={pp.papers}
+                  busy={pp.busy}
+                  onPick={(id) => (pp.setDefault(id), paperHere(id, pp.papers), setMenu(null))}
+                  onImport={() =>
+                    void pp.importOne().then((r) => {
+                      if (!r) return;
+                      pp.setDefault(r.id);
+                      paperHere(r.id, [...pp.papers, r.paper]);
+                    })
+                  }
+                />
               </div>
             )}
           </div>

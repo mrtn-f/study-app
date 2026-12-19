@@ -23,6 +23,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private let pencil = PencilBridge()
+    private let appIcon = AppIconBridge()
 
     private func attachPencil() {
         guard let vc = window?.rootViewController as? CAPBridgeViewController, let view = vc.view else { return }
@@ -30,6 +31,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let interaction = UIPencilInteraction()
         interaction.delegate = pencil
         view.addInteraction(interaction)
+        // Settings → App logo → the home screen icon (src/native/appIcon.ts)
+        if let content = vc.webView?.configuration.userContentController {
+            content.removeScriptMessageHandler(forName: AppIconBridge.name)
+            content.add(appIcon, name: AppIconBridge.name)
+        }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -80,5 +86,23 @@ final class PencilBridge: NSObject, UIPencilInteractionDelegate {
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
         guard squeeze.phase == .ended else { return }
         send("squeeze", PencilBridge.name(UIPencilInteraction.preferredSqueezeAction))
+    }
+}
+
+/// Switches the home screen icon to the logo picked in Settings → App logo. The web app posts the alternate icon's
+/// name (`AppIcon-<id>`, "" = the main icon) to `window.webkit.messageHandlers.mystudyAppIcon`; the icons are app icon
+/// sets in Assets.xcassets (ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS), made by scripts/app-icons.mjs.
+final class AppIconBridge: NSObject, WKScriptMessageHandler {
+    static let name = "mystudyAppIcon"
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? String else { return }
+        let wanted: String? = body.isEmpty ? nil : body
+        let app = UIApplication.shared
+        // iOS shows a note on every switch, so only switch when the icon really changes
+        guard app.supportsAlternateIcons, app.alternateIconName != wanted else { return }
+        app.setAlternateIconName(wanted) { error in
+            if let error = error { NSLog("MyStudy: could not switch the app icon: \(error.localizedDescription)") }
+        }
     }
 }

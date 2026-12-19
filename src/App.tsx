@@ -1,8 +1,9 @@
 /*
- * The app shell. The design (settings.design) picks the frame:
- *   dusk      rail on the left + rounded stage (MyCalendar Dusk)
- *   glass     the start page has its own sidebar; other pages get the slide-3 rail; the Library adds the navigator
- *   launcher  a light top bar with the wordmark and links
+ * The app shell. The design (settings.design, layout only) picks the frame; the theme (settings.theme, lib/themes.ts)
+ * only the colours:
+ *   dusk      A · Rail: rail on the left + rounded stage. Start page A (cards) or, with settings.startStyle 'sidebar',
+ *             B: the start page has its own sidebar (no rail) that morphs into the rail on the other pages
+ *   launcher  B (was C2): a top bar with the wordmark and links
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
@@ -33,7 +34,10 @@ import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
-import type { Design } from './types';
+import type { Design, StartStyle } from './types';
+import { THEMES, applyTheme, themeOf } from './lib/themes';
+import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
+import { FindBar } from './components/FindBar';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -49,6 +53,7 @@ export function App() {
         <NoteSelectionHost />
         <NoteExportHost />
         <NoteImportHost />
+        <FindBar />
         <ToastHost />
         <ConfirmHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
@@ -70,14 +75,24 @@ function Shell() {
   const { data } = useStore();
   const nav = useNav();
   const design = data.settings.design;
+  const startStyle: StartStyle = design === 'dusk' ? (data.settings.startStyle ?? 'cards') : 'cards';
+  const theme = themeOf(data.settings).id;
   useEffect(() => {
     document.documentElement.dataset.design = design;
-  }, [design]);
+    document.documentElement.dataset.start = startStyle;
+  }, [design, startStyle]);
+  const firstTheme = useRef(true);
+  useEffect(() => {
+    applyTheme(theme, !firstTheme.current);
+    firstTheme.current = false;
+  }, [theme]);
   // Settings → Notes → Line spacing: lines made with Enter as close as pasted lines (tight, default) or with a gap
   const spacing = data.settings.ui['notes.lineSpacing'] === 'roomy' ? 'roomy' : 'tight';
   useEffect(() => {
     document.documentElement.dataset.lineSpacing = spacing;
   }, [spacing]);
+  useLogoFavicon();
+  useNativeAppIcon();
 
   // keyboard: letters switch pages (⌥⌘S Start, ⌥⌘L Library …, lib/shortcuts.ts); ⌘1 … ⌘0 run favourite actions
   const ctx = useActionCtx();
@@ -113,7 +128,7 @@ function Shell() {
     return () => window.removeEventListener('keydown', key);
   }, [nav]);
 
-  const page = <PageView page={nav.page} design={design} />;
+  const page = <PageView page={nav.page} design={design} startStyle={startStyle} />;
   const phone = usePhone();
   const tablet = useTablet();
   if (phone) return <PhoneShell rail={RAIL}>{page}</PhoneShell>;
@@ -127,19 +142,19 @@ function Shell() {
       </div>
     );
 
-  const bare = design === 'glass' && nav.page === 'start';
+  const bare = startStyle === 'sidebar' && nav.page === 'start';
   return (
-    <div className={`shell ${design} page-${nav.page}`}>
+    <div className={`shell ${design} start-${startStyle} page-${nav.page}`}>
       {!bare && <Rail />}
       <main className="stage">{page}</main>
     </div>
   );
 }
 
-function PageView({ page, design, preview }: { page: Page; design: Design; preview?: boolean }) {
+function PageView({ page, design, startStyle, preview }: { page: Page; design: Design; startStyle: StartStyle; preview?: boolean }) {
   return (
     <>
-      {page === 'start' && (design === 'dusk' ? <StartA /> : design === 'glass' ? <StartB /> : <StartC preview={preview} />)}
+      {page === 'start' && (design === 'launcher' ? <StartC preview={preview} /> : startStyle === 'sidebar' ? <StartB /> : <StartA />)}
       {page === 'library' && <LibraryPage />}
       {page === 'pages' && <PagesPage preview={preview} />}
       {page === 'flashcards' && <PractisePage mode="flashcards" />}
@@ -156,10 +171,11 @@ function Rail() {
   const nav = useNav();
   const due = queueFor(data, '').length;
   const isOn = (p: Page) => nav.page === p;
+  const logo = useLogo();
   return (
     <nav className="rail" aria-label="Sections">
-      <button className="rail-logo" onClick={() => nav.go('start')} aria-label="MyStudy start">
-        <Icon name="book" size={26} stroke={2} />
+      <button className={`rail-logo ${hasPicture(logo) ? 'has-img' : ''}`} onClick={() => nav.go('start')} aria-label="MyStudy start">
+        <LogoMark size={26} stroke={2} />
       </button>
       <div className="rail-sep" />
       {RAIL.map((r) => (
@@ -258,6 +274,7 @@ function Wordmark() {
   const W = 440;
   const scale = W / window.innerWidth;
   const H = Math.round(window.innerHeight * scale);
+  const logo = useLogo();
   const label: Record<Page, string> = { start: 'Search', library: 'Library', pages: 'Notes', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcard Workshop', settings: 'Settings', bin: 'Bin' };
   return (
     <div
@@ -272,6 +289,11 @@ function Wordmark() {
       }}
     >
       <button className="wordmark" onClick={go} aria-label={`mystudy — go to ${label[target]}`}>
+        {hasPicture(logo) && (
+          <span className="wordmark-logo">
+            <LogoMark />
+          </span>
+        )}
         mystudy
       </button>
       {at && (
@@ -282,7 +304,7 @@ function Wordmark() {
           <span className="pp-frame" style={{ height: H }} {...({ inert: '' } as object)}>
             <span className={`pp-inner shell launcher page-${target}`} style={{ width: window.innerWidth, height: window.innerHeight, transform: `scale(${scale})` }}>
               <main className="stage">
-                <PageView page={target} design={data.settings.design} preview />
+                <PageView page={target} design={data.settings.design} startStyle={data.settings.startStyle ?? 'cards'} preview />
               </main>
             </span>
           </span>
@@ -308,10 +330,16 @@ function DemoModeBar() {
   );
 }
 
-/** preview build only: switch designs quickly, start over */
+/** preview build only: switch designs and themes quickly, start over */
 function DemoBar() {
   const { data, update } = useStore();
-  const opts: [Design, string][] = [['dusk', 'A'], ['glass', 'B'], ['launcher', 'C2']];
+  const s = data.settings;
+  const opts: [string, string, Partial<typeof s>][] = [
+    ['a', 'A1', { design: 'dusk', startStyle: 'cards' }],
+    ['b', 'A2', { design: 'dusk', startStyle: 'sidebar' }],
+    ['c', 'B', { design: 'launcher' }],
+  ];
+  const on = s.design === 'launcher' ? 'c' : s.startStyle === 'sidebar' ? 'b' : 'a';
   const reset = () => {
     try {
       localStorage.removeItem('mystudy-demo/data');
@@ -325,11 +353,18 @@ function DemoBar() {
   return (
     <div className="demo-bar" role="toolbar" aria-label="Preview">
       <span>Preview · sample data</span>
-      {opts.map(([id, label]) => (
-        <button key={id} className={data.settings.design === id ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: { ...d.settings, design: id } }))}>
+      {opts.map(([id, label, patch]) => (
+        <button key={id} className={on === id ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }))}>
           {label}
         </button>
       ))}
+      <select aria-label="Theme" value={themeOf(s).id} onChange={(e) => update((d) => ({ ...d, settings: { ...d.settings, theme: e.target.value } }))}>
+        {THEMES.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </select>
       <button onClick={reset} title="Start over with the sample data">Reset</button>
     </div>
   );

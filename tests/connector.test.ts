@@ -3,7 +3,7 @@ import { emptyDataset, type Dataset, type Item } from '../src/types';
 import { ensureGroupPath } from '../src/lib/supersets';
 import { newSrs } from '../src/lib/importers';
 import { quizFromMarkdown } from '../src/lib/quizzes';
-import { binList, binMove, binRestore, findGroup, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage } from '../mcp/tools';
+import { binList, binMove, binRestore, commentsChange, findGroup, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage } from '../mcp/tools';
 
 const note = (id: string, title: string, folderId: string | null, extra: Partial<Item> = {}): Item => ({
   id,
@@ -81,6 +81,13 @@ describe('connector: Notes section', () => {
     expect(kept.d.items.find((i) => i.id === 'p1')).toMatchObject({ expiresAt: undefined, folderId: null });
     expect(pageOrganize(d, { note: 'Shopping', temporary: '2 years' }).d).toBe(d);
   });
+  it('sets a place among the pinned notes without changing the collection', () => {
+    const d = sample();
+    const before = d.items.find((i) => i.id === 'p1')!.folderId;
+    const r = pageOrganize(d, { note: 'Shopping', pin_position: 1 });
+    expect(r.d.items.find((i) => i.id === 'p1')).toMatchObject({ pinned: true, pinOrder: 0, folderId: before });
+    expect(r.msg).toContain('pinned at place 1');
+  });
   it('only finds Notes-section notes and copies into the Library', () => {
     const d = sample();
     expect(pageOrganize(d, { note: 'Cells', pinned: true }).msg).toContain('No note in the Notes section');
@@ -145,5 +152,32 @@ describe('connector: supersets', () => {
     d = supersetManage(d, { superset: 'Uni / Semester 3 / Algorithms', action: 'remove' }).d;
     expect(d.decks.every((k) => k.groupId === sem.id)).toBe(true);
     expect(d.cards).toHaveLength(2);
+  });
+});
+
+describe('connector: comments', () => {
+  it('adds a comment on words of a note, lists, resolves and deletes it', () => {
+    let d = sample();
+    d.items[0] = { ...d.items[0], content: '# Cells\n\n## Intro\n\nThe **cell membrane** keeps things in.' };
+    const miss = commentsChange(d, { document: 'Cells', action: 'add', quote: 'cell wall', text: 'x' });
+    expect(miss.d).toBe(d);
+    const r = commentsChange(d, { document: 'Cells', action: 'add', quote: 'cell membrane keeps', text: 'Also lets things out!' });
+    d = r.d;
+    const c = d.items[0].comments![0];
+    expect(c.quote).toBe('cell membrane keeps');
+    expect(commentsChange(d, { document: 'n1', action: 'list' }).msg).toContain('Also lets things out!');
+    d = commentsChange(d, { document: 'Cells', action: 'resolve', id: c.id }).d;
+    expect(d.items[0].comments![0].resolved).toBe(true);
+    d = commentsChange(d, { document: 'Cells', action: 'delete', id: c.id }).d;
+    expect(d.items[0].comments).toBeUndefined();
+  });
+
+  it('puts a comment on a PDF at the top of the page', () => {
+    let d = sample();
+    d.items.push({ id: 'p9', kind: 'pdf', title: 'Slides', folderId: null, createdAt: 0, updatedAt: 0, pages: 12 });
+    d = commentsChange(d, { document: 'Slides', action: 'add', page: 40, text: 'Exam topic' }).d;
+    const c = d.items.find((i) => i.id === 'p9')!.comments![0];
+    expect(c.page).toBe(12);
+    expect(c.rects?.length).toBe(1);
   });
 });
