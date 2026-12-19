@@ -313,7 +313,11 @@ for libraries that existed before the setting (`confirmDefault` in the store's n
   first line loses its bullet first).
 - Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView read mode): an arrow left of the page beside every
   h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
-  into a folded section opens it. Fold state per note while the app runs. Actions "Fold / Unfold all sections".
+  into a folded section opens it. Fold state per note while it is open (kept across Read ↔ Edit); a reopened note starts
+  unfolded except **locked** sections: a padlock beside a folded heading (`.hf-lock`, shackle closes on hover / opens on
+  hover when locked) saves it to `Item.foldLocks` (`src/lib/foldLocks.ts`, heading keys `H2:Text:0`), folded every time
+  the note or Library page opens until unlocked. Actions "Fold / Unfold all sections", "Lock folded sections",
+  "Unlock all sections".
 - "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
   page previews (default) | grid | list (`ui['notes.collView']`); right-click / ⋯ opens the note menu. In the Notes
   sidebar a click on a collection opens its view directly (`showCollection`, no window), only the arrow folds it open; "‹ All notes" sits above Pinned (not on the
