@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentSection } from '../src/components/PageMinimap';
+import { barStep, currentSection } from '../src/components/PageMinimap';
 
 describe('On this page: section in view', () => {
   it('is the last heading above the line', () => {
@@ -12,5 +12,14 @@ describe('On this page: section in view', () => {
   it('skips headings hidden in folded sections', () => {
     expect(currentSection([null, -20, null, 500], 120)).toBe(1);
     expect(currentSection([null, 300], 120)).toBe(1);
+  });
+});
+
+describe('barStep', () => {
+  it('spaces few headings widely and many closely, never under 6px', () => {
+    expect(barStep(5)).toBe(22);
+    expect(barStep(20)).toBe(13);
+    expect(barStep(21)).toBeLessThan(barStep(12));
+    expect(barStep(200)).toBe(6);
   });
 });

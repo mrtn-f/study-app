@@ -3,7 +3,7 @@
  * bigger headings, the section in view lit), which opens into the heading list while hovered. The toolbar button pins
  * the list open instead (`ui['note.outlinePin']`). The section in view follows the scroll of the read pane.
  */
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 
 export type MapHeading = { level: number; text: string; slug: string };
 
@@ -79,6 +79,42 @@ function useActive(scroller: RefObject<HTMLElement>, headings: MapHeading[]) {
   return active;
 }
 
+/** px between bars: roomy for a few headings, closer the more there are, never under 6 */
+export function barStep(n: number): number {
+  return Math.max(6, Math.min(22, Math.round(260 / Math.max(1, n))));
+}
+
+/**
+ * The bars are laid over the scroller's right edge, left of its scroll bar (so the scroll bar stays outermost): follow
+ * the scroller's box inside the positioned parent, and give the scroller `--pm-room` as extra right padding.
+ */
+function useOverlay(scroller: RefObject<HTMLElement>, nav: RefObject<HTMLElement>, on: boolean) {
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const me = nav.current;
+    if (!on || !el || !me) return;
+    const place = () => {
+      const parent = me.offsetParent as HTMLElement | null;
+      if (!parent) return;
+      const pb = parent.getBoundingClientRect();
+      const sb = el.getBoundingClientRect();
+      const bar = el.offsetWidth - el.clientWidth; // the scroll bar's width (0 for overlay scroll bars)
+      me.style.top = `${sb.top - pb.top}px`;
+      me.style.height = `${sb.height}px`;
+      me.style.right = `${pb.right - sb.right + Math.max(bar, 8)}px`;
+    };
+    place();
+    el.style.setProperty('--pm-room', '36px');
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    if (me.offsetParent) ro.observe(me.offsetParent);
+    return () => {
+      ro.disconnect();
+      el.style.removeProperty('--pm-room');
+    };
+  }, [scroller, nav, on]);
+}
+
 const clean = (t: string) => t.replace(/[$=*`]/g, '');
 
 export function PageMinimap({
@@ -93,6 +129,8 @@ export function PageMinimap({
   onJump: (slug: string, index: number) => void;
 }) {
   const active = useActive(scroller, headings);
+  const nav = useRef<HTMLElement>(null);
+  useOverlay(scroller, nav, !pinned);
   const top = Math.min(...headings.map((h) => h.level));
   const list = (
     <div className="pm-list">
@@ -112,8 +150,8 @@ export function PageMinimap({
   );
   if (pinned) return <nav className="note-outline pinned" aria-label="On this page">{list}</nav>;
   return (
-    <nav className="note-outline mini" aria-label="On this page">
-      <div className="pm-bars" aria-hidden="true">
+    <nav ref={nav} className="note-outline mini" aria-label="On this page">
+      <div className="pm-bars" aria-hidden="true" style={{ '--pm-step': `${barStep(headings.length)}px` } as CSSProperties}>
         {headings.map((h, i) => (
           <span key={h.slug} className={`pm-bar${i === active ? ' on' : ''}`} data-depth={Math.min(3, h.level - top)} onClick={() => onJump(h.slug, i)} />
         ))}

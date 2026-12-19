@@ -1301,10 +1301,13 @@ body.resizing * {
   border-radius: 2px;
   background: var(--text);
 }
+/* laid over the right edge of the page's scroller, just left of its scroll bar (top / right / height set by PageMinimap) */
 .note-outline.mini {
-  position: relative;
+  position: absolute;
+  top: 0;
+  right: 8px;
+  height: 100%;
   width: 44px;
-  flex: none;
   z-index: 5;
 }
 .pm-bars {
@@ -1313,12 +1316,14 @@ body.resizing * {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding-right: 14px;
+  padding-right: 10px;
+  overflow: hidden;
   transition: opacity 0.18s;
 }
+/* the step between bars (--pm-step) shrinks as the page has more headings, down to 6px */
 .pm-bar {
-  flex: 0 1 22px;
-  min-height: 5px;
+  flex: 0 1 var(--pm-step, 22px);
+  min-height: 4px;
   display: flex;
   align-items: center;
   cursor: pointer;

@@ -245,7 +245,7 @@ never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
   are notes, PDFs, review / quiz sessions or decks. Drag a tab (or a library item) onto a group's edges to split, onto
   its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.
 - Views: `NoteView.tsx` (Read / Edit / Split, ⌘E highlight; "On this page" = `PageMinimap.tsx`: bars on the right, one per
-  heading, shorter for smaller levels, the section in view lit, opening into the heading list on hover; shown in Read, Split and the Text editor (headings found by position, `headingElements`); the toolbar
+  heading, shorter for smaller levels, the section in view lit, opening into the heading list on hover; shown in Read, Split and the Text editor (headings found by position, `headingElements`); laid over the scroller's right edge left of its scroll bar (`--pm-room` padding, which `.cm-col` also honours), bars closer together the more headings (`barStep`, 22 → 6 px); the toolbar
   button / ⌘K pins the list open, `ui['note.outlinePin']`), `PdfView.tsx` (pdf.js, text layer, ink pen /
   marker / eraser, anchors `p12`, pinch zoom, LiquidText-style workspace: `item.excerpts` = excerpt cards + notes on a
   canvas beside the PDF, marks in the PDF), `NotebookView.tsx` (kind `notebook`, `item.sheets`: paper templates, PDF
