@@ -60,10 +60,11 @@ Mac Dock + Finder (`electron/appIcon.ts` reads the logo from the data file at la
 `build/app-icons/` shipped as extraResources), iPad / iPhone home screen (alternate icons `AppIcon-<id>.appiconset`,
 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS`, `src/native/appIcon.ts` → `AppIconBridge` in SceneDelegate.swift).
 The main icons (`build/icon.*`, `AppIcon`) are the default logo; the old ones are `build/icon*-classic.svg`. **After
-adding or changing a logo run `node scripts/app-icons.mjs`** (Playwright's Chromium) to make all icon pictures. At the top left (`LogoMark`: A rail, start page 2
-sidebar, B wordmark) every μ logo is redrawn in the theme's logo tile colours `--logo-bg` / `--logo-ink`
-(`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`, light colours → see-through ink, Night μ / μ flashcards
-cut out with masks); the Settings picker, tab icon and app icons keep the originals. A new logo file needs an entry there.
+adding or changing a logo run `node scripts/app-icons.mjs`** (Playwright's Chromium) to make all icon pictures.
+At the top left (`LogoMark`: A rail, start page 2 sidebar, B wordmark) every μ logo is redrawn in the theme's logo tile colours
+`--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`, light colours →
+see-through ink, Night μ / μ flashcards cut out with masks); the picker, tab icon and app icons keep the originals. A new
+logo file needs an entry there too.
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
@@ -312,7 +313,11 @@ for libraries that existed before the setting (`confirmDefault` in the store's n
   first line loses its bullet first).
 - Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView read mode): an arrow left of the page beside every
   h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
-  into a folded section opens it. Fold state per note while the app runs. Actions "Fold / Unfold all sections".
+  into a folded section opens it. Fold state per note while it is open (kept across Read ↔ Edit); a reopened note starts
+  unfolded except **locked** sections: a padlock beside a folded heading (`.hf-lock`, shackle closes on hover / opens on
+  hover when locked) saves it to `Item.foldLocks` (`src/lib/foldLocks.ts`, heading keys `H2:Text:0`), folded every time
+  the note or Library page opens until unlocked. Actions "Fold / Unfold all sections", "Lock folded sections",
+  "Unlock all sections".
 - "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
   page previews (default) | grid | list (`ui['notes.collView']`); right-click / ⋯ opens the note menu. In the Notes
   sidebar a click on a collection opens its view directly (`showCollection`, no window), only the arrow folds it open; "‹ All notes" sits above Pinned (not on the

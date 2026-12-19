@@ -33,9 +33,8 @@ describe('logos at the top left, in theme colours', async () => {
       if (!svg!.includes('<mask')) expect(svg!, l.id).not.toMatch(/#(fff|000)\b/);
     }
   });
-  it('leaves classic and Theme μ alone (they already follow the theme)', () => {
+  it('leaves classic alone (it already follows the theme)', () => {
     expect(tinted('classic')).toBeNull();
-    expect(tinted('mu-theme')).toBeNull();
   });
   it('keeps mask ids apart per instance', () => {
     expect(tinted('mu-night', ':r1:')).toContain('id="tl-r1"');
