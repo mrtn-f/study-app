@@ -13,6 +13,7 @@ import { readData, update } from '../server/store';
 import { listBackups } from '../server/backup';
 import type { Dataset, Item } from '../src/types';
 import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
+import { askLine } from '../src/lib/asks';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
@@ -98,6 +99,15 @@ words (⌥⌘C). Use the comments tool to list, add (only when the user asks, e.
 answer by editing, resolve or delete them (deleted ones are kept: list shows them, restore brings one back; the
 history can list them too, Settings → Comments); notes_read lists a note's open comments at the end, study_overview counts
 them. Comments are never part of the note's Markdown, so rewriting a note keeps them as long as their words stay.
+
+Ask Claude (in the app): a small square Claude button top right of every flashcard and quiz question, in the top bar of
+notes, pages and PDFs, and in the menu over selected words (⌘K "Ask Claude about this"). The user asks a question with
+the card / document / selected words as context (a checkbox adds the card's lecture or the selection's whole document);
+the answer can be saved with the bookmark, as it is or shortened by Claude. Saved questions show as small boxes around
+the card or below the document's top bar. They are part of the data: notes_read lists a document's saved questions at
+the end, quiz_read and flashcards_export_set (include_questions: true) show a card's as "@ask" / "@answer" lines, and
+importing Card Markdown with such lines saves them on the cards again. Don't invent saved questions; add them only when
+the user asks (write them as @ask / @answer lines in Card Markdown).
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
@@ -337,6 +347,9 @@ server.registerTool(
   },
 );
 
+/** a document's saved "Ask Claude" questions, listed at the end of notes_read */
+const savedAsks = (i: Item) => (i.asks?.length ? `\n\n---\nQuestions the user asked Claude about it and saved:\n${i.asks.map((n) => `- ${askLine(n)}`).join('\n')}` : '');
+
 server.registerTool(
   'notes_read',
   { description: 'Read a note from MyStudy (Markdown) by title or id — to write flashcards about it. For a PDF it returns the excerpts and notes from its workspace; for a handwritten notebook its typed text boxes and which PDF pages / images it holds.', inputSchema: { note: z.string() } },
@@ -346,12 +359,13 @@ server.registerTool(
     if (!i) return text(`No note called "${a.note}". Use study_overview to see the titles.`);
     const pdfCm = i.kind === 'pdf' ? (i.comments ?? []).filter((c) => !c.resolved) : [];
     if (i.kind === 'pdf' && !i.excerpts?.length && pdfCm.length)
-      return text(`# ${i.title} — comments\n\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}`);
+      return text(`# ${i.title} — comments\n\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}${savedAsks(i)}`);
     if (i.kind === 'pdf' && i.excerpts?.length)
       return text(
         `# ${i.title} — workspace\n\n` +
           i.excerpts.map((e) => (e.kind === 'excerpt' ? `> ${e.text}${e.page ? ` (p. ${e.page})` : ''}${e.note ? `\n\n${e.note}` : ''}` : `Note: ${e.text}`)).join('\n\n') +
-          (pdfCm.length ? `\n\n## Comments\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}` : ''),
+          (pdfCm.length ? `\n\n## Comments\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}` : '') +
+          savedAsks(i),
       );
     if (i.kind === 'notebook') {
       const pages = (i.sheets ?? []).map((s, n) => {
@@ -371,10 +385,11 @@ server.registerTool(
       });
       return text(`# ${i.title} (notebook — handwriting can't be read here, only typed text)\n\n${pages.join('\n\n')}`);
     }
+    if (i.kind === 'pdf' && i.asks?.length) return text(`# ${i.title} (PDF)${savedAsks(i)}`);
     if (i.kind !== 'note') return text(`"${i.title}" is a ${i.kind}; only notes can be read here.`);
     const open = (i.comments ?? []).filter((c) => !c.resolved);
     const cm = open.length ? `\n\n---\nComments beside the text (comments tool to change them):\n${open.map((c) => `- (${c.id}) on “${c.quote}”: ${c.text}`).join('\n')}` : '';
-    return text(`# ${i.title}\n\n${i.content ?? ''}${cm}`);
+    return text(`# ${i.title}\n\n${i.content ?? ''}${cm}${savedAsks(i)}`);
   },
 );
 
@@ -429,7 +444,13 @@ server.registerTool(
 
 server.registerTool(
   'flashcards_export_set',
-  { description: 'Get a flashcard set as Card Markdown (to review, improve or extend it, then re-import with flashcards_import_set).', inputSchema: { set: z.string().describe('Title or id') } },
+  {
+    description: 'Get a flashcard set as Card Markdown (to review, improve or extend it, then re-import with flashcards_import_set).',
+    inputSchema: {
+      set: z.string().describe('Title or id'),
+      include_questions: z.boolean().optional().describe('Also write the questions the user asked Claude about each card and saved (@ask / @answer lines)'),
+    },
+  },
   async (a) => {
     const d = readData();
     const k = findDeck(d, a.set);
@@ -439,6 +460,7 @@ server.registerTool(
       { deck: k.title, description: k.description, superset: pathLabel(d, k.groupId).replace(/ › /g, ' / ') || undefined, source: src },
       d.cards.filter((c) => c.deckId === k.id),
       (id) => d.items.find((i) => i.id === id)?.title,
+      { asks: !!a.include_questions },
     );
     return text(md);
   },

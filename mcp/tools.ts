@@ -46,7 +46,7 @@ export function quizRead(d: Dataset, ref: string, now = Date.now()): string {
   const { hit: z, err } = pick(d.quizSets, ref, (x) => x.title, 'quiz');
   if (!z) return err!;
   const docs = z.sourceItemIds.map((id) => d.items.find((i) => i.id === id)?.title).filter(Boolean) as string[];
-  const md = toCardMarkdown({ deck: z.title, description: z.description, folder: fpath(d, z.folderId) || undefined }, z.questions, (id) => d.items.find((i) => i.id === id)?.title);
+  const md = toCardMarkdown({ deck: z.title, description: z.description, folder: fpath(d, z.folderId) || undefined }, z.questions, (id) => d.items.find((i) => i.id === id)?.title, { asks: true });
   const attempts = d.quizzes.filter((q) => q.quizId === z.id && q.total > 0).sort((a, b) => b.at - a.at);
   const info = [
     `Quiz "${z.title}" (${z.id}) · ${z.questions.length} questions · filed under ${fpath(d, z.folderId) || 'no folder'}`,

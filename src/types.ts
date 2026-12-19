@@ -192,6 +192,24 @@ export interface Item {
   draft?: boolean;
   /** notes + Library pages: locked folded sections (HeadingFolds keys `H2:Text:0`) — folded every time the page opens */
   foldLocks?: string[];
+  /** questions asked Claude about this document (or words selected in it) and saved with the bookmark — lib/asks.ts */
+  asks?: AskNote[];
+}
+
+/** a question asked Claude about a card, quiz question or document, saved with its answer (components/AskClaude.tsx) */
+export interface AskNote {
+  id: string;
+  /** the question */
+  q: string;
+  /** Claude's answer (Markdown) */
+  a: string;
+  at: number;
+  /** the selected words it was asked about (documents) */
+  quote?: string;
+  /** PDF page of those words */
+  page?: number;
+  /** saved as Claude's shorter summary of the question and answer */
+  short?: boolean;
 }
 
 /* ---------------------------------------------------------------- flashcards */
@@ -246,6 +264,8 @@ export interface Card {
   createdAt: number;
   /** set the first time the card was shown — highlights play their marker animation only before that */
   seenAt?: number;
+  /** questions asked Claude about this card and saved (boxes around the card) — lib/asks.ts */
+  asks?: AskNote[];
 }
 
 export interface Deck {

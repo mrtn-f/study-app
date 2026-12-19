@@ -84,6 +84,8 @@ Answers are checked leniently: case, accents, surrounding spaces and punctuation
 | `@source [[Script.pdf#p12]]` | A page in a PDF from the library. |
 | `@hint text` | Hint shown on request. |
 | `@tags a, b` | Tags for this card. |
+| `@ask question` | A question asked Claude about this card and saved with the bookmark (shown as a small box beside the card in reviews and quizzes). Several are allowed. Downloading a set asks whether to include them. |
+| `@answer text` | The answer to the `@ask` line above it, one `@answer` line per line of the answer (an empty `@answer` is an empty line). |
 
 Section names are matched forgivingly: the exact heading first, then a heading that starts with the text, then one that
 contains it. `[[#characteristic poly]]` finds "The characteristic polynomial".

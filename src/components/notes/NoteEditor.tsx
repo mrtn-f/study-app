@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../Comments';
+import { AskButton, AskRow, askAboutSelection } from '../AskClaude';
 import type { Item, NoteFloat } from '../../types';
 import { useStore, useUi } from '../../store';
 import { RichEditor, type RichApi } from '../RichEditor';
@@ -313,7 +314,7 @@ export function NoteEditor({
   const minH = canvasBottom(floats, sketch) + (drawing ? 320 : 60);
 
   return (
-    <div ref={rootRef} data-find-root className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
+    <div ref={rootRef} data-find-root data-ask-item={comments ? item.id : undefined} className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
       <div className="ne-bar">
         {drawing ? (
           <div className="ne-fmt ne-draw" role="toolbar" aria-label="Drawing">
@@ -353,6 +354,7 @@ export function NoteEditor({
         )}
         <div className="ne-right">
           {actions}
+          {comments && <AskButton target={{ kind: 'item', id: item.id }} label="Ask Claude about this note" />}
           {comments && <CommentsToggle item={item} className="nfb" />}
           {variant === 'page' && (
             <button
@@ -372,6 +374,7 @@ export function NoteEditor({
           </button>
         </div>
       </div>
+      {comments && <AskRow target={{ kind: 'item', id: item.id }} />}
       <div className="ne-row">
       <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
         <OverlayScroll target={scrollRef} bar={false} />
@@ -398,6 +401,7 @@ export function NoteEditor({
             placeholder="Write, or type “/”"
             onWiki={(t) => openWiki(t)}
             onComment={comments ? () => cmHandle.current?.start() : undefined}
+            onAsk={comments ? () => askAboutSelection({ itemId: item.id }) : undefined}
           />
           <NoteCanvas
             floats={floats}

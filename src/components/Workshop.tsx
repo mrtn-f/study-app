@@ -8,6 +8,8 @@ import type { Card, CardSource, CardType, Dataset, Deck } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../lib/cardFormat';
+import { deckAskCount } from '../lib/asks';
+import { chooseDialog } from './Confirm';
 import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS } from '../lib/importers';
 import { readCardFile, deleteDeck } from '../lib/actions';
 import { CARD_FORMAT_GUIDE } from '../lib/formatGuide';
@@ -29,14 +31,32 @@ const TYPE_NAME: Record<CardType, string> = { basic: 'Q & A', mc: 'Multiple choi
 
 const titleOfFn = (d: Dataset) => (id: string) => d.items.find((i) => i.id === id)?.title;
 
-export function deckMarkdown(d: Dataset, deck: Deck) {
+export function deckMarkdown(d: Dataset, deck: Deck, opts: { asks?: boolean } = {}) {
   const cards = d.cards.filter((c) => c.deckId === deck.id);
   const source = deck.sourceItemId ? d.items.find((i) => i.id === deck.sourceItemId)?.title : undefined;
   return toCardMarkdown(
     { deck: deck.title, description: deck.description, folder: d.folders.find((f) => f.id === deck.folderId)?.name, superset: pathLabel(d, deck.groupId).replace(/ › /g, ' / ') || undefined, source },
     cards,
     titleOfFn(d),
+    opts,
   );
+}
+
+/** downloads a set as Card Markdown; with saved Claude questions it asks first whether they go along (@ask lines) */
+export async function downloadDeck(d: Dataset, deck: Deck) {
+  const n = deckAskCount(d, deck.id);
+  let asks = false;
+  if (n) {
+    const c = await chooseDialog({
+      title: 'Include your questions to Claude?',
+      body: `${n} saved question${n === 1 ? '' : 's'} and answer${n === 1 ? '' : 's'} on the cards of this set. They are written as @ask / @answer lines below each card and come back when the file is imported.`,
+      ok: 'With questions',
+      alt: 'Cards only',
+    });
+    if (!c) return;
+    asks = c === 'ok';
+  }
+  downloadText(`${fileName(deck.title)}.cards.md`, deckMarkdown(d, deck, { asks }));
 }
 
 export function deckCsv(d: Dataset, deck: Deck) {
@@ -160,7 +180,7 @@ function SetList() {
                   <button className="icon-btn" title="Edit" aria-label="Edit" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
                     <Icon name="edit" size={15} />
                   </button>
-                  <button className="icon-btn" title="Download as Card Markdown" aria-label="Download" onClick={() => downloadText(`${fileName(deck.title)}.cards.md`, deckMarkdown(data, deck))}>
+                  <button className="icon-btn" title="Download as Card Markdown" aria-label="Download" onClick={() => void downloadDeck(data, deck)}>
                   <Icon name="download" size={15} />
                 </button>
                 <button
@@ -282,7 +302,7 @@ export function DeckEditor({
               Open in Workshop
             </button>
           )}
-          <button className="btn" onClick={() => downloadText(`${fileName(deck.title)}.cards.md`, deckMarkdown(data, deck))}>
+          <button className="btn" onClick={() => void downloadDeck(data, deck)}>
             <Icon name="download" size={14} /> .cards.md
           </button>
           <button className="btn" onClick={() => downloadText(`${fileName(deck.title)}.csv`, deckCsv(data, deck), 'text/csv')}>
@@ -345,7 +365,8 @@ export function DeckEditor({
 /** the whole set as Card Markdown; saving keeps the learning progress of cards whose front didn't change */
 function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }) {
   const { data, update } = useStore();
-  const [text, setText] = useState(() => deckMarkdown(data, deck));
+  // saved Claude questions are shown too (@ask / @answer), so they can be edited or deleted here
+  const [text, setText] = useState(() => deckMarkdown(data, deck, { asks: true }));
   const parsed = useMemo(() => parseCardMarkdown(text), [text]);
   const save = () => {
     update((d) => {
@@ -353,7 +374,12 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
       const { cards } = importParsed(d, parsed, { intoDeckId: deck.id });
       const kept = cards.map((c) => {
         const prev = old.find((o) => o.front === c.front && o.type === c.type);
-        return prev ? { ...c, id: prev.id, srs: prev.srs, seenAt: prev.seenAt, createdAt: prev.createdAt } : c;
+        // a saved question that is still there keeps its date and how it was saved
+        const asks = c.asks?.map((a) => {
+          const p = prev?.asks?.find((x) => x.q === a.q);
+          return p ? { ...p, a: a.a } : a;
+        });
+        return prev ? { ...c, id: prev.id, srs: prev.srs, seenAt: prev.seenAt, createdAt: prev.createdAt, asks } : c;
       });
       return {
         ...d,
@@ -418,6 +444,7 @@ function CardForm({ deck, card, onDone }: { deck: Deck; card?: Card; onDone: () 
     srs: card?.srs ?? newSrs(),
     createdAt: card?.createdAt ?? Date.now(),
     seenAt: card?.seenAt,
+    asks: card?.asks,
   };
   const valid = front.trim() && (type !== 'mc' || draft.options!.some((o) => o.correct)) && (type !== 'gap' || /\{\{[^}]+\}\}/.test(front));
   const save = () => {
@@ -594,7 +621,7 @@ function MarkdownWithPreview({ text, setText, parsed }: { text: string; setText:
               key={i + c.front}
               compact
               showAnswer
-              card={{ ...c, id: `p${i}`, deckId: '', srs: newSrs(), createdAt: 0, source: c.sourceRef ? { title: c.sourceRef.title || parsed.meta.source || 'the set’s lecture note', label: c.sourceRef.section, page: c.sourceRef.page } : undefined }}
+              card={{ ...c, asks: undefined, id: `p${i}`, deckId: '', srs: newSrs(), createdAt: 0, source: c.sourceRef ? { title: c.sourceRef.title || parsed.meta.source || 'the set’s lecture note', label: c.sourceRef.section, page: c.sourceRef.page } : undefined }}
             />
           ))}
         </div>
@@ -790,7 +817,7 @@ function ImportPreview({ parsed, initialTitle, origin, onImported }: { parsed: P
                 key={i}
                 compact
                 showAnswer
-                card={{ ...c, id: `i${i}`, deckId: '', srs: newSrs(), createdAt: 0, source: c.sourceRef ? resolveSource(c.sourceRef, data.items, data.items.find((x) => x.id === sourceId)) : undefined }}
+                card={{ ...c, asks: undefined, id: `i${i}`, deckId: '', srs: newSrs(), createdAt: 0, source: c.sourceRef ? resolveSource(c.sourceRef, data.items, data.items.find((x) => x.id === sourceId)) : undefined }}
               />
             ))}
           </div>

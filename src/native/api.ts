@@ -86,7 +86,7 @@ export async function installNativeApi() {
       if (path === '/api/calendar/today') return reply({ connected: false, reason: 'MyCalendar is read on your Mac. Open MyStudy there to see today’s appointments.', events: [], habits: [] });
       if (path === '/api/calendar/tick') return reply({ ok: false });
       if (path === '/api/claude/status' || path === '/api/claude/key') return reply({ available: false, hasKey: false, reason: ON_MAC });
-      if (path === '/api/claude/tailor') return reply({ error: ON_MAC }, 502);
+      if (path.startsWith('/api/claude/')) return reply({ error: ON_MAC }, 502);
       if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: 'Share sheet (Files, iCloud Drive, AirDrop …)', volumes: [], device: true });
       if (path === '/api/backup' && method === 'POST') return reply(await backupShare());
       if (path === '/api/sync/status') return reply(syncStatus());

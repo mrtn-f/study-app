@@ -53,6 +53,7 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 import { foldAll, lockAll } from '../components/HeadingFolds';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsIndex';
 import { commentOnSelection } from '../components/Comments';
+import { askAboutSelection, askFromContext } from '../components/AskClaude';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 import { findIsOpen, findStep, openFind } from '../components/FindBar';
 import { isMacPlatform } from './platform';
@@ -704,6 +705,26 @@ export const ACTIONS: Action[] = [
     when: () => hasEditor(),
     run: () => {
       if (!runEditorCmd('move-section')) toast('Select some text in a note first, then run it again');
+    },
+  },
+  {
+    id: 'ask-claude',
+    title: 'Ask Claude about this',
+    hint: 'A question about the flashcard, quiz question, note, page or PDF on screen (or the words selected in it)',
+    icon: 'sparkle',
+    keywords: 'ask claude ai question explain help tutor card flashcard quiz document note pdf why how',
+    run: () => {
+      if (!askFromContext()) toast('Open a flashcard, quiz, note, page or PDF first, then run it again');
+    },
+  },
+  {
+    id: 'ask-claude-selection',
+    title: 'Ask Claude about the selection',
+    hint: 'The selected words go along; the whole document only if you tick it',
+    icon: 'sparkle',
+    keywords: 'ask claude ai question explain selected words text marked highlight',
+    run: () => {
+      if (!askAboutSelection()) toast('Select some words in a note, page or PDF first, then run it again');
     },
   },
   {

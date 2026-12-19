@@ -19,6 +19,8 @@
  *
  *   ## TF: Every 2×2 matrix has a real eigenvalue.
  *   = false
+ *   @ask Why can't a rotation have one?        ← a question asked Claude about the card, saved (optional on export)
+ *   @answer A rotation turns every vector …    ← its answer (one @answer line per line)
  *
  * Pure TypeScript (no DOM): used by the app, the Claude connector and the tests.
  */
@@ -42,6 +44,8 @@ export interface ParsedCard {
   hint?: string;
   tags?: string[];
   sourceRef?: ParsedSourceRef;
+  /** saved "Ask Claude" questions (@ask / @answer lines) */
+  asks?: { q: string; a: string }[];
   /** 1-based line of the card heading */
   line: number;
 }
@@ -178,6 +182,17 @@ export function parseCardMarkdown(text: string): ParseResult {
           inExpl = true;
           continue;
         }
+        const ak = /^@(ask|answer)\b\s?:?\s?(.*)$/i.exec(l);
+        if (ak) {
+          const asks = (card.asks ??= []);
+          if (ak[1].toLowerCase() === 'ask') asks.push({ q: ak[2].trim(), a: '' });
+          else if (asks.length) {
+            const last = asks[asks.length - 1];
+            last.a = last.a ? `${last.a}\n${ak[2]}` : ak[2];
+          }
+          inExpl = false;
+          continue;
+        }
         const at = /^@(source|src|see|hint|tags|page)\b\s*:?\s*(.*)$/i.exec(l);
         if (at) {
           const key = at[1].toLowerCase();
@@ -234,6 +249,8 @@ export function parseCardMarkdown(text: string): ParseResult {
       card.front = join([headText, ...plain]);
       if (card.truth === undefined) errors.push({ line: b.line, message: 'Add "= true" or "= false"' });
     }
+    if (card.asks) card.asks = card.asks.filter((x) => x.q && x.a.trim()).map((x) => ({ q: x.q, a: x.a.replace(/\s+$/, '') }));
+    if (!card.asks?.length) delete card.asks;
     if (!card.front) continue;
     cards.push(card);
   }
@@ -255,8 +272,10 @@ function sourceToRef(s: CardSource | undefined, defaultTitle: string | undefined
 /** cards → Card Markdown (download / export / Deck Tailor round trip) */
 export function toCardMarkdown(
   meta: SetMeta,
-  cards: Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint' | 'tags' | 'source'>[],
+  cards: (Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint' | 'tags' | 'source'> & { asks?: { q: string; a: string }[] })[],
   titleOf: (id: string) => string | undefined = () => undefined,
+  /** also write the saved "Ask Claude" questions (@ask / @answer) */
+  opts: { asks?: boolean } = {},
 ): string {
   const fm: string[] = ['---'];
   if (meta.deck) fm.push(`deck: ${meta.deck}`);
@@ -291,6 +310,8 @@ export function toCardMarkdown(
     const ref = sourceToRef(c.source, meta.source, titleOf);
     if (ref) lines.push(`@source ${ref}`);
     if (c.tags?.length) lines.push(`@tags ${c.tags.join(', ')}`);
+    if (opts.asks)
+      for (const a of c.asks ?? []) lines.push(`@ask ${a.q.replace(/\s*\n\s*/g, ' ')}`, ...a.a.split('\n').map((x) => (x ? `@answer ${x}` : '@answer')));
     out.push(lines.join('\n') + '\n');
   }
   return out.join('\n');

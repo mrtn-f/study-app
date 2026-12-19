@@ -11,6 +11,8 @@ import { uid } from '../lib/ids';
 import { newSrs } from '../lib/importers';
 import { plainText } from '../lib/markdown';
 import { CardView, type Outcome } from './CardView';
+import { AskAround, AskButton } from './AskClaude';
+import type { AskTarget } from '../lib/asks';
 import { Icon } from './Icon';
 
 function toQuizCard(c: Card, pool: Card[]): Card {
@@ -79,6 +81,8 @@ export function Quiz({
   };
 
   const card = quizCards.get(quiz.cardIds[quiz.answered]);
+  // a quiz Claude made keeps saved questions on its question, a quick quiz from a set on the card itself
+  const askTarget = (id: string): AskTarget => (quizId ? { kind: 'quiz', quizId, id } : { kind: 'card', id });
   useEffect(() => setOutcome(null), [quiz.answered, quiz.id]);
 
   const next = (selfRight?: boolean) => {
@@ -169,7 +173,20 @@ export function Quiz({
       <div className="review-bar">
         <span style={{ width: `${(quiz.answered / quiz.total) * 100}%` }} />
       </div>
-      <div className="review-stage">{card && <CardView key={card.id + quiz.id} card={card} onAnswered={setOutcome} onSource={onSource} onWiki={onWiki} />}</div>
+      <div className="review-stage">
+        {card && (
+          <AskAround target={askTarget(card.id)}>
+            <CardView
+              key={card.id + quiz.id}
+              card={card}
+              onAnswered={setOutcome}
+              onSource={onSource}
+              onWiki={onWiki}
+              corner={<AskButton target={askTarget(card.id)} card={card} label="Ask Claude about this question" />}
+            />
+          </AskAround>
+        )}
+      </div>
       <div className={`grade-row ${outcome ? 'show' : ''}`}>
         {outcome === 'revealed' ? (
           <>

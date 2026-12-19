@@ -19,6 +19,7 @@ import { codeText, htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
 import { COMMENT_KEY, CommentGlyph } from './Comments';
+import { ClaudeMark } from './AskClaude';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 import { createHistory, type EditorHistory } from '../lib/editorHistory';
@@ -222,9 +223,12 @@ export function RichEditor({
   foldPlace,
   onPicMoved,
   onComment,
+  onAsk,
 }: {
   /** the selection menu's comment button (components/Comments.tsx) */
   onComment?: () => void;
+  /** Ask Claude about the selected words (selection menu) */
+  onAsk?: () => void;
   /** Notes: the title is the first row of the text (lib/titleRow.ts); its text is reported through onChange */
   titleRow?: { text: string; placeholder: string; onChange: (title: string) => void };
   /** remembers which headings are folded (the note's id) */
@@ -2670,6 +2674,11 @@ export function RichEditor({
             {onComment && (
               <button onClick={() => (setBubble(null), onComment())} title={`Comment  ${COMMENT_KEY}`} aria-label="Comment">
                 <CommentGlyph size={15} />
+              </button>
+            )}
+            {onAsk && (
+              <button className="ask-sel" onClick={() => (setBubble(null), onAsk())} title="Ask Claude about the selected words" aria-label="Ask Claude">
+                <ClaudeMark size={15} />
               </button>
             )}
           </div>

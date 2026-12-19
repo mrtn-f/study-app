@@ -20,6 +20,7 @@ import { uid } from '../lib/ids';
 import { isMacPlatform } from '../lib/platform';
 import { toast } from './Toast';
 import '../styles/comments.css';
+import { ClaudeMark, askAboutSelection } from './AskClaude';
 import { addComment, anchorAt, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
 import { confirmDialog } from './Confirm';
 
@@ -496,7 +497,7 @@ export function TextComments({
           onFresh={setFresh}
         />
       )}
-      {sel && <SelectionMenu at={sel} onComment={() => start()} />}
+      {sel && <SelectionMenu at={sel} onComment={() => start()} onAsk={() => (askAboutSelection({ itemId: item.id }), setSel(null))} />}
     </>
   );
 }
@@ -512,7 +513,7 @@ const MINI_H = 30;
  * The floating menu over selected words where the text isn't edited (a Library page's Read view, PDFs): comment on
  * them, copy them. Shown above the selection like the Text editor's menu.
  */
-export function SelectionMenu({ at, onComment, extra }: { at: DOMRect; onComment: () => void; extra?: ReactNode }) {
+export function SelectionMenu({ at, onComment, onAsk, extra }: { at: DOMRect; onComment: () => void; onAsk?: () => void; extra?: ReactNode }) {
   const top = at.top > 70 ? at.top - 48 : at.bottom + 10;
   return createPortal(
     <div className="rt-pop rt-bubble cm-selmenu" style={{ left: Math.min(Math.max(at.left + at.width / 2, 140), window.innerWidth - 140), top, transform: 'translate(-50%, 0)' }} onMouseDown={(e) => e.preventDefault()}>
@@ -533,6 +534,11 @@ export function SelectionMenu({ at, onComment, extra }: { at: DOMRect; onComment
             <path d="M9 9h11v11H9z M5 15H4V4h11v1" />
           </svg>
         </button>
+        {onAsk && (
+          <button className="ask-sel" onClick={onAsk} title="Ask Claude about the selected words" aria-label="Ask Claude">
+            <ClaudeMark size={15} />
+          </button>
+        )}
         {extra}
       </div>
     </div>,

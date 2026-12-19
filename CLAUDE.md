@@ -435,6 +435,24 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - Connector: `mcp/server.ts` → `mcp/study-mcp.mjs` (`npm run build:mcp`), registered as `my-study`. Setup and tools:
   `docs/CONNECTOR.md`.
 
+## Ask Claude (cards, quizzes, documents, selections)
+
+`src/components/AskClaude.tsx` (+ `src/styles/ask.css`), pure helpers `src/lib/asks.ts` (tested in `tests/asks.test.ts`).
+`AskButton` = the small square button with the Ask Claude icon (`ClaudeMark`: rounded square open at the top right + two sparkles, currentColor, terracotta on hover): top right of a card (`CardView corner`, Review + Quiz), in the top bar of
+NoteView / PdfView / NoteEditor (Notes page only). The selection menus (RichEditor bubble `onAsk`, read view
+`SelectionMenu onAsk`, the PDF's selection pop) call `askAboutSelection()`, which finds the document by the
+`[data-ask-item]` root around the selection. `AskHost` (in App) is the prompt: question + checkbox (default off) that adds
+the card's lecture (`source.itemId` / the set's `sourceItemId`; a quiz's documents) or the selection's whole document;
+a document ask always sends the document (`readDocs` from quizJobs: note Markdown / PDF text). Then the answer bubble:
+changing words + bouncing dots (`Waiting`), the answer typed in (`Typed`, half-open Markdown closed by `partial`) while
+the bubble's height follows (`Bubble`). The bookmark top right saves (`saveAsk`) as is or as Claude's shorter version
+(`POST /api/claude/ask/summary` → JSON, `parseSummary`). Saved: `Card.asks`, `QuizQuestion.asks`, `Item.asks`
+(`AskNote`: q, a, at, quote?, page?, short?). Shown by `AskAround` (boxes left / right of the card, below it when the stage
+is under 1140 px; a box grows towards the card) and `AskRow` (below a document's top bar). Server: `askPrompt` /
+`askSummaryPrompt` in server/claude.ts; the demo answers with `sampleAnswer`; the device says "runs on your Mac".
+Card Markdown: `@ask` / `@answer` lines (`toCardMarkdown(…, {asks})`; set download asks first via `chooseDialog`; the
+deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContext`) / "… the selection".
+
 ## MyCalendar link
 
 `server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`) for today's appointments and habits

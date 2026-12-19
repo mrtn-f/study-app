@@ -3,7 +3,7 @@
  * `animate` plays the highlight sweep (marker from left to right, then a shimmer) — the parent passes it only the first
  * time a card is ever shown (card.seenAt unset). The source button opens the note section that explains the answer.
  */
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardSource } from '../types';
 import { renderMarkdown } from '../lib/markdown';
@@ -23,6 +23,8 @@ interface Props {
   /** start already answered (card list previews) */
   showAnswer?: boolean;
   compact?: boolean;
+  /** top right corner of the card (the Ask Claude button) */
+  corner?: ReactNode;
 }
 
 export function Md({ src, className, animate, onWiki, inline }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean }) {
@@ -56,7 +58,7 @@ export function sourceLabel(s: CardSource) {
   return [s.title, where].filter(Boolean).join(' › ') || 'Source';
 }
 
-export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, compact }: Props) {
+export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, compact, corner }: Props) {
   const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : null);
   const [picked, setPicked] = useState<number[]>([]);
   const [hint, setHint] = useState(false);
@@ -112,7 +114,8 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
   const label = { basic: 'Question', mc: multi ? 'Choose all that apply' : 'Multiple choice', gap: 'Fill the gaps', tf: 'True or false?' }[card.type];
 
   return (
-    <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''}`}>
+    <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''} ${corner ? 'has-corner' : ''}`}>
+      {corner && <div className="cv-corner">{corner}</div>}
       <div className="cv-kicker">
         <span>{label}</span>
         {card.hint && !done && (
