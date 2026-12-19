@@ -76,6 +76,8 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'connector-desktop', section: 'connector', label: 'Connector for the Claude desktop app', keywords: 'mcp my-study claude desktop config json connector' },
   { id: 'connector-code', section: 'connector', label: 'Connector for Claude Code', keywords: 'mcp my-study claude code command connector' },
   { id: 'sync-on', section: 'sync', label: 'Sync with the cloud', hint: 'Azure storage, all your devices', keywords: 'sync azure cloud devices ipad iphone' },
+  { id: 'sync-devices', section: 'sync', label: 'Other devices', hint: 'Cross-device sync with iPad, iPhone, other Macs', keywords: 'cross-device ipad iphone mac devices connect sync' },
+  { id: 'sync-storage', section: 'sync', label: 'Storage on this device', hint: 'All files here, last 30 days, or all in the cloud', keywords: 'storage offline local download space cloud files recent' },
   { id: 'sync-code', section: 'sync', label: 'Connection code', hint: 'Connect the iPad or iPhone', keywords: 'ipad iphone device code connect pair' },
   { id: 'sync-url', section: 'sync', label: 'Backend address', keywords: 'azure function url address server' },
   { id: 'sync-key', section: 'sync', label: 'Access key', keywords: 'azure token key secret' },

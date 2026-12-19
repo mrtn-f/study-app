@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
+import { fetchCloudFile, syncStatus } from '../server/sync';
 import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
@@ -57,6 +58,12 @@ notes_bulk does the same as selecting several notes in the app: move them to a c
 the Bin, or export them as one Markdown / text document. The user can also import Markdown, text, HTML or .zip files as
 notes in the app (Notes → Import, or drop files onto Notes) and export notes there as Markdown, PDF or text.
 Notes and pages can be shown full width (no centred column; "wide" in notes_write_note, "full width" in study_overview).
+
+Storage and sync: with cloud sync on, the user picks per device whether files (PDFs, images, notebook pages) are all
+kept on the Mac, only those used in the last 30 days, or all in the cloud; notes, cards and every list are always
+local. Tools that need a file fetch it from the cloud when it is not on the Mac. Cross-device sync (other devices may
+sync) is switched on the Mac in Settings → Sync; study_overview shows the current state. Never change sync settings
+yourself.
 In the app the user can also select text and move it to the end of another heading's section; to reorganise a note
 from here, rewrite it with notes_write_note.
 Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
@@ -163,6 +170,14 @@ server.registerTool(
           `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}`,
       );
     }
+    const sy = syncStatus();
+    lines.push(
+      '',
+      '## Cloud sync',
+      sy.enabled
+        ? `On (${sy.host}) · files on this Mac: ${{ local: 'all', recent: 'used in the last 30 days', cloud: 'only in the cloud' }[sy.storage]}${sy.storage === 'cloud' ? '' : ` (${sy.download} download)`} · ${sy.files.local} of ${sy.files.total} files here · other devices ${sy.crossDevice ? 'allowed' : 'not allowed'}${sy.lastError ? ` · problem: ${sy.lastError}` : ''}`
+        : 'Off (everything only on this Mac)',
+    );
     lines.push('', '## Quizzes');
     if (!d.quizSets.length) lines.push('(none)');
     for (const z of d.quizSets) {
@@ -592,7 +607,7 @@ server.registerTool(
     if (!want.length) return text(`"${a.pages}" names no pages; the notebook has ${all.length}.`);
     const { bytes, problems } = await notebookPdf(
       want.map((n) => all[n - 1]),
-      { file: async (id) => (existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null) },
+      { file: async (id) => ((await fetchCloudFile(id)) || existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null) }, // files that live only in the cloud are fetched
       { title: i.title, noPaper: a.paper === false },
     );
     const dir = (a.to?.trim() || join(homedir(), 'Downloads')).replace(/^~(?=$|\/)/, homedir());
