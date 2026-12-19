@@ -438,7 +438,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 ## Ask Claude (cards, quizzes, documents, selections)
 
 `src/components/AskClaude.tsx` (+ `src/styles/ask.css`), pure helpers `src/lib/asks.ts` (tested in `tests/asks.test.ts`).
-`AskButton` = the small square Claude button: top right of a card (`CardView corner`, Review + Quiz), in the top bar of
+`AskButton` = the small square button with the Ask Claude icon (`ClaudeMark`: rounded square open at the top right + two sparkles, currentColor, terracotta on hover): top right of a card (`CardView corner`, Review + Quiz), in the top bar of
 NoteView / PdfView / NoteEditor (Notes page only). The selection menus (RichEditor bubble `onAsk`, read view
 `SelectionMenu onAsk`, the PDF's selection pop) call `askAboutSelection()`, which finds the document by the
 `[data-ask-item]` root around the selection. `AskHost` (in App) is the prompt: question + checkbox (default off) that adds

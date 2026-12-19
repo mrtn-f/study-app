@@ -29,21 +29,12 @@ import '../styles/ask.css';
 
 /* ------------------------------------------------------------------ the Claude mark */
 
-/** Claude's spark: rays of two lengths around a centre, in Claude's terracotta (or currentColor) */
-export function ClaudeMark({ size = 16, color = '#d97757' }: { size?: number; color?: string }) {
-  const rays = useMemo(
-    () =>
-      Array.from({ length: 12 }, (_, i) => {
-        const a = (i / 12) * Math.PI * 2 - Math.PI / 2 + (i % 2 ? 0.08 : 0);
-        const r0 = 2.2;
-        const r1 = i % 2 ? 7.4 : 10.2;
-        return `M${(12 + Math.cos(a) * r0).toFixed(2)} ${(12 + Math.sin(a) * r0).toFixed(2)}L${(12 + Math.cos(a) * r1).toFixed(2)} ${(12 + Math.sin(a) * r1).toFixed(2)}`;
-      }).join(''),
-    [],
-  );
+/** the Ask Claude icon: a rounded square open at its top right corner with two four-pointed sparkles */
+export function ClaudeMark({ size = 16, color = 'currentColor' }: { size?: number; color?: string }) {
   return (
     <svg className="claude-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-      <path d={rays} stroke={color} strokeWidth={2.3} strokeLinecap="round" fill="none" />
+      <path d="M12.3 3.6H8.1A4.5 4.5 0 0 0 3.6 8.1v7.8a4.5 4.5 0 0 0 4.5 4.5h7.8a4.5 4.5 0 0 0 4.5-4.5v-3.6" fill="none" stroke={color} strokeWidth={2.1} strokeLinecap="round" />
+      <path d="M15.2 3.4Q15.8 8.3 20.6 8.9Q15.8 9.5 15.2 14.4Q14.6 9.5 9.8 8.9Q14.6 8.3 15.2 3.4Z M8.7 11.2Q9.1 13.9 11.8 14.3Q9.1 14.7 8.7 17.4Q8.3 14.7 5.6 14.3Q8.3 13.9 8.7 11.2Z" fill={color} />
     </svg>
   );
 }
