@@ -18,7 +18,8 @@ import muTick from '../assets/logos/mu-tick.svg?raw';
 import muBook from '../assets/logos/mu-book.svg?raw';
 import muPencil from '../assets/logos/mu-pencil.svg?raw';
 import muCap from '../assets/logos/mu-cap.svg?raw';
-import { MU_PATH } from './logos';
+/** the μ glyph (100 × 100 box) */
+const MU_PATH = 'M36 34V82M36 50c0 10 5.5 16 13.5 16S64 60 64 50M64 34v26c0 4 1.6 6 5 6';
 
 /** the drawing colours of the logos: they become the theme's logo ink */
 const INK = ['#111', '#1e2747'];

@@ -21,6 +21,7 @@ import { pendingImport } from '../components/Workshop';
 import { pendingSession } from './Practise';
 import { NATIVE } from '../native/platform';
 import { SearchBox, SearchButton } from '../components/Search';
+import { requestSettings } from '../lib/settingsIndex';
 
 const libItems = (d: Dataset) => d.items.filter(inLibrary);
 const libFolders = (d: Dataset) => d.folders.filter(inLibrary);
@@ -490,7 +491,7 @@ export function StartC({ preview }: { preview?: boolean } = {}) {
           s.due ? <span className="due">{s.due} due</span> : undefined,
         )}
         {tile('quiz', 'Quizzes', 'Claude writes quizzes from your notes and PDFs.', () => nav.go('quizzes'))}
-        {tile('calendar', 'Today', s.cal?.connected ? `From MyCalendar: ${calendarLine(s.cal)}` : 'Connect MyCalendar to see your day here.', () => nav.go('settings'))}
+        {tile('calendar', 'Today', s.cal?.connected ? `From MyCalendar: ${calendarLine(s.cal)}` : 'Connect MyCalendar to see your day here.', () => (nav.go('settings'), requestSettings('mycalendar')))}
       </nav>
 
       <section className="sc-bottom">

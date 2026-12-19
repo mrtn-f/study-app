@@ -1,5 +1,5 @@
 /*
- * Everything the app can DO, as searchable actions — shown in the launcher search (design C) and the ⌘K spotlight
+ * Everything the app can DO, as searchable actions — shown in the launcher search (design B) and the ⌘K spotlight
  * (all designs) under the "Actions" filter.
  *
  * ⚠ When you add a feature, add its actions here (title in the words a user would type, keywords for other words they
@@ -29,7 +29,7 @@ import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
 import { openImport } from '../components/ImportDialog';
 import { newLibraryPage } from '../components/NewFileMenu';
-import { syncNow } from './syncClient';
+import { downloadAllFiles, saveSync, syncNow, syncStatus } from './syncClient';
 import { hasExamples, removeExamples } from './seed';
 import { DEMO } from '../demo';
 
@@ -50,6 +50,7 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 };
 
 import { foldAll } from '../components/HeadingFolds';
+import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsIndex';
 import { commentOnSelection } from '../components/Comments';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 
@@ -158,6 +159,36 @@ const startStyle = (style: StartStyle, id: string, title: string, hint: string):
   when: (c) => c.data.settings.design !== 'dusk' || (c.data.settings.startStyle ?? 'cards') !== style,
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: 'dusk', startStyle: style } })),
 });
+
+/** open Settings at a category, section or setting (lib/settingsIndex.ts ids); 'search' focuses the settings search */
+export function openSettings(c: Pick<ActionCtx, 'nav'>, target: string) {
+  c.nav.go('settings');
+  requestSettings(target);
+}
+
+/** one action per Settings category, plus the settings search */
+const settingsActions: Action[] = [
+  {
+    id: 'settings-search',
+    title: 'Search settings',
+    hint: 'Find a setting by name',
+    icon: 'settings',
+    keywords: 'settings preferences options find search filter',
+    run: (c) => openSettings(c, 'search'),
+  },
+  ...SETTINGS_CATS.map(
+    (cat): Action => ({
+      id: `settings-${cat.id}`,
+      title: `Settings: ${cat.label}`,
+      hint: cat.blurb,
+      icon: 'settings',
+      keywords: `settings preferences options ${cat.blurb.toLowerCase()} ${SETTINGS_SECTIONS.filter((s) => s.cat === cat.id)
+        .map((s) => s.label.toLowerCase())
+        .join(' ')}`,
+      run: (c) => openSettings(c, `cat:${cat.id}`),
+    }),
+  ),
+];
 
 /** one action per colour theme (lib/themes.ts) */
 const themeActions: Action[] = THEMES.map((t) => ({
@@ -356,8 +387,7 @@ export const ACTIONS: Action[] = [
     icon: 'settings',
     keywords: 'notebook pencil only finger draw palm stabiliser tidy settings',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+      openSettings(c, 'nb-writing');
     },
   },
   {
@@ -405,8 +435,7 @@ export const ACTIONS: Action[] = [
     icon: 'notebook',
     keywords: 'template dark paper lined grid dotted cornell custom import default page background',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+      openSettings(c, 'nb-paper');
     },
   },
   {
@@ -616,7 +645,7 @@ export const ACTIONS: Action[] = [
     title: 'Comment on the selection',
     hint: 'A comment block beside the selected words of a note, page or PDF',
     icon: 'comment',
-    keys: '⌥⌘M',
+    keys: '⌥⌘C',
     keywords: 'comment annotate remark margin note feedback add new',
     run: () => {
       if (!commentOnSelection()) toast('Select some words in a note, page or PDF first, then run it again');
@@ -632,6 +661,18 @@ export const ACTIONS: Action[] = [
       const on = shownComments(c.data.settings.ui);
       c.setUi(COMMENTS_SHOW, on ? '0' : '1');
       toast(on ? 'Comments hidden' : 'Comments shown');
+    },
+  },
+  {
+    id: 'comments-deleted',
+    title: 'Deleted comments in the comment history',
+    hint: 'Show or hide them there (they are kept either way; Settings → Comments)',
+    icon: 'comment',
+    keywords: 'comments deleted removed restore undelete history bin setting',
+    run: (c) => {
+      const on = c.data.settings.ui['comments.showDeleted'] !== '0';
+      c.setUi('comments.showDeleted', on ? '0' : '1');
+      toast(on ? 'Deleted comments are hidden in the history (still kept)' : 'The comment history shows deleted comments again');
     },
   },
   {
@@ -714,8 +755,7 @@ export const ACTIONS: Action[] = [
     icon: 'settings',
     keywords: 'fixed note shortcut hotkey key favourite favorite pin note open quick',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('shortcuts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+      openSettings(c, 'favorites');
     },
   },
   {
@@ -739,7 +779,7 @@ export const ACTIONS: Action[] = [
       toast(`${favKeyLabel(free >= 0 ? free : next.length - 1)} now opens “${title}”`);
     },
   },
-  { id: 'shortcuts', title: 'Keyboard shortcuts and favourites', hint: `Star actions to run them with ⌘1 … ⌘0`, icon: 'settings', keywords: 'keys hotkeys favourite favorites star shortcut', run: (c) => c.nav.go('settings') },
+  { id: 'shortcuts', title: 'Keyboard shortcuts and favourites', hint: `Star actions to run them with ⌘1 … ⌘0`, icon: 'settings', keywords: 'keys hotkeys favourite favorites star shortcut', run: (c) => openSettings(c, 'shortcuts') },
   {
     id: 'bin-view',
     title: 'Bin: switch list or grid view',
@@ -794,6 +834,41 @@ export const ACTIONS: Action[] = [
     keywords: 'cloud azure upload',
     when: (c) => c.data.settings.ui['sync.enabled'] === '1',
     run: () => void syncNow(),
+  },
+  {
+    id: 'sync-storage',
+    title: 'Cloud storage and other devices',
+    hint: 'All files here, last 30 days, or all in the cloud · cross-device sync',
+    icon: 'settings',
+    keywords: 'sync cloud azure storage offline local download space devices ipad iphone cross-device connect',
+    run: (c) => {
+      openSettings(c, 'sync-storage');
+    },
+  },
+  {
+    id: 'sync-download-all',
+    title: 'Download every file now',
+    hint: 'Fetch the files that are only in the cloud',
+    icon: 'download',
+    keywords: 'sync cloud offline complete download all files local',
+    when: (c) => c.data.settings.ui['sync.enabled'] === '1',
+    run: () =>
+      void downloadAllFiles()
+        .then((r) => toast(r.queued ? `Downloading ${r.queued} file${r.queued === 1 ? '' : 's'}…` : 'Every file is already here'))
+        .catch((e: Error) => toast(e.message)),
+  },
+  {
+    id: 'sync-cross-device',
+    title: 'Cross-device sync on / off',
+    hint: 'Let your iPad, iPhone and other devices sync with this Mac',
+    icon: 'undo',
+    keywords: 'sync cloud devices ipad iphone allow share unify cross',
+    when: (c) => !NATIVE && c.data.settings.ui['sync.enabled'] === '1',
+    run: () =>
+      void syncStatus()
+        .then((st) => saveSync({ crossDevice: !st.crossDevice }))
+        .then((st) => toast(st.crossDevice ? 'Cross-device sync is on' : 'Cross-device sync is off: other devices pause'))
+        .catch((e: Error) => toast(e.message)),
   },
   {
     id: 'nav-toggle',
@@ -863,8 +938,8 @@ export const ACTIONS: Action[] = [
     keywords: 'highlight shimmer sweep cursor stretch animation style',
     run: (c) => c.setUi('cards.hlStyle', c.data.settings.ui['cards.hlStyle'] === 'reveal' ? 'marker' : 'reveal'),
   },
-  { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => c.nav.go('settings') },
-  { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => c.nav.go('settings') },
+  { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => openSettings(c, 'connector') },
+  { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => openSettings(c, 'highlights') },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
   design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (1) or a sidebar (2)'),
   design('launcher', 'B · Launcher', 'A top bar and a centred search on the start page'),
@@ -884,6 +959,7 @@ export const ACTIONS: Action[] = [
     },
   },
   ...themeActions,
+  ...settingsActions,
   {
     id: 'app-logo',
     title: 'Change the app logo',
@@ -891,8 +967,7 @@ export const ACTIONS: Action[] = [
     icon: 'settings',
     keywords: 'logo icon brand mu μ mew mewstudy favicon look appearance',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('app-logo')?.scrollIntoView({ behavior: 'smooth' }), 150);
+      openSettings(c, 'app-logo');
     },
   },
   {

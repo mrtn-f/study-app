@@ -3,7 +3,7 @@
  * only the colours:
  *   dusk      A · Rail: rail on the left + rounded stage. Start page A (cards) or, with settings.startStyle 'sidebar',
  *             B: the start page has its own sidebar (no rail) that morphs into the rail on the other pages
- *   launcher  C2: a top bar with the wordmark and links
+ *   launcher  B (was C2): a top bar with the wordmark and links
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
@@ -36,7 +36,7 @@ import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design, StartStyle } from './types';
 import { THEMES, applyTheme, themeOf } from './lib/themes';
-import { LogoMark, hasPicture, useLogo, useLogoFavicon } from './components/AppLogo';
+import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -90,6 +90,7 @@ function Shell() {
     document.documentElement.dataset.lineSpacing = spacing;
   }, [spacing]);
   useLogoFavicon();
+  useNativeAppIcon();
 
   // keyboard: letters switch pages (⌥⌘S Start, ⌥⌘L Library …, lib/shortcuts.ts); ⌘1 … ⌘0 run favourite actions
   const ctx = useActionCtx();

@@ -21,6 +21,8 @@ export interface DeviceStore {
   fileBlob(id: string): Promise<Blob | null>;
   /** URL the web view can load right away ('' while the file isn't on this device) */
   fileUrl(id: string): string;
+  /** take a file off this device (it lives in the cloud: src/lib/storageModes.ts) */
+  removeFile(id: string): Promise<void>;
 }
 
 const blobToBase64 = (b: Blob) =>
@@ -66,6 +68,11 @@ async function shellStore(): Promise<DeviceStore> {
       return r.ok ? r.blob() : null;
     },
     fileUrl: (id) => (have.has(id) ? src(id) : ''),
+    async removeFile(id) {
+      if (!have.has(id)) return;
+      await Filesystem.deleteFile({ path: `${ROOT}/files/${id}`, directory: DIR }).catch(() => undefined);
+      have.delete(id);
+    },
   };
 }
 
@@ -103,6 +110,12 @@ async function browserStore(): Promise<DeviceStore> {
     },
     fileBlob: async (id) => ((await req(os('files').get(id))) as Blob | undefined) ?? null,
     fileUrl: (id) => urls.get(id) ?? '',
+    async removeFile(id) {
+      await req(os('files', 'readwrite').delete(id));
+      const u = urls.get(id);
+      if (u) URL.revokeObjectURL(u);
+      urls.delete(id);
+    },
   };
 }
 

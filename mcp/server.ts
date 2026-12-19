@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
+import { fetchCloudFile, syncStatus } from '../server/sync';
 import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
@@ -57,6 +58,12 @@ notes_bulk does the same as selecting several notes in the app: move them to a c
 the Bin, or export them as one Markdown / text document. The user can also import Markdown, text, HTML or .zip files as
 notes in the app (Notes → Import, or drop files onto Notes) and export notes there as Markdown, PDF or text.
 Notes and pages can be shown full width (no centred column; "wide" in notes_write_note, "full width" in study_overview).
+
+Storage and sync: with cloud sync on, the user picks per device whether files (PDFs, images, notebook pages) are all
+kept on the Mac, only those used in the last 30 days, or all in the cloud; notes, cards and every list are always
+local. Tools that need a file fetch it from the cloud when it is not on the Mac. Cross-device sync (other devices may
+sync) is switched on the Mac in Settings → Sync; study_overview shows the current state. Never change sync settings
+yourself.
 In the app the user can also select text and move it to the end of another heading's section; to reorganise a note
 from here, rewrite it with notes_write_note.
 Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
@@ -70,11 +77,12 @@ In the app a collection opens from the Notes sidebar (one click) or its stack on
 previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
 
 Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
-on (one switch in the top bar shows or hides all of them; done ones are hidden beside the text but stay in each
+on (one switch in the top bar shows or hides all of them: hidden ones stay as small comment icons that open on hover; done ones are hidden beside the text but stay in each
 document's comment history with their times; a checkbox on each block chooses whether its words are always underlined
 or only while pointing at it; Settings → Comments can ask before a comment is marked done). The user adds them by selecting
-words (⌥⌘M). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
-answer by editing, resolve or delete them; notes_read lists a note's open comments at the end, study_overview counts
+words (⌥⌘C). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
+answer by editing, resolve or delete them (deleted ones are kept: list shows them, restore brings one back; the
+history can list them too, Settings → Comments); notes_read lists a note's open comments at the end, study_overview counts
 them. Comments are never part of the note's Markdown, so rewriting a note keeps them as long as their words stay.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
@@ -98,7 +106,8 @@ note; add one only when the user asks (e.g. "put a line generator under my shopp
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here.
 The app's look is two separate settings: the design (layout: A · Rail with start page 1 (cards) or 2 (sidebar), or B · Launcher) and the
 colour theme (MyStudy's Dusk, Glass, Daylight plus all of MyCalendar's themes). study_overview shows both; the user
-changes them in Settings → Design or with ⌘K "Theme: …", not from here.
+changes them in Settings → Design or with ⌘K "Theme: …", not from here. The look and all interface state (folded
+sidebars and collections, panels, views) are per device: sync carries only content and progress.
 
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
@@ -161,6 +170,14 @@ server.registerTool(
           `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}`,
       );
     }
+    const sy = syncStatus();
+    lines.push(
+      '',
+      '## Cloud sync',
+      sy.enabled
+        ? `On (${sy.host}) · files on this Mac: ${{ local: 'all', recent: 'used in the last 30 days', cloud: 'only in the cloud' }[sy.storage]}${sy.storage === 'cloud' ? '' : ` (${sy.download} download)`} · ${sy.files.local} of ${sy.files.total} files here · other devices ${sy.crossDevice ? 'allowed' : 'not allowed'}${sy.lastError ? ` · problem: ${sy.lastError}` : ''}`
+        : 'Off (everything only on this Mac)',
+    );
     lines.push('', '## Quizzes');
     if (!d.quizSets.length) lines.push('(none)');
     for (const z of d.quizSets) {
@@ -590,7 +607,7 @@ server.registerTool(
     if (!want.length) return text(`"${a.pages}" names no pages; the notebook has ${all.length}.`);
     const { bytes, problems } = await notebookPdf(
       want.map((n) => all[n - 1]),
-      { file: async (id) => (existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null) },
+      { file: async (id) => ((await fetchCloudFile(id)) || existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null) }, // files that live only in the cloud are fetched
       { title: i.title, noPaper: a.paper === false },
     );
     const dir = (a.to?.trim() || join(homedir(), 'Downloads')).replace(/^~(?=$|\/)/, homedir());
@@ -637,14 +654,14 @@ server.registerTool(
   'comments',
   {
     description:
-      'Comments beside a note, page or PDF (in the app they show as blocks next to the words they are on; one switch in the top bar shows or hides all of them). list them, add one on words of a note (quote them exactly as they read) or on a PDF page, edit, resolve, reopen or delete one by id.',
+      'Comments beside a note, page or PDF (in the app they show as blocks next to the words they are on; one switch in the top bar shows or hides all of them). list them, add one on words of a note (quote them exactly as they read) or on a PDF page, edit, resolve, reopen or delete one by id, or restore a deleted one (list shows deleted ones too).',
     inputSchema: {
       document: z.string().describe('Title or id of the note, page or PDF'),
-      action: z.enum(['list', 'add', 'edit', 'resolve', 'reopen', 'delete']),
+      action: z.enum(['list', 'add', 'edit', 'resolve', 'reopen', 'delete', 'restore']),
       quote: z.string().optional().describe('add on a note: the words the comment is on, as they read in the note (a few words that appear in it)'),
       text: z.string().optional().describe('add / edit: the comment'),
       page: z.number().optional().describe('add on a PDF: the page (the comment sits at the top of that page)'),
-      id: z.string().optional().describe('edit / resolve / reopen / delete: the comment id from "list"'),
+      id: z.string().optional().describe('edit / resolve / reopen / delete / restore: the comment id from "list"'),
     },
   },
   async (a) => {

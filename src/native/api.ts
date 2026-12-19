@@ -12,7 +12,7 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { IN_SHELL } from './platform';
 import { openDeviceStore, deviceStore } from './storage';
-import { decodeCode, ensureFile, kick, loadSync, localDoc, markSeeded, saveConf, saveLocal, syncStatus, type Doc } from './sync';
+import { decodeCode, downloadAll, ensureFile, kick, loadSync, localDoc, markSeeded, saveConf, saveLocal, saveThumb, syncStatus, thumbBlob, type Doc } from './sync';
 
 const reply = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -68,6 +68,15 @@ export async function installNativeApi() {
         await deviceStore().saveFile(id, b instanceof Blob ? b : new Blob([b as BlobPart]));
         return reply({ ok: true });
       }
+      if (path.startsWith('/api/thumbs/')) {
+        const blob = await thumbBlob(decodeURIComponent(path.slice('/api/thumbs/'.length)));
+        return blob ? new Response(blob, { status: 200, headers: { 'Content-Type': 'image/jpeg' } }) : new Response(null, { status: 404 });
+      }
+      if (path === '/api/thumbs' && method === 'POST') {
+        const b = init?.body;
+        await saveThumb(q.get('id') ?? '', b instanceof Blob ? b : new Blob([b as BlobPart]));
+        return reply({ ok: true });
+      }
       if (path.startsWith('/api/files/')) {
         const id = decodeURIComponent(path.slice('/api/files/'.length));
         await ensureFile(id);
@@ -82,14 +91,23 @@ export async function installNativeApi() {
       if (path === '/api/backup' && method === 'POST') return reply(await backupShare());
       if (path === '/api/sync/status') return reply(syncStatus());
       if (path === '/api/sync/config' && method === 'POST') {
-        const b = body() as { url?: string; token?: string; enabled?: boolean; code?: string };
+        const b = body() as { url?: string; token?: string; enabled?: boolean; code?: string; storage?: string; download?: string; takeRemote?: boolean };
         if (b.code !== undefined) {
           const c = decodeCode(b.code);
           if (!c) return reply({ error: 'That is not a MyStudy connection code.' }, 400);
-          await saveConf({ ...c, enabled: true });
-        } else await saveConf({ url: b.url, token: b.token, enabled: b.enabled === undefined ? undefined : !!b.enabled });
+          await saveConf({ ...c, enabled: true, takeRemote: b.takeRemote });
+        } else
+          await saveConf({
+            url: b.url,
+            token: b.token,
+            enabled: b.enabled === undefined ? undefined : !!b.enabled,
+            storage: b.storage as never,
+            download: b.download as never,
+            takeRemote: b.takeRemote,
+          });
         return reply(syncStatus());
       }
+      if (path === '/api/sync/download-all' && method === 'POST') return reply({ queued: downloadAll(), ...syncStatus() });
       if (path === '/api/sync/now' && method === 'POST') {
         await kick();
         return reply(syncStatus());
