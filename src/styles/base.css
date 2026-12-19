@@ -1302,14 +1302,20 @@ body.resizing * {
   background: var(--text);
 }
 .note-outline.mini {
-  /* over the right edge of the scrolling pane, left of its scroll bar (top / height / right from PageMinimap) */
+  /* over the right edge of the scrolling pane, left of its scroll bar (top / height / right from PageMinimap).
+     Only the bars themselves (and the open list) take the pointer, not the empty column below them. */
   position: absolute;
   width: 34px;
   z-index: 5;
+  pointer-events: none;
 }
 .pm-bars {
   position: absolute;
-  inset: 26px 0 26px 0;
+  top: 26px;
+  left: 0;
+  right: 0;
+  max-height: calc(100% - 52px);
+  pointer-events: auto;
   overflow: hidden;
   display: flex;
   flex-direction: column;
