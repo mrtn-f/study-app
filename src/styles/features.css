@@ -1088,3 +1088,10 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .so-spacer { flex: 1; }
 .so-btn.has { color: var(--accent); }
 .fc-opts { color: var(--accent); }
+/* the Inactive section's own breadcrumb (it browses apart from the superset open above) */
+.fc-in-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.fc-in-crumbs .fc-crumb { font: inherit; letter-spacing: inherit; color: inherit; padding: 1px 6px; margin: 0 -6px; border-radius: 8px; }
+.fc-in-crumbs .fc-crumb:disabled { cursor: default; background: none; }
+.fc-in-crumbs .fc-crumb-wrap .fc-crumb { margin: 0; color: var(--text); text-transform: none; letter-spacing: 0; }
+.deck-card .fc-where { display: block; margin-top: -2px; }
+.fc-in-crumbs .fc-crumb:disabled { opacity: 1; color: inherit; }

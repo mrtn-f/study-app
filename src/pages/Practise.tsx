@@ -15,7 +15,23 @@ import type { CardSource, Dataset, Deck, DeckGroup, Item, QuizSet } from '../typ
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { deckStats, groupStats, queueFor, reviewMinutes } from '../lib/derived';
-import { decksInGroup, groupPath, moveDeck, pathLabel, moveGroup, newGroup, pickedDeckIds, PICK_KEY, removeGroup, setActive, wouldLoop } from '../lib/supersets';
+import {
+  decksInGroup,
+  groupAllInactive,
+  groupPath,
+  inactiveCrumbs,
+  inactiveView,
+  moveDeck,
+  pathLabel,
+  moveGroup,
+  newGroup,
+  pickedDeckIds,
+  PICK_KEY,
+  removeGroup,
+  setActive,
+  wouldLoop,
+  type InactiveGroup,
+} from '../lib/supersets';
 import { docsInFolder, dueLabel, folderPath, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
 import { createQuiz, quizJobs, readContextFile, type QuizContext, type QuizJob } from '../lib/quizJobs';
 import { DECK_COLORS } from '../lib/palette';
@@ -118,12 +134,20 @@ const startDrag = (e: DragEvent, d: Drag) => {
   e.dataTransfer.effectAllowed = 'move';
 };
 
-/** a superset counts as inactive when it has sets and all of them are inactive */
-const groupInactive = (d: Dataset, groupId: string) => {
-  const ds = decksInGroup(d, groupId);
-  return ds.length > 0 && ds.every((k) => k.inactive);
-};
+const groupInactive = groupAllInactive;
 const dragDeckIds = (d: Dataset, dr: Drag) => (dr.kind === 'deck' ? [dr.id] : decksInGroup(d, dr.id).map((k) => k.id));
+
+/** true for a moment after `deps` change: the cards of a newly opened level fade in */
+function useEntering(deps: unknown[]) {
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    setEntering(true);
+    const t = window.setTimeout(() => setEntering(false), 900);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return entering;
+}
 
 function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   const { data, update } = useStore();
@@ -140,13 +164,13 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   const current = crumbs[crumbs.length - 1];
   const [picking, setPicking] = useState(false);
   const [dropOn, setDropOn] = useState<string | null>(null);
+  // the Inactive section browses its own supersets (lib/supersets.ts inactiveView), apart from the one open above
+  const inCrumbs = inactiveCrumbs(data, ui['cards.inactiveGroup'] ?? '');
+  const inOpenId = inCrumbs.length ? inCrumbs[inCrumbs.length - 1].id : '';
+  const openInactive = (id: string) => setUiNow('cards.inactiveGroup', id);
   // cards fade in one after another only right after opening a level (not when one moves between sections)
-  const [entering, setEntering] = useState(true);
-  useEffect(() => {
-    setEntering(true);
-    const t = window.setTimeout(() => setEntering(false), 900);
-    return () => window.clearTimeout(t);
-  }, [openId, picking]);
+  const entering = useEntering([openId, picking]);
+  const enteringIn = useEntering([inOpenId, picking]);
   const picked = pickedDeckIds(data);
   const pickedSet = new Set(picked);
   const setPicked = (ids: string[]) => setUiNow(PICK_KEY, JSON.stringify([...new Set(ids)]));
@@ -162,9 +186,8 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     .filter((k) => (k.groupId ?? '') === openId || (!openId && k.groupId && !data.deckGroups.some((g) => g.id === k.groupId)))
     .sort((a, b) => deckStats(data, b).due - deckStats(data, a).due || b.updatedAt - a.updatedAt);
   const activeGroups = groups.filter((g) => !groupInactive(data, g.id));
-  const inactiveGroups = groups.filter((g) => groupInactive(data, g.id));
   const active = sets.filter((k) => !k.inactive);
-  const inactive = sets.filter((k) => k.inactive);
+  const inView = inactiveView(data, inOpenId);
 
   /** drop on a superset (card or breadcrumb) = move it there */
   const dropInto = (target: string | null) => (e: DragEvent) => {
@@ -233,6 +256,30 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       dropProps={groupDrop(g.id)}
     />
   );
+  /** a superset in the Inactive section: opens there; a partial one holds only its inactive sets */
+  const inactiveGroupCard = (e: InactiveGroup, i: number) => (
+    <GroupCard
+      key={e.group.id}
+      i={i}
+      group={e.group}
+      inactiveEntry={e}
+      where={inOpenId ? '' : pathLabel(data, e.group.parentId)}
+      picking={picking}
+      picked={e.sets.map((k) => k.id)}
+      pickedSet={pickedSet}
+      onPick={togglePick}
+      onOpen={() => openInactive(e.group.id)}
+      onStudy={e.partial ? undefined : () => start({ kind: 'review', deckId: `g:${e.group.id}` })}
+      onToggle={(on) =>
+        toggleActive(
+          e.sets.map((k) => k.id),
+          on,
+        )
+      }
+      drop={dropOn === `in:${e.group.id}`}
+      dropProps={dropProps(`in:${e.group.id}`, dropInto(e.group.id))}
+    />
+  );
   const deckCard = (k: Deck, i: number) => (
     <DeckCard
       key={k.id}
@@ -295,7 +342,8 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
           </button>
         </div>
       </header>
-      <div className={`page-body ${entering ? 'entering' : ''}`} key={openId || 'root'}>
+      <div className="page-body">
+        <div className={entering ? 'entering' : ''} key={`a:${openId}`}>
         {picking && (
           <p className="fc-pick-hint fc-in">
             <Icon name="check" size={14} /> Click sets or supersets to add them to the selection. “Review all” then studies only the selected sets.
@@ -342,18 +390,42 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
                 <p className="muted small fc-empty-line fc-tip">Tip: group sets into supersets with New superset, then drag sets onto them.</p>
               )}
             </section>
-            <section className={`fc-section fc-zone inactive ${dropOn === 'inactive' ? 'drop' : ''}`} {...dropProps('inactive', dropState(false))}>
-              <p className="eyebrow">INACTIVE · NOT IN “REVIEW ALL”</p>
-              {inactiveGroups.length + inactive.length ? (
-                <div className="deck-grid">
-                  {inactiveGroups.map(groupCard)}
-                  {inactive.map((k, i) => deckCard(k, i + inactiveGroups.length))}
-                </div>
-              ) : (
-                <p className="muted small fc-empty-line fc-dropline">Drag a set or superset here to pause it.</p>
-              )}
-            </section>
           </>
+        )}
+        </div>
+        {!empty && (
+          <section
+            key={`i:${inOpenId}`}
+            className={`fc-section fc-zone inactive ${dropOn === 'inactive' ? 'drop' : ''} ${enteringIn ? 'entering' : ''}`}
+            {...dropProps('inactive', dropState(false))}
+          >
+            <p className="eyebrow fc-in-crumbs">
+              <button className="fc-crumb" onClick={() => openInactive('')} disabled={!inCrumbs.length}>
+                INACTIVE
+              </button>
+              {inCrumbs.map((g) => (
+                <span key={g.id} className="fc-crumb-wrap">
+                  <Icon name="chevronRight" size={12} />
+                  <button
+                    className={`fc-crumb ${dropOn === `in:${g.id}` ? 'drop' : ''}`}
+                    onClick={() => openInactive(g.id)}
+                    {...dropProps(`in:${g.id}`, dropInto(g.id))}
+                  >
+                    {g.title}
+                  </button>
+                </span>
+              ))}
+              {!inCrumbs.length && <span> · NOT IN “REVIEW ALL”</span>}
+            </p>
+            {inView.groups.length + inView.decks.length ? (
+              <div className="deck-grid">
+                {inView.groups.map(inactiveGroupCard)}
+                {inView.decks.map((k, i) => deckCard(k, i + inView.groups.length))}
+              </div>
+            ) : (
+              <p className="muted small fc-empty-line fc-dropline">Drag a set or superset here to pause it.</p>
+            )}
+          </section>
         )}
       </div>
     </div>
@@ -609,6 +681,8 @@ function ActiveToggle({ active, onToggle, what }: { active: boolean; onToggle: (
 
 function GroupCard({
   group,
+  inactiveEntry,
+  where,
   i,
   picking,
   picked,
@@ -621,30 +695,36 @@ function GroupCard({
   dropProps,
 }: {
   group: DeckGroup;
+  /** shown in the Inactive section (a partial one counts only its inactive sets) */
+  inactiveEntry?: InactiveGroup;
+  /** the superset's place, when it is shown away from it */
+  where?: string;
   i: number;
   picking: boolean;
   picked: string[];
   pickedSet: Set<string>;
   onPick: (ids: string[]) => void;
   onOpen: () => void;
-  onStudy: () => void;
+  onStudy?: () => void;
   onToggle: (on: boolean) => void;
   drop: boolean;
   dropProps: object;
 }) {
   const { data } = useStore();
-  const s = groupStats(data, group.id);
-  const subs = data.deckGroups.filter((g) => g.parentId === group.id).length;
+  const partial = !!inactiveEntry?.partial;
+  const s = partial ? setsStats(data, inactiveEntry!.sets) : groupStats(data, group.id);
+  const subs = partial ? 0 : data.deckGroups.filter((g) => g.parentId === group.id).length;
   const on = picked.length > 0 && picked.every((id) => pickedSet.has(id));
   const some = !on && picked.some((id) => pickedSet.has(id));
-  const inactive = groupInactive(data, group.id);
+  const inactive = partial || groupInactive(data, group.id);
   return (
     <div
       className={`deck-card group-card fc-in ${drop ? 'drop' : ''} ${picking ? 'picking' : ''} ${on ? 'picked' : some ? 'some' : ''}`}
       style={{
         ['--deck' as string]: group.color,
         ['--i' as string]: i,
-        viewTransitionName: `fcg-${group.id}`,
+        // a partial superset shows in both sections, so its inactive card gets a name of its own
+        viewTransitionName: `${partial ? 'fcgi' : 'fcg'}-${group.id}`,
       }}
       draggable={!picking}
       onDragStart={(e) => startDrag(e, { kind: 'group', id: group.id })}
@@ -656,7 +736,9 @@ function GroupCard({
         <b>
           <Icon name="folder" size={16} /> {group.title}
         </b>
+        {where && <span className="muted small fc-where">in {where}</span>}
         <span className="muted">
+          {partial ? 'inactive here · ' : ''}
           {subs ? `${subs} superset${subs === 1 ? '' : 's'} · ` : ''}
           {s.sets} set{s.sets === 1 ? '' : 's'} · {s.total} cards · {s.due} due
         </span>
@@ -665,9 +747,11 @@ function GroupCard({
         </span>
       </button>
       <div className="deck-actions">
-        <button className="btn small primary" disabled={!s.due} onClick={onStudy}>
-          Study all
-        </button>
+        {onStudy && (
+          <button className="btn small primary" disabled={!s.due} onClick={onStudy}>
+            Study all
+          </button>
+        )}
         <span className="deck-tools">
           {s.sets > 0 && <ActiveToggle active={!inactive} onToggle={onToggle} what="superset" />}
           <OptionsButton owner={`g:${group.id}`} what="superset" />
@@ -678,6 +762,17 @@ function GroupCard({
       </div>
     </div>
   );
+}
+
+/** groupStats for a hand-picked list of sets (the inactive sets of a partial superset) */
+function setsStats(d: Dataset, decks: Deck[]) {
+  const all = decks.map((k) => deckStats(d, k));
+  return {
+    sets: decks.length,
+    total: all.reduce((n, x) => n + x.total, 0),
+    due: all.reduce((n, x) => n + x.due, 0),
+    mature: all.reduce((n, x) => n + x.mature, 0),
+  };
 }
 
 function DeckCard({

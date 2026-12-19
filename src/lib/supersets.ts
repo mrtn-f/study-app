@@ -135,3 +135,74 @@ export function setActive(d: Dataset, deckIds: string[], active: boolean): Datas
   const ids = new Set(deckIds);
   return { ...d, decks: d.decks.map((k) => (ids.has(k.id) ? { ...k, inactive: !active || undefined, updatedAt: Date.now() } : k)) };
 }
+
+/* ------------------------------------------------------------------ the Inactive section */
+/*
+ * The Inactive section has its own folder view (ui 'cards.inactiveGroup'), independent of the superset open above.
+ * An inactive set is shown under the highest superset on its path that holds only inactive sets (its "anchor"). When
+ * no superset on its path is all inactive, its own superset still holds it there if that superset has no supersets
+ * inside (a "partial" anchor: only its inactive sets are shown); otherwise the set sits loose at the top.
+ */
+
+/** a superset counts as inactive when it has sets and all of them are inactive */
+export function groupAllInactive(d: Dataset, groupId: string): boolean {
+  const ds = decksInGroup(d, groupId);
+  return ds.length > 0 && ds.every((k) => k.inactive);
+}
+
+/** the superset an inactive set is shown under in the Inactive section (null = top level) */
+export function inactiveAnchor(d: Dataset, deck: Deck): string | null {
+  const path = groupPath(d, deck.groupId);
+  if (!path.length) return null;
+  const top = path.find((g) => groupAllInactive(d, g.id));
+  if (top) return top.id;
+  const own = path[path.length - 1];
+  return d.deckGroups.some((g) => g.parentId === own.id) ? null : own.id;
+}
+
+/** a superset that holds active sets too and is shown in the Inactive section with only its inactive sets */
+export function isPartialAnchor(d: Dataset, groupId: string): boolean {
+  return !groupAllInactive(d, groupId) && d.decks.some((k) => k.inactive && k.groupId === groupId && inactiveAnchor(d, k) === groupId);
+}
+
+/** can the Inactive section open this superset? (an anchor or anything inside an all-inactive one) */
+export function inactiveOpenable(d: Dataset, groupId: string): boolean {
+  return groupAllInactive(d, groupId) || isPartialAnchor(d, groupId);
+}
+
+/** the Inactive section's breadcrumb: from the anchor down to the open superset */
+export function inactiveCrumbs(d: Dataset, groupId: string): DeckGroup[] {
+  if (!groupId || !inactiveOpenable(d, groupId)) return [];
+  const path = groupPath(d, groupId);
+  const from = path.findIndex((g) => g.id === groupId || groupAllInactive(d, g.id));
+  return path.slice(Math.max(0, from));
+}
+
+export type InactiveGroup = { group: DeckGroup; partial: boolean; sets: Deck[] };
+
+/** what the Inactive section shows at a level ('' = its top level) */
+export function inactiveView(d: Dataset, openId: string): { groups: InactiveGroup[]; decks: Deck[] } {
+  const inactive = d.decks.filter((k) => k.inactive);
+  const entry = (g: DeckGroup): InactiveGroup => {
+    const partial = !groupAllInactive(d, g.id);
+    const sets = partial ? inactive.filter((k) => k.groupId === g.id) : decksInGroup(d, g.id);
+    return { group: g, partial, sets };
+  };
+  const byTitle = (a: InactiveGroup, b: InactiveGroup) => a.group.title.localeCompare(b.group.title);
+  if (!openId || !inactiveOpenable(d, openId)) {
+    const anchors = new Map<string | null, Deck[]>();
+    for (const k of inactive) {
+      const a = inactiveAnchor(d, k);
+      anchors.set(a, [...(anchors.get(a) ?? []), k]);
+    }
+    const groups = [...anchors.keys()]
+      .filter((id): id is string => !!id)
+      .map((id) => entry(d.deckGroups.find((g) => g.id === id)!))
+      .sort(byTitle);
+    return { groups, decks: anchors.get(null) ?? [] };
+  }
+  const groups = groupAllInactive(d, openId)
+    ? d.deckGroups.filter((g) => g.parentId === openId && groupAllInactive(d, g.id)).map(entry).sort(byTitle)
+    : [];
+  return { groups, decks: inactive.filter((k) => k.groupId === openId) };
+}
