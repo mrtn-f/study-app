@@ -11,6 +11,8 @@
  *   only cloud changed  → download and write the local file (local rev + 1, so open apps reload within 2.5 s)
  *   both changed        → merged item by item (src/lib/merge.ts), written locally and uploaded; the pre-merge local
  *                         file is kept in data/conflicts/
+ *   interface state     → stays on this Mac (src/lib/deviceState.ts): uploads are `cloudCopy`, downloads get this
+ *                         device's design, theme and `settings.ui` back (`withDevice`)
  *   files (PDFs …)      → uploaded once when an item references them, downloaded when missing here
  * Local changes are checked every 2 s, the cloud every 5 s (one small request) — "live" across devices.
  */
@@ -20,6 +22,7 @@ import { APP_SUPPORT_DIR, DATA_DIR, DATA_FILE } from './paths';
 import { filePath, saveFile } from './store';
 import { merge3 } from '../src/lib/merge';
 import { fileIdsOf } from '../src/lib/files';
+import { cloudCopy, sameContent, withDevice } from '../src/lib/deviceState';
 
 const CONF_FILE = process.env.MYSTUDY_SYNC_FILE ?? join(APP_SUPPORT_DIR, 'sync.json');
 const STATE_FILE = join(APP_SUPPORT_DIR, 'sync-state.json');
@@ -53,7 +56,7 @@ function writeAtomic(file: string, text: string, mode?: number) {
   writeFileSync(file + '.sync.tmp', text, mode ? { mode } : undefined);
   renameSync(file + '.sync.tmp', file);
 }
-const same = (a: Doc, b: Doc) => JSON.stringify({ ...a, rev: 0 }) === JSON.stringify({ ...b, rev: 0 });
+const same = (a: Doc, b: Doc) => sameContent(a, b);
 
 export function readSyncConf(): Conf | null {
   return readJSON<Conf>(CONF_FILE);
@@ -135,12 +138,13 @@ async function round(log: (m: string) => void, force = false) {
       return null;
     }
   };
-  const saveBase = (doc: Doc) => writeAtomic(BASE_FILE, JSON.stringify(doc));
+  const saveBase = (doc: Doc) => writeAtomic(BASE_FILE, JSON.stringify(cloudCopy(doc)));
   const writeLocal = (doc: Doc, expect: number | null) => {
     const cur = readLocal();
     if (expect !== null && cur && cur.rev !== expect) return false;
     const rev = (cur?.rev ?? 0) + 1;
-    writeAtomic(DATA_FILE, JSON.stringify({ ...doc, rev }, null, 1));
+    // the cloud's content with this Mac's own interface state (sidebars, theme, …) kept
+    writeAtomic(DATA_FILE, JSON.stringify({ ...withDevice(doc, cur?.doc), rev }, null, 1));
     state.local = rev;
     state.remote = Number(doc.rev ?? 0);
     saveBase(doc);
@@ -171,8 +175,14 @@ async function round(log: (m: string) => void, force = false) {
     }
   };
   const push = async (L: { rev: number; doc: Doc }) => {
+    // only the interface changed here (a sidebar folded, another theme): nothing to upload
+    const B = readJSON<Doc>(BASE_FILE);
+    if (B && state.remote !== undefined && same(L.doc, B)) {
+      state.local = L.rev;
+      return;
+    }
     await pushFiles(L.doc);
-    const res = await call('/api/data', { method: 'PUT', body: JSON.stringify({ baseRev: state.remote ?? 0, data: L.doc }) });
+    const res = await call('/api/data', { method: 'PUT', body: JSON.stringify({ baseRev: state.remote ?? 0, data: cloudCopy(L.doc) }) });
     if (res.status === 409) return;
     if (!res.ok) throw new Error(`upload failed (${res.status})`);
     const { rev } = (await res.json()) as { rev: number };
@@ -190,7 +200,8 @@ async function round(log: (m: string) => void, force = false) {
     const dir = join(DATA_DIR, 'conflicts');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, `study-data-${new Date().toISOString().replace(/[:.]/g, '-')}.json`), L.raw);
-    const merged = merge3(readJSON<Doc>(BASE_FILE) ?? undefined, L.doc, remote) as Doc;
+    const B = readJSON<Doc>(BASE_FILE);
+    const merged = merge3(B ? cloudCopy(B) : undefined, cloudCopy(L.doc), cloudCopy(remote)) as Doc;
     writeLocal({ ...merged, rev: remote.rev }, null);
     await pullFiles(merged);
     log('[sync] changed here and in the cloud — merged both');

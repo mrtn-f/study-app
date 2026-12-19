@@ -26,7 +26,7 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
   loading underneath; `settings` are shared (a setting changed in demo mode is saved for real). Uploads go to blob URLs
   (`demoState.on` in `lib/api.ts`), the tabs live in `mystudy/workspace-demo`, the habit tick and backup nudge are off. A bar
   at the top says "Demo" with Reset / My data. The browser preview build (`npm run build:demo`) uses the same sample data.
-- Types in `src/types.ts`. UI state (`settings.ui`) via `useUi(key, default)`.
+- Types in `src/types.ts`. UI state (`settings.ui`, per device, never synced) via `useUi(key, default)`.
 
 ## Designs and themes (Settings → Design)
 
@@ -168,7 +168,9 @@ for libraries that existed before the setting (`confirmDefault` in the store's n
 - **Azure sync** (`server/sync.ts`, backend `azure/functions`, `npm run azure:deploy`): off by default. Config + token in
   `~/Library/Application Support/MyStudy/sync.json` (0600, never in git or the browser). Pushes local changes every 2 s,
   polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.
-  Other devices get changes through the normal rev polling. Settings → Sync.
+  Other devices get changes through the normal rev polling. Settings → Sync. **Only content syncs**: design, theme,
+  `startStyle`, `reviewHabitId` and all of `settings.ui` stay on each device (`src/lib/deviceState.ts`: `cloudCopy` up,
+  `withDevice` down, ui-only changes upload nothing; a `ui` key that should sync goes in `SHARED_UI`).
 
 ## Library + Notes (two spaces)
 
