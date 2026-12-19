@@ -18,8 +18,8 @@ export function usePapers() {
   const { data, update } = useStore();
   const papers = data.settings.notebook?.papers ?? [];
   const [busy, setBusy] = useState(false);
-  /** pick an image / PDF and add it as a custom paper; resolves to its paper id */
-  const importOne = async (): Promise<string | null> => {
+  /** pick an image / PDF and add it as a custom paper; resolves to its paper id and the new paper */
+  const importOne = async (): Promise<{ id: string; paper: PaperTemplate } | null> => {
     if (DEMO || demoState.on) {
       toast('Custom papers can’t be added in demo mode');
       return null;
@@ -31,7 +31,7 @@ export function usePapers() {
       const p = await importPaper(f);
       update((d) => addPaper(d, p));
       toast(`“${p.name}” is now a paper`);
-      return `custom:${p.id}`;
+      return { id: `custom:${p.id}`, paper: p };
     } catch (e) {
       toast(`Couldn’t use that file as paper: ${(e as Error).message}`);
       return null;

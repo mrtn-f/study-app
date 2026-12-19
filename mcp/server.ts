@@ -69,7 +69,7 @@ from here, rewrite it with notes_write_note.
 Sections can be folded under their heading in the app; a folded section can be locked (padlock), which keeps it folded
 every time the note / page opens ("kept folded" in study_overview). Renaming a heading drops its lock, so keep the
 headings of locked sections when rewriting a note unless the user asks otherwise.
-Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
+Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting that also beautifies each letter); notes_read shows a notebook's
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
 or folder with everything inside (copies get a free name like "Notes copy"), like the file explorer on the Library page.
