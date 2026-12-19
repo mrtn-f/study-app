@@ -4,7 +4,8 @@
  *   changed on one side only → that side's version; changed on both → the newer `updatedAt` (else this device's)
  *   added on either side → kept;  deleted on one side and untouched on the other → deleted
  *   deleted on one side but edited on the other → kept (an edit is never lost)
- * Settings: this device's, unless only the other side changed them. Pure.
+ * Settings: this device's, unless only the other side changed them. Interface state (design, theme, `settings.ui`)
+ * is taken out before merging and put back after (src/lib/deviceState.ts), so it never crosses devices. Pure.
  */
 type Obj = Record<string, unknown> & { id?: string; updatedAt?: number };
 type Doc = Record<string, unknown>;

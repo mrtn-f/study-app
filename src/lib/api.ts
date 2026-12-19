@@ -31,6 +31,13 @@ export const fileUrl = (fileId: string, mime?: string) =>
   NATIVE ? deviceStore().fileUrl(fileId) :
   `${BASE}/api/files/${encodeURIComponent(fileId)}${mime ? `?type=${encodeURIComponent(mime)}` : ''}`;
 
+/** a file's address for a preview: on the Mac it doesn't count as opening the file (storage modes); on the iPad /
+ *  iPhone '' when the file isn't on the device (a preview never downloads a whole document) */
+export const previewSrc = (fileId: string, mime?: string) => {
+  const u = fileUrl(fileId, mime);
+  return DEMO || NATIVE || hasDemoFile(fileId) || !u ? u : `${u}${u.includes('?') ? '&' : '?'}preview=1`;
+};
+
 /** text + pictures of the Mac's clipboard that the page can't see (Apple Notes, Pages …): server/clipboard.ts.
  *  Only where the Mac's server runs (app, dev); {} in the browser preview, on the iPad / iPhone and in demo mode. */
 export const richClipboardAvailable = () => !DEMO && !NATIVE && !demoState.on;

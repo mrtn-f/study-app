@@ -32,8 +32,7 @@ import { openImport } from './ImportDialog';
 import { confirmDialog } from './Confirm';
 import { toast } from './Toast';
 import { Md } from './CardView';
-import { PdfThumb, ViewIcon, type BinView } from '../pages/Bin';
-import { fileUrl } from '../lib/api';
+import { ImgThumb, PdfThumb, ViewIcon, type BinView } from '../pages/Bin';
 
 type Sort = 'name' | 'date' | 'kind' | 'size';
 interface Entry {
@@ -618,7 +617,7 @@ export function FileExplorer() {
 /** large-grid previews */
 function ItemThumb({ i }: { i: Item }) {
   if (i.kind === 'note') return <Md className="bt-note" src={(i.content ?? '').slice(0, 600)} />;
-  if (i.kind === 'image' && i.fileId) return <img className="bt-img" src={fileUrl(i.fileId, i.mime)} alt="" loading="lazy" draggable={false} />;
+  if (i.kind === 'image' && i.fileId) return <ImgThumb fileId={i.fileId} mime={i.mime} />;
   if (i.kind === 'pdf' && i.fileId) return <PdfThumb fileId={i.fileId} />;
   if (i.kind === 'notebook') {
     const s = i.sheets?.[0];

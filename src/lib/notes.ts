@@ -178,3 +178,31 @@ export function imageSize(url: string, maxW: number): Promise<{ w: number; h: nu
 // Markdown images with 'file:<id>' sources render through the file API
 setImageResolver(imageUrl);
 
+/** iPhone Notes list sections, like Apple Notes: Today, Yesterday, Previous 7 days, Previous 30 days, then by month */
+export function dateGroup(ts: number, now = Date.now()): string {
+  const day = (t: number) => {
+    const d = new Date(t);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  };
+  const days = Math.round((day(now) - day(ts)) / 86_400_000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return 'Previous 7 days';
+  if (days < 30) return 'Previous 30 days';
+  const d = new Date(ts);
+  const month = d.toLocaleString('en', { month: 'long' });
+  return d.getFullYear() === new Date(now).getFullYear() ? month : `${month} ${d.getFullYear()}`;
+}
+
+/** consecutive runs of notes (already sorted newest first) with the same dateGroup */
+export function byDate<T extends { updatedAt: number }>(notes: T[], now = Date.now()): { label: string; notes: T[] }[] {
+  const out: { label: string; notes: T[] }[] = [];
+  for (const n of notes) {
+    const label = dateGroup(n.updatedAt, now);
+    const last = out[out.length - 1];
+    if (last?.label === label) last.notes.push(n);
+    else out.push({ label, notes: [n] });
+  }
+  return out;
+}

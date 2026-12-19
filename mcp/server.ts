@@ -16,6 +16,7 @@ import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/
 import { importParsed, parseCardCsv } from '../src/lib/importers';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
+import { settingsFrom, themeOf } from '../src/lib/themes';
 import { DECK_COLORS } from '../src/lib/palette';
 import { dueCount } from '../src/lib/srs';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
@@ -27,7 +28,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
-import { binList, binMove, binRestore, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
+import { fetchCloudFile, syncStatus } from '../server/sync';
+import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
@@ -57,8 +59,17 @@ notes_bulk does the same as selecting several notes in the app: move them to a c
 the Bin, or export them as one Markdown / text document. The user can also import Markdown, text, HTML or .zip files as
 notes in the app (Notes → Import, or drop files onto Notes) and export notes there as Markdown, PDF or text.
 Notes and pages can be shown full width (no centred column; "wide" in notes_write_note, "full width" in study_overview).
+
+Storage and sync: with cloud sync on, the user picks per device whether files (PDFs, images, notebook pages) are all
+kept on the Mac, only those used in the last 30 days, or all in the cloud; notes, cards and every list are always
+local. Tools that need a file fetch it from the cloud when it is not on the Mac. Cross-device sync (other devices may
+sync) is switched on the Mac in Settings → Sync; study_overview shows the current state. Never change sync settings
+yourself.
 In the app the user can also select text and move it to the end of another heading's section; to reorganise a note
 from here, rewrite it with notes_write_note.
+Sections can be folded under their heading in the app; a folded section can be locked (padlock), which keeps it folded
+every time the note / page opens ("kept folded" in study_overview). Renaming a heading drops its lock, so keep the
+headings of locked sections when rewriting a note unless the user asks otherwise.
 Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting); notes_read shows a notebook's
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
@@ -68,6 +79,15 @@ pages embedded, typed text selectable); in the app the same export (also as PNG 
 the share sheet on the iPad) is in the notebook's ⋯ menu → Export, the Library's right-click menu and ⌘K.
 In the app a collection opens from the Notes sidebar (one click) or its stack on the Notes screen; its notes show as big
 previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
+
+Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
+on (one switch in the top bar shows or hides all of them: hidden ones stay as small comment icons that open on hover; done ones are hidden beside the text but stay in each
+document's comment history with their times; a checkbox on each block chooses whether its words are always underlined
+or only while pointing at it; Settings → Comments can ask before a comment is marked done). The user adds them by selecting
+words (⌥⌘C). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
+answer by editing, resolve or delete them (deleted ones are kept: list shows them, restore brings one back; the
+history can list them too, Settings → Comments); notes_read lists a note's open comments at the end, study_overview counts
+them. Comments are never part of the note's Markdown, so rewriting a note keeps them as long as their words stay.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
 bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
@@ -90,6 +110,10 @@ note; add one only when the user asks (e.g. "put a line generator under my shopp
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here. It also
 lists the notes on the ⌘N sidebar (numbered notes kept beside the app, switched with a click); notes_organize with
 sidebar true / false adds a Notes-section note there or takes it off.
+The app's look is two separate settings: the design (layout: A · Rail with start page 1 (cards) or 2 (sidebar), or B · Launcher) and the
+colour theme (MyStudy's Dusk, Glass, Daylight plus all of MyCalendar's themes). study_overview shows both; the user
+changes them in Settings → Design or with ⌘K "Theme: …", not from here. The look and all interface state (folded
+sidebars and collections, panels, views) are per device: sync carries only content and progress.
 
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
@@ -137,11 +161,13 @@ server.registerTool(
     const lines = ['# MyStudy', '', '## Library folders', ...lib.map((f) => `- ${fpath(f.id)} (${f.id})`), '', '## Library notes & files'];
     for (const i of d.items.filter((x) => x.space !== 'pages' && !x.draft)) {
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
-      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}`);
+      const kept = (i.foldLocks ?? []).map((k) => k.replace(/^H\d:/, '').replace(/:\d+$/, ''));
+      const cm = (i.comments ?? []).filter((c) => !c.resolved).length;
+      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}`);
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
-    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}`));
+    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}${i.comments?.some((c) => !c.resolved) ? ` · ${i.comments.filter((c) => !c.resolved).length} open comment(s)` : ''}`));
     lines.push('', '## Flashcard supersets', ...(d.deckGroups.length ? d.deckGroups.map((g) => `- ${pathLabel(d, g.id).replace(/ › /g, ' / ')} (${g.id})`) : ['(none)']));
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
@@ -151,6 +177,14 @@ server.registerTool(
           `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}`,
       );
     }
+    const sy = syncStatus();
+    lines.push(
+      '',
+      '## Cloud sync',
+      sy.enabled
+        ? `On (${sy.host}) · files on this Mac: ${{ local: 'all', recent: 'used in the last 30 days', cloud: 'only in the cloud' }[sy.storage]}${sy.storage === 'cloud' ? '' : ` (${sy.download} download)`} · ${sy.files.local} of ${sy.files.total} files here · other devices ${sy.crossDevice ? 'allowed' : 'not allowed'}${sy.lastError ? ` · problem: ${sy.lastError}` : ''}`
+        : 'Off (everything only on this Mac)',
+    );
     lines.push('', '## Quizzes');
     if (!d.quizSets.length) lines.push('(none)');
     for (const z of d.quizSets) {
@@ -180,6 +214,11 @@ server.registerTool(
     if (side.length) lines.push('', '## Notes on the ⌘N sidebar', ...side);
     const nb = d.settings.notebook;
     lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
+    // look: design (layout) and colour theme are separate settings (Settings → Design, src/lib/themes.ts)
+    const look = settingsFrom(d.settings, d.settings);
+    lines.push(`Look: design ${look.design === 'launcher' ? 'B · Launcher' : `A · Rail, start page ${look.startStyle === 'sidebar' ? '2 (sidebar)' : '1 (cards)'}`} · colour theme ${themeOf(look).name} (the user changes these in Settings → Design)`);
+    // Settings → App logo (src/lib/logos.ts ids; none = 'mu-calm', the default; 'classic' = the old book tile)
+    lines.push(`App logo: ${d.settings.ui?.['app.logo'] || 'mu-calm'} (changed in Settings → App logo, not from here)`);
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);
     return text(lines.join('\n'));
   },
@@ -285,10 +324,14 @@ server.registerTool(
     const d = readData();
     const i = findItem(d, a.note);
     if (!i) return text(`No note called "${a.note}". Use study_overview to see the titles.`);
+    const pdfCm = i.kind === 'pdf' ? (i.comments ?? []).filter((c) => !c.resolved) : [];
+    if (i.kind === 'pdf' && !i.excerpts?.length && pdfCm.length)
+      return text(`# ${i.title} — comments\n\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}`);
     if (i.kind === 'pdf' && i.excerpts?.length)
       return text(
         `# ${i.title} — workspace\n\n` +
-          i.excerpts.map((e) => (e.kind === 'excerpt' ? `> ${e.text}${e.page ? ` (p. ${e.page})` : ''}${e.note ? `\n\n${e.note}` : ''}` : `Note: ${e.text}`)).join('\n\n'),
+          i.excerpts.map((e) => (e.kind === 'excerpt' ? `> ${e.text}${e.page ? ` (p. ${e.page})` : ''}${e.note ? `\n\n${e.note}` : ''}` : `Note: ${e.text}`)).join('\n\n') +
+          (pdfCm.length ? `\n\n## Comments\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}` : ''),
       );
     if (i.kind === 'notebook') {
       const pages = (i.sheets ?? []).map((s, n) => {
@@ -309,7 +352,9 @@ server.registerTool(
       return text(`# ${i.title} (notebook — handwriting can't be read here, only typed text)\n\n${pages.join('\n\n')}`);
     }
     if (i.kind !== 'note') return text(`"${i.title}" is a ${i.kind}; only notes can be read here.`);
-    return text(`# ${i.title}\n\n${i.content ?? ''}`);
+    const open = (i.comments ?? []).filter((c) => !c.resolved);
+    const cm = open.length ? `\n\n---\nComments beside the text (comments tool to change them):\n${open.map((c) => `- (${c.id}) on “${c.quote}”: ${c.text}`).join('\n')}` : '';
+    return text(`# ${i.title}\n\n${i.content ?? ''}${cm}`);
   },
 );
 
@@ -575,7 +620,7 @@ server.registerTool(
     if (!want.length) return text(`"${a.pages}" names no pages; the notebook has ${all.length}.`);
     const { bytes, problems } = await notebookPdf(
       want.map((n) => all[n - 1]),
-      { file: async (id) => (existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null) },
+      { file: async (id) => ((await fetchCloudFile(id)) || existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null) }, // files that live only in the cloud are fetched
       { title: i.title, noPaper: a.paper === false },
     );
     const dir = (a.to?.trim() || join(homedir(), 'Downloads')).replace(/^~(?=$|\/)/, homedir());
@@ -616,6 +661,26 @@ server.registerTool(
     },
   },
   async (a) => change((d) => supersetManage(d, a)),
+);
+
+server.registerTool(
+  'comments',
+  {
+    description:
+      'Comments beside a note, page or PDF (in the app they show as blocks next to the words they are on; one switch in the top bar shows or hides all of them). list them, add one on words of a note (quote them exactly as they read) or on a PDF page, edit, resolve, reopen or delete one by id, or restore a deleted one (list shows deleted ones too).',
+    inputSchema: {
+      document: z.string().describe('Title or id of the note, page or PDF'),
+      action: z.enum(['list', 'add', 'edit', 'resolve', 'reopen', 'delete', 'restore']),
+      quote: z.string().optional().describe('add on a note: the words the comment is on, as they read in the note (a few words that appear in it)'),
+      text: z.string().optional().describe('add / edit: the comment'),
+      page: z.number().optional().describe('add on a PDF: the page (the comment sits at the top of that page)'),
+      id: z.string().optional().describe('edit / resolve / reopen / delete / restore: the comment id from "list"'),
+    },
+  },
+  async (a) => {
+    if (a.action === 'list') return text(commentsChange(readData(), a).msg);
+    return change((d) => commentsChange(d, a));
+  },
 );
 
 await server.connect(new StdioServerTransport());

@@ -15,17 +15,20 @@
  *   GET     /api/clipboard/rich  text + pictures of the Mac's clipboard (RTFD from Notes, Pages …), Mac only
  *   GET     /api/backup/list?dir=…  backups found there (+ default folder, drives);  POST /api/backup/restore {path}
  *   GET     /api/sync/status     cloud sync state;  POST /api/sync/config {url?, token?, enabled?};  POST /api/sync/now
+ *   GET     /api/thumbs/<id>     preview picture of a document (always local, synced);  POST /api/thumbs?id=… saves one
+ *   POST    /api/sync/config     also {storage: local|recent|cloud, download: complete|dynamic, crossDevice (owner
+ *                                only), takeRemote};  POST /api/sync/download-all  fetch every file the mode keeps
  *   GET     /api/sync/code       connection code for the iPad / iPhone app (url + token, this Mac only)
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type QuizRequestBody, type TailorRequest } from './claude';
 import { calendarToday, tickHabit } from './calendar';
-import { currentRev, filePath, readData, saveFile, writeData } from './store';
+import { currentRev, filePath, readData, saveFile, saveThumb, thumbPath, writeData } from './store';
 import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
 import { backupNow, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
-import { kick, readSyncConf, saveSyncConf, startSync, syncStatus } from './sync';
+import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncStatus } from './sync';
 import { readRichClipboard } from './clipboard';
 
 startSync();
@@ -87,8 +90,30 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     saveFile(id, await readBody(req));
     return json(res, { ok: true });
   }
+  if (path.startsWith('/api/thumbs/') && req.method === 'GET') {
+    const p = thumbPath(decodeURIComponent(path.slice('/api/thumbs/'.length)));
+    if (!p || !existsSync(p)) {
+      res.statusCode = 404;
+      res.setHeader('Cache-Control', 'no-store');
+      return void res.end();
+    }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=300' });
+    return void createReadStream(p).pipe(res);
+  }
+  if (path === '/api/thumbs' && req.method === 'POST') {
+    try {
+      saveThumb(q.get('id') ?? '', await readBody(req));
+      return json(res, { ok: true });
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 400);
+    }
+  }
   if (path.startsWith('/api/files/') && req.method === 'GET') {
-    const p = filePath(decodeURIComponent(path.slice('/api/files/'.length)));
+    const id = decodeURIComponent(path.slice('/api/files/'.length));
+    const p = filePath(id);
+    // not on this Mac (dynamic download, or it lives in the cloud): fetch it first
+    if (p && !existsSync(p)) await ensureLocal(id);
+    if (p && q.get('preview') !== '1') noteUse(id);
     if (!p || !existsSync(p)) {
       res.statusCode = 404;
       return void res.end();
@@ -183,9 +208,32 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
   if (path === '/api/sync/status') return json(res, syncStatus());
   if (path === '/api/sync/config' && req.method === 'POST') {
     if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
-    const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as { url?: string; token?: string; enabled?: boolean };
-    saveSyncConf({ url: b.url, token: b.token, enabled: b.enabled === undefined ? undefined : !!b.enabled });
+    const b = JSON.parse((await readBody(req)).toString('utf8') || '{}') as {
+      url?: string;
+      token?: string;
+      enabled?: boolean;
+      storage?: string;
+      download?: string;
+      crossDevice?: boolean;
+      takeRemote?: boolean;
+    };
+    if (b.crossDevice !== undefined) {
+      if (!syncStatus().primary) return json(res, { error: 'Only the Mac that owns the cloud can change this.' }, 403);
+      setCrossDevice(!!b.crossDevice);
+    }
+    saveSyncConf({
+      url: b.url,
+      token: b.token,
+      enabled: b.enabled === undefined ? undefined : !!b.enabled,
+      storage: b.storage as never,
+      download: b.download as never,
+      takeRemote: b.takeRemote,
+    });
     return json(res, syncStatus());
+  }
+  if (path === '/api/sync/download-all' && req.method === 'POST') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    return json(res, { queued: downloadAll(), ...syncStatus() });
   }
   if (path === '/api/sync/code') {
     // the iPad / iPhone app connects with this (Settings → Sync → Copy connection code); only from this Mac
