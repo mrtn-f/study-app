@@ -83,6 +83,17 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   an answered card left for Again or right for Good; on the iPhone the grade buttons are big and in thumb reach.
 - **iPhone**: a floating glass tab bar at the bottom with a round Search button (it shrinks to icons while you scroll down); Library shows the files until you open one, then the file fills the screen — tap
   Library again for the files. Splits stack.
+- **iPhone Notes** (`src/native/PhoneNotes.tsx`): its own Notes screen instead of the sidebar: a large "Notes" title,
+  search, ⋯ (import, select, new collection) and New note (compose), collections as coloured chips, Pinned as cards,
+  Temporary, then every note in a list grouped Today / Yesterday / Previous 7 days … One tap opens a note, holding one
+  opens its menu; "‹ All notes" in the note goes back. The format bar scrolls sideways, the note's buttons wrap below.
+- **Touch, not hover**: everything that only appears on hover on the Mac (collection stacks lifting, ⋯ on note cards,
+  the New note box peeking, comment tools, heading fold arrows) is either always shown or skipped, so the first tap
+  always acts (`@media (hover: hover)` in notes.css, the end of mobile.css). A folded navigator on the iPad is a 48 px
+  bar with the sidebar icon; the iPhone never folds it. In portrait the iPad tab bar sits on the left and scrolls
+  sideways instead of running under Search / New / More.
+- **Per device**: the theme, design, folded sidebars and collections, open panels, views and the iPad's tab bar ↔
+  sidebar choice stay on each device; sync carries only content and progress (`src/lib/deviceState.ts`).
 
 ### Not on the iPad / iPhone (they run on the Mac)
 
@@ -138,4 +149,6 @@ the browser's IndexedDB, no sync to the real Mac data unless you connect it). In
 iPhone to see the touch layouts.
 
 If `ios/` is ever regenerated (`npx cap add ios`), re-add `App/SceneDelegate.swift`, the scene manifest + usage
-strings in `App/Info.plist`, the iOS 15 deployment target and the icon (`build/icon-ios.svg`).
+strings in `App/Info.plist`, the iOS 15 deployment target, the icons (`build/icon-ios.svg`; the `AppIcon-<id>` alternate icon sets and
+`ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES`, so Settings → App logo can switch the home screen icon:
+`node scripts/app-icons.mjs`) and the `mystudyAppIcon` message handler in SceneDelegate.swift.

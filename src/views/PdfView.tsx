@@ -21,8 +21,7 @@ import { uid } from '../lib/ids';
 import { Icon } from '../components/Icon';
 import { InkSurface, type InkTool } from '../components/InkSurface';
 import { usePinchZoom } from '../lib/pinch';
-import { CommentGlyph, CommentSidebar, CommentsToggle, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
-import { MOD } from '../components/Search';
+import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
 import { addComment, shown, SHOW_KEY, RESOLVED_KEY } from '../lib/comments';
 
 
@@ -240,13 +239,13 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
     setSel(null);
     window.getSelection()?.removeAllRanges();
   };
-  // ⌥⌘M: comment on the selected text
+  // ⌥⌘C: comment on the selected text
   const selRef = useRef(sel);
   selRef.current = sel;
   useEffect(() => {
     if (!active) return;
     const key = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || !e.altKey || e.code !== 'KeyM' || !selRef.current) return;
+      if (!isCommentKey(e) || !selRef.current) return;
       e.preventDefault();
       addComment_(selRef.current);
     };
@@ -263,7 +262,8 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel]);
-  const cmLit = cmActive ?? cmHover;
+  const cmQuiet = (id: string) => !shown(ui) || !!item.comments?.find((c) => c.id === id)?.hoverOnly;
+  const cmLit = cmHover ?? (cmActive && !cmQuiet(cmActive) ? cmActive : null);
   const cmOn = shown(ui);
 
   const jumpTo = (e: Excerpt) => {
@@ -364,7 +364,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
                   tool={inkTool}
                   color={tool === 'marker' ? markerColor : penColor}
                   marks={excerpts.filter((e) => e.page === i + 1)}
-                  cmarks={(item.comments ?? []).filter((c) => c.page === i + 1 && (c.id === cmFlash || (cmOn && !c.resolved && (!c.hoverOnly || c.id === cmLit))))}
+                  cmarks={[...(item.comments ?? []), ...(item.deletedComments ?? []).filter((c) => c.id === cmFlash)].filter((c) => c.page === i + 1 && (c.id === cmFlash || c.id === cmLit || (cmOn && !c.resolved && !c.hoverOnly)))}
                   cmFlash={cmFlash}
                   cmLit={cmLit}
                   onCmark={(id) => setCmActive(id)}
@@ -391,7 +391,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
             >
               <Icon name="columns" size={14} /> Excerpt
             </button>
-            <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={() => addComment_(sel)} title={`Comment  ${MOD}⌥M`}>
+            <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={() => addComment_(sel)} title={`Comment  ${COMMENT_KEY}`}>
               <CommentGlyph size={14} /> Comment
             </button>
           </div>

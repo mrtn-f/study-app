@@ -265,6 +265,10 @@ function SyncSettings() {
         Keeps MyStudy the same on all your devices through your own Azure storage. Changes show up on the other devices within a few seconds. Set up the backend once with{' '}
         <code>npm run azure:deploy</code> (fills in the address and key below).
       </p>
+      <p className="muted">
+        What syncs: your files, pages, notes, collections, flashcards and their progress, quizzes, comments and the Bin. What stays on each device: the
+        design and colour theme, folded sidebars and collections, open panels and tabs, views and sorting.
+      </p>
       <div className="set-row">
         <div>
           <b>Sync with the cloud</b>
@@ -876,6 +880,7 @@ function CommentSettings() {
   const { ui, setUi } = useUi();
   const on = ui['comments.confirmResolve'] === '1';
   const shownAll = ui['comments.show'] !== '0';
+  const gone = ui['comments.showDeleted'] !== '0';
   return (
     <section className="set-group">
       <h2>Comments</h2>
@@ -901,6 +906,22 @@ function CommentSettings() {
           {([true, false] as const).map((v) => (
             <button key={String(v)} role="radio" aria-checked={shownAll === v} className={shownAll === v ? 'on' : ''} onClick={() => setUi('comments.show', v ? '1' : '0')}>
               {v ? 'Shown' : 'Hidden'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Deleted comments in the history</b>
+          <p className="muted">
+            {gone ? 'The comment history lists deleted comments too, each with a button that restores it.' : 'The comment history leaves deleted comments out.'} They are kept either way, so
+            turning this back on shows them again.
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Deleted comments in the history">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={gone === v} className={gone === v ? 'on' : ''} onClick={() => setUi('comments.showDeleted', v ? '1' : '0')}>
+              {v ? 'Show' : 'Hide'}
             </button>
           ))}
         </div>

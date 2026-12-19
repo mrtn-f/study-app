@@ -36,7 +36,7 @@ import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design, StartStyle } from './types';
 import { THEMES, applyTheme, themeOf } from './lib/themes';
-import { LogoMark, hasPicture, useLogo, useLogoFavicon } from './components/AppLogo';
+import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -90,6 +90,7 @@ function Shell() {
     document.documentElement.dataset.lineSpacing = spacing;
   }, [spacing]);
   useLogoFavicon();
+  useNativeAppIcon();
 
   // keyboard: letters switch pages (⌥⌘S Start, ⌥⌘L Library …, lib/shortcuts.ts); ⌘1 … ⌘0 run favourite actions
   const ctx = useActionCtx();

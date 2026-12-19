@@ -5,6 +5,8 @@
  *   only here changed   → PUT to the cloud (baseRev = last cloud rev; 409 → merged next round)
  *   only cloud changed  → download, replace the local copy (the store reloads within 2.5 s)
  *   both changed        → merged item by item (src/lib/merge.ts) and uploaded
+ *   interface state     → never leaves the device (src/lib/deviceState.ts): what goes up is `cloudCopy`, what comes
+ *                         down gets this device's design, theme and `settings.ui` back (`withDevice`)
  *   files (PDFs …)      → uploaded once when an item references them; downloaded when missing here (on demand for
  *                         one file via ensureFile, all of them in the background after a pull)
  *   storage             → src/lib/storageModes.ts: all files here too (default) / last 30 days / all in the cloud;
@@ -18,6 +20,7 @@ import { merge3 } from '../lib/merge';
 import { fileIdsOf } from '../lib/files';
 import { crossDeviceOn, downloadMode, planFiles, storageCounts, storageMode, thumbFiles, thumbId, type DownloadMode, type StorageMode } from '../lib/storageModes';
 import { deviceStore } from './storage';
+import { cloudCopy, sameContent, withDevice } from '../lib/deviceState';
 
 export interface Conf {
   url: string;
@@ -60,7 +63,8 @@ export async function saveLocal(doc: Doc) {
 }
 
 const saveState = () => void deviceStore().writeText('sync-state.json', JSON.stringify(state));
-const saveBase = (d: Doc) => {
+const saveBase = (doc: Doc) => {
+  const d = cloudCopy(doc);
   base = d;
   void deviceStore().writeText('sync-base.json', JSON.stringify(d));
 };
@@ -231,7 +235,7 @@ export function ensureFile(id: string): Promise<boolean> {
 let busy = false;
 let lastRemote = 0;
 let lastFiles = 0;
-const same = (a: Doc, b: Doc) => JSON.stringify({ ...a, rev: 0 }) === JSON.stringify({ ...b, rev: 0 });
+const same = (a: Doc, b: Doc) => sameContent(a, b);
 
 export async function kick() {
   // a round already running: wait for it, then run a full one
@@ -253,7 +257,8 @@ async function roundNow(force = false) {
   busy = true;
   const writeLocal = async (doc: Doc) => {
     const rev = Number(localDoc?.rev ?? 0) + 1;
-    await saveLocal({ ...doc, rev });
+    // the cloud's content with this device's own interface state (sidebars, theme, …) kept
+    await saveLocal({ ...withDevice(doc, localDoc), rev });
     state.local = rev;
     state.remote = Number(doc.rev ?? 0);
     saveBase(doc);
@@ -299,8 +304,13 @@ async function roundNow(force = false) {
     state.uploaded = [...uploaded];
   };
   const push = async (L: Doc) => {
+    // only the interface changed here (a sidebar folded, another theme): nothing to upload
+    if (base && state.remote !== undefined && same(L, base)) {
+      state.local = Number(L.rev ?? 0);
+      return;
+    }
     await pushFiles(L);
-    const res = await call('/api/data', { method: 'PUT', body: JSON.stringify({ baseRev: state.remote ?? 0, data: L }) });
+    const res = await call('/api/data', { method: 'PUT', body: JSON.stringify({ baseRev: state.remote ?? 0, data: cloudCopy(L) }) });
     if (res.status === 409) return;
     if (!res.ok) throw new Error(`upload failed (${res.status})`);
     const { rev } = (await res.json()) as { rev: number };
@@ -315,7 +325,7 @@ async function roundNow(force = false) {
     return (await res.json()) as Doc;
   };
   const conflict = async (L: Doc, remote: Doc) => {
-    const merged = merge3(base, L, remote) as Doc;
+    const merged = merge3(base && cloudCopy(base), cloudCopy(L), cloudCopy(remote)) as Doc;
     await writeLocal({ ...merged, rev: remote.rev });
     if (localDoc) await push(localDoc);
   };

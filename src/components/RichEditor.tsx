@@ -17,7 +17,7 @@ import { toast } from './Toast';
 import { codeText, htmlToMarkdown } from '../lib/htmlToMarkdown';
 import { Icon } from './Icon';
 import { MOD } from './Search';
-import { CommentGlyph } from './Comments';
+import { COMMENT_KEY, CommentGlyph } from './Comments';
 import { HeadingFolds } from './HeadingFolds';
 import { toggleList, unnest, type ListKind } from '../lib/editorLists';
 import { createHistory, type EditorHistory } from '../lib/editorHistory';
@@ -2423,7 +2423,7 @@ export function RichEditor({
               <MoveGlyph />
             </button>
             {onComment && (
-              <button onClick={() => (setBubble(null), onComment())} title={`Comment  ${MOD}⌥M`} aria-label="Comment">
+              <button onClick={() => (setBubble(null), onComment())} title={`Comment  ${COMMENT_KEY}`} aria-label="Comment">
                 <CommentGlyph size={15} />
               </button>
             )}
