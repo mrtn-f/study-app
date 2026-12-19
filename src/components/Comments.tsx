@@ -220,6 +220,24 @@ export interface CommentHandle {
 /** width the column needs on the right of a scroller of width w (0 = no room: comments only via the switch's count) */
 const roomFor = (w: number) => (w >= 980 ? 300 : w >= 640 ? 240 : w >= 420 ? 200 : 0);
 
+/**
+ * Room for the "On this page" bars (PageMinimap) at the scroller's right edge, which the comment column must clear by
+ * `bars` px. In order: (1) the column moves left into free space beside the text (the text stays); (2) else the text
+ * moves aside too (extra right padding), while it keeps at least `minText` px; (3) else the comments get narrower.
+ * `room` = the column's room (padding), `textMax` = the text's max width (0 = full width page).
+ */
+export function fitBesideBars(o: { width: number; room: number; bars: number; textMax: number; canShrink: boolean; minText?: number }) {
+  const { width, room, bars, textMax, canShrink } = o;
+  const minText = o.minText ?? 480;
+  if (!bars || !room) return { shift: 0, pad: 0, room };
+  const avail = width - 80 - room; // text box with the usual 40 px each side
+  // free space right of a centred text that doesn't fill its box
+  const slack = textMax ? Math.max(0, (avail - textMax) / 2) : 0;
+  if (slack >= bars) return { shift: bars, pad: 0, room };
+  if (avail - bars >= minText || !canShrink) return { shift: bars, pad: Math.ceil(bars - slack), room };
+  return { shift: bars, pad: 0, room: room - bars };
+}
+
 export function TextComments({
   item,
   root,
@@ -227,6 +245,7 @@ export function TextComments({
   skip,
   pill = true,
   handle,
+  bars = 0,
 }: {
   item: Item;
   /** the element holding the rendered text */
@@ -238,6 +257,8 @@ export function TextComments({
   /** show the small "Comment" pill over a selection (read view); the Text editor has a button in its own menu */
   pill?: boolean;
   handle?: React.MutableRefObject<CommentHandle | null>;
+  /** px the column must keep clear of the scroller's right edge for the "On this page" bars (0 = none) */
+  bars?: number;
 }) {
   const { update } = useStore();
   const { ui, setUi } = useUi();
@@ -253,6 +274,7 @@ export function TextComments({
   const [fresh, setFresh] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [room, setRoom] = useState(0);
+  const [hostW, setHostW] = useState(0);
   const [sel, setSel] = useState<DOMRect | null>(null);
   const ranges = useRef<Record<string, Range>>({});
   const me = useMemo(() => Symbol('comments'), []);
@@ -283,6 +305,7 @@ export function TextComments({
     mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
     const ro = new ResizeObserver(() => {
       setRoom(roomFor(host.clientWidth));
+      setHostW(host.clientWidth);
       bump();
     });
     ro.observe(root);
@@ -293,13 +316,20 @@ export function TextComments({
   // hidden comments stay as small boxes with a comment icon (mini), which open on hover
   const mini = !on;
   const visible = room > 0 && list.length > 0;
-  const space = mini ? MINI_ROOM : room;
-  // the room on the right: a CSS variable on the scroller (React doesn't own it, so it stays)
+  // beside the "On this page" bars: move the column left, then the text, then narrow the column (fitBesideBars)
+  const wide = !!host?.closest('.note-view.wide');
+  const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : 760, canShrink: !mini });
+  const space = fit.room + fit.pad;
+  // the room on the right: CSS variables on the scroller (React doesn't own them, so they stay)
   useLayoutEffect(() => {
     if (!host) return;
     host.style.setProperty('--cm-room', visible ? `${space}px` : '0px');
-    return () => void host.style.removeProperty('--cm-room');
-  }, [host, visible, space]);
+    host.style.setProperty('--cm-shift', `${fit.shift}px`);
+    return () => {
+      host.style.removeProperty('--cm-room');
+      host.style.removeProperty('--cm-shift');
+    };
+  }, [host, visible, space, fit.shift]);
 
   // find every comment's words, underline them, and note how far down they are
   useLayoutEffect(() => {
@@ -434,7 +464,7 @@ export function TextComments({
           want={want}
           active={act}
           fresh={fresh}
-          width={room - 36}
+          width={fit.room - 36}
           mini={mini}
           onActive={setActive}
           onHover={setHover}

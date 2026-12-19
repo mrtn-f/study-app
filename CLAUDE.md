@@ -147,6 +147,7 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 with the connector's `comments` tool), UI in `src/components/Comments.tsx` + `src/styles/comments.css`. A note comment is
 anchored to its words (`quote` + `prefix`, matched ignoring whitespace, so read view / Text editor / Notes editor agree);
 nothing is written into the Markdown. The words are underlined with the CSS Custom Highlight API (`::highlight(mystudy-comment)`).
+Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it moves left into free space first, then the text moves aside, then the column narrows (`fitBesideBars`, `--cm-shift`).
 PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks sit in a column on the right of the scroller,
 which gets `--cm-room` as extra right padding (PdfView fits pages to the width without it); `layoutBlocks` keeps them level
 with their words without overlapping (the active one exactly). **One switch for all**: `ui['comments.show']` ('0' = hidden),
