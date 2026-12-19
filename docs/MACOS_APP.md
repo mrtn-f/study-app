@@ -30,4 +30,6 @@ Other scripts:
   through the usual rev polling. Window size: `window-state.json` next to it. Electron's cache: `shell/`.
 - The Claude connector bundle ships inside the app (`Contents/Resources/mcp/study-mcp.mjs`).
 - File menu: Show Data Folder, Show Backups. Links to other sites open in the default browser.
-- Icon: `build/icon.svg` → `build/icon.png` (1024 px; electron-builder makes the `.icns`).
+- Icon: `build/icon.svg` → `build/icon.png` (1024 px; electron-builder makes the `.icns`) = the default logo, Calm μ.
+  Settings → App logo switches the Dock and Finder icon at run time (`electron/appIcon.ts`, pictures in
+  `build/app-icons/`). All icon pictures come from `node scripts/app-icons.mjs`.

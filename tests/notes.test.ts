@@ -109,3 +109,24 @@ describe('pinned order', () => {
     expect(moveToLibrary(placePinned(mk(), 'c', 'a'), 'c', null).items.find((i) => i.id === 'c')!.pinOrder).toBeUndefined();
   });
 });
+
+import { setFoldLocks, startFolds } from '../src/lib/foldLocks';
+describe('locked folds', () => {
+  it('a page opens with only its locked sections folded, a remount keeps what was open', () => {
+    expect([...startFolds(undefined, ['H2:A:0'])]).toEqual(['H2:A:0']);
+    expect([...startFolds(new Set(['H2:B:0']), ['H2:A:0'])].sort()).toEqual(['H2:A:0', 'H2:B:0']);
+    expect(startFolds(undefined, undefined).size).toBe(0);
+  });
+  it('locks and unlocks on the item without touching updatedAt, dropping locks of vanished headings', () => {
+    const n = newNote({ content: '## A\n\nx\n\n## B\n\ny' });
+    const d = { ...emptyDataset(), items: [n] };
+    const a = setFoldLocks(d, n.id, ['H2:A:0'], true);
+    expect(a.items[0].foldLocks).toEqual(['H2:A:0']);
+    expect(a.items[0].updatedAt).toBe(n.updatedAt);
+    expect(setFoldLocks(a, n.id, ['H2:A:0'], true)).toBe(a);
+    const b = setFoldLocks(a, n.id, ['H2:B:0'], true, ['H2:B:0']);
+    expect(b.items[0].foldLocks).toEqual(['H2:B:0']);
+    expect(setFoldLocks(b, n.id, ['H2:B:0'], false).items[0].foldLocks).toBeUndefined();
+    expect(setFoldLocks(d, 'nope', ['x'], true)).toBe(d);
+  });
+});

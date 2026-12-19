@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
 import { NATIVE } from '../native/platform';
+import { usePhone } from '../native/PhoneShell';
 import type { Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
@@ -57,7 +58,9 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   // Notes: ⌘-click / ⇧-click picks several notes (the bar at the bottom acts on them, notes/Selection.tsx)
   const sel = useNoteSelection();
   const prefix = isPages ? 'pnav' : 'nav';
-  const collapsed = ui[`${prefix}.collapsed`] === '1';
+  // the iPhone shows the navigator as a full screen list (or not at all): there is nothing to collapse it into
+  const phone = usePhone();
+  const collapsed = ui[`${prefix}.collapsed`] === '1' && !phone;
   const open = useMemo(() => new Set((ui[`${prefix}.open`] ?? '').split(',').filter(Boolean)), [ui, prefix]);
   const toggle = (id: string, force?: boolean) => {
     const s = new Set(open);
@@ -253,8 +256,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   if (hoverMode) return <LiquidNav hold={busy}>{full('overlay')}</LiquidNav>;
   if (collapsed)
     return (
-      <button className="navigator slim" onClick={() => setUi(`${prefix}.collapsed`, '0')} aria-label="Open the navigator" title="Open the navigator">
-        <Icon name="chevronRight" size={12} stroke={2.4} />
+      <button className="navigator slim" onClick={() => setUi(`${prefix}.collapsed`, '0')} aria-label={isPages ? 'Show the notes sidebar' : 'Show the files sidebar'} title="Open the navigator">
+        <Icon name={NATIVE ? 'sidebar' : 'chevronRight'} size={NATIVE ? 20 : 12} stroke={NATIVE ? 1.9 : 2.4} />
       </button>
     );
   return full('');
@@ -414,7 +417,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             <Icon name="search" size={14} stroke={2.2} />
             <input placeholder={isPages ? 'Find a note' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
-          {!hoverMode && (
+          {!hoverMode && !phone && (
             <button className="nav-collapse" onClick={() => setUi(`${prefix}.collapsed`, '1')} aria-label="Collapse the navigator" title="Collapse">
               <Icon name="chevronLeft" size={14} stroke={2.2} />
             </button>
@@ -490,6 +493,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             </>
           )}
         </div>
+        {/* touch screens have no hover, so no "Auto minimize" there */}
+        {!NATIVE && (
         <div className="nav-foot">
           <button
             className="nav-mode"
@@ -503,6 +508,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             Auto minimize
           </button>
         </div>
+        )}
         {newPage &&
           (isPages ? (
             <NewPagePop at={newPage} space={space} folderId={selFolder} onClose={() => setNewPage(null)} onCreate={createPage} />

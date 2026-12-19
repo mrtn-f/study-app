@@ -1,10 +1,11 @@
 /*
  * Pure dataset changes behind the connector's tools for quizzes, the Notes section (Pages), the Bin, supersets and
- * Library files and folders (library_organize).
+ * Library files and folders (library_organize) and comments beside notes and PDFs (comments).
  * mcp/server.ts wires them to MCP tools; tests/connector.test.ts covers them. Each returns the new dataset (unchanged
  * when nothing could be done) and the message Claude gets back.
  */
-import type { BinEntry, Dataset, DeckGroup, Folder, Item, QuizSet } from '../src/types';
+import type { BinEntry, Dataset, DeckGroup, Folder, Item, NoteComment, QuizSet } from '../src/types';
+import { addComment, patchComment, removeComment, resolveComment, restoreComment, strip, tidyQuote } from '../src/lib/comments';
 import { binOf, daysLeft, restoreOf } from '../src/lib/bin';
 import { toCardMarkdown } from '../src/lib/cardFormat';
 import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
@@ -12,6 +13,7 @@ import { decksInGroup, ensureGroupPath, groupPath, moveGroup, pathLabel, removeG
 import { folderPath, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
 import { uid } from '../src/lib/ids';
 import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
+import { setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
 import { DECK_COLORS } from '../src/lib/palette';
 import { placePinned, sortPinned } from '../src/lib/notes';
 import { copyEntries, moveEntries, renameEntry, type Picked } from '../src/lib/explorer';
@@ -145,6 +147,8 @@ export interface PageChange {
   pinned?: boolean;
   /** place among the pinned notes, 1 = first (pins the note if needed), like dragging it in the app */
   pin_position?: number;
+  /** add to (true) / take off (false) the ⌘N sidebar */
+  sidebar?: boolean;
   /** one of TEMP_LABELS, or 'keep' to make it permanent */
   temporary?: string;
   collection?: string;
@@ -221,6 +225,11 @@ export function pageOrganize(d0: Dataset, a: PageChange, now = Date.now()): Out 
   if (a.pinned !== undefined) {
     patch.pinned = a.pinned || undefined;
     done.push(a.pinned ? 'pinned' : 'unpinned');
+  }
+  if (a.sidebar !== undefined) {
+    const on = sidebarIds(d).includes(page.id);
+    if (on !== a.sidebar) d = setSidebar(d, page.id, a.sidebar);
+    done.push(a.sidebar ? 'on the ⌘N sidebar' : 'off the ⌘N sidebar');
   }
   if (a.temporary !== undefined) {
     if (lc(a.temporary) === 'keep') {
@@ -459,4 +468,73 @@ export function libraryOrganize(d0: Dataset, a: LibraryChange): Out {
   const id = r.ids.folders[0] ?? r.ids.items[0];
   const copy = r.data.folders.find((f) => f.id === id)?.name ?? r.data.items.find((i) => i.id === id)?.title;
   return { d: r.data, msg: `Copied ${label} to ${where} as "${copy}" (${id}).` };
+}
+
+/* ------------------------------------------------------------------------------------------------ comments */
+
+export interface CommentChange {
+  /** note, page or PDF: title or id */
+  document: string;
+  action: 'list' | 'add' | 'edit' | 'resolve' | 'reopen' | 'delete' | 'restore';
+  /** add: the words to comment on (notes: as they read in the note; PDFs: optional) */
+  quote?: string;
+  /** add / edit: the comment */
+  text?: string;
+  /** PDFs (add): the page it is on */
+  page?: number;
+  /** edit / resolve / reopen / delete / restore: the comment's id (from list) */
+  id?: string;
+}
+
+/** a note's Markdown as it reads (signs that are only syntax left out), without whitespace — to check a quote */
+const plain = (md: string) => strip(md.replace(/\\(.)/g, '$1').replace(/!?\[\[?([^\]]*)\]?\]\([^)]*\)/g, '$1').replace(/[*_=`#>~|[\]]/g, ''));
+
+export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: string } {
+  const docs = d.items.filter((i) => !i.draft && (i.kind === 'note' || i.kind === 'pdf'));
+  const { hit, err } = pick(docs, a.document, (i) => i.title, 'note or PDF');
+  if (!hit) return { d, msg: err! };
+  const list = hit.comments ?? [];
+  const day = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
+  const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on “${c.quote}”: ${c.text}`;
+  if (a.action === 'list') {
+    const gone = hit.deletedComments ?? [];
+    if (!list.length && !gone.length) return { d, msg: `"${hit.title}" has no comments.` };
+    const del = gone.length ? `\nDeleted (restore with action "restore"):\n${gone.map((c) => `${label(c)} [deleted ${day(c.deletedAt ?? c.createdAt)}]`).join('\n')}` : '';
+    return { d, msg: `Comments on "${hit.title}" (${list.filter((c) => !c.resolved).length} open):\n${list.map(label).join('\n') || '(none)'}${del}` };
+  }
+  if (a.action === 'add') {
+    const body = a.text?.trim();
+    if (!body) return { d, msg: 'Pass the comment as "text".' };
+    const quote = tidyQuote(a.quote ?? '');
+    if (hit.kind === 'note') {
+      if (!quote) return { d, msg: 'Pass "quote": the words of the note the comment is on.' };
+      const q = plain(quote);
+      const txt = plain(hit.content ?? '');
+      if (!q || !txt.includes(q)) return { d, msg: `"${quote}" isn't in "${hit.title}". Quote words exactly as they read in the note (notes_read shows it).` };
+    }
+    const page = hit.kind === 'pdf' ? Math.min(Math.max(1, Math.round(a.page ?? 1)), hit.pages ?? Infinity) : undefined;
+    const c: NoteComment = {
+      id: uid('cm'),
+      quote: quote || (page ? `Page ${page}` : ''),
+      text: body,
+      createdAt: Date.now(),
+      // PDFs: the connector can't see where words are on the page, so the comment sits at the top of the page
+      ...(page ? { page, rects: [[0.06, 0.04, 0, 0]] as [number, number, number, number][] } : {}),
+    };
+    return { d: addComment(d, hit.id, c), msg: `Comment added to "${hit.title}" (${c.id}); it shows beside ${page ? `page ${page}` : `“${c.quote}”`} in the app.` };
+  }
+  if (a.action === 'restore') {
+    const g = hit.deletedComments?.find((x) => x.id === a.id?.trim());
+    if (!g) return { d, msg: `No deleted comment ${a.id ? `"${a.id}" ` : ''}on "${hit.title}". Use action "list" to see the ids.` };
+    return { d: restoreComment(d, hit.id, g.id), msg: `Comment on “${g.quote}” restored beside the text.` };
+  }
+  const c = list.find((x) => x.id === a.id?.trim());
+  if (!c) return { d, msg: `No comment ${a.id ? `"${a.id}" ` : ''}on "${hit.title}". Use action "list" to see the ids.` };
+  if (a.action === 'delete') return { d: removeComment(d, hit.id, c.id), msg: `Comment on “${c.quote}” deleted (kept in the history: action "restore" brings it back).` };
+  if (a.action === 'edit') {
+    if (!a.text?.trim()) return { d, msg: 'Pass the new comment as "text".' };
+    return { d: patchComment(d, hit.id, c.id, { text: a.text.trim() }), msg: `Comment on “${c.quote}” changed.` };
+  }
+  const resolved = a.action === 'resolve';
+  return { d: resolveComment(d, hit.id, c.id, resolved), msg: `Comment on “${c.quote}” ${resolved ? 'marked done (it stays in the comment history)' : 'reopened'}.` };
 }

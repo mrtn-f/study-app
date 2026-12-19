@@ -44,3 +44,19 @@ describe('connection code', () => {
     expect(decodeCode('hello')).toBeNull();
   });
 });
+
+describe('iPhone Notes screen', () => {
+  it('groups notes by date like Apple Notes', async () => {
+    const { byDate, dateGroup } = await import('../src/lib/notes');
+    const now = new Date(2026, 11, 19, 10).getTime();
+    const d = (days: number) => now - days * 86_400_000;
+    expect(dateGroup(d(0), now)).toBe('Today');
+    expect(dateGroup(d(1), now)).toBe('Yesterday');
+    expect(dateGroup(d(3), now)).toBe('Previous 7 days');
+    expect(dateGroup(d(20), now)).toBe('Previous 30 days');
+    expect(dateGroup(new Date(2026, 1, 3).getTime(), now)).toBe('February');
+    expect(dateGroup(new Date(2025, 4, 3).getTime(), now)).toBe('May 2025');
+    const groups = byDate([{ updatedAt: d(0) }, { updatedAt: d(0) }, { updatedAt: d(1) }, { updatedAt: d(40) }], now);
+    expect(groups.map((g) => [g.label, g.notes.length])).toEqual([['Today', 2], ['Yesterday', 1], ['November', 1]]);
+  });
+});

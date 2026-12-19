@@ -4,6 +4,7 @@
  * that generator. Sits right of the text column; where there is no room it shrinks to numbered buttons at the pane's
  * right edge, which open into the full list on hover. Portalled to <body> like the editor's other popovers.
  */
+import { useUi } from '../store';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { lineGenKeyLabel, MAX_LINEGEN_KEYS } from '../lib/lineGen';
@@ -18,16 +19,22 @@ const KIND: Record<string, string> = { todo: 'To-dos', ul: 'Bullets', ol: 'Numbe
 const W = 216;
 
 function scrollPane(el: HTMLElement): HTMLElement | null {
+  // the pane that scrolls; a short page's pane doesn't scroll yet, but still bounds the dock (sidebars beside it)
+  let first: HTMLElement | null = null;
   for (let p = el.parentElement; p; p = p.parentElement) {
     const o = getComputedStyle(p).overflowY;
-    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+    if (o !== 'auto' && o !== 'scroll') continue;
+    if (p.scrollHeight > p.clientHeight) return p;
+    first ??= p;
   }
-  return null;
+  return first;
 }
 
 export function LineGenDock({ root, gens, onJump }: { root: HTMLElement | null; gens: DockEntry[]; onJump: (el: HTMLElement) => void }) {
   const [pos, setPos] = useState<{ left: number; top: number; narrow: boolean; right: number } | null>(null);
   const [focused, setFocused] = useState<HTMLElement | null>(null);
+  // the comment history sidebar and the comment column take the space on the right: fold into the slim dock then
+  const sideOpen = useUi().ui['comments.side'] === '1';
 
   useEffect(() => {
     if (!root || !gens.length) return setPos(null);
@@ -42,9 +49,10 @@ export function LineGenDock({ root, gens, onJump }: { root: HTMLElement | null; 
         if (!root.isConnected || !r.width || r.bottom < top + 60 || top > Math.min(pr.bottom, window.innerHeight) - 60) return setPos(null);
         const first = root.firstElementChild as HTMLElement | null;
         const contentRight = first ? first.getBoundingClientRect().right : r.right;
-        const edge = Math.min(pr.right, window.innerWidth);
+        const cmRoom = pane ? parseFloat(pane.style.getPropertyValue('--cm-room')) || 0 : 0;
+        const edge = Math.min(pr.right - cmRoom, window.innerWidth);
         const room = edge - contentRight;
-        const narrow = room < W + 28;
+        const narrow = room < W + 28 || sideOpen || cmRoom > 0;
         setPos({ left: contentRight + Math.min(44, (room - W) / 2), right: window.innerWidth - edge + 10, top, narrow });
       });
     };
@@ -59,7 +67,7 @@ export function LineGenDock({ root, gens, onJump }: { root: HTMLElement | null; 
       window.removeEventListener('resize', place);
       ro.disconnect();
     };
-  }, [root, gens.length]);
+  }, [root, gens.length, sideOpen]);
 
   useEffect(() => {
     if (!root) return;

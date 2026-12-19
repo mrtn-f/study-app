@@ -1,0 +1,368 @@
+/* Comments beside notes, pages and PDFs (components/Comments.tsx) */
+
+:root {
+  --cm: #f0a73a;
+  --cm-soft: #f0a73a33;
+  --cm-strong: #f0a73a66;
+}
+
+/* room on the right of the scroller for the column (--cm-room is set by the component while comments are shown) */
+.note-read { position: relative; padding-right: calc(40px + var(--cm-room, 0px)); }
+.note-view.narrow .note-read { padding-right: calc(20px + var(--cm-room, 0px)); }
+.ne-scroll { padding-right: var(--cm-room, 0px); }
+.pdf-body .pdf-scroll { position: relative; padding-right: calc(24px + var(--cm-room, 0px)); }
+.note-read, .ne-scroll, .pdf-scroll { transition: padding-right 0.28s cubic-bezier(0.3, 0.7, 0.2, 1); }
+/* the column is not part of the centred text column */
+.note-read > .cm-col, .mode-read .note-read > .cm-col, .note-rich > .cm-col { max-width: none; margin: 0; }
+
+/* the words a comment is on */
+::highlight(mystudy-comment) { background-color: var(--cm-soft); text-decoration: underline 2px var(--cm); text-underline-offset: 3px; }
+::highlight(mystudy-comment-on) { background-color: var(--cm-strong); text-decoration: underline 2px var(--cm); text-underline-offset: 3px; }
+
+/* ------------------------------------------------------------------ the column + blocks */
+.cm-col {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  z-index: 4;
+  pointer-events: none;
+  animation: cmIn 0.28s ease-out;
+}
+.cm-link {
+  position: absolute;
+  left: -40px;
+  width: 30px;
+  overflow: visible;
+  pointer-events: none;
+  animation: cmLink 0.15s ease-out;
+}
+.cm-link path { fill: none; stroke: var(--cm); stroke-width: 1.6; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: 0.85; }
+@keyframes cmLink { from { opacity: 0; } }
+@keyframes cmIn {
+  from { opacity: 0; transform: translateX(12px); }
+}
+.cm-block {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  pointer-events: auto;
+  box-sizing: border-box;
+  padding: 9px 11px 7px 13px;
+  border-radius: 12px;
+  background: var(--panel-solid, #fff);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line), 0 6px 18px -10px #0006;
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: default;
+  transition: transform 0.26s cubic-bezier(0.3, 0.7, 0.2, 1), box-shadow 0.12s, margin 0.12s, opacity 0.12s;
+}
+.cm-block::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--cm);
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+.cm-block:hover { box-shadow: 0 0 0 1px var(--line-strong, var(--line)), 0 8px 22px -10px #0007; }
+.cm-block.on {
+  margin-left: -10px;
+  margin-right: 10px;
+  box-shadow: 0 0 0 1.5px var(--cm), 0 14px 30px -12px #0008;
+  z-index: 2;
+}
+.cm-block.on::before { opacity: 1; }
+.cm-block.resolved { opacity: 0.6; }
+.cm-block.resolved::before { background: var(--faint); }
+.cm-block.lost::before { background: var(--faint); }
+.cm-quote {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-style: italic;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cm-lost { font-style: normal; font-weight: 600; }
+.cm-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a long comment: five lines, the last one ending early with "… more" (cut in Block) */
+.cm-more {
+  border: 0;
+  padding: 0 0 0 0.3em;
+  margin: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.cm-more:hover { text-decoration: underline; }
+.cm-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-height: 22px; }
+.cm-when { font-size: 11px; color: var(--faint); }
+.cm-tools { margin-left: auto; display: flex; gap: 1px; opacity: 0; transition: opacity 0.15s; }
+.cm-block:hover .cm-tools, .cm-tools:focus-within { opacity: 1; }
+.cm-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.cm-icon:hover { background: var(--btn-bg); color: var(--text); }
+.cm-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 34px;
+  max-height: 260px;
+  resize: none;
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cm-acts { display: flex; justify-content: flex-end; gap: 6px; margin: 7px 0 2px; }
+.cm-btn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--btn-bg);
+  color: var(--btn-ink, var(--text));
+}
+.cm-btn:hover { background: var(--btn-hover, var(--btn-bg)); }
+.cm-btn.primary { background: var(--cm); color: #3a2604; }
+.cm-btn.primary:disabled { opacity: 0.45; }
+.cm-resolved-toggle {
+  position: absolute;
+  left: 4px;
+  pointer-events: auto;
+  font-size: 11.5px;
+  color: var(--faint);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.cm-resolved-toggle:hover { background: var(--btn-bg); color: var(--text); }
+
+/* ------------------------------------------------------------------ the top-bar switch */
+.cm-toggle { position: relative; }
+.cm-count {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--cm);
+  color: #3a2604;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.cm-toggle:not(.on) .cm-count { background: var(--faint); color: var(--bg); }
+/* a slash across the bubble while comments are hidden */
+.cm-off {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 1.8px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(-40deg);
+  box-shadow: 0 0 0 1.5px var(--panel-solid, #fff);
+}
+
+/* ------------------------------------------------------------------ "Comment" over a selection (read view) */
+.cm-pill {
+  position: fixed;
+  z-index: 70;
+  transform: translateX(-50%);
+  animation: toastIn 0.16s ease-out;
+}
+.cm-pill button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--panel-solid, #fff);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 22px -8px #0007;
+}
+.cm-pill kbd { font-size: 10.5px; opacity: 0.6; }
+
+/* ------------------------------------------------------------------ PDFs: marks on the page */
+.cmarks { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.cmark {
+  position: absolute;
+  background: var(--cm-soft);
+  border-bottom: 2px solid var(--cm);
+  mix-blend-mode: multiply;
+  transition: background 0.2s;
+}
+.cmark.on { background: var(--cm-strong); }
+.cmark-tab {
+  position: absolute;
+  right: -21px;
+  width: 8px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--cm);
+  box-shadow: 0 0 0 1px #0002;
+  z-index: 3;
+  cursor: pointer;
+}
+.cmark-tab.on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--cm); }
+.excerpt-pop { display: flex; gap: 6px; }
+
+/* ------------------------------------------------------------------ underline checkbox (top right of a block) */
+.cm-ul {
+  opacity: 0;
+  transition: opacity 0.15s;
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.cm-ul input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.cm-ul span {
+  width: 13px;
+  height: 13px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  border: 1.5px solid var(--faint);
+  transition: background 0.15s, border-color 0.15s;
+}
+.cm-ul input:checked + span {
+  border-color: var(--cm);
+  background: var(--cm) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233a2604' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E") center / 10px no-repeat;
+}
+.cm-ul input:focus-visible + span { box-shadow: 0 0 0 2px var(--accent-soft); }
+.cm-block .cm-quote { padding-right: 20px; }
+
+/* the checkbox only shows while pointing at the block (or the block is active / focused) */
+.cm-block:hover .cm-ul, .cm-ul:focus-within { opacity: 1; }
+
+::highlight(mystudy-comment-flash) { background-color: var(--cm-strong); text-decoration: underline 2px var(--cm); }
+.cmark.flash { animation: cmFlash 2.4s ease-out; }
+@keyframes cmFlash {
+  0%, 60% { background: var(--cm-strong); }
+}
+
+/* ------------------------------------------------------------------ history sidebar (like the outline) */
+.ne-row { flex: 1; min-height: 0; display: flex; }
+.ne-row > .ne-scroll { flex: 1; min-width: 0; }
+.cm-side {
+  width: 270px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 22px 10px 14px 14px;
+  border-left: 1px solid var(--line);
+  box-sizing: border-box;
+  animation: cmSideIn 0.24s ease-out;
+}
+@keyframes cmSideIn {
+  from { opacity: 0; transform: translateX(10px); }
+}
+.cm-side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 8px; }
+.cm-side-head .eyebrow { margin: 0; }
+.cm-side-sum { margin: 4px 8px 10px; font-size: 12px; color: var(--faint); }
+.cm-side-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.cm-hist-row { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; cursor: pointer; }
+.cm-hist-row:hover, .cm-hist-row:focus-visible { background: var(--btn-bg); outline: none; }
+.cm-hist-row::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2.5px; border-radius: 2px; background: var(--cm); opacity: 0.7; }
+.cm-hist-row.done::before { background: var(--faint); opacity: 0.5; }
+.cm-hist-row.deleted::before { background: var(--faint); opacity: 0.35; }
+.cm-hist-row.deleted .cm-quote, .cm-hist-row.deleted .cm-text { color: var(--muted); }
+.cm-hist-tag { font-weight: 700; color: var(--muted); }
+.cm-hist-row.done .cm-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.cm-hist-body { min-width: 0; flex: 1; }
+.cm-hist-body .cm-quote { margin-bottom: 2px; padding: 0; }
+.cm-hist-events { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 1px 8px; font-size: 10.5px; color: var(--faint); }
+/* restore a done comment: a white round button on the right */
+.cm-restore {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #2a2738;
+  box-shadow: 0 2px 8px -2px #0005, 0 0 0 1px #0001;
+  transition: transform 0.15s;
+}
+.cm-restore:hover { transform: scale(1.08); }
+.pdf-body > .cm-side { background: var(--stage-solid, transparent); }
+
+/* ------------------------------------------------------------------ printed notes with comments (ExportDialog) */
+.cm-print { background: #f0a73a40; border-bottom: 1.5px solid #f0a73a; }
+.cm-print.done { background: #0000000d; border-bottom-color: #bbb; }
+.cm-print-n { font-size: 9px; font-weight: 700; color: #b06d10; margin-left: 1px; }
+.cm-print-list { margin-top: 32px; padding-top: 12px; border-top: 1px solid #ddd; font-size: 12.5px; break-inside: avoid-page; }
+.cm-print-list h2 { font-size: 16px; margin: 0 0 8px; }
+.cm-print-list li { margin: 0 0 6px; }
+.cm-print-list li.done span { text-decoration: line-through; color: #777; }
+.cm-print-list i { color: #666; }
+.cm-print-list small { color: #999; }
+
+/* ------------------------------------------------------------------ hidden comments: small boxes that open on hover */
+.cm-col.mini { right: 12px; }
+.cm-block.mini {
+  left: auto;
+  right: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.2s ease, height 0.2s ease, padding 0.2s ease, box-shadow 0.2s;
+}
+.cm-block.mini::before { top: 7px; bottom: 7px; }
+.cm-block.mini > :not(.cm-mini-icon) { display: none; }
+.cm-mini-icon { display: grid; place-items: center; color: var(--cm); }
+.cm-block.mini:hover {
+  width: var(--cm-w, 240px);
+  height: auto;
+  padding: 9px 11px 7px 13px;
+  display: block;
+  overflow: visible;
+  z-index: 10;
+  box-shadow: 0 0 0 1px var(--line-strong, var(--line)), 0 14px 30px -12px #0008;
+}
+.cm-block.mini:hover > :not(.cm-mini-icon) { display: revert; text-align: left; }
+.cm-block.mini:hover .cm-foot { display: flex; justify-content: space-between; }
+.cm-block.mini:hover .cm-quote { display: -webkit-box; }
+.cm-block.mini:hover > .cm-mini-icon { display: none; }
+.cm-block.mini:hover .cm-ul { display: grid; }
+
+/* ------------------------------------------------------------------ floating menu over a selection (read view) */
+.cm-selmenu { animation: toastIn 0.14s ease-out; }
+.cm-selmenu .cm-selmenu-main { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 10px; font-weight: 600; font-size: 12.5px; }
+.cm-selmenu kbd { font-size: 10.5px; opacity: 0.6; }
