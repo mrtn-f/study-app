@@ -51,6 +51,42 @@ function nodeAt(root: Node, path: number[]): Node | null {
   }
   return n;
 }
+/** the deepest node that still exists along a path */
+function nearestAt(root: Node, path: number[]): Node {
+  let n: Node = root;
+  for (const i of path) {
+    const c: Node | undefined = n.childNodes[Math.min(i, n.childNodes.length - 1)];
+    if (!c) break;
+    n = c;
+  }
+  return n;
+}
+/** the element that scrolls the editor (its pane, else the page) */
+function scrollPaneOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? null;
+}
+/** scroll the pane just enough to show the caret (nothing when it is in sight) */
+function revealCaret(pane: HTMLElement) {
+  const s = window.getSelection();
+  if (!s?.rangeCount) return;
+  const r = s.getRangeAt(0).cloneRange();
+  r.collapse(false);
+  let rect = r.getClientRects()[0] ?? r.getBoundingClientRect();
+  if (!rect || (!rect.height && !rect.top)) {
+    const n = r.startContainer.nodeType === 1 ? (r.startContainer as Element) : r.startContainer.parentElement;
+    if (!n) return;
+    rect = n.getBoundingClientRect();
+  }
+  const page = pane === document.scrollingElement;
+  const box = page ? { top: 0, bottom: window.innerHeight } : pane.getBoundingClientRect();
+  const pad = 40;
+  if (rect.top < box.top + pad) pane.scrollTop -= box.top + pad - rect.top;
+  else if (rect.bottom > box.bottom - pad) pane.scrollTop += rect.bottom - (box.bottom - pad);
+}
 const maxOffset = (n: Node) => (n.nodeType === 3 ? (n.textContent ?? '').length : n.childNodes.length);
 
 export function createHistory(root: HTMLElement, onRestore: () => void): EditorHistory {
@@ -133,25 +169,38 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
 
   const apply = (s: Snap) => {
     muted = true;
+    // the page stays where it is (replacing the DOM and focusing the editor could jump it to the top): only when the
+    // restored caret is out of sight does it scroll, as little as needed
+    const pane = scrollPaneOf(root);
+    const top = pane?.scrollTop ?? 0;
     root.innerHTML = s.html;
     obs.takeRecords();
     const sel = window.getSelection();
     if (s.sel && sel) {
-      const a = nodeAt(root, s.sel.a);
-      const f = nodeAt(root, s.sel.f);
-      if (a && f) {
-        try {
-          root.focus();
-          sel.setBaseAndExtent(a, Math.min(s.sel.ao, maxOffset(a)), f, Math.min(s.sel.fo, maxOffset(f)));
-        } catch {
-          /* leave the caret where the browser put it */
-        }
+      // a caret in a node that isn't there any more (an undone list item …): the nearest node on its path that is
+      const a = nodeAt(root, s.sel.a) ?? nearestAt(root, s.sel.a);
+      const f = nodeAt(root, s.sel.f) ?? nearestAt(root, s.sel.f);
+      const exact = !!nodeAt(root, s.sel.a) && !!nodeAt(root, s.sel.f);
+      try {
+        root.focus({ preventScroll: true });
+        if (exact) sel.setBaseAndExtent(a, Math.min(s.sel.ao, maxOffset(a)), f, Math.min(s.sel.fo, maxOffset(f)));
+        else sel.collapse(a, maxOffset(a));
+      } catch {
+        /* leave the caret where the browser put it */
       }
     }
     cur = { html: s.html, sel: s.sel };
     lastKind = '';
     muted = false;
     onRestore();
+    if (pane) {
+      pane.scrollTop = top;
+      try {
+        revealCaret(pane);
+      } catch {
+        /* no layout (tests) */
+      }
+    }
   };
 
   function undo(): boolean {
