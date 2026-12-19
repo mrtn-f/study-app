@@ -56,8 +56,9 @@ export function NoteView({
   // "On this page": bars on the right that open on hover, or (pinned) the heading list always open
   const pinOutline = ui['note.outlinePin'] === '1';
   const content = item.content ?? '';
-  // the headings as rendered in Read (a first "# Title" repeating the title isn't shown, slugs counted without it)
-  const shownHeadings = useMemo(() => headingsOf(stripTitle(content, item.title)), [content, item.title]);
+  // the pane the minimap follows (read pane in Read / Split, the editor's pane in Text), and its heading count
+  const [mapPane, setMapPane] = useState<HTMLDivElement | null>(null);
+  const [headCount, setHeadCount] = useState(0);
   const folder = data.folders.find((f) => f.id === item.folderId);
   const linkedDecks = data.decks.filter((d) => d.sourceItemId === item.id || data.cards.some((c) => c.deckId === d.id && c.source?.itemId === item.id));
 
@@ -116,10 +117,16 @@ export function NoteView({
   const readPane = useCallback(
     (el: HTMLDivElement | null) => {
       readRef.current = el;
+      setMapPane(el);
       if (mode === 'read') setCmHost(el);
     },
     [mode],
   );
+  const editPane = useCallback((el: HTMLDivElement | null) => {
+    setCmHost(el);
+    setMapPane(el);
+  }, []);
+  const showMap = !narrow && !(mode === 'edit' && editor === 'markdown');
   const commentable = mode === 'read' || (mode === 'edit' && editor === 'text');
   useLayoutEffect(() => setCmRoot(commentable ? (cmHost?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null) : null));
   const changeMode = (m: Mode) => {
@@ -130,7 +137,13 @@ export function NoteView({
   const jump = (slug: string) => {
     const el = readRef.current?.querySelector<HTMLElement>(`#h-${CSS.escape(slug)}`);
     if (!el) return false;
+    jumpTo(el);
+    return true;
+  };
+  /** scroll to a heading; in Read also flash its section (the editor's DOM is the saved text, so no classes there) */
+  const jumpTo = (el: HTMLElement) => {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (el.isContentEditable || el.closest('[contenteditable="true"]')) return;
     // flash the heading and the text up to the next heading
     const els: HTMLElement[] = [el];
     let n = el.nextElementSibling as HTMLElement | null;
@@ -143,7 +156,6 @@ export function NoteView({
       void x.offsetWidth;
       x.classList.add('flash');
     });
-    return true;
   };
 
   // open at a section (card source)
@@ -241,7 +253,7 @@ export function NoteView({
           >
             <Icon name="check" size={14} /> {item.reviewDue ? 'Marked for review' : 'Mark for review'}
           </button>
-          {mode !== 'edit' && shownHeadings.length > 1 && !narrow && (
+          {showMap && headCount > 1 && (
             <button
               className={`tb-btn ${pinOutline ? 'on' : ''}`}
               title={pinOutline ? 'On this page: always open (click to show it on hover only)' : 'On this page: opens on hover (click to keep it open)'}
@@ -258,7 +270,7 @@ export function NoteView({
       </div>
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
         {mode === 'edit' && editor === 'text' && (
-          <div className="note-read note-rich" ref={setCmHost}>
+          <div className="note-read note-rich" ref={editPane}>
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
@@ -319,9 +331,7 @@ export function NoteView({
             {mode === 'read' && <TextComments item={item} root={cmRoot} host={cmHost} handle={cmHandle} />}
           </div>
         )}
-        {mode !== 'edit' && shownHeadings.length > 1 && !narrow && (
-          <PageMinimap headings={shownHeadings} scroller={readRef} pinned={pinOutline} onJump={jump} />
-        )}
+        {showMap && <PageMinimap key={mode} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}
         {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
       </div>
     </div>
