@@ -21,6 +21,9 @@ export const CONFIRM_KEY = 'comments.confirmResolve';
 export function confirmDefault(ui: Record<string, string>, hasData: boolean): Record<string, string> {
   return CONFIRM_KEY in ui ? ui : { ...ui, [CONFIRM_KEY]: hasData ? '1' : '0' };
 }
+/** Settings → Comments: the history lists deleted comments with a restore button ('0' = not; they are kept either way) */
+export const DELETED_KEY = 'comments.showDeleted';
+export const showDeleted = (ui: Record<string, string>) => ui[DELETED_KEY] !== '0';
 export const shown = (ui: Record<string, string>) => ui[SHOW_KEY] !== '0';
 const PREFIX = 32;
 
@@ -90,10 +93,19 @@ export function findQuote(text: string, c: Pick<NoteComment, 'quote' | 'prefix'>
  * active one sits exactly beside its text; blocks above it move up and blocks below move down to make room.
  * `want` = top of its text (px), `h` = the block's height. Returns the tops, in the order given.
  */
-export function layoutBlocks(blocks: { id: string; want: number; h: number }[], activeId: string | null, gap = 10): Record<string, number> {
-  const order = blocks.map((b, i) => ({ ...b, i })).sort((a, b) => a.want - b.want || a.i - b.i);
+export function layoutBlocks(blocks: { id: string; want: number; h: number }[], active: string | string[] | null, gap = 10): Record<string, number> {
+  let order = blocks.map((b, i) => ({ ...b, i })).sort((a, b) => a.want - b.want || a.i - b.i);
+  // several active ones (comments on the same words): the first sits level with its words, the others right below it
+  const group = Array.isArray(active) ? active : active ? [active] : [];
+  const activeId = group[0] ?? null;
+  if (group.length > 1) {
+    const rest = order.filter((b) => !group.slice(1).includes(b.id));
+    const at = rest.findIndex((b) => b.id === activeId);
+    const members = group.slice(1).map((id) => order.find((b) => b.id === id)).filter((b): b is (typeof order)[number] => !!b);
+    if (at >= 0) order = [...rest.slice(0, at + 1), ...members, ...rest.slice(at + 1)];
+  }
   const top: Record<string, number> = {};
-  let k = order.findIndex((b) => b.id === activeId);
+  const k = order.findIndex((b) => b.id === activeId);
   if (k < 0) {
     let y = -Infinity;
     for (const b of order) {
@@ -152,20 +164,71 @@ export const patchComment = <D extends WithComments>(d: D, itemId: string, id: s
 export const resolveComment = <D extends WithComments>(d: D, itemId: string, id: string, done: boolean, now = Date.now()) =>
   onItem(d, itemId, (l) => l.map((c) => (c.id !== id ? c : done ? { ...c, resolved: true, resolvedAt: now } : { ...c, resolved: undefined, reopenedAt: now })));
 
-/** every comment of a document for the history: newest first, with what happened when */
-export function historyOf(item: Pick<Item, 'comments'>): { c: NoteComment; events: { at: number; what: string }[] }[] {
-  return (item.comments ?? [])
-    .map((c) => {
+/** every comment of a document for the history: newest first, with what happened when (deleted ones too, if asked) */
+export function historyOf(
+  item: Pick<Item, 'comments' | 'deletedComments'>,
+  deleted = false,
+): { c: NoteComment; deleted: boolean; events: { at: number; what: string }[] }[] {
+  const all = [...(item.comments ?? []).map((c) => ({ c, deleted: false })), ...(deleted ? (item.deletedComments ?? []) : []).map((c) => ({ c, deleted: true }))];
+  return all
+    .map(({ c, deleted }) => {
       const events = [{ at: c.createdAt, what: 'Added' }];
       if (c.updatedAt && c.updatedAt - c.createdAt > 60_000) events.push({ at: c.updatedAt, what: 'Edited' });
       if (c.resolvedAt) events.push({ at: c.resolvedAt, what: 'Marked done' });
       if (c.reopenedAt) events.push({ at: c.reopenedAt, what: 'Reopened' });
+      if (c.restoredAt) events.push({ at: c.restoredAt, what: 'Restored' });
+      if (c.deletedAt) events.push({ at: c.deletedAt, what: 'Deleted' });
       events.sort((a, b) => a.at - b.at);
-      return { c, events };
+      return { c, deleted, events };
     })
     .sort((a, b) => b.events[b.events.length - 1].at - a.events[a.events.length - 1].at);
 }
-export const removeComment = <D extends WithComments>(d: D, itemId: string, id: string) => onItem(d, itemId, (l) => l.filter((c) => c.id !== id));
+
+/**
+ * Delete a comment. One with text is kept in `Item.deletedComments` (for the history's restore button, whether or not
+ * the history shows deleted ones right now); an empty one (a new comment left without text) just goes.
+ */
+export function removeComment<D extends WithComments>(d: D, itemId: string, id: string, now = Date.now()): D {
+  const c = d.items.find((i) => i.id === itemId)?.comments?.find((x) => x.id === id);
+  const next = onItem(d, itemId, (l) => l.filter((x) => x.id !== id));
+  if (!c || !c.text.trim()) return next;
+  return {
+    ...next,
+    items: next.items.map((i) => (i.id !== itemId ? i : { ...i, deletedComments: [...(i.deletedComments ?? []).filter((x) => x.id !== id), { ...c, deletedAt: now }] })),
+  };
+}
+/** a deleted comment back beside the text */
+export function restoreComment<D extends WithComments>(d: D, itemId: string, id: string, now = Date.now()): D {
+  const c = d.items.find((i) => i.id === itemId)?.deletedComments?.find((x) => x.id === id);
+  if (!c) return d;
+  const { deletedAt: _gone, ...back } = c;
+  void _gone;
+  const next = {
+    ...d,
+    items: d.items.map((i) => {
+      if (i.id !== itemId) return i;
+      const rest = (i.deletedComments ?? []).filter((x) => x.id !== id);
+      return { ...i, deletedComments: rest.length ? rest : undefined };
+    }),
+  };
+  return onItem(next, itemId, (l) => [...l.filter((x) => x.id !== id), { ...back, restoredAt: now }]);
+}
+
+/**
+ * The comments that share words with comment `id` (it first): on a note the words overlap (ranges given by `span`,
+ * whitespace-free offsets), on a PDF a rectangle on the same page overlaps. They show together.
+ */
+export function together(list: NoteComment[], id: string, span?: (c: NoteComment) => [number, number] | null): string[] {
+  const c = list.find((x) => x.id === id);
+  if (!c) return [id];
+  const hit = (x: NoteComment) => {
+    if (c.rects && x.rects) return x.page === c.page && x.rects.some((a) => c.rects!.some((b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
+    const [p, q] = [span?.(c), span?.(x)];
+    if (p && q) return p[0] < q[1] && q[0] < p[1];
+    return strip(x.quote) === strip(c.quote) && strip(x.prefix ?? '') === strip(c.prefix ?? '');
+  };
+  return [id, ...list.filter((x) => x.id !== id && hit(x)).map((x) => x.id)];
+}
 
 /* ---------------------------------------------------------------- export (with the document) */
 

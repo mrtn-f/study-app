@@ -645,7 +645,7 @@ export const ACTIONS: Action[] = [
     title: 'Comment on the selection',
     hint: 'A comment block beside the selected words of a note, page or PDF',
     icon: 'comment',
-    keys: '⌥⌘M',
+    keys: '⌥⌘C',
     keywords: 'comment annotate remark margin note feedback add new',
     run: () => {
       if (!commentOnSelection()) toast('Select some words in a note, page or PDF first, then run it again');
@@ -661,6 +661,18 @@ export const ACTIONS: Action[] = [
       const on = shownComments(c.data.settings.ui);
       c.setUi(COMMENTS_SHOW, on ? '0' : '1');
       toast(on ? 'Comments hidden' : 'Comments shown');
+    },
+  },
+  {
+    id: 'comments-deleted',
+    title: 'Deleted comments in the comment history',
+    hint: 'Show or hide them there (they are kept either way; Settings → Comments)',
+    icon: 'comment',
+    keywords: 'comments deleted removed restore undelete history bin setting',
+    run: (c) => {
+      const on = c.data.settings.ui['comments.showDeleted'] !== '0';
+      c.setUi('comments.showDeleted', on ? '0' : '1');
+      toast(on ? 'Deleted comments are hidden in the history (still kept)' : 'The comment history shows deleted comments again');
     },
   },
   {
