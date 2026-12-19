@@ -70,11 +70,12 @@ In the app a collection opens from the Notes sidebar (one click) or its stack on
 previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
 
 Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
-on (one switch in the top bar shows or hides all of them; done ones are hidden beside the text but stay in each
+on (one switch in the top bar shows or hides all of them: hidden ones stay as small comment icons that open on hover; done ones are hidden beside the text but stay in each
 document's comment history with their times; a checkbox on each block chooses whether its words are always underlined
 or only while pointing at it; Settings → Comments can ask before a comment is marked done). The user adds them by selecting
-words (⌥⌘M). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
-answer by editing, resolve or delete them; notes_read lists a note's open comments at the end, study_overview counts
+words (⌥⌘C). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
+answer by editing, resolve or delete them (deleted ones are kept: list shows them, restore brings one back; the
+history can list them too, Settings → Comments); notes_read lists a note's open comments at the end, study_overview counts
 them. Comments are never part of the note's Markdown, so rewriting a note keeps them as long as their words stay.
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
@@ -637,14 +638,14 @@ server.registerTool(
   'comments',
   {
     description:
-      'Comments beside a note, page or PDF (in the app they show as blocks next to the words they are on; one switch in the top bar shows or hides all of them). list them, add one on words of a note (quote them exactly as they read) or on a PDF page, edit, resolve, reopen or delete one by id.',
+      'Comments beside a note, page or PDF (in the app they show as blocks next to the words they are on; one switch in the top bar shows or hides all of them). list them, add one on words of a note (quote them exactly as they read) or on a PDF page, edit, resolve, reopen or delete one by id, or restore a deleted one (list shows deleted ones too).',
     inputSchema: {
       document: z.string().describe('Title or id of the note, page or PDF'),
-      action: z.enum(['list', 'add', 'edit', 'resolve', 'reopen', 'delete']),
+      action: z.enum(['list', 'add', 'edit', 'resolve', 'reopen', 'delete', 'restore']),
       quote: z.string().optional().describe('add on a note: the words the comment is on, as they read in the note (a few words that appear in it)'),
       text: z.string().optional().describe('add / edit: the comment'),
       page: z.number().optional().describe('add on a PDF: the page (the comment sits at the top of that page)'),
-      id: z.string().optional().describe('edit / resolve / reopen / delete: the comment id from "list"'),
+      id: z.string().optional().describe('edit / resolve / reopen / delete / restore: the comment id from "list"'),
     },
   },
   async (a) => {

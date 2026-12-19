@@ -133,6 +133,10 @@ export interface NoteComment {
   resolvedAt?: number;
   /** when it was last reopened */
   reopenedAt?: number;
+  /** in `Item.deletedComments`: when it was deleted */
+  deletedAt?: number;
+  /** when it was last restored from the deleted ones */
+  restoredAt?: number;
   /** the checkbox top right of the block is off: its words are underlined only while the block is hovered / active */
   hoverOnly?: boolean;
 }
@@ -163,6 +167,8 @@ export interface Item {
   /** notebook: cover colour */
   cover?: string;
   comments?: NoteComment[];
+  /** deleted comments, kept for the comment history (restore); Settings → Comments decides if the history shows them */
+  deletedComments?: NoteComment[];
   /** marked "review this" — shows in Up next */
   reviewDue?: string;
   tags?: string[];

@@ -10,17 +10,17 @@
  *   CommentsToggle the top-bar switch (speech bubble + number of open comments).
  *
  * New comment: select words → the comment button in the selection menu (Text editor), the small "Comment" pill (read
- * view, PDF), ⌥⌘M, or ⌘K "Comment on the selection". The block opens with the cursor in it; ⌘↵ saves, esc cancels.
+ * view, PDF), ⌥⌘C, or ⌘K "Comment on the selection". The block opens with the cursor in it; ⌘↵ saves, esc cancels.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Item, NoteComment } from '../types';
 import { useStore, useUi } from '../store';
 import { uid } from '../lib/ids';
-import { MOD } from './Search';
+import { isMacPlatform } from '../lib/platform';
 import { toast } from './Toast';
 import '../styles/comments.css';
-import { addComment, anchorAt, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, RESOLVED_KEY, shown, SHOW_KEY, strip, tidyQuote, whenLabel } from '../lib/comments';
+import { addComment, anchorAt, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
 import { confirmDialog } from './Confirm';
 
 /* ---------------------------------------------------------------- the switch */
@@ -52,7 +52,7 @@ export function CommentsToggle({ item, className = 'tb-btn' }: { item: Item; cla
         className={`${className} cm-toggle ${on ? 'on' : ''}`}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOn(!on)}
-        title={`${label}\nComment on selected words: ${MOD}⌥M`}
+        title={`${label}\nComment on selected words: ${COMMENT_KEY}`}
         aria-label={label}
         aria-pressed={on}
       >
@@ -105,9 +105,10 @@ function useJump(itemId: string, go: (id: string) => void) {
  */
 export function CommentSidebar({ item }: { item: Item }) {
   const { update } = useStore();
-  const { setUi } = useUi();
-  const rows = historyOf(item);
-  const done = rows.filter((r) => r.c.resolved).length;
+  const { ui, setUi } = useUi();
+  const rows = historyOf(item, showDeleted(ui));
+  const gone = rows.filter((r) => r.deleted).length;
+  const done = rows.filter((r) => !r.deleted && r.c.resolved).length;
   return (
     <aside className="cm-side" aria-label="Comment history">
       <div className="cm-side-head">
@@ -118,20 +119,21 @@ export function CommentSidebar({ item }: { item: Item }) {
           </svg>
         </button>
       </div>
-      <p className="cm-side-sum">{rows.length ? `${rows.length - done} open · ${done} done` : 'No comments yet. Select words and press ' + MOD + '⌥M.'}</p>
+      <p className="cm-side-sum">{rows.length ? `${rows.length - done - gone} open · ${done} done${gone ? ` · ${gone} deleted` : ''}` : 'No comments yet. Select words and press ' + COMMENT_KEY + '.'}</p>
       <div className="cm-side-list">
-        {rows.map(({ c, events }) => (
+        {rows.map(({ c, deleted, events }) => (
           <div
             key={c.id}
             role="button"
             tabIndex={0}
-            className={`cm-hist-row ${c.resolved ? 'done' : ''}`}
+            className={`cm-hist-row ${c.resolved ? 'done' : ''} ${deleted ? 'deleted' : ''}`}
             onClick={() => jumpToComment(item.id, c.id)}
             onKeyDown={(e) => e.key === 'Enter' && jumpToComment(item.id, c.id)}
-            title={c.resolved ? 'Show where it was' : 'Show it in the text'}
+            title={deleted || c.resolved ? 'Show where it was' : 'Show it in the text'}
           >
             <div className="cm-hist-body">
               <p className="cm-quote">
+                {deleted && <span className="cm-hist-tag">Deleted · </span>}
                 {c.page ? `p. ${c.page} · ` : ''}“{c.quote}”
               </p>
               <p className="cm-text">{c.text || <i className="muted">(empty)</i>}</p>
@@ -143,14 +145,14 @@ export function CommentSidebar({ item }: { item: Item }) {
                 ))}
               </p>
             </div>
-            {c.resolved && (
+            {(c.resolved || deleted) && (
               <button
                 className="cm-restore"
-                title="Restore: back beside the text"
+                title={deleted ? 'Restore the deleted comment: back beside the text' : 'Restore: back beside the text'}
                 aria-label="Restore the comment"
                 onClick={(e) => {
                   e.stopPropagation();
-                  update((d) => resolveComment(d, item.id, c.id, false));
+                  update((d) => (deleted ? restoreComment(d, item.id, c.id) : resolveComment(d, item.id, c.id, false)));
                   window.setTimeout(() => jumpToComment(item.id, c.id), 60);
                 }}
               >
@@ -166,7 +168,12 @@ export function CommentSidebar({ item }: { item: Item }) {
   );
 }
 
-/* ---------------------------------------------------------------- ⌘K / ⌥⌘M: comment on the selection */
+/* ---------------------------------------------------------------- ⌘K / ⌥⌘C: comment on the selection */
+
+/** ⌥⌘C (Ctrl+Alt+C): comment on the selection. ⌥⌘M too in a browser (the Mac app's Window menu takes ⌥⌘M) */
+const MOD = isMacPlatform ? '⌘' : 'Ctrl+';
+export const COMMENT_KEY = isMacPlatform ? '⌥⌘C' : 'Ctrl+Alt+C';
+export const isCommentKey = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && (e.code === 'KeyC' || e.code === 'KeyM');
 
 /** the comment area that last held a selection: ⌘K runs it after the search box took the focus */
 let lastPick: { start: (r?: Range) => boolean; range: Range; alive: () => boolean } | null = null;
@@ -239,7 +246,9 @@ export function TextComments({
   const comments = useMemo(() => item.comments ?? [], [item.comments]);
   const list = useMemo(() => comments.filter((c) => showResolved || !c.resolved), [comments, showResolved]);
   const [want, setWant] = useState<Record<string, number | null>>({});
-  const [active, setActive] = useState<string | null>(null);
+  // the active comment(s): beside their words, slid out; several when they are on the same words
+  const [act, setAct] = useState<string[]>([]);
+  const setActive = useCallback((id: string | null) => setAct((a) => (id ? (a.length === 1 && a[0] === id ? a : [id]) : a.length ? [] : a)), []);
   const [hover, setHover] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -281,13 +290,16 @@ export function TextComments({
     return () => (mo.disconnect(), ro.disconnect(), cancelAnimationFrame(raf));
   }, [root, host]);
 
-  const visible = on && room > 0 && list.length > 0;
+  // hidden comments stay as small boxes with a comment icon (mini), which open on hover
+  const mini = !on;
+  const visible = room > 0 && list.length > 0;
+  const space = mini ? MINI_ROOM : room;
   // the room on the right: a CSS variable on the scroller (React doesn't own it, so it stays)
   useLayoutEffect(() => {
     if (!host) return;
-    host.style.setProperty('--cm-room', visible ? `${room}px` : '0px');
+    host.style.setProperty('--cm-room', visible ? `${space}px` : '0px');
     return () => void host.style.removeProperty('--cm-room');
-  }, [host, visible, room]);
+  }, [host, visible, space]);
 
   // find every comment's words, underline them, and note how far down they are
   useLayoutEffect(() => {
@@ -317,10 +329,12 @@ export function TextComments({
     }
     ranges.current = rs;
     setWant((w) => (same(w, next) ? w : next));
-    const lit = active ?? hover;
-    painted.set(me, { all: list.filter((c) => !c.resolved && !c.hoverOnly && rs[c.id]).map((c) => rs[c.id]), on: lit && rs[lit] ? [rs[lit]] : [] });
+    // an unticked comment (hoverOnly) and every hidden one light their words only while the block is pointed at
+    const quiet = (id: string) => mini || !!list.find((c) => c.id === id)?.hoverOnly;
+    const lit = hover ? [hover] : act.filter((id) => !quiet(id));
+    painted.set(me, { all: mini ? [] : list.filter((c) => !c.resolved && !c.hoverOnly && rs[c.id]).map((c) => rs[c.id]), on: lit.filter((id) => rs[id]).map((id) => rs[id]) });
     paint();
-  }, [root, host, visible, list, tick, active, hover, nodes, me]);
+  }, [root, host, visible, mini, list, tick, act, hover, nodes, me]);
   useEffect(() => () => void (painted.delete(me), paint()), [me]);
 
   const start = useCallback(
@@ -355,7 +369,7 @@ export function TextComments({
 
   // from the history: scroll to its words; an open comment beside the text becomes active, anything else flashes
   useJump(item.id, (id) => {
-    const c = comments.find((x) => x.id === id);
+    const c = comments.find((x) => x.id === id) ?? item.deletedComments?.find((x) => x.id === id);
     if (!c || !root || !host) return;
     const ns = nodes();
     const ix = indexParts(ns.map((n) => n.data));
@@ -367,7 +381,7 @@ export function TextComments({
     r.setEnd(ns[b[0]], b[1] + 1);
     const y = topOf(r, root) - host.getBoundingClientRect().top + host.scrollTop;
     host.scrollTo({ top: Math.max(0, y - host.clientHeight / 3), behavior: 'smooth' });
-    if (visible && list.some((x) => x.id === id)) setActive(id);
+    if (visible && !mini && list.some((x) => x.id === id)) setActive(id);
     else flashRange(r);
   });
 
@@ -385,20 +399,24 @@ export function TextComments({
         return;
       }
       setSel(null);
-      const hit = Object.entries(ranges.current).find(([, x]) => x.isPointInRange(r.startContainer, r.startOffset));
-      setActive((a) => (hit ? hit[0] : a === fresh ? a : null));
+      // every comment on these words shows: the one starting nearest the caret first, the others right below it
+      const hits = Object.entries(ranges.current)
+        .filter(([, x]) => x.isPointInRange(r.startContainer, r.startOffset))
+        .sort(([, a], [, b]) => b.compareBoundaryPoints(Range.START_TO_START, a))
+        .map(([id]) => id);
+      setAct((a) => (hits.length ? (same1(a, hits) ? a : hits) : a[0] === fresh && fresh ? a : a.length ? [] : a));
     };
     document.addEventListener('selectionchange', f);
     return () => document.removeEventListener('selectionchange', f);
   }, [root, start, pill, fresh]);
 
-  // ⌥⌘M (Ctrl+Alt+M): comment on the selection
+  // ⌥⌘C (Ctrl+Alt+C): comment on the selection
   useEffect(() => {
     if (!root) return;
     const key = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || !e.altKey || e.code !== 'KeyM') return;
+      if (!isCommentKey(e)) return;
       const s = window.getSelection();
-      if (!s?.rangeCount || !root.contains(s.getRangeAt(0).commonAncestorContainer)) return;
+      if (!s?.rangeCount || s.isCollapsed || !root.contains(s.getRangeAt(0).commonAncestorContainer)) return;
       e.preventDefault();
       start();
     };
@@ -406,43 +424,62 @@ export function TextComments({
     return () => window.removeEventListener('keydown', key);
   }, [root, start]);
 
-  const jump = (id: string) => {
-    const r = ranges.current[id];
-    if (!r) return;
-    const s = window.getSelection();
-    if (root?.isContentEditable) {
-      // put the caret at the start of the words without scrolling the column away
-      const c = r.cloneRange();
-      c.collapse(true);
-      s?.removeAllRanges();
-      s?.addRange(c);
-    }
-  };
-
-  if (!host || !visible) return null;
+  if (!host) return null;
   return (
     <>
-      <CommentColumn
-        itemId={item.id}
-        comments={list}
-        want={want}
-        active={active}
-        fresh={fresh}
-        width={room - 36}
-        onActive={(id) => (setActive(id), id && jump(id))}
-        onHover={setHover}
-        onFresh={setFresh}
-      />
-      {sel &&
-        createPortal(
-          <div className="cm-pill" style={{ left: Math.min(sel.right, window.innerWidth - 120), top: Math.max(8, sel.top - 40) }}>
-            <button onMouseDown={(e) => e.preventDefault()} onClick={() => start()}>
-              <CommentGlyph size={14} /> Comment <kbd>{MOD}⌥M</kbd>
-            </button>
-          </div>,
-          document.body,
-        )}
+      {visible && (
+        <CommentColumn
+          itemId={item.id}
+          comments={list}
+          want={want}
+          active={act}
+          fresh={fresh}
+          width={room - 36}
+          mini={mini}
+          onActive={setActive}
+          onHover={setHover}
+          onFresh={setFresh}
+        />
+      )}
+      {sel && <SelectionMenu at={sel} onComment={() => start()} />}
     </>
+  );
+}
+
+/** room on the right while comments are hidden: a slim strip of comment-icon boxes */
+const MINI_ROOM = 52;
+/** height of a hidden comment's box */
+const MINI_H = 30;
+
+/**
+ * The floating menu over selected words where the text isn't edited (a Library page's Read view, PDFs): comment on
+ * them, copy them. Shown above the selection like the Text editor's menu.
+ */
+export function SelectionMenu({ at, onComment, extra }: { at: DOMRect; onComment: () => void; extra?: ReactNode }) {
+  const top = at.top > 70 ? at.top - 48 : at.bottom + 10;
+  return createPortal(
+    <div className="rt-pop rt-bubble cm-selmenu" style={{ left: Math.min(Math.max(at.left + at.width / 2, 140), window.innerWidth - 140), top, transform: 'translate(-50%, 0)' }} onMouseDown={(e) => e.preventDefault()}>
+      <div className="rt-row">
+        <button className="cm-selmenu-main" onClick={onComment} title={`Comment  ${COMMENT_KEY}`}>
+          <CommentGlyph size={15} /> Comment <kbd>{COMMENT_KEY}</kbd>
+        </button>
+        <span className="rt-sep" />
+        <button
+          onClick={() => {
+            const t = window.getSelection()?.toString() ?? '';
+            void navigator.clipboard?.writeText(t).then(() => toast('Copied'));
+          }}
+          title={`Copy  ${MOD}C`}
+          aria-label="Copy"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M9 9h11v11H9z M5 15H4V4h11v1" />
+          </svg>
+        </button>
+        {extra}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -477,6 +514,7 @@ function textBetween(ns: Text[], a: [number, number], b: [number, number]): stri
   return s + ' ' + ns[b[0]].data.slice(0, b[1] + 1);
 }
 
+const same1 = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const same = (a: Record<string, number | null>, b: Record<string, number | null>) => {
   const ka = Object.keys(a);
   return ka.length === Object.keys(b).length && ka.every((k) => k in b && (a[k] === b[k] || (a[k] !== null && b[k] !== null && Math.abs(a[k]! - b[k]!) < 0.5)));
@@ -491,15 +529,19 @@ export function CommentColumn({
   active,
   fresh,
   width,
+  mini = false,
   onActive,
   onHover,
   onFresh,
 }: {
+  /** comments are hidden: small comment-icon boxes that open on hover */
+  mini?: boolean;
   itemId: string;
   comments: NoteComment[];
   /** top of each comment's words in the scroller (px); null = the words are gone */
   want: Record<string, number | null>;
-  active: string | null;
+  /** the active comment, or several on the same words (the first sits level with them) */
+  active: string | string[] | null;
   /** a comment just made: opens with the cursor in it, and goes away again when left empty */
   fresh: string | null;
   width: number;
@@ -515,17 +557,55 @@ export function CommentColumn({
   const [h, setH] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<string | null>(null);
 
+  const acts = (Array.isArray(active) ? active : active ? [active] : []).filter((id) => want[id] != null);
   const placed = comments.filter((c) => want[c.id] != null);
   const lost = comments.filter((c) => want[c.id] == null);
-  useLayoutEffect(() => {
+  const [, bump] = useState(0);
+  const measure = useCallback(() => {
     const next: Record<string, number> = {};
-    for (const c of comments) next[c.id] = els.current[c.id]?.offsetHeight ?? 60;
+    for (const c of comments) next[c.id] = mini ? MINI_H : (els.current[c.id]?.offsetHeight ?? 60);
     setH((o) => (Object.keys(next).every((k) => o[k] === next[k]) && Object.keys(o).length === Object.keys(next).length ? o : next));
-  });
+  }, [comments, mini]);
+  useLayoutEffect(measure);
+  // a block growing by itself ("…more", typing) moves the ones below it
+  useEffect(() => {
+    const ro = new ResizeObserver(() => bump((t) => t + 1));
+    Object.values(els.current).forEach((el) => el && ro.observe(el));
+    return () => ro.disconnect();
+  }, [comments, mini]);
   const tops = layoutBlocks(
     placed.map((c) => ({ id: c.id, want: want[c.id]!, h: h[c.id] ?? 60 })),
-    active && want[active] != null ? active : null,
+    acts.length ? acts : null,
   );
+
+  // pointing at a block does what a click used to: it slides out, level with its words, which light up. It only
+  // switches after the pointer really moved over it for a moment (blocks moving under a still pointer don't count),
+  // and the block stays out until the pointer leaves the column.
+  const timer = useRef(0);
+  const leaveT = useRef(0);
+  const byHover = useRef<string | null>(null);
+  const lastAt = useRef({ x: -1, y: -1 });
+  useEffect(() => () => (window.clearTimeout(timer.current), window.clearTimeout(leaveT.current)), []);
+  const pointAt = (id: string, e: React.PointerEvent) => {
+    if (mini || e.pointerType === 'touch') return;
+    if (e.clientX === lastAt.current.x && e.clientY === lastAt.current.y) return;
+    lastAt.current = { x: e.clientX, y: e.clientY };
+    window.clearTimeout(leaveT.current);
+    if (acts[0] === id || editing || fresh) return window.clearTimeout(timer.current);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      byHover.current = id;
+      onActive(id);
+    }, 90);
+  };
+  const leave = () => {
+    window.clearTimeout(timer.current);
+    window.clearTimeout(leaveT.current);
+    leaveT.current = window.setTimeout(() => {
+      if (byHover.current && acts[0] === byHover.current && !editing && !fresh) onActive(null);
+      byHover.current = null;
+    }, 220);
+  };
   let y = Math.max(0, ...placed.map((c) => tops[c.id] + (h[c.id] ?? 60) + 10));
   for (const c of lost) {
     tops[c.id] = y;
@@ -535,21 +615,27 @@ export function CommentColumn({
   const set = (id: string, patch: Partial<NoteComment>) => update((d) => patchComment(d, itemId, id, patch));
   const drop = (c: NoteComment) => {
     update((d) => removeComment(d, itemId, c.id));
-    if (c.text) toast('Comment deleted', { label: 'Undo', run: () => update((d) => addComment(d, itemId, c)) });
+    if (c.text) toast('Comment deleted (restore it from the history)', { label: 'Undo', run: () => update((d) => restoreComment(d, itemId, c.id)) });
   };
 
   return (
-    <div className="cm-col" style={{ width, height: y } as CSSProperties} onClick={(e) => e.target === e.currentTarget && onActive(null)}>
+    <div
+      className={`cm-col ${mini ? 'mini' : ''}`}
+      style={{ width: mini ? MINI_H : width, height: y, ['--cm-w' as string]: `${Math.max(width, 220)}px` } as CSSProperties}
+      onClick={(e) => e.target === e.currentTarget && onActive(null)}
+      onPointerLeave={leave}
+    >
       {comments.map((c) => (
         <Block
           key={c.id}
           c={c}
           top={tops[c.id] ?? 0}
-          on={active === c.id}
+          on={acts.includes(c.id)}
           lost={want[c.id] == null}
-          edit={editing === c.id || fresh === c.id}
+          edit={!mini && (editing === c.id || fresh === c.id)}
+          mini={mini}
           refEl={(el) => (els.current[c.id] = el)}
-          onPick={() => onActive(c.id)}
+          onPoint={(e) => pointAt(c.id, e)}
           onHover={(x) => onHover(x ? c.id : null)}
           onEdit={() => setEditing(c.id)}
           onSave={(text) => {
@@ -576,12 +662,12 @@ export function CommentColumn({
           onDelete={() => drop(c)}
         />
       ))}
-      {showResolved && (
+      {!mini && showResolved && (
         <button className="cm-resolved-toggle" style={{ top: y }} onClick={() => setUi(RESOLVED_KEY, '0')}>
           Hide done
         </button>
       )}
-      {!showResolved && <ResolvedHint itemId={itemId} top={y} onShow={() => setUi(RESOLVED_KEY, '1')} />}
+      {!mini && !showResolved && <ResolvedHint itemId={itemId} top={y} onShow={() => setUi(RESOLVED_KEY, '1')} />}
     </div>
   );
 }
@@ -605,7 +691,7 @@ function Block({
   lost,
   edit,
   refEl,
-  onPick,
+  onPoint,
   onHover,
   onEdit,
   onSave,
@@ -613,7 +699,9 @@ function Block({
   onResolve,
   onDelete,
   onUnderline,
+  mini,
 }: {
+  mini: boolean;
   onUnderline: (always: boolean) => void;
   c: NoteComment;
   top: number;
@@ -621,7 +709,7 @@ function Block({
   lost: boolean;
   edit: boolean;
   refEl: (el: HTMLDivElement | null) => void;
-  onPick: () => void;
+  onPoint: (e: React.PointerEvent) => void;
   onHover: (on: boolean) => void;
   onEdit: () => void;
   onSave: (text: string) => void;
@@ -649,18 +737,33 @@ function Block({
     el.style.height = `${el.scrollHeight}px`;
   };
   useLayoutEffect(() => grow(ta.current), [draft, edit]);
+  // a long comment shows a few lines, with "…more" at the end of the last one
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const tx = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const el = tx.current;
+    if (!el || open) return;
+    const l = el.scrollHeight > el.clientHeight + 2;
+    if (l !== long) setLong(l);
+  });
 
   return (
     <div
       ref={refEl}
-      className={`cm-block ${on || edit ? 'on' : ''} ${c.resolved ? 'resolved' : ''} ${lost ? 'lost' : ''}`}
+      className={`cm-block ${on || edit ? 'on' : ''} ${c.resolved ? 'resolved' : ''} ${lost ? 'lost' : ''} ${mini ? 'mini' : ''}`}
       style={{ transform: `translateY(${top}px)` }}
-      onMouseDown={() => !on && onPick()}
+      onPointerMove={onPoint}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
       onDoubleClick={() => !edit && !c.resolved && onEdit()}
       data-cm={c.id}
     >
+      {mini && (
+        <span className="cm-mini-icon" aria-hidden>
+          <CommentGlyph size={15} />
+        </span>
+      )}
       {!edit && !c.resolved && (
         <label className="cm-ul" title={c.hoverOnly ? 'Underline the words only while pointing at this comment (tick to always underline)' : 'Words always underlined (untick: only while pointing at this comment)'} onMouseDown={(e) => e.stopPropagation()}>
           <input type="checkbox" checked={!c.hoverOnly} onChange={(e) => onUnderline(e.target.checked)} aria-label="Always underline its words" />
@@ -695,7 +798,19 @@ function Block({
         </>
       ) : (
         <>
-          <p className="cm-text">{c.text}</p>
+          <p ref={tx} className={`cm-text ${open ? 'open' : 'clamp'}`}>
+            {c.text}
+            {open && long && (
+              <button className="cm-more less" onClick={(e) => (e.stopPropagation(), setOpen(false))}>
+                less
+              </button>
+            )}
+            {!open && long && (
+              <button className="cm-more" onClick={(e) => (e.stopPropagation(), setOpen(true))} onDoubleClick={(e) => e.stopPropagation()}>
+                …more
+              </button>
+            )}
+          </p>
           <div className="cm-foot">
             <span className="cm-when">{whenLabel(c.updatedAt ?? c.createdAt)}{c.updatedAt && c.updatedAt - c.createdAt > 60_000 ? ' · edited' : ''}</span>
             <span className="cm-tools">
@@ -765,12 +880,14 @@ export function PageComments({
     if (host.firstElementChild) ro.observe(host.firstElementChild);
     return () => ro.disconnect();
   }, [host]);
-  const visible = on && room > 0 && list.length > 0;
+  const mini = !on;
+  const visible = room > 0 && list.length > 0;
+  const space = mini ? MINI_ROOM : room;
   useLayoutEffect(() => {
     if (!host) return;
-    host.style.setProperty('--cm-room', visible ? `${room}px` : '0px');
+    host.style.setProperty('--cm-room', visible ? `${space}px` : '0px');
     return () => void host.style.removeProperty('--cm-room');
-  }, [host, visible, room]);
+  }, [host, visible, space]);
   useLayoutEffect(() => {
     if (!host || !visible) return;
     const hb = host.getBoundingClientRect();
@@ -788,16 +905,18 @@ export function PageComments({
     setWant((w) => (same(w, next) ? w : next));
   }, [host, visible, list, tick]);
   useJump(item.id, (id) => {
-    const c = (item.comments ?? []).find((x) => x.id === id);
+    const c = (item.comments ?? []).find((x) => x.id === id) ?? item.deletedComments?.find((x) => x.id === id);
     const pg = c && host?.querySelector<HTMLElement>(`.pdf-page[data-page="${c.page}"]`);
     if (!c || !host || !pg) return;
     const y = pg.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop + (c.rects?.[0]?.[1] ?? 0) * pg.offsetHeight;
     host.scrollTo({ top: Math.max(0, y - host.clientHeight / 3), behavior: 'smooth' });
-    if (visible && list.some((x) => x.id === id)) onActive(id);
+    if (visible && !mini && list.some((x) => x.id === id)) onActive(id);
     else onFlash(id);
   });
   if (!host || !visible) return null;
-  return <CommentColumn itemId={item.id} comments={list} want={want} active={active} fresh={fresh} width={room - 36} onActive={onActive} onHover={onHover} onFresh={onFresh} />;
+  // comments whose rectangles overlap show together
+  const group = active ? together(list, active) : null;
+  return <CommentColumn itemId={item.id} comments={list} want={want} active={group} fresh={fresh} width={room - 36} mini={mini} onActive={onActive} onHover={onHover} onFresh={onFresh} />;
 }
 
 /** a new comment on a PDF selection (page + rectangles); returns its id */

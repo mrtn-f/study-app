@@ -727,6 +727,7 @@ function CommentSettings() {
   const { ui, setUi } = useUi();
   const on = ui['comments.confirmResolve'] === '1';
   const shownAll = ui['comments.show'] !== '0';
+  const gone = ui['comments.showDeleted'] !== '0';
   return (
     <section className="set-group">
       <h2>Comments</h2>
@@ -752,6 +753,22 @@ function CommentSettings() {
           {([true, false] as const).map((v) => (
             <button key={String(v)} role="radio" aria-checked={shownAll === v} className={shownAll === v ? 'on' : ''} onClick={() => setUi('comments.show', v ? '1' : '0')}>
               {v ? 'Shown' : 'Hidden'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Deleted comments in the history</b>
+          <p className="muted">
+            {gone ? 'The comment history lists deleted comments too, each with a button that restores it.' : 'The comment history leaves deleted comments out.'} They are kept either way, so
+            turning this back on shows them again.
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Deleted comments in the history">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={gone === v} className={gone === v ? 'on' : ''} onClick={() => setUi('comments.showDeleted', v ? '1' : '0')}>
+              {v ? 'Show' : 'Hide'}
             </button>
           ))}
         </div>

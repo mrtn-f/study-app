@@ -17,7 +17,7 @@
 
 /* the words a comment is on */
 ::highlight(mystudy-comment) { background-color: var(--cm-soft); text-decoration: underline 2px var(--cm); text-underline-offset: 3px; }
-::highlight(mystudy-comment-on) { background-color: var(--cm-strong); }
+::highlight(mystudy-comment-on) { background-color: var(--cm-strong); text-decoration: underline 2px var(--cm); text-underline-offset: 3px; }
 
 /* ------------------------------------------------------------------ the column + blocks */
 .cm-col {
@@ -83,10 +83,26 @@
 }
 .cm-lost { font-style: normal; font-weight: 600; }
 .cm-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a long comment: five lines, "…more" at the end of the last one (over the words it hides) */
+.cm-block .cm-text { position: relative; }
+.cm-block .cm-text.clamp { max-height: calc(1.45em * 5); overflow: hidden; }
+.cm-more {
+  border: 0;
+  padding: 0 0 0 1.6em;
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  background: linear-gradient(90deg, transparent, var(--panel-solid, #fff) 1.4em);
+}
+.cm-text.clamp .cm-more { position: absolute; right: 0; bottom: 0; line-height: 1.45; }
+.cm-more.less { padding-left: 0.4em; background: none; }
+.cm-more:hover { text-decoration: underline; }
 .cm-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; min-height: 22px; }
 .cm-when { font-size: 11px; color: var(--faint); }
 .cm-tools { margin-left: auto; display: flex; gap: 1px; opacity: 0; transition: opacity 0.15s; }
-.cm-block:hover .cm-tools, .cm-block.on .cm-tools, .cm-tools:focus-within { opacity: 1; }
+.cm-block:hover .cm-tools, .cm-tools:focus-within { opacity: 1; }
 .cm-icon {
   display: grid;
   place-items: center;
@@ -240,7 +256,7 @@
 .cm-block .cm-quote { padding-right: 20px; }
 
 /* the checkbox only shows while pointing at the block (or the block is active / focused) */
-.cm-block:hover .cm-ul, .cm-block.on .cm-ul, .cm-ul:focus-within { opacity: 1; }
+.cm-block:hover .cm-ul, .cm-ul:focus-within { opacity: 1; }
 
 ::highlight(mystudy-comment-flash) { background-color: var(--cm-strong); text-decoration: underline 2px var(--cm); }
 .cmark.flash { animation: cmFlash 2.4s ease-out; }
@@ -273,6 +289,9 @@
 .cm-hist-row:hover, .cm-hist-row:focus-visible { background: var(--btn-bg); outline: none; }
 .cm-hist-row::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2.5px; border-radius: 2px; background: var(--cm); opacity: 0.7; }
 .cm-hist-row.done::before { background: var(--faint); opacity: 0.5; }
+.cm-hist-row.deleted::before { background: var(--faint); opacity: 0.35; }
+.cm-hist-row.deleted .cm-quote, .cm-hist-row.deleted .cm-text { color: var(--muted); }
+.cm-hist-tag { font-weight: 700; color: var(--muted); }
 .cm-hist-row.done .cm-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
 .cm-hist-body { min-width: 0; flex: 1; }
 .cm-hist-body .cm-quote { margin-bottom: 2px; padding: 0; }
@@ -303,3 +322,41 @@
 .cm-print-list li.done span { text-decoration: line-through; color: #777; }
 .cm-print-list i { color: #666; }
 .cm-print-list small { color: #999; }
+
+/* ------------------------------------------------------------------ hidden comments: small boxes that open on hover */
+.cm-col.mini { right: 12px; }
+.cm-block.mini {
+  left: auto;
+  right: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.2s ease, height 0.2s ease, padding 0.2s ease, box-shadow 0.2s;
+}
+.cm-block.mini::before { top: 7px; bottom: 7px; }
+.cm-block.mini > :not(.cm-mini-icon) { display: none; }
+.cm-mini-icon { display: grid; place-items: center; color: var(--cm); }
+.cm-block.mini:hover {
+  width: var(--cm-w, 240px);
+  height: auto;
+  padding: 9px 11px 7px 13px;
+  display: block;
+  overflow: visible;
+  z-index: 10;
+  box-shadow: 0 0 0 1px var(--line-strong, var(--line)), 0 14px 30px -12px #0008;
+}
+.cm-block.mini:hover > :not(.cm-mini-icon) { display: revert; text-align: left; }
+.cm-block.mini:hover .cm-foot { display: flex; justify-content: space-between; }
+.cm-block.mini:hover .cm-quote { display: -webkit-box; }
+.cm-block.mini:hover > .cm-mini-icon { display: none; }
+.cm-block.mini:hover .cm-ul { display: grid; }
+
+/* ------------------------------------------------------------------ floating menu over a selection (read view) */
+.cm-selmenu { animation: toastIn 0.14s ease-out; }
+.cm-selmenu .cm-selmenu-main { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 10px; font-weight: 600; font-size: 12.5px; }
+.cm-selmenu kbd { font-size: 10.5px; opacity: 0.6; }
