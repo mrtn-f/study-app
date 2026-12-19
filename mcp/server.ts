@@ -49,7 +49,9 @@ unless the user asks for another language; the Card Markdown keywords themselves
 
 Organising: put new sets where they belong — pass "superset" (a path like "Uni / Winter term / Linear Algebra", created
 if missing) to flashcards_import_set, or move sets later with flashcards_organize. Sets the user is not studying right
-now can be made inactive (they stay out of "Review all"; in the app they sit in the Inactive section). Quizzes are shown
+now can be made inactive (they stay out of "Review all"; in the app they sit in the Inactive section, which
+groups them under the highest superset holding only inactive sets, or under their own superset when it has no supersets
+inside, and is browsed apart from the Active supersets). Quizzes are shown
 by topic = the Library folder of their documents, so link quizzes to their documents.
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
 aside cards forgotten too often, timing) live on the Flashcards page in the app, for all sets and for each superset and

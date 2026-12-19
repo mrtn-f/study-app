@@ -397,7 +397,10 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   quick selection, `ui['cards.pick']`), `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`.
 - The page has two sections, **Active** and **Inactive** (supersets and sets in each; a superset is inactive when all its
   sets are). Drag a set / superset onto a section to switch it, onto a superset to move it. `Deck.inactive` sets are left
-  out of `''` (Review all), supersets and Up next. The toggle is a crossed-out eye (`ActiveToggle`: the slash is drawn /
+  out of `''` (Review all), supersets and Up next. The Inactive section browses on its own (`ui['cards.inactiveGroup']`,
+  own breadcrumb, apart from `cards.group` above): an inactive set sits under the highest superset on its path that holds
+  only inactive sets, else under its own superset if that has no supersets inside (a "partial" card: only its inactive
+  sets, no Study all), else loose at the top (`inactiveAnchor` / `inactiveView` in supersets.ts, `tests/inactiveGroups.test.ts`). The toggle is a crossed-out eye (`ActiveToggle`: the slash is drawn /
   wiped on hover, `pathLength` 1 + dash offset).
 - Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); cards
   carry `view-transition-name` `fcd-<deck>` / `fcg-<superset>` so moved cards glide. Opening a superset is a plain
