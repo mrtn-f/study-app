@@ -23,6 +23,7 @@ import { InkSurface, type InkTool } from '../components/InkSurface';
 import { usePinchZoom } from '../lib/pinch';
 import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
 import { addComment, shown, SHOW_KEY, RESOLVED_KEY } from '../lib/comments';
+import { findMatches, registerFindProvider, type ProviderMatch } from '../lib/find';
 
 
 type Tool = 'select' | 'pen' | 'marker' | 'eraser';
@@ -123,6 +124,39 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
     const el = scroller.current?.querySelector<HTMLElement>(`[data-page="${n}"]`);
     if (el && scroller.current) scroller.current.scrollTo({ top: el.offsetTop - 16 + y * el.offsetHeight - (y ? scroller.current.clientHeight / 3 : 0), behavior: smooth ? 'smooth' : 'auto' });
   }, []);
+
+  // ⌘F (components/FindBar.tsx): every page's text from pdf.js, also pages whose text layer isn't rendered yet.
+  // The text is joined like the text layer's spans (+ "\n" at line ends), so the n-th match on a page is the n-th there.
+  useEffect(() => {
+    const el = pagesEl.current;
+    if (!doc || !el) return;
+    let texts: Promise<string[]> | null = null;
+    const load = () =>
+      (texts ??= Promise.all(
+        Array.from({ length: doc.numPages }, (_, i) =>
+          doc
+            .getPage(i + 1)
+            .then((p) => p.getTextContent())
+            .then((tc) => tc.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join(''))
+            .catch(() => ''),
+        ),
+      ));
+    return registerFindProvider(el, {
+      search: async (q, o) => {
+        const all = await load();
+        const hits: ProviderMatch[] = [];
+        let error: string | undefined;
+        all.forEach((t, i) => {
+          const r = findMatches(t, q, o);
+          error ??= r.error;
+          r.matches.forEach((_, k) => hits.push({ page: i + 1, k }));
+        });
+        return { matches: [], hits, error };
+      },
+      pageEl: (n) => el.querySelector<HTMLElement>(`[data-page="${n}"]`),
+      reveal: (n) => scrollToPage(n, false),
+    });
+  }, [doc, scrollToPage]);
 
   // open at the saved page, or at the asked one (card source "p12")
   useEffect(() => {
