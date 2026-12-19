@@ -49,7 +49,7 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
   c.nav.openPage(n.id);
 };
 
-import { foldAll } from '../components/HeadingFolds';
+import { foldAll, lockAll } from '../components/HeadingFolds';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsIndex';
 import { commentOnSelection } from '../components/Comments';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
@@ -234,6 +234,8 @@ export const ACTIONS: Action[] = [
   ),
   { id: 'fold-all', title: 'Fold all sections', hint: 'Collapse every heading of the open note or page (or click the arrow beside a heading)', icon: 'chevronDown', keywords: 'collapse headings outline hide sections', run: () => foldAll(true) },
   { id: 'unfold-all', title: 'Unfold all sections', hint: 'Show every section of the open note or page again', icon: 'chevronDown', keywords: 'expand headings outline show sections', run: () => foldAll(false) },
+  { id: 'lock-folds', title: 'Lock folded sections', hint: 'Keep the folded sections of the open note or page folded every time it opens (or click the padlock beside one)', icon: 'lock', keywords: 'lock padlock keep collapsed folded sections headings remember', run: () => lockAll(true) },
+  { id: 'unlock-folds', title: 'Unlock all sections', hint: 'The open note or page opens with every section shown again', icon: 'lock', keywords: 'unlock padlock collapsed folded sections headings forget', run: () => lockAll(false) },
   {
     id: 'notes-collection-window',
     title: 'Show all notes of a collection',

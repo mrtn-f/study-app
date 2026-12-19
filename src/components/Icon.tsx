@@ -37,6 +37,7 @@ const PATHS: Record<string, string> = {
   check: 'M5 12l5 5 9-10',
   pin: 'M9 4h6 M10 4v6l-3 4h10l-3-4V4 M12 14v7',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l3 2',
+  lock: 'M7 11V8a5 5 0 0 1 10 0v3 M5.5 11h13v9.5h-13z',
   copy: 'M8 8h12v12H8z M16 8V4H4v12h4',
   folderPlus: 'M3 6h6l2 2h10v11H3z M12 11v6 M9 14h6',
   play: 'M7 4l13 8-13 8z',
