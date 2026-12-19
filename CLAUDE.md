@@ -136,13 +136,23 @@ PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks s
 which gets `--cm-room` as extra right padding (PdfView fits pages to the width without it); `layoutBlocks` keeps them level
 with their words without overlapping (the active one exactly). **One switch for all**: `ui['comments.show']` ('0' = hidden),
 the speech bubble (`CommentsToggle`) in NoteView's, PdfView's and the Notes page's top bar; resolved ones via
-`ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), "Comment" pill (read view, PDF), ⌥⌘M, ⌘K.
+`ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), floating `SelectionMenu` (read view: Comment, Copy), Comment button (PDF), ⌥⌘C (`isCommentKey`; ⌥⌘M also in a browser, the Mac app's Window menu takes it), ⌘K.
 The checkbox top right of a block = always underline (default); off (`NoteComment.hoverOnly`) underlines only while the
 block is hovered / active (the checkbox itself only shows on hover). Marking done keeps the comment (`resolveComment`:
 `resolvedAt` / `reopenedAt`); the clock beside the speech bubble opens the **comment history sidebar** (`CommentSidebar`,
 `ui['comments.side']`, beside the outline in NoteView, the Notes page and PdfView; `historyOf`: done ones too, with times):
 a click scrolls to the comment (`jumpToComment` → `useJump` in TextComments / PageComments; done or hidden ones flash
 their words, `::highlight(mystudy-comment-flash)` / `.cmark.flash`), the white round button restores a done one.
+**Pointing, not clicking**: pointing at a block shows it active at once (outlined, slid out, words lit) where it is,
+with a thin curve to its words (`pointed` + `.cm-link` in CommentColumn); it is not moved, so it never slides away from
+under the pointer. The caret in commented words activates **every** comment on
+them (`act` list in TextComments; PDFs: `together`, overlapping rects): the first level with the words, the rest right
+below (`layoutBlocks` takes a list). Long comments show 5 lines, the last cut a little early (whole word, measured in Block) with "… more" right after.
+Hidden comments (switch off) stay as 30 px comment-icon boxes (`mini`, `MINI_ROOM`) that open on hover. The line
+generator dock folds to its narrow form while the history is open or a comment column takes room (LineGenDock).
+**Deleted comments** are kept in `Item.deletedComments` (`removeComment` with text; `deletedAt`, `restoreComment` →
+`restoredAt`); the history lists them with a restore button unless Settings → Comments → "Deleted comments in the
+history" is Hide (`ui['comments.showDeleted']` = '0'; still kept). Connector: `comments` list shows them, `restore`.
 **Export**: the notes export window has a "Comments" switch (`ExportOptions.comments`: `commentsMarkdown` / `commentsText`
 at the end; PDF: words marked + numbered, list at the end, `printComments`); Library pages with comments get "Markdown or
 PDF… (with comments)" in the ⋯ menu; PDFs get "PDF with comments" (`src/lib/pdfComments.ts`, pdf-lib highlight + note
