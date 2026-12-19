@@ -280,7 +280,7 @@ export function NoteView({
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
             </div>
-            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id })} />
+            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined })} />
             <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} bars={barsRoom} />
           </div>
         )}

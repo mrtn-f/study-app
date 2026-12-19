@@ -139,6 +139,8 @@ export interface NoteComment {
   restoredAt?: number;
   /** the checkbox top right of the block is off: its words are underlined only while the block is hovered / active */
   hoverOnly?: boolean;
+  /** a question asked Claude about these words, saved with the bookmark: `text` is Claude's answer (Markdown) */
+  ai?: { q: string; short?: boolean };
 }
 
 export interface Item {

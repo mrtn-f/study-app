@@ -6,6 +6,7 @@
  */
 import { PDFArray, PDFDocument, PDFHexString, PDFName, PDFString } from 'pdf-lib';
 import type { NoteComment } from '../types';
+import { commentBody } from './comments';
 
 const AMBER = [0.94, 0.65, 0.23];
 const stamp = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
@@ -20,7 +21,7 @@ export async function pdfWithComments(bytes: ArrayBuffer | Uint8Array, comments:
     const { width: W, height: H } = page.getSize();
     const rects = (c.rects ?? []).filter((r) => r[2] > 0 && r[3] > 0);
     const top = c.rects?.[0] ? H - c.rects[0][1] * H : H - 40;
-    const body = `${c.text}\n\n“${c.quote}”\nAdded ${stamp(c.createdAt)}${c.resolved && c.resolvedAt ? ` · done ${stamp(c.resolvedAt)}` : ''}`;
+    const body = `${commentBody(c)}\n\n“${c.quote}”\nAdded ${stamp(c.createdAt)}${c.resolved && c.resolvedAt ? ` · done ${stamp(c.resolvedAt)}` : ''}`;
     const common = {
       T: PDFHexString.fromText('MyStudy'),
       Contents: PDFHexString.fromText(c.resolved ? `✓ Done: ${body}` : body),

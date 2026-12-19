@@ -19,6 +19,7 @@ import { useStore, useUi } from '../store';
 import { uid } from '../lib/ids';
 import { isMacPlatform } from '../lib/platform';
 import { toast } from './Toast';
+import { renderMarkdown } from '../lib/markdown';
 import '../styles/comments.css';
 import { ClaudeMark, askAboutSelection } from './AskClaude';
 import { addComment, anchorAt, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
@@ -137,6 +138,11 @@ export function CommentSidebar({ item }: { item: Item }) {
                 {deleted && <span className="cm-hist-tag">Deleted · </span>}
                 {c.page ? `p. ${c.page} · ` : ''}“{c.quote}”
               </p>
+              {c.ai && (
+                <p className="cm-ai-q">
+                  <ClaudeMark size={12} /> {c.ai.q}
+                </p>
+              )}
               <p className="cm-text">{c.text || <i className="muted">(empty)</i>}</p>
               <p className="cm-hist-events">
                 {events.map((e, n) => (
@@ -216,6 +222,8 @@ function paint() {
 export interface CommentHandle {
   /** comment on the current selection (in this text); false when there is none */
   start: () => boolean;
+  /** where a comment on the current selection would sit (its words + prefix), without adding one: Ask Claude saves its answer there */
+  anchor: () => { quote: string; prefix?: string } | null;
 }
 
 /** width the column needs on the right of a scroller of width w (0 = no room: comments only via the switch's count) */
@@ -319,6 +327,19 @@ export function TextComments({
     return out;
   }, [root, skip]);
 
+  /** the words of a selection and the characters before them, as a comment keeps them (null: no words in it) */
+  const anchorOf = useCallback(
+    (r: Range): { quote: string; prefix: string } | null => {
+      const ns = nodes();
+      const ix = indexParts(ns.map((n) => n.data));
+      const a = offsetOf(ns, r.startContainer, r.startOffset);
+      const b = offsetOf(ns, r.endContainer, r.endOffset);
+      if (b <= a) return null;
+      return { quote: tidyQuote(textBetween(ns, ix.at[a], ix.at[b - 1])), prefix: anchorAt(ix, a).prefix };
+    },
+    [nodes],
+  );
+
   // re-measure when the text, its size or the host's size changes
   useEffect(() => {
     if (!root || !host) return;
@@ -401,16 +422,12 @@ export function TextComments({
         toast('Select the words you want to comment on first');
         return false;
       }
-      const ns = nodes();
-      const ix = indexParts(ns.map((n) => n.data));
-      const a = offsetOf(ns, r.startContainer, r.startOffset);
-      const b = offsetOf(ns, r.endContainer, r.endOffset);
-      if (b <= a) {
+      const at = anchorOf(r);
+      if (!at) {
         toast('Select some words to comment on (not only a picture or the title)');
         return false;
       }
-      const quote = tidyQuote(textBetween(ns, ix.at[a], ix.at[b - 1]));
-      const c: NoteComment = { id: uid('cm'), quote, prefix: anchorAt(ix, a).prefix, text: '', createdAt: Date.now() };
+      const c: NoteComment = { id: uid('cm'), ...at, text: '', createdAt: Date.now() };
       update((d) => addComment(d, item.id, c));
       if (!on) setUi(SHOW_KEY, '1');
       if (showResolved) setUi(RESOLVED_KEY, '0');
@@ -419,9 +436,17 @@ export function TextComments({
       setSel(null);
       return true;
     },
-    [root, nodes, update, item.id, on, setUi, showResolved],
+    [root, anchorOf, update, item.id, on, setUi, showResolved],
   );
-  if (handle) handle.current = { start: () => start() };
+  if (handle)
+    handle.current = {
+      start: () => start(),
+      anchor: () => {
+        const s = window.getSelection();
+        const r = s?.rangeCount ? s.getRangeAt(0) : null;
+        return root && r && !r.collapsed && root.contains(r.commonAncestorContainer) ? anchorOf(r) : null;
+      },
+    };
 
   // from the history: scroll to its words; an open comment beside the text becomes active, anything else flashes
   useJump(item.id, (id) => {
@@ -497,7 +522,18 @@ export function TextComments({
           onFresh={setFresh}
         />
       )}
-      {sel && <SelectionMenu at={sel} onComment={() => start()} onAsk={() => (askAboutSelection({ itemId: item.id }), setSel(null))} />}
+      {sel && (
+        <SelectionMenu
+          at={sel}
+          onComment={() => start()}
+          onAsk={() => {
+            const s = window.getSelection();
+            const r = s?.rangeCount ? s.getRangeAt(0) : null;
+            askAboutSelection({ itemId: item.id, cm: r && root?.contains(r.commonAncestorContainer) ? (anchorOf(r) ?? undefined) : undefined });
+            setSel(null);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -793,6 +829,16 @@ function Block({
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState<number | null>(null);
   const tx = useRef<HTMLParagraphElement>(null);
+  // a question to Claude: the answer is Markdown, shown rendered; five lines, then "more" (measured on the rendered block)
+  const aiRef = useRef<HTMLDivElement>(null);
+  const [aiLong, setAiLong] = useState(false);
+  const aiHtml = useMemo(() => (c.ai ? renderMarkdown(c.text) : ''), [c.ai, c.text]);
+  useLayoutEffect(() => {
+    const el = aiRef.current;
+    if (!el || open) return;
+    const long = el.scrollHeight > el.clientHeight + 2;
+    if (long !== aiLong) setAiLong(long);
+  });
   useLayoutEffect(() => {
     const el = tx.current;
     if (!el || edit) return;
@@ -821,7 +867,7 @@ function Block({
   return (
     <div
       ref={refEl}
-      className={`cm-block ${on || edit ? 'on' : ''} ${c.resolved ? 'resolved' : ''} ${lost ? 'lost' : ''} ${mini ? 'mini' : ''}`}
+      className={`cm-block ${c.ai ? 'cm-ai' : ''} ${on || edit ? 'on' : ''} ${c.resolved ? 'resolved' : ''} ${lost ? 'lost' : ''} ${mini ? 'mini' : ''}`}
       style={{ transform: `translateY(${top}px)` }}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
@@ -842,6 +888,14 @@ function Block({
       <p className="cm-quote" title={c.quote}>
         {lost ? <span className="cm-lost">Its words are gone · </span> : null}“{c.quote}”
       </p>
+      {c.ai && (
+        <p className="cm-ai-q" title="A question you asked Claude about these words">
+          <span className="cm-ai-tag">
+            <ClaudeMark size={12} /> Asked Claude{c.ai.short ? ' · short' : ''}
+          </span>
+          <b>{c.ai.q}</b>
+        </p>
+      )}
       {edit ? (
         <>
           <textarea
@@ -864,6 +918,16 @@ function Block({
               {c.text ? 'Save' : 'Comment'}
             </button>
           </div>
+        </>
+      ) : c.ai ? (
+        <>
+          <div ref={aiRef} className={`cm-text cm-ai-a md ${open ? 'open' : ''}`} dangerouslySetInnerHTML={{ __html: aiHtml }} />
+          {(aiLong || open) && (
+            <button className={`cm-more ${open ? 'less' : ''}`} onClick={(e) => (e.stopPropagation(), setOpen(!open))} onDoubleClick={(e) => e.stopPropagation()}>
+              {open ? 'less' : 'more'}
+            </button>
+          )}
+          <AiFoot c={c} onResolve={onResolve} onDelete={onDelete} onEdit={onEdit} />
         </>
       ) : (
         <>
@@ -898,6 +962,28 @@ function Block({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** the foot of a question to Claude: when, and the same tools as a comment */
+function AiFoot({ c, onResolve, onDelete, onEdit }: { c: NoteComment; onResolve: () => void | Promise<void>; onDelete: () => void; onEdit: () => void }) {
+  return (
+    <div className="cm-foot">
+      <span className="cm-when">{whenLabel(c.updatedAt ?? c.createdAt)}</span>
+      <span className="cm-tools">
+        {!c.resolved && (
+          <IconBtn label="Edit the answer" onClick={onEdit}>
+            <path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4" />
+          </IconBtn>
+        )}
+        <IconBtn label={c.resolved ? 'Reopen' : 'Mark done'} onClick={() => void onResolve()}>
+          {c.resolved ? <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" /> : <path d="M5 12.5l4.5 4.5L19 7" />}
+        </IconBtn>
+        <IconBtn label="Delete" onClick={onDelete}>
+          <path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13" />
+        </IconBtn>
+      </span>
     </div>
   );
 }

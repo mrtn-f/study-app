@@ -367,3 +367,18 @@
 .cm-selmenu { animation: toastIn 0.14s ease-out; }
 .cm-selmenu .cm-selmenu-main { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 10px; font-weight: 600; font-size: 12.5px; }
 .cm-selmenu kbd { font-size: 10.5px; opacity: 0.6; }
+
+/* a question asked Claude about the words, saved as a comment (NoteComment.ai, components/AskClaude.tsx) */
+.cm-block.cm-ai { --cm: #d97757; }
+.cm-ai-q { margin: 2px 0 6px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; line-height: 1.35; }
+.cm-ai-tag { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 1px 7px 1px 5px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; color: #d97757; background: color-mix(in srgb, #d97757 14%, transparent); }
+.cm-ai-q .claude-mark { color: #d97757; }
+.cm-hist-body .cm-ai-q { flex-direction: row; align-items: center; gap: 5px; font-weight: 600; }
+.cm-ai-a { white-space: normal; max-height: calc(1.45em * 5); overflow: hidden; line-height: 1.45; }
+.cm-ai-a.open { max-height: none; }
+.cm-ai-a > :first-child { margin-top: 0; }
+.cm-ai-a > :last-child { margin-bottom: 0; }
+.cm-ai-a p, .cm-ai-a ul, .cm-ai-a ol { margin: 0 0 0.4em; }
+.cm-ai-a ul, .cm-ai-a ol { padding-left: 1.2em; }
+.cm-block.cm-ai .cm-more { padding: 0; display: block; margin-top: 2px; }

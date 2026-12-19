@@ -401,7 +401,7 @@ export function NoteEditor({
             placeholder="Write, or type “/”"
             onWiki={(t) => openWiki(t)}
             onComment={comments ? () => cmHandle.current?.start() : undefined}
-            onAsk={comments ? () => askAboutSelection({ itemId: item.id }) : undefined}
+            onAsk={comments ? () => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined }) : undefined}
           />
           <NoteCanvas
             floats={floats}
