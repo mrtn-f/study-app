@@ -287,6 +287,7 @@ export function importParsed(
     hint: p.hint,
     tags: p.tags ?? parsed.meta.tags,
     source: p.sourceRef ? resolveSource(p.sourceRef, data.items, defaultItem) : undefined,
+    ...(p.asks?.length ? { asks: p.asks.map((a, k) => ({ id: uid('ak'), q: a.q, a: a.a, at: now + k })) } : {}),
     srs: newSrs(),
     createdAt: now + i,
   }));

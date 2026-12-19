@@ -40,6 +40,8 @@ The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ(t)}}.
 @source [[Script.pdf#p12]]               a PDF page
 @hint short hint shown on request
 @tags definition, proof
+@ask Why is it called "eigen"?           a question asked Claude about the card and saved (shown as a box beside the card)
+@answer German for "own": …               its answer, one @answer line per line (export asks whether to include them)
 
 ## Inline formatting (front, answers, options, explanations)
 ==key words==            highlight — sweeps in like a marker (left to right, with a shimmer) the first time the card is seen

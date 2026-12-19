@@ -16,6 +16,7 @@ import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/edit
 import { storeImage } from '../lib/notes';
 import { PageMinimap } from '../components/PageMinimap';
 import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
+import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -208,7 +209,7 @@ export function NoteView({
   };
 
   return (
-    <div ref={viewRef} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${item.wide ? 'wide' : ''}`}>
+    <div ref={viewRef} data-ask-item={item.id} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${item.wide ? 'wide' : ''}`}>
       <div className="view-toolbar">
         <div className="tb-group seg">
           {(['read', 'edit', 'split'] as Mode[]).map((m) => (
@@ -234,6 +235,7 @@ export function NoteView({
             </button>
           )}
           {extra}
+          <AskButton target={{ kind: 'item', id: item.id }} label="Ask Claude about this page" />
           <CommentsToggle item={item} />
           {!narrow && (
             <button
@@ -270,6 +272,7 @@ export function NoteView({
           )}
         </div>
       </div>
+      <AskRow target={{ kind: 'item', id: item.id }} />
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
         {mode === 'edit' && editor === 'text' && (
           <div className="note-read note-rich" ref={editPane}>
@@ -277,7 +280,7 @@ export function NoteView({
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
             </div>
-            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} />
+            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id })} />
             <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} bars={barsRoom} />
           </div>
         )}

@@ -13,6 +13,7 @@ import { previewLabel, type Grade } from '../lib/srs';
 import { askedSide, effectiveOptions, scheduleCard } from '../lib/studyOptions';
 import { api } from '../lib/api';
 import { CardView, type Outcome } from './CardView';
+import { AskAround, AskButton } from './AskClaude';
 import { Icon } from './Icon';
 
 const GRADES: { g: Grade; label: string; cls: string }[] = [
@@ -213,7 +214,17 @@ export function Review({
         style={swipe ? { transform: `translateX(${swipe}px) rotate(${swipe / 40}deg)` } : undefined}
         {...swipeProps}
       >
-        <CardView key={card.id + pos} card={asked} animate={animate} onAnswered={setOutcome} onSource={onSource} onWiki={onWiki} />
+        <AskAround target={{ kind: 'card', id: card.id }}>
+          <CardView
+            key={card.id + pos}
+            card={asked}
+            animate={animate}
+            onAnswered={setOutcome}
+            onSource={onSource}
+            onWiki={onWiki}
+            corner={<AskButton target={{ kind: 'card', id: card.id }} card={asked} label="Ask Claude about this card" />}
+          />
+        </AskAround>
       </div>
       <div className={`grade-row ${outcome ? 'show' : ''}`}>
         {GRADES.map(({ g, label, cls }) => (

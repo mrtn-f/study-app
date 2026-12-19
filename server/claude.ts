@@ -261,3 +261,45 @@ ${CARD_FORMAT_GUIDE}`;
   const docs = (ctxText ? ctxText + '\n\n' : '') + r.docs.map((d) => `<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${d.text}\n</document>`).join('\n\n');
   return { system, prompt: `Make a quiz:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n${docs.slice(0, 200_000)}` };
 }
+
+/* ------------------------------------------------------------------ Ask Claude (cards, quizzes, documents, selections) */
+
+export interface AskRequestBody {
+  question: string;
+  /** what the button was pressed on */
+  about: 'card' | 'quiz' | 'document' | 'selection';
+  /** the flashcard / quiz question written out (lib/asks.ts cardText) */
+  card?: string;
+  /** the selected words (always sent for a selection) */
+  selection?: string;
+  /** PDF page of the selection / the page the reader is on */
+  page?: number;
+  /** the document asked about, or the lecture / document added as context with the checkbox */
+  docs?: { title: string; kind: 'note' | 'pdf'; text: string }[];
+}
+
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '\n[…]' : s);
+
+export function askPrompt(r: AskRequestBody): { system: string; prompt: string } {
+  const system = `You are Claude, answering a student's question inside MyStudy, their study app. The question is about
+${r.about === 'card' ? 'one of their flashcards' : r.about === 'quiz' ? 'a quiz question' : r.about === 'selection' ? 'words they selected in a document' : 'a document they are reading'}; its context is given below.
+Answer clearly and to the point, like a good tutor: a direct answer first, then only as much explanation as the question
+needs (usually a short paragraph or a few bullet points). Use Markdown (bold, lists, \`code\`) and $…$ / $$…$$ for math.
+Answer in the language the question is written in. No greeting, no closing remark, no questions back.`;
+  const parts: string[] = [];
+  if (r.card) parts.push(`<${r.about === 'quiz' ? 'quiz_question' : 'flashcard'}>\n${clip(r.card, 8000)}\n</${r.about === 'quiz' ? 'quiz_question' : 'flashcard'}>`);
+  if (r.selection) parts.push(`<selected_text${r.page ? ` page="${r.page}"` : ''}>\n${clip(r.selection, 12_000)}\n</selected_text>`);
+  else if (r.page && r.about === 'document') parts.push(`(The student is reading page ${r.page} of the PDF.)`);
+  for (const d of r.docs ?? []) parts.push(`<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${clip(d.text, Math.floor(150_000 / Math.max(1, r.docs!.length)))}\n</document>`);
+  return { system, prompt: `${parts.join('\n\n')}\n\nThe student asks: ${r.question.trim().slice(0, 4000)}` };
+}
+
+export function askSummaryPrompt(r: { question: string; answer: string }): { system: string; prompt: string } {
+  return {
+    system: `You shorten a question and its answer from a study app so they can be saved as a compact note next to a
+flashcard or document. Keep every fact that matters, drop the rest. Reply with ONLY a JSON object:
+{"question": "<the question, at most about 12 words>", "answer": "<the answer in 1–3 short sentences or a few bullet points, Markdown and $math$ allowed>"}
+Keep the language of the input.`,
+    prompt: `<question>\n${r.question.slice(0, 4000)}\n</question>\n<answer>\n${r.answer.slice(0, 20_000)}\n</answer>`,
+  };
+}

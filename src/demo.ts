@@ -34,6 +34,19 @@ for (const name of ['localStorage', 'sessionStorage'] as const) {
   }
 }
 
+/** the browser preview's stand-in for Claude's answer in Ask Claude */
+function sampleAnswer(b: { question?: string; card?: string; selection?: string; docs?: { title: string }[] }): string {
+  const about = b.selection ? `the words you selected (“${b.selection.replace(/\s+/g, ' ').slice(0, 60)}${b.selection.length > 60 ? '…' : ''}”)` : b.card ? 'this card' : 'this document';
+  const docs = b.docs?.length ? `\n\nI also read **${b.docs.map((d) => d.title).join(', ')}** for this.` : '';
+  return `This is a sample answer from the browser preview: in the app, Claude answers here about ${about}.${docs}
+
+- **Short answer:** the idea behind it is that $Av = \\lambda v$ only changes the length of $v$, never its direction.
+- **Why it matters:** that is what makes the eigenvectors the "natural axes" of the matrix.
+- **Tip:** try it with a $2 \\times 2$ example and check both sides.
+
+You asked: _${String(b.question ?? '').replace(/[_*]/g, '').slice(0, 200)}_`;
+}
+
 function sampleQuiz(docs0: { title: string; text: string }[], context: { name: string; text?: string }[] = []): string {
   const docs = docs0.length ? docs0 : context.map((c) => ({ title: c.name, text: c.text ?? '' }));
   const heads = docs.flatMap((d) => [...d.text.matchAll(/^#{2,3}\s+(.+)$/gm)].map((m) => ({ doc: d.title, h: m[1].trim() })));
@@ -139,6 +152,15 @@ if (DEMO) {
     if (path === '/api/calendar/tick') return reply({ ok: true });
     if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);
     if (path === '/api/claude/tailor') return reply({ error: NO_CLAUDE.reason }, 502);
+    if (path === '/api/claude/ask') {
+      await new Promise((r) => setTimeout(r, 4200));
+      return reply({ answer: sampleAnswer(body ?? {}) });
+    }
+    if (path === '/api/claude/ask/summary') {
+      await new Promise((r) => setTimeout(r, 1800));
+      const q = String(body?.question ?? '').replace(/\s+/g, ' ').trim();
+      return reply({ question: q.length > 70 ? q.slice(0, 68).replace(/\s+\S*$/, '') + '…?' : q, answer: 'In short: the key idea is the one marked above, so **check the definition** and the one example that uses it.' });
+    }
     if (path === '/api/claude/quiz') {
       await new Promise((r) => setTimeout(r, 2500));
       return reply({ markdown: sampleQuiz(body?.docs ?? [], body?.context ?? []) });

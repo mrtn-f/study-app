@@ -22,6 +22,7 @@ import { Icon } from '../components/Icon';
 import { InkSurface, type InkTool } from '../components/InkSurface';
 import { usePinchZoom } from '../lib/pinch';
 import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
+import { AskButton, AskRow, ClaudeMark, askAboutSelection } from '../components/AskClaude';
 import { addComment, shown, SHOW_KEY, RESOLVED_KEY } from '../lib/comments';
 import { findMatches, registerFindProvider, type ProviderMatch } from '../lib/find';
 
@@ -315,7 +316,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
   const excerpts = item.excerpts ?? [];
 
   return (
-    <div className={`pdf-view tool-${tool} ${wsOpen ? 'with-ws' : ''}`}>
+    <div data-ask-item={item.id} className={`pdf-view tool-${tool} ${wsOpen ? 'with-ws' : ''}`}>
       <div className="view-toolbar">
         <div className="tb-group">
           {(
@@ -370,6 +371,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
             />{' '}
             / {sizes.length || '…'}
           </span>
+          <AskButton target={{ kind: 'item', id: item.id }} page={page} label="Ask Claude about this PDF" />
           <CommentsToggle item={item} />
           <button className={`tb-btn ws-toggle ${wsOpen ? 'on' : ''}`} title="Workspace: excerpts and notes beside the PDF" aria-label="Workspace" onClick={() => setWsOpen((o) => !o)}>
             <Icon name="columns" size={16} />
@@ -377,6 +379,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
           </button>
         </div>
       </div>
+      <AskRow target={{ kind: 'item', id: item.id }} />
       <div className="pdf-body">
         <div
           className="pdf-scroll"
@@ -427,6 +430,14 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
             </button>
             <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={() => addComment_(sel)} title={`Comment  ${COMMENT_KEY}`}>
               <CommentGlyph size={14} /> Comment
+            </button>
+            <button
+              className="btn small ask-sel"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => askAboutSelection({ text: sel.text, rect: sel.at, page: sel.page, itemId: item.id })}
+              title="Ask Claude about the selected words"
+            >
+              <ClaudeMark size={14} /> Ask Claude
             </button>
           </div>
         )}
