@@ -76,7 +76,7 @@ body:has(> .ns-bar) > .fp-pop { z-index: 8100; }
 .sh-row { display: flex; align-items: center; gap: 11px; padding: 8px 8px; border-radius: 11px; text-align: left; color: var(--text); }
 .sh-row:hover { background: var(--btn-hover); }
 .sh-ri { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--btn-bg); color: var(--accent); flex: none; }
-:root[data-design='launcher'] .sh-ri, :root[data-design='launcher'] .sh-icon { color: var(--text); }
+:root[data-dark='false'] .sh-ri, :root[data-dark='false'] .sh-icon { color: var(--text); }
 .sh-rt { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .sh-rt b { font-size: 13.5px; font-weight: 600; }
 .sh-rt small { font-size: 11.5px; color: var(--muted); }

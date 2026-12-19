@@ -16,6 +16,8 @@ export const APP_SUPPORT_DIR = join(homedir(), 'Library', 'Application Support',
 export const DATA_DIR = process.env.MYSTUDY_DATA_DIR ?? join(APP_SUPPORT_DIR, 'data');
 export const DATA_FILE = join(DATA_DIR, 'study-data.json');
 export const FILES_DIR = join(DATA_DIR, 'files');
+/** previews of documents (server/store.ts thumbPath) */
+export const THUMBS_DIR = join(DATA_DIR, 'thumbs');
 export const SECRETS_FILE = process.env.MYSTUDY_SECRETS_FILE ?? join(APP_SUPPORT_DIR, 'secrets.json');
 export const CALENDAR_FILE =
   process.env.MYCALENDAR_DATA_FILE ?? join(homedir(), 'Library', 'Application Support', 'MyCalendar', 'data', 'calendar-data.json');

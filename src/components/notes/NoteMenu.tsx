@@ -1,7 +1,7 @@
 /*
  * The menu for one note, wherever notes are listed (Notes start page cards, a collection's view, the "All n" window):
  * right-click a note, or use the ⋯ that fades in on hover next to a trash button (delete asks first).
- * Open, rename, pin, copy, export… (one window: Markdown / PDF / text and options), share, move to collection /
+ * Open, rename, pin, add to / take off the ⌘N sidebar, copy, export… (one window: Markdown / PDF / text and options), share, move to collection /
  * change collection (incl. "No collection"), select (several notes: components/notes/Selection), delete.
  */
 import { useState, type CSSProperties, type ReactNode } from 'react';
@@ -12,6 +12,8 @@ import { Icon } from '../Icon';
 import { toast } from '../Toast';
 import { deleteItem } from '../../lib/actions';
 import { isCollection, isEmptyNote, uncreate } from '../../lib/notes';
+import { setSidebar, sidebarIds } from '../../lib/sidebarNotes';
+import { pinToSidebar } from './QuickNote';
 import { ShareMenu, shareText } from './ShareMenu';
 import { openNoteExport } from './ExportDialog';
 import { pickNote, useNoteSelection } from './Selection';
@@ -43,6 +45,9 @@ export function useNoteMenu(onOpen: (id: string) => void) {
         { label: 'Open', icon: 'page', run: () => onOpen(n.id) },
         { label: 'Rename…', icon: 'edit', run: () => setSub({ kind: 'rename', n, at }) },
         { label: n.pinned ? 'Unpin' : 'Pin to the top of Notes', icon: 'pin', run: () => set(n.id, { pinned: !n.pinned }) },
+        sidebarIds(data).includes(n.id)
+          ? { label: 'Take off the sidebar', icon: 'pin', run: () => update((d) => setSidebar(d, n.id, false)) }
+          : { label: 'Add to the sidebar', icon: 'pin', run: () => pinToSidebar(n.id) },
         { label: 'Copy text', icon: 'copy', run: () => void navigator.clipboard?.writeText(shareText(n)).then(() => toast('Copied. Paste it anywhere'), () => toast('Copying isn’t allowed here')) },
         { label: 'Export…', icon: 'download', run: () => openNoteExport([n.id]) },
         { label: 'Share…', icon: 'upload', run: () => setSub({ kind: 'share', n, at }) },

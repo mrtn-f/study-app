@@ -566,6 +566,201 @@ export function smoothPts(pts: P3[], passes = 2): P3[] {
   return cur;
 }
 
+/* ------------------------------------------------------------------ beautifying letters (inside tidyWords) */
+
+const arcLens = (pts: P3[]) => {
+  const L = [0];
+  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return L;
+};
+
+/** the same number of points, evenly spaced along the line (a quick Pencil leaves gaps, a slow one clusters) */
+export function evenSpacing(pts: P3[]): P3[] {
+  const n = pts.length;
+  if (n < 3) return pts;
+  const L = arcLens(pts);
+  const total = L[n - 1];
+  if (!(total > 0)) return pts;
+  const out: P3[] = [pts[0]];
+  let k = 1;
+  for (let j = 1; j < n - 1; j++) {
+    const at = (total * j) / (n - 1);
+    while (k < n - 1 && L[k] < at) k++;
+    const a = pts[k - 1], b = pts[k];
+    const t = (at - L[k - 1]) / (L[k] - L[k - 1] || 1);
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+  }
+  out.push(pts[n - 1]);
+  return out;
+}
+
+/** indices of sharp corners (turning more than `deg` over a short window), ends included */
+export function cornersOf(pts: P3[], deg = 62): number[] {
+  const n = pts.length;
+  const k = Math.max(2, Math.round(n / 28));
+  const turn: number[] = new Array(n).fill(0);
+  for (let i = k; i < n - k; i++) {
+    const ax = pts[i][0] - pts[i - k][0], ay = pts[i][1] - pts[i - k][1];
+    const bx = pts[i + k][0] - pts[i][0], by = pts[i + k][1] - pts[i][1];
+    const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+    if (!la || !lb) continue;
+    turn[i] = Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb))));
+  }
+  const lim = (deg * Math.PI) / 180;
+  const out = [0];
+  for (let i = k; i < n - k; i++) {
+    if (turn[i] < lim) continue;
+    let peak = true;
+    for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) if (turn[j] > turn[i] || (turn[j] === turn[i] && j < i)) peak = false;
+    if (peak && i - out[out.length - 1] > 1) out.push(i);
+  }
+  if (out[out.length - 1] !== n - 1) out.push(n - 1);
+  return out;
+}
+
+/** Taubin smoothing (λ|μ): smooths wobble like a Gaussian but keeps curves their size; the ends stay put */
+function taubin(pts: P3[], passes: number, closed = false): P3[] {
+  let cur = pts;
+  const n = cur.length;
+  for (let p = 0; p < passes * 2; p++) {
+    const f = p % 2 ? -0.53 : 0.5;
+    const prev = cur;
+    cur = prev.map((q, i) => {
+      if (!closed && (i === 0 || i === n - 1)) return q;
+      const a = prev[(i - 1 + n) % n], b = prev[(i + 1) % n];
+      return [q[0] + f * ((a[0] + b[0]) / 2 - q[0]), q[1] + f * ((a[1] + b[1]) / 2 - q[1]), q[2]] as P3;
+    });
+  }
+  return cur;
+}
+
+/** a piece between two corners: nearly straight → straight, otherwise a smooth, round curve */
+function cleanPiece(seg: P3[]): P3[] {
+  const n = seg.length;
+  if (n < 3) return seg;
+  const a = seg[0], b = seg[n - 1];
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const chord = Math.hypot(dx, dy);
+  const L = arcLens(seg);
+  let dev = 0;
+  if (chord > 0) for (const q of seg) dev = Math.max(dev, Math.abs((q[0] - a[0]) * dy - (q[1] - a[1]) * dx) / chord);
+  if (chord > 0 && dev < chord * 0.055 && L[n - 1] < chord * 1.04) {
+    // a stroke of a letter meant to be straight (l, t, k, x …)
+    return seg.map((q, i) => {
+      const t = L[i] / (L[n - 1] || 1);
+      return [a[0] + dx * t, a[1] + dy * t, q[2]] as P3;
+    });
+  }
+  return taubin(seg, Math.min(10, Math.max(2, Math.round(n / 5))));
+}
+
+/** a stroke that closes on itself without corners (o, 0, the bowl of a, d, g): pulled towards a clean oval */
+function roundLoop(pts: P3[], amount = 0.4): P3[] {
+  const n = pts.length;
+  const mx = pts.reduce((s, q) => s + q[0], 0) / n, my = pts.reduce((s, q) => s + q[1], 0) / n;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const [x, y] of pts) (sxx += (x - mx) ** 2), (syy += (y - my) ** 2), (sxy += (x - mx) * (y - my));
+  (sxx /= n), (syy /= n), (sxy /= n);
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const c = Math.cos(th), s = Math.sin(th);
+  let su = 0, sv = 0;
+  for (const [x, y] of pts) {
+    const u = (x - mx) * c + (y - my) * s, v = -(x - mx) * s + (y - my) * c;
+    (su += u * u), (sv += v * v);
+  }
+  // points spread evenly round an ellipse have a variance of a² / 2
+  const A = Math.sqrt((2 * su) / n), B = Math.sqrt((2 * sv) / n);
+  if (!A || !B || Math.min(A, B) / Math.max(A, B) < 0.18) return pts;
+  return pts.map((q) => {
+    const u = (q[0] - mx) * c + (q[1] - my) * s, v = -(q[0] - mx) * s + (q[1] - my) * c;
+    const ph = Math.atan2(v / B, u / A);
+    const tu = A * Math.cos(ph), tv = B * Math.sin(ph);
+    const x = mx + tu * c - tv * s, y = my + tu * s + tv * c;
+    return [q[0] + (x - q[0]) * amount, q[1] + (y - q[1]) * amount, q[2]] as P3;
+  });
+}
+
+/**
+ * One handwritten stroke made cleaner, in page widths (y already × ratio), same point count: points evenly spaced,
+ * split at its sharp corners; pieces meant to be straight become straight, curves are smoothed round without
+ * shrinking, a closed loop is pulled towards an oval. Short strokes (dots, i / j dots) are left alone.
+ */
+export function beautifyStroke(pts: P3[]): P3[] {
+  const n = pts.length;
+  if (n < 6) return pts;
+  const even = evenSpacing(pts);
+  const L = arcLens(even);
+  const len = L[n - 1];
+  if (len < 0.004) return pts;
+  const corners = cornersOf(even);
+  let out: P3[] = [];
+  for (let c = 0; c < corners.length - 1; c++) {
+    const piece = cleanPiece(even.slice(corners[c], corners[c + 1] + 1));
+    out = out.concat(c ? piece.slice(1) : piece);
+  }
+  const ends = Math.hypot(out[0][0] - out[n - 1][0], out[0][1] - out[n - 1][1]);
+  if (corners.length === 2 && ends < len * 0.12) {
+    // closed: smooth across the join as well, then round it
+    out = roundLoop(taubin(out, 2, true));
+  }
+  return out;
+}
+
+/** the lean of an upright stroke from vertical (radians, + = top to the right), or null for round / flat ones */
+function uprightLean(pts: P3[]): number | null {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y));
+  if (y1 - y0 < (x1 - x0) * 1.8) return null;
+  const n = pts.length;
+  const mx = pts.reduce((s, q) => s + q[0], 0) / n, my = pts.reduce((s, q) => s + q[1], 0) / n;
+  let sxy = 0, syy = 0;
+  for (const [x, y] of pts) (sxy += (x - mx) * (y - my)), (syy += (y - my) ** 2);
+  // x = slope · y: positive slope with y down means the top leans left
+  return -Math.atan(sxy / (syy || 1));
+}
+
+const rotateAbout = (pts: P3[], a: number): P3[] => {
+  const n = pts.length;
+  const mx = pts.reduce((s, q) => s + q[0], 0) / n, my = pts.reduce((s, q) => s + q[1], 0) / n;
+  const c = Math.cos(a), s = Math.sin(a);
+  return pts.map(([x, y, p]) => [mx + (x - mx) * c - (y - my) * s, my + (x - mx) * s + (y - my) * c, p] as P3);
+};
+
+/**
+ * The letters of one word (strokes in page widths, levelled): each stroke beautified; upright strokes lean like the
+ * word's other upright strokes (a part of the difference, at most 7°); strokes that end just off the baseline are
+ * set onto it. Descenders, dots and accents keep their place.
+ */
+export function beautifyLetters(letters: P3[][], base: number): P3[][] {
+  const out = letters.map(beautifyStroke);
+  const hs = out.map((pts) => {
+    let y0 = Infinity, y1 = -Infinity;
+    for (const q of pts) (y0 = Math.min(y0, q[1])), (y1 = Math.max(y1, q[1]));
+    return y1 - y0;
+  });
+  const xh = [...hs].sort((a, b) => a - b)[Math.floor(hs.length / 2)] || 0;
+  // slant: only when the word has a few upright strokes to agree on
+  const leans = out.map((pts, i) => (hs[i] > xh * 0.8 && pts.length >= 6 ? uprightLean(pts) : null));
+  const known = leans.filter((a): a is number => a !== null).sort((a, b) => a - b);
+  const slant = known.length >= 2 ? known[Math.floor(known.length / 2)] : null;
+  const cap = (7 * Math.PI) / 180;
+  return out.map((pts, i) => {
+    let p = pts;
+    const l = leans[i];
+    if (slant !== null && l !== null) {
+      const d = Math.max(-cap, Math.min(cap, (slant - l) * 0.6));
+      // with y pointing down, turning by +d moves the top of the stroke to the right: its lean grows by d
+      if (Math.abs(d) > 0.004) p = rotateAbout(p, d);
+    }
+    if (xh > 0 && hs[i] > xh * 0.3) {
+      const bottom = p.reduce((m, q) => Math.max(m, q[1]), -Infinity);
+      const off = base - bottom;
+      if (Math.abs(off) < xh * 0.28 && Math.abs(off) > 1e-5) p = p.map(([x, y, z]) => [x, y + off * 0.75, z] as P3);
+    }
+    return p;
+  });
+}
+
 export interface TidyOptions {
   /** ruled lines in page widths (ruledLines) to sit words on */
   lines?: number[];
@@ -574,7 +769,8 @@ export interface TidyOptions {
 /**
  * Tidy handwriting after it was written (like Apple Notes' straighten): the given strokes are grouped into words;
  * each word is turned level (when it leans 1.5°–20°), its wobble smoothed, words of one line share one baseline, and
- * on ruled paper a word close to a line is set onto it. Drawings (tall or long strokes) are left alone.
+ * on ruled paper a word close to a line is set onto it. Then every letter is beautified (beautifyLetters): straight
+ * strokes straight, curves round, loops oval, upright strokes at the word's slant, letters on the baseline. Drawings (tall or long strokes) are left alone.
  * Returns the new strokes (same order, same point counts so the change can be animated) or null.
  */
 export function tidyWords(strokes: InkStroke[], idx: number[], ratio: number, opts: TidyOptions = {}): InkStroke[] | null {
@@ -620,11 +816,16 @@ export function tidyWords(strokes: InkStroke[], idx: number[], ratio: number, op
     if (Math.abs(dy) > b.h * 0.6) dy = 0;
     const m: Mat = [b.mat[0], b.mat[1], b.mat[2], b.mat[3], b.mat[4], b.mat[5] + dy];
     const moved = Math.abs(dy) > 0.0004 || b.mat[1] !== 0;
-    for (const i of b.w.idx) {
-      const s = moved ? transformStroke(strokes[i], m, ratio) : strokes[i];
-      next[i] = { ...s, pts: smoothPts(s.pts) };
+    const placed = b.w.idx.map((i) => (moved ? transformStroke(strokes[i], m, ratio) : strokes[i]));
+    // then each letter on its own (in page widths: y × ratio)
+    const nice = beautifyLetters(
+      placed.map((s) => smoothPts(s.pts).map(([x, y, p]) => [x, y * ratio, p] as P3)),
+      b.base + dy,
+    );
+    b.w.idx.forEach((i, k) => {
+      next[i] = { ...placed[k], pts: nice[k].map(([x, y, p]) => [x, y / ratio, p] as P3) };
       changed = true;
-    }
+    });
   }
   return changed ? next : null;
 }

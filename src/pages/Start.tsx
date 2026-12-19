@@ -4,6 +4,7 @@
  *   B  Glass     sidebar with folders, a "Start something" drop zone, Continue; Today + Flashcards on the right
  *   C  Launcher  one question, a search / create field, side tiles, Pick up where you left off + Up next (drifting blob)
  */
+import { LogoMark, hasPicture, useLogo } from '../components/AppLogo';
 import { useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -20,6 +21,7 @@ import { pendingImport } from '../components/Workshop';
 import { pendingSession } from './Practise';
 import { NATIVE } from '../native/platform';
 import { SearchBox, SearchButton } from '../components/Search';
+import { requestSettings } from '../lib/settingsIndex';
 
 const libItems = (d: Dataset) => d.items.filter(inLibrary);
 const libFolders = (d: Dataset) => d.folders.filter(inLibrary);
@@ -164,7 +166,7 @@ export function StartA() {
             {s.cont.length ? (
               s.cont.map((c) => (
                 <button key={c.key} className="act col" onClick={() => s.openEntry(c)}>
-                  <span className="act-kicker" style={{ color: c.kind === 'quiz' ? '#a9e3cf' : c.itemId && data.items.find((i) => i.id === c.itemId)?.kind === 'pdf' ? '#ffd2a6' : '#c9c0ff' }}>
+                  <span className={`act-kicker k-${c.kind === 'quiz' ? 'quiz' : c.itemId && data.items.find((i) => i.id === c.itemId)?.kind === 'pdf' ? 'pdf' : 'page'}`}>
                     {c.detail.toUpperCase()}
                   </span>
                   <b>{c.title}</b>
@@ -247,13 +249,14 @@ export function StartB() {
   const s = useStart();
   const { data, nav } = s;
   const [over, setOver] = useState(false);
+  const logo = useLogo();
   return (
     <div className="start start-b">
       {s.input}
       <aside className="glass sb-side">
         <div className="sb-logo">
-          <span className="logo-tile">
-            <Icon name="book" size={18} stroke={2.2} />
+          <span className={`logo-tile ${hasPicture(logo) ? 'has-img' : ''}`}>
+            <LogoMark size={18} stroke={2.2} />
           </span>
           <b>MyStudy</b>
         </div>
@@ -440,7 +443,7 @@ export function StartB() {
   );
 }
 
-/* ================================================================== C · Launcher */
+/* ================================================================== B · Launcher (was C2) */
 
 export function StartC({ preview }: { preview?: boolean } = {}) {
   const s = useStart();
@@ -488,7 +491,7 @@ export function StartC({ preview }: { preview?: boolean } = {}) {
           s.due ? <span className="due">{s.due} due</span> : undefined,
         )}
         {tile('quiz', 'Quizzes', 'Claude writes quizzes from your notes and PDFs.', () => nav.go('quizzes'))}
-        {tile('calendar', 'Today', s.cal?.connected ? `From MyCalendar: ${calendarLine(s.cal)}` : 'Connect MyCalendar to see your day here.', () => nav.go('settings'))}
+        {tile('calendar', 'Today', s.cal?.connected ? `From MyCalendar: ${calendarLine(s.cal)}` : 'Connect MyCalendar to see your day here.', () => (nav.go('settings'), requestSettings('mycalendar')))}
       </nav>
 
       <section className="sc-bottom">

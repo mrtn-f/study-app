@@ -9,6 +9,7 @@
  *   Markdown (zip) or inline them (one file) — or leave them out.
  * - Import: `parseNoteFile` reads a Markdown / text file (front matter title, first "# heading" or the file name).
  */
+import { commentsMarkdown, commentsText } from './comments';
 import type { Dataset, Folder, Item } from '../types';
 import { binOf } from './bin';
 import { uid } from './ids';
@@ -61,8 +62,10 @@ export interface ExportOptions {
   images: boolean;
   /** several notes: one file each (zipped) or all in one file */
   together: boolean;
+  /** add the comments (open and done, with times) at the end of each note */
+  comments?: boolean;
 }
-export const EXPORT_DEFAULTS: ExportOptions = { format: 'md', title: true, images: true, together: false };
+export const EXPORT_DEFAULTS: ExportOptions = { format: 'md', title: true, images: true, together: false, comments: false };
 
 export const safeName = (t: string, fallback = 'Note') => (t.replace(/[\\/:*?"<>|#\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim() || fallback).slice(0, 80);
 
@@ -128,7 +131,10 @@ export function collectionPath(folders: Folder[], id: string | null | undefined)
  */
 export function exportFiles(notes: Item[], folders: Folder[], o: ExportOptions): ExportFile[] {
   const ext = o.format === 'txt' ? 'txt' : 'md';
-  const one = (n: Item) => (o.format === 'txt' ? notePlainText(n, o) : noteMarkdown(n, { title: o.title || notes.length > 1, images: o.images }));
+  const one = (n: Item) =>
+    o.format === 'txt'
+      ? notePlainText(n, o) + (o.comments ? commentsText(n) : '')
+      : noteMarkdown(n, { title: o.title || notes.length > 1, images: o.images }) + (o.comments ? commentsMarkdown(n) : '');
   if (notes.length === 1) return [{ path: `${safeName(notes[0].title)}.${ext}`, text: one(notes[0]) }];
   if (o.together) {
     const sep = o.format === 'txt' ? '\n\n————————————\n\n' : '\n---\n\n';
