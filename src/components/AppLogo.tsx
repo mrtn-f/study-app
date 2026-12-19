@@ -57,13 +57,13 @@ export function LogoSettings() {
   const { ui, setUi } = useUi();
   const cur = logoById(ui[LOGO_KEY] || DEFAULT_LOGO).id;
   return (
-    <section className="set-group" id="app-logo">
+    <section className="set-group" id="app-logo" data-sid="app-logo">
       <h2>App logo</h2>
       <p className="muted">Shown in the sidebar, beside the wordmark, on the browser tab and as the app's icon on your Mac (Dock and Finder) and on the iPad / iPhone home screen.</p>
       {LOGO_GROUPS.map((g) => (
         <div key={g.id} className="logo-group">
           <p className="k">{g.label}</p>
-          <div className="logo-picker">
+          <div className="logo-picker" data-sid="logo-pick">
             {LOGOS.filter((l) => l.group === g.id).map((l) => (
               <button key={l.id} className={`logo-opt ${cur === l.id ? 'on' : ''}`} onClick={() => setUi(LOGO_KEY, l.id)} title={l.desc} aria-pressed={cur === l.id}>
                 <span className={`logo-prev ${hasPicture(l) ? '' : 'classic'}`}>
