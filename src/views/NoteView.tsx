@@ -127,6 +127,8 @@ export function NoteView({
     setMapPane(el);
   }, []);
   const showMap = !narrow && !(mode === 'edit' && editor === 'markdown');
+  // the comment column keeps clear of the bars (not of the pinned list, which has its own column)
+  const barsRoom = showMap && headCount > 1 && !pinOutline ? 16 : 0;
   const commentable = mode === 'read' || (mode === 'edit' && editor === 'text');
   useLayoutEffect(() => setCmRoot(commentable ? (cmHost?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null) : null));
   const changeMode = (m: Mode) => {
@@ -276,7 +278,7 @@ export function NoteView({
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
             </div>
             <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} />
-            <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} />
+            <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} bars={barsRoom} />
           </div>
         )}
         {((mode === 'edit' && editor === 'markdown') || mode === 'split') && (
@@ -328,7 +330,7 @@ export function NoteView({
             <ReadFolds id={item.id}>
               <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />
             </ReadFolds>
-            {mode === 'read' && <TextComments item={item} root={cmRoot} host={cmHost} handle={cmHandle} />}
+            {mode === 'read' && <TextComments item={item} root={cmRoot} host={cmHost} handle={cmHandle} bars={barsRoom} />}
           </div>
         )}
         {showMap && <PageMinimap key={mode} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}

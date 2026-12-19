@@ -23,7 +23,8 @@
 .cm-col {
   position: absolute;
   top: 0;
-  right: 16px;
+  /* --cm-shift: kept clear of the "On this page" bars at the right edge (fitBesideBars in Comments.tsx) */
+  right: calc(16px + var(--cm-shift, 0px));
   z-index: 4;
   pointer-events: none;
   animation: cmIn 0.28s ease-out;
@@ -330,7 +331,7 @@
 .cm-print-list small { color: #999; }
 
 /* ------------------------------------------------------------------ hidden comments: small boxes that open on hover */
-.cm-col.mini { right: 12px; }
+.cm-col.mini { right: calc(12px + var(--cm-shift, 0px) * 1.25); }
 .cm-block.mini {
   left: auto;
   right: 0;
