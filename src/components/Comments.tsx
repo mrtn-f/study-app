@@ -219,6 +219,9 @@ export interface CommentHandle {
 
 /** width the column needs on the right of a scroller of width w (0 = no room: comments only via the switch's count) */
 const roomFor = (w: number) => (w >= 980 ? 300 : w >= 640 ? 240 : w >= 420 ? 200 : 0);
+/** the same for a scroller element: the heading bars' room (`--pm-room`, PageMinimap) comes off first, so the column
+ *  moves left of the bars and only gets narrower when the pane is too narrow for both */
+const roomIn = (host: HTMLElement) => roomFor(host.clientWidth - (parseFloat(host.style.getPropertyValue('--pm-room')) || 0));
 
 export function TextComments({
   item,
@@ -282,12 +285,15 @@ export function TextComments({
     const mo = new MutationObserver(bump);
     mo.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
     const ro = new ResizeObserver(() => {
-      setRoom(roomFor(host.clientWidth));
+      setRoom(roomIn(host));
       bump();
     });
     ro.observe(root);
     ro.observe(host);
-    return () => (mo.disconnect(), ro.disconnect(), cancelAnimationFrame(raf));
+    // the heading bars come and go (--pm-room on the host's style)
+    const hostMo = new MutationObserver(() => setRoom(roomIn(host)));
+    hostMo.observe(host, { attributes: true, attributeFilter: ['style'] });
+    return () => (mo.disconnect(), ro.disconnect(), hostMo.disconnect(), cancelAnimationFrame(raf));
   }, [root, host]);
 
   // hidden comments stay as small boxes with a comment icon (mini), which open on hover
@@ -883,7 +889,7 @@ export function PageComments({
   const [want, setWant] = useState<Record<string, number | null>>({});
   useEffect(() => {
     if (!host) return;
-    const ro = new ResizeObserver(() => (setRoom(roomFor(host.clientWidth)), setTick((t) => t + 1)));
+    const ro = new ResizeObserver(() => (setRoom(roomIn(host)), setTick((t) => t + 1)));
     ro.observe(host);
     if (host.firstElementChild) ro.observe(host.firstElementChild);
     return () => ro.disconnect();

@@ -7,8 +7,8 @@
 }
 
 /* room on the right of the scroller for the column (--cm-room is set by the component while comments are shown) */
-.note-read { position: relative; padding-right: calc(40px + var(--cm-room, 0px)); }
-.note-view.narrow .note-read { padding-right: calc(20px + var(--cm-room, 0px)); }
+.note-read { position: relative; padding-right: calc(40px + var(--cm-room, 0px) + var(--pm-room, 0px)); }
+.note-view.narrow .note-read { padding-right: calc(20px + var(--cm-room, 0px) + var(--pm-room, 0px)); }
 .ne-scroll { padding-right: var(--cm-room, 0px); }
 .pdf-body .pdf-scroll { position: relative; padding-right: calc(24px + var(--cm-room, 0px)); }
 .note-read, .ne-scroll, .pdf-scroll { transition: padding-right 0.28s cubic-bezier(0.3, 0.7, 0.2, 1); }
@@ -23,7 +23,8 @@
 .cm-col {
   position: absolute;
   top: 0;
-  right: 16px;
+  /* left of the heading bars when they are there (--pm-room from PageMinimap) */
+  right: calc(16px + var(--pm-room, 0px));
   z-index: 4;
   pointer-events: none;
   animation: cmIn 0.28s ease-out;
@@ -330,7 +331,7 @@
 .cm-print-list small { color: #999; }
 
 /* ------------------------------------------------------------------ hidden comments: small boxes that open on hover */
-.cm-col.mini { right: 12px; }
+.cm-col.mini { right: calc(12px + var(--pm-room, 0px)); }
 .cm-block.mini {
   left: auto;
   right: 0;

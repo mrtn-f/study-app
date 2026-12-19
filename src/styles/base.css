@@ -1302,13 +1302,11 @@ body.resizing * {
   background: var(--text);
 }
 .note-outline.mini {
-  /* over the right edge of the scrolling pane, left of its scroll bar (top / height / right from PageMinimap) */
+  /* over the right edge of the scrolling pane, left of its scroll bar (top / height / right from PageMinimap).
+     The pane gets --pm-room (PageMinimap) so its text and the comment column keep clear of the bars. */
   position: absolute;
-  width: 44px;
+  width: 30px;
   z-index: 5;
-}
-.note-body:has(> .note-outline.mini) > .note-read {
-  padding-right: 56px;
 }
 .pm-bars {
   position: absolute;
@@ -1317,7 +1315,7 @@ body.resizing * {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding-right: 14px;
+  padding-right: 8px;
   transition: opacity 0.18s;
 }
 .pm-bar {
@@ -1330,23 +1328,23 @@ body.resizing * {
 .pm-bar::after {
   content: '';
   height: 2.5px;
-  width: 30px;
+  width: 18px;
   border-radius: 2px;
   background: var(--muted);
   opacity: 0.45;
   transition: opacity 0.2s, background 0.2s, box-shadow 0.2s;
 }
 .pm-bar[data-depth='1']::after {
-  width: 23px;
+  width: 14px;
 }
 .pm-bar[data-depth='2']::after {
-  width: 17px;
+  width: 10px;
 }
 .pm-bar[data-depth='3']::after {
-  width: 12px;
+  width: 7px;
 }
 .pm-bar.on::after {
-  width: 30px;
+  width: 18px;
   height: 3px;
   background: var(--text);
   opacity: 1;

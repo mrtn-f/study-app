@@ -5,7 +5,10 @@
  * are read from the page on screen, so headings typed in the editor show up at once.
  */
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+
+/** room the collapsed bars take on the right of the pane (`--pm-room`): the text and the comment column keep clear of it */
+export const PM_ROOM = 24;
 
 export type MapHeading = { level: number; text: string; el: HTMLElement };
 
@@ -110,6 +113,13 @@ export function PageMinimap({
 }) {
   const { heads, active, place } = useHeadings(scroller, rootSel);
   useEffect(() => onCount?.(heads.length), [heads.length, onCount]);
+  // collapsed bars sit over the pane's edge: tell the pane (and the comment column in it) to keep clear
+  const mini = !pinned && heads.length >= 2;
+  useLayoutEffect(() => {
+    if (!scroller || !mini) return;
+    scroller.style.setProperty('--pm-room', `${PM_ROOM}px`);
+    return () => void scroller.style.removeProperty('--pm-room');
+  }, [scroller, mini]);
   if (heads.length < 2) return null;
   const top = Math.min(...heads.map((h) => h.level));
   const list = (
