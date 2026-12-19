@@ -21,7 +21,7 @@ import { toast } from '../components/Toast';
 import { deleteFolder, deleteItem, timeAgo } from '../lib/actions';
 import { leftLabel, TEMP_CHOICES } from '../lib/spaces';
 import { headingsOf, uid } from '../lib/ids';
-import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
+import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, sortPinned, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
 import { jumpToTitle, NoteEditor } from '../components/notes/NoteEditor';
 import { ShareMenu } from '../components/notes/ShareMenu';
 import { COLLECTION_EVENT, CollectionStack, NoteTiles, ViewSwitch, viewOf } from '../components/notes/Collections';
@@ -30,6 +30,7 @@ import { confirmNote } from '../components/notes/Confirm';
 import { FRESH_EVENT } from '../components/notes/QuickNote';
 import { OverlayScroll } from '../components/notes/OverlayScroll';
 import { FormatIsland } from '../components/notes/FormatIsland';
+import { usePinDrag } from '../components/notes/PinDrag';
 import { ShelfBox, ShelfHead, ShelfKnob, useShelf } from '../components/notes/Shelf';
 import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
@@ -255,7 +256,8 @@ function NotesHome({ preview }: { preview?: boolean }) {
   const [shelfLatest, setShelfLatest] = useShelf('latest');
   const [shelfColls, setShelfColls] = useShelf('collections');
   const [shelfColl, setShelfColl] = useShelf('collection');
-  const pinned = shown.filter((p) => p.pinned);
+  const pinned = sortPinned(shown);
+  const pinDrag = usePinDrag(pinned.map((p) => p.id), 'x');
   const latest = shown.filter((p) => !p.pinned);
   const temp = shown.filter((p) => p.expiresAt).sort((a, b) => a.expiresAt! - b.expiresAt!);
   const subColls = colls.filter((f) => f.parentId === (cur?.id ?? null)).sort((a, b) => a.name.localeCompare(b.name));
@@ -340,9 +342,9 @@ function NotesHome({ preview }: { preview?: boolean }) {
               <ShelfHead on={shelfPinned} onChange={setShelfPinned} label="Pinned">
                 <Icon name="pin" size={12} /> PINNED
               </ShelfHead>
-              <ShelfBox on={shelfPinned} className="ph-grid" rows={1}>
+              <ShelfBox on={shelfPinned} className="ph-grid ph-pins" rows={1} box={pinDrag.box}>
                 {pinned.map((p, i) => (
-                  <NoteCard key={p.id} i={i} p={p} order={pinned} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
+                  <NoteCard key={p.id} i={i} p={p} order={pinned} pin={pinDrag} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
                 ))}
               </ShelfBox>
             </>
@@ -477,15 +479,20 @@ export function NewCollection({ parentId, label = 'New collection', startOpen = 
   );
 }
 
-function NoteCard({ p, onOpen, onMenu, i = 0, order }: { p: Item; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; i?: number; order: Item[] }) {
+function NoteCard({ p, onOpen, onMenu, i = 0, order, pin }: { p: Item; onOpen: () => void; onMenu?: (e: React.MouseEvent) => void; i?: number; order: Item[]; pin?: ReturnType<typeof usePinDrag> }) {
   const { data } = useStore();
   const sel = useNoteSelection();
   const coll = data.folders.find((f) => f.id === p.folderId);
   return (
     <button
-      className={`ph-card ${sel.has(p.id) ? 'ns-on' : ''}`}
+      className={`ph-card ${sel.has(p.id) ? 'ns-on' : ''} ${pin ? pin.cls(p.id) : ''}`}
+      data-pin={pin ? p.id : undefined}
       style={{ '--i': i } as CSSProperties}
-      onClick={(e) => !pickNote(e, p.id, order.map((x) => x.id)) && onOpen()} onContextMenu={onMenu} draggable onDragStart={(e) => (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move'))} title="Drag onto a collection to put it there">
+      onClick={(e) => !pickNote(e, p.id, order.map((x) => x.id)) && onOpen()}
+      onContextMenu={onMenu}
+      draggable
+      onDragStart={(e) => (pin ? pin.start(e, p.id) : (e.dataTransfer.setData(ITEM_MIME, p.id), (e.dataTransfer.effectAllowed = 'move')))}
+      title={pin ? 'Drag to reorder the pinned notes, or onto a collection to put it there' : 'Drag onto a collection to put it there, or onto Pinned to pin it'}>
       {sel.active && <SelectMark on={sel.has(p.id)} />}
       <b>{p.title}</b>
       <span className="ph-snip">{snippet(p.content, p.title, 160, p.autoTitle) || 'Empty note'}</span>

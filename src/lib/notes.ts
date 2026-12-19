@@ -112,11 +112,32 @@ export function notesIn(d: Dataset, collectionId: string | null): Item[] {
   return notes.filter((n) => n.folderId && ids.has(n.folderId)).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** pure: pinned notes in their own order (`pinOrder`, set by dragging), the rest after them, newest first */
+export function sortPinned(notes: Item[]): Item[] {
+  return notes
+    .filter((n) => n.pinned)
+    .sort((a, b) => (a.pinOrder ?? Infinity) - (b.pinOrder ?? Infinity) || b.updatedAt - a.updatedAt);
+}
+
+/**
+ * pure: put note `id` among the pinned notes right before `beforeId` (null = at the end) and number them all again.
+ * A note that wasn't pinned gets pinned there. Only the pin order changes: the collection a note is in stays.
+ */
+export function placePinned(d: Dataset, id: string, beforeId: string | null): Dataset {
+  if (id === beforeId || !d.items.some((i) => i.id === id && isNote(i))) return d;
+  const list = sortPinned(d.items.filter(isNote)).filter((n) => n.id !== id);
+  const at = beforeId ? list.findIndex((n) => n.id === beforeId) : -1;
+  const ids = list.map((n) => n.id);
+  ids.splice(at < 0 ? ids.length : at, 0, id);
+  const pos = new Map(ids.map((x, k) => [x, k]));
+  return { ...d, items: d.items.map((i) => (pos.has(i.id) ? { ...i, pinned: true, pinOrder: pos.get(i.id) } : i)) };
+}
+
 /** pure: move a note into the Library (it stops being a note; pin / timer go) */
 export function moveToLibrary(d: Dataset, id: string, folderId: string | null): Dataset {
   return {
     ...d,
-    items: d.items.map((i) => (i.id === id ? { ...i, space: undefined, folderId, pinned: undefined, expiresAt: undefined, draft: undefined, updatedAt: Date.now() } : i)),
+    items: d.items.map((i) => (i.id === id ? { ...i, space: undefined, folderId, pinned: undefined, pinOrder: undefined, expiresAt: undefined, draft: undefined, updatedAt: Date.now() } : i)),
   };
 }
 

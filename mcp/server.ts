@@ -28,6 +28,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
+import { sortPinned } from '../src/lib/notes';
 import { fetchCloudFile, syncStatus } from '../server/sync';
 import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
@@ -77,6 +78,8 @@ or folder with everything inside (copies get a free name like "Notes copy"), lik
 notebook_export_pdf saves a handwritten notebook as a PDF file on this Mac (vector handwriting and paper, imported PDF
 pages embedded, typed text selectable); in the app the same export (also as PNG / JPEG page images in a zip, or through
 the share sheet on the iPad) is in the notebook's ⋯ menu → Export, the Library's right-click menu and ⌘K.
+Pinned notes have their own order (dragged in the app's sidebar Pinned section or on the Notes screen; shared by both,
+shown as "pinned #n" in study_overview); notes_organize pin_position sets it. It never moves a note between collections.
 In the app a collection opens from the Notes sidebar (one click) or its stack on the Notes screen; its notes show as big
 previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
 
@@ -170,7 +173,8 @@ server.registerTool(
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
-    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ' · pinned' : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}${i.comments?.some((c) => !c.resolved) ? ` · ${i.comments.filter((c) => !c.resolved).length} open comment(s)` : ''}`));
+    const pinRank = new Map(sortPinned(pages).map((x, k) => [x.id, k + 1]));
+    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ` · pinned #${pinRank.get(i.id)}` : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}${i.comments?.some((c) => !c.resolved) ? ` · ${i.comments.filter((c) => !c.resolved).length} open comment(s)` : ''}`));
     lines.push('', '## Flashcard supersets', ...(d.deckGroups.length ? d.deckGroups.map((g) => `- ${pathLabel(d, g.id).replace(/ › /g, ' / ')} (${g.id})`) : ['(none)']));
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
@@ -553,11 +557,12 @@ server.registerTool(
 server.registerTool(
   'notes_organize',
   {
-    description: `Organise a note in the Notes section (quick notes): rename, pin / unpin, add to / take off the ⌘N sidebar, move to a collection (created if missing; "" takes it out), make it temporary (${TEMP_LABELS.join(', ')}: it goes to the Bin when the time is up) or "keep" it, or copy it into a Library folder.`,
+    description: `Organise a note in the Notes section (quick notes): rename, pin / unpin, add to / take off the ⌘N sidebar, set its place among the pinned notes, move to a collection (created if missing; "" takes it out), make it temporary (${TEMP_LABELS.join(', ')}: it goes to the Bin when the time is up) or "keep" it, or copy it into a Library folder.`,
     inputSchema: {
       note: z.string().describe('Title or id of the note in the Notes section'),
       rename: z.string().optional(),
       pinned: z.boolean().optional(),
+      pin_position: z.number().int().min(1).optional().describe('Place among the pinned notes, 1 = first (pins it if needed); only the order changes, not the collection'),
       sidebar: z.boolean().optional().describe('true = add it to the ⌘N sidebar (numbered notes beside the app), false = take it off'),
       collection: z.string().optional().describe('Collection name; "" = no collection'),
       temporary: z.string().optional().describe(`One of ${TEMP_LABELS.map((l) => `"${l}"`).join(', ')}, or "keep"`),

@@ -15,6 +15,7 @@ import { uid } from '../src/lib/ids';
 import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
 import { setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
 import { DECK_COLORS } from '../src/lib/palette';
+import { placePinned, sortPinned } from '../src/lib/notes';
 import { copyEntries, moveEntries, renameEntry, type Picked } from '../src/lib/explorer';
 
 export interface Out {
@@ -144,6 +145,8 @@ export interface PageChange {
   note: string;
   rename?: string;
   pinned?: boolean;
+  /** place among the pinned notes, 1 = first (pins the note if needed), like dragging it in the app */
+  pin_position?: number;
   /** add to (true) / take off (false) the ⌘N sidebar */
   sidebar?: boolean;
   /** one of TEMP_LABELS, or 'keep' to make it permanent */
@@ -266,6 +269,12 @@ export function pageOrganize(d0: Dataset, a: PageChange, now = Date.now()): Out 
     const r = copyToLibrary(d, page.id, folderId);
     d = r.data;
     done.push(`copied to the Library${folderId ? ` (${fpath(d, folderId)})` : ''} as ${r.id}`);
+  }
+  if (a.pin_position !== undefined && a.pinned !== false) {
+    const others = sortPinned(d.items.filter((i) => i.space === 'pages')).filter((i) => i.id !== page.id);
+    const k = Math.max(1, Math.round(a.pin_position)) - 1;
+    d = placePinned(d, page.id, others[k]?.id ?? null);
+    done.push(`pinned at place ${Math.min(k, others.length) + 1} of ${others.length + 1}`);
   }
   if (!done.length) return { d: d0, msg: 'Nothing to change.' };
   return { d, msg: `"${page.title}": ${done.join(', ')}.` };

@@ -81,6 +81,13 @@ describe('connector: Notes section', () => {
     expect(kept.d.items.find((i) => i.id === 'p1')).toMatchObject({ expiresAt: undefined, folderId: null });
     expect(pageOrganize(d, { note: 'Shopping', temporary: '2 years' }).d).toBe(d);
   });
+  it('sets a place among the pinned notes without changing the collection', () => {
+    const d = sample();
+    const before = d.items.find((i) => i.id === 'p1')!.folderId;
+    const r = pageOrganize(d, { note: 'Shopping', pin_position: 1 });
+    expect(r.d.items.find((i) => i.id === 'p1')).toMatchObject({ pinned: true, pinOrder: 0, folderId: before });
+    expect(r.msg).toContain('pinned at place 1');
+  });
   it('only finds Notes-section notes and copies into the Library', () => {
     const d = sample();
     expect(pageOrganize(d, { note: 'Cells', pinned: true }).msg).toContain('No note in the Notes section');

@@ -176,6 +176,8 @@ export interface Item {
   space?: 'pages';
   /** Pages: pinned to the top of the Pages screen */
   pinned?: boolean;
+  /** Notes: place among the pinned notes (dragged by hand; lower first, unset after the ordered ones) */
+  pinOrder?: number;
   /** Pages: a temporary page goes to the Bin at this time (epoch ms) */
   expiresAt?: number;
   /** Notes: images placed freely on the page */
