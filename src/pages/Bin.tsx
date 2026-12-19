@@ -11,7 +11,8 @@ import type { BinEntry } from '../types';
 import { useStore, useUi } from '../store';
 import { BIN_DAYS, daysLeft, deleteForever, restoreOf } from '../lib/bin';
 import { timeAgo } from '../lib/actions';
-import { fileUrl } from '../lib/api';
+import { previewSrc } from '../lib/api';
+import { loadThumb, storeThumb } from '../lib/thumbs';
 import { Icon, itemIcon } from '../components/Icon';
 import { Md } from '../components/CardView';
 import { confirmDialog } from '../components/Confirm';
@@ -254,7 +255,7 @@ function Thumb({ e }: { e: BinEntry }) {
   const i = e.items[0];
   if (!i) return null;
   if (i.kind === 'note') return <Md className="bt-note" src={(i.content ?? '').slice(0, 600)} />;
-  if (i.kind === 'image' && i.fileId) return <img className="bt-img" src={fileUrl(i.fileId, i.mime)} alt="" loading="lazy" />;
+  if (i.kind === 'image' && i.fileId) return <ImgThumb fileId={i.fileId} mime={i.mime} />;
   if (i.kind === 'pdf' && i.fileId) return <PdfThumb fileId={i.fileId} />;
   return (
     <span className="bt-file">
@@ -263,10 +264,12 @@ function Thumb({ e }: { e: BinEntry }) {
   );
 }
 
-/** the first page of a PDF, rendered small (only once it scrolls into view) */
+/** the first page of a PDF, small (only once it scrolls into view). The stored preview (lib/thumbs.ts) comes first, so
+ *  a PDF that lives only in the cloud still shows its page; without one it is drawn from the file and stored. */
 export function PdfThumb({ fileId }: { fileId: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'wait' | 'ok' | 'fail'>('wait');
+  const [thumb, setThumb] = useState<string | null>(null);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
@@ -276,9 +279,19 @@ export function PdfThumb({ fileId }: { fileId: string }) {
       if (!en.isIntersecting || task) return;
       io.disconnect();
       try {
+        const stored = await loadThumb(fileId);
+        if (cancelled) return;
+        if (stored) {
+          setThumb(stored);
+          setState('ok');
+          return;
+        }
+        // drawn from the file: on the iPad / iPhone only when it is on the device (a preview never downloads a PDF)
+        const src = previewSrc(fileId);
+        if (!src) throw new Error('not here');
         const { pdfjs } = await import('../lib/pdfjs');
         if (cancelled) return;
-        task = pdfjs.getDocument({ url: fileUrl(fileId) });
+        task = pdfjs.getDocument({ url: src });
         const doc = await task.promise;
         const page = await doc.getPage(1);
         if (cancelled) return;
@@ -287,7 +300,10 @@ export function PdfThumb({ fileId }: { fileId: string }) {
         el.width = vp.width;
         el.height = vp.height;
         await page.render({ canvasContext: el.getContext('2d')!, viewport: vp, canvas: el } as Parameters<typeof page.render>[0]).promise;
-        if (!cancelled) setState('ok');
+        if (!cancelled) {
+          setState('ok');
+          void storeThumb(fileId, el);
+        }
       } catch {
         if (!cancelled) setState('fail');
       }
@@ -301,7 +317,7 @@ export function PdfThumb({ fileId }: { fileId: string }) {
   }, [fileId]);
   return (
     <>
-      <canvas ref={canvas} className={`bt-pdf ${state}`} />
+      {thumb ? <img className="bt-pdf ok" src={thumb} alt="" draggable={false} /> : <canvas ref={canvas} className={`bt-pdf ${state}`} />}
       {state !== 'ok' && (
         <span className="bt-file">
           <Icon name="pdf" size={30} stroke={1.4} />
@@ -309,4 +325,23 @@ export function PdfThumb({ fileId }: { fileId: string }) {
       )}
     </>
   );
+}
+
+/** a picture as a preview: the file when it is here, else its stored preview (it may live only in the cloud) */
+export function ImgThumb({ fileId, mime, className = 'bt-img' }: { fileId: string; mime?: string; className?: string }) {
+  const local = previewSrc(fileId, mime);
+  const [thumb, setThumb] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadThumb(fileId).then((t) => live && setThumb(t));
+    return () => void (live = false);
+  }, [fileId]);
+  const src = local || thumb;
+  if (!src)
+    return (
+      <span className="bt-file">
+        <Icon name="image" size={30} stroke={1.4} />
+      </span>
+    );
+  return <img className={className} src={src} alt="" loading="lazy" draggable={false} onLoad={(e) => local && !thumb && void storeThumb(fileId, e.currentTarget)} />;
 }

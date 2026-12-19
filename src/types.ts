@@ -4,7 +4,11 @@
  * share these types. Every save bumps `rev`; the app polls it and reloads when Claude changed something.
  */
 
-export type Design = 'dusk' | 'glass' | 'launcher';
+/** layout only (colours are the theme): 'dusk' = A · Rail (rail + stage; the id stays for older app versions),
+ *  'launcher' = B (was C2). The very old 'glass' is read as 'dusk' with the sidebar start page and the Glass theme (normalise in store.tsx). */
+export type Design = 'dusk' | 'launcher';
+/** design A's start page: A's cards (default) or B's sidebar of folders */
+export type StartStyle = 'cards' | 'sidebar';
 
 export interface Folder {
   id: string;
@@ -111,13 +115,30 @@ export interface Sheet {
   texts?: SheetText[];
 }
 
+/** a comment beside a note or PDF (lib/comments.ts, components/Comments.tsx) */
 export interface NoteComment {
   id: string;
-  /** the text the comment is attached to (first match in the page) */
+  /** the words the comment is on (notes: matched ignoring whitespace; PDFs: the selected text) */
   quote: string;
+  /** notes: a few characters before the quote, to pick the right one when the words appear more than once */
+  prefix?: string;
+  /** PDFs: page number (1-based) and the text rectangles on it (page coordinates 0..1: x, y, w, h) */
+  page?: number;
+  rects?: [number, number, number, number][];
   text: string;
   createdAt: number;
+  updatedAt?: number;
   resolved?: boolean;
+  /** when it was last marked done (kept for the history when it is reopened: then `resolved` goes) */
+  resolvedAt?: number;
+  /** when it was last reopened */
+  reopenedAt?: number;
+  /** in `Item.deletedComments`: when it was deleted */
+  deletedAt?: number;
+  /** when it was last restored from the deleted ones */
+  restoredAt?: number;
+  /** the checkbox top right of the block is off: its words are underlined only while the block is hovered / active */
+  hoverOnly?: boolean;
 }
 
 export interface Item {
@@ -146,6 +167,8 @@ export interface Item {
   /** notebook: cover colour */
   cover?: string;
   comments?: NoteComment[];
+  /** deleted comments, kept for the comment history (restore); Settings → Comments decides if the history shows them */
+  deletedComments?: NoteComment[];
   /** marked "review this" — shows in Up next */
   reviewDue?: string;
   tags?: string[];
@@ -165,6 +188,8 @@ export interface Item {
   autoTitle?: boolean;
   /** Notes: made by the ⌘P quick note and not kept yet — removed (not binned) when it is still empty */
   draft?: boolean;
+  /** notes + Library pages: locked folded sections (HeadingFolds keys `H2:Text:0`) — folded every time the page opens */
+  foldLocks?: string[];
 }
 
 /* ---------------------------------------------------------------- flashcards */
@@ -291,7 +316,11 @@ export interface QuizResult {
 
 export interface Settings {
   design: Design;
-  /** small UI state (navigator open, …), shared between devices */
+  /** colour theme id (src/lib/themes.ts); unset = the design's own (A → Dusk, B → Daylight) */
+  theme?: string;
+  /** design A's start page */
+  startStyle?: StartStyle;
+  /** small UI state (navigator open, …): stays on this device, never synced (src/lib/deviceState.ts) */
   ui: Record<string, string>;
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */
   reviewHabitId?: string;
@@ -330,6 +359,8 @@ export interface Dataset {
   settings: Settings;
   /** deleted things, kept BIN_DAYS days (lib/bin.ts) */
   bin: BinEntry[];
+  /** cloud sync shared by all devices: cross-device sync on / off (set on the Mac, lib/storageModes.ts) */
+  syncShared?: { crossDevice?: boolean; changedAt?: number; by?: string };
 }
 
 /** one deleted thing with everything that went with it (a folder takes its sub-folders, files and sets) */

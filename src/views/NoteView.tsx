@@ -2,7 +2,7 @@
  * A page (Markdown note): Read, Edit or Split view, an outline of its headings, [[links]] to other pages, math and
  * ==highlights==. Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { useStore, useUi } from '../store';
 import { headingsOf, todayKey } from '../lib/ids';
@@ -14,6 +14,7 @@ import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
+import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -50,7 +51,7 @@ export function NoteView({
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const [mode, setMode] = useState<Mode>(() => (ui[`note.mode.${item.id}`] as Mode) || defaultMode || (item.content && item.content.length > 40 ? 'read' : 'edit'));
-  const readRef = useRef<HTMLDivElement>(null);
+  const readRef = useRef<HTMLDivElement | null>(null);
   const [showOutline, setShowOutline] = useState(ui['note.outline'] !== '0');
   const content = item.content ?? '';
   const headings = useMemo(() => headingsOf(content), [content]);
@@ -105,6 +106,19 @@ export function NoteView({
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
   };
+  // comments beside the text (read view and the Text editor; not in Split or Markdown)
+  const [cmHost, setCmHost] = useState<HTMLDivElement | null>(null);
+  const [cmRoot, setCmRoot] = useState<HTMLElement | null>(null);
+  const cmHandle = useRef<CommentHandle | null>(null);
+  const readPane = useCallback(
+    (el: HTMLDivElement | null) => {
+      readRef.current = el;
+      if (mode === 'read') setCmHost(el);
+    },
+    [mode],
+  );
+  const commentable = mode === 'read' || (mode === 'edit' && editor === 'text');
+  useLayoutEffect(() => setCmRoot(commentable ? (cmHost?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null) : null));
   const changeMode = (m: Mode) => {
     setMode(m);
     setUi(`note.mode.${item.id}`, m);
@@ -203,6 +217,7 @@ export function NoteView({
             </button>
           )}
           {extra}
+          <CommentsToggle item={item} />
           {!narrow && (
             <button
               className={`tb-btn ${item.wide ? 'on' : ''}`}
@@ -240,12 +255,13 @@ export function NoteView({
       </div>
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
         {mode === 'edit' && editor === 'text' && (
-          <div className="note-read note-rich">
+          <div className="note-read note-rich" ref={setCmHost}>
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
             </div>
-            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} />
+            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} />
+            <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} />
           </div>
         )}
         {((mode === 'edit' && editor === 'markdown') || mode === 'split') && (
@@ -277,7 +293,10 @@ export function NoteView({
         {sourceShown && (held || sheet) && <Cheatsheet text={mode === 'edit' && editor === 'text'} onClose={sheet ? () => setSheet(false) : undefined} />}
         {mode === 'split' && <div className="note-split" role="separator" aria-orientation="vertical" aria-label="Drag to resize" onPointerDown={dragSplit} onDoubleClick={() => (setSplit(0.5), setUi('note.split', '0.5'))} />}
         {(mode === 'read' || mode === 'split') && (
-          <div className="note-read" ref={readRef}>
+          <div
+            className="note-read"
+            ref={readPane}
+          >
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
@@ -294,8 +313,10 @@ export function NoteView({
             <ReadFolds id={item.id}>
               <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />
             </ReadFolds>
+            {mode === 'read' && <TextComments item={item} root={cmRoot} host={cmHost} handle={cmHandle} />}
           </div>
         )}
+        {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
         {mode !== 'edit' && showOutline && headings.length > 1 && !narrow && (
           <nav className="note-outline">
             <p className="eyebrow">ON THIS PAGE</p>

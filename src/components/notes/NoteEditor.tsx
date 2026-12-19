@@ -5,9 +5,10 @@
  * Pictures can be pasted or dropped, resized with their corner, or set free and moved anywhere; the drawing lies on
  * top of the page. Everything saves as you type.
  */
-import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../Comments';
 import type { Item, NoteFloat } from '../../types';
-import { useStore } from '../../store';
+import { useStore, useUi } from '../../store';
 import { RichEditor, type RichApi } from '../RichEditor';
 import { resolveWiki } from '../WindowManager';
 import { useNav } from '../../nav';
@@ -160,6 +161,16 @@ export function NoteEditor({
 
   // a note made with "+ Note" starts with the cursor in its title
   const scrollRef = useRef<HTMLDivElement>(null);
+  // comments beside the text: only on the full Notes page (the ⌘N side window and the New note box are too narrow)
+  const comments = variant === 'page';
+  const sideOpen = useUi().ui['comments.side'] === '1';
+  const cmHandle = useRef<CommentHandle | null>(null);
+  const [cm, setCm] = useState<{ host: HTMLDivElement | null; root: HTMLElement | null }>({ host: null, root: null });
+  useLayoutEffect(() => {
+    const host = comments ? scrollRef.current : null;
+    const root = host ? (pageRef.current?.querySelector<HTMLElement>(':scope > .rt-wrap > .rt') ?? null) : null;
+    setCm((o) => (o.host === host && o.root === root ? o : { host, root }));
+  });
   useEffect(() => {
     if (titleFocus !== item.id) return;
     titleFocus = '';
@@ -342,6 +353,7 @@ export function NoteEditor({
         )}
         <div className="ne-right">
           {actions}
+          {comments && <CommentsToggle item={item} className="nfb" />}
           {variant === 'page' && (
             <button
               className={`nfb ne-widebtn ${item.wide ? 'on' : ''}`}
@@ -359,8 +371,10 @@ export function NoteEditor({
           </button>
         </div>
       </div>
+      <div className="ne-row">
       <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
         <OverlayScroll target={scrollRef} bar={false} />
+        {comments && <TextComments item={item} root={cm.root} host={cm.host} skip=".ne-title-row" pill={false} handle={cmHandle} />}
         <div
           className={`ne-page ${img ? 'img-on' : ''}`}
           ref={pageRef}
@@ -382,6 +396,7 @@ export function NoteEditor({
             onPicMoved={() => setImg(null)}
             placeholder="Write, or type “/”"
             onWiki={(t) => openWiki(t)}
+            onComment={comments ? () => cmHandle.current?.start() : undefined}
           />
           <NoteCanvas
             floats={floats}
@@ -415,6 +430,8 @@ export function NoteEditor({
             </div>
           )}
         </div>
+      </div>
+      {comments && sideOpen && <CommentSidebar item={item} />}
       </div>
       {insert && (
         <Popover at={insert} onClose={() => setInsert(null)} width={372} sheet="Insert">

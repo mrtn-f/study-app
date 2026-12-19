@@ -84,6 +84,10 @@
       {
         "from": "mcp/study-mcp.mjs",
         "to": "mcp/study-mcp.mjs"
+      },
+      {
+        "from": "build/app-icons",
+        "to": "app-icons"
       }
     ],
     "asar": true,
