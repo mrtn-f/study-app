@@ -221,21 +221,46 @@ export interface CommentHandle {
 const roomFor = (w: number) => (w >= 980 ? 300 : w >= 640 ? 240 : w >= 420 ? 200 : 0);
 
 /**
- * Room for the "On this page" bars (PageMinimap) at the scroller's right edge, which the comment column must clear by
- * `bars` px. In order: (1) the column moves left into free space beside the text (the text stays); (2) else the text
- * moves aside too (extra right padding), while it keeps at least `minText` px; (3) else the comments get narrower.
- * `room` = the column's room (padding), `textMax` = the text's max width (0 = full width page).
+ * Where the comment column and the text go. With a centred text column (`textMax`) the comments sit close beside the
+ * text (`GAP`), and the text stays at its usual spot (centred as if there were no comments) as long as the column fits
+ * between it and the "On this page" bars (`bars` px kept clear at the scroller's right edge). Otherwise, in order: the
+ * text moves left as far as needed, then it gets narrower down to `minText`, then the comments get narrower.
+ * Full-width pages and the collapsed icon column (`!canShrink`) keep the column at the right edge, clear of the bars.
+ * Returns `shift` (column's distance from the right edge beyond 16 px), `pad` (extra text padding beyond the column's
+ * room, may be negative) and the column's `room`.
  */
 export function fitBesideBars(o: { width: number; room: number; bars: number; textMax: number; canShrink: boolean; minText?: number }) {
   const { width, room, bars, textMax, canShrink } = o;
   const minText = o.minText ?? 480;
-  if (!bars || !room) return { shift: 0, pad: 0, room };
-  const avail = width - 80 - room; // text box with the usual 40 px each side
-  // free space right of a centred text that doesn't fill its box
-  const slack = textMax ? Math.max(0, (avail - textMax) / 2) : 0;
-  if (slack >= bars) return { shift: bars, pad: 0, room };
-  if (avail - bars >= minText || !canShrink) return { shift: bars, pad: Math.ceil(bars - slack), room };
-  return { shift: bars, pad: 0, room: room - bars };
+  if (!room || width <= 0) return { shift: 0, pad: 0, room };
+  if (!textMax || !canShrink) {
+    if (!bars) return { shift: 0, pad: 0, room };
+    const avail = width - 80 - room;
+    const slack = textMax ? Math.max(0, (avail - textMax) / 2) : 0;
+    if (slack >= bars) return { shift: bars, pad: 0, room };
+    if (avail - bars >= minText || !canShrink) return { shift: bars, pad: Math.ceil(bars - slack), room };
+    return { shift: bars, pad: 0, room: room - bars };
+  }
+  const GAP = 28;
+  const EDGE = 16;
+  let col = room - 36;
+  const limit = width - EDGE - bars; // the column's right edge stays left of this
+  let tw = Math.max(0, Math.min(textMax, width - 80));
+  let left = (width - tw) / 2; // the text's usual spot
+  const over = left + tw + GAP + col - limit;
+  if (over > 0) left = Math.max(40, left - over);
+  if (left + tw + GAP + col > limit) {
+    const fit = limit - GAP - col - 40;
+    if (fit >= minText) tw = fit;
+    else {
+      tw = Math.min(tw, minText);
+      col = Math.max(120, limit - GAP - tw - 40);
+    }
+  }
+  // the right padding that puts a centred text of width tw at `left`
+  const P = tw < textMax ? width - 40 - tw : 40 + width - tw - 2 * left;
+  const colRight = width - (left + tw + GAP + col);
+  return { shift: Math.max(0, Math.round(colRight - EDGE)), pad: Math.round(P - 40 - (col + 36)), room: col + 36 };
 }
 
 export function TextComments({
@@ -319,7 +344,7 @@ export function TextComments({
   // beside the "On this page" bars: move the column left, then the text, then narrow the column (fitBesideBars)
   const wide = !!host?.closest('.note-view.wide');
   const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : 760, canShrink: !mini });
-  const space = fit.room + fit.pad;
+  const space = Math.max(0, fit.room + fit.pad);
   // the room on the right: CSS variables on the scroller (React doesn't own them, so they stay)
   useLayoutEffect(() => {
     if (!host) return;
