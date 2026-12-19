@@ -20,6 +20,7 @@ import { DECK_COLORS } from '../lib/palette';
 import { pathLabel, setActive } from '../lib/supersets';
 import { CardView } from './CardView';
 import { Icon } from './Icon';
+import { requestSettings } from '../lib/settingsIndex';
 
 /** files handed over from the library / start page (dropped card files) */
 export const pendingImport: { files: File[] } = { files: [] };
@@ -967,7 +968,7 @@ function DeckTailor() {
                 ? `Claude is ready (${status.via === 'cli' ? 'via your Claude Code login' : 'via your API key'}).`
                 : `Claude is not set up: ${status.reason ?? ''} `}
             {status && !status.available && (
-              <button className="link" onClick={() => nav.go('settings')}>
+              <button className="link" onClick={() => (nav.go('settings'), requestSettings('claude'))}>
                 Open Settings
               </button>
             )}

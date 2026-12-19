@@ -50,6 +50,7 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 };
 
 import { foldAll, lockAll } from '../components/HeadingFolds';
+import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsIndex';
 import { commentOnSelection } from '../components/Comments';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 
@@ -158,6 +159,36 @@ const startStyle = (style: StartStyle, id: string, title: string, hint: string):
   when: (c) => c.data.settings.design !== 'dusk' || (c.data.settings.startStyle ?? 'cards') !== style,
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: 'dusk', startStyle: style } })),
 });
+
+/** open Settings at a category, section or setting (lib/settingsIndex.ts ids); 'search' focuses the settings search */
+export function openSettings(c: Pick<ActionCtx, 'nav'>, target: string) {
+  c.nav.go('settings');
+  requestSettings(target);
+}
+
+/** one action per Settings category, plus the settings search */
+const settingsActions: Action[] = [
+  {
+    id: 'settings-search',
+    title: 'Search settings',
+    hint: 'Find a setting by name',
+    icon: 'settings',
+    keywords: 'settings preferences options find search filter',
+    run: (c) => openSettings(c, 'search'),
+  },
+  ...SETTINGS_CATS.map(
+    (cat): Action => ({
+      id: `settings-${cat.id}`,
+      title: `Settings: ${cat.label}`,
+      hint: cat.blurb,
+      icon: 'settings',
+      keywords: `settings preferences options ${cat.blurb.toLowerCase()} ${SETTINGS_SECTIONS.filter((s) => s.cat === cat.id)
+        .map((s) => s.label.toLowerCase())
+        .join(' ')}`,
+      run: (c) => openSettings(c, `cat:${cat.id}`),
+    }),
+  ),
+];
 
 /** one action per colour theme (lib/themes.ts) */
 const themeActions: Action[] = THEMES.map((t) => ({
@@ -358,8 +389,7 @@ export const ACTIONS: Action[] = [
     icon: 'settings',
     keywords: 'notebook pencil only finger draw palm stabiliser tidy settings',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+      openSettings(c, 'nb-writing');
     },
   },
   {
@@ -407,8 +437,7 @@ export const ACTIONS: Action[] = [
     icon: 'notebook',
     keywords: 'template dark paper lined grid dotted cornell custom import default page background',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('notebooks')?.scrollIntoView({ behavior: 'smooth' }), 150);
+      openSettings(c, 'nb-paper');
     },
   },
   {
@@ -728,8 +757,7 @@ export const ACTIONS: Action[] = [
     icon: 'settings',
     keywords: 'fixed note shortcut hotkey key favourite favorite pin note open quick',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('shortcuts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+      openSettings(c, 'favorites');
     },
   },
   {
@@ -753,7 +781,7 @@ export const ACTIONS: Action[] = [
       toast(`${favKeyLabel(free >= 0 ? free : next.length - 1)} now opens “${title}”`);
     },
   },
-  { id: 'shortcuts', title: 'Keyboard shortcuts and favourites', hint: `Star actions to run them with ⌘1 … ⌘0`, icon: 'settings', keywords: 'keys hotkeys favourite favorites star shortcut', run: (c) => c.nav.go('settings') },
+  { id: 'shortcuts', title: 'Keyboard shortcuts and favourites', hint: `Star actions to run them with ⌘1 … ⌘0`, icon: 'settings', keywords: 'keys hotkeys favourite favorites star shortcut', run: (c) => openSettings(c, 'shortcuts') },
   {
     id: 'bin-view',
     title: 'Bin: switch list or grid view',
@@ -816,8 +844,7 @@ export const ACTIONS: Action[] = [
     icon: 'settings',
     keywords: 'sync cloud azure storage offline local download space devices ipad iphone cross-device connect',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('sync')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+      openSettings(c, 'sync-storage');
     },
   },
   {
@@ -913,8 +940,8 @@ export const ACTIONS: Action[] = [
     keywords: 'highlight shimmer sweep cursor stretch animation style',
     run: (c) => c.setUi('cards.hlStyle', c.data.settings.ui['cards.hlStyle'] === 'reveal' ? 'marker' : 'reveal'),
   },
-  { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => c.nav.go('settings') },
-  { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => c.nav.go('settings') },
+  { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => openSettings(c, 'connector') },
+  { id: 'hl-settings', title: 'Highlight style settings', hint: 'Style, letter stretch and cursor speed', icon: 'settings', keywords: 'reveal speed slider stretch', run: (c) => openSettings(c, 'highlights') },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
   design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (or B’s sidebar)'),
   design('launcher', 'C · Launcher', 'A top bar and a centred search on the start page'),
@@ -934,6 +961,7 @@ export const ACTIONS: Action[] = [
     },
   },
   ...themeActions,
+  ...settingsActions,
   {
     id: 'app-logo',
     title: 'Change the app logo',
@@ -941,8 +969,7 @@ export const ACTIONS: Action[] = [
     icon: 'settings',
     keywords: 'logo icon brand mu μ mew mewstudy favicon look appearance',
     run: (c) => {
-      c.nav.go('settings');
-      window.setTimeout(() => document.getElementById('app-logo')?.scrollIntoView({ behavior: 'smooth' }), 150);
+      openSettings(c, 'app-logo');
     },
   },
   {

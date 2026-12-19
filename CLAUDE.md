@@ -27,6 +27,12 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
   (`demoState.on` in `lib/api.ts`), the tabs live in `mystudy/workspace-demo`, the habit tick and backup nudge are off. A bar
   at the top says "Demo" with Reset / My data. The browser preview build (`npm run build:demo`) uses the same sample data.
 - Types in `src/types.ts`. UI state (`settings.ui`, per device, never synced) via `useUi(key, default)`.
+- **Settings page** (`src/pages/Settings.tsx`): a menu of categories (Appearance, Notes and documents, Flashcards, Shortcuts,
+  Claude, Sync and calendar, Data and backups; `ui['settings.cat']`) with a search bar on top (⌘F or `/`), one category's
+  sections on the right. The map is `src/lib/settingsIndex.ts` (categories → sections → one entry per setting, with
+  keywords); every section / row carries `data-sid` = its id there (tested). Searching shows every matching section with
+  the matched rows marked; ↵ / a result jumps to it and flashes it. Open a setting from elsewhere with `openSettings(c, id)`
+  (commands.ts) or `nav.go('settings') + requestSettings(id)`. **A new setting gets an entry in settingsIndex.ts.**
 
 ## Designs and themes (Settings → Design)
 

@@ -1,0 +1,169 @@
+/*
+ * Settings page map (pure): the categories in the Settings menu, the sections in each, and one entry per setting so the
+ * search on the Settings page (and ⌘K "Settings: …") can find a setting by its name or a word for it. Every section and
+ * row on the page carries `data-sid` = its id here, so the page can scroll to it and flash it. When a setting is added to
+ * the page, add it here too (tests/settingsIndex.test.ts checks the ids are unique and every entry has a known section).
+ */
+
+export type SettingsCat = 'look' | 'notes' | 'cards' | 'shortcuts' | 'claude' | 'connections' | 'data';
+
+export interface SettingsCatDef {
+  id: SettingsCat;
+  label: string;
+  icon: string;
+  blurb: string;
+}
+
+export const SETTINGS_CATS: SettingsCatDef[] = [
+  { id: 'look', label: 'Appearance', icon: 'palette', blurb: 'Design, colour theme and app logo' },
+  { id: 'notes', label: 'Notes and documents', icon: 'page', blurb: 'Notes, comments and notebooks' },
+  { id: 'cards', label: 'Flashcards', icon: 'cards', blurb: 'New cards per day and highlights' },
+  { id: 'shortcuts', label: 'Shortcuts', icon: 'sliders', blurb: 'Favourite actions and page keys' },
+  { id: 'claude', label: 'Claude', icon: 'sparkle', blurb: 'Deck Tailor and the connector' },
+  { id: 'connections', label: 'Sync and calendar', icon: 'calendar', blurb: 'Azure sync and MyCalendar' },
+  { id: 'data', label: 'Data and backups', icon: 'download', blurb: 'Backups, Bin, demo mode, data folder' },
+];
+
+export interface SettingsSection {
+  id: string;
+  cat: SettingsCat;
+  label: string;
+}
+
+export const SETTINGS_SECTIONS: SettingsSection[] = [
+  { id: 'design', cat: 'look', label: 'Design' },
+  { id: 'theme', cat: 'look', label: 'Theme' },
+  { id: 'app-logo', cat: 'look', label: 'App logo' },
+  { id: 'notes', cat: 'notes', label: 'Notes' },
+  { id: 'comments', cat: 'notes', label: 'Comments' },
+  { id: 'notebooks', cat: 'notes', label: 'Notebooks' },
+  { id: 'flashcards', cat: 'cards', label: 'Flashcards' },
+  { id: 'shortcuts', cat: 'shortcuts', label: 'Shortcuts' },
+  { id: 'claude', cat: 'claude', label: 'Claude (Deck Tailor)' },
+  { id: 'connector', cat: 'claude', label: 'Claude connector' },
+  { id: 'sync', cat: 'connections', label: 'Sync' },
+  { id: 'mycalendar', cat: 'connections', label: 'MyCalendar' },
+  { id: 'backups', cat: 'data', label: 'Backups and Bin' },
+  { id: 'demo', cat: 'data', label: 'Demo mode' },
+  { id: 'data', cat: 'data', label: 'Data' },
+];
+
+export interface SettingEntry {
+  id: string;
+  section: string;
+  label: string;
+  hint?: string;
+  keywords?: string;
+}
+
+export const SETTINGS: SettingEntry[] = [
+  { id: 'design-pick', section: 'design', label: 'Design', hint: 'A · Rail or C · Launcher', keywords: 'layout rail launcher look appearance' },
+  { id: 'start-page', section: 'design', label: 'Start page', hint: 'Design A: cards or B’s sidebar', keywords: 'home cards sidebar start style b' },
+  { id: 'theme-pick', section: 'theme', label: 'Colour theme', hint: 'Dusk, Glass, Daylight and MyCalendar’s themes', keywords: 'colour color dark light mode palette look' },
+  { id: 'logo-pick', section: 'app-logo', label: 'App logo', hint: 'μ logos or the classic book', keywords: 'icon mu μ mew favicon brand dock home screen app icon' },
+  { id: 'line-spacing', section: 'notes', label: 'Line spacing', hint: 'Tight or roomy lines in notes', keywords: 'enter paragraph gap spacing editor text' },
+  { id: 'comments-confirm', section: 'comments', label: 'Ask before marking a comment done', keywords: 'resolve confirm done tick comments' },
+  { id: 'comments-deleted', section: 'comments', label: 'Deleted comments in the history', keywords: 'deleted removed restore comment history' },
+  { id: 'comments-show', section: 'comments', label: 'Show comments', hint: 'Beside notes, pages and PDFs', keywords: 'hide comments underline speech bubble' },
+  { id: 'nb-paper', section: 'notebooks', label: 'Paper for new notebooks', hint: 'Lined, grid, dark or your own', keywords: 'notebook paper template lined grid dotted dark custom import background page' },
+  { id: 'nb-writing', section: 'notebooks', label: 'Writing', hint: 'Smoothing, tidy handwriting, shapes, finger drawing', keywords: 'pencil pen ink smoothing tidy handwriting shape finger palm undo redo taps stabiliser' },
+  { id: 'new-per-day', section: 'flashcards', label: 'New cards per day', keywords: 'review limit daily new cards srs' },
+  { id: 'highlights', section: 'flashcards', label: 'Highlights', hint: 'Marker or reveal, letter stretch, cursor speed', keywords: 'highlight marker reveal stretch speed shimmer cursor' },
+  { id: 'favorites', section: 'shortcuts', label: 'Favourite actions', hint: '⌘1 … ⌘0, also a fixed note', keywords: 'favourite favorite star hotkey keys fixed note command' },
+  { id: 'nav-keys', section: 'shortcuts', label: 'Go to a page', hint: 'Page keys like ⌥⌘S', keywords: 'keyboard shortcut letters navigation page keys' },
+  { id: 'claude-status', section: 'claude', label: 'Claude status', hint: 'Claude Code login or API key', keywords: 'claude code login cli deck tailor ai' },
+  { id: 'api-key', section: 'claude', label: 'Anthropic API key', keywords: 'key anthropic api secret claude' },
+  { id: 'connector-desktop', section: 'connector', label: 'Connector for the Claude desktop app', keywords: 'mcp my-study claude desktop config json connector' },
+  { id: 'connector-code', section: 'connector', label: 'Connector for Claude Code', keywords: 'mcp my-study claude code command connector' },
+  { id: 'sync-on', section: 'sync', label: 'Sync with the cloud', hint: 'Azure storage, all your devices', keywords: 'sync azure cloud devices ipad iphone' },
+  { id: 'sync-devices', section: 'sync', label: 'Other devices', hint: 'Cross-device sync with iPad, iPhone, other Macs', keywords: 'cross-device ipad iphone mac devices connect sync' },
+  { id: 'sync-storage', section: 'sync', label: 'Storage on this device', hint: 'All files here, last 30 days, or all in the cloud', keywords: 'storage offline local download space cloud files recent' },
+  { id: 'sync-code', section: 'sync', label: 'Connection code', hint: 'Connect the iPad or iPhone', keywords: 'ipad iphone device code connect pair' },
+  { id: 'sync-url', section: 'sync', label: 'Backend address', keywords: 'azure function url address server' },
+  { id: 'sync-key', section: 'sync', label: 'Access key', keywords: 'azure token key secret' },
+  { id: 'calendar-habit', section: 'mycalendar', label: 'Tick a habit when today’s reviews are done', keywords: 'mycalendar calendar habit appointments today' },
+  { id: 'backup-remind', section: 'backups', label: 'Monthly backup reminder', keywords: 'backup nudge reminder month' },
+  { id: 'backup-now', section: 'backups', label: 'Back up now', keywords: 'backup copy drive volume export' },
+  { id: 'backup-restore', section: 'backups', label: 'Restore from a backup', keywords: 'restore backup recover' },
+  { id: 'bin', section: 'backups', label: 'Bin', hint: 'Deleted things, kept 14 days', keywords: 'trash deleted bin restore' },
+  { id: 'demo-on', section: 'demo', label: 'Demo mode', hint: 'Sample data in this window only', keywords: 'demo sample example try' },
+  { id: 'demo-examples', section: 'demo', label: 'Remove the examples', keywords: 'examples welcome seed remove' },
+  { id: 'data-folder', section: 'data', label: 'Where your data is saved', keywords: 'data folder file location path offline storage' },
+];
+
+export function sectionOf(id: string): SettingsSection | undefined {
+  const s = SETTINGS_SECTIONS.find((x) => x.id === id);
+  if (s) return s;
+  const e = SETTINGS.find((x) => x.id === id);
+  return e ? SETTINGS_SECTIONS.find((x) => x.id === e.section) : undefined;
+}
+
+/** the category a section or setting id belongs to (or `cat:<category>` itself) */
+export function catOf(id: string): SettingsCat | undefined {
+  if (id.startsWith('cat:')) return SETTINGS_CATS.find((c) => `cat:${c.id}` === id)?.id;
+  return sectionOf(id)?.cat;
+}
+
+export function catLabel(id: SettingsCat): string {
+  return SETTINGS_CATS.find((c) => c.id === id)?.label ?? '';
+}
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’']/g, '');
+
+export interface SettingHit {
+  entry: SettingEntry;
+  section: SettingsSection;
+  score: number;
+}
+
+/**
+ * Settings matching a query: every word must appear in the label, hint, keywords, section or category name. Ranked by
+ * where it matched (label start > label > section > the rest), then by page order.
+ */
+export function searchSettings(q: string): SettingHit[] {
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const out: SettingHit[] = [];
+  SETTINGS.forEach((entry, order) => {
+    const section = SETTINGS_SECTIONS.find((s) => s.id === entry.section);
+    if (!section) return;
+    const label = norm(entry.label);
+    const sec = norm(section.label);
+    const all = [label, norm(entry.hint ?? ''), norm(entry.keywords ?? ''), sec, norm(catLabel(section.cat))].join(' ');
+    let score = 0;
+    for (const w of words) {
+      if (!all.includes(w)) return;
+      score += label.startsWith(w) ? 8 : new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(label) ? 6 : label.includes(w) ? 4 : sec.includes(w) ? 3 : 1;
+    }
+    out.push({ entry, section, score: score * 1000 - order });
+  });
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/* ---- going to a setting from elsewhere (⌘K actions, links): nav.go('settings') + this target ---- */
+
+let pending: string | null = null;
+const EVT = 'mystudy:settings-target';
+
+/** ask the Settings page to show this section / setting (it picks the category, scrolls there and flashes it) */
+export function requestSettings(target: string) {
+  pending = target;
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EVT));
+}
+
+/** the Settings page takes the waiting target (once) */
+export function takeSettingsTarget(): string | null {
+  const t = pending;
+  pending = null;
+  return t;
+}
+
+export function onSettingsTarget(fn: () => void): () => void {
+  window.addEventListener(EVT, fn);
+  return () => window.removeEventListener(EVT, fn);
+}
