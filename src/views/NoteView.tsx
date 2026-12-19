@@ -14,7 +14,7 @@ import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
-import { PageMinimap } from '../components/PageMinimap';
+import { PageMinimap, headingElement } from '../components/PageMinimap';
 import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
 
 type Mode = 'read' | 'edit' | 'split';
@@ -122,13 +122,15 @@ export function NoteView({
   );
   const commentable = mode === 'read' || (mode === 'edit' && editor === 'text');
   useLayoutEffect(() => setCmRoot(commentable ? (cmHost?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null) : null));
+  // "On this page" beside the rendered page: Read, Split and the Text editor (not the Markdown source)
+  const outlineShown = (mode !== 'edit' || editor === 'text') && shownHeadings.length > 1 && !narrow;
   const changeMode = (m: Mode) => {
     setMode(m);
     setUi(`note.mode.${item.id}`, m);
   };
 
-  const jump = (slug: string) => {
-    const el = readRef.current?.querySelector<HTMLElement>(`#h-${CSS.escape(slug)}`);
+  const jump = (slug: string, index?: number) => {
+    const el = index != null ? headingElement(readRef.current, shownHeadings, index) : readRef.current?.querySelector<HTMLElement>(`#h-${CSS.escape(slug)}`);
     if (!el) return false;
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     // flash the heading and the text up to the next heading
@@ -241,7 +243,7 @@ export function NoteView({
           >
             <Icon name="check" size={14} /> {item.reviewDue ? 'Marked for review' : 'Mark for review'}
           </button>
-          {mode !== 'edit' && shownHeadings.length > 1 && !narrow && (
+          {outlineShown && (
             <button
               className={`tb-btn ${pinOutline ? 'on' : ''}`}
               title={pinOutline ? 'On this page: always open (click to show it on hover only)' : 'On this page: opens on hover (click to keep it open)'}
@@ -258,7 +260,13 @@ export function NoteView({
       </div>
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
         {mode === 'edit' && editor === 'text' && (
-          <div className="note-read note-rich" ref={setCmHost}>
+          <div
+            className="note-read note-rich"
+            ref={(el) => {
+              setCmHost(el);
+              readRef.current = el;
+            }}
+          >
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
@@ -319,8 +327,8 @@ export function NoteView({
             {mode === 'read' && <TextComments item={item} root={cmRoot} host={cmHost} handle={cmHandle} />}
           </div>
         )}
-        {mode !== 'edit' && shownHeadings.length > 1 && !narrow && (
-          <PageMinimap headings={shownHeadings} scroller={readRef} pinned={pinOutline} onJump={jump} />
+        {outlineShown && (
+          <PageMinimap key={`${mode}-${editor}`} headings={shownHeadings} scroller={readRef} pinned={pinOutline} onJump={jump} />
         )}
         {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
       </div>

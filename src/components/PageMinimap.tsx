@@ -18,6 +18,26 @@ export function currentSection(tops: (number | null)[], line: number): number {
   return cur;
 }
 
+/**
+ * the page's heading elements in order (the read view's `.note-md` or the Text editor's `.rt`), matching `headingsOf`
+ * of the shown text one to one. Looked up by position, since headings typed in the editor have no `h-` ids yet.
+ */
+export function headingElements(scroller: HTMLElement | null): HTMLElement[] {
+  if (!scroller) return [];
+  return [...scroller.querySelectorAll<HTMLElement>('.note-md :is(h1,h2,h3,h4,h5,h6), .rt :is(h1,h2,h3,h4,h5,h6)')].filter(
+    (h) => !h.closest('.ne-title-row, pre, code'),
+  );
+}
+
+/** the element of heading `i` (by id when it has one, else by position) */
+export function headingElement(scroller: HTMLElement | null, headings: MapHeading[], i: number): HTMLElement | null {
+  if (!scroller || i < 0) return null;
+  const els = headingElements(scroller);
+  const byId = scroller.querySelector<HTMLElement>(`#h-${CSS.escape(headings[i].slug)}`);
+  if (byId && (els.length !== headings.length || els[i] === byId)) return byId;
+  return els.length === headings.length ? els[i] : (byId ?? els[i] ?? null);
+}
+
 function useActive(scroller: RefObject<HTMLElement>, headings: MapHeading[]) {
   const [active, setActive] = useState(-1);
   useEffect(() => {
@@ -27,8 +47,9 @@ function useActive(scroller: RefObject<HTMLElement>, headings: MapHeading[]) {
     const measure = () => {
       raf = 0;
       const box = el.getBoundingClientRect();
-      const tops = headings.map((h) => {
-        const hEl = el.querySelector<HTMLElement>(`#h-${CSS.escape(h.slug)}`);
+      const els = headingElements(el);
+      const tops = headings.map((h, i) => {
+        const hEl = els.length === headings.length ? els[i] : el.querySelector<HTMLElement>(`#h-${CSS.escape(h.slug)}`);
         // a heading inside a folded section has no box
         if (!hEl || !hEl.offsetParent) return null;
         return hEl.getBoundingClientRect().top - box.top;
@@ -69,7 +90,7 @@ export function PageMinimap({
   headings: MapHeading[];
   scroller: RefObject<HTMLElement>;
   pinned: boolean;
-  onJump: (slug: string) => void;
+  onJump: (slug: string, index: number) => void;
 }) {
   const active = useActive(scroller, headings);
   const top = Math.min(...headings.map((h) => h.level));
@@ -82,7 +103,7 @@ export function PageMinimap({
           className={i === active ? 'on' : ''}
           aria-current={i === active ? 'location' : undefined}
           style={{ paddingLeft: 8 + (h.level - top) * 10 }}
-          onClick={() => onJump(h.slug)}
+          onClick={() => onJump(h.slug, i)}
         >
           {clean(h.text)}
         </button>
@@ -94,7 +115,7 @@ export function PageMinimap({
     <nav className="note-outline mini" aria-label="On this page">
       <div className="pm-bars" aria-hidden="true">
         {headings.map((h, i) => (
-          <span key={h.slug} className={`pm-bar${i === active ? ' on' : ''}`} data-depth={Math.min(3, h.level - top)} onClick={() => onJump(h.slug)} />
+          <span key={h.slug} className={`pm-bar${i === active ? ' on' : ''}`} data-depth={Math.min(3, h.level - top)} onClick={() => onJump(h.slug, i)} />
         ))}
       </div>
       <div className="pm-pop">{list}</div>
