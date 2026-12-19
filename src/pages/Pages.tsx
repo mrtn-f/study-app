@@ -35,6 +35,8 @@ import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
 import { pickNote, SelectButton, SelectMark, useNoteSelection } from '../components/notes/Selection';
 import { openNoteImport } from '../components/notes/ImportNotes';
+import { usePhone } from '../native/PhoneShell';
+import { PhoneNotes } from '../native/PhoneNotes';
 import '../styles/notes.css';
 
 const SS = 'mystudy/collection';
@@ -43,6 +45,14 @@ export function PagesPage({ preview }: { preview?: boolean }) {
   const { data } = useStore();
   const nav = useNav();
   const item = nav.pageId ? data.items.find((i) => i.id === nav.pageId && isNote(i)) : undefined;
+  const phone = usePhone();
+  // the iPhone: one screen at a time, its own Notes screen (native/PhoneNotes.tsx) or the open note
+  if (phone && !preview)
+    return (
+      <div className="library pages phone-notes">
+        <div className="library-main">{item ? <PageEditor item={item} /> : <PhoneNotes />}</div>
+      </div>
+    );
   return (
     <div className="library pages">
       <Navigator space="pages" />
@@ -383,7 +393,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
   );
 }
 
-function CollectionHead({ c, count, onBack }: { c: Folder; count: number; onBack: () => void }) {
+export function CollectionHead({ c, count, onBack }: { c: Folder; count: number; onBack: () => void }) {
   const { data, update } = useStore();
   const [colors, setColors] = useState<DOMRect | null>(null);
   const set = (patch: Partial<Folder>) => update((d) => ({ ...d, folders: d.folders.map((f) => (f.id === c.id ? { ...f, ...patch } : f)) }));
@@ -425,9 +435,13 @@ function CollectionHead({ c, count, onBack }: { c: Folder; count: number; onBack
   );
 }
 
-function NewCollection({ parentId, label = 'New collection' }: { parentId: string | null; label?: string }) {
+export function NewCollection({ parentId, label = 'New collection', startOpen = false, onDone }: { parentId: string | null; label?: string; startOpen?: boolean; onDone?: () => void }) {
   const { data, update } = useStore();
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(startOpen);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    if (!v) onDone?.();
+  };
   const [name, setName] = useState('');
   const [color, setColor] = useState(COLLECTION_COLORS[data.folders.filter(isCollection).length % COLLECTION_COLORS.length]);
   const make = () => {

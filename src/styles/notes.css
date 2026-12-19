@@ -122,7 +122,7 @@
 .fn.shut .fn-body { pointer-events: none; opacity: 1; overflow: hidden; }
 .fn.shut .fn-body .rt { min-height: 0; }
 /* hovering already lets it flow down a little; a click opens it all the way */
-.fn.shut:hover { border-color: var(--accent); height: 136px; margin-left: -6px; margin-right: -6px; padding: 0 28px; animation: fnBlobPeek 0.8s ease-out; }
+@media (hover: hover) { .fn.shut:hover { border-color: var(--accent); height: 136px; margin-left: -6px; margin-right: -6px; padding: 0 28px; animation: fnBlobPeek 0.8s ease-out; } }
 .fn.open { height: calc(46vh - 30px); min-height: 260px; margin-left: -18px; margin-right: -18px; padding: 0 28px; animation: fnBlobOpen 0.9s ease-out; }
 .fn.shut.was { animation: fnBlobShut 0.7s ease-out; }
 .ph-fresh.fn .rt { min-height: 100%; padding-bottom: 20px; }
@@ -168,14 +168,15 @@
   background: color-mix(in srgb, var(--cc) 22%, var(--panel-solid)); }
 .cs-more b { font-size: 13px; }
 .n1 .cs-top { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cc) 55%, transparent), 0 14px 30px -18px #0009; }
-/* pointing at the stack: the back cards (and "All n") rise into a row above it */
-.cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { top: calc(-1 * var(--row) - 10px); height: var(--row); transform: none; opacity: 1; border-radius: 14px; padding: 9px 11px; }
-.cstack:hover .cs-card:not(.cs-top) span, .cstack:focus-within .cs-card:not(.cs-top) span { -webkit-line-clamp: 2; font-size: 11px; }
-.cstack:hover .cs-card:not(.cs-top) b, .cstack:focus-within .cs-card:not(.cs-top) b { font-size: 12px; }
+/* pointing at the stack: the back cards (and "All n") rise into a row above it. Only where there is a pointer that
+   hovers: on a touch screen the first tap would only "hover" (iOS), so a tap opens the collection at once */
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { top: calc(-1 * var(--row) - 10px); height: var(--row); transform: none; opacity: 1; border-radius: 14px; padding: 9px 11px; } }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top) span, .cstack:focus-within .cs-card:not(.cs-top) span { -webkit-line-clamp: 2; font-size: 11px; } }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top) b, .cstack:focus-within .cs-card:not(.cs-top) b { font-size: 12px; } }
 /* each row card sits at its slot --j of --k equal slots */
-.cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { --cw: calc((100% - (var(--k) - 1) * 8px) / var(--k)); width: var(--cw); left: calc(var(--j) * (var(--cw) + 8px)); transition-delay: calc(var(--j) * 0.04s); }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { --cw: calc((100% - (var(--k) - 1) * 8px) / var(--k)); width: var(--cw); left: calc(var(--j) * (var(--cw) + 8px)); transition-delay: calc(var(--j) * 0.04s); } }
 .cs-r0 { z-index: 0; opacity: 0; transform: scale(0.94); cursor: pointer; background: color-mix(in srgb, var(--cc) 8%, var(--panel-solid)); }
-.cstack:hover .cs-card:not(.cs-top):hover { transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top):hover { transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; } }
 .cstack.over .cs-top { box-shadow: 0 0 0 2.5px var(--cc), 0 18px 40px -16px var(--cc); transform: scale(1.03); }
 .cs-label { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; padding: 0 4px; }
 .cs-label b { font-weight: 600; }
@@ -319,9 +320,9 @@
 
 /* in the sideways-scrolling rows there is no room above: the back cards line up over the top of the stack instead,
    and the top card makes room below them */
-.cs-grid.shelf .cstack:hover .cs-card:not(.cs-top), .cs-grid.shelf .cstack:focus-within .cs-card:not(.cs-top) { top: 0; z-index: 4; }
-.cs-grid.shelf .cstack:hover .cs-top, .cs-grid.shelf .cstack:focus-within .cs-top { top: calc(var(--row) + 8px); height: calc(var(--h) - var(--row) - 8px); }
-.cs-grid.shelf .cstack:hover .cs-top span, .cs-grid.shelf .cstack:focus-within .cs-top span { -webkit-line-clamp: 1; }
+@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-card:not(.cs-top), .cs-grid.shelf .cstack:focus-within .cs-card:not(.cs-top) { top: 0; z-index: 4; } }
+@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-top, .cs-grid.shelf .cstack:focus-within .cs-top { top: calc(var(--row) + 8px); height: calc(var(--h) - var(--row) - 8px); } }
+@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-top span, .cs-grid.shelf .cstack:focus-within .cs-top span { -webkit-line-clamp: 1; } }
 
 /* ------------------------------------------------------------------ scrollbars: only a slim white rounded bar */
 .ovs-host { scrollbar-width: none; }
@@ -365,9 +366,9 @@
 .nl-item { position: relative; min-width: 0; }
 .nl-item > button { width: 100%; }
 .nm-hover { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; translate: 0 -3px; pointer-events: none; transition: opacity 0.18s, translate 0.25s cubic-bezier(0.2, 1.4, 0.35, 1); z-index: 2; }
-.nl-item:hover .nm-hover, .nl-item:focus-within .nm-hover { opacity: 1; translate: 0 0; pointer-events: auto; }
+@media (hover: hover) { .nl-item:hover .nm-hover, .nl-item:focus-within .nm-hover { opacity: 1; translate: 0 0; pointer-events: auto; } }
 .nl-item.row .nm-hover { top: 50%; translate: 0 -50%; right: 74px; }
-.nl-item.row:hover .nm-hover { translate: 0 -50%; }
+@media (hover: hover) { .nl-item.row:hover .nm-hover { translate: 0 -50%; } }
 .nl-item.tile.grid .nm-hover { top: 6px; right: 6px; }
 .nm-btn { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; color: var(--text); background: color-mix(in srgb, var(--panel-solid) 88%, transparent);
   box-shadow: 0 0 0 1px var(--line), 0 4px 12px -6px #0008; backdrop-filter: blur(6px); }
