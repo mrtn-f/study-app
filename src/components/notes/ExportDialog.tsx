@@ -17,7 +17,7 @@ import { Icon } from '../Icon';
 import { toast } from '../Toast';
 import { printNote } from './ShareMenu';
 import { Glyph } from './glyphs';
-import { commentBody, findQuote, indexParts } from '../../lib/comments';
+import { commentBody, findQuote, indexParts, onWhat } from '../../lib/comments';
 import '../../styles/comments.css';
 
 const EVENT = 'mystudy:note-export';
@@ -257,7 +257,7 @@ function printComments(div: HTMLElement, n: Item) {
     const li = document.createElement('li');
     if (c.resolved) li.className = 'done';
     li.append(
-      Object.assign(document.createElement('i'), { textContent: `“${c.quote}” ` }),
+      Object.assign(document.createElement('i'), { textContent: `${onWhat(c)} ` }),
       Object.assign(document.createElement('span'), { textContent: commentBody(c) }),
       Object.assign(document.createElement('small'), { textContent: ` · added ${stamp(c.createdAt)}${c.resolved && c.resolvedAt ? ` · done ${stamp(c.resolvedAt)}` : ''}` }),
     );

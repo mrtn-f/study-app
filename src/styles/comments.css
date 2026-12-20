@@ -382,3 +382,8 @@
 .cm-ai-a p, .cm-ai-a ul, .cm-ai-a ol { margin: 0 0 0.4em; }
 .cm-ai-a ul, .cm-ai-a ol { padding-left: 1.2em; }
 .cm-block.cm-ai .cm-more { padding: 0; display: block; margin-top: 2px; }
+
+/* a comment on a picture: a small thumbnail + the picture's label instead of quoted words */
+.cm-quote.cm-pic-q { display: flex; align-items: center; gap: 7px; font-style: normal; }
+.cm-quote.cm-pic-q img { width: 30px; height: 22px; flex: none; object-fit: cover; border-radius: 5px; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
+.cm-quote.cm-pic-q span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

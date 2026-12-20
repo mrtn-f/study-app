@@ -19,10 +19,10 @@ import { useStore, useUi } from '../store';
 import { uid } from '../lib/ids';
 import { isMacPlatform } from '../lib/platform';
 import { toast } from './Toast';
-import { renderMarkdown } from '../lib/markdown';
+import { imageSrc, renderMarkdown } from '../lib/markdown';
 import '../styles/comments.css';
 import { ClaudeMark, askAboutSelection } from './AskClaude';
-import { addComment, anchorAt, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
+import { addComment, anchorAt, onWhat, picKey, picLabel, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
 import { confirmDialog } from './Confirm';
 
 /* ---------------------------------------------------------------- the switch */
@@ -136,7 +136,7 @@ export function CommentSidebar({ item }: { item: Item }) {
             <div className="cm-hist-body">
               <p className="cm-quote">
                 {deleted && <span className="cm-hist-tag">Deleted · </span>}
-                {c.page ? `p. ${c.page} · ` : ''}“{c.quote}”
+                {c.page ? `p. ${c.page} · ` : ''}{onWhat(c)}
               </p>
               {c.ai && (
                 <p className="cm-ai-q">
@@ -272,6 +272,45 @@ export function fitBesideBars(o: { width: number; room: number; bars: number; te
   return { shift: Math.max(0, Math.round(colRight - EDGE)), pad: Math.round(P - 40 - (col + 36)), room: col + 36 };
 }
 
+/* ---------------------------------------------------------------- comments on pictures */
+
+const PICS = 'img.note-img, img.g-pic';
+/** a picture's own source ('file:<id>' …), as a picture comment keeps it (`NoteComment.pic`) */
+export function picKeyOf(img: HTMLImageElement): string {
+  const fig = img.closest('figure.g-item') as HTMLElement | null;
+  return picKey(fig?.dataset.src || img.dataset.src || img.getAttribute('src') || '');
+}
+/** the picture a comment is on: the picN-th picture with its source (the last one when there are fewer now) */
+function findPic(root: HTMLElement, c: Pick<NoteComment, 'pic' | 'picN'>, skip?: string): HTMLImageElement | null {
+  if (!c.pic) return null;
+  const all = Array.from(root.querySelectorAll<HTMLImageElement>(PICS)).filter((i) => !(skip && i.closest(skip)) && picKeyOf(i) === c.pic);
+  return all[Math.min(c.picN ?? 0, all.length - 1)] ?? null;
+}
+/** where a comment on this picture sits: its source, which one of the pictures with that source, and its label */
+export function picAnchor(root: HTMLElement, img: HTMLImageElement): { quote: string; pic: string; picN?: number } {
+  const pic = picKeyOf(img);
+  const n = Array.from(root.querySelectorAll<HTMLImageElement>(PICS)).filter((i) => picKeyOf(i) === pic).indexOf(img);
+  const fig = img.closest('figure.g-item') as HTMLElement | null;
+  const name = fig?.dataset.head || fig?.querySelector('.g-head')?.textContent || (fig ? '' : img.alt);
+  return { quote: picLabel(name), pic, ...(n > 0 ? { picN: n } : {}) };
+}
+/** top of a picture on screen; one in a folded section counts as the heading above it */
+function picTop(img: HTMLImageElement, root: HTMLElement): number {
+  const r = img.getBoundingClientRect();
+  if (r.width || r.height) return r.top;
+  let el: Element | null = img;
+  while (el && el.parentElement !== root) el = el.parentElement;
+  while (el && !(el as HTMLElement).offsetHeight) el = el.previousElementSibling;
+  return el ? el.getBoundingClientRect().top : root.getBoundingClientRect().top;
+}
+
+/** the comment columns showing pictures (TextComments): the picture menus comment through them (PictureMenu.tsx) */
+const picCommenters = new Map<HTMLElement, (img: HTMLImageElement) => void>();
+export function pictureCommenter(img: HTMLImageElement): ((img: HTMLImageElement) => void) | null {
+  for (const [root, f] of picCommenters) if (root.isConnected && root.contains(img)) return f;
+  return null;
+}
+
 export function TextComments({
   item,
   root,
@@ -311,6 +350,7 @@ export function TextComments({
   const [hostW, setHostW] = useState(0);
   const [sel, setSel] = useState<DOMRect | null>(null);
   const ranges = useRef<Record<string, Range>>({});
+  const picEls = useRef<Record<string, HTMLImageElement>>({});
   const me = useMemo(() => Symbol('comments'), []);
 
   const nodes = useCallback((): Text[] => {
@@ -391,7 +431,14 @@ export function TextComments({
     const hb = host.getBoundingClientRect();
     const next: Record<string, number | null> = {};
     const rs: Record<string, Range> = {};
+    const pe: Record<string, HTMLImageElement> = {};
     for (const c of list) {
+      if (c.pic) {
+        const img = findPic(root, c, skip);
+        if (img) pe[c.id] = img;
+        next[c.id] = img ? picTop(img, root) - hb.top + host.scrollTop : null;
+        continue;
+      }
       const f = findQuote(ix.text, c);
       if (!f) {
         next[c.id] = null;
@@ -405,13 +452,14 @@ export function TextComments({
       next[c.id] = topOf(r, root) - hb.top + host.scrollTop;
     }
     ranges.current = rs;
+    picEls.current = pe;
     setWant((w) => (same(w, next) ? w : next));
     // an unticked comment (hoverOnly) and every hidden one light their words only while the block is pointed at
     const quiet = (id: string) => mini || !!list.find((c) => c.id === id)?.hoverOnly;
     const lit = hover ? [hover] : act.filter((id) => !quiet(id));
     painted.set(me, { all: mini ? [] : list.filter((c) => !c.resolved && !c.hoverOnly && rs[c.id]).map((c) => rs[c.id]), on: lit.filter((id) => rs[id]).map((id) => rs[id]) });
     paint();
-  }, [root, host, visible, mini, list, tick, act, hover, nodes, me]);
+  }, [root, host, visible, mini, list, tick, act, hover, nodes, me, skip]);
   useEffect(() => () => void (painted.delete(me), paint()), [me]);
 
   const start = useCallback(
@@ -438,6 +486,41 @@ export function TextComments({
     },
     [root, anchorOf, update, item.id, on, setUi, showResolved],
   );
+  // a comment on a picture (picture menus): beside the picture, nothing underlined
+  const startPic = useCallback(
+    (img: HTMLImageElement) => {
+      if (!root?.contains(img)) return;
+      const c: NoteComment = { id: uid('cm'), ...picAnchor(root, img), text: '', createdAt: Date.now() };
+      update((d) => addComment(d, item.id, c));
+      if (!on) setUi(SHOW_KEY, '1');
+      if (showResolved) setUi(RESOLVED_KEY, '0');
+      if (!room) toast('The window is too narrow for comments beside the page');
+      setFresh(c.id);
+      setActive(c.id);
+    },
+    [root, update, item.id, on, setUi, showResolved, room, setActive],
+  );
+  useEffect(() => {
+    if (!root) return;
+    picCommenters.set(root, startPic);
+    return () => {
+      if (picCommenters.get(root) === startPic) picCommenters.delete(root);
+    };
+  }, [root, startPic]);
+  // a click on a picture shows the comments on it
+  useEffect(() => {
+    if (!root) return;
+    const click = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (!(t instanceof HTMLImageElement) || !t.matches(PICS)) return;
+      const hits = Object.entries(picEls.current)
+        .filter(([, el]) => el === t)
+        .map(([id]) => id);
+      if (hits.length) setAct((a) => (same1(a, hits) ? a : hits));
+    };
+    root.addEventListener('click', click);
+    return () => root.removeEventListener('click', click);
+  }, [root]);
   if (handle)
     handle.current = {
       start: () => start(),
@@ -452,6 +535,14 @@ export function TextComments({
   useJump(item.id, (id) => {
     const c = comments.find((x) => x.id === id) ?? item.deletedComments?.find((x) => x.id === id);
     if (!c || !root || !host) return;
+    if (c.pic) {
+      const img = findPic(root, c, skip);
+      if (!img) return toast('That picture is no longer on the page');
+      const y = picTop(img, root) - host.getBoundingClientRect().top + host.scrollTop;
+      host.scrollTo({ top: Math.max(0, y - host.clientHeight / 3), behavior: 'smooth' });
+      if (visible && !mini && list.some((x) => x.id === id)) setActive(id);
+      return;
+    }
     const ns = nodes();
     const ix = indexParts(ns.map((n) => n.data));
     const f = findQuote(ix.text, c);
@@ -879,15 +970,23 @@ function Block({
           <CommentGlyph size={15} />
         </span>
       )}
-      {!edit && !c.resolved && (
+      {!edit && !c.resolved && !c.pic && (
         <label className="cm-ul" title={c.hoverOnly ? 'Underline the words only while pointing at this comment (tick to always underline)' : 'Words always underlined (untick: only while pointing at this comment)'} onMouseDown={(e) => e.stopPropagation()}>
           <input type="checkbox" checked={!c.hoverOnly} onChange={(e) => onUnderline(e.target.checked)} aria-label="Always underline its words" />
           <span aria-hidden />
         </label>
       )}
-      <p className="cm-quote" title={c.quote}>
-        {lost ? <span className="cm-lost">Its words are gone · </span> : null}“{c.quote}”
-      </p>
+      {c.pic ? (
+        <p className="cm-quote cm-pic-q" title={c.quote}>
+          {lost ? <span className="cm-lost">The picture is gone · </span> : null}
+          {!c.pic.startsWith('h:') && <img src={imageSrc(c.pic)} alt="" aria-hidden />}
+          <span>{c.quote}</span>
+        </p>
+      ) : (
+        <p className="cm-quote" title={c.quote}>
+          {lost ? <span className="cm-lost">Its words are gone · </span> : null}“{c.quote}”
+        </p>
+      )}
       {c.ai && (
         <p className="cm-ai-q" title="A question you asked Claude about these words">
           <span className="cm-ai-tag">
