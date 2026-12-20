@@ -28,6 +28,7 @@ import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleR
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
 import { galleryAspect, openGalleryViewer } from './GalleryViewer';
+import { registerPicEditor, showPictureBar } from './PictureMenu';
 import { readRichClipboard, richClipboardAvailable } from '../lib/api';
 import { dataUrlBlob, fetchBlob, htmlHasImages, imageFiles, imageFilesOf, inlineLoadedImages, isListHtml, pastedHtmlToMarkdown } from '../lib/clipboard';
 
@@ -224,7 +225,13 @@ export function RichEditor({
   onPicMoved,
   onComment,
   onAsk,
+  picBar = true,
+  picExtra,
 }: {
+  /** a click on a text picture shows the small icon bar above it (PictureMenu.tsx); Notes draws its own frame */
+  picBar?: boolean;
+  /** more entries in a picture's right-click menu (Notes: Set free) */
+  picExtra?: (img: HTMLImageElement) => import('./FolderPicker').MenuItem[];
   /** the selection menu's comment button (components/Comments.tsx) */
   onComment?: () => void;
   /** Ask Claude about the selected words (selection menu) */
@@ -1578,6 +1585,29 @@ export function RichEditor({
     if (clicks >= 2) openPic(img, true);
     else picTimer.current = window.setTimeout(() => openPic(img, false), 250);
   };
+  /** a picture taken out of the page (picture menus, PictureMenu.tsx): one undo step; a line it stood on alone goes too */
+  const removePic = (img: HTMLImageElement) => {
+    const root = ref.current;
+    if (!root?.contains(img)) return;
+    const fig = img.closest('figure.g-item');
+    if (fig) return domChange([fig], () => fig.remove());
+    const line = img.parentElement;
+    domChange([img], () => {
+      img.remove();
+      if (line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
+    });
+    onPicMoved?.();
+  };
+  const picApi = useRef({ removePic, openPic, picExtra });
+  picApi.current = { removePic, openPic, picExtra };
+  useEffect(() => {
+    if (!rootEl) return;
+    return registerPicEditor(rootEl, {
+      remove: (img) => picApi.current.removePic(img),
+      open: (img, crop) => picApi.current.openPic(img, crop),
+      extra: (img) => picApi.current.picExtra?.(img) ?? [],
+    });
+  }, [rootEl]);
   /** typing in a picture's header / caption: kept in the figure's data attributes, which htmlToMarkdown reads */
   const galleryField = (el: EventTarget | null): HTMLInputElement | HTMLTextAreaElement | null => {
     const f = el as HTMLElement | null;
@@ -1931,6 +1961,15 @@ export function RichEditor({
     const gp = el.closest('img.g-pic') as HTMLImageElement | null;
     if (gp && gp.closest('.gallery.g-edit') && ref.current?.contains(gp)) return picClick(gp, e.detail);
     if (galleryClick(el)) return;
+    if (picBar && el instanceof HTMLImageElement && el.classList.contains('note-img') && ref.current?.contains(el) && Date.now() - dragEnd.current > 300) {
+      // the picture itself is selected (⌘X / ⌘C / ⌫ act on it) and the icon bar shows above it
+      const r = document.createRange();
+      r.selectNode(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+      return showPictureBar(el);
+    }
     const atom = el.closest('.math-atom') as HTMLElement | null;
     if (atom && ref.current?.contains(atom)) return openMath(atom.dataset.display === '1', atom);
     const a = el.closest('a') as HTMLAnchorElement | null;

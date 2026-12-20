@@ -105,7 +105,9 @@ notes, pages and PDFs, and in the menu over selected words (⌘K "Ask Claude abo
 the card / document / selected words as context (a checkbox adds the card's lecture or the selection's whole document);
 the answer can be saved with the bookmark, as it is or shortened by Claude. Saved questions show as small boxes around
 the card or below the document's top bar; one asked about selected words of a note, page or PDF is saved as a comment
-on those words instead, marked "Asked Claude" (the comments tool lists it as "Asked Claude: question — answer"). They are part of the data: notes_read lists a document's saved questions at
+on those words instead, marked "Asked Claude" (the comments tool lists it as "Asked Claude: question — answer"). Pictures in
+notes and pages can be asked about too (right-click a picture, or click it for its small icon bar: copy, cut, Ask Claude,
+delete); the picture goes to Claude as an image and a saved answer is listed with the quote "Picture …". They are part of the data: notes_read lists a document's saved questions at
 the end, quiz_read and flashcards_export_set (include_questions: true) show a card's as "@ask" / "@answer" lines, and
 importing Card Markdown with such lines saves them on the cards again. Don't invent saved questions; add them only when
 the user asks (write them as @ask / @answer lines in Card Markdown).

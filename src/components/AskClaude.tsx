@@ -24,6 +24,7 @@ import { uid } from '../lib/ids';
 import { renderMarkdown } from '../lib/markdown';
 import { asksOf, cardText, removeAsk, saveAsk, type AskTarget } from '../lib/asks';
 import { readDocs } from '../lib/quizJobs';
+import { pictureData } from '../lib/pictureData';
 import { toast } from './Toast';
 import { Md } from './CardView';
 import '../styles/ask.css';
@@ -54,6 +55,8 @@ export interface AskOpen {
   /** where a comment on the selected words sits (notes: quote + prefix; PDFs: page + rects): a saved answer becomes a
    *  comment there, marked as a question to Claude (NoteComment.ai) */
   cm?: AskAnchor;
+  /** a picture in a note / page (picture menus, PictureMenu.tsx): sent to Claude as an image */
+  image?: { src: string; name?: string };
 }
 
 export interface AskAnchor {
@@ -164,7 +167,7 @@ export function AskButton({
 /* ------------------------------------------------------------------ context for Claude */
 
 interface Ctx {
-  about: 'card' | 'quiz' | 'document' | 'selection';
+  about: 'card' | 'quiz' | 'document' | 'selection' | 'image';
   /** what the prompt says it is about */
   title: string;
   card?: Card | QuizQuestion;
@@ -199,6 +202,7 @@ function contextOf(d: Dataset, o: AskOpen): Ctx {
     };
   }
   const item = d.items.find((i) => i.id === t.id);
+  if (o.image) return { about: 'image', title: 'this picture', extra: readable(item) ? [item] : [], extraLabel: readable(item) ? `the whole document (${item.title})` : undefined };
   if (o.quote) return { about: 'selection', title: 'the selected words', extra: readable(item) ? [item] : [], extraLabel: readable(item) ? `the whole document (${item.title})` : undefined };
   return { about: 'document', title: item ? `“${item.title}”` : 'this document', doc: readable(item) ? item : undefined, extra: [] };
 }
@@ -212,8 +216,8 @@ const words = (c: Ctx, withExtra: boolean, summary: boolean) =>
     ? ['Reading the answer', 'Keeping the key facts', 'Shortening', 'Tidying up', 'Saving']
     : [
         'Reading your question',
-        c.about === 'card' ? 'Looking at the card' : c.about === 'quiz' ? 'Looking at the question' : c.about === 'selection' ? 'Reading the selection' : 'Reading the document',
-        ...(withExtra ? [c.about === 'selection' ? 'Reading the document' : 'Reading the lecture'] : []),
+        c.about === 'card' ? 'Looking at the card' : c.about === 'quiz' ? 'Looking at the question' : c.about === 'selection' ? 'Reading the selection' : c.about === 'image' ? 'Looking at the picture' : 'Reading the document',
+        ...(withExtra ? [c.about === 'selection' || c.about === 'image' ? 'Reading the document' : 'Reading the lecture'] : []),
         'Thinking',
         'Processing',
         'Connecting the ideas',
@@ -298,6 +302,7 @@ export function AskHost() {
     setMenu(false);
     try {
       const docs = await readDocs([...(ctx.doc ? [ctx.doc] : []), ...(withExtra ? ctx.extra : [])], 150_000);
+      const image = o.image ? await pictureData(o.image.src) : undefined;
       const r = await api<{ answer: string }>('/api/claude/ask', {
         method: 'POST',
         json: {
@@ -306,6 +311,7 @@ export function AskHost() {
           card: ctx.card ? cardText(ctx.card) : undefined,
           selection: o.quote,
           page: o.page,
+          image: image && { ...image, name: o.image?.name ?? '' },
           docs: docs.filter((x) => x.text.trim()),
         },
       });
@@ -345,7 +351,7 @@ export function AskHost() {
       q: short?.q ?? phase.q,
       a: short?.a ?? phase.a,
       at: Date.now(),
-      ...(o.quote ? { quote: o.quote.slice(0, 600) } : {}),
+      ...(o.quote ? { quote: o.quote.slice(0, 600) } : o.image ? { quote: o.image.name ? `Picture “${o.image.name}”` : 'A picture' } : {}),
       ...(o.page ? { page: o.page } : {}),
       ...(short ? { short: true } : {}),
     };
@@ -410,6 +416,7 @@ export function AskHost() {
           ×
         </button>
       </div>
+      {o.image && <img className="ask-pic" src={o.image.src} alt={o.image.name ?? ''} />}
       {o.quote && <blockquote className="ask-quote">{o.quote.length > 240 ? o.quote.slice(0, 240) + '…' : o.quote}</blockquote>}
       <form
         className="ask-form"
@@ -422,7 +429,7 @@ export function AskHost() {
           ref={taRef}
           value={q}
           rows={Math.min(5, Math.max(1, q.split('\n').length))}
-          placeholder={ctx.about === 'document' ? 'Ask anything about this document…' : 'Ask a question…'}
+          placeholder={ctx.about === 'document' ? 'Ask anything about this document…' : ctx.about === 'image' ? 'Ask anything about this picture…' : 'Ask a question…'}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

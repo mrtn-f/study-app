@@ -24,7 +24,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { askClaude, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
+import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
 import { parseSummary } from '../src/lib/asks';
 import { calendarToday, tickHabit } from './calendar';
 import { currentRev, filePath, readData, saveFile, saveThumb, thumbPath, writeData } from './store';
@@ -188,7 +188,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     if (!r.question?.trim()) return json(res, { error: 'Write a question first.' }, 400);
     const { system, prompt } = askPrompt(r);
     try {
-      return json(res, { answer: (await askClaude(system, prompt)).trim() });
+      return json(res, { answer: (await askClaude(system, prompt, askImages(r))).trim() });
     } catch (e) {
       return json(res, { error: (e as Error).message }, 502);
     }

@@ -19,6 +19,7 @@ import { BinPage } from './pages/Bin';
 import { SearchButton, SpotlightProvider, MOD, useSpotlight, useActionCtx } from './components/Search';
 import { ConfirmHost } from './components/Confirm';
 import { AskHost } from './components/AskClaude';
+import { PictureMenuHost } from './components/PictureMenu';
 import { ACTIONS } from './lib/commands';
 import { favIndexFor, navKeyLabel, navPageFor, parseFavorites, favKeyLabel, isNoteFav, noteOfFav } from './lib/shortcuts';
 import { toast } from './components/Toast';
@@ -60,6 +61,7 @@ export function App() {
         <ToastHost />
         <ConfirmHost />
         <AskHost />
+        <PictureMenuHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
       </SpotlightProvider>
     </NavProvider>
