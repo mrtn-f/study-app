@@ -141,6 +141,11 @@ export interface NoteComment {
   hoverOnly?: boolean;
   /** a question asked Claude about these words, saved with the bookmark: `text` is Claude's answer (Markdown) */
   ai?: { q: string; short?: boolean };
+  /** a comment on a picture instead of words (notes, pages): the picture's own source (`picKey`: 'file:<id>', a URL, or
+   *  'h:<hash>' for a long data: URL) and which one of the pictures with that source it is (0 = the first); `quote` is
+   *  then just its label (header / alt text or "Picture") and nothing is underlined */
+  pic?: string;
+  picN?: number;
 }
 
 export interface Item {

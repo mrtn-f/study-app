@@ -54,7 +54,7 @@ import { foldAll, lockAll } from '../components/HeadingFolds';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsIndex';
 import { commentOnSelection } from '../components/Comments';
 import { askAboutSelection, askFromContext } from '../components/AskClaude';
-import { askAboutPicture, copyPicture, pickedPicture } from '../components/PictureMenu';
+import { askAboutPicture, commentOnPicture, copyPicture, pickedPicture } from '../components/PictureMenu';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 import { findIsOpen, findStep, openFind } from '../components/FindBar';
 import { isMacPlatform } from './platform';
@@ -728,6 +728,18 @@ export const ACTIONS: Action[] = [
       const img = pickedPicture();
       if (!img) toast('Click a picture in a note or page first (or right-click it), then run it again');
       else askAboutPicture(img);
+    },
+  },
+  {
+    id: 'comment-picture',
+    title: 'Comment on this picture',
+    hint: 'A comment beside the picture you clicked last in a note or page',
+    icon: 'comment',
+    keywords: 'comment note remark picture image photo gallery',
+    run: () => {
+      const img = pickedPicture();
+      if (!img) toast('Click a picture in a note or page first (or right-click it), then run it again');
+      else commentOnPicture(img);
     },
   },
   {

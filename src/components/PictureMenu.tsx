@@ -11,6 +11,7 @@ import { ContextMenu, type MenuItem } from './FolderPicker';
 import { Icon } from './Icon';
 import { toast } from './Toast';
 import { ClaudeMark, openAsk } from './AskClaude';
+import { CommentGlyph, picAnchor, pictureCommenter } from './Comments';
 import { fetchBlob, inlineLoadedImages } from '../lib/clipboard';
 
 export interface PicEditor {
@@ -118,7 +119,21 @@ export function askAboutPicture(img: HTMLImageElement): boolean {
     return false;
   }
   const fig = img.closest('figure.g-item') as HTMLElement | null;
-  openAsk({ target: { kind: 'item', id }, anchor: img.getBoundingClientRect(), image: { src: img.currentSrc || img.src, name: fig?.dataset.head || img.alt || '' } });
+  const doc = img.closest('[data-ask-item], [data-pic-item]') as HTMLElement;
+  // a saved answer becomes a comment beside the picture (like answers about selected words)
+  const at = picAnchor(doc, img);
+  openAsk({ target: { kind: 'item', id }, anchor: img.getBoundingClientRect(), image: { src: img.currentSrc || img.src, name: fig?.dataset.head || img.alt || '' }, cm: at });
+  return true;
+}
+
+/** a comment beside the picture, like on words (only where the document shows comments) */
+export function commentOnPicture(img: HTMLImageElement): boolean {
+  const f = pictureCommenter(img);
+  if (!f) {
+    toast('Comments show beside notes and pages that are open in the Notes section or the Library');
+    return false;
+  }
+  f(img);
   return true;
 }
 
@@ -134,6 +149,7 @@ export function pictureMenuItems(img: HTMLImageElement): MenuItem[] {
   }
   items.push({ label: 'Copy', icon: 'copy', run: () => void copyPicture(img) });
   if (ed) items.push({ label: 'Cut', icon: 'scissors', run: () => void cutPicture(img) });
+  if (pictureCommenter(img)) items.push({ label: 'Comment', icon: 'comment', run: () => commentOnPicture(img) });
   if (itemOf(img)) items.push({ label: 'Ask Claude', icon: 'sparkle', run: () => askAboutPicture(img) });
   if (ed) {
     items.push(...(ed.extra?.(img) ?? []));
@@ -159,6 +175,11 @@ export function PicButtons({ img, onDone, extra }: { img: HTMLImageElement; onDo
       {ed && (
         <button onMouseDown={keep} onClick={act(() => void cutPicture(img))} title="Cut" aria-label="Cut picture" className="pic-ib">
           <Icon name="scissors" size={15} />
+        </button>
+      )}
+      {pictureCommenter(img) && (
+        <button onMouseDown={keep} onClick={act(() => commentOnPicture(img))} title="Comment on this picture" aria-label="Comment on this picture" className="pic-ib">
+          <CommentGlyph size={15} />
         </button>
       )}
       {itemOf(img) && (
