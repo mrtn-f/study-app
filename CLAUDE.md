@@ -120,7 +120,12 @@ because Chrome dissolves a lone inserted `<mark>` into a styled span; the same c
 Pictures: pasted image files, or HTML with `<img>` (`pastedHtmlToMarkdown` in `src/lib/clipboard.ts`: own `file:` sources
 kept, data / web pictures stored); copying a selection or Share → Copy turns pictures into data: URLs. A clicked picture
 is selected as a whole (⌘X / ⌘C / ⌫ act on it; ⌘C / ⌘X also write it as `image/png`); pressing on a picture and moving drags it
-(`onPointerDown` in RichEditor: ghost + drop caret; text ↔ gallery, reorder inside a gallery). Pictures from Mac apps
+(`onPointerDown` in RichEditor: ghost + drop caret; text ↔ gallery, reorder inside a gallery). **Picture menus** (`components/PictureMenu.tsx`, `PictureMenuHost` in App): right-click any `img.note-img` / `img.g-pic`
+(iPad: hold) → context menu (Open large / Edit cutout, Copy, Cut, Ask Claude, editor extras such as Notes' Set free, Delete;
+Read mode: only Open large / Copy / Ask Claude); a click on a text picture in an editor → icon bar above it (`showPictureBar`;
+NoteEditor passes `picBar={false}` and puts `PicButtons` into its own frame). Editors register `remove` / `open` /
+`extra` with `registerPicEditor`. Ask Claude about a picture: `AskOpen.image` → `pictureData` (lib/pictureData.ts) →
+`image` in `/api/claude/ask` (`askImages` in server/claude.ts). The document is `[data-ask-item]` or `[data-pic-item]`. Pictures from Mac apps
 that keep them in RTFD (Apple Notes, Pages): `GET /api/clipboard/rich` (`server/clipboard.ts`, osascript JXA), Mac only. **Gallery** (`/gallery`, `src/lib/gallery.ts`): `::: gallery m` … `:::`
 with one `![Header](src) Caption` per line, a non-editable block whose fields write data attributes that htmlToMarkdown reads.
 A click on a gallery picture opens it large (`GalleryViewer.tsx`, ← / →); a double click (editor) opens the cutout editor:

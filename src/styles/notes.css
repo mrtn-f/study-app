@@ -502,3 +502,11 @@ html[data-theme='dusk'] :is(.rt, .md) input[type='checkbox']:checked {
 .hf-lock.snap .hf-body { animation: hf-snap 0.32s cubic-bezier(.3,1.5,.5,1); }
 @keyframes hf-snap { 0% { transform: scale(1); } 40% { transform: scale(0.86, 0.8); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .hf-shackle { transition: none; } .hf-lock.snap .hf-body { animation: none; } }
+
+/* picture menus (components/PictureMenu.tsx): the icon bar above a clicked picture, and the icons in Notes' frame */
+.pic-bar { position: fixed; z-index: 120; display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--panel-solid); box-shadow: 0 10px 24px -10px #0009, 0 0 0 1px var(--line-strong); animation: picBarIn 0.14s ease-out; }
+@keyframes picBarIn { from { opacity: 0; transform: translateY(4px) scale(0.97); } }
+.pic-bar button, .nf-bar button.pic-ib { width: 30px; height: 28px; padding: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
+.pic-bar button:hover, .nf-bar button.pic-ib:hover { background: var(--btn-hover); }
+.pic-bar button.pic-ask:hover, .nf-bar button.pic-ask:hover { color: #d97757; }
+@media (prefers-reduced-motion: reduce) { .pic-bar { animation: none; } }

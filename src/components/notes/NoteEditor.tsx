@@ -22,6 +22,7 @@ import { Glyph } from './glyphs';
 import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
 import { OverlayScroll } from './OverlayScroll';
 import { NOTE_WIDE_EVENT } from '../../lib/editorBus';
+import { PicButtons } from '../PictureMenu';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -268,13 +269,15 @@ export function NoteEditor({
     window.addEventListener('pointermove', mv);
     window.addEventListener('pointerup', up);
   };
-  const setFree = () => {
-    if (!img) return;
-    const src = img.el.dataset.src || img.el.getAttribute('src') || '';
-    const f: NoteFloat = { id: uid('fl'), src, x: Math.round(img.r.x), y: Math.round(img.r.y), w: Math.round(img.r.w) };
+  const setFree = (el: HTMLImageElement | undefined = img?.el) => {
+    if (!el || !pageRef.current) return;
+    const pr = pageRef.current.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const src = el.dataset.src || el.getAttribute('src') || '';
+    const f: NoteFloat = { id: uid('fl'), src, x: Math.round(r.left - pr.left), y: Math.round(r.top - pr.top), w: Math.round(r.width) };
     // the line it stood on alone goes with it
-    const line = img.el.parentElement;
-    img.el.remove();
+    const line = el.parentElement;
+    el.remove();
     if (line?.tagName === 'P' && line.parentElement === api.current?.root && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
     api.current?.save();
     setImg(null);
@@ -314,7 +317,7 @@ export function NoteEditor({
   const minH = canvasBottom(floats, sketch) + (drawing ? 320 : 60);
 
   return (
-    <div ref={rootRef} data-find-root data-ask-item={comments ? item.id : undefined} className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
+    <div ref={rootRef} data-find-root data-ask-item={comments ? item.id : undefined} data-pic-item={item.id} className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
       <div className="ne-bar">
         {drawing ? (
           <div className="ne-fmt ne-draw" role="toolbar" aria-label="Drawing">
@@ -398,6 +401,8 @@ export function NoteEditor({
             apiRef={api}
             onImage={storeImage}
             onPicMoved={() => setImg(null)}
+            picBar={false}
+            picExtra={(el) => (el.classList.contains('note-img') ? [{ label: 'Set free', icon: 'float', run: () => setFree(el) }] : [])}
             placeholder="Write, or type “/”"
             onWiki={(t) => openWiki(t)}
             onComment={comments ? () => cmHandle.current?.start() : undefined}
@@ -417,20 +422,15 @@ export function NoteEditor({
             <div className="ni-box" style={{ left: img.r.x, top: img.r.y, width: img.r.w, height: img.r.h }}>
               <span className="nf-size" onPointerDown={resizeInline} aria-label="Resize" />
               <div className="nf-bar">
-                <button onMouseDown={keep} onClick={setFree} title="Take the picture out of the text and move it anywhere">
-                  Set free
-                </button>
-                <button
-                  onMouseDown={keep}
-                  onClick={() => {
-                    img.el.remove();
-                    api.current?.save();
-                    setImg(null);
-                  }}
-                  aria-label="Remove picture"
-                >
-                  <Icon name="trash" size={14} />
-                </button>
+                <PicButtons
+                  img={img.el}
+                  onDone={() => setImg(null)}
+                  extra={
+                    <button onMouseDown={keep} onClick={() => setFree()} title="Take the picture out of the text and move it anywhere">
+                      Set free
+                    </button>
+                  }
+                />
               </div>
             </div>
           )}

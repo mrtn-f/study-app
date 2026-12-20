@@ -35,8 +35,8 @@ for (const name of ['localStorage', 'sessionStorage'] as const) {
 }
 
 /** the browser preview's stand-in for Claude's answer in Ask Claude */
-function sampleAnswer(b: { question?: string; card?: string; selection?: string; docs?: { title: string }[] }): string {
-  const about = b.selection ? `the words you selected (“${b.selection.replace(/\s+/g, ' ').slice(0, 60)}${b.selection.length > 60 ? '…' : ''}”)` : b.card ? 'this card' : 'this document';
+function sampleAnswer(b: { question?: string; card?: string; selection?: string; image?: unknown; docs?: { title: string }[] }): string {
+  const about = b.image ? 'this picture' : b.selection ? `the words you selected (“${b.selection.replace(/\s+/g, ' ').slice(0, 60)}${b.selection.length > 60 ? '…' : ''}”)` : b.card ? 'this card' : 'this document';
   const docs = b.docs?.length ? `\n\nI also read **${b.docs.map((d) => d.title).join(', ')}** for this.` : '';
   return `This is a sample answer from the browser preview: in the app, Claude answers here about ${about}.${docs}
 

@@ -54,6 +54,7 @@ import { foldAll, lockAll } from '../components/HeadingFolds';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsIndex';
 import { commentOnSelection } from '../components/Comments';
 import { askAboutSelection, askFromContext } from '../components/AskClaude';
+import { askAboutPicture, copyPicture, pickedPicture } from '../components/PictureMenu';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 import { findIsOpen, findStep, openFind } from '../components/FindBar';
 import { isMacPlatform } from './platform';
@@ -715,6 +716,30 @@ export const ACTIONS: Action[] = [
     keywords: 'ask claude ai question explain help tutor card flashcard quiz document note pdf why how',
     run: () => {
       if (!askFromContext()) toast('Open a flashcard, quiz, note, page or PDF first, then run it again');
+    },
+  },
+  {
+    id: 'ask-claude-picture',
+    title: 'Ask Claude about this picture',
+    hint: 'The picture you clicked last in a note or page goes along as an image',
+    icon: 'sparkle',
+    keywords: 'ask claude ai picture image photo gallery explain what is this',
+    run: () => {
+      const img = pickedPicture();
+      if (!img) toast('Click a picture in a note or page first (or right-click it), then run it again');
+      else askAboutPicture(img);
+    },
+  },
+  {
+    id: 'copy-picture',
+    title: 'Copy the picture',
+    hint: 'The picture you clicked last, as an image other apps take too',
+    icon: 'copy',
+    keywords: 'copy picture image photo clipboard gallery',
+    run: () => {
+      const img = pickedPicture();
+      if (!img) toast('Click a picture in a note or page first, then run it again');
+      else void copyPicture(img);
     },
   },
   {

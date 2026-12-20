@@ -267,7 +267,9 @@ ${CARD_FORMAT_GUIDE}`;
 export interface AskRequestBody {
   question: string;
   /** what the button was pressed on */
-  about: 'card' | 'quiz' | 'document' | 'selection';
+  about: 'card' | 'quiz' | 'document' | 'selection' | 'image';
+  /** a picture from a note / page, asked about (base64, PNG / JPEG / GIF / WebP) */
+  image?: { mime: string; data: string; name?: string };
   /** the flashcard / quiz question written out (lib/asks.ts cardText) */
   card?: string;
   /** the selected words (always sent for a selection) */
@@ -280,9 +282,16 @@ export interface AskRequestBody {
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '\n[…]' : s);
 
+/** the picture of an Ask Claude request, as an image for askClaude */
+export function askImages(r: AskRequestBody): ClaudeImage[] {
+  const im = r.image;
+  if (!im?.data || !/^image\/(png|jpe?g|gif|webp)$/.test(im.mime)) return [];
+  return [{ name: im.name || 'picture', mime: im.mime === 'image/jpg' ? 'image/jpeg' : im.mime, data: im.data }];
+}
+
 export function askPrompt(r: AskRequestBody): { system: string; prompt: string } {
   const system = `You are Claude, answering a student's question inside MyStudy, their study app. The question is about
-${r.about === 'card' ? 'one of their flashcards' : r.about === 'quiz' ? 'a quiz question' : r.about === 'selection' ? 'words they selected in a document' : 'a document they are reading'}; its context is given below.
+${r.about === 'card' ? 'one of their flashcards' : r.about === 'quiz' ? 'a quiz question' : r.about === 'selection' ? 'words they selected in a document' : r.about === 'image' ? 'a picture in one of their notes (attached as an image)' : 'a document they are reading'}; its context is given below.
 Answer clearly and to the point, like a good tutor: a direct answer first, then only as much explanation as the question
 needs (usually a short paragraph or a few bullet points). Use Markdown (bold, lists, \`code\`) and $…$ / $$…$$ for math.
 Answer in the language the question is written in. No greeting, no closing remark, no questions back.`;
@@ -290,6 +299,7 @@ Answer in the language the question is written in. No greeting, no closing remar
   if (r.card) parts.push(`<${r.about === 'quiz' ? 'quiz_question' : 'flashcard'}>\n${clip(r.card, 8000)}\n</${r.about === 'quiz' ? 'quiz_question' : 'flashcard'}>`);
   if (r.selection) parts.push(`<selected_text${r.page ? ` page="${r.page}"` : ''}>\n${clip(r.selection, 12_000)}\n</selected_text>`);
   else if (r.page && r.about === 'document') parts.push(`(The student is reading page ${r.page} of the PDF.)`);
+  if (r.image) parts.push(`(The picture${r.image.name ? ` “${r.image.name.replace(/"/g, "'")}”` : ''} is attached as an image.)`);
   for (const d of r.docs ?? []) parts.push(`<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${clip(d.text, Math.floor(150_000 / Math.max(1, r.docs!.length)))}\n</document>`);
   return { system, prompt: `${parts.join('\n\n')}\n\nThe student asks: ${r.question.trim().slice(0, 4000)}` };
 }
