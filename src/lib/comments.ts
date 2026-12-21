@@ -71,7 +71,9 @@ function commonTail(a: string, b: string) {
  * Where a comment's quote is in a page's whitespace-free text: [start, end) or null when the words are gone. With
  * several matches, the one whose preceding text agrees best with the saved prefix wins (the first one on a tie).
  */
-export function findQuote(text: string, c: Pick<NoteComment, 'quote' | 'prefix'>): [number, number] | null {
+export function findQuote(text: string, c: Pick<NoteComment, 'quote' | 'prefix'> & { pic?: string }): [number, number] | null {
+  // a comment on a picture has no words in the text
+  if (c.pic) return null;
   const q = strip(c.quote);
   if (!q) return null;
   let best: [number, number] | null = null;
@@ -136,6 +138,21 @@ function clampTop(o: { id: string; h: number }[], t: Record<string, number>, g: 
   }
   return t;
 }
+
+/**
+ * The key a picture comment keeps (`NoteComment.pic`) for a picture's own source ('file:<id>', a URL, a data: URL):
+ * short sources as they are, long ones (data: URLs) as a hash.
+ */
+export function picKey(src: string): string {
+  if (src.length <= 300) return src;
+  let h = 5381;
+  for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
+  return `h:${(h >>> 0).toString(36)}:${src.length}`;
+}
+/** how lists and exports name what a comment is on: “the words”, or [picture “Name”] */
+export const onWhat = (c: Pick<NoteComment, 'quote' | 'pic'>) => (c.pic ? `[picture${c.quote && c.quote !== 'Picture' ? ` “${tidyQuote(c.quote)}”` : ''}]` : `“${tidyQuote(c.quote)}”`);
+/** what a picture comment shows as its quote: the picture's header / alt text, else "Picture" */
+export const picLabel = (name: string | undefined | null) => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Picture';
 
 /** short "when" for a block: just now · 5 min · 3 h · 12 Mar */
 export function whenLabel(t: number, now = Date.now()): string {
@@ -222,6 +239,7 @@ export function together(list: NoteComment[], id: string, span?: (c: NoteComment
   const c = list.find((x) => x.id === id);
   if (!c) return [id];
   const hit = (x: NoteComment) => {
+    if (c.pic || x.pic) return c.pic === x.pic && (c.picN ?? 0) === (x.picN ?? 0);
     if (c.rects && x.rects) return x.page === c.page && x.rects.some((a) => c.rects!.some((b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     const [p, q] = [span?.(c), span?.(x)];
     if (p && q) return p[0] < q[1] && q[0] < p[1];
@@ -245,7 +263,7 @@ export function commentsMarkdown(item: Pick<Item, 'comments'>): string {
   const esc = (s: string) => s.replace(/\n+/g, ' ');
   const rows = list.map((c) => {
     const when = `added ${fmtTime(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${fmtTime(c.resolvedAt)}` : ''}`;
-    return `- ${c.resolved ? '~~' : ''}“${esc(c.quote)}”${c.page ? ` (p. ${c.page})` : ''}: ${esc(commentBody(c))}${c.resolved ? '~~ ✓' : ''} *(${when})*`;
+    return `- ${c.resolved ? '~~' : ''}${esc(onWhat(c))}${c.page ? ` (p. ${c.page})` : ''}: ${esc(commentBody(c))}${c.resolved ? '~~ ✓' : ''} *(${when})*`;
   });
   return `\n---\n\n## Comments\n\n${rows.join('\n')}\n`;
 }
@@ -254,6 +272,6 @@ export function commentsMarkdown(item: Pick<Item, 'comments'>): string {
 export function commentsText(item: Pick<Item, 'comments'>): string {
   const list = sorted(item);
   if (!list.length) return '';
-  const rows = list.map((c) => `• “${tidyQuote(c.quote)}”${c.page ? ` (p. ${c.page})` : ''}: ${commentBody(c).replace(/\n+/g, ' ')}${c.resolved ? ' [done]' : ''} (added ${fmtTime(c.createdAt)}${c.resolvedAt && c.resolved ? `, done ${fmtTime(c.resolvedAt)}` : ''})`);
+  const rows = list.map((c) => `• ${onWhat(c)}${c.page ? ` (p. ${c.page})` : ''}: ${commentBody(c).replace(/\n+/g, ' ')}${c.resolved ? ' [done]' : ''} (added ${fmtTime(c.createdAt)}${c.resolvedAt && c.resolved ? `, done ${fmtTime(c.resolvedAt)}` : ''})`);
   return `\n————————————\nComments\n\n${rows.join('\n')}\n`;
 }

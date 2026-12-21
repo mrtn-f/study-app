@@ -62,6 +62,9 @@ export interface AskOpen {
 export interface AskAnchor {
   quote: string;
   prefix?: string;
+  /** a picture instead of words (NoteComment.pic / picN) */
+  pic?: string;
+  picN?: number;
   page?: number;
   rects?: [number, number, number, number][];
 }
@@ -330,6 +333,7 @@ export function AskHost() {
         id: phase.saved ?? uid('cm'),
         quote: o.cm.quote,
         ...(o.cm.prefix !== undefined ? { prefix: o.cm.prefix } : {}),
+        ...(o.cm.pic ? { pic: o.cm.pic, ...(o.cm.picN ? { picN: o.cm.picN } : {}) } : {}),
         ...(o.cm.page ? { page: o.cm.page, rects: o.cm.rects ?? [] } : {}),
         text: short?.a ?? phase.a,
         ai: { q: short?.q ?? phase.q, ...(short ? { short: true } : {}) },
@@ -343,7 +347,7 @@ export function AskHost() {
         return next.settings.ui[COMMENTS_SHOW] === '0' ? { ...next, settings: { ...next.settings, ui: { ...next.settings.ui, [COMMENTS_SHOW]: '1' } } } : next;
       });
       setPhase({ ...phase, saved: c.id, ...(short ? { q: short.q, a: short.a, short: true } : {}) });
-      toast(short ? 'Saved the shorter version as a comment' : 'Saved as a comment on the selected words');
+      toast(short ? 'Saved the shorter version as a comment' : o.cm.pic ? 'Saved as a comment beside the picture' : 'Saved as a comment on the selected words');
       return;
     }
     const n: AskNote = {
@@ -480,7 +484,7 @@ export function AskHost() {
                   <div className="ask-menu">
                     <button onClick={() => (setMenu(false), save())}>
                       <b>Save</b>
-                      <span>{o.cm ? 'As a comment on the selected words' : 'The question and the whole answer'}</span>
+                      <span>{o.cm?.pic ? 'As a comment beside the picture' : o.cm ? 'As a comment on the selected words' : 'The question and the whole answer'}</span>
                     </button>
                     <button onClick={() => void summarise()}>
                       <b>

@@ -109,7 +109,7 @@ const safeSrc = (s: string) => (/^(https?:|data:image\/|file:|blob:|\/)/i.test(s
 export function galleryItemHtml(p: GalleryPic, resolve: (src: string) => string, editable: boolean): string {
   const src = safeSrc(p.src);
   const crop = normCrop(p.crop);
-  const img = `<div class="g-frame${crop?.free ? ' g-free' : ''}"><img class="g-pic" src="${esc(resolve(src))}" alt="${esc(p.head)}" loading="lazy" draggable="false"${crop ? ` style="${cropStyle(crop)}"` : ''}></div>`;
+  const img = `<div class="g-frame${crop?.free ? ' g-free' : ''}"><img class="g-pic" src="${esc(resolve(src))}" data-src="${esc(src)}" alt="${esc(p.head)}" loading="lazy" draggable="false"${crop ? ` style="${cropStyle(crop)}"` : ''}></div>`;
   if (!editable)
     return `<figure class="g-item"${crop ? ` data-crop="${cropText(crop)}"` : ''}>${p.head ? `<p class="g-head">${esc(p.head)}</p>` : ''}${img}${p.cap ? `<figcaption class="g-cap">${esc(p.cap)}</figcaption>` : ''}</figure>`;
   return (

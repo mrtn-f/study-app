@@ -5,7 +5,7 @@
  * when nothing could be done) and the message Claude gets back.
  */
 import type { BinEntry, Dataset, DeckGroup, Folder, Item, NoteComment, QuizSet } from '../src/types';
-import { addComment, commentBody, patchComment, removeComment, resolveComment, restoreComment, strip, tidyQuote } from '../src/lib/comments';
+import { addComment, commentBody, patchComment, removeComment, resolveComment, restoreComment, strip, tidyQuote, onWhat } from '../src/lib/comments';
 import { binOf, daysLeft, restoreOf } from '../src/lib/bin';
 import { toCardMarkdown } from '../src/lib/cardFormat';
 import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
@@ -495,7 +495,7 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
   if (!hit) return { d, msg: err! };
   const list = hit.comments ?? [];
   const day = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
-  const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on “${c.quote}”: ${commentBody(c)}`;
+  const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on ${onWhat(c)}: ${commentBody(c)}`;
   if (a.action === 'list') {
     const gone = hit.deletedComments ?? [];
     if (!list.length && !gone.length) return { d, msg: `"${hit.title}" has no comments.` };

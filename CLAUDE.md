@@ -178,6 +178,12 @@ history" is Hide (`ui['comments.showDeleted']` = '0'; still kept). Connector: `c
 at the end; PDF: words marked + numbered, list at the end, `printComments`); Library pages with comments get "Markdown or
 PDF… (with comments)" in the ⋯ menu; PDFs get "PDF with comments" (`src/lib/pdfComments.ts`, pdf-lib highlight + note
 annotations).
+**Comments on pictures** (`NoteComment.pic` = the picture's own source via `picKey` in lib/comments.ts, 'h:<hash>' for long
+data: URLs; `picN` = which of the pictures with that source; `quote` = its header / alt or "Picture"): picture menus →
+Comment (`commentOnPicture` → `pictureCommenter`, registered by each TextComments root), placed level with the picture
+(`findPic` / `picTop`), never underlined (`findQuote` skips them), a click on the picture activates them. A saved Ask
+Claude answer about a picture is such a comment (`picAnchor` → `AskOpen.cm`). Lists / exports / the connector name them
+with `onWhat` ([picture “Name”]). Read-only gallery pictures carry `data-src` too, so read and edit views agree.
 Settings → Comments → "Ask before marking a comment done" (`ui['comments.confirmResolve']`): off for a new library, on
 for libraries that existed before the setting (`confirmDefault` in the store's normalise).
 

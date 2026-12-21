@@ -28,6 +28,7 @@ import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
 import { exportName, notebookPdf } from '../src/lib/nbExport';
 import { sidebarIds } from '../src/lib/sidebarNotes';
+import { onWhat } from '../src/lib/comments';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -115,7 +116,8 @@ the answer can be saved with the bookmark, as it is or shortened by Claude. Save
 the card or below the document's top bar; one asked about selected words of a note, page or PDF is saved as a comment
 on those words instead, marked "Asked Claude" (the comments tool lists it as "Asked Claude: question — answer"). Pictures in
 notes and pages can be asked about too (right-click a picture, or click it for its small icon bar: copy, cut, Ask Claude,
-delete); the picture goes to Claude as an image and a saved answer is listed with the quote "Picture …". They are part of the data: notes_read lists a document's saved questions at
+delete); the picture goes to Claude as an image and a saved answer becomes a comment beside the picture. Comments on pictures
+(made in the app from a picture's menu) are listed as "on [picture “Name”]"; the comments tool can't add new ones. They are part of the data: notes_read lists a document's saved questions at
 the end, quiz_read and flashcards_export_set (include_questions: true) show a card's as "@ask" / "@answer" lines, and
 importing Card Markdown with such lines saves them on the cards again. Don't invent saved questions; add them only when
 the user asks (write them as @ask / @answer lines in Card Markdown).
@@ -437,7 +439,7 @@ server.registerTool(
     if (i.kind === 'pdf' && i.asks?.length) return text(`# ${i.title} (PDF)${savedAsks(i)}`);
     if (i.kind !== 'note') return text(`"${i.title}" is a ${i.kind}; only notes can be read here.`);
     const open = (i.comments ?? []).filter((c) => !c.resolved);
-    const cm = open.length ? `\n\n---\nComments beside the text (comments tool to change them):\n${open.map((c) => `- (${c.id}) on “${c.quote}”: ${c.text}`).join('\n')}` : '';
+    const cm = open.length ? `\n\n---\nComments beside the text (comments tool to change them):\n${open.map((c) => `- (${c.id}) on ${onWhat(c)}: ${c.text}`).join('\n')}` : '';
     return text(`# ${i.title}\n\n${i.content ?? ''}${cm}${savedAsks(i)}`);
   },
 );
