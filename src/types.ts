@@ -293,6 +293,19 @@ export interface Deck {
   inactive?: boolean;
   /** review options this set sets itself (the rest comes from its supersets / All sets — lib/studyOptions.ts) */
   study?: StudyOptions;
+  /** daily limits changed only for one day (Review options → "Only today"; lib/studyOptions.ts) */
+  studyToday?: TodayLimits;
+}
+
+/**
+ * Daily limits that hold for one day only and replace the level's usual limits on that day ("Only today" in
+ * Review options). `day` = the local day they belong to (startOfDay / 86 400 000); on any other day they are ignored.
+ */
+export interface TodayLimits {
+  day: number;
+  newPerDay?: number;
+  /** 0 = no limit today */
+  reviewsPerDay?: number;
 }
 
 /**
@@ -340,6 +353,8 @@ export interface DeckGroup {
   updatedAt: number;
   /** review options for every set inside (lib/studyOptions.ts) */
   study?: StudyOptions;
+  /** daily limits changed only for one day (lib/studyOptions.ts) */
+  studyToday?: TodayLimits;
 }
 
 /** a quiz question: written in Card Markdown like a flashcard (mc / tf / gap / basic), but without scheduling */
@@ -396,6 +411,8 @@ export interface Settings {
   newPerDay: number;
   /** review options of "All sets" (Flashcards → Review options); sets and supersets can override them */
   study?: StudyOptions;
+  /** "All sets" daily limits changed only for today */
+  studyToday?: TodayLimits;
   /** notebooks: the paper for new notebooks and "+ Page" (lib/notebook.ts paper ids) and imported custom papers */
   notebook?: { paper?: string; papers?: PaperTemplate[] };
 }

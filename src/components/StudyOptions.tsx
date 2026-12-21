@@ -19,6 +19,9 @@ import {
   resolveOption,
   sanitizeOptions,
   setOptions,
+  setTodayLimits,
+  todayLimits,
+  type LimitKey,
   type OptionsOwner,
   type StudyKey,
 } from '../lib/studyOptions';
@@ -63,6 +66,8 @@ type Choice<V extends string> = { v: V; label: string };
 function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; onOwner: (o: OptionsOwner) => void; onClose: () => void }) {
   const { data, update } = useStore();
   const [advanced, setAdvanced] = useState(false);
+  /** daily limits: change the usual ones or only today's */
+  const [limitScope, setLimitScope] = useState<'general' | 'today'>('general');
   const exists = owner === 'root' || (owner.startsWith('g:') ? data.deckGroups.some((g) => g.id === owner.slice(2)) : data.decks.some((k) => k.id === owner));
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -169,6 +174,63 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
     return cap && !isRoot ? `${base} Also within ${ownerTitle(data, cap)}’s ${capV} a day.` : base;
   };
 
+  // "Only today": today's own limits replace the usual ones until midnight
+  const today = todayLimits(data, owner);
+  /** the level's usual limit: a number, or null = none of its own / no limit */
+  const usualLimit = (key: LimitKey): number | null => {
+    const v = own[key] ?? (isRoot && key === 'newPerDay' ? STUDY_DEFAULTS.newPerDay : undefined);
+    return typeof v === 'number' && !(key === 'reviewsPerDay' && v === 0) ? v : null;
+  };
+  const usualText = (key: LimitKey) => {
+    const u = usualLimit(key);
+    return u !== null ? `the usual ${u} a day` : isRoot ? 'no limit' : 'no own limit';
+  };
+  const limitRow = (key: LimitKey, title: string, what: string) => {
+    if (limitScope === 'general') {
+      const t = today[key];
+      const note = t !== undefined ? ` Today only: ${key === 'reviewsPerDay' && t === 0 ? 'no limit' : t}.` : '';
+      return row(
+        key,
+        title,
+        limitDesc(key, what) + (key === 'reviewsPerDay' && isRoot ? ' 0 or empty = no limit.' : '') + note,
+        num(key, { min: 0, max: 9999, empty: key === 'newPerDay' ? (isRoot ? String(STUDY_DEFAULTS.newPerDay) : '–') : isRoot ? 'no limit' : '–' }),
+      );
+    }
+    const mine = today[key];
+    return (
+      <div className="set-row so-row" key={key}>
+        <div>
+          <b>
+            {title}
+            <span className="so-from">{mine === undefined ? 'as usual' : 'today only'}</span>
+          </b>
+          <p className="muted">
+            Only for today{key === 'reviewsPerDay' ? ' (0 = no limit)' : ''}. From tomorrow: {usualText(key)} again. Empty = as usual.
+          </p>
+        </div>
+        <span className="so-ctl">
+          {mine !== undefined && (
+            <button className="so-reset" title="Back to the usual limit" aria-label="Reset" onClick={() => update((d) => setTodayLimits(d, owner, { [key]: undefined }))}>
+              <Icon name="undo" size={13} />
+            </button>
+          )}
+          <span className="so-num">
+            <input
+              type="number"
+              min={0}
+              max={9999}
+              value={mine ?? ''}
+              placeholder={usualLimit(key) === null ? '–' : String(usualLimit(key))}
+              onChange={(e) => update((d) => setTodayLimits(d, owner, { [key]: e.target.value === '' ? undefined : Number(e.target.value) }))}
+              aria-label={`${key} today`}
+            />
+          </span>
+        </span>
+      </div>
+    );
+  };
+  const todaySet = today.newPerDay !== undefined || today.reviewsPerDay !== undefined;
+
   const types = resolveOption(data, owner, 'types');
   const typesMine = own.types !== undefined;
   const typeOn = new Set(types.value);
@@ -218,9 +280,19 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
           <Icon name="cards" size={14} /> Today: <b>{queue.length}</b> to study{freshToday ? ` · ${freshToday} new` : ''}
         </p>
 
-        <h3 className="so-sec">Daily limits</h3>
-        {row('newPerDay', 'New cards per day', limitDesc('newPerDay', 'never-seen cards'), num('newPerDay', { min: 0, max: 9999, empty: isRoot ? String(STUDY_DEFAULTS.newPerDay) : '–' }))}
-        {row('reviewsPerDay', 'Reviews per day', limitDesc('reviewsPerDay', 'due reviews') + (isRoot ? ' 0 or empty = no limit.' : ''), num('reviewsPerDay', { min: 0, max: 9999, empty: isRoot ? 'no limit' : '–' }))}
+        <div className="so-sec-row">
+          <h3 className="so-sec">Daily limits</h3>
+          <div className="seg-pick so-scope" role="radiogroup" aria-label="Change limits for">
+            <button role="radio" aria-checked={limitScope === 'general'} className={limitScope === 'general' ? 'on' : ''} onClick={() => setLimitScope('general')}>
+              General
+            </button>
+            <button role="radio" aria-checked={limitScope === 'today'} className={limitScope === 'today' ? 'on' : ''} onClick={() => setLimitScope('today')}>
+              Only today{todaySet ? ' •' : ''}
+            </button>
+          </div>
+        </div>
+        {limitRow('newPerDay', 'New cards per day', 'never-seen cards')}
+        {limitRow('reviewsPerDay', 'Reviews per day', 'due reviews')}
 
         <h3 className="so-sec">Order</h3>
         {row(

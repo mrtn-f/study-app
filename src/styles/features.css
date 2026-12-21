@@ -1137,3 +1137,8 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .cx-row .pick-box:not(:empty) { background: var(--accent); box-shadow: none; }
 .cx-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .cx-note { margin: 10px 2px 0; }
+
+/* Review options → Daily limits: General / Only today */
+.so-sec-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 2px; }
+.so-sec-row .so-sec { margin: 0; }
+.so-scope button { height: 26px; padding: 0 11px; font-size: 12px; }
