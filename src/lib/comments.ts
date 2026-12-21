@@ -154,6 +154,38 @@ export const onWhat = (c: Pick<NoteComment, 'quote' | 'pic'>) => (c.pic ? `[pict
 /** what a picture comment shows as its quote: the picture's header / alt text, else "Picture" */
 export const picLabel = (name: string | undefined | null) => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Picture';
 
+/**
+ * Answers about a picture saved before picture comments existed were kept as a document question (`Item.asks`, quote
+ * "Picture “Name”" or "A picture"). They become comments beside their picture: the picture whose header / alt text is
+ * that name, or the note's only picture for "A picture". Ones whose picture can't be told apart stay as they are.
+ * Deterministic (comment id from the question's id), so every device converts them the same way.
+ */
+export function migratePictureAsks(item: Item): Item {
+  const asks = item.asks ?? [];
+  if (!asks.length || !item.content) return item;
+  const old = asks.filter((a) => a.quote && /^(Picture “.*”|A picture)$/s.test(a.quote));
+  if (!old.length) return item;
+  // every picture of the note in order: text pictures ![alt|width](src) and gallery lines ![Header](src "crop") Caption
+  const pics: { name: string; src: string }[] = [];
+  for (const m of item.content.matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) pics.push({ name: m[1].replace(/\|\s*\d+\s*$/, '').trim(), src: m[2] });
+  if (!pics.length) return item;
+  const moved: string[] = [];
+  const made: NoteComment[] = [];
+  for (const a of old) {
+    const name = /^Picture “(.*)”$/s.exec(a.quote!)?.[1]?.trim();
+    const hits = name ? pics.filter((p) => p.name === name) : pics.length === 1 ? pics : [];
+    if (!hits.length || new Set(hits.map((h) => h.src)).size > 1) continue;
+    const pic = picKey(hits[0].src);
+    const n = pics.filter((p) => picKey(p.src) === pic).indexOf(hits[0]);
+    const id = `cm-${a.id}`;
+    if (!(item.comments ?? []).some((c) => c.id === id))
+      made.push({ id, quote: picLabel(name), pic, ...(n > 0 ? { picN: n } : {}), text: a.a, ai: { q: a.q, ...(a.short ? { short: true } : {}) }, createdAt: a.at });
+    moved.push(a.id);
+  }
+  if (!moved.length) return item;
+  return { ...item, asks: asks.filter((a) => !moved.includes(a.id)), comments: [...(item.comments ?? []), ...made] };
+}
+
 /** short "when" for a block: just now · 5 min · 3 h · 12 Mar */
 export function whenLabel(t: number, now = Date.now()): string {
   const s = Math.max(0, now - t) / 1000;

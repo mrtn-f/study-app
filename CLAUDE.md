@@ -184,6 +184,8 @@ Comment (`commentOnPicture` → `pictureCommenter`, registered by each TextComme
 (`findPic` / `picTop`), never underlined (`findQuote` skips them), a click on the picture activates them. A saved Ask
 Claude answer about a picture is such a comment (`picAnchor` → `AskOpen.cm`). Lists / exports / the connector name them
 with `onWhat` ([picture “Name”]). Read-only gallery pictures carry `data-src` too, so read and edit views agree.
+Older picture answers saved as `Item.asks` (quote "Picture “Name”" / "A picture") are turned into such comments by
+`migratePictureAsks` in the store's normalise (matched by the picture's alt / header; unclear ones stay).
 Settings → Comments → "Ask before marking a comment done" (`ui['comments.confirmResolve']`): off for a new library, on
 for libraries that existed before the setting (`confirmDefault` in the store's normalise).
 

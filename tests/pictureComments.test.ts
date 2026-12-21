@@ -29,3 +29,22 @@ describe('comments on pictures', () => {
     expect(together(list, 'd')).toEqual(['d']);
   });
 });
+
+import { migratePictureAsks } from '../src/lib/comments';
+import type { Item } from '../src/types';
+
+describe('old picture answers become picture comments', () => {
+  const base = (content: string, quote: string): Item =>
+    ({ id: 'i', kind: 'note', title: 'L2', folderId: null, createdAt: 1, updatedAt: 1, content, asks: [{ id: 'ak1', q: 'What is this?', a: 'A tree.', at: 5, quote }, { id: 'ak2', q: 'Doc?', a: 'Yes', at: 6 }] }) as Item;
+  it('finds the picture by its header', () => {
+    const it2 = migratePictureAsks(base('# L2\n\n![|360](file:aaa)\n\n::: gallery m\n![Tree](file:bbb "crop:50,50,1") Cap\n![Leaf](file:ccc)\n:::\n', 'Picture “Tree”'));
+    expect(it2.asks?.map((a) => a.id)).toEqual(['ak2']);
+    expect(it2.comments).toEqual([{ id: 'cm-ak1', quote: 'Tree', pic: 'file:bbb', text: 'A tree.', ai: { q: 'What is this?' }, createdAt: 5 }]);
+    expect(migratePictureAsks(it2)).toBe(it2);
+  });
+  it('takes the only picture for "A picture", and leaves unclear ones alone', () => {
+    expect(migratePictureAsks(base('text ![](file:aaa) more', 'A picture')).comments?.[0].pic).toBe('file:aaa');
+    const two = base('![](file:aaa)\n![](file:bbb)', 'A picture');
+    expect(migratePictureAsks(two)).toBe(two);
+  });
+});
