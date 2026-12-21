@@ -204,7 +204,7 @@ never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
 prop from WindowManager) or the app hidden; notes / pages keep the text block (index + first words, `findBlock`, so
 Read / Text editor / Notes editor agree), PDFs / notebooks the page, both + how far down it. Saved only after the reader
 moved (wheel, touch, keys, click), cleared when left within the first screen, never touches `updatedAt`. Drawn as a
-highlighted line + bubble portalled into the scroll pane (`.lo-mark`), a pill at the pane's edge (`.lo-pill`, portalled
+thin yellow line (opaque `--hl-yellow`, one `.lo-shine` glimmer) + bubble portalled into the scroll pane (`.lo-mark`; `.side` = bubble in the left margin when it fits, `.cut` = in a gap masked out of the line), a pill at the pane's edge (`.lo-pill`, portalled
 to `<body>`) jumps there until the line has been in sight; ⌘K "Jump to where you left off" (`jumpToLeftOff`: the
 visible view holding the focus or used last). Settings → Notes → Where you left off (`ui['leftoff.show']`). Used in
 NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_overview` shows "left off …".

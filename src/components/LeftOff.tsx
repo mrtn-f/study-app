@@ -7,12 +7,15 @@
  * Saving: only after the reader moved in the document (wheel, touch, keys, a click, a jump), so opening a file and
  * closing it again keeps the old spot; leaving within the first screen clears it.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import type { Item, LeftOff as Spot } from '../types';
 import { useStore, useUi } from '../store';
 import { READ_LINE, ago, blockAt, findBlock, leftOffShown, nearTop, snippet, withLeftOff, within } from '../lib/leftOff';
 import { Icon } from './Icon';
+
+/** px between the bubble in the margin and the text (keep in step with .lo-mark.side in features.css) */
+const SIDE_GAP = 14;
 
 type Mode = { kind: 'text'; root: HTMLElement | null; skip?: string } | { kind: 'pages'; sel: string };
 
@@ -101,6 +104,13 @@ export function LeftOff({ item, pane, mode, active = true }: { item: Item; pane:
   const [away, setAway] = useState<'up' | 'down' | null>(null);
   const [flash, setFlash] = useState(0);
   const [, tick] = useState(0);
+  // the bubble goes in the margin left of the text when it fits there, else it sits in a gap it cuts into the line
+  const bubble = useRef<HTMLSpanElement>(null);
+  const [bw, setBw] = useState(0);
+  useLayoutEffect(() => {
+    const w = bubble.current?.offsetWidth ?? 0;
+    if (w && Math.abs(w - bw) > 0.5) setBw(w);
+  });
 
   // latest values for listeners
   const st = useRef({ item, mode, pane, lo, pos, update });
@@ -253,12 +263,17 @@ export function LeftOff({ item, pane, mode, active = true }: { item: Item; pane:
 
   if (!show || !lo || !pos || !pane || hidden) return null;
   const when = ago(lo.at);
+  const side = bw > 0 && pos.left >= bw + SIDE_GAP + 8;
+  const style = { top: pos.y, left: pos.left, width: pos.width, '--lo-bw': `${bw}px` } as CSSProperties;
   return (
     <>
       {createPortal(
-        <div key={flash} className={`lo-mark ${flash ? 'flash' : ''}`} style={{ top: pos.y, left: pos.left, width: pos.width }} data-find-skip>
-          <span className="lo-line" aria-hidden="true" />
-          <span className="lo-bubble" role="note">
+        // key: a jump remounts it, so the glimmer runs again
+        <div key={flash} className={`lo-mark ${side ? 'side' : 'cut'}`} style={style} data-find-skip>
+          <span className="lo-line" aria-hidden="true">
+            <span className="lo-shine" />
+          </span>
+          <span className="lo-bubble" role="note" ref={bubble}>
             <Icon name="clock" size={12} />
             <b>You left off here</b>
             <span className="lo-when">{when}</span>
