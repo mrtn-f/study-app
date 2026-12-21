@@ -1,57 +1,40 @@
 /*
- * Anki .apkg / .colpkg import: a zip with an SQLite database (collection.anki21 or collection.anki2). The notes table's
- * `flds` column holds the fields separated by \x1f. Newer Anki versions may write only collection.anki21b (zstd
- * compressed), which we can't open here: then the user exports "Notes in Plain Text" instead.
- * Loaded on demand (jszip + sql.js are big).
+ * Anki packages in the app: loads jszip + sql.js + the zstd decoder on demand (they are big) and hands them to the pure
+ * reader / writer in lib/anki.ts.
  */
-import type { ParseResult, ParsedCard } from './cardFormat';
-import { ankiFieldsToCard } from './importers';
+import type { ParseResult } from './cardFormat';
+import { ankiToParsed, readAnkiPackage, writeAnkiPackage, type AnkiDeps, type AnkiExportDeck, type AnkiLayouts, type AnkiPackage } from './anki';
 
-export async function parseApkg(buf: ArrayBuffer, name: string): Promise<ParseResult> {
-  const [{ default: JSZip }, { default: initSqlJs }, { default: wasmUrl }] = await Promise.all([
+async function deps(): Promise<AnkiDeps & { JSZipCtor: unknown }> {
+  const [{ default: JSZip }, { default: initSqlJs }, { default: wasmUrl }, { decompress }] = await Promise.all([
     import('jszip'),
     import('sql.js'),
     import('sql.js/dist/sql-wasm-browser.wasm?url'),
+    import('fzstd'),
   ]);
-  const zip = await JSZip.loadAsync(buf);
-  const entry = zip.file('collection.anki21') ?? zip.file('collection.anki2');
-  if (!entry) {
-    const msg = zip.file('collection.anki21b')
-      ? 'This deck was saved by a newer Anki (compressed database). In Anki choose File → Export → "Notes in Plain Text" and import that file instead.'
-      : 'No Anki collection found in this file.';
-    return { meta: {}, cards: [], errors: [{ line: 0, message: msg }] };
-  }
   const SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  const db = new SQL.Database(new Uint8Array(await entry.async('arraybuffer')));
-  try {
-    let deck: string | undefined;
-    try {
-      const r = db.exec('select decks from col limit 1');
-      const decks = JSON.parse(String(r[0]?.values[0]?.[0] ?? '{}')) as Record<string, { name: string; id: number }>;
-      const names = Object.values(decks).map((d) => d.name).filter((n) => n !== 'Default');
-      deck = names[0];
-    } catch {
-      /* newer schema: decks table */
-    }
-    const res = db.exec('select flds, tags from notes order by id');
-    const rows = res[0]?.values ?? [];
-    const cards: ParsedCard[] = [];
-    rows.forEach((row, i) => {
-      const fields = String(row[0] ?? '').split('\x1f');
-      const tags = String(row[1] ?? '').trim().split(/\s+/).filter(Boolean);
-      const c = ankiFieldsToCard(fields, tags, i + 1);
-      if (c) cards.push(c);
-    });
-    // a placeholder note Anki 2.1.50+ writes when it also stores anki21b
-    if (cards.length === 1 && /update to the latest version of anki/i.test(cards[0].front)) {
-      return {
-        meta: {},
-        cards: [],
-        errors: [{ line: 0, message: 'This deck was saved by a newer Anki. In Anki choose File → Export → "Notes in Plain Text" and import that file.' }],
-      };
-    }
-    return { meta: { deck: deck ?? name.replace(/\.(apkg|colpkg)$/i, '') }, cards, errors: cards.length ? [] : [{ line: 0, message: 'The deck has no notes.' }] };
-  } finally {
-    db.close();
-  }
+  return { JSZip: JSZip as unknown as AnkiDeps['JSZip'], JSZipCtor: JSZip, SQL: SQL as unknown as AnkiDeps['SQL'], zstd: (b) => decompress(b) };
+}
+
+export async function readApkg(buf: ArrayBuffer): Promise<AnkiPackage> {
+  return readAnkiPackage(buf, await deps());
+}
+
+/** the package as cards with the default layout (pictures left out) */
+export async function parseApkg(buf: ArrayBuffer, name: string, layouts?: AnkiLayouts): Promise<ParseResult> {
+  const pkg = await readApkg(buf);
+  const r = ankiToParsed(pkg, layouts);
+  return { ...r, meta: { ...r.meta, deck: r.meta.deck ?? name.replace(/\.(apkg|colpkg)$/i, '') } };
+}
+
+export async function writeApkg(decks: AnkiExportDeck[], readFile?: (id: string) => Promise<{ data: Uint8Array; ext: string } | null>): Promise<Uint8Array> {
+  const d = await deps();
+  const { Marked } = await import('marked');
+  const md = new Marked({ gfm: true, breaks: true });
+  return writeAnkiPackage(decks, {
+    JSZip: d.JSZipCtor as never,
+    SQL: d.SQL,
+    markdown: (s) => md.parse(s, { async: false }) as string,
+    readFile,
+  });
 }

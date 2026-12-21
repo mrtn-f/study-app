@@ -46,12 +46,13 @@ type ItemLike = {
   lastOpenedAt?: number;
   createdAt?: number;
 };
-type DocLike = { items?: ItemLike[]; bin?: { items?: ItemLike[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
+type CardText = { front?: string; back?: string; explanation?: string; options?: { text?: string }[] };
+type DocLike = { items?: ItemLike[]; cards?: CardText[]; bin?: { items?: ItemLike[]; cards?: CardText[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
 
 export interface FileUse {
   /** last time the document that holds it was opened or changed (synced, so every device knows) */
   at: number;
-  /** always kept on the device: pictures in notes, custom notebook papers */
+  /** always kept on the device: pictures in notes and flashcards, custom notebook papers */
   keep: boolean;
 }
 
@@ -63,6 +64,8 @@ export function fileUses(d: DocLike): Map<string, FileUse> {
     out.set(id, { at: Math.max(cur?.at ?? 0, at), keep: (cur?.keep ?? false) || keep });
   };
   for (const id of fileIdsOf({ settings: d.settings })) put(id, 0, true);
+  // pictures in flashcards (reviews must work offline)
+  for (const id of fileIdsOf({ cards: [...(d.cards ?? []), ...(d.bin ?? []).flatMap((e) => e.cards ?? [])] })) put(id, 0, true);
   for (const i of [...(d.items ?? []), ...(d.bin ?? []).flatMap((e) => e.items ?? [])]) {
     const at = Math.max(i.lastOpenedAt ?? 0, i.updatedAt ?? 0, i.createdAt ?? 0);
     if (i.fileId) put(i.fileId, at, false);

@@ -47,7 +47,11 @@ import { toast } from '../components/Toast';
 import { NoteView } from '../views/NoteView';
 import { PdfView } from '../views/PdfViewLazy';
 import { resolveWiki, sourceAnchor } from '../components/WindowManager';
-import { timeAgo } from '../lib/actions';
+import { deleteDeck, isCardFile, timeAgo } from '../lib/actions';
+import { ContextMenu, type MenuItem } from '../components/FolderPicker';
+import { openCardExport } from '../components/CardExport';
+import { pendingImport } from '../components/Workshop';
+import { confirmDialog } from '../components/Confirm';
 
 /** set before switching to this page to start a session at once ("Start review" on the start page).
  *  deckId = a review scope ('' / 'sel' / 'g:<superset>' / set id) or, for quizzes, a set id or 'qz:<quiz id>' */
@@ -164,6 +168,15 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   const current = crumbs[crumbs.length - 1];
   const [picking, setPicking] = useState(false);
   const [dropOn, setDropOn] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  /** card files (also Anki packages) go to the Workshop's import, where the card layout and the target are chosen */
+  const importFiles = (files: File[]) => {
+    const f = files.find((x) => isCardFile(x.name) || /\.(txt|md|markdown)$/i.test(x.name));
+    if (!f) return toast('That isn’t a card file (.apkg, .cards.md, .csv, .txt)');
+    pendingImport.files = [f];
+    nav.openWorkshop({ panel: 'import' });
+  };
   // the Inactive section browses its own supersets (lib/supersets.ts inactiveView), apart from the one open above
   const inCrumbs = inactiveCrumbs(data, ui['cards.inactiveGroup'] ?? '');
   const inOpenId = inCrumbs.length ? inCrumbs[inCrumbs.length - 1].id : '';
@@ -254,6 +267,7 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       }
       drop={dropOn === g.id}
       dropProps={groupDrop(g.id)}
+      onMenu={(e) => groupMenu(e, g)}
     />
   );
   /** a superset in the Inactive section: opens there; a partial one holds only its inactive sets */
@@ -278,6 +292,7 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       }
       drop={dropOn === `in:${e.group.id}`}
       dropProps={dropProps(`in:${e.group.id}`, dropInto(e.group.id))}
+      onMenu={(ev) => groupMenu(ev, e.group, true)}
     />
   );
   const deckCard = (k: Deck, i: number) => (
@@ -290,12 +305,97 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       onPick={() => togglePick([k.id])}
       start={start}
       onToggle={(on) => toggleActive([k.id], on)}
+      onMenu={(e) => deckMenu(e, k)}
     />
   );
   const empty = !data.decks.length && !data.deckGroups.length;
 
+  /** right-click menus: the sets area (the header's actions), a set, a superset */
+  const showMenu = (e: React.MouseEvent, items: (MenuItem | false | undefined)[]) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMenu({ x: e.clientX, y: e.clientY, items: items.filter((m): m is MenuItem => !!m) });
+  };
+  const pageMenu = (e: React.MouseEvent) =>
+    showMenu(e, [
+      totalDue > 0 && { label: picked.length ? `Review selected · ${totalDue} due` : `Review all · ${totalDue} due`, icon: 'play', run: () => start({ kind: 'review', deckId: scopeAll }) },
+      { label: picking ? 'Done selecting' : 'Select sets…', icon: 'check', run: () => transition(() => setPicking(!picking)) },
+      picked.length > 0 && { label: 'Clear selection', icon: 'x', run: () => setPicked([]) },
+      { label: 'New superset', icon: 'folderPlus', run: addGroup },
+      { label: 'New set…', icon: 'plus', run: () => nav.openWorkshop({ panel: 'new' }) },
+      { label: 'Import…', icon: 'upload', run: () => fileInput.current?.click() },
+      data.decks.length > 0 && { label: 'Export…', icon: 'download', run: () => openCardExport(current ? decksInGroup(data, current.id).map((k) => k.id) : undefined) },
+      { label: 'Flashcard Workshop', icon: 'wand', run: () => nav.openWorkshop({ panel: 'sets' }) },
+      { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(current ? `g:${current.id}` : 'root') },
+    ]);
+  const deckMenu = (e: React.MouseEvent, k: Deck) => {
+    const due = deckStats(data, k).due;
+    showMenu(e, [
+      due > 0 && { label: `Review · ${due} due`, icon: 'play', run: () => start({ kind: 'review', deckId: k.id }) },
+      { label: 'Edit in the Workshop', icon: 'edit', run: () => nav.openWorkshop({ panel: 'sets', deckId: k.id }) },
+      { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('review', k.id, { where: 'right' }) },
+      { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(k.id) },
+      { label: k.inactive ? 'Make active' : 'Make inactive', icon: 'eye', run: () => toggleActive([k.id], !!k.inactive) },
+      { label: pickedSet.has(k.id) ? 'Remove from selection' : 'Add to selection', icon: 'check', run: () => togglePick([k.id]) },
+      { label: 'Export…', icon: 'download', run: () => openCardExport([k.id]) },
+      {
+        label: 'Delete',
+        icon: 'trash',
+        danger: true,
+        run: () =>
+          void confirmDialog({ title: `Delete “${k.title}”?`, body: 'The set and its cards go to the Bin for 14 days.', ok: 'Delete', danger: true }).then((ok) => ok && deleteDeck(update, k.id, k.title)),
+      },
+    ]);
+  };
+  const groupMenu = (e: React.MouseEvent, g: DeckGroup, inactiveSide = false) => {
+    const inside = decksInGroup(data, g.id).map((k) => k.id);
+    const s = groupStats(data, g.id);
+    const off = groupInactive(data, g.id);
+    showMenu(e, [
+      { label: 'Open', icon: 'folder', run: () => (inactiveSide ? openInactive(g.id) : open(g.id)) },
+      s.due > 0 && { label: `Study all · ${s.due} due`, icon: 'play', run: () => start({ kind: 'review', deckId: `g:${g.id}` }) },
+      { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(`g:${g.id}`) },
+      inside.length > 0 && { label: off ? 'Make active' : 'Make inactive', icon: 'eye', run: () => toggleActive(inside, off) },
+      inside.length > 0 && { label: inside.every((id) => pickedSet.has(id)) ? 'Remove from selection' : 'Add to selection', icon: 'check', run: () => togglePick(inside) },
+      { label: 'New superset inside', icon: 'folderPlus', run: () => transition(() => update((d) => ({ ...d, deckGroups: [...d.deckGroups, newGroup(d, 'New superset', g.id)] }))) },
+      inside.length > 0 && { label: 'Export…', icon: 'download', run: () => openCardExport(inside) },
+      {
+        label: 'Remove superset',
+        icon: 'trash',
+        danger: true,
+        run: () =>
+          void confirmDialog({ title: `Remove the superset “${g.title}”?`, body: 'Its sets stay and move up one level.', ok: 'Remove', danger: true }).then((ok) => {
+            if (!ok) return;
+            update((d) => removeGroup(d, g.id));
+            if (openId === g.id) open(g.parentId ?? '');
+          }),
+      },
+    ]);
+  };
+
   return (
-    <div className="page practise flashcards">
+    <div
+      className="page practise flashcards"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        importFiles(Array.from(e.dataTransfer.files));
+      }}
+    >
+      <input
+        ref={fileInput}
+        type="file"
+        hidden
+        accept=".apkg,.colpkg,.md,.markdown,.txt,.csv,.tsv"
+        onChange={(e) => {
+          if (e.target.files?.length) importFiles(Array.from(e.target.files));
+          e.target.value = '';
+        }}
+      />
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       <header className="page-head">
         <div>
           <p className="eyebrow">SPACED REPETITION</p>
@@ -340,9 +440,20 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
           <button className="btn" onClick={() => openStudyOptions('root')} title="New cards per day, order, card types, timing — for all sets">
             <Icon name="sliders" size={15} /> Review options
           </button>
+          <button className="btn" onClick={() => fileInput.current?.click()} title="Import an Anki deck (.apkg), Card Markdown, CSV or an Anki text export — or drop the file here">
+            <Icon name="upload" size={15} /> Import
+          </button>
+          <button
+            className="btn"
+            disabled={!data.decks.length}
+            onClick={() => openCardExport(current ? decksInGroup(data, current.id).map((k) => k.id) : undefined)}
+            title="Export sets as an Anki deck (.apkg), Card Markdown or CSV"
+          >
+            <Icon name="download" size={15} /> Export
+          </button>
         </div>
       </header>
-      <div className="page-body">
+      <div className="page-body" onContextMenu={pageMenu}>
         <div className={entering ? 'entering' : ''} key={`a:${openId}`}>
         {picking && (
           <p className="fc-pick-hint fc-in">
@@ -693,6 +804,7 @@ function GroupCard({
   onToggle,
   drop,
   dropProps,
+  onMenu,
 }: {
   group: DeckGroup;
   /** shown in the Inactive section (a partial one counts only its inactive sets) */
@@ -709,6 +821,7 @@ function GroupCard({
   onToggle: (on: boolean) => void;
   drop: boolean;
   dropProps: object;
+  onMenu?: (e: React.MouseEvent) => void;
 }) {
   const { data } = useStore();
   const partial = !!inactiveEntry?.partial;
@@ -728,6 +841,7 @@ function GroupCard({
       }}
       draggable={!picking}
       onDragStart={(e) => startDrag(e, { kind: 'group', id: group.id })}
+      onContextMenu={onMenu}
       {...dropProps}
     >
       <button className="deck-main" onClick={() => (picking ? onPick(picked) : onOpen())}>
@@ -783,6 +897,7 @@ function DeckCard({
   onPick,
   start,
   onToggle,
+  onMenu,
 }: {
   deck: Deck;
   i: number;
@@ -791,6 +906,7 @@ function DeckCard({
   onPick: () => void;
   start: (s: Session) => void;
   onToggle: (on: boolean) => void;
+  onMenu?: (e: React.MouseEvent) => void;
 }) {
   const { data } = useStore();
   const nav = useNav();
@@ -805,6 +921,7 @@ function DeckCard({
       }}
       draggable={!picking}
       onDragStart={(e) => startDrag(e, { kind: 'deck', id: deck.id })}
+      onContextMenu={onMenu}
     >
       <button
         className="deck-main"

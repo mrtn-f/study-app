@@ -144,7 +144,9 @@ tf,Every real 2×2 matrix has a real eigenvalue.,false,,The 90° rotation has no
 
 ## Other imports
 
-- **Anki**: `.apkg` packages (older collection format) and "Notes in Plain Text" exports (`.txt`, tab separated). Cloze
-  deletions become gaps, MathJax becomes `$…$`.
+- **Anki**: `.apkg` / `.colpkg` packages from any Anki version (pictures included) and "Notes in Plain Text" exports
+  (`.txt`, tab separated). The import shows a **Card layout** for every note type: drag its fields onto Front, Back or
+  "Not shown" and pick Q & A or gap text; the preview shows the result. Cloze deletions become gaps, MathJax becomes
+  `$…$`. Sets can be exported back as an Anki package (Flashcards → Export).
 - **Deck Tailor** (Workshop) upgrades any of these with Claude: highlights, choice and gap cards, explanations, and
   links into a lecture note. You can edit the result before importing it or download it as `.cards.md`.

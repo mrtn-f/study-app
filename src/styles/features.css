@@ -1095,3 +1095,45 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .fc-in-crumbs .fc-crumb-wrap .fc-crumb { margin: 0; color: var(--text); text-transform: none; letter-spacing: 0; }
 .deck-card .fc-where { display: block; margin-top: -2px; }
 .fc-in-crumbs .fc-crumb:disabled { opacity: 1; color: inherit; }
+
+/* ------------------------------------------------------------------ Anki card layout (AnkiLayout.tsx) */
+.al { display: flex; flex-direction: column; gap: 12px; }
+.al-title { display: flex; align-items: center; gap: 8px; align-self: flex-start; color: var(--text); font-size: 15px; padding: 2px 0; }
+.al-title .muted { font-weight: 400; }
+.al-model { padding: 14px; border-radius: 16px; background: var(--panel); box-shadow: var(--panel-shadow); display: flex; flex-direction: column; gap: 12px; }
+.al-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.al-head > b { font-size: 15px; }
+.al-head .muted { flex: 1; min-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-type { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.al-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.al-sides { display: flex; flex-direction: column; gap: 8px; }
+.al-side { border: 1.5px dashed var(--line-strong); border-radius: 12px; padding: 8px 10px 10px; transition: border-color 0.15s, background 0.15s; }
+.al-side.pool { border-style: dotted; opacity: 0.9; }
+.al-side.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.al-side .eyebrow { margin: 0 0 6px; }
+.al-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; align-items: center; }
+.al-chip { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 6px 0 8px; border-radius: 9px; background: var(--btn-bg); color: var(--text); font-size: 13px; cursor: grab; user-select: none; }
+.al-chip:active { cursor: grabbing; }
+.al-chip.empty { color: var(--muted); }
+.al-grip { color: var(--faint, var(--muted)); font-size: 11px; }
+.al-x { width: 20px; height: 20px; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 1; }
+.al-x:hover { background: var(--btn-hover); color: var(--text); }
+.al-add { height: 22px; padding: 0 6px; border-radius: 6px; font-size: 11.5px; color: var(--muted); }
+.al-add:hover { background: var(--btn-hover); color: var(--accent); }
+.al-preview { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.al-nav { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.al-none { text-align: center; padding: 24px 8px; }
+@media (max-width: 820px) { .al-body { grid-template-columns: 1fr; } }
+
+/* ------------------------------------------------------------------ flashcard export (CardExport.tsx) */
+.cx-modal { width: min(580px, 100%); }
+.cx-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 4px; }
+.cx-head .eyebrow { margin: 0; }
+.cx-list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 1px; padding: 4px; border-radius: 12px; border: 1px solid var(--line); }
+.cx-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border-radius: 8px; text-align: left; color: var(--text); font-size: 13px; }
+.cx-row:hover { background: var(--btn-bg); }
+.cx-row .muted { margin-left: auto; white-space: nowrap; }
+.cx-row .pick-box { position: static; flex: none; width: 18px; height: 18px; border-radius: 5px; font-size: 11px; }
+.cx-row .pick-box:not(:empty) { background: var(--accent); box-shadow: none; }
+.cx-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.cx-note { margin: 10px 2px 0; }

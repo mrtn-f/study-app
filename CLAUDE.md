@@ -371,8 +371,21 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 ## Flashcards
 
 - Format: **MyStudy Card Markdown** (`.cards.md`) + CSV, parser/serialiser in `src/lib/cardFormat.ts` and
-  `src/lib/importers.ts` (also Anki text + `.apkg` via `src/lib/apkg.ts`). Short reference `src/lib/formatGuide.ts`,
-  long guide `docs/CARD_FORMAT.md` — keep both in step with the parser.
+  `src/lib/importers.ts`.
+- **Anki** both ways, pure in `src/lib/anki.ts` (jszip / sql.js / fzstd handed in: `src/lib/apkg.ts` in the app,
+  `mcp/anki.ts` in the connector; tested in `tests/anki.test.ts`): reads old (`collection.anki2/21`, JSON models) and
+  new packages (`collection.anki21b` zstd, notetypes / fields / templates tables with protobuf configs, protobuf media
+  list), Anki text exports as a one-type package (`ankiTextToPackage`). **Card layout** (`components/AnkiLayout.tsx`,
+  Workshop import + Deck Tailor): per note type which fields go on the front / back (drag chips, + / ×), Q & A or gap,
+  live preview; default from the first card template; remembered by note type name in `ui['anki.layouts']`. Pictures
+  the cards use are stored on Import (`storeImage`) as `file:` sources in the card text (`fileIdsOf` counts cards; they
+  always stay on the device). Export (`components/CardExport.tsx`, `openCardExport(ids)`): Anki .apkg (legacy
+  collection.anki2, Basic + Cloze note types, supersets → sub-decks, pictures as media, stable guids), Card Markdown or
+  CSV (several sets → .zip in superset folders). The connector bundle needs `mcp/sql-wasm.wasm` beside it (build:mcp
+  copies it, extraResources ships it).
+- Flashcards page: Import (file picker / drop files on the page → Workshop import) and Export buttons; right-click the
+  sets area (header actions), a set or a superset for a context menu.
+- Short format reference `src/lib/formatGuide.ts`, long guide `docs/CARD_FORMAT.md` — keep both in step with the parser.
 - Card types: basic, mc, gap, tf; highlights `==…==` sweep in with a shimmer only while `card.seenAt` is unset.
   Flashcards → Review options → Card look → Highlights (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
   invisible cursor reads the card and lights highlighted letters as it passes), `cards.hlStretch` (letters stretch
