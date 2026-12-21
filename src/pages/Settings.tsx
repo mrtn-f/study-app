@@ -22,7 +22,8 @@ import { NATIVE } from '../native/platform';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
 import { BIN_DAYS } from '../lib/bin';
-import { openStudyOptions } from '../components/StudyOptions';
+import { AUDIO_RESTORE_TEXT, AudioModePick, AudioRestoreButton, audioModeText, openStudyOptions } from '../components/StudyOptions';
+import { audioMode } from '../lib/sounds';
 import { ACTIONS } from '../lib/commands';
 import { MOD } from '../components/Search';
 import { MAX_FAVORITES, NAV_KEYS, NOTE_FAV, favKeyLabel, isNoteFav, navKeyLabel, noteOfFav, parseFavorites } from '../lib/shortcuts';
@@ -310,6 +311,7 @@ function ThemeSettings() {
 
 function FlashcardSettings() {
   const nav = useNav();
+  const { ui } = useUi();
   const open = () => {
     nav.go('flashcards');
     openStudyOptions('root');
@@ -325,6 +327,20 @@ function FlashcardSettings() {
         <button className="btn" onClick={open}>
           <Icon name="sliders" size={14} /> Review options
         </button>
+      </div>
+      <div className="set-row" data-sid="card-audio">
+        <div>
+          <b>Audio</b>
+          <p className="muted">{audioModeText(audioMode(ui))}</p>
+        </div>
+        <AudioModePick />
+      </div>
+      <div className="set-row" data-sid="card-audio-restore">
+        <div>
+          <b>Audio for cards imported earlier</b>
+          <p className="muted">{AUDIO_RESTORE_TEXT}</p>
+        </div>
+        <AudioRestoreButton />
       </div>
       <div className="set-row" data-sid="highlights">
         <div>

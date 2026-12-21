@@ -10,6 +10,9 @@ import { renderMarkdown } from '../lib/markdown';
 import { gapMatches, splitGaps, type Gap } from '../lib/cardFormat';
 import { Icon } from './Icon';
 import { useHighlightSweep } from './HighlightSweep';
+import { useUi } from '../store';
+import { audioMode, cardSounds, stripSounds } from '../lib/sounds';
+import { playSounds, soundClick, stopSounds, useSoundPlaying } from '../lib/audio';
 
 export type Outcome = 'right' | 'wrong' | 'revealed';
 
@@ -30,6 +33,7 @@ interface Props {
 export function Md({ src, className, animate, onWiki, inline }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean }) {
   const html = useMemo(() => renderMarkdown(src, { inline }), [src, inline]);
   const click = (e: MouseEvent) => {
+    if (soundClick(e)) return;
     const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
     if (a) {
       e.preventDefault();
@@ -77,6 +81,49 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
     onAnswered?.(o);
   };
 
+  // audio: the side just shown plays by itself (Settings → Flashcards → Audio), the replay button / R plays it again
+  const { ui } = useUi();
+  const auto = audioMode(ui) === 'auto';
+  const live = !compact && !showAnswer;
+  const side = done && cardSounds(card, 'back').length ? 'back' : 'front';
+  const sideSounds = cardSounds(card, side);
+  const anySounds = cardSounds(card, 'front').length + cardSounds(card, 'back').length > 0;
+  const playing = useSoundPlaying();
+  const [refused, setRefused] = useState(false);
+  const replay = () => {
+    if (playing && sideSounds.includes(playing)) return stopSounds();
+    setRefused(false);
+    void playSounds(sideSounds);
+  };
+  useEffect(() => {
+    if (!live || !auto) return;
+    const list = cardSounds(card, done ? 'back' : 'front');
+    if (!list.length) return;
+    let off = false;
+    // a moment later, so a quick flip doesn't start the question's sound just to cut it off
+    const t = window.setTimeout(() => void playSounds(list).then((ok) => !ok && !off && setRefused(true)), 120);
+    return () => {
+      off = true;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.id, !!done, live, auto]);
+  useEffect(() => () => void (live && stopSounds()), [card.id, live]);
+  // the inline play buttons light up while their sound plays
+  useEffect(() => {
+    rootRef.current?.querySelectorAll<HTMLElement>('button.snd').forEach((b) => b.classList.toggle('playing', b.dataset.sound === playing));
+  });
+  useEffect(() => {
+    if (!live || !anySounds) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input,textarea,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== 'r') return;
+      e.preventDefault();
+      replay();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+
   const options = useMemo(() => (card.options ? shuffle(card.options.map((o, i) => ({ ...o, i })), card.id) : []), [card.id, card.options]);
   const multi = (card.options?.filter((o) => o.correct).length ?? 0) > 1;
 
@@ -118,6 +165,18 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
       {corner && <div className="cv-corner">{corner}</div>}
       <div className="cv-kicker">
         <span>{label}</span>
+        {anySounds && !compact && (
+          <button
+            className={`cv-audio ${playing && sideSounds.includes(playing) ? 'playing' : ''} ${refused ? 'nudge' : ''}`}
+            onClick={replay}
+            disabled={!sideSounds.length}
+            title={refused ? 'Tap to play the audio' : `Replay audio (R)`}
+            aria-label="Replay audio"
+          >
+            <Icon name="sound" size={15} />
+            <span>{playing && sideSounds.includes(playing) ? 'Playing' : refused ? 'Play' : 'Replay'}</span>
+          </button>
+        )}
         {card.hint && !done && (
           <button className="cv-hint-btn" onClick={() => setHint(true)} disabled={hint}>
             {hint ? 'Hint' : 'Show hint'}
@@ -163,7 +222,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
               >
                 <span className="cv-key">{multi ? (sel || (done && o.correct) ? '✓' : '') : String.fromCharCode(65 + n)}</span>
                 {/* highlights in options would give the answer away: only after answering */}
-                <Md inline src={done ? o.text : o.text.replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')} animate={animate && !!done} onWiki={onWiki} />
+                <Md inline src={stripSounds(done ? o.text : o.text.replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1'))} animate={animate && !!done} onWiki={onWiki} />
               </button>
             );
           })}
@@ -255,6 +314,7 @@ function GapText({
 
   const check = () => onCheck(gaps.every((g, i) => gapMatches(vals[i] ?? '', g.answers)));
   const click = (e: MouseEvent) => {
+    if (soundClick(e)) return;
     const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
     if (a) {
       e.preventDefault();

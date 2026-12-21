@@ -68,6 +68,8 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'nb-paper', section: 'notebooks', label: 'Paper for new notebooks', hint: 'Lined, grid, dark or your own', keywords: 'notebook paper template lined grid dotted dark custom import background page' },
   { id: 'nb-writing', section: 'notebooks', label: 'Writing', hint: 'Smoothing, tidy handwriting, shapes, finger drawing', keywords: 'pencil pen ink smoothing tidy handwriting shape finger palm undo redo taps stabiliser' },
   { id: 'new-per-day', section: 'flashcards', label: 'New cards per day', hint: 'Now in Flashcards → Review options', keywords: 'review limit daily new cards srs options order per set superset' },
+  { id: 'card-audio', section: 'flashcards', label: 'Audio', hint: 'Play a card’s audio automatically or manually', keywords: 'sound audio play autoplay automatic manual replay voice pronunciation listen anki' },
+  { id: 'card-audio-restore', section: 'flashcards', label: 'Audio for cards imported earlier', hint: 'Give Anki cards their sounds back', keywords: 'sound audio anki restore missing imported apkg' },
   { id: 'highlights', section: 'flashcards', label: 'Highlights', hint: 'Marker or reveal, letter stretch, cursor speed', keywords: 'highlight marker reveal stretch speed shimmer cursor' },
   { id: 'favorites', section: 'shortcuts', label: 'Favourite actions', hint: '⌘1 … ⌘0, also a fixed note', keywords: 'favourite favorite star hotkey keys fixed note command' },
   { id: 'nav-keys', section: 'shortcuts', label: 'Go to a page', hint: 'Page keys like ⌥⌘S', keywords: 'keyboard shortcut letters navigation page keys' },

@@ -23,6 +23,8 @@ import { lineGenKeyLabel } from './lineGen';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
+import { audioMode } from './sounds';
+import { restoreSoundsFromFile } from './ankiAudio';
 import { openCreateQuiz, pendingCreate, pendingSession } from '../pages/Practise';
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
@@ -1072,6 +1074,37 @@ export const ACTIONS: Action[] = [
     keywords: 'highlight shimmer sweep cursor stretch animation style',
     run: (c) => c.setUi('cards.hlStyle', c.data.settings.ui['cards.hlStyle'] === 'reveal' ? 'marker' : 'reveal'),
   },
+  {
+    id: 'card-audio-mode',
+    title: 'Flashcard audio: play automatically or manually',
+    hint: 'Automatically plays a side’s audio when it is shown',
+    icon: 'sound',
+    keywords: 'sound audio autoplay automatic manual replay voice pronunciation listen',
+    run: (c) => {
+      const next = audioMode(c.data.settings.ui) === 'auto' ? 'manual' : 'auto';
+      c.setUi('cards.audio', next);
+      toast(next === 'auto' ? 'Card audio plays automatically.' : 'Card audio plays only with the play button.');
+    },
+  },
+  {
+    id: 'card-audio-restore',
+    title: 'Add audio to Anki cards imported earlier',
+    hint: 'Choose the Anki file again; matching cards get their sounds back',
+    icon: 'sound',
+    keywords: 'sound audio anki restore missing imported apkg flashcards',
+    run: (c) => {
+      void pickFiles('.apkg,.colpkg').then(async ([f]) => {
+        if (!f) return;
+        try {
+          const { ankiLayouts } = await import('../components/AnkiLayout');
+          toast(await restoreSoundsFromFile(f, ankiLayouts(c.data.settings.ui), c.data, c.update));
+        } catch (e) {
+          toast(`Could not read the file: ${(e as Error).message}`);
+        }
+      });
+    },
+  },
+  { id: 'card-audio-settings', title: 'Flashcard audio settings', hint: 'Settings → Flashcards → Audio', icon: 'settings', keywords: 'sound audio autoplay settings', run: (c) => openSettings(c, 'card-audio') },
   { id: 'connector-setup', title: 'Set up the Claude connector', hint: 'Let Claude make sets and quizzes, organise notes and the Bin', icon: 'settings', keywords: 'claude mcp my-study connector integration desktop code', run: (c) => openSettings(c, 'connector') },
   {
     id: 'hl-settings',

@@ -101,6 +101,7 @@ Works in questions, answers, options and explanations.
 | `**bold**`, `*italic*`, `` `code` `` | as usual |
 | `$x^2$`, `$$\int_0^1 f\,dx$$` | math (KaTeX) |
 | ```` ```python ```` blocks, `![alt](url)`, `[text](url)` | code, images, links |
+| `[sound:https://…/word.mp3]`, `[sound:file:<id>.mp3]` | Audio, written as in Anki: a play button in the text. The side's audio plays by itself when it is shown (or only with the button: Settings → Flashcards → Audio); the **Replay** button on the card or `R` plays it again. `file:` sounds are stored files (Anki imports). |
 
 ## Writing good cards
 
@@ -144,9 +145,11 @@ tf,Every real 2×2 matrix has a real eigenvalue.,false,,The 90° rotation has no
 
 ## Other imports
 
-- **Anki**: `.apkg` / `.colpkg` packages from any Anki version (pictures included) and "Notes in Plain Text" exports
+- **Anki**: `.apkg` / `.colpkg` packages from any Anki version (pictures and sounds included) and "Notes in Plain Text" exports
   (`.txt`, tab separated). The import shows a **Card layout** for every note type: drag its fields onto Front, Back or
   "Not shown" and pick Q & A or gap text; the preview shows the result. Cloze deletions become gaps, MathJax becomes
-  `$…$`. Sets can be exported back as an Anki package (Flashcards → Export).
+  `$…$`. Sets can be exported back as an Anki package (Flashcards → Export), sounds included. Cards imported before
+  MyStudy kept audio get their sounds back by choosing the same package again: the import shows "Add audio", or
+  Settings → Flashcards → "Audio for cards imported earlier" (⌘K "Add audio to Anki cards imported earlier").
 - **Deck Tailor** (Workshop) upgrades any of these with Claude: highlights, choice and gap cards, explanations, and
   links into a lecture note. You can edit the result before importing it or download it as `.cards.md`.

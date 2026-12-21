@@ -100,6 +100,27 @@ const wiki: TokenizerAndRendererExtension = {
   },
 };
 
+/** [sound:src] (flashcards, lib/sounds.ts) → a play button; CardView plays it (lib/audio.ts) */
+const SOUND_SVG =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z M15.5 9a4 4 0 0 1 0 6 M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+const sound: TokenizerAndRendererExtension = {
+  name: 'sound',
+  level: 'inline',
+  start: (src) => {
+    const i = src.indexOf('[sound:');
+    return i < 0 ? undefined : i;
+  },
+  tokenizer(src) {
+    const m = /^\[sound:([^\]\n]+)\]/.exec(src);
+    if (!m) return undefined;
+    return { type: 'sound', raw: m[0], src: m[1].trim() };
+  },
+  renderer: (t) =>
+    editable
+      ? escapeHtml(String(t.raw))
+      : `<button type="button" class="snd" data-sound="${escapeHtml(String(t.src))}" aria-label="Play audio" title="Play audio">${SOUND_SVG}</button>`,
+};
+
 /** image sources: 'file:<id>' is a binary in files/ (Notes images) */
 let resolveImage: (src: string) => string = (s) => s;
 export const setImageResolver = (fn: (src: string) => string) => (resolveImage = fn);
@@ -116,7 +137,7 @@ function tex(src: string, display: boolean) {
 const md = new Marked({
   gfm: true,
   breaks: false,
-  extensions: [gallery, mathBlock, mathInline, highlight, wiki],
+  extensions: [gallery, mathBlock, mathInline, highlight, wiki, sound],
   renderer: {
     heading(this: { parser: { parseInline: (t: Tokens.Generic[]) => string } }, { tokens, depth, text }: Tokens.Heading) {
       const base = slugify(text) || 'section';

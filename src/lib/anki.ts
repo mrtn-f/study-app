@@ -17,6 +17,7 @@
 import type { Card } from '../types';
 import type { ParseResult, ParsedCard } from './cardFormat';
 import { ankiHtmlToMarkdown, parseCsv } from './importers';
+import { audioMime, cardKey } from './sounds';
 
 /* ------------------------------------------------------------------ types */
 
@@ -359,27 +360,45 @@ export function layoutFor(m: AnkiModel, saved?: AnkiLayouts): AnkiLayout {
 /** an image in a field: the name as Anki stores it → a source for the card (file:<id>, a blob URL) or nothing */
 export type MediaSrc = (name: string) => string | undefined;
 
-/** one side's fields → Markdown (fields joined by an empty line; sounds dropped; pictures mapped) */
+/** one side's fields → Markdown (fields joined by an empty line; pictures and sounds mapped through `media`, dropped
+ *  when it has no source for them). A sound becomes `[sound:<src>]` (lib/sounds.ts), a stored one with its extension. */
 export function sideMarkdown(m: AnkiModel, n: AnkiNote, names: string[], media?: MediaSrc): string {
+  const resolve = (src: string) => {
+    let name = src;
+    try {
+      name = decodeURIComponent(src);
+    } catch {
+      /* keep it */
+    }
+    return media?.(name) ?? media?.(src);
+  };
   return names
     .map((name) => n.fields[m.fields.indexOf(name)] ?? '')
-    .map((html) =>
-      ankiHtmlToMarkdown(
+    .map((html) => {
+      // sounds wait as plain words while the HTML becomes Markdown (so nothing in their names gets escaped)
+      const sounds: string[] = [];
+      const md = ankiHtmlToMarkdown(
         html
-          .replace(/\[sound:[^\]]*\]/g, '')
+          .replace(/\[sound:([^\]]*)\]/g, (_s, name: string) => {
+            const to = resolve(name.trim());
+            if (!to) return '';
+            const ext = name.trim().split('.').pop()?.toLowerCase() ?? '';
+            sounds.push(to.startsWith('file:') && /^[a-z0-9]{1,5}$/.test(ext) && !/\.[a-z0-9]{1,5}$/i.test(to) ? `${to}.${ext}` : to);
+            return ` MYSTUDYSOUND${sounds.length - 1}X `;
+          })
           // src='a.jpg' / src=a.jpg → src="a.jpg"
           .replace(/(<img[^>]*?\ssrc=)(?:'([^']*)'|([^\s"'>]+))/gi, (_m, pre: string, a?: string, b?: string) => `${pre}"${a ?? b}"`),
       ).replace(/!\[\]\(([^)]+)\)/g, (_s, src: string) => {
-        let name = src;
-        try {
-          name = decodeURIComponent(src);
-        } catch {
-          /* keep it */
-        }
-        const to = media?.(name) ?? media?.(src);
+        const to = resolve(src);
         return to ? `![](${to})` : '';
-      }),
-    )
+      });
+      return md
+        .replace(/MYSTUDYSOUND(\d+)X/g, (_s, i: string) => `[sound:${sounds[Number(i)]}]`)
+        .replace(/ {2,}(\[sound:)/g, ' $1')
+        .replace(/(\[sound:[^\]\n]+\]) {2,}/g, '$1 ')
+        .replace(/^ +(\[sound:)/gm, '$1')
+        .replace(/(\[sound:[^\]\n]+\]) +$/gm, '$1');
+    })
     .map((s) => s.trim())
     .filter(Boolean)
     .join('\n\n');
@@ -413,7 +432,7 @@ export function ankiToParsed(pkg: AnkiPackage, layouts?: AnkiLayouts, media?: Me
   return { meta: { deck: pkg.deck }, cards, errors };
 }
 
-/** picture names the cards of this package use with these layouts (only those get stored) */
+/** picture and sound names the cards of this package use with these layouts (only those get stored) */
 export function usedMedia(pkg: AnkiPackage, layouts?: AnkiLayouts): string[] {
   const used = new Set<string>();
   ankiToParsed(pkg, layouts, (name) => {
@@ -423,7 +442,30 @@ export function usedMedia(pkg: AnkiPackage, layouts?: AnkiLayouts): string[] {
   return [...used];
 }
 
+/** sound names on each side of every note (with these layouts) next to the card an import without audio made of it
+ *  (`cardKey` in lib/sounds.ts) — for giving cards imported before audio support their sounds back */
+export function ankiSounds(pkg: AnkiPackage, layouts?: AnkiLayouts): { key: string; front: string[]; back: string[] }[] {
+  const byId = new Map(pkg.models.map((m) => [m.id, m]));
+  const out: { key: string; front: string[]; back: string[] }[] = [];
+  for (const n of pkg.notes) {
+    const m = byId.get(n.modelId);
+    if (!m) continue;
+    const l = layoutFor(m, layouts);
+    const names = (fields: string[]) =>
+      fields.flatMap((f) => [...(n.fields[m.fields.indexOf(f)] ?? '').matchAll(/\[sound:([^\]]*)\]/g)].map((x) => x[1].trim())).filter((x) => pkg.media.has(x));
+    const front = names(l.front);
+    const back = names(l.back);
+    if (!front.length && !back.length) continue;
+    // what the import made of it back then: no media at all
+    const plain = noteToCard(m, n, l);
+    if (!plain) continue;
+    out.push({ key: cardKey({ type: plain.type, front: plain.front, back: plain.back, explanation: plain.explanation }), front, back });
+  }
+  return out;
+}
+
 export const mimeOf = (name: string) =>
+  audioMime(name) ??
   ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' })[
     name.split('.').pop()?.toLowerCase() ?? ''
   ] ?? 'application/octet-stream';
@@ -461,6 +503,8 @@ export function markdownToAnki(md: string, toHtml: (s: string) => string, opts: 
       return put(`{{c${++k}::${esc(ans.split('/')[0].trim())}${hint ? `::${esc(hint.trim())}` : ''}}}`);
     });
   }
+  // sounds stay Anki's own [sound:name] (renamed to the media file below)
+  s = s.replace(/\[sound:([^\]\n]+)\]/g, (m) => put(m));
   s = s
     .replace(/\$\$([\s\S]+?)\$\$/g, (_m, x: string) => put(`\\[${esc(x.trim())}\\]`))
     .replace(/(^|[^\\$])\$([^$\n]+?)\$/g, (_m, pre: string, x: string) => pre + put(`\\(${esc(x)}\\)`))
@@ -469,7 +513,7 @@ export function markdownToAnki(md: string, toHtml: (s: string) => string, opts: 
   // a single paragraph needs no <p>
   if (/^<p>[\s\S]*<\/p>$/.test(html) && html.indexOf('<p>', 1) < 0) html = html.slice(3, -4);
   html = html.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => keep[Number(i)]);
-  const images = [...html.matchAll(/<img[^>]*src="file:([A-Za-z0-9_-]+)"/g)].map((m) => m[1]);
+  const images = [...html.matchAll(/<img[^>]*src="file:([A-Za-z0-9_-]+)"/g), ...html.matchAll(/\[sound:file:([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
   return { html: html.replace(/\n/g, ''), images };
 }
 
@@ -652,10 +696,13 @@ CREATE INDEX ix_cards_nid on cards (nid); CREATE INDEX ix_cards_sched on cards (
     const zip = new deps.JSZip();
     const media: Record<string, string> = {};
     const rename = new Map<string, string>();
+    // a sound keeps the extension written in its tag (the file itself has none)
+    const soundExt = new Map<string, string>();
+    for (const d of prepared) for (const { f } of d.cards) for (const h of f.fields) for (const m of h.matchAll(/\[sound:file:([A-Za-z0-9_-]+)\.([A-Za-z0-9]{1,5})\]/g)) soundExt.set(m[1], m[2].toLowerCase());
     for (const id of new Set(prepared.flatMap((d) => d.cards.flatMap((x) => x.f.images)))) {
       const f = await deps.readFile?.(id);
       if (!f) continue;
-      const name = `mystudy-${id}.${f.ext}`;
+      const name = `mystudy-${id}.${soundExt.get(id) ?? f.ext}`;
       media[String(rename.size)] = name;
       zip.file(String(rename.size), f.data);
       rename.set(id, name);
@@ -665,7 +712,11 @@ CREATE INDEX ix_cards_nid on cards (nid); CREATE INDEX ix_cards_sched on cards (
     let pos = 0;
     for (const d of prepared) {
       for (const { c, f } of d.cards) {
-        const fields = f.fields.map((h) => h.replace(/src="file:([A-Za-z0-9_-]+)"/g, (_m, id: string) => `src="${rename.get(id) ?? id}"`));
+        const fields = f.fields.map((h) =>
+          h
+            .replace(/src="file:([A-Za-z0-9_-]+)"/g, (_m, id: string) => `src="${rename.get(id) ?? id}"`)
+            .replace(/\[sound:file:([A-Za-z0-9_-]+)(?:\.[A-Za-z0-9]{1,5})?\]/g, (_m, id: string) => (rename.has(id) ? `[sound:${rename.get(id)}]` : '')),
+        );
         const id = ++nid;
         const sfld = stripHtml(fields[0]);
         const csum = parseInt(sha1Hex(sfld).slice(0, 8), 16);
