@@ -1259,3 +1259,7 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
   .lo-bubble, .lo-pill, .lo-mark.flash .lo-line, .lo-mark.flash .lo-bubble { animation: none; }
 }
 @media print { .lo-mark, .lo-pill { display: none; } }
+/* Review options → Daily limits: General / Only today */
+.so-sec-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 2px; }
+.so-sec-row .so-sec { margin: 0; }
+.so-scope button { height: 26px; padding: 0 11px; font-size: 12px; }

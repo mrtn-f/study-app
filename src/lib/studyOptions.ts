@@ -5,12 +5,14 @@
  *   - Daily limits (new cards / reviews per day) are budgets: a limit set on a level caps everything below it together.
  *     "All sets" (settings.newPerDay + settings.study) caps everything; a superset with its own limit caps its sets
  *     together; a set with its own limit caps only itself. A card is taken only while every level above it has room.
+ *   - A level's daily limits can also be changed for today only ("Only today", studyToday): on that day they replace
+ *     the level's usual limits, from the next day on the usual ones hold again.
  *   - Every other option is inherited: the set's own value, else the nearest superset above with one, else "All sets",
  *     else the built-in default.
  *   - Order and "new cards first / last / mixed" of a session come from what was opened (the set, the superset, or
  *     "All sets" for Review all and the quick selection).
  */
-import type { Card, Dataset, Deck, DeckGroup, StudyOptions } from '../types';
+import type { Card, Dataset, Deck, DeckGroup, StudyOptions, TodayLimits } from '../types';
 import { schedule, type Grade, isDue, isNew } from './srs';
 import { startOfDay } from './ids';
 import { decksInScope, groupPath } from './supersets';
@@ -88,6 +90,63 @@ export function effectiveOptions(d: Dataset, owner: OptionsOwner): Required<Stud
 /** the options owner a review scope reads its order from ('' and 'sel' → root) */
 export const scopeOwner = (scope: string): OptionsOwner => (!scope || scope === 'sel' ? 'root' : scope);
 
+/* ------------------------------------------------------------------ only today */
+
+export type LimitKey = 'newPerDay' | 'reviewsPerDay';
+
+/** the local day number a time falls on (the same day count the queue uses) */
+export const dayOf = (now = Date.now()) => Math.floor(startOfDay(now) / 86_400_000);
+
+/** a level's limits changed for today only (none when they were set for another day) */
+export function todayLimits(d: Dataset, owner: OptionsOwner, now = Date.now()): Omit<TodayLimits, 'day'> {
+  const t: TodayLimits | undefined =
+    owner === 'root' ? d.settings.studyToday : owner.startsWith('g:') ? d.deckGroups.find((g) => g.id === owner.slice(2))?.studyToday : d.decks.find((k) => k.id === owner)?.studyToday;
+  if (!t || t.day !== dayOf(now)) return {};
+  const out: Omit<TodayLimits, 'day'> = {};
+  if (typeof t.newPerDay === 'number') out.newPerDay = t.newPerDay;
+  if (typeof t.reviewsPerDay === 'number') out.reviewsPerDay = t.reviewsPerDay;
+  return out;
+}
+
+/** sets (a number) or removes (undefined) a level's limits for today only; limits left from earlier days are dropped */
+export function setTodayLimits(d: Dataset, owner: OptionsOwner, patch: Partial<Record<LimitKey, number | undefined>>, now = Date.now()): Dataset {
+  const day = dayOf(now);
+  const next = (cur: TodayLimits | undefined): TodayLimits | undefined => {
+    const t: TodayLimits = { day, ...(cur && cur.day === day ? todayOnly(cur) : {}) };
+    for (const k of ['newPerDay', 'reviewsPerDay'] as LimitKey[]) {
+      if (!(k in patch)) continue;
+      const v = patch[k];
+      if (typeof v === 'number' && Number.isFinite(v)) t[k] = Math.min(9999, Math.max(0, Math.round(v)));
+      else delete t[k];
+    }
+    return t.newPerDay === undefined && t.reviewsPerDay === undefined ? undefined : t;
+  };
+  const put = <T extends { studyToday?: TodayLimits }>(o: T): T => {
+    const t = next(o.studyToday);
+    const { studyToday: _drop, ...rest } = o;
+    return (t ? { ...rest, studyToday: t } : rest) as T;
+  };
+  if (owner === 'root') return { ...d, settings: put(d.settings) };
+  if (owner.startsWith('g:')) {
+    const id = owner.slice(2);
+    return { ...d, deckGroups: d.deckGroups.map((g) => (g.id === id ? { ...put(g), updatedAt: Date.now() } : g)) };
+  }
+  return { ...d, decks: d.decks.map((k) => (k.id === owner ? { ...put(k), updatedAt: Date.now() } : k)) };
+}
+const todayOnly = (t: TodayLimits) => {
+  const { day: _d, ...rest } = t;
+  return rest;
+};
+
+/** a level's daily limit in force today: today's own change, else its usual one (undefined = no limit of its own) */
+export function limitToday(d: Dataset, owner: OptionsOwner, key: LimitKey, now = Date.now()): number | undefined {
+  const t = todayLimits(d, owner, now)[key];
+  const v = t ?? ownOptions(d, owner)[key];
+  if (owner === 'root' && key === 'newPerDay') return typeof v === 'number' ? v : STUDY_DEFAULTS.newPerDay;
+  if (typeof v !== 'number') return undefined;
+  return key === 'reviewsPerDay' && v === 0 ? undefined : v; // reviews: 0 = no limit
+}
+
 /* ------------------------------------------------------------------ changes */
 
 const clean = (o: StudyOptions): StudyOptions | undefined => {
@@ -135,7 +194,7 @@ export function setOptions(d: Dataset, owner: OptionsOwner, patch: Partial<Recor
 export function resetOptions(d: Dataset, owner: OptionsOwner): Dataset {
   const own = ownOptions(d, owner);
   const patch = Object.fromEntries(Object.keys(own).map((k) => [k, undefined]));
-  return setOptions(d, owner, patch);
+  return setTodayLimits(setOptions(d, owner, patch), owner, { newPerDay: undefined, reviewsPerDay: undefined });
 }
 
 /** checks and clamps values from the connector or the UI */
@@ -237,12 +296,7 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
     }
   }
 
-  const limitOf = (o: OptionsOwner, key: 'newPerDay' | 'reviewsPerDay'): number | undefined => {
-    const v = ownOptions(d, o)[key];
-    if (o === 'root' && key === 'newPerDay') return typeof v === 'number' ? v : STUDY_DEFAULTS.newPerDay;
-    if (typeof v !== 'number') return undefined;
-    return key === 'reviewsPerDay' && v === 0 ? undefined : v; // reviews: 0 = no limit
-  };
+  const limitOf = (o: OptionsOwner, key: LimitKey) => limitToday(d, o, key, now);
   const take = (chain: OptionsOwner[], key: 'newPerDay' | 'reviewsPerDay', used: Map<string, number>) => {
     for (const o of chain) {
       const lim = limitOf(o, key);
@@ -328,6 +382,9 @@ export function optionsSummary(d: Dataset, owner: OptionsOwner): string {
   const bits: string[] = [];
   if (owner !== 'root' && own.newPerDay !== undefined) bits.push(`${own.newPerDay} new/day`);
   if (own.reviewsPerDay) bits.push(`${own.reviewsPerDay} reviews/day`);
+  const today = todayLimits(d, owner);
+  if (today.newPerDay !== undefined || today.reviewsPerDay !== undefined)
+    bits.push(`today: ${[today.newPerDay !== undefined ? `${today.newPerDay} new` : '', today.reviewsPerDay !== undefined ? (today.reviewsPerDay ? `${today.reviewsPerDay} reviews` : 'all reviews') : ''].filter(Boolean).join(', ')}`);
   if (own.newOrder === 'random') bits.push('new in random order');
   if (own.reviewOrder && own.reviewOrder !== 'due') bits.push(`${own.reviewOrder === 'set' ? 'set by set' : own.reviewOrder}`);
   if (own.direction && own.direction !== 'front') bits.push(own.direction === 'back' ? 'back → front' : 'both ways');

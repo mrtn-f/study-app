@@ -117,3 +117,43 @@ describe('review options', () => {
     expect(sanitizeOptions({ newPerDay: -3, intervalPercent: 1000, newOrder: 'nope', types: ['basic', 'x', 'basic'] })).toEqual({ newPerDay: 0, intervalPercent: 300, types: ['basic'] });
   });
 });
+
+describe('daily limits for today only', () => {
+  it('replace the usual limits today and stop counting tomorrow', async () => {
+    const { setTodayLimits, todayLimits } = await import('../src/lib/studyOptions');
+    let { d } = sample();
+    d = setOptions(d, 'a1', { newPerDay: 3 });
+    expect(studyQueue(d, 'a1', NOW)).toHaveLength(3);
+    d = setTodayLimits(d, 'a1', { newPerDay: 7 }, NOW);
+    expect(todayLimits(d, 'a1', NOW)).toEqual({ newPerDay: 7 });
+    expect(studyQueue(d, 'a1', NOW)).toHaveLength(7);
+    // the usual limit is untouched and holds again tomorrow
+    expect(effectiveOptions(d, 'a1').newPerDay).toBe(3);
+    expect(todayLimits(d, 'a1', NOW + DAY)).toEqual({});
+    expect(studyQueue(d, 'a1', NOW + DAY)).toHaveLength(3);
+    // removing today's change
+    d = setTodayLimits(d, 'a1', { newPerDay: undefined }, NOW);
+    expect(d.decks.find((k) => k.id === 'a1')!.studyToday).toBeUndefined();
+    expect(studyQueue(d, 'a1', NOW)).toHaveLength(3);
+  });
+
+  it('work on All sets and supersets, and 0 reviews today = no limit', async () => {
+    const { setTodayLimits } = await import('../src/lib/studyOptions');
+    let { d, uni } = sample();
+    d = setTodayLimits(d, 'root', { newPerDay: 25 }, NOW);
+    expect(studyQueue(d, '', NOW)).toHaveLength(25);
+    d = setTodayLimits(d, `g:${uni}`, { newPerDay: 4 }, NOW);
+    expect(studyQueue(d, `g:${uni}`, NOW)).toHaveLength(4);
+    let e = { ...d, cards: [due('r1', 'a1', NOW - DAY), due('r2', 'a1', NOW - DAY), due('r3', 'a1', NOW - DAY)] };
+    e = setOptions(e, 'a1', { reviewsPerDay: 1 });
+    expect(studyQueue(e, 'a1', NOW)).toHaveLength(1);
+    e = setTodayLimits(e, 'a1', { reviewsPerDay: 0 }, NOW);
+    expect(studyQueue(e, 'a1', NOW)).toHaveLength(3);
+    // a leftover from yesterday is replaced, not merged
+    e = setTodayLimits(e, 'a1', { newPerDay: 2 }, NOW + DAY);
+    expect(e.decks.find((k) => k.id === 'a1')!.studyToday).toEqual({ day: Math.floor(startOfDay(NOW + DAY) / DAY), newPerDay: 2 });
+    // reset clears today's change too
+    e = resetOptions(e, 'a1');
+    expect(e.decks.find((k) => k.id === 'a1')!.studyToday).toBeUndefined();
+  });
+});

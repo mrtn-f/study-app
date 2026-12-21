@@ -24,7 +24,7 @@ import { headingsOf, uid } from '../src/lib/ids';
 import { settingsFrom, themeOf } from '../src/lib/themes';
 import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
-import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, STUDY_DEFAULTS } from '../src/lib/studyOptions';
+import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
@@ -575,7 +575,7 @@ server.registerTool(
   'flashcards_review_options',
   {
     description:
-      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, setting aside cards forgotten too often, and the timing of answers. A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
+      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, setting aside cards forgotten too often, and the timing of answers. The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
     inputSchema: {
       target: z.string().describe('"all" for all sets, a superset path / title / id, or a set title / id'),
       newPerDay: z.number().int().min(0).nullable().optional().describe('New cards per day'),
@@ -593,9 +593,13 @@ server.registerTool(
       maxDays: z.number().int().min(1).nullable().optional(),
       intervalPercent: z.number().int().min(50).max(300).nullable().optional(),
       reset: z.boolean().optional(),
+      today_only: z
+        .boolean()
+        .optional()
+        .describe('With newPerDay / reviewsPerDay: change them only for today (from tomorrow the usual limits hold again); null removes today\'s change'),
     },
   },
-  async ({ target, reset, ...patch }) => {
+  async ({ target, reset, today_only, ...patch }) => {
     let msg = '';
     update((d0) => {
       let d = d0;
@@ -616,13 +620,20 @@ server.registerTool(
       }
       const given = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v === null ? undefined : v]));
       if (reset) d = resetOptions(d, owner);
+      if (today_only) {
+        const lim = Object.fromEntries(Object.entries(given).filter(([k]) => k === 'newPerDay' || k === 'reviewsPerDay')) as Record<'newPerDay' | 'reviewsPerDay', number | undefined>;
+        for (const k of Object.keys(lim)) delete given[k];
+        if (Object.keys(lim).length) d = setTodayLimits(d, owner, lim);
+      }
       if (Object.keys(given).length) d = setOptions(d, owner, sanitizeOptions(given));
+      const today = todayLimits(d, owner);
       const own = ownOptions(d, owner);
       const eff = effectiveOptions(d, owner);
-      const changed = reset || Object.keys(given).length > 0;
+      const changed = reset || today_only || Object.keys(given).length > 0;
       msg = [
         `${changed ? 'Updated' : 'Review options of'} ${ownerTitle(d, owner)}${owner === 'root' ? '' : owner.startsWith('g:') ? ' (superset)' : ' (set)'}.`,
         `Own options: ${Object.keys(own).length ? JSON.stringify(own) : 'none (inherits everything)'}`,
+        ...(Object.keys(today).length ? [`Only today (replaces the usual limits until midnight): ${JSON.stringify(today)}`] : []),
         `In effect: ${JSON.stringify(eff)}`,
         `Defaults: ${JSON.stringify(STUDY_DEFAULTS)}`,
         `Due today: ${queueFor(d, owner === 'root' ? '' : owner).length} cards.`,
