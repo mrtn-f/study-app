@@ -9,3 +9,4 @@ azure/functions/release.zip
 release
 electron/dist
 dist-ios
+mcp/sql-wasm.wasm

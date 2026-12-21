@@ -28,6 +28,7 @@ import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
 import { NotebookExportHost } from './components/NotebookExport';
 import { StudyOptionsHost } from './components/StudyOptions';
+import { CardExportHost } from './components/CardExport';
 import { QuickNoteHost } from './components/notes/QuickNote';
 import { NoteSelectionHost } from './components/notes/Selection';
 import { NoteExportHost } from './components/notes/ExportDialog';
@@ -53,6 +54,7 @@ export function App() {
         <ImportHost />
         <NotebookExportHost />
         <StudyOptionsHost />
+        <CardExportHost />
         <QuickNoteHost />
         <NoteSelectionHost />
         <NoteExportHost />

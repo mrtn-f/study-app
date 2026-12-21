@@ -11,7 +11,11 @@ import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../lib/card
 import { deckAskCount } from '../lib/asks';
 import { chooseDialog } from './Confirm';
 import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS } from '../lib/importers';
-import { readCardFile, deleteDeck } from '../lib/actions';
+import { deleteDeck } from '../lib/actions';
+import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiPackage } from '../lib/anki';
+import { storeImage } from '../lib/notes';
+import { toast } from './Toast';
+import { AnkiLayoutEditor, useAnkiLayouts } from './AnkiLayout';
 import { CARD_FORMAT_GUIDE } from '../lib/formatGuide';
 import { SAMPLE_CARDS } from '../lib/seed';
 import { deckStats } from '../lib/derived';
@@ -80,7 +84,7 @@ export function deckCsv(d: Dataset, deck: Deck) {
   return toCsv([[...CSV_COLUMNS], ...rows]);
 }
 
-const fileName = (t: string) => t.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'cards';
+export const fileName = (t: string) => t.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'cards';
 
 /* ================================================================== page */
 
@@ -720,7 +724,20 @@ function NewSet() {
 
 /* ------------------------------------------------------------------ import */
 
-function ImportPreview({ parsed, initialTitle, origin, onImported }: { parsed: ParseResult; initialTitle: string; origin: string; onImported?: () => void }) {
+function ImportPreview({
+  parsed,
+  initialTitle,
+  origin,
+  onImported,
+  prepare,
+}: {
+  parsed: ParseResult;
+  initialTitle: string;
+  origin: string;
+  onImported?: () => void;
+  /** the final cards (Anki: stores the pictures first) */
+  prepare?: () => Promise<ParseResult>;
+}) {
   const { data, update } = useStore();
   const nav = useNav();
   const [title, setTitle] = useState(parsed.meta.deck || initialTitle);
@@ -733,10 +750,22 @@ function ImportPreview({ parsed, initialTitle, origin, onImported }: { parsed: P
   useEffect(() => setTitle(parsed.meta.deck || initialTitle), [parsed, initialTitle]);
   const counts = parsed.cards.reduce<Record<string, number>>((m, c) => ({ ...m, [c.type]: (m[c.type] ?? 0) + 1 }), {});
   const linked = parsed.cards.filter((c) => c.sourceRef).length;
-  const go = () => {
+  const [saving, setSaving] = useState(false);
+  const go = async () => {
+    let final = parsed;
+    if (prepare) {
+      setSaving(true);
+      try {
+        final = await prepare();
+      } catch (e) {
+        setSaving(false);
+        return toast(`Import failed: ${(e as Error).message}`);
+      }
+      setSaving(false);
+    }
     let id = '';
     update((d) => {
-      const r = importParsed(d, parsed, { title, folderId: folderId || null, sourceItemId: sourceId || undefined, origin, intoDeckId: into || undefined });
+      const r = importParsed(d, final, { title, folderId: folderId || null, sourceItemId: sourceId || undefined, origin, intoDeckId: into || undefined });
       id = r.deck.id;
       const decks = into ? d.decks.map((k) => (k.id === into ? r.deck : k)) : [...d.decks, r.deck];
       return { ...d, folders: r.folders, deckGroups: r.deckGroups, decks, cards: [...d.cards, ...r.cards] };
@@ -807,8 +836,8 @@ function ImportPreview({ parsed, initialTitle, origin, onImported }: { parsed: P
                   ))}
               </select>
             </label>
-            <button className="btn primary" onClick={go}>
-              Import {parsed.cards.length} cards
+            <button className="btn primary" disabled={saving} onClick={() => void go()}>
+              {saving ? 'Storing pictures…' : `Import ${parsed.cards.length} cards`}
             </button>
           </div>
           <div className="mdp-cards grid">
@@ -865,8 +894,51 @@ function FileDrop({ onFiles, label, accept }: { onFiles: (f: File[]) => void; la
 
 const CARD_ACCEPT = '.md,.markdown,.txt,.csv,.tsv,.apkg,.colpkg';
 
+/** an Anki package read for import: the cards follow the card layout; pictures are stored only when importing */
+function useAnkiImport() {
+  const [pkg, setPkg] = useState<AnkiPackage | null>(null);
+  const { layouts, setLayout, previewMedia } = useAnkiLayouts(pkg);
+  const parsed = useMemo(() => (pkg ? ankiToParsed(pkg, layouts, previewMedia) : null), [pkg, layouts, previewMedia]);
+  const prepare = async (): Promise<ParseResult> => {
+    if (!pkg) return { meta: {}, cards: [], errors: [] };
+    const stored = new Map<string, string>();
+    for (const name of usedMedia(pkg, layouts)) stored.set(name, await storeImage(new Blob([pkg.media.get(name)! as BlobPart], { type: mimeOf(name) })));
+    return ankiToParsed(pkg, layouts, (n) => stored.get(n));
+  };
+  return { pkg, setPkg, layouts, setLayout, previewMedia, parsed, prepare };
+}
+
+/** read a dropped / chosen card file: Anki packages and Anki text exports as packages (card layout), the rest as cards */
+async function readForImport(f: File): Promise<{ pkg: AnkiPackage } | { parsed: ParseResult }> {
+  if (/\.(apkg|colpkg)$/i.test(f.name)) {
+    const { readApkg } = await import('../lib/apkg');
+    return { pkg: await readApkg(await f.arrayBuffer()) };
+  }
+  const text = await f.text();
+  if (/^#separator:/m.test(text) || (/\.txt$/i.test(f.name) && /\t/.test(text) && !/^##\s/m.test(text))) {
+    const pkg = ankiTextToPackage(text);
+    if (pkg.notes.length) return { pkg };
+  }
+  return { parsed: parseAnyCardText(f.name, text) };
+}
+
+/** files dropped anywhere on a panel (not only on its drop box) */
+function panelDrop(onFile: (f: File) => void) {
+  return {
+    onDragOver: (e: React.DragEvent) => {
+      if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!e.dataTransfer.files.length) return;
+      e.preventDefault();
+      onFile(e.dataTransfer.files[0]);
+    },
+  };
+}
+
 function ImportPanel() {
-  const [parsed, setParsed] = useState<ParseResult | null>(null);
+  const [plain, setPlain] = useState<ParseResult | null>(null);
+  const anki = useAnkiImport();
   const [name, setName] = useState('');
   const [paste, setPaste] = useState('');
   const [busy, setBusy] = useState(false);
@@ -874,9 +946,17 @@ function ImportPanel() {
     setBusy(true);
     try {
       setName(f.name.replace(/\.(cards\.md|md|csv|tsv|txt|apkg|colpkg)$/i, ''));
-      setParsed(await readCardFile(f));
+      const r = await readForImport(f);
+      if ('pkg' in r) {
+        anki.setPkg(r.pkg);
+        setPlain(null);
+      } else {
+        anki.setPkg(null);
+        setPlain(r.parsed);
+      }
     } catch (e) {
-      setParsed({ meta: {}, cards: [], errors: [{ line: 0, message: (e as Error).message }] });
+      anki.setPkg(null);
+      setPlain({ meta: {}, cards: [], errors: [{ line: 0, message: (e as Error).message }] });
     } finally {
       setBusy(false);
     }
@@ -884,9 +964,11 @@ function ImportPanel() {
   useEffect(() => {
     const f = pendingImport.files.shift();
     if (f) void read(f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const parsed = anki.parsed ?? plain;
   return (
-    <div className="panel-col">
+    <div className="panel-col" {...panelDrop((f) => void read(f))}>
       <div className="two-col">
         <FileDrop label="Drop a card file" accept={CARD_ACCEPT} onFiles={(f) => void read(f[0])} />
         <div className="paste-box">
@@ -896,17 +978,22 @@ function ImportPanel() {
             onChange={(e) => {
               setPaste(e.target.value);
               setName('Pasted cards');
-              setParsed(e.target.value.trim() ? parseAnyCardText('pasted', e.target.value) : null);
+              const t = e.target.value;
+              const pkg = /^#separator:/m.test(t) ? ankiTextToPackage(t) : null;
+              anki.setPkg(pkg?.notes.length ? pkg : null);
+              setPlain(t.trim() && !pkg?.notes.length ? parseAnyCardText('pasted', t) : null);
             }}
           />
           <p className="muted small">
-            Supported: <b>.cards.md</b> (Card Markdown), <b>.csv / .tsv</b> (columns type, front, back, options …, or just front, back), Anki <b>.apkg</b> and Anki “Notes in Plain Text” <b>.txt</b>.
-            Old decks without highlights or quiz cards? Try the <b>Deck Tailor</b>.
+            Supported: <b>.cards.md</b> (Card Markdown), <b>.csv / .tsv</b> (columns type, front, back, options …, or just front, back), Anki <b>.apkg</b> (any Anki version, with
+            pictures) and Anki “Notes in Plain Text” <b>.txt</b>. For Anki decks you choose what goes on the front and back below. Old decks without highlights or quiz cards? Try
+            the <b>Deck Tailor</b>.
           </p>
         </div>
       </div>
       {busy && <p className="muted">Reading…</p>}
-      {parsed && <ImportPreview parsed={parsed} initialTitle={name} origin="Import" />}
+      {anki.pkg && anki.pkg.notes.length > 0 && <AnkiLayoutEditor pkg={anki.pkg} layouts={anki.layouts} setLayout={anki.setLayout} media={anki.previewMedia} />}
+      {parsed && <ImportPreview parsed={parsed} initialTitle={name} origin="Import" prepare={anki.pkg ? anki.prepare : undefined} />}
     </div>
   );
 }
@@ -940,15 +1027,34 @@ function DeckTailor() {
   const parsedResult = useMemo(() => (result ? parseCardMarkdown(result) : null), [result]);
   const source = data.items.find((i) => i.id === sourceId);
 
+  // an Anki deck: Claude gets it as Card Markdown, built with the card layout (pictures stay out)
+  const [pkg, setPkg] = useState<AnkiPackage | null>(null);
+  const { layouts, setLayout, previewMedia } = useAnkiLayouts(pkg);
+  useEffect(() => {
+    if (!pkg) return;
+    const p = ankiToParsed(pkg, layouts);
+    if (!p.cards.length) return setError(p.errors[0]?.message ?? 'No cards in this file.');
+    setError('');
+    setText(toCardMarkdown(p.meta, p.cards.map((c) => ({ ...c, source: undefined }))));
+  }, [pkg, layouts]);
   const readFile = async (f: File) => {
     setFileName(f.name);
     setError('');
-    if (/\.(apkg|colpkg)$/i.test(f.name)) {
-      // turn the Anki package into Card Markdown first, Claude gets text
-      const p = await readCardFile(f);
-      if (!p.cards.length) return setError(p.errors[0]?.message ?? 'No cards in this file.');
-      setText(toCardMarkdown(p.meta, p.cards.map((c) => ({ ...c, source: undefined }))));
-    } else setText(await f.text());
+    try {
+      const r = await readForImport(f);
+      if ('pkg' in r) {
+        if (!r.pkg.notes.length) {
+          setPkg(null);
+          return setError(r.pkg.error ?? 'No notes in this file.');
+        }
+        setPkg(r.pkg);
+      } else {
+        setPkg(null);
+        setText(await f.text());
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
 
   const run = async () => {
@@ -977,7 +1083,7 @@ function DeckTailor() {
   };
 
   return (
-    <div className="panel-col tailor">
+    <div className="panel-col tailor" {...panelDrop((f) => !busy && !result && void readFile(f))}>
       <div className="tailor-intro">
         <span className="tailor-badge">
           <Icon name="sparkle" size={22} />
@@ -1007,12 +1113,13 @@ function DeckTailor() {
         <>
           <div className="two-col">
             <FileDrop
-              label={fileName2 ? `Loaded: ${fileName2}` : 'Drop a CSV, Anki or text file'}
+              label={fileName2 ? `Loaded: ${fileName2}` : 'Drop a CSV, Anki (.apkg) or text file'}
               accept=".csv,.tsv,.txt,.md,.markdown,.apkg,.colpkg"
               onFiles={(f) => void readFile(f[0])}
             />
             <textarea className="tailor-text" placeholder="…or paste cards / notes here" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
+          {pkg && <AnkiLayoutEditor pkg={pkg} layouts={layouts} setLayout={setLayout} media={previewMedia} />}
           <div className="tailor-opts">
             {(
               [

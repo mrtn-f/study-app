@@ -1,10 +1,11 @@
 /**
  * Every stored file (files/<id>) a dataset still uses: imported PDFs / images, and a notebook's paper (PDF page or
- * image) and placed images — in the Library and in the Bin — and the custom notebook papers in settings. Used by the clean-up of unused files (server/store.ts)
+ * image) and placed images, pictures in flashcards — in the Library and in the Bin — and the custom notebook papers in settings. Used by the clean-up of unused files (server/store.ts)
  * and by both sync engines (server/sync.ts, src/native/sync.ts). Pure.
  */
 type ItemLike = { fileId?: string; content?: string; floats?: { src: string }[]; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
-type DocLike = { items?: ItemLike[]; bin?: { items?: ItemLike[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
+type CardLike = { front?: string; back?: string; explanation?: string; options?: { text?: string }[] };
+type DocLike = { items?: ItemLike[]; cards?: CardLike[]; bin?: { items?: ItemLike[]; cards?: CardLike[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
 
 export function fileIdsOf(d: DocLike): Set<string> {
   const ids = new Set<string>();
@@ -19,5 +20,9 @@ export function fileIdsOf(d: DocLike): Set<string> {
     // Notes keep pictures as 'file:<id>' in their text and in their free pictures
     for (const t of [i.content ?? '', ...(i.floats ?? []).map((f) => f.src)]) for (const m of t.matchAll(/file:([A-Za-z0-9_-]{4,64})/g)) ids.add(m[1]);
   }
+  // flashcards keep pictures (e.g. from Anki packages) as 'file:<id>' in their text
+  for (const c of [...(d.cards ?? []), ...(d.bin ?? []).flatMap((e) => e.cards ?? [])])
+    for (const t of [c.front, c.back, c.explanation, ...(c.options ?? []).map((o) => o.text)])
+      if (t) for (const m of t.matchAll(/file:([A-Za-z0-9_-]{4,64})/g)) ids.add(m[1]);
   return ids;
 }

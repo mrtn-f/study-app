@@ -42,6 +42,7 @@ import { openNoteImport } from '../components/notes/ImportNotes';
 import { clearNoteSelection, toggleSelectMode } from '../components/notes/Selection';
 import { openNotebookExport } from '../components/NotebookExport';
 import { openStudyOptions } from '../components/StudyOptions';
+import { openCardExport } from '../components/CardExport';
 import { canShareFiles } from './notebookExport';
 
 const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
@@ -569,7 +570,8 @@ export const ACTIONS: Action[] = [
     run: (c) => c.setUi(PICK_KEY, '[]'),
   },
   { id: 'new-set', title: 'New flashcard set', hint: 'Write cards in the Workshop', icon: 'cards', keywords: 'create deck cards', run: (c) => c.nav.openWorkshop({ panel: 'new' }) },
-  { id: 'import-cards', title: 'Import flashcards', hint: 'Card Markdown, CSV or Anki', icon: 'upload', keywords: 'anki csv apkg deck', run: (c) => c.nav.openWorkshop({ panel: 'import' }) },
+  { id: 'import-cards', title: 'Import flashcards', hint: 'Card Markdown, CSV or Anki (.apkg)', icon: 'upload', keywords: 'anki csv apkg colpkg deck package layout front back', run: (c) => c.nav.openWorkshop({ panel: 'import' }) },
+  { id: 'export-cards', title: 'Export flashcards', hint: 'Anki .apkg, Card Markdown or CSV', icon: 'download', keywords: 'anki apkg csv markdown deck sets download save', run: () => openCardExport() },
   { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },

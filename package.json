@@ -9,7 +9,7 @@
     "build": "tsc -b && vite build && npm run build:mcp",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/study-mcp.mjs --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\"",
+    "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/study-mcp.mjs --define:import.meta.env={} --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url); import { fileURLToPath as __fu } from 'url'; import { dirname as __dn } from 'path'; const __filename = __fu(import.meta.url); const __dirname = __dn(__filename);\" && cp node_modules/sql.js/dist/sql-wasm.wasm mcp/sql-wasm.wasm",
     "postinstall": "npm run build:mcp",
     "build:demo": "VITE_DEMO=1 vite build --outDir dist-demo",
     "azure:build": "esbuild azure/functions/src/index.ts --bundle --platform=node --format=cjs --target=node22 --external:@azure/functions-core --outfile=azure/functions/dist/index.js",
@@ -35,6 +35,7 @@
     "@capacitor/keyboard": "^7.0.6",
     "@capacitor/share": "^7.0.4",
     "core-js": "^3.51.0",
+    "fzstd": "^0.1.1",
     "highlight.js": "^11.13.0",
     "jszip": "^3.10.2",
     "katex": "^0.19.1",
@@ -84,6 +85,10 @@
       {
         "from": "mcp/study-mcp.mjs",
         "to": "mcp/study-mcp.mjs"
+      },
+      {
+        "from": "mcp/sql-wasm.wasm",
+        "to": "mcp/sql-wasm.wasm"
       },
       {
         "from": "build/app-icons",

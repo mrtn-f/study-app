@@ -15,6 +15,8 @@ import type { Dataset, Item } from '../src/types';
 import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
 import { askLine } from '../src/lib/asks';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
+import { ankiToParsed, layoutFor, readAnkiPackage, usedMedia, writeAnkiPackage } from '../src/lib/anki';
+import { readDeps, writeDeps } from './anki';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
 import { settingsFrom, themeOf } from '../src/lib/themes';
@@ -45,6 +47,12 @@ those documents.
 Flashcards and quizzes are written in MyStudy Card Markdown. Call flashcards_format_guide once before writing cards or
 quiz questions, and follow it exactly: "## Q:", "## MC:", "## GAP", "## TF:" headings, ==highlights== only in answers
 and explanations, {{gaps}}, $math$, "@source [[Note#Section]]" links to note sections.
+
+Anki: flashcards_import_set takes an Anki package on this Mac (anki_file, any Anki version, pictures included); look at
+it first with anki_preview: true, which lists its note types and fields, and pass anki_layout to choose which fields go
+on the front and back (the app's import offers the same "Card layout" editor). flashcards_export_set with format
+"apkg" saves a set as an Anki package. In the app the Flashcards page has Import / Export buttons (export: Anki .apkg,
+Card Markdown or CSV, several sets at once) and right-click menus on sets, supersets and the empty space.
 
 Language: write cards and quiz questions in the language of the source material (German lecture notes → German cards)
 unless the user asks for another language; the Card Markdown keywords themselves always stay in English.
@@ -271,8 +279,14 @@ server.registerTool(
     description:
       'Create a new flashcard set in MyStudy (or add cards to an existing one) from Card Markdown or CSV. Optionally import the lecture notes the cards belong to in the same call: the note is created first, so "@source [[#Section]]" links on the cards jump to that section in the app. Returns what was imported and any format problems.',
     inputSchema: {
-      cards: z.string().describe('The cards in MyStudy Card Markdown (see flashcards_format_guide) or CSV'),
+      cards: z.string().optional().describe('The cards in MyStudy Card Markdown (see flashcards_format_guide) or CSV (not needed with anki_file)'),
       format: z.enum(['markdown', 'csv']).optional().describe('Default: markdown'),
+      anki_file: z.string().optional().describe('Path of an Anki package (.apkg / .colpkg, any Anki version) on this Mac to import instead of "cards"; pictures come along'),
+      anki_layout: z
+        .record(z.string(), z.object({ front: z.array(z.string()), back: z.array(z.string()), type: z.enum(['auto', 'basic', 'gap']).optional() }))
+        .optional()
+        .describe('Per note type name: which fields go on the front and back (default: what the Anki card template shows). See them first with anki_preview: true'),
+      anki_preview: z.boolean().optional().describe('With anki_file: only list the note types, their fields, the layout that would be used and a few sample cards; nothing is imported'),
       title: z.string().optional().describe('Set title (overrides "deck:" in the front matter)'),
       folder: z.string().optional().describe('Library folder name (created if missing)'),
       lecture: z
@@ -286,7 +300,39 @@ server.registerTool(
     },
   },
   async (a) => {
-    const parsed: ParseResult = a.format === 'csv' ? parseCardCsv(a.cards) : parseCardMarkdown(a.cards);
+    let parsed: ParseResult;
+    if (a.anki_file) {
+      const path = a.anki_file.trim().replace(/^~(?=$|\/)/, homedir());
+      if (!existsSync(path)) return text(`No file at ${path}.`);
+      const pkg = await readAnkiPackage(new Uint8Array(readFileSync(path)), await readDeps());
+      if (!pkg.notes.length) return text(pkg.error ?? 'The package has no notes.');
+      const layouts = Object.fromEntries(Object.entries(a.anki_layout ?? {}).map(([k, v]) => [k, { type: v.type ?? 'auto', front: v.front, back: v.back }]));
+      if (a.anki_preview) {
+        const lines = pkg.models
+          .map((m) => ({ m, n: pkg.notes.filter((x) => x.modelId === m.id).length }))
+          .filter((x) => x.n)
+          .map(({ m, n }) => {
+            const l = layoutFor(m, layouts);
+            return `- note type "${m.name}"${m.cloze ? ' (cloze)' : ''}: ${n} notes; fields ${m.fields.map((f) => `"${f}"`).join(', ')}; layout front [${l.front.join(', ')}] back [${l.back.join(', ')}] as ${l.type}`;
+          });
+        const sample = ankiToParsed(pkg, layouts).cards.slice(0, 3);
+        return text(
+          `Anki package "${pkg.deck ?? path}": ${pkg.notes.length} notes, ${pkg.media.size} media files.\n${lines.join('\n')}\n\nSample cards:\n` +
+            sample.map((c) => `## ${c.type === 'gap' ? 'GAP' : 'Q'}\n${c.front}\n---\n${c.back ?? c.explanation ?? ''}`).join('\n\n'),
+        );
+      }
+      // store the pictures the cards use, like the app does
+      const stored = new Map<string, string>();
+      mkdirSync(FILES_DIR, { recursive: true });
+      for (const name of usedMedia(pkg, layouts)) {
+        const id = uid('b');
+        writeFileSync(join(FILES_DIR, id), pkg.media.get(name)!);
+        stored.set(name, `file:${id}`);
+      }
+      parsed = ankiToParsed(pkg, layouts, (n) => stored.get(n));
+      if (!parsed.meta.deck) parsed.meta.deck = path.split('/').pop()!.replace(/\.(apkg|colpkg)$/i, '');
+    } else if (a.cards) parsed = a.format === 'csv' ? parseCardCsv(a.cards) : parseCardMarkdown(a.cards);
+    else return text('Pass the cards (Card Markdown or CSV) or an anki_file.');
     if (!parsed.cards.length) return text(`Nothing imported. Problems:\n${parsed.errors.map((e) => `- line ${e.line}: ${e.message}`).join('\n')}`);
     let summary = '';
     update((d0) => {
@@ -450,16 +496,35 @@ server.registerTool(
 server.registerTool(
   'flashcards_export_set',
   {
-    description: 'Get a flashcard set as Card Markdown (to review, improve or extend it, then re-import with flashcards_import_set).',
+    description:
+      'Get a flashcard set as Card Markdown (to review, improve or extend it, then re-import with flashcards_import_set), or save it as an Anki package (.apkg) on this Mac (format "apkg": supersets become Anki sub-decks, pictures go along, gap cards become cloze notes, multiple choice / true-false become question-answer notes).',
     inputSchema: {
       set: z.string().describe('Title or id'),
       include_questions: z.boolean().optional().describe('Also write the questions the user asked Claude about each card and saved (@ask / @answer lines)'),
+      format: z.enum(['markdown', 'apkg']).optional().describe('Default: markdown (returned as text); apkg writes a file'),
+      to: z.string().optional().describe('apkg: folder to write into (default ~/Downloads); "~" works'),
     },
   },
   async (a) => {
     const d = readData();
     const k = findDeck(d, a.set);
     if (!k) return text(`No set called "${a.set}".`);
+    if (a.format === 'apkg') {
+      const name = [...(pathLabel(d, k.groupId) ? pathLabel(d, k.groupId).split(' › ') : []), k.title].map((x) => x.replace(/::/g, ':')).join('::');
+      const read = async (id: string) => {
+        if (!(await fetchCloudFile(id)) && !existsSync(join(FILES_DIR, id))) return null;
+        const data = new Uint8Array(readFileSync(join(FILES_DIR, id)));
+        const ext = data[0] === 0x89 ? 'png' : data[0] === 0xff ? 'jpg' : data[0] === 0x47 ? 'gif' : data[0] === 0x52 ? 'webp' : 'png';
+        return { data, ext };
+      };
+      const bytes = await writeAnkiPackage([{ name, cards: d.cards.filter((c) => c.deckId === k.id) }], await writeDeps(read));
+      const dir = (a.to?.trim() || join(homedir(), 'Downloads')).replace(/^~(?=$|\/)/, homedir());
+      mkdirSync(dir, { recursive: true });
+      let file = join(dir, `${exportName(k.title)}.apkg`);
+      for (let n = 2; existsSync(file); n++) file = join(dir, `${exportName(k.title)} ${n}.apkg`);
+      writeFileSync(file, bytes);
+      return text(`Saved "${k.title}" (${d.cards.filter((c) => c.deckId === k.id).length} cards) as an Anki package: ${file}`);
+    }
     const src = d.items.find((i) => i.id === k.sourceItemId)?.title;
     const md = toCardMarkdown(
       { deck: k.title, description: k.description, superset: pathLabel(d, k.groupId).replace(/ › /g, ' / ') || undefined, source: src },
