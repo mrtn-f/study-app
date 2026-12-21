@@ -199,6 +199,16 @@ Markdown textarea is searched / replaced on its value. PDFs register a `FindProv
 n-th match on a page = the n-th in its text layer once rendered). Buttons, toolbars, `.g-bar`, `[data-find-skip]` are
 never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
 
+**Where you left off** (`components/LeftOff.tsx`, pure `src/lib/leftOff.ts`, tested in `tests/leftOff.test.ts`):
+`Item.leftOff` = the spot under the reading line (⅓ down the pane) when a document was closed, its tab left (`active`
+prop from WindowManager) or the app hidden; notes / pages keep the text block (index + first words, `findBlock`, so
+Read / Text editor / Notes editor agree), PDFs / notebooks the page, both + how far down it. Saved only after the reader
+moved (wheel, touch, keys, click), cleared when left within the first screen, never touches `updatedAt`. Drawn as a
+highlighted line + bubble portalled into the scroll pane (`.lo-mark`), a pill at the pane's edge (`.lo-pill`, portalled
+to `<body>`) jumps there until the line has been in sight; ⌘K "Jump to where you left off" (`jumpToLeftOff`: the
+visible view holding the focus or used last). Settings → Notes → Where you left off (`ui['leftoff.show']`). Used in
+NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_overview` shows "left off …".
+
 ## Bin, backups, sync
 
 - **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): tabs Library / Notes / Flashcard decks (`ui['bin.tab']`), list / grid /

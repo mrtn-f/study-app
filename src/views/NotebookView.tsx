@@ -17,6 +17,7 @@
  *           PDF in the Library, all or a range like "1-3, 5") as pages you write on.
  *   Undo / redo (⌘Z / ⇧⌘Z) for everything.
  */
+import { LeftOff } from '../components/LeftOff';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import type { InkStroke, Item, PaperTemplate, PlacedImage, Sheet, SheetText } from '../types';
 import { useStore } from '../store';
@@ -71,7 +72,12 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   const [libPick, setLibPick] = useState(false);
   const [signal, setSignal] = useState<{ pop: 'colors' | 'pen'; n: number } | null>(null);
   const [hasClip, setHasClip] = useState(!!clip);
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const scrollPane = useCallback((el: HTMLDivElement | null) => {
+    scroller.current = el;
+    setScrollEl(el);
+  }, []);
   const pagesEl = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
   const past = useRef<Sheet[][]>([]);
@@ -530,7 +536,8 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
         </div>
       </div>
 
-      <div className="nb-scroll" ref={scroller} onScroll={onScroll} onPointerDown={handPan}>
+      <div className="nb-scroll" ref={scrollPane} onScroll={onScroll} onPointerDown={handPan}>
+        <LeftOff item={item} pane={scrollEl} mode={{ kind: 'pages', sel: '.nb-sheet-wrap' }} active={active} />
         <div className="nb-pages" ref={pagesEl}>
           {sheets.map((s, i) => (
             <SheetView

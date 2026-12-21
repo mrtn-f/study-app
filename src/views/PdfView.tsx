@@ -10,6 +10,7 @@
  * its passage (it flashes), tapping the mark in the PDF shows its card. Cards can be moved freely, get your own note,
  * and free notes can be added between them.
  */
+import { LeftOff } from '../components/LeftOff';
 import { forwardRef, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { pdfjs } from '../lib/pdfjs';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
@@ -104,7 +105,8 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
     let t = 0;
     const later = () => {
       window.clearTimeout(t);
-      t = window.setTimeout(() => setWidth(avail()), 140);
+      // a tab in the background (display: none) measures 0: keep the pages as they are, so its scroll position stays
+      t = window.setTimeout(() => el.clientWidth > 0 && setWidth(avail()), 140);
     };
     const ro = new ResizeObserver(later);
     ro.observe(el);
@@ -387,6 +389,7 @@ export function PdfView({ item, anchor, nonce, active }: { item: Item; anchor?: 
           onScroll={onScroll}
         >
           {error && <div className="view-empty">Couldn't open this PDF: {error}</div>}
+          <LeftOff item={item} pane={doc && sizes.length ? scrollEl : null} mode={{ kind: 'pages', sel: '.pdf-page' }} active={active} />
           <div className="pdf-pages" ref={pagesEl}>
             {doc &&
               sizes.map((s, i) => (

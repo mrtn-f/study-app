@@ -17,6 +17,7 @@ import { storeImage } from '../lib/notes';
 import { PageMinimap } from '../components/PageMinimap';
 import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
+import { LeftOff } from '../components/LeftOff';
 
 type Mode = 'read' | 'edit' | 'split';
 
@@ -40,7 +41,13 @@ export function NoteView({
   narrow,
   extra,
   defaultMode,
+  active = true,
+  leftOff = true,
 }: {
+  /** the tab is in front (WindowManager); leaving it saves where you left off */
+  active?: boolean;
+  /** draw and save "where you left off" (off for side peeks such as a card's source) */
+  leftOff?: boolean;
   /** more toolbar buttons (Pages: pin, temporary, copy, delete) */
   extra?: ReactNode;
   defaultMode?: Mode;
@@ -132,6 +139,9 @@ export function NoteView({
   const barsRoom = showMap && headCount > 1 && !pinOutline ? 16 : 0;
   const commentable = mode === 'read' || (mode === 'edit' && editor === 'text');
   useLayoutEffect(() => setCmRoot(commentable ? (cmHost?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null) : null));
+  // "where you left off" follows the pane the minimap follows (not the Markdown source)
+  const [loRoot, setLoRoot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setLoRoot(mapPane?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null));
   const changeMode = (m: Mode) => {
     setMode(m);
     setUi(`note.mode.${item.id}`, m);
@@ -338,6 +348,7 @@ export function NoteView({
         )}
         {showMap && <PageMinimap key={mode} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}
         {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
+        {leftOff && <LeftOff item={item} pane={mapPane} mode={{ kind: 'text', root: loRoot }} active={active} />}
       </div>
     </div>
   );

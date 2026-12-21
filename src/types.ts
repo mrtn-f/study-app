@@ -116,6 +116,21 @@ export interface Sheet {
 }
 
 /** a comment beside a note or PDF (lib/comments.ts, components/Comments.tsx) */
+/** a reading spot: a text block (notes / pages) or a page (PDFs / notebooks), and how far down it */
+export interface LeftOff {
+  /** when it was left (epoch ms) */
+  at: number;
+  /** PDFs / notebooks: the page, 1-based */
+  page?: number;
+  /** notes / pages: the block's position among the text's blocks, and its first words (lib/leftOff.ts snippet) */
+  block?: number;
+  text?: string;
+  /** how far down that block / page, 0–1 */
+  f: number;
+  /** share of the whole scroll height, the fallback when neither is found */
+  frac: number;
+}
+
 export interface NoteComment {
   id: string;
   /** the words the comment is on (notes: matched ignoring whitespace; PDFs: the selected text) */
@@ -199,6 +214,8 @@ export interface Item {
   draft?: boolean;
   /** notes + Library pages: locked folded sections (HeadingFolds keys `H2:Text:0`) — folded every time the page opens */
   foldLocks?: string[];
+  /** where reading stopped when it was last closed or its tab was left (lib/leftOff.ts, components/LeftOff.tsx) */
+  leftOff?: LeftOff;
   /** questions asked Claude about this document (or words selected in it) and saved with the bookmark — lib/asks.ts */
   asks?: AskNote[];
 }
