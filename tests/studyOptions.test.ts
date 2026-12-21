@@ -57,17 +57,46 @@ describe('review options', () => {
     q = studyQueue(d, '', NOW);
     expect(q.filter((c) => c.deckId !== 't')).toHaveLength(4);
     expect(q.filter((c) => c.deckId === 't')).toHaveLength(10);
-    // a set limit inside it
+    // a set with its own limit inside it decides for itself (and no longer uses the superset's budget)
     d = setOptions(d, 'a1', { newPerDay: 1 });
     expect(studyQueue(d, 'a1', NOW)).toHaveLength(1);
-    expect(studyQueue(d, `g:${alg}`, NOW).filter((c) => c.deckId === 'a2')).toHaveLength(3);
+    expect(studyQueue(d, `g:${alg}`, NOW).filter((c) => c.deckId === 'a2')).toHaveLength(4);
+    expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(5);
     // what was learned today counts
     d = { ...d, reviews: [{ cardId: 'a2-0', deckId: 'a2', at: startOfDay(NOW) + 1000, grade: 3 }], cards: d.cards.map((c) => (c.id === 'a2-0' ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)) };
-    expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(3);
-    // the root limit (settings.newPerDay) still caps everything
+    expect(studyQueue(d, `g:${alg}`, NOW).filter((c) => c.deckId === 'a2')).toHaveLength(3);
+    // the root limit (settings.newPerDay) caps every set without a limit of its own
     d = setOptions(d, 'root', { newPerDay: 2 });
     expect(d.settings.newPerDay).toBe(2);
-    expect(studyQueue(d, '', NOW)).toHaveLength(1);
+    expect(studyQueue(d, '', NOW).filter((c) => c.deckId === 't')).toHaveLength(2);
+  });
+
+  it('raising a limit after the day\'s cards are done adds the difference', async () => {
+    const { setTodayLimits } = await import('../src/lib/studyOptions');
+    let { d } = sample();
+    d = { ...d, cards: [...d.cards, ...Array.from({ length: 60 }, (_, i) => fresh(`x-${i}`, 't', 100 + i))] };
+    // 20 new cards of t learned today: All sets' 20 is used up
+    const learned = d.cards.filter((c) => c.deckId === 't').slice(0, 20);
+    const ids = new Set(learned.map((c) => c.id));
+    d = {
+      ...d,
+      reviews: learned.map((c, i) => ({ cardId: c.id, deckId: 't', at: startOfDay(NOW) + 1000 + i, grade: 3 as const })),
+      cards: d.cards.map((c) => (ids.has(c.id) ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)),
+    };
+    expect(studyQueue(d, 't', NOW)).toHaveLength(0);
+    expect(studyQueue(d, '', NOW)).toHaveLength(0);
+    // 50 for today only → 30 more
+    let e = setTodayLimits(d, 't', { newPerDay: 50 }, NOW);
+    expect(studyQueue(e, 't', NOW)).toHaveLength(30);
+    expect(studyQueue(e, '', NOW).filter((c) => c.deckId === 't')).toHaveLength(30);
+    // the other sets still share All sets' 20 (t's cards no longer count there)
+    expect(studyQueue(e, '', NOW).filter((c) => c.deckId !== 't')).toHaveLength(20);
+    // the same with the general limit
+    e = setOptions(d, 't', { newPerDay: 50 });
+    expect(studyQueue(e, 't', NOW)).toHaveLength(30);
+    // and raising All sets itself
+    e = setTodayLimits(d, 'root', { newPerDay: 50 }, NOW);
+    expect(studyQueue(e, '', NOW)).toHaveLength(30);
   });
 
   it('review limits, order, types and leeches', () => {

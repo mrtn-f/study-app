@@ -3,8 +3,11 @@
  *
  * Where a value comes from:
  *   - Daily limits (new cards / reviews per day) are budgets: a limit set on a level caps everything below it together.
- *     "All sets" (settings.newPerDay + settings.study) caps everything; a superset with its own limit caps its sets
- *     together; a set with its own limit caps only itself. A card is taken only while every level above it has room.
+ *     "All sets" (settings.newPerDay + settings.study) caps every set without a limit of its own; a superset with its
+ *     own limit caps its sets together; a set with its own limit caps only itself. The nearest level with its own
+ *     limit decides (higher or lower than the levels above): raising a set's limit gives it more cards even when
+ *     "All sets" is used up, and what it studies no longer counts toward the levels above. Raising a limit after the
+ *     day's cards are done adds the difference: what was studied today counts against the new limit.
  *   - A level's daily limits can also be changed for today only ("Only today", studyToday): on that day they replace
  *     the level's usual limits, from the next day on the usual ones hold again.
  *   - Every other option is inherited: the set's own value, else the nearest superset above with one, else "All sets",
@@ -259,8 +262,16 @@ function rand(id: string, day: number): number {
   return ((h >>> 0) % 100000) / 100000;
 }
 
-/** budget levels a set belongs to: the set, its supersets, root */
-const budgetChain = (d: Dataset, deck: Deck): OptionsOwner[] => ownerChain(d, deck.id);
+/** a level sets a daily limit itself (usual or today only); "All sets" always does */
+const setsLimit = (d: Dataset, o: OptionsOwner, key: LimitKey, now: number) =>
+  o === 'root' || todayLimits(d, o, now)[key] !== undefined || ownOptions(d, o)[key] !== undefined;
+
+/** budget levels of a set for one limit: the set, its supersets, root, up to the nearest one that sets the limit */
+function budgetChain(d: Dataset, deck: Deck, key: LimitKey, now: number): OptionsOwner[] {
+  const chain = ownerChain(d, deck.id);
+  const i = chain.findIndex((o) => setsLimit(d, o, key, now));
+  return i < 0 ? chain : chain.slice(0, i + 1);
+}
 
 /** a card is a leech once it has been forgotten this many times (0 = never); leeches are left out of reviews */
 export const isLeech = (c: Card, lapses: number) => lapses > 0 && c.srs.lapses >= lapses;
@@ -285,14 +296,20 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
   const usedNew = new Map<string, number>();
   const usedRev = new Map<string, number>();
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+  const chains = new Map<string, OptionsOwner[]>();
+  const chainOf = (deck: Deck | undefined, key: LimitKey): OptionsOwner[] => {
+    if (!deck) return ['root'];
+    const k = `${key}:${deck.id}`;
+    if (!chains.has(k)) chains.set(k, budgetChain(d, deck, key, now));
+    return chains.get(k)!;
+  };
   for (const r of d.reviews) {
     if (r.at < t0) continue;
     const deck = deckById.get(r.deckId);
-    const chain = deck ? budgetChain(d, deck) : ['root'];
-    if (firstAt.get(r.cardId) === r.at) chain.forEach((o) => bump(usedNew, o));
+    if (firstAt.get(r.cardId) === r.at) chainOf(deck, 'newPerDay').forEach((o) => bump(usedNew, o));
     else if (firstAt.get(r.cardId)! < t0 && !reviewedToday.has(r.cardId)) {
       reviewedToday.add(r.cardId);
-      chain.forEach((o) => bump(usedRev, o));
+      chainOf(deck, 'reviewsPerDay').forEach((o) => bump(usedRev, o));
     }
   }
 
@@ -312,11 +329,12 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
   for (const deck of decks) {
     const o = effectiveOptions(d, deck.id);
     const types = new Set(o.types);
-    const chain = budgetChain(d, deck);
+    const newChain = chainOf(deck, 'newPerDay');
+    const revChain = chainOf(deck, 'reviewsPerDay');
     for (const c of d.cards) {
       if (c.deckId !== deck.id || !types.has(c.type)) continue;
-      if (isNew(c)) newCands.push({ c, chain, key: o.newOrder === 'random' ? rand(c.id, day) : c.createdAt });
-      else if (isDue(c, now) && !isLeech(c, o.leechLapses)) dueCands.push({ c, chain });
+      if (isNew(c)) newCands.push({ c, chain: newChain, key: o.newOrder === 'random' ? rand(c.id, day) : c.createdAt });
+      else if (isDue(c, now) && !isLeech(c, o.leechLapses)) dueCands.push({ c, chain: revChain });
     }
   }
 

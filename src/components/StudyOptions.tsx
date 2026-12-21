@@ -160,7 +160,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
     );
   };
 
-  /** a daily budget: shown with the nearest level above that limits it */
+  /** a daily budget: shown with the nearest level above that limits it (a level's own limit replaces it) */
   const limitDesc = (key: 'newPerDay' | 'reviewsPerDay', what: string) => {
     const cap = parents.find((o) => {
       const v = ownOptions(data, o)[key];
@@ -169,9 +169,10 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
     const capV = cap ? (ownOptions(data, cap)[key] as number) : undefined;
     const base =
       owner === 'root'
-        ? `How many ${what} you get each day over all sets together.`
-        : `Caps this ${kind}${owner.startsWith('g:') ? ' and everything inside it together' : ''}. Empty = no own limit.`;
-    return cap && !isRoot ? `${base} Also within ${ownerTitle(data, cap)}’s ${capV} a day.` : base;
+        ? `How many ${what} you get each day over all sets without a limit of their own.`
+        : `Caps this ${kind}${owner.startsWith('g:') ? ' and everything inside it together' : ''}, higher or lower than the levels above.`;
+    if (isRoot || !cap) return isRoot ? base : `${base} Empty = no own limit.`;
+    return own[key] !== undefined ? `${base} Replaces ${ownerTitle(data, cap)}’s ${capV} a day here.` : `${base} Empty = within ${ownerTitle(data, cap)}’s ${capV} a day.`;
   };
 
   // "Only today": today's own limits replace the usual ones until midnight
