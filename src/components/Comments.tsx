@@ -21,7 +21,7 @@ import { isMacPlatform } from '../lib/platform';
 import { toast } from './Toast';
 import { imageSrc, renderMarkdown } from '../lib/markdown';
 import '../styles/comments.css';
-import { ClaudeMark, askAboutSelection } from './AskClaude';
+import { ClaudeMark, askAboutSelection, askFollowUpOnComment } from './AskClaude';
 import { addComment, anchorAt, onWhat, picKey, picLabel, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
 import { confirmDialog } from './Confirm';
 
@@ -141,6 +141,7 @@ export function CommentSidebar({ item }: { item: Item }) {
               {c.ai && (
                 <p className="cm-ai-q">
                   <ClaudeMark size={12} /> {c.ai.q}
+                  {c.ai.more?.length ? <span className="cm-hist-n"> · +{c.ai.more.length} follow-up{c.ai.more.length > 1 ? 's' : ''}</span> : null}
                 </p>
               )}
               <p className="cm-text">{c.text || <i className="muted">(empty)</i>}</p>
@@ -841,6 +842,10 @@ export function CommentColumn({
             onActive(null);
           }}
           onDelete={() => drop(c)}
+          onFollowUp={() => {
+            const el = els.current[c.id];
+            if (el) askFollowUpOnComment(itemId, c, el.getBoundingClientRect());
+          }}
         />
       ))}
       {!mini && showResolved && (
@@ -879,9 +884,12 @@ function Block({
   onResolve,
   onDelete,
   onUnderline,
+  onFollowUp,
   mini,
 }: {
   mini: boolean;
+  /** an AI comment: reopen the conversation to ask Claude a follow-up question */
+  onFollowUp: () => void;
   onUnderline: (always: boolean) => void;
   c: NoteComment;
   top: number;
@@ -924,6 +932,8 @@ function Block({
   const aiRef = useRef<HTMLDivElement>(null);
   const [aiLong, setAiLong] = useState(false);
   const aiHtml = useMemo(() => (c.ai ? renderMarkdown(c.text) : ''), [c.ai, c.text]);
+  const more = c.ai?.more ?? [];
+  const moreHtml = useMemo(() => (open ? more.map((t) => renderMarkdown(t.a)) : []), [open, more]);
   useLayoutEffect(() => {
     const el = aiRef.current;
     if (!el || open) return;
@@ -1020,13 +1030,33 @@ function Block({
         </>
       ) : c.ai ? (
         <>
-          <div ref={aiRef} className={`cm-text cm-ai-a md ${open ? 'open' : ''}`} dangerouslySetInnerHTML={{ __html: aiHtml }} />
-          {(aiLong || open) && (
+          <div
+            ref={aiRef}
+            className={`cm-text cm-ai-a md ${open ? 'open' : ''} ${aiLong || more.length ? 'can-open' : ''}`}
+            dangerouslySetInnerHTML={{ __html: aiHtml }}
+            onClick={(e) => {
+              // a click on the answer opens it (and its follow-ups) / folds it again
+              if ((e.target as HTMLElement).closest('a,button') || !(aiLong || more.length || open)) return;
+              e.stopPropagation();
+              if (!window.getSelection()?.toString()) setOpen(!open);
+            }}
+          />
+          {open &&
+            more.map((t, i) => (
+              <div key={i} className="cm-follow">
+                <p className="cm-follow-q">
+                  <span className="cm-follow-tag">Follow-up</span>
+                  <b>{t.q}</b>
+                </p>
+                <div className="cm-text cm-ai-a open md" dangerouslySetInnerHTML={{ __html: moreHtml[i] ?? '' }} />
+              </div>
+            ))}
+          {(aiLong || open || more.length > 0) && (
             <button className={`cm-more ${open ? 'less' : ''}`} onClick={(e) => (e.stopPropagation(), setOpen(!open))} onDoubleClick={(e) => e.stopPropagation()}>
-              {open ? 'less' : 'more'}
+              {open ? 'less' : more.length ? `${aiLong ? 'more · ' : ''}${more.length} follow-up${more.length > 1 ? 's' : ''}` : 'more'}
             </button>
           )}
-          <AiFoot c={c} onResolve={onResolve} onDelete={onDelete} onEdit={onEdit} />
+          <AiFoot c={c} onResolve={onResolve} onDelete={onDelete} onEdit={onEdit} onFollowUp={onFollowUp} />
         </>
       ) : (
         <>
@@ -1066,11 +1096,16 @@ function Block({
 }
 
 /** the foot of a question to Claude: when, and the same tools as a comment */
-function AiFoot({ c, onResolve, onDelete, onEdit }: { c: NoteComment; onResolve: () => void | Promise<void>; onDelete: () => void; onEdit: () => void }) {
+function AiFoot({ c, onResolve, onDelete, onEdit, onFollowUp }: { c: NoteComment; onResolve: () => void | Promise<void>; onDelete: () => void; onEdit: () => void; onFollowUp: () => void }) {
   return (
     <div className="cm-foot">
       <span className="cm-when">{whenLabel(c.updatedAt ?? c.createdAt)}</span>
       <span className="cm-tools">
+        {!c.resolved && (
+          <button className="cm-follow-btn" title="Ask Claude a follow-up question (saved in this comment)" onClick={(e) => (e.stopPropagation(), onFollowUp())} onDoubleClick={(e) => e.stopPropagation()}>
+            <ClaudeMark size={12} /> Follow up
+          </button>
+        )}
         {!c.resolved && (
           <IconBtn label="Edit the answer" onClick={onEdit}>
             <path d="M4 20h4L19 9l-4-4L4 16z M14 6l4 4" />

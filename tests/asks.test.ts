@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askLine, asksOf, cardText, deckAskCount, parseSummary, removeAsk, saveAsk, type AskTarget } from '../src/lib/asks';
+import { askLine, asksOf, cardText, deckAskCount, historyFor, moreOf, parseSummary, removeAsk, saveAsk, turnsOf, type AskTarget } from '../src/lib/asks';
 import { parseCardMarkdown, toCardMarkdown } from '../src/lib/cardFormat';
 import { importParsed, newSrs } from '../src/lib/importers';
 import { quizFromMarkdown } from '../src/lib/quizzes';
@@ -95,5 +95,62 @@ describe('answers saved as comments', () => {
     expect(commentBody(c)).toBe('Asked Claude: Why? — Because.');
     expect(commentBody({ text: 'plain' })).toBe('plain');
     expect(commentsMarkdown({ comments: [c] })).toContain('“the words”: Asked Claude: Why? — Because.');
+  });
+});
+
+describe('follow-up questions', () => {
+  it('a conversation is the first question + answer, then the follow-ups', () => {
+    const n = { q: 'Why?', a: 'Because.', more: [{ q: 'And then?', a: 'Then this.', at: 5 }] };
+    expect(turnsOf(n)).toEqual([
+      { q: 'Why?', a: 'Because.' },
+      { q: 'And then?', a: 'Then this.' },
+    ]);
+    expect(turnsOf({ q: 'Q', a: 'A' })).toEqual([{ q: 'Q', a: 'A' }]);
+  });
+
+  it('stores the follow-ups and keeps the time of the ones already saved', () => {
+    const turns = [
+      { q: 'Why?', a: 'Because.' },
+      { q: 'And then?', a: 'Then this.' },
+      { q: 'Last?', a: 'Yes.' },
+    ];
+    expect(moreOf(turns, [{ q: 'And then?', a: 'Then this.', at: 5 }], 99)).toEqual([
+      { q: 'And then?', a: 'Then this.', at: 5 },
+      { q: 'Last?', a: 'Yes.', at: 99 },
+    ]);
+    expect(moreOf(turns.slice(0, 1))).toBeUndefined();
+  });
+
+  it('sends the newest turns and always the first one when the conversation is long', () => {
+    const long = 'x'.repeat(10_000);
+    const turns = [{ q: 'First', a: 'a' }, ...[1, 2, 3, 4].map((i) => ({ q: `Q${i}`, a: long }))];
+    const h = historyFor(turns, 25_000);
+    expect(h[0].q).toBe('First');
+    expect(h.map((t) => t.q)).toEqual(['First', 'Q3', 'Q4']);
+  });
+
+  it('round-trips in Card Markdown as @followup lines', () => {
+    const asks = [{ q: 'Why?', a: 'Because.', more: [{ q: 'And then?', a: 'Line 1\nLine 2' }] }, { q: 'Other', a: 'Yes.' }];
+    const c = { ...card('c1'), asks: asks.map((a, i) => ({ ...a, id: `a${i}`, at: i, ...(a.more ? { more: a.more.map((t) => ({ ...t, at: 1 })) } : {}) })) };
+    const md = toCardMarkdown({ deck: 'Set' }, [c], () => undefined, { asks: true });
+    expect(md).toContain('@ask Why?\n@answer Because.\n@followup And then?\n@answer Line 1\n@answer Line 2\n@ask Other');
+    expect(parseCardMarkdown(md).cards[0].asks).toEqual(asks);
+    const { cards } = importParsed(emptyDataset(), parseCardMarkdown(md), {});
+    expect(cards[0].asks?.[0].more?.[0]).toMatchObject({ q: 'And then?', a: 'Line 1\nLine 2' });
+  });
+
+  it('lists follow-ups in one-line summaries and comment exports', async () => {
+    const { commentBody } = await import('../src/lib/comments');
+    expect(askLine({ id: 'a', q: 'Why?', a: 'Because.', at: 0, more: [{ q: 'And?', a: 'So.', at: 1 }] })).toBe('Why? → Because. | follow-up: And? → So.');
+    expect(commentBody({ text: 'Because.', ai: { q: 'Why?', more: [{ q: 'And?', a: 'So.', at: 1 }] } })).toBe('Asked Claude: Why? — Because.\nFollow-up: And? — So.');
+  });
+
+  it('puts the earlier conversation into the prompt of a follow-up', async () => {
+    const { askPrompt } = await import('../server/claude');
+    const p = askPrompt({ question: 'And then?', about: 'selection', selection: 'words', history: [{ q: 'Why?', a: 'Because.' }] });
+    expect(p.prompt).toContain('<earlier_conversation>');
+    expect(p.prompt).toContain('<your_answer>\nBecause.\n</your_answer>');
+    expect(p.prompt).toMatch(/The student follows up: And then\?$/);
+    expect(askPrompt({ question: 'Why?', about: 'card' }).prompt).not.toContain('earlier_conversation');
   });
 });

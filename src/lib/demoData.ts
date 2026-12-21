@@ -310,6 +310,9 @@ export function demoDataset(): Dataset {
       { id: uid('cm'), quote: 'Water is split', prefix: 'thylakoidmembranes.', text: 'Photolysis! Asked in last year’s exam.', createdAt: now - 3e6 },
       { id: uid('cm'), quote: 'Water is split', prefix: 'thylakoidmembranes.', text: 'Also: the oxygen we breathe comes from this water, not from the CO₂. The electrons from the split water refill photosystem II, the protons build up the gradient that ATP synthase uses, and the O₂ is a by-product that leaves through the stomata. Worth drawing once as a diagram with all three outputs.', createdAt: now - 2.6e6 },
       { id: uid('cm'), quote: 'RuBisCO', text: 'Look up why it is so slow (and binds O₂ too).', createdAt: now - 9e5, hoverOnly: true },
+      // a question asked Claude about these words, with a follow-up asked after it (NoteComment.ai.more)
+      { id: uid('cm'), quote: 'RuBisCO', text: '**RuBisCO** fixes CO₂ onto RuBP in the Calvin cycle. It is slow (only a few reactions per second) and often grabs **O₂** instead of CO₂, which starts *photorespiration* and wastes energy.', createdAt: now - 8e5,
+        ai: { q: 'Why is RuBisCO considered inefficient?', more: [{ q: 'How do C4 plants get around that?', a: 'They first fix CO₂ in mesophyll cells with **PEP carboxylase** (which ignores O₂), then pump it into bundle-sheath cells, so RuBisCO there sees a lot of CO₂ and little O₂.', at: now - 7e5 }] } },
       { id: uid('cm'), quote: 'stroma', text: 'Stroma ≠ stoma! (stoma = leaf pore)', createdAt: now - 8e6, resolved: true, resolvedAt: now - 2e6 },
     ],
     deletedComments: [{ id: uid('cm'), quote: 'chlorophyll', text: 'Old note: check the absorption spectrum figure.', createdAt: now - 9e6, deletedAt: now - 1.5e6 }] };

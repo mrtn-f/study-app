@@ -278,6 +278,8 @@ export interface AskRequestBody {
   page?: number;
   /** the document asked about, or the lecture / document added as context with the checkbox */
   docs?: { title: string; kind: 'note' | 'pdf'; text: string }[];
+  /** a follow-up: the questions asked before in this conversation and Claude's answers, oldest first */
+  history?: { q: string; a: string }[];
 }
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '\n[…]' : s);
@@ -301,7 +303,12 @@ Answer in the language the question is written in. No greeting, no closing remar
   else if (r.page && r.about === 'document') parts.push(`(The student is reading page ${r.page} of the PDF.)`);
   if (r.image) parts.push(`(The picture${r.image.name ? ` “${r.image.name.replace(/"/g, "'")}”` : ''} is attached as an image.)`);
   for (const d of r.docs ?? []) parts.push(`<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${clip(d.text, Math.floor(150_000 / Math.max(1, r.docs!.length)))}\n</document>`);
-  return { system, prompt: `${parts.join('\n\n')}\n\nThe student asks: ${r.question.trim().slice(0, 4000)}` };
+  const earlier = (r.history ?? []).filter((t) => t && typeof t.q === 'string' && typeof t.a === 'string').slice(-12);
+  if (earlier.length)
+    parts.push(
+      `<earlier_conversation>\n${earlier.map((t) => `<question>\n${clip(t.q, 4000)}\n</question>\n<your_answer>\n${clip(t.a, 12_000)}\n</your_answer>`).join('\n')}\n</earlier_conversation>\n(This is a follow-up: build on your earlier answers instead of repeating them.)`,
+    );
+  return { system, prompt: `${parts.join('\n\n')}\n\nThe student ${earlier.length ? 'follows up' : 'asks'}: ${r.question.trim().slice(0, 4000)}` };
 }
 
 export function askSummaryPrompt(r: { question: string; answer: string }): { system: string; prompt: string } {

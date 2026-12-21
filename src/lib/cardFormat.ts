@@ -21,6 +21,7 @@
  *   = false
  *   @ask Why can't a rotation have one?        ← a question asked Claude about the card, saved (optional on export)
  *   @answer A rotation turns every vector …    ← its answer (one @answer line per line)
+ *   @followup And a reflection?                ← a follow-up question asked after it, its @answer lines below it
  *
  * Pure TypeScript (no DOM): used by the app, the Claude connector and the tests.
  */
@@ -45,7 +46,7 @@ export interface ParsedCard {
   tags?: string[];
   sourceRef?: ParsedSourceRef;
   /** saved "Ask Claude" questions (@ask / @answer lines) */
-  asks?: { q: string; a: string }[];
+  asks?: { q: string; a: string; more?: { q: string; a: string }[] }[];
   /** 1-based line of the card heading */
   line: number;
 }
@@ -182,13 +183,17 @@ export function parseCardMarkdown(text: string): ParseResult {
           inExpl = true;
           continue;
         }
-        const ak = /^@(ask|answer)\b\s?:?\s?(.*)$/i.exec(l);
+        const ak = /^@(ask|answer|followup|follow-up)\b\s?:?\s?(.*)$/i.exec(l);
         if (ak) {
           const asks = (card.asks ??= []);
-          if (ak[1].toLowerCase() === 'ask') asks.push({ q: ak[2].trim(), a: '' });
-          else if (asks.length) {
-            const last = asks[asks.length - 1];
-            last.a = last.a ? `${last.a}\n${ak[2]}` : ak[2];
+          const kind = ak[1].toLowerCase();
+          const last = asks[asks.length - 1];
+          if (kind === 'ask') asks.push({ q: ak[2].trim(), a: '' });
+          else if (kind !== 'answer') last && (last.more ??= []).push({ q: ak[2].trim(), a: '' });
+          else if (last) {
+            // the answer belongs to the latest follow-up, else to the question itself
+            const to = last.more?.length ? last.more[last.more.length - 1] : last;
+            to.a = to.a ? `${to.a}\n${ak[2]}` : ak[2];
           }
           inExpl = false;
           continue;
@@ -249,7 +254,13 @@ export function parseCardMarkdown(text: string): ParseResult {
       card.front = join([headText, ...plain]);
       if (card.truth === undefined) errors.push({ line: b.line, message: 'Add "= true" or "= false"' });
     }
-    if (card.asks) card.asks = card.asks.filter((x) => x.q && x.a.trim()).map((x) => ({ q: x.q, a: x.a.replace(/\s+$/, '') }));
+    if (card.asks)
+      card.asks = card.asks
+        .filter((x) => x.q && x.a.trim())
+        .map((x) => {
+          const more = (x.more ?? []).filter((t) => t.q && t.a.trim()).map((t) => ({ q: t.q, a: t.a.replace(/\s+$/, '') }));
+          return { q: x.q, a: x.a.replace(/\s+$/, ''), ...(more.length ? { more } : {}) };
+        });
     if (!card.asks?.length) delete card.asks;
     if (!card.front) continue;
     cards.push(card);
@@ -272,7 +283,7 @@ function sourceToRef(s: CardSource | undefined, defaultTitle: string | undefined
 /** cards → Card Markdown (download / export / Deck Tailor round trip) */
 export function toCardMarkdown(
   meta: SetMeta,
-  cards: (Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint' | 'tags' | 'source'> & { asks?: { q: string; a: string }[] })[],
+  cards: (Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint' | 'tags' | 'source'> & { asks?: { q: string; a: string; more?: { q: string; a: string }[] }[] })[],
   titleOf: (id: string) => string | undefined = () => undefined,
   /** also write the saved "Ask Claude" questions (@ask / @answer) */
   opts: { asks?: boolean } = {},
@@ -311,7 +322,9 @@ export function toCardMarkdown(
     if (ref) lines.push(`@source ${ref}`);
     if (c.tags?.length) lines.push(`@tags ${c.tags.join(', ')}`);
     if (opts.asks)
-      for (const a of c.asks ?? []) lines.push(`@ask ${a.q.replace(/\s*\n\s*/g, ' ')}`, ...a.a.split('\n').map((x) => (x ? `@answer ${x}` : '@answer')));
+      for (const a of c.asks ?? [])
+        for (const [i, t] of [a, ...(a.more ?? [])].entries())
+          lines.push(`${i ? '@followup' : '@ask'} ${t.q.replace(/\s*\n\s*/g, ' ')}`, ...t.a.split('\n').map((x) => (x ? `@answer ${x}` : '@answer')));
     out.push(lines.join('\n') + '\n');
   }
   return out.join('\n');

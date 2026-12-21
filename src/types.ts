@@ -155,7 +155,7 @@ export interface NoteComment {
   /** the checkbox top right of the block is off: its words are underlined only while the block is hovered / active */
   hoverOnly?: boolean;
   /** a question asked Claude about these words, saved with the bookmark: `text` is Claude's answer (Markdown) */
-  ai?: { q: string; short?: boolean };
+  ai?: { q: string; short?: boolean; more?: AskTurn[] };
   /** a comment on a picture instead of words (notes, pages): the picture's own source (`picKey`: 'file:<id>', a URL, or
    *  'h:<hash>' for a long data: URL) and which one of the pictures with that source it is (0 = the first); `quote` is
    *  then just its label (header / alt text or "Picture") and nothing is underlined */
@@ -220,6 +220,13 @@ export interface Item {
   asks?: AskNote[];
 }
 
+/** one follow-up question to Claude and its answer (Markdown), kept under the first question of an AskNote / AI comment */
+export interface AskTurn {
+  q: string;
+  a: string;
+  at: number;
+}
+
 /** a question asked Claude about a card, quiz question or document, saved with its answer (components/AskClaude.tsx) */
 export interface AskNote {
   id: string;
@@ -234,6 +241,8 @@ export interface AskNote {
   page?: number;
   /** saved as Claude's shorter summary of the question and answer */
   short?: boolean;
+  /** follow-up questions asked after the first one, oldest first (the first question + answer are q / a) */
+  more?: AskTurn[];
 }
 
 /* ---------------------------------------------------------------- flashcards */

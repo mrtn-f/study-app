@@ -496,7 +496,12 @@ is under 1140 px; a box grows towards the card) and `AskRow` (below a document's
 document). **A question about selected words is saved as a comment** on them instead: `AskOpen.cm` (notes: quote + prefix
 from `CommentHandle.anchor()` / `anchorOf` in TextComments; PDFs: page + rects), `NoteComment.ai = { q, short? }` with the
 answer as `text` (Markdown, rendered in the block under an "Asked Claude" tag, terracotta bar; `commentBody` for
-lists / exports / the connector). Server: `askPrompt` /
+lists / exports / the connector). **Follow-ups**: after an answer the field moves below the bubble and asks a follow-up
+(`history` = earlier turns, `historyFor` in lib/asks.ts → `<earlier_conversation>` in `askPrompt`); the conversation is
+saved as one thing: first Q / A as before, the rest in `AskNote.more` / `NoteComment.ai.more` (`AskTurn`, `moreOf`); once
+saved, each new follow-up is stored at once. "Follow up" on an AI comment's foot (`askFollowUpOnComment`) or a saved box
+reopens it (`AskOpen.thread`); an AI comment lists its follow-ups under the first answer when opened (click the answer or
+"n follow-ups"). Card Markdown: `@followup` lines with their own `@answer` lines. Server: `askPrompt` /
 `askSummaryPrompt` in server/claude.ts; the demo answers with `sampleAnswer`; the device says "runs on your Mac".
 Card Markdown: `@ask` / `@answer` lines (`toCardMarkdown(…, {asks})`; set download asks first via `chooseDialog`; the
 deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContext`) / "… the selection".
