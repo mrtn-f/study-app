@@ -1138,6 +1138,127 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .cx-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .cx-note { margin: 10px 2px 0; }
 
+/* ---------------------------------------------------------------- where you left off (components/LeftOff.tsx) */
+.nb-scroll { position: relative; }
+.lo-mark {
+  position: absolute;
+  height: 0;
+  z-index: 4;
+  pointer-events: none;
+  --lo: var(--accent);
+}
+.lo-line {
+  position: absolute;
+  left: -14px;
+  right: -10px;
+  top: -1.5px;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--lo) 6%, var(--lo) 94%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--lo) 70%, transparent), 0 0 2px var(--lo);
+}
+/* the soft band the line glows in */
+.lo-line::before {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
+  border-radius: 10px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lo) 16%, transparent) 10%, color-mix(in srgb, var(--lo) 16%, transparent) 90%, transparent);
+}
+.lo-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 4px 5px 4px 9px;
+  border-radius: 11px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--primary-ink);
+  background: var(--primary-bg);
+  box-shadow: 0 6px 18px -6px #0006, 0 0 0 1px #0000000f;
+  pointer-events: auto;
+  transform-origin: 0 50%;
+  animation: loPop 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+/* the bubble's tail, pointing back along the line */
+.lo-bubble::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  background: inherit;
+  transform: rotate(45deg);
+  border-radius: 0 0 0 3px;
+  z-index: -1;
+}
+.lo-bubble b { font-weight: 650; }
+.lo-when { opacity: 0.62; font-weight: 500; }
+.lo-x {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.lo-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
+.lo-mark.flash .lo-line { animation: loPulse 1.4s ease-out 0.35s 2; }
+.lo-mark.flash .lo-bubble { animation: loPop 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both, loNudge 0.6s ease 0.45s 2; }
+@keyframes loPop { from { opacity: 0; transform: translateX(-6px) scale(0.8); } }
+@keyframes loNudge { 50% { transform: translateX(5px); } }
+@keyframes loPulse { 0%, 100% { opacity: 1; } 40% { opacity: 0.35; transform: scaleY(2.2); } }
+
+/* the pill at the pane's edge while the line is out of sight */
+.lo-pill {
+  position: fixed;
+  z-index: 60;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  color: var(--primary-ink);
+  background: var(--primary-bg);
+  box-shadow: 0 10px 26px -10px #0008, 0 0 0 1px #00000014;
+  font-size: 12.5px;
+  animation: loPill 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.lo-pill.up { animation-name: loPillUp; }
+.lo-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  padding: 6px 6px 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.lo-go:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.lo-pill .lo-x { margin-right: 4px; }
+@keyframes loPill { from { opacity: 0; transform: translate(-50%, 10px) scale(0.9); } }
+@keyframes loPillUp { from { opacity: 0; transform: translate(-50%, -10px) scale(0.9); } }
+@media (prefers-reduced-motion: reduce) {
+  .lo-bubble, .lo-pill, .lo-mark.flash .lo-line, .lo-mark.flash .lo-bubble { animation: none; }
+}
+@media print { .lo-mark, .lo-pill { display: none; } }
 /* Review options → Daily limits: General / Only today */
 .so-sec-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 2px; }
 .so-sec-row .so-sec { margin: 0; }

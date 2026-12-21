@@ -113,7 +113,7 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
             {sideItem.kind === 'pdf' ? (
               <PdfView item={sideItem} anchor={side!.anchor} nonce={side!.nonce} active />
             ) : (
-              <NoteView item={sideItem} anchor={side!.anchor} nonce={side!.nonce} onWiki={onWiki} narrow />
+              <NoteView item={sideItem} anchor={side!.anchor} nonce={side!.nonce} onWiki={onWiki} narrow leftOff={false} />
             )}
           </div>
         </aside>

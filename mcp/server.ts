@@ -6,6 +6,7 @@
  *
  * Build: npm run build:mcp → mcp/study-mcp.mjs. Register: see docs/CONNECTOR.md.
  */
+import { ago, describeLeftOff } from '../src/lib/leftOff';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -39,6 +40,9 @@ import { fetchCloudFile, syncStatus } from '../server/sync';
 import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
+/** "· left off page 12 (middle), 2 h ago" (lib/leftOff.ts) */
+const leftOffNote = (i: Item) => (i.leftOff ? ` · left off ${describeLeftOff(i.leftOff)}, ${ago(i.leftOff.at)}` : '');
+
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
 collections, a separate space; write them with notes_write_note; a note the user is still writing in the ⌘N side window
 is a draft, saved only once it has text, and left out of study_overview until kept), flashcard sets with spaced repetition, grouped into nested supersets (e.g. "Uni / Semester 3 /
@@ -94,6 +98,9 @@ from here, rewrite it with notes_write_note.
 Sections can be folded under their heading in the app; a folded section can be locked (padlock), which keeps it folded
 every time the note / page opens ("kept folded" in study_overview). Renaming a heading drops its lock, so keep the
 headings of locked sections when rewriting a note unless the user asks otherwise.
+The app remembers where the user stopped reading each note, page, PDF and notebook (a highlighted "You left off here"
+line when it opens again, ⌘K "Jump to where you left off"); study_overview shows it as "left off …" (a page number or the
+first words of the paragraph). Use it to answer "where was I?" or to quiz on what was read so far; it can't be set here.
 Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting that also beautifies each letter); notes_read shows a notebook's
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
@@ -205,12 +212,12 @@ server.registerTool(
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
       const kept = (i.foldLocks ?? []).map((k) => k.replace(/^H\d:/, '').replace(/:\d+$/, ''));
       const cm = (i.comments ?? []).filter((c) => !c.resolved).length;
-      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}`);
+      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}${leftOffNote(i)}`);
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
     const pinRank = new Map(sortPinned(pages).map((x, k) => [x.id, k + 1]));
-    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ` · pinned #${pinRank.get(i.id)}` : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}${i.comments?.some((c) => !c.resolved) ? ` · ${i.comments.filter((c) => !c.resolved).length} open comment(s)` : ''}`));
+    if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ` · pinned #${pinRank.get(i.id)}` : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}${leftOffNote(i)}${i.comments?.some((c) => !c.resolved) ? ` · ${i.comments.filter((c) => !c.resolved).length} open comment(s)` : ''}`));
     const opts = (o: string) => {
       const t = optionsSummary(d, o);
       return t ? ` · own review options: ${t}` : '';

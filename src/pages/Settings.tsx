@@ -3,6 +3,7 @@
  * Launcher) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
  * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the MyCalendar habit, backups.
  */
+import { LEFT_OFF_KEY, leftOffShown } from '../lib/leftOff';
 import { LogoSettings } from '../components/AppLogo';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PaperPicker, usePapers } from '../components/PaperPicker';
@@ -1062,6 +1063,7 @@ function DemoSettings() {
 function NoteSettings() {
   const { ui, setUi } = useUi();
   const spacing = ui['notes.lineSpacing'] === 'roomy' ? 'roomy' : 'tight';
+  const leftOff = leftOffShown(ui);
   return (
     <section className="set-group" data-sid="notes">
       <h2>Notes</h2>
@@ -1078,6 +1080,23 @@ function NoteSettings() {
           {(['tight', 'roomy'] as const).map((v) => (
             <button key={v} role="radio" aria-checked={spacing === v} className={spacing === v ? 'on' : ''} onClick={() => setUi('notes.lineSpacing', v)}>
               {v === 'tight' ? 'Tight' : 'Roomy'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row" data-sid="left-off">
+        <div>
+          <b>Where you left off</b>
+          <p className="muted">
+            {leftOff
+              ? 'Notes, pages, PDFs and notebooks show a highlighted line with a bubble where you stopped reading when you last closed them or left their tab. ⌘K “Jump to where you left off” takes you there.'
+              : 'Hidden. The spot is still remembered, so switching this back on shows it again.'}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Where you left off">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={leftOff === v} className={leftOff === v ? 'on' : ''} onClick={() => setUi(LEFT_OFF_KEY, v ? '1' : '0')}>
+              {v ? 'Show' : 'Hide'}
             </button>
           ))}
         </div>

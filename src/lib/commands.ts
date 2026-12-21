@@ -60,6 +60,8 @@ import { askAboutSelection, askFromContext } from '../components/AskClaude';
 import { askAboutPicture, commentOnPicture, copyPicture, pickedPicture } from '../components/PictureMenu';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 import { findIsOpen, findStep, openFind } from '../components/FindBar';
+import { canJumpToLeftOff, jumpToLeftOff } from '../components/LeftOff';
+import { LEFT_OFF_KEY, leftOffShown } from './leftOff';
 import { isMacPlatform } from './platform';
 const FMOD = isMacPlatform ? '⌘' : 'Ctrl+';
 
@@ -777,6 +779,27 @@ export const ACTIONS: Action[] = [
     keywords: 'comment annotate remark margin note feedback add new',
     run: () => {
       if (!commentOnSelection()) toast('Select some words in a note, page or PDF first, then run it again');
+    },
+  },
+  {
+    id: 'left-off-jump',
+    title: 'Jump to where you left off',
+    hint: 'The highlighted line where you stopped reading this document last time',
+    icon: 'clock',
+    keywords: 'left off last position resume continue reading where was i bookmark marker back spot',
+    when: () => canJumpToLeftOff(),
+    run: () => void jumpToLeftOff(),
+  },
+  {
+    id: 'left-off-toggle',
+    title: 'Show / hide where you left off',
+    hint: 'The line and bubble where you stopped reading (it is remembered either way; Settings → Notes)',
+    icon: 'clock',
+    keywords: 'left off marker line bubble last position reading hide show toggle setting',
+    run: (c) => {
+      const on = leftOffShown(c.data.settings.ui);
+      c.setUi(LEFT_OFF_KEY, on ? '0' : '1');
+      toast(on ? 'Left-off marker hidden' : 'Left-off marker shown');
     },
   },
   {

@@ -385,6 +385,7 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
         nonce={tab.nonce}
         onWiki={onWiki}
         narrow={narrow}
+        active={active}
         extra={
           <button className="tb-btn" title="Move to the Bin" aria-label="Delete page" onClick={() => deleteItem(update, item.id, item.title)}>
             <Icon name="trash" size={15} />

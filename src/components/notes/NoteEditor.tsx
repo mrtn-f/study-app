@@ -5,6 +5,7 @@
  * Pictures can be pasted or dropped, resized with their corner, or set free and moved anywhere; the drawing lies on
  * top of the page. Everything saves as you type.
  */
+import { LeftOff } from '../LeftOff';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../Comments';
 import { AskButton, AskRow, askAboutSelection } from '../AskClaude';
@@ -382,6 +383,7 @@ export function NoteEditor({
       <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
         <OverlayScroll target={scrollRef} bar={false} />
         {comments && <TextComments item={item} root={cm.root} host={cm.host} skip=".ne-title-row" pill={false} handle={cmHandle} />}
+        {comments && <LeftOff item={item} pane={cm.host} mode={{ kind: 'text', root: cm.root, skip: '.ne-title-row' }} />}
         <div
           className={`ne-page ${img ? 'img-on' : ''}`}
           ref={pageRef}
