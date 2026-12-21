@@ -589,3 +589,51 @@
 
 /* Ask Claude about a picture: the picture above the question */
 .ask-pic { display: block; max-width: 100%; max-height: 140px; margin: 2px 0 8px; border-radius: 10px; object-fit: contain; box-shadow: 0 0 0 1px var(--line-strong, #0002); }
+
+/* follow-up questions: the conversation in the bubble, the field below it */
+.ask-turn.follow {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, #d97757 35%, var(--line));
+}
+.ask-follow-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: #d97757;
+  background: color-mix(in srgb, #d97757 14%, transparent);
+}
+.ask-box-follow {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+.ask-box-fq {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ask-box-foot > span {
+  flex: 1;
+}
+.ask-box-foot button + button {
+  margin-left: 4px;
+}
+.ask-box-foot button[title^='Ask']:hover {
+  color: var(--text);
+}
+.ask-box-n {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: #d97757;
+  background: color-mix(in srgb, #d97757 14%, transparent);
+}
+/* a long conversation scrolls the whole pop instead of squashing its parts */
+.ask-pop > * {
+  flex-shrink: 0;
+}

@@ -98,7 +98,7 @@ export function quizFromMarkdown(d: Dataset, markdown: string, opts: { sources: 
       hint: p.hint,
       tags: p.tags,
       source: p.sourceRef ? resolveSource(p.sourceRef, d.items, main) : undefined,
-      ...(p.asks?.length ? { asks: p.asks.map((a, k) => ({ id: uid('ak'), q: a.q, a: a.a, at: Date.now() + k })) } : {}),
+      ...(p.asks?.length ? { asks: p.asks.map((a, k) => ({ id: uid('ak'), q: a.q, a: a.a, at: Date.now() + k, ...(a.more?.length ? { more: a.more.map((t) => ({ ...t, at: Date.now() + k })) } : {}) })) } : {}),
     })),
     createdAt: now,
     updatedAt: now,

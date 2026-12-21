@@ -35,7 +35,13 @@ for (const name of ['localStorage', 'sessionStorage'] as const) {
 }
 
 /** the browser preview's stand-in for Claude's answer in Ask Claude */
-function sampleAnswer(b: { question?: string; card?: string; selection?: string; image?: unknown; docs?: { title: string }[] }): string {
+function sampleAnswer(b: { question?: string; card?: string; selection?: string; image?: unknown; docs?: { title: string }[]; history?: unknown[] }): string {
+  if (b.history?.length)
+    return `A sample follow-up answer from the browser preview: in the app, Claude builds on the ${b.history.length === 1 ? 'first answer' : `${b.history.length} earlier answers`} here.
+
+- **In short:** if $Av = \\lambda v$, then also $A(2v) = \\lambda (2v)$, so every multiple of $v$ is an eigenvector too.
+
+You followed up: _${String(b.question ?? '').replace(/[_*]/g, '').slice(0, 200)}_`;
   const about = b.image ? 'this picture' : b.selection ? `the words you selected (“${b.selection.replace(/\s+/g, ' ').slice(0, 60)}${b.selection.length > 60 ? '…' : ''}”)` : b.card ? 'this card' : 'this document';
   const docs = b.docs?.length ? `\n\nI also read **${b.docs.map((d) => d.title).join(', ')}** for this.` : '';
   return `This is a sample answer from the browser preview: in the app, Claude answers here about ${about}.${docs}

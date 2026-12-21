@@ -21,8 +21,8 @@ import { addComment, patchComment, SHOW_KEY as COMMENTS_SHOW } from '../lib/comm
 import { useStore } from '../store';
 import { api } from '../lib/api';
 import { uid } from '../lib/ids';
-import { renderMarkdown } from '../lib/markdown';
-import { asksOf, cardText, removeAsk, saveAsk, type AskTarget } from '../lib/asks';
+import { imageSrc, renderMarkdown } from '../lib/markdown';
+import { asksOf, cardText, historyFor, moreOf, removeAsk, saveAsk, turnsOf, type AskTarget, type Turn } from '../lib/asks';
 import { readDocs } from '../lib/quizJobs';
 import { pictureData } from '../lib/pictureData';
 import { toast } from './Toast';
@@ -57,6 +57,9 @@ export interface AskOpen {
   cm?: AskAnchor;
   /** a picture in a note / page (picture menus, PictureMenu.tsx): sent to Claude as an image */
   image?: { src: string; name?: string };
+  /** reopens a saved conversation (an AI comment, a saved question) to ask follow-ups: its turns so far and the id it
+   *  is saved under, so each new answer is stored there at once */
+  thread?: { saved: string; turns: Turn[]; short?: boolean };
 }
 
 export interface AskAnchor {
@@ -101,6 +104,20 @@ export function askAboutSelection(over?: { text?: string; rect?: DOMRect; page?:
   if (!text.trim() || !itemId || !rect) return false;
   openAsk({ target: { kind: 'item', id: itemId }, anchor: rect, quote: text.trim().slice(0, 12_000), page, cm });
   return true;
+}
+
+/** reopens an AI comment (NoteComment.ai) as a conversation to ask follow-ups; each answer is stored in the comment */
+export function askFollowUpOnComment(itemId: string, c: NoteComment, anchor: DOMRect) {
+  if (!c.ai) return;
+  const pic = c.pic && !c.pic.startsWith('h:') ? { src: imageSrc(c.pic), name: c.quote } : undefined;
+  openAsk({
+    target: { kind: 'item', id: itemId },
+    anchor,
+    ...(pic ? { image: pic } : { quote: c.quote }),
+    page: c.page,
+    cm: { quote: c.quote, prefix: c.prefix, pic: c.pic, picN: c.picN, page: c.page, rects: c.rects },
+    thread: { saved: c.id, turns: turnsOf({ q: c.ai.q, a: c.text, more: c.ai.more }), short: c.ai.short },
+  });
 }
 
 /** ⌘K "Ask Claude…": the selection if there is one, else the card or document on screen */
@@ -212,13 +229,14 @@ function contextOf(d: Dataset, o: AskOpen): Ctx {
 
 /* ------------------------------------------------------------------ the host: prompt + answer bubble */
 
-type Phase = { k: 'ask' } | { k: 'wait'; q: string } | { k: 'answer'; q: string; a: string; saved?: string; short?: boolean } | { k: 'error'; q: string; msg: string };
+type Phase = { k: 'ask' } | { k: 'wait'; q: string } | { k: 'done' } | { k: 'error'; q: string; msg: string };
 
-const words = (c: Ctx, withExtra: boolean, summary: boolean) =>
+const words = (c: Ctx, withExtra: boolean, summary: boolean, follow = false) =>
   summary
     ? ['Reading the answer', 'Keeping the key facts', 'Shortening', 'Tidying up', 'Saving']
     : [
         'Reading your question',
+        ...(follow ? ['Rereading the conversation'] : []),
         c.about === 'card' ? 'Looking at the card' : c.about === 'quiz' ? 'Looking at the question' : c.about === 'selection' ? 'Reading the selection' : c.about === 'image' ? 'Looking at the picture' : 'Reading the document',
         ...(withExtra ? [c.about === 'selection' || c.about === 'image' ? 'Reading the document' : 'Reading the lecture'] : []),
         'Thinking',
@@ -235,12 +253,22 @@ export function AskHost() {
   const [q, setQ] = useState('');
   const [withExtra, setWithExtra] = useState(false);
   const [phase, setPhase] = useState<Phase>({ k: 'ask' });
+  // the conversation so far: the first question + answer, then the follow-ups (all answered)
+  const [turns, setTurns] = useState<Turn[]>([]);
+  // saved: the id of the comment / saved question that holds it (a follow-up is then stored there at once)
+  const [saved, setSaved] = useState<string | undefined>(undefined);
+  const [short, setShort] = useState(false);
+  // the turn whose answer is typed in (the one that just arrived; -1 = none, e.g. a reopened conversation)
+  const [typed, setTyped] = useState(-1);
   const [summarising, setSummarising] = useState(false);
   const [menu, setMenu] = useState(false);
   const run = useRef(0);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
+  const live = useRef({ turns, saved, short });
+  live.current = { turns, saved, short };
 
   useEffect(() => {
     show = (x) => {
@@ -248,7 +276,11 @@ export function AskHost() {
       setO(x);
       setQ('');
       setWithExtra(false);
-      setPhase({ k: 'ask' });
+      setTurns(x.thread?.turns ?? []);
+      setSaved(x.thread?.saved);
+      setShort(!!x.thread?.short);
+      setTyped(-1);
+      setPhase(x.thread?.turns.length ? { k: 'done' } : { k: 'ask' });
       setMenu(false);
       setSummarising(false);
     };
@@ -274,8 +306,26 @@ export function AskHost() {
   }, []);
 
   useLayoutEffect(() => {
-    if (o && phase.k === 'ask') taRef.current?.focus();
+    if (o && (phase.k === 'ask' || phase.k === 'done')) taRef.current?.focus({ preventScroll: true });
   }, [o, phase.k]);
+  // a reopened conversation / a new follow-up: the newest part (and the follow-up field) in view
+  const followRef = useRef(false);
+  followRef.current = turns.length > 0;
+  useLayoutEffect(() => {
+    const el = popRef.current;
+    if (el && turns.length > 1) el.scrollTop = el.scrollHeight;
+  }, [o, turns.length, phase.k]);
+  // …and kept there while a follow-up's answer types itself in (the field sits below it)
+  useEffect(() => {
+    const el = popRef.current;
+    const inner = el?.querySelector('.ask-bubble-in');
+    if (!el || !inner) return;
+    const ro = new ResizeObserver(() => {
+      if (followRef.current && live.current.turns.length > 1) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, [o, phase.k === 'ask']);
 
   const close = useCallback(() => {
     run.current++;
@@ -296,12 +346,61 @@ export function AskHost() {
   }, [o, menu, close]);
 
   const ctx = useMemo(() => (o ? contextOf(data, o) : null), [o, data]);
+  const asComment = !!o && o.target.kind === 'item' && !!o.cm;
+
+  /** stores the conversation under `id`: a comment on the selected words (first answer = its text, follow-ups in
+   *  ai.more), or a saved question on the card / question / document */
+  const persist = (all: Turn[], id: string, isShort: boolean) => {
+    if (!o || !all.length) return;
+    const [first] = all;
+    if (o.target.kind === 'item' && o.cm) {
+      const itemId = o.target.id;
+      const cm = o.cm;
+      update((d) => {
+        const old = d.items.find((i) => i.id === itemId)?.comments?.find((x) => x.id === id);
+        const ai = { q: first.q, ...(isShort ? { short: true } : {}), ...(all.length > 1 ? { more: moreOf(all, old?.ai?.more) } : {}) };
+        const next = old
+          ? patchComment(d, itemId, id, { text: first.a, ai, updatedAt: Date.now() })
+          : addComment(d, itemId, {
+              id,
+              quote: cm.quote,
+              ...(cm.prefix !== undefined ? { prefix: cm.prefix } : {}),
+              ...(cm.pic ? { pic: cm.pic, ...(cm.picN ? { picN: cm.picN } : {}) } : {}),
+              ...(cm.page ? { page: cm.page, rects: cm.rects ?? [] } : {}),
+              text: first.a,
+              ai,
+              createdAt: Date.now(),
+            });
+        // comments hidden → show them, so the new one is seen
+        return next.settings.ui[COMMENTS_SHOW] === '0' ? { ...next, settings: { ...next.settings, ui: { ...next.settings.ui, [COMMENTS_SHOW]: '1' } } } : next;
+      });
+      return;
+    }
+    const t = o.target;
+    update((d) => {
+      const old = asksOf(d, t).find((n) => n.id === id);
+      const more = moreOf(all, old?.more);
+      const n: AskNote = {
+        id,
+        q: first.q,
+        a: first.a,
+        at: old?.at ?? Date.now(),
+        ...(old?.quote ? { quote: old.quote } : o.quote ? { quote: o.quote.slice(0, 600) } : o.image ? { quote: o.image.name ? `Picture “${o.image.name}”` : 'A picture' } : {}),
+        ...(old?.page ? { page: old.page } : o.page ? { page: o.page } : {}),
+        ...(isShort ? { short: true } : {}),
+        ...(more ? { more } : {}),
+      };
+      return saveAsk(d, t, n);
+    });
+  };
 
   const send = async () => {
-    if (!o || !ctx || !q.trim()) return;
+    if (!o || !ctx || !q.trim() || phase.k === 'wait') return;
     const question = q.trim();
+    const before = live.current.turns;
     const my = ++run.current;
     setPhase({ k: 'wait', q: question });
+    setQ('');
     setMenu(false);
     try {
       const docs = await readDocs([...(ctx.doc ? [ctx.doc] : []), ...(withExtra ? ctx.extra : [])], 150_000);
@@ -316,62 +415,56 @@ export function AskHost() {
           page: o.page,
           image: image && { ...image, name: o.image?.name ?? '' },
           docs: docs.filter((x) => x.text.trim()),
+          ...(before.length ? { history: historyFor(before) } : {}),
         },
       });
-      if (run.current === my) setPhase({ k: 'answer', q: question, a: r.answer });
+      if (run.current !== my) return;
+      const all = [...before, { q: question, a: r.answer }];
+      setTurns(all);
+      setTyped(all.length - 1);
+      setPhase({ k: 'done' });
+      // already saved: the follow-up is stored with it right away
+      const { saved: id, short: isShort } = live.current;
+      if (id) persist(all, id, isShort);
     } catch (e) {
-      if (run.current === my) setPhase({ k: 'error', q: question, msg: (e as Error).message });
+      if (run.current === my) {
+        setPhase({ k: 'error', q: question, msg: (e as Error).message });
+        setQ(question);
+      }
     }
   };
 
-  const save = (short?: { q: string; a: string }) => {
-    if (!o || phase.k !== 'answer') return;
-    // selected words in a document: the answer becomes a comment on them, marked as a question to Claude
-    if (o.target.kind === 'item' && o.cm) {
-      const itemId = o.target.id;
-      const c: NoteComment = {
-        id: phase.saved ?? uid('cm'),
-        quote: o.cm.quote,
-        ...(o.cm.prefix !== undefined ? { prefix: o.cm.prefix } : {}),
-        ...(o.cm.pic ? { pic: o.cm.pic, ...(o.cm.picN ? { picN: o.cm.picN } : {}) } : {}),
-        ...(o.cm.page ? { page: o.cm.page, rects: o.cm.rects ?? [] } : {}),
-        text: short?.a ?? phase.a,
-        ai: { q: short?.q ?? phase.q, ...(short ? { short: true } : {}) },
-        createdAt: Date.now(),
-      };
-      update((d) => {
-        const it = d.items.find((i) => i.id === itemId);
-        const had = it?.comments?.some((x) => x.id === c.id);
-        const next = had ? patchComment(d, itemId, c.id, { text: c.text, ai: c.ai, updatedAt: Date.now() }) : addComment(d, itemId, c);
-        // comments hidden → show them, so the new one is seen
-        return next.settings.ui[COMMENTS_SHOW] === '0' ? { ...next, settings: { ...next.settings, ui: { ...next.settings.ui, [COMMENTS_SHOW]: '1' } } } : next;
-      });
-      setPhase({ ...phase, saved: c.id, ...(short ? { q: short.q, a: short.a, short: true } : {}) });
-      toast(short ? 'Saved the shorter version as a comment' : o.cm.pic ? 'Saved as a comment beside the picture' : 'Saved as a comment on the selected words');
-      return;
+  const save = (shorter?: Turn) => {
+    if (!o || !turns.length) return;
+    const all = shorter ? [shorter, ...turns.slice(1)] : turns;
+    const id = saved ?? uid(asComment ? 'cm' : 'ak');
+    const isShort = shorter ? true : short;
+    persist(all, id, isShort);
+    setSaved(id);
+    if (shorter) {
+      setTurns(all);
+      setShort(true);
+      setTyped(-1);
     }
-    const n: AskNote = {
-      id: phase.saved ?? uid('ak'),
-      q: short?.q ?? phase.q,
-      a: short?.a ?? phase.a,
-      at: Date.now(),
-      ...(o.quote ? { quote: o.quote.slice(0, 600) } : o.image ? { quote: o.image.name ? `Picture “${o.image.name}”` : 'A picture' } : {}),
-      ...(o.page ? { page: o.page } : {}),
-      ...(short ? { short: true } : {}),
-    };
-    update((d) => saveAsk(d, o.target, n));
-    setPhase({ ...phase, saved: n.id, ...(short ? { q: short.q, a: short.a, short: true } : {}) });
-    toast(short ? 'Saved the shorter version' : 'Saved to the ' + (o.target.kind === 'item' ? 'document' : o.target.kind === 'quiz' ? 'question' : 'card'));
+    const more = all.length > 1 ? ` with ${all.length - 1} follow-up${all.length > 2 ? 's' : ''}` : '';
+    toast(
+      shorter
+        ? 'Saved the shorter version' + (asComment ? ' as a comment' : '')
+        : asComment
+          ? (o.cm?.pic ? 'Saved as a comment beside the picture' : 'Saved as a comment on the selected words') + more
+          : 'Saved to the ' + (o.target.kind === 'item' ? 'document' : o.target.kind === 'quiz' ? 'question' : 'card') + more,
+    );
   };
 
   const summarise = async () => {
-    if (!o || phase.k !== 'answer') return;
+    if (!o || !turns.length) return;
     setMenu(false);
     setSummarising(true);
     const my = run.current;
+    const [first] = turns;
     try {
-      const r = await api<{ question: string; answer: string }>('/api/claude/ask/summary', { method: 'POST', json: { question: phase.q, answer: phase.a } });
-      if (run.current === my) save({ q: r.question || phase.q, a: r.answer });
+      const r = await api<{ question: string; answer: string }>('/api/claude/ask/summary', { method: 'POST', json: { question: first.q, answer: first.a } });
+      if (run.current === my) save({ q: r.question || first.q, a: r.answer });
     } catch (e) {
       if (run.current === my) toast(`Couldn’t shorten it: ${(e as Error).message}`);
     } finally {
@@ -380,50 +473,46 @@ export function AskHost() {
   };
 
   const unsave = () => {
-    if (!o || phase.k !== 'answer' || !phase.saved) return;
-    const id = phase.saved;
+    if (!o || !saved) return;
+    const id = saved;
     const t = o.target;
-    if (t.kind === 'item' && o.cm) update((d) => ({ ...d, items: d.items.map((i) => (i.id === t.id ? { ...i, comments: i.comments?.filter((c) => c.id !== id) } : i)) }));
-    else update((d) => removeAsk(d, t, id));
-    setPhase({ ...phase, saved: undefined });
-    toast('Removed from the saved questions');
+    if (t.kind === 'item' && o.cm) {
+      const c = dataRef.current.items.find((i) => i.id === t.id)?.comments?.find((x) => x.id === id);
+      update((d) => ({ ...d, items: d.items.map((i) => (i.id === t.id ? { ...i, comments: i.comments?.filter((x) => x.id !== id) } : i)) }));
+      setSaved(undefined);
+      toast('Removed the comment', c ? { label: 'Undo', run: () => (update((d) => addComment(d, t.id, c)), setSaved(id)) } : undefined);
+      return;
+    }
+    const n = asksOf(dataRef.current, t).find((x) => x.id === id);
+    update((d) => removeAsk(d, t, id));
+    setSaved(undefined);
+    toast('Removed from the saved questions', n ? { label: 'Undo', run: () => (update((d) => saveAsk(d, t, n)), setSaved(id)) } : undefined);
   };
 
-  // saved elsewhere meanwhile (the box's ×)
+  // removed elsewhere meanwhile (the box's Remove, the comment's bin)
   useEffect(() => {
-    if (!o || phase.k !== 'answer' || !phase.saved) return;
-    const there =
-      o.target.kind === 'item' && o.cm
-        ? !!data.items.find((i) => i.id === o.target.id)?.comments?.some((c) => c.id === phase.saved)
-        : asksOf(data, o.target).some((n) => n.id === phase.saved);
-    if (!there) setPhase({ ...phase, saved: undefined });
-  }, [data, o, phase]);
+    if (!o || !saved) return;
+    const there = o.target.kind === 'item' && o.cm ? !!data.items.find((i) => i.id === o.target.id)?.comments?.some((c) => c.id === saved) : asksOf(data, o.target).some((n) => n.id === saved);
+    if (!there) setSaved(undefined);
+  }, [data, o, saved]);
 
   if (!o || !ctx) return null;
 
   // placement: below the anchor (above it when it sits low), aligned with the side it is on, inside the window
   const W = Math.min(420, window.innerWidth - 24);
   const a = o.anchor;
-  const centre = !!o.quote;
+  const centre = !!o.quote && !o.thread;
   const left = Math.max(12, Math.min(window.innerWidth - W - 12, centre ? a.left + a.width / 2 - W / 2 : a.right > window.innerWidth / 2 ? a.right - W : a.left));
   const below = a.bottom < window.innerHeight * 0.62;
   const pos: React.CSSProperties = below ? { left, top: a.bottom + 8, width: W, maxHeight: window.innerHeight - a.bottom - 20 } : { left, bottom: window.innerHeight - a.top + 8, width: W, maxHeight: a.top - 20 };
 
   const busy = phase.k === 'wait';
-  return createPortal(
-    <div className={`ask-pop ${below ? 'below' : 'above'}`} style={pos} role="dialog" aria-label="Ask Claude" onMouseDown={(e) => e.stopPropagation()}>
-      <div className="ask-head">
-        <ClaudeMark size={17} />
-        <b>Ask Claude</b>
-        <span className="ask-about">about {ctx.title}</span>
-        <button className="ask-x" onClick={close} aria-label="Close" title="Close  Esc">
-          ×
-        </button>
-      </div>
-      {o.image && <img className="ask-pic" src={o.image.src} alt={o.image.name ?? ''} />}
-      {o.quote && <blockquote className="ask-quote">{o.quote.length > 240 ? o.quote.slice(0, 240) + '…' : o.quote}</blockquote>}
+  // after the first answer the field asks a follow-up and moves below the conversation
+  const follow = turns.length > 0;
+  const askBox = (
+    <>
       <form
-        className="ask-form"
+        className={`ask-form ${follow ? 'follow' : ''}`}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
@@ -433,7 +522,7 @@ export function AskHost() {
           ref={taRef}
           value={q}
           rows={Math.min(5, Math.max(1, q.split('\n').length))}
-          placeholder={ctx.about === 'document' ? 'Ask anything about this document…' : ctx.about === 'image' ? 'Ask anything about this picture…' : 'Ask a question…'}
+          placeholder={follow ? 'Ask a follow-up…' : ctx.about === 'document' ? 'Ask anything about this document…' : ctx.about === 'image' ? 'Ask anything about this picture…' : 'Ask a question…'}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -443,7 +532,7 @@ export function AskHost() {
             e.stopPropagation();
           }}
         />
-        <button className="ask-send" type="submit" disabled={!q.trim() || busy} aria-label="Ask" title="Ask  ↵">
+        <button className="ask-send" type="submit" disabled={!q.trim() || busy} aria-label={follow ? 'Ask the follow-up' : 'Ask'} title={follow ? 'Ask the follow-up  ↵' : 'Ask  ↵'}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M12 19V5 M6 11l6-6 6 6" />
           </svg>
@@ -454,56 +543,86 @@ export function AskHost() {
           <input type="checkbox" checked={withExtra} onChange={(e) => setWithExtra(e.target.checked)} />
           <span>Also give Claude {ctx.extraLabel}</span>
         </label>
-      ) : ctx.doc ? (
+      ) : ctx.doc && !follow ? (
         <p className="ask-note">Claude reads this document to answer.</p>
       ) : null}
+      {follow && saved && <p className="ask-note">Follow-ups are saved with {asComment ? 'the comment' : 'the question'}.</p>}
+    </>
+  );
 
-      {phase.k !== 'ask' && (
+  return createPortal(
+    <div ref={popRef} className={`ask-pop ${below ? 'below' : 'above'}`} style={pos} role="dialog" aria-label="Ask Claude" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="ask-head">
+        <ClaudeMark size={17} />
+        <b>Ask Claude</b>
+        <span className="ask-about">about {ctx.title}</span>
+        <button className="ask-x" onClick={close} aria-label="Close" title="Close  Esc">
+          ×
+        </button>
+      </div>
+      {o.image && <img className="ask-pic" src={o.image.src} alt={o.image.name ?? ''} />}
+      {o.quote && <blockquote className="ask-quote">{o.quote.length > 240 ? o.quote.slice(0, 240) + '…' : o.quote}</blockquote>}
+      {!follow && askBox}
+
+      {(follow || phase.k !== 'ask') && (
         <Bubble>
-          {phase.k === 'wait' || summarising ? (
-            <>
-              {phase.k !== 'wait' && <p className="ask-asked">{phase.q}</p>}
-              <Waiting words={words(ctx, withExtra, summarising)} />
-            </>
-          ) : phase.k === 'error' ? (
-            <p className="ask-err">{phase.msg}</p>
-          ) : (
-            <>
-              <div className="ask-bm-wrap">
-                <button
-                  className={`ask-bm ${phase.saved ? 'on' : ''} ${menu ? 'open' : ''}`}
-                  onClick={() => (phase.saved ? unsave() : setMenu(!menu))}
-                  title={phase.saved ? 'Saved — click to remove it again' : 'Save the question and answer'}
-                  aria-label={phase.saved ? 'Remove the saved question' : 'Save'}
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill={phase.saved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.9} strokeLinejoin="round" aria-hidden>
-                    <path d="M6 3h12v18l-6-4.5L6 21z" />
-                  </svg>
-                </button>
-                {menu && (
-                  <div className="ask-menu">
-                    <button onClick={() => (setMenu(false), save())}>
-                      <b>Save</b>
-                      <span>{o.cm?.pic ? 'As a comment beside the picture' : o.cm ? 'As a comment on the selected words' : 'The question and the whole answer'}</span>
-                    </button>
-                    <button onClick={() => void summarise()}>
-                      <b>
-                        <ClaudeMark size={13} /> Save a shorter version
-                      </b>
-                      <span>Claude sums both up first</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-              <p className="ask-asked">
-                {phase.short && <span className="ask-short">Shorter version</span>}
-                {phase.q}
-              </p>
-              <Typed key={phase.a} text={phase.a} />
-            </>
+          {follow && (
+            <div className="ask-bm-wrap">
+              <button
+                className={`ask-bm ${saved ? 'on' : ''} ${menu ? 'open' : ''}`}
+                onClick={() => (saved ? unsave() : setMenu(!menu))}
+                title={saved ? 'Saved — click to remove it again' : turns.length > 1 ? 'Save the questions and answers' : 'Save the question and answer'}
+                aria-label={saved ? 'Remove the saved question' : 'Save'}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill={saved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.9} strokeLinejoin="round" aria-hidden>
+                  <path d="M6 3h12v18l-6-4.5L6 21z" />
+                </svg>
+              </button>
+              {menu && (
+                <div className="ask-menu">
+                  <button onClick={() => (setMenu(false), save())}>
+                    <b>Save</b>
+                    <span>
+                      {o.cm?.pic ? 'As a comment beside the picture' : o.cm ? 'As a comment on the selected words' : 'The question and the whole answer'}
+                      {turns.length > 1 ? `, with the ${turns.length - 1} follow-up${turns.length > 2 ? 's' : ''}` : ''}
+                    </span>
+                  </button>
+                  <button onClick={() => void summarise()}>
+                    <b>
+                      <ClaudeMark size={13} /> Save a shorter version
+                    </b>
+                    <span>{turns.length > 1 ? 'Claude sums up the first answer; follow-ups stay as they are' : 'Claude sums both up first'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
+          {turns.map((t, i) => (
+            <div key={i} className={`ask-turn ${i ? 'follow' : ''}`}>
+              <p className="ask-asked">
+                {i === 0 && short && <span className="ask-short">Shorter version</span>}
+                {i > 0 && <span className="ask-follow-tag">Follow-up</span>}
+                {t.q}
+              </p>
+              {i === typed ? <Typed key={t.a} text={t.a} /> : <div className="md ask-answer" dangerouslySetInnerHTML={{ __html: renderMarkdown(t.a) }} />}
+            </div>
+          ))}
+          {summarising && <Waiting words={words(ctx, withExtra, true)} />}
+          {phase.k === 'wait' && (
+            <div className={`ask-turn ${follow ? 'follow' : ''}`}>
+              {follow && (
+                <p className="ask-asked">
+                  <span className="ask-follow-tag">Follow-up</span>
+                  {phase.q}
+                </p>
+              )}
+              <Waiting words={words(ctx, withExtra, false, follow)} />
+            </div>
+          )}
+          {phase.k === 'error' && <p className="ask-err">{phase.msg}</p>}
         </Bubble>
       )}
+      {follow && askBox}
     </div>,
     document.body,
   );
@@ -626,13 +745,32 @@ function AskBox({ note, target, side }: { note: AskNote; target: AskTarget; side
         <span className="ask-box-q">
           <ClaudeMark size={12} />
           <span>{note.q}</span>
+          {!open && note.more?.length ? <span className="ask-box-n" title={`${note.more.length} follow-up question${note.more.length > 1 ? 's' : ''}`}>+{note.more.length}</span> : null}
         </span>
         {open && (
           <div className="ask-box-a">
             {note.quote && <p className="ask-box-quote">“{note.quote.length > 160 ? note.quote.slice(0, 160) + '…' : note.quote}”{note.page ? ` · p. ${note.page}` : ''}</p>}
             <Md src={note.a} />
+            {(note.more ?? []).map((t, i) => (
+              <div key={i} className="ask-box-follow">
+                <p className="ask-box-fq">
+                  <span className="ask-follow-tag">Follow-up</span>
+                  {t.q}
+                </p>
+                <Md src={t.a} />
+              </div>
+            ))}
             <div className="ask-box-foot">
               <span>{note.short ? 'Shorter version · ' : ''}{new Date(note.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+              <button
+                title="Ask Claude a follow-up question; it is saved here too"
+                onClick={(e) => {
+                  const r = (e.currentTarget.closest('.ask-box') as HTMLElement | null)?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect();
+                  openAsk({ target, anchor: r, ...(note.quote ? { quote: note.quote } : {}), page: note.page, thread: { saved: note.id, turns: turnsOf(note), short: note.short } });
+                }}
+              >
+                Follow up
+              </button>
               <button
                 onClick={() => {
                   update((d) => removeAsk(d, target, note.id));

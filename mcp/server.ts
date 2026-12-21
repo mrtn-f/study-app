@@ -120,7 +120,10 @@ notes, pages and PDFs, and in the menu over selected words (⌘K "Ask Claude abo
 the card / document / selected words as context (a checkbox adds the card's lecture or the selection's whole document);
 the answer can be saved with the bookmark, as it is or shortened by Claude. Saved questions show as small boxes around
 the card or below the document's top bar; one asked about selected words of a note, page or PDF is saved as a comment
-on those words instead, marked "Asked Claude" (the comments tool lists it as "Asked Claude: question — answer"). Pictures in
+on those words instead, marked "Asked Claude" (the comments tool lists it as "Asked Claude: question — answer"). After an
+answer the user can ask follow-up questions in the same conversation (also later, from a saved comment's or box's "Follow
+up"); they are saved under the first question and listed as "Follow-up: question — answer" lines below it (Card Markdown:
+"@followup" lines with their own "@answer" lines). Pictures in
 notes and pages can be asked about too (right-click a picture, or click it for its small icon bar: copy, cut, Ask Claude,
 delete); the picture goes to Claude as an image and a saved answer becomes a comment beside the picture. Comments on pictures
 (made in the app from a picture's menu) are listed as "on [picture “Name”]"; the comments tool can't add new ones. They are part of the data: notes_read lists a document's saved questions at

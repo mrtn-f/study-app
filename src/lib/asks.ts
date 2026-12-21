@@ -7,7 +7,7 @@
  *   quiz      → QuizSet.questions[n].asks        (a question of a quiz Claude made from documents)
  *   item      → Item.asks                       (a note, Library page or PDF: boxes below its top bar)
  */
-import type { AskNote, Card, Dataset, QuizQuestion } from '../types';
+import type { AskNote, AskTurn, Card, Dataset, QuizQuestion } from '../types';
 
 export type AskTarget = { kind: 'card'; id: string } | { kind: 'quiz'; quizId: string; id: string } | { kind: 'item'; id: string };
 
@@ -34,6 +34,36 @@ function patchAsks(d: Dataset, t: AskTarget, fn: (a: AskNote[]) => AskNote[]): D
 export const saveAsk = (d: Dataset, t: AskTarget, n: AskNote): Dataset => patchAsks(d, t, (a) => [...a.filter((x) => x.id !== n.id), n]);
 export const removeAsk = (d: Dataset, t: AskTarget, id: string): Dataset => patchAsks(d, t, (a) => a.filter((x) => x.id !== id));
 
+/* ------------------------------------------------------------------ follow-up questions */
+
+/** one question + answer of a conversation with Claude (the first one, then the follow-ups) */
+export type Turn = { q: string; a: string };
+
+/** the whole conversation of a saved question / AI comment: the first question, then the follow-ups in order */
+export function turnsOf(x: { q: string; a: string; more?: AskTurn[] }): Turn[] {
+  return [{ q: x.q, a: x.a }, ...(x.more ?? []).map((t) => ({ q: t.q, a: t.a }))];
+}
+
+/** the follow-ups to store from a conversation (all but the first turn), keeping the time of the ones already saved */
+export function moreOf(turns: Turn[], before: AskTurn[] = [], now = Date.now()): AskTurn[] | undefined {
+  const more = turns.slice(1).map((t, i) => ({ q: t.q, a: t.a, at: before[i] && before[i].q === t.q ? before[i].at : now }));
+  return more.length ? more : undefined;
+}
+
+/** the earlier turns sent with a follow-up question (newest last), trimmed so a long conversation stays within bounds */
+export function historyFor(turns: Turn[], max = 24_000): Turn[] {
+  const out: Turn[] = [];
+  let n = 0;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    n += t.q.length + t.a.length;
+    // the first question always goes along: it says what the conversation is about
+    if (n > max && i > 0) continue;
+    out.unshift({ q: t.q.slice(0, 4000), a: t.a.slice(0, 12_000) });
+  }
+  return out;
+}
+
 /** a flashcard / quiz question written out for Claude: type, question, the right answer, explanation */
 export function cardText(c: Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint'> | QuizQuestion): string {
   const l: string[] = [];
@@ -51,8 +81,11 @@ export function cardText(c: Pick<Card, 'type' | 'front' | 'back' | 'options' | '
 
 /** one line for lists (the connector, exports): "Q → A" without Markdown */
 export function askLine(n: AskNote, max = 400): string {
-  const a = n.a.replace(/[*_`#>=$]+/g, '').replace(/\s+/g, ' ').trim();
-  return `${n.quote ? `on “${n.quote.replace(/\s+/g, ' ').slice(0, 120)}”: ` : ''}${n.q.replace(/\s+/g, ' ').trim()} → ${a.length > max ? a.slice(0, max - 1) + '…' : a}`;
+  const flat = (s: string) => s.replace(/[*_`#>=$]+/g, '').replace(/\s+/g, ' ').trim();
+  const cut = (s: string) => (s.length > max ? s.slice(0, max - 1) + '…' : s);
+  const a = flat(n.a);
+  const more = (n.more ?? []).map((t) => ` | follow-up: ${t.q.replace(/\s+/g, ' ').trim()} → ${cut(flat(t.a))}`).join('');
+  return `${n.quote ? `on “${n.quote.replace(/\s+/g, ' ').slice(0, 120)}”: ` : ''}${n.q.replace(/\s+/g, ' ').trim()} → ${cut(a)}${more}`;
 }
 
 /** reads Claude's summary reply: {"question": "…", "answer": "…"} (also inside a ``` fence or with text around it) */

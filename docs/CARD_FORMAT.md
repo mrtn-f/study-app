@@ -85,7 +85,8 @@ Answers are checked leniently: case, accents, surrounding spaces and punctuation
 | `@hint text` | Hint shown on request. |
 | `@tags a, b` | Tags for this card. |
 | `@ask question` | A question asked Claude about this card and saved with the bookmark (shown as a small box beside the card in reviews and quizzes). Several are allowed. Downloading a set asks whether to include them. |
-| `@answer text` | The answer to the `@ask` line above it, one `@answer` line per line of the answer (an empty `@answer` is an empty line). |
+| `@answer text` | The answer to the `@ask` (or `@followup`) line above it, one `@answer` line per line of the answer (an empty `@answer` is an empty line). |
+| `@followup question` | A follow-up question asked Claude after the `@ask` above it (in the same conversation), saved with it; its `@answer` lines follow. Several are allowed, in order. |
 
 Section names are matched forgivingly: the exact heading first, then a heading that starts with the text, then one that
 contains it. `[[#characteristic poly]]` finds "The characteristic polynomial".

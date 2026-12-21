@@ -387,3 +387,15 @@
 .cm-quote.cm-pic-q { display: flex; align-items: center; gap: 7px; font-style: normal; }
 .cm-quote.cm-pic-q img { width: 30px; height: 22px; flex: none; object-fit: cover; border-radius: 5px; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
 .cm-quote.cm-pic-q span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* follow-up questions to Claude, listed under the first answer of an AI comment once it is opened */
+.cm-ai-a.can-open { cursor: pointer; }
+.cm-follow { margin-top: 8px; padding-top: 7px; border-top: 1px dashed color-mix(in srgb, #d97757 35%, var(--line)); }
+.cm-follow-q { margin: 0 0 4px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; line-height: 1.35; }
+.cm-follow-tag { align-self: flex-start; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em;
+  color: #d97757; background: color-mix(in srgb, #d97757 14%, transparent); }
+.cm-follow-btn { display: inline-flex; align-items: center; gap: 4px; margin-right: 2px; padding: 2px 7px; border-radius: 999px; font-size: 11.5px;
+  color: var(--muted); background: transparent; }
+.cm-follow-btn:hover { color: var(--text); background: color-mix(in srgb, #d97757 16%, transparent); }
+.cm-follow-btn .claude-mark { color: #d97757; }
+.cm-hist-n { font-weight: 400; color: var(--faint); }

@@ -286,7 +286,8 @@ const fmtTime = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T
 const sorted = (item: Pick<Item, 'comments'>) => [...(item.comments ?? [])].sort((a, b) => (a.page ?? 0) - (b.page ?? 0) || a.createdAt - b.createdAt);
 
 /** what a comment says, for lists and exports: a question to Claude reads "Asked Claude: … — answer" */
-export const commentBody = (c: Pick<NoteComment, 'text' | 'ai'>) => (c.ai ? `Asked Claude: ${c.ai.q} — ${c.text}` : c.text);
+export const commentBody = (c: Pick<NoteComment, 'text' | 'ai'>) =>
+  c.ai ? [`Asked Claude: ${c.ai.q} — ${c.text}`, ...(c.ai.more ?? []).map((t) => `Follow-up: ${t.q} — ${t.a}`)].join('\n') : c.text;
 
 /** a "Comments" section for the end of an exported note (Markdown): open ones and done ones, with their times */
 export function commentsMarkdown(item: Pick<Item, 'comments'>): string {
