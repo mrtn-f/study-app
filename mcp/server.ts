@@ -15,7 +15,8 @@ import type { Dataset, Item } from '../src/types';
 import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
 import { askLine } from '../src/lib/asks';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
-import { ankiToParsed, layoutFor, readAnkiPackage, usedMedia, writeAnkiPackage } from '../src/lib/anki';
+import { ankiSounds, ankiToParsed, layoutFor, readAnkiPackage, usedMedia, writeAnkiPackage } from '../src/lib/anki';
+import { planSoundRestore, soundsIn, withSounds } from '../src/lib/sounds';
 import { readDeps, writeDeps } from './anki';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
@@ -48,7 +49,12 @@ Flashcards and quizzes are written in MyStudy Card Markdown. Call flashcards_for
 quiz questions, and follow it exactly: "## Q:", "## MC:", "## GAP", "## TF:" headings, ==highlights== only in answers
 and explanations, {{gaps}}, $math$, "@source [[Note#Section]]" links to note sections.
 
-Anki: flashcards_import_set takes an Anki package on this Mac (anki_file, any Anki version, pictures included); look at
+Audio: a card side can play sounds, written like Anki's "[sound:file:<id>.mp3]" (stored file) or "[sound:https://…]";
+the app shows a play button there, plays a side's audio when it is revealed (or only on request: Settings → Flashcards →
+Audio) and has a Replay button on the card. Keep such tags unchanged when rewriting cards. Anki imports keep their
+sounds; cards imported before that can get them back with flashcards_import_set anki_file + restore_audio: true.
+
+Anki: flashcards_import_set takes an Anki package on this Mac (anki_file, any Anki version, pictures and sounds included); look at
 it first with anki_preview: true, which lists its note types and fields, and pass anki_layout to choose which fields go
 on the front and back (the app's import offers the same "Card layout" editor). flashcards_export_set with format
 "apkg" saves a set as an Anki package. In the app the Flashcards page has Import / Export buttons (export: Anki .apkg,
@@ -213,13 +219,14 @@ server.registerTool(
     lines.push('', '## Flashcard sets');
     for (const k of d.decks) {
       const cs = d.cards.filter((c) => c.deckId === k.id);
+      const withAudio = cs.filter((c) => soundsIn(c.front).length || soundsIn(c.back).length || soundsIn(c.explanation).length).length;
       lines.push(
-        `- ${k.title} (${k.id}) · ${cs.length} cards · ${queueFor(d, k.id).length} due today` +
+        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''} · ${queueFor(d, k.id).length} due today` +
           `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}${opts(k.id)}`,
       );
     }
     const rootOpts = optionsSummary(d, 'root');
-    lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset).`);
+    lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
     const sy = syncStatus();
     lines.push(
       '',
@@ -281,12 +288,16 @@ server.registerTool(
     inputSchema: {
       cards: z.string().optional().describe('The cards in MyStudy Card Markdown (see flashcards_format_guide) or CSV (not needed with anki_file)'),
       format: z.enum(['markdown', 'csv']).optional().describe('Default: markdown'),
-      anki_file: z.string().optional().describe('Path of an Anki package (.apkg / .colpkg, any Anki version) on this Mac to import instead of "cards"; pictures come along'),
+      anki_file: z.string().optional().describe('Path of an Anki package (.apkg / .colpkg, any Anki version) on this Mac to import instead of "cards"; pictures and sounds come along'),
       anki_layout: z
         .record(z.string(), z.object({ front: z.array(z.string()), back: z.array(z.string()), type: z.enum(['auto', 'basic', 'gap']).optional() }))
         .optional()
         .describe('Per note type name: which fields go on the front and back (default: what the Anki card template shows). See them first with anki_preview: true'),
       anki_preview: z.boolean().optional().describe('With anki_file: only list the note types, their fields, the layout that would be used and a few sample cards; nothing is imported'),
+      restore_audio: z
+        .boolean()
+        .optional()
+        .describe('With anki_file: import nothing, but give the sounds in this package back to cards imported from it before MyStudy kept audio (matched by their text; only cards without any audio change)'),
       title: z.string().optional().describe('Set title (overrides "deck:" in the front matter)'),
       folder: z.string().optional().describe('Library folder name (created if missing)'),
       lecture: z
@@ -307,6 +318,23 @@ server.registerTool(
       const pkg = await readAnkiPackage(new Uint8Array(readFileSync(path)), await readDeps());
       if (!pkg.notes.length) return text(pkg.error ?? 'The package has no notes.');
       const layouts = Object.fromEntries(Object.entries(a.anki_layout ?? {}).map(([k, v]) => [k, { type: v.type ?? 'auto', front: v.front, back: v.back }]));
+      if (a.restore_audio) {
+        const plan = planSoundRestore(ankiSounds(pkg, layouts), readData().cards);
+        if (!plan.length) return text('No card without audio matched a note with audio in this package.');
+        mkdirSync(FILES_DIR, { recursive: true });
+        const stored = new Map<string, string>();
+        for (const name of new Set(plan.flatMap((p) => [...p.front, ...p.back]))) {
+          const bytes = pkg.media.get(name);
+          if (!bytes) continue;
+          const id = uid('b');
+          writeFileSync(join(FILES_DIR, id), bytes);
+          const ext = name.split('.').pop()?.toLowerCase() ?? '';
+          stored.set(name, /^[a-z0-9]{1,5}$/.test(ext) ? `file:${id}.${ext}` : `file:${id}`);
+        }
+        const byId = new Map(plan.map((p) => [p.cardId, p]));
+        update((d) => ({ ...d, cards: d.cards.map((c) => (byId.has(c.id) ? withSounds(c, byId.get(c.id)!.front, byId.get(c.id)!.back, (n) => stored.get(n)) : c)) }));
+        return text(`Audio added to ${plan.length} card${plan.length === 1 ? '' : 's'}.`);
+      }
       if (a.anki_preview) {
         const lines = pkg.models
           .map((m) => ({ m, n: pkg.notes.filter((x) => x.modelId === m.id).length }))
@@ -497,7 +525,7 @@ server.registerTool(
   'flashcards_export_set',
   {
     description:
-      'Get a flashcard set as Card Markdown (to review, improve or extend it, then re-import with flashcards_import_set), or save it as an Anki package (.apkg) on this Mac (format "apkg": supersets become Anki sub-decks, pictures go along, gap cards become cloze notes, multiple choice / true-false become question-answer notes).',
+      'Get a flashcard set as Card Markdown (to review, improve or extend it, then re-import with flashcards_import_set), or save it as an Anki package (.apkg) on this Mac (format "apkg": supersets become Anki sub-decks, pictures and sounds go along, gap cards become cloze notes, multiple choice / true-false become question-answer notes).',
     inputSchema: {
       set: z.string().describe('Title or id'),
       include_questions: z.boolean().optional().describe('Also write the questions the user asked Claude about each card and saved (@ask / @answer lines)'),

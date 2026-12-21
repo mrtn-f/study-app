@@ -12,7 +12,8 @@ import { deckAskCount } from '../lib/asks';
 import { chooseDialog } from './Confirm';
 import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS } from '../lib/importers';
 import { deleteDeck } from '../lib/actions';
-import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiPackage } from '../lib/anki';
+import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiLayouts, type AnkiPackage } from '../lib/anki';
+import { restorableCount, restoreSounds } from '../lib/ankiAudio';
 import { storeImage } from '../lib/notes';
 import { toast } from './Toast';
 import { AnkiLayoutEditor, useAnkiLayouts } from './AnkiLayout';
@@ -936,6 +937,38 @@ function panelDrop(onFile: (f: File) => void) {
   };
 }
 
+/** this package has sounds for cards imported from it before audio was kept → offer to add them (lib/ankiAudio.ts) */
+function RestoreAudioHint({ pkg, layouts }: { pkg: AnkiPackage; layouts: AnkiLayouts }) {
+  const { data, update } = useStore();
+  const n = useMemo(() => restorableCount(pkg, layouts, data.cards), [pkg, layouts, data.cards]);
+  const [busy, setBusy] = useState(false);
+  if (!n) return null;
+  const add = async () => {
+    setBusy(true);
+    try {
+      const r = await restoreSounds(pkg, layouts, data.cards);
+      if (r) {
+        update(r.apply);
+        toast(`Audio added to ${r.count} card${r.count === 1 ? '' : 's'}.`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="restore-audio">
+      <Icon name="sound" size={18} />
+      <span>
+        <b>{n} card{n === 1 ? '' : 's'} you imported earlier</b> from this deck {n === 1 ? 'has' : 'have'} no audio yet. Add the sounds from this file to {n === 1 ? 'it' : 'them'}{' '}
+        (nothing else changes), or import the deck again below.
+      </span>
+      <button className="btn primary" onClick={() => void add()} disabled={busy}>
+        {busy ? 'Adding…' : 'Add audio'}
+      </button>
+    </div>
+  );
+}
+
 function ImportPanel() {
   const [plain, setPlain] = useState<ParseResult | null>(null);
   const anki = useAnkiImport();
@@ -992,6 +1025,7 @@ function ImportPanel() {
         </div>
       </div>
       {busy && <p className="muted">Reading…</p>}
+      {anki.pkg && anki.pkg.notes.length > 0 && <RestoreAudioHint pkg={anki.pkg} layouts={anki.layouts} />}
       {anki.pkg && anki.pkg.notes.length > 0 && <AnkiLayoutEditor pkg={anki.pkg} layouts={anki.layouts} setLayout={anki.setLayout} media={anki.previewMedia} />}
       {parsed && <ImportPreview parsed={parsed} initialTitle={name} origin="Import" prepare={anki.pkg ? anki.prepare : undefined} />}
     </div>

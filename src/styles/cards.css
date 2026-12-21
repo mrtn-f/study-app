@@ -538,3 +538,123 @@ mark.hl-purple {
   background: var(--panel);
   box-shadow: var(--panel-shadow);
 }
+
+/* ---------------------------------------------------------------- audio (lib/sounds.ts, lib/audio.ts) */
+.cv-kicker .cv-audio {
+  margin-left: auto;
+  margin-right: 10px;
+}
+.cv-kicker .cv-audio:last-child {
+  margin-right: 0;
+}
+.cv-audio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--card-muted);
+  background: var(--card-soft);
+  transition: color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.cv-audio:hover:not(:disabled) {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.cv-audio:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cv-audio.playing,
+.md .snd.playing {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.cv-audio.playing svg,
+.md .snd.playing svg {
+  animation: snd-pulse 0.9s ease-in-out infinite;
+}
+.cv-audio.nudge {
+  animation: snd-nudge 1.4s ease-in-out 2;
+  color: var(--accent);
+}
+/* the play button a [sound:…] tag becomes inside card text */
+.md .snd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: 0 2px;
+  vertical-align: middle;
+  border-radius: 50%;
+  color: var(--card-muted);
+  background: var(--card-soft);
+  transition: color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.md .snd:hover {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.md .snd:active {
+  transform: scale(0.92);
+}
+.card-view.compact .md .snd {
+  width: 24px;
+  height: 24px;
+}
+.card-view.compact .md .snd svg {
+  width: 13px;
+  height: 13px;
+}
+@keyframes snd-pulse {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes snd-nudge {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: scale(1.08);
+  }
+  40% {
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv-audio.playing svg,
+  .md .snd.playing svg,
+  .cv-audio.nudge {
+    animation: none;
+  }
+}
+
+/* Workshop import: sounds for cards imported before audio was kept */
+.restore-audio {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.restore-audio > svg {
+  flex: none;
+  color: var(--accent);
+}
+.restore-audio > span {
+  flex: 1;
+}
+.restore-audio .btn {
+  flex: none;
+}

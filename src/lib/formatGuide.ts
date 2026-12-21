@@ -49,6 +49,8 @@ The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ(t)}}.
 **bold**  *italic*  \`code\`
 $x^2$ inline math, $$\\int_0^1 f(x)\\,dx$$ display math (KaTeX / LaTeX)
 \`\`\`python … \`\`\` code blocks,  ![alt](image-url) images,  [text](https://…) links
+[sound:https://…/word.mp3]  audio (as in Anki): a play button; plays by itself when its side is shown. Keep existing
+                         [sound:file:…] tags exactly as they are
 
 ## Rules
 - Language: write the cards in the language of the source material (German notes → German cards), unless the user

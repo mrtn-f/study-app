@@ -394,6 +394,14 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - Flashcards page: Import (file picker / drop files on the page → Workshop import) and Export buttons; right-click the
   sets area (header actions), a set or a superset for a context menu.
 - Short format reference `src/lib/formatGuide.ts`, long guide `docs/CARD_FORMAT.md` — keep both in step with the parser.
+- **Audio** (`src/lib/sounds.ts` pure, player `src/lib/audio.ts`, tested in `tests/sounds.test.ts`): a sound is Anki's
+  `[sound:SRC]` in a card's text (`file:<id>.<ext>` = stored file, the extension only names the format; or a URL). The
+  Markdown renderer makes it a play button (`.snd`); CardView plays the side just shown (front on show, back +
+  explanation on reveal) unless Settings → Flashcards → Audio is Manually (`ui['cards.audio']`, default automatic), and
+  has a Replay pill in the kicker (also `R`). Files are fetched into typed blob URLs (no Content-Type / range needs).
+  Anki imports keep sounds (`sideMarkdown`), exports write them as media. Cards imported before that get their sounds
+  back from the same package (`ankiSounds` + `planSoundRestore`, `lib/ankiAudio.ts`: Workshop import hint "Add audio",
+  Settings → Flashcards, ⌘K, connector `restore_audio`); matched by plain text, only cards without audio change.
 - Card types: basic, mc, gap, tf; highlights `==…==` sweep in with a shimmer only while `card.seenAt` is unset.
   Flashcards → Review options → Card look → Highlights (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
   invisible cursor reads the card and lights highlighted letters as it passes), `cards.hlStretch` (letters stretch

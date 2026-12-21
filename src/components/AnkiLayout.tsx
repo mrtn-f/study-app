@@ -14,29 +14,32 @@ import { Icon } from './Icon';
 const KEY = 'anki.layouts';
 const MIME = 'application/x-mystudy-anki-field';
 
+/** the saved layouts from ui (also outside the import screens) */
+export function ankiLayouts(ui: Record<string, string | undefined>): AnkiLayouts {
+  try {
+    return JSON.parse(ui[KEY] ?? '{}') as AnkiLayouts;
+  } catch {
+    return {};
+  }
+}
+
 /** the saved layouts + a setter that saves them (and the package's media as blob URLs for previews) */
 export function useAnkiLayouts(pkg: AnkiPackage | null) {
   const { ui, setUi } = useUi();
-  const saved = useMemo<AnkiLayouts>(() => {
-    try {
-      return JSON.parse(ui[KEY] ?? '{}') as AnkiLayouts;
-    } catch {
-      return {};
-    }
-  }, [ui]);
+  const saved = useMemo<AnkiLayouts>(() => ankiLayouts(ui), [ui]);
   const setLayout = (model: string, l: AnkiLayout | null) => {
     const next = { ...saved };
     if (l) next[model] = l;
     else delete next[model];
     setUi(KEY, JSON.stringify(next));
   };
-  // pictures for the previews (stored for real only when importing)
+  // pictures and sounds for the previews (stored for real only when importing)
   const [urls, setUrls] = useState<Map<string, string>>(new Map());
   useEffect(() => {
     const m = new Map<string, string>();
     for (const [name, bytes] of pkg?.media ?? []) {
       const type = mimeOf(name);
-      if (!type.startsWith('image/')) continue;
+      if (!type.startsWith('image/') && !type.startsWith('audio/')) continue;
       m.set(name, URL.createObjectURL(new Blob([bytes as BlobPart], { type })));
     }
     setUrls(m);

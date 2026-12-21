@@ -29,6 +29,11 @@ import { newSrs } from '../lib/importers';
 import { useHighlightPrefs } from './HighlightSweep';
 import { CardView } from './CardView';
 import { Icon } from './Icon';
+import { toast } from './Toast';
+import { audioMode } from '../lib/sounds';
+import { restoreSoundsFromFile } from '../lib/ankiAudio';
+import { pickFiles } from '../lib/notebook';
+import { ankiLayouts } from './AnkiLayout';
 import { confirmDialog } from './Confirm';
 
 const EVENT = 'mystudy:study-options';
@@ -307,6 +312,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
           <>
             <h3 className="so-sec">Card look</h3>
             <HighlightSettings />
+            <AudioSettings />
           </>
         )}
 
@@ -364,6 +370,77 @@ export const ownerPath = (d: Dataset, owner: OptionsOwner) =>
     : groupPath(d, owner.startsWith('g:') ? d.deckGroups.find((g) => g.id === owner.slice(2))?.parentId : d.decks.find((k) => k.id === owner)?.groupId)
         .map((g) => g.title)
         .join(' › ');
+
+/* ------------------------------------------------------------------ audio */
+
+export const audioModeText = (mode: 'auto' | 'manual') =>
+  mode === 'auto'
+    ? 'Play automatically: a side’s audio plays as soon as it is shown. Replay it with the button on the card or R.'
+    : 'Play manually: audio plays only when you press the play button on the card (or R).';
+export const AUDIO_RESTORE_TEXT =
+  'Anki cards imported before MyStudy kept audio lost their sounds. Choose the same Anki file again to give them back; nothing else on the cards changes.';
+
+/** Automatically | Manually (ui 'cards.audio', default automatically) */
+export function AudioModePick() {
+  const { ui, setUi } = useUi();
+  const mode = audioMode(ui);
+  return (
+    <div className="seg-pick" role="radiogroup" aria-label="Audio">
+      {(['auto', 'manual'] as const).map((m) => (
+        <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => setUi('cards.audio', m)}>
+          {m === 'auto' ? 'Automatically' : 'Manually'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** choose an Anki file → sounds back on the cards imported from it before audio was kept (lib/ankiAudio.ts) */
+export function AudioRestoreButton() {
+  const { ui } = useUi();
+  const { data, update } = useStore();
+  const [busy, setBusy] = useState(false);
+  const pick = async () => {
+    const [f] = await pickFiles('.apkg,.colpkg', false);
+    if (!f) return;
+    setBusy(true);
+    try {
+      toast(await restoreSoundsFromFile(f, ankiLayouts(ui), data, update));
+    } catch (e) {
+      toast(`Could not read the file: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button className="btn" onClick={() => void pick()} disabled={busy}>
+      <Icon name="sound" size={14} /> {busy ? 'Adding…' : 'Choose Anki file…'}
+    </button>
+  );
+}
+
+/** the audio rows under Card look */
+export function AudioSettings() {
+  const { ui } = useUi();
+  return (
+    <>
+      <div className="set-row">
+        <div>
+          <b>Audio</b>
+          <p className="muted">{audioModeText(audioMode(ui))}</p>
+        </div>
+        <AudioModePick />
+      </div>
+      <div className="set-row">
+        <div>
+          <b>Audio for cards imported earlier</b>
+          <p className="muted">{AUDIO_RESTORE_TEXT}</p>
+        </div>
+        <AudioRestoreButton />
+      </div>
+    </>
+  );
+}
 
 /* ------------------------------------------------------------------ highlights (moved here from Settings) */
 
