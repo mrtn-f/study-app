@@ -44,9 +44,11 @@ async function newStylePackage() {
   const db = new SQL.Database();
   db.run(`CREATE TABLE col (id integer primary key, models text, decks text);
     CREATE TABLE notetypes (id integer primary key, name text, mtime_secs integer, usn integer, config blob);
-    CREATE TABLE fields (ntid integer, ord integer, name text, config blob);
-    CREATE TABLE templates (ntid integer, ord integer, name text, mtime_secs integer, usn integer, config blob);
-    CREATE TABLE decks (id integer primary key, name text);
+    CREATE TABLE fields (ntid integer NOT NULL, ord integer NOT NULL, name text NOT NULL COLLATE NOCASE, config blob NOT NULL, PRIMARY KEY (ntid, ord)) without rowid;
+    CREATE UNIQUE INDEX idx_fields_name_ntid ON fields (name, ntid);
+    CREATE TABLE templates (ntid integer NOT NULL, ord integer NOT NULL, name text NOT NULL COLLATE NOCASE, mtime_secs integer NOT NULL, usn integer NOT NULL, config blob NOT NULL, PRIMARY KEY (ntid, ord)) without rowid;
+    CREATE UNIQUE INDEX idx_templates_name_ntid ON templates (name, ntid);
+    CREATE TABLE decks (id integer primary key, name text COLLATE NOCASE);
     CREATE TABLE notes (id integer primary key, guid text, mid integer, mod integer, usn integer, tags text, flds text, sfld text, csum integer, flags integer, data text);
     CREATE TABLE cards (id integer primary key, nid integer, did integer, ord integer);
     INSERT INTO col VALUES (1, '', '');`);
@@ -61,6 +63,8 @@ async function newStylePackage() {
   db.run('INSERT INTO notes VALUES (101, ?, 10, 0, 0, ?, ?, ?, 0, 0, ?)', ['g2', '', ['gato', '<b>cat</b>', '', ''].join('\x1f'), 'gato', '']);
   db.run('INSERT INTO notes VALUES (102, ?, 20, 0, 0, ?, ?, ?, 0, 0, ?)', ['g3', '', ['La {{c1::casa::house}} es grande.', 'big house'].join('\x1f'), 'x', '']);
   db.run('INSERT INTO cards VALUES (1, 100, 5, 0), (2, 101, 5, 0), (3, 102, 5, 0)');
+  // like real Anki: text columns use its own "unicase" collation, which sqlite elsewhere doesn't know
+  db.run("PRAGMA writable_schema=1; UPDATE sqlite_master SET sql = replace(sql, 'NOCASE', 'unicase'); PRAGMA writable_schema=0;");
   const zip = new JSZip();
   zip.file('collection.anki21b', zstdCompressSync(db.export()));
   zip.file('collection.anki2', new Uint8Array([1, 2, 3])); // the stub; must not be read

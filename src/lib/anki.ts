@@ -137,7 +137,19 @@ export async function readAnkiPackage(buf: ArrayBuffer | Uint8Array, deps: AnkiD
   if (!raw) return empty('No Anki collection found in this file.');
   if (isZstd(raw)) raw = deps.zstd(raw);
 
-  const db = new deps.SQL.Database(raw);
+  let db = new deps.SQL.Database(raw);
+  // new collections declare text columns COLLATE unicase, a collation only Anki has: sqlite then refuses to read those
+  // tables ("no such collation sequence"). Switch it to nocase in this copy (we only read) and reopen.
+  try {
+    if (db.exec("select 1 from sqlite_master where sql like '%unicase%' limit 1").length) {
+      db.run("PRAGMA writable_schema=1; UPDATE sqlite_master SET sql = replace(sql, 'unicase', 'nocase') WHERE sql LIKE '%unicase%'; PRAGMA writable_schema=0;");
+      const fixed = db.export();
+      db.close();
+      db = new deps.SQL.Database(fixed);
+    }
+  } catch {
+    /* read what we can */
+  }
   try {
     const rows = (sql: string) => {
       try {
@@ -218,7 +230,12 @@ export async function readAnkiPackage(buf: ArrayBuffer | Uint8Array, deps: AnkiD
         deck: deck ? deckLabel(deck) : undefined,
       });
     }
-    // note types the collection didn't describe: numbered fields
+    // note types the collection didn't describe (or without readable fields): numbered fields
+    for (const m of models)
+      if (!m.fields.length) {
+        const n = notes.find((x) => x.modelId === m.id);
+        if (n) m.fields = n.fields.map((_, i) => `Field ${i + 1}`);
+      }
     for (const n of notes)
       if (!models.some((m) => m.id === n.modelId))
         models.push({ id: n.modelId, name: 'Notes', fields: n.fields.map((_, i) => `Field ${i + 1}`), cloze: false, qfmt: '', afmt: '' });
