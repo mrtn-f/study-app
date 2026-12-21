@@ -1145,58 +1145,89 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
   height: 0;
   z-index: 4;
   pointer-events: none;
-  --lo: var(--accent);
+  /* the default highlight colour (yellow), made opaque for a thin line */
+  --lo: #f5c518;
+  --lo-ink: #2b2200;
 }
+@supports (color: rgb(from red r g b)) {
+  .lo-mark { --lo: rgb(from var(--hl-yellow) r g b); }
+}
+/* a 10 px band holding the 2 px bar, so the glimmer can glow a little above and below it */
 .lo-line {
   position: absolute;
   left: -14px;
   right: -10px;
-  top: -1.5px;
-  height: 3px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, transparent, var(--lo) 6%, var(--lo) 94%, transparent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--lo) 70%, transparent), 0 0 2px var(--lo);
+  top: -5px;
+  height: 10px;
+  overflow: hidden;
 }
-/* the soft band the line glows in */
 .lo-line::before {
   content: '';
   position: absolute;
-  inset: -9px 0;
-  border-radius: 10px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lo) 16%, transparent) 10%, color-mix(in srgb, var(--lo) 16%, transparent) 90%, transparent);
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--lo) 92%, transparent);
+}
+/* no room in the margin: the line breaks where the bubble sits (12 px lead, the bubble, 6 px either side) */
+.lo-mark.cut .lo-line {
+  --c0: 12px;
+  --c1: calc(var(--lo-bw) + 30px);
+  -webkit-mask-image: linear-gradient(90deg, #000 var(--c0), transparent var(--c0), transparent var(--c1), #000 var(--c1));
+  mask-image: linear-gradient(90deg, #000 var(--c0), transparent var(--c0), transparent var(--c1), #000 var(--c1));
+}
+.lo-mark.side .lo-line { left: -6px; }
+.lo-mark.side .lo-line::before { background: linear-gradient(90deg, transparent, var(--lo) 12px, var(--lo) 92%, transparent); }
+/* one glimmer from left to right when the marker first shows */
+.lo-shine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 90px;
+  background: radial-gradient(closest-side, #fffdf2, color-mix(in srgb, var(--lo) 70%, #fff) 45%, transparent);
+  left: -90px;
+  animation: loGlimmer 1.15s cubic-bezier(0.45, 0, 0.3, 1) 0.2s both;
+}
+@keyframes loGlimmer {
+  from { left: -90px; }
+  85% { opacity: 1; }
+  to { left: 100%; opacity: 0; }
 }
 .lo-bubble {
   position: absolute;
-  left: 0;
+  left: 4px;
   top: 0;
   translate: 0 -50%;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   white-space: nowrap;
-  padding: 4px 5px 4px 9px;
-  border-radius: 11px;
-  font-size: 12px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
   line-height: 1;
-  color: var(--primary-ink);
-  background: var(--primary-bg);
-  box-shadow: 0 6px 18px -6px #0006, 0 0 0 1px #0000000f;
+  color: var(--lo-ink);
+  background: var(--lo);
+  box-shadow: 0 4px 12px -6px #0005;
   pointer-events: auto;
   transform-origin: 0 50%;
-  animation: loPop 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation: loPop 0.36s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
-/* the bubble's tail, pointing back along the line */
-.lo-bubble::after {
+/* in the margin: right-aligned against the text, its tail pointing at the line */
+.lo-mark.side .lo-bubble { left: auto; right: calc(100% + 14px); transform-origin: 100% 50%; }
+.lo-mark.side .lo-bubble::after {
   content: '';
   position: absolute;
-  left: -4px;
+  right: -3.5px;
   top: 50%;
-  width: 9px;
-  height: 9px;
-  margin-top: -4.5px;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
   background: inherit;
   transform: rotate(45deg);
-  border-radius: 0 0 0 3px;
+  border-radius: 0 2px 0 0;
   z-index: -1;
 }
 .lo-bubble b { font-weight: 650; }
@@ -1215,11 +1246,11 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
   cursor: pointer;
 }
 .lo-x:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
-.lo-mark.flash .lo-line { animation: loPulse 1.4s ease-out 0.35s 2; }
-.lo-mark.flash .lo-bubble { animation: loPop 0.42s cubic-bezier(0.3, 1.5, 0.5, 1) both, loNudge 0.6s ease 0.45s 2; }
-@keyframes loPop { from { opacity: 0; transform: translateX(-6px) scale(0.8); } }
-@keyframes loNudge { 50% { transform: translateX(5px); } }
-@keyframes loPulse { 0%, 100% { opacity: 1; } 40% { opacity: 0.35; transform: scaleY(2.2); } }
+@keyframes loPop { from { opacity: 0; transform: scale(0.85); } }
+@media (prefers-reduced-motion: reduce) {
+  .lo-shine { display: none; }
+  .lo-bubble { animation: none; }
+}
 
 /* the pill at the pane's edge while the line is out of sight */
 .lo-pill {
