@@ -1,0 +1,515 @@
+# MyStudy — detailed feature notes
+
+> Long-form behaviour notes, moved out of CLAUDE.md (Dec 2026). CLAUDE.md is the compact file map; grep this file
+> for the details of one feature (`grep -n "Gallery" docs/FEATURES.md`). Keep both current.
+
+React 18 + TypeScript + Vite, no UI libraries. `npm install`, then `npm run dev` → http://localhost:5183
+(preview 4183, both fixed). Check with `npx tsc --noEmit -p .`, `npm test` (vitest, `tests/`) and `npm run build`.
+Browser preview with sample data and no server: `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API).
+**macOS app** (Electron, `electron/main.ts`): `npm run app:release` builds and installs it into /Applications; details in
+`docs/MACOS_APP.md`.
+**iPad / iPhone app** (Capacitor, `ios/`, `capacitor.config.ts`): `npm run ios:open` → Xcode → ▶ Run (free Apple ID:
+reinstall every 7 days); `npm run ios:preview` runs the native build in a browser. iOS-only code is in `src/native/`
+(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad floating tab bar ↔ sidebar `TabletShell.tsx`, iPhone floating tab bar `PhoneShell.tsx`, iPhone Notes screen `PhoneNotes.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
+shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Details: **`docs/IOS_APP.md`**.
+
+## Data
+
+- One JSON file: `~/Library/Application Support/MyStudy/data/study-data.json`, binaries (PDFs, images) in `files/`
+  next to it (`server/paths.ts`, override `MYSTUDY_DATA_DIR`). Served by the API in `server/api.ts`, mounted as Vite
+  middleware. `localStorage` is only an offline fallback.
+- `rev` counter like MyCalendar: the app polls `/api/data/rev` every 2.5 s and reloads when the connector changed the
+  file; a PUT with an old `baseRev` gets 409 + the server copy (`src/store.tsx`).
+- First start (no file) is an **empty** library: the file holds only your own data. Older installs got example pages
+  + set on first start (`src/lib/seed.ts`); Settings → Demo mode → "Remove the examples" (`removeExamples`, untouched
+  ones only, to the Bin) clears them.
+- **Demo mode** (Settings → Demo mode, ⌘K "Start demo mode", or a URL ending in `#demo`; not the default): `setDemo` in
+  `src/store.tsx` shows the sample library from `src/lib/demoData.ts` (built fresh each time) in memory in that window
+  only: never saved, synced, backed up or seen by the connector; a reload goes back to your data. Your data keeps
+  loading underneath; `settings` are shared (a setting changed in demo mode is saved for real). Uploads go to blob URLs
+  (`demoState.on` in `lib/api.ts`), the tabs live in `mystudy/workspace-demo`, the habit tick and backup nudge are off. A bar
+  at the top says "Demo" with Reset / My data. The browser preview build (`npm run build:demo`) uses the same sample data.
+- Types in `src/types.ts`. UI state (`settings.ui`, per device, never synced) via `useUi(key, default)`.
+- **Settings page** (`src/pages/Settings.tsx`): a menu of categories (Appearance, Notes and documents, Flashcards, Shortcuts,
+  Claude, Sync and calendar, Data and backups; `ui['settings.cat']`) with a search bar on top (⌘F or `/`), one category's
+  sections on the right. The map is `src/lib/settingsIndex.ts` (categories → sections → one entry per setting, with
+  keywords); every section / row carries `data-sid` = its id there (tested). Searching shows every matching section with
+  the matched rows marked; ↵ / a result jumps to it and flashes it. Open a setting from elsewhere with `openSettings(c, id)`
+  (commands.ts) or `nav.go('settings') + requestSettings(id)`. **A new setting gets an entry in settingsIndex.ts.**
+
+## Designs and themes (Settings → Design)
+
+**Design = layout only, theme = colours only**; every theme works in every design.
+`settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it) or `launcher`
+(**B** · Launcher, called C2 before Dec 2026: centred search, side tiles, Pick up / Up next, drifting colour blob `.sc-blob`). Design A has a start page toggle
+`settings.startStyle` = `cards` (start page **1**, default) | `sidebar` (start page **2**: own sidebar on the start page, no rail there; rail + file
+navigator elsewhere). Names shown to the user: designs **A / B**, start pages **1 / 2** (older notes say C2 for design B and B for start page 2). An old stored `design: 'glass'` (the very first design B) is read as A + `sidebar` + theme `glass`
+(`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise). Set as `html[data-design]` / `html[data-start]`;
+layout variables and the start pages in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()`
+on them, tested), `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
+**Themes** (`settings.theme`, `THEMES` in `src/lib/themes.ts`, colours in `src/styles/themes.css`; unset = the design's own:
+A → Dusk, B → Daylight): MyStudy's own Dusk / Glass / Daylight (every variable written out) plus all of MyCalendar's
+themes from its current code (Original, Minimal (light / dark follows the device), Moon Garden, Nebula, Sol Studio, Iris,
+Halo, Studio Grey, Lilac, Espresso, Sage, Ember; its Dusk and Glass are ours). Those keep MyCalendar's variable names
+prefixed `--c-…`, and one "engine" block (`html[data-family='cal']`, `:where()` so a theme can override) maps them onto
+our variables, so bringing one over = copy its palette block + a `THEMES` entry (`tests/themes.test.ts` checks both).
+`applyTheme` sets `data-theme`, `data-dark` (light type on the page), `data-cards` (dark flash cards), `data-family`,
+`data-draft`. Use `[data-dark]` / `[data-theme]` for colour tweaks, never `[data-design]`. ⌘K: "Theme: …", "Next colour
+theme", "Start page 1 / 2", design switches. Demo build: the preview bar has A1 / A2 / B + a theme menu.
+**App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
+the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile, in the
+theme's colours); shown in the A rail, the start page 2 sidebar, beside the B wordmark, as the tab icon **and as the app icon**:
+Mac Dock + Finder (`electron/appIcon.ts` reads the logo from the data file at launch and on every change, PNGs in
+`build/app-icons/` shipped as extraResources), iPad / iPhone home screen (alternate icons `AppIcon-<id>.appiconset`,
+`ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS`, `src/native/appIcon.ts` → `AppIconBridge` in SceneDelegate.swift).
+The main icons (`build/icon.*`, `AppIcon`) are the default logo; the old ones are `build/icon*-classic.svg`. **After
+adding or changing a logo run `node scripts/app-icons.mjs`** (Playwright's Chromium) to make all icon pictures.
+At the top left (`LogoMark`: A rail, start page 2 sidebar, B wordmark) every μ logo is redrawn in the theme's logo tile colours
+`--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`, light colours →
+see-through ink, Night μ / μ flashcards cut out with masks); the picker, tab icon and app icons keep the originals. A new
+logo file needs an entry there too.
+**Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
+⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
+(`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
+A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
+note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
+Design B always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
+(search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. Start page 2: moving between the
+start page and the rest morphs the sidebar into the rail (View Transitions, `show()` in nav.tsx, names in features.css).
+
+## Search + actions (⌘K)
+
+- One search for every design: `src/components/Search.tsx` (`SearchBox`: design B's start-page bar, and the ⌘K spotlight
+  in A and on B's other pages; Search buttons at the bottom of the rail / start page 2 sidebar / B top bar). Ranking + filters in
+  `src/lib/search.ts`: All / Pages / Files / Sets / Actions, Tab / ⇧Tab cycle, ⌥1–5 pick one, `>` prefix = actions. The star on an action row
+  makes it a favourite. Actions that act on the editor in use (inline math, math block, highlight) go through
+  `src/lib/editorBus.ts`.
+- **Every user-facing feature must be an action in `src/lib/commands.ts` (`ACTIONS`)** so search can run it. Add one
+  whenever a feature is built (label, keywords, optional `when`).
+
+## Editing pages
+
+NoteView Edit has **Text | Markdown** (`ui['note.editor']`, default Text). Text = `RichEditor.tsx` (contentEditable on
+the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; selection menu with block type, B I U S,
+code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
+`[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
+non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
+**Undo** (⌘Z / ⇧⌘Z / ⌘Y, Edit menu, ⌘K) is our own: `src/lib/editorHistory.ts` watches the editor with a MutationObserver,
+so DOM-built lists, to-dos and math undo too (typing in a row is one step); a restore keeps the pane's scroll and only
+scrolls to the caret when it is out of sight. Dragging a line generator or a picture near the pane's top / bottom edge
+scrolls it (`src/lib/edgeScroll.ts`). Typed text is escaped where Markdown would
+read it as syntax (`escapeText` / `escapeLineStart` in htmlToMarkdown: `\$`, `\\`, `\*`, `1\.` …); `titleFrom` / `snippet`
+unescape. Settings → Notes → Line spacing (`ui['notes.lineSpacing']`, `html[data-line-spacing]`, default tight: Enter
+lines as close as pasted `<br>` lines). Pasting several lines into a note title (`pasteIntoTitle`): first line = title,
+the rest starts the text; undo takes both back (`RichApi.tagNext`). A typed title (`autoTitle: false`) stays even when
+the first line repeats it. **Notes title row** (`RichEditor titleRow`, `src/lib/titleRow.ts`): in NoteEditor (page + ⌘N
+window) the title is the first row of the same contentEditable (`.ne-title-row`, skipped by htmlToMarkdown), so one
+selection / the selection menu / undo cover it; `ensureTitleRow` keeps it first, single and plain after every input
+(deleting everything leaves the caret in it); without the caret in it, it shows two lines at most (`.caret-in`), and an empty one is as tall as its ghost
+title (the first line, two lines at most: `fitTitlePlaceholder`, `--ph-lines`); Enter goes down (words after the caret along), Backspace at the start of
+the text goes up without merging, block types and inserts never touch it, paste there = first line title, rest text (text with pictures: the rest and its pictures go below, `titleLine`; a picked gallery
+still gets pasted pictures first).
+The New note box keeps its own title input (`pasteIntoTitle`). `.rt-empty-body` / `.is-empty` (set by RichEditor) drive
+the placeholders. **Code block language**: a button top right of every code block (`codeTags`, `LangMenu`) switches the
+language and re-colours it; ⌘K "Code block language". `toggleList` first splits `<br>` lines into paragraphs (`splitBreaks`), one item per line.
+Selection menu: the highlight button makes yellow at once and keeps the new highlight selected, so a second click
+opens the colours; the arrow button lists the page's headings and moves the selection to the end of that section
+(`moveToSection`, delete + insertHTML so ⌘Z undoes it; a list item it empties goes too, `dropEmptyItem`; ⌘K "Move selection to a section"); it lands above line
+generators at the section end, and a section ending in a list gets the lines as items of that kind (`lineItems`). A click in the empty space
+below a code block / math block / table / divider / quote adds a text line there (`clickBelow`). `Item.wide` = full
+width page (NoteEditor button, NoteView ↔, ⌘K "Full width page" via `toggleNoteWide` in editorBus).
+Highlights: every change goes through `execCommand('insertHTML')` with a trailing zero-width space,
+because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
+Pictures: pasted image files, or HTML with `<img>` (`pastedHtmlToMarkdown` in `src/lib/clipboard.ts`: own `file:` sources
+kept, data / web pictures stored); copying a selection or Share → Copy turns pictures into data: URLs. A clicked picture
+is selected as a whole (⌘X / ⌘C / ⌫ act on it; ⌘C / ⌘X also write it as `image/png`); pressing on a picture and moving drags it
+(`onPointerDown` in RichEditor: ghost + drop caret; text ↔ gallery, reorder inside a gallery). **Picture menus** (`components/PictureMenu.tsx`, `PictureMenuHost` in App): right-click any `img.note-img` / `img.g-pic`
+(iPad: hold) → context menu (Open large / Edit cutout, Copy, Cut, Ask Claude, editor extras such as Notes' Set free, Delete;
+Read mode: only Open large / Copy / Ask Claude); a click on a text picture in an editor → icon bar above it (`showPictureBar`;
+NoteEditor passes `picBar={false}` and puts `PicButtons` into its own frame). Editors register `remove` / `open` /
+`extra` with `registerPicEditor`. Ask Claude about a picture: `AskOpen.image` → `pictureData` (lib/pictureData.ts) →
+`image` in `/api/claude/ask` (`askImages` in server/claude.ts). The document is `[data-ask-item]` or `[data-pic-item]`. Pictures from Mac apps
+that keep them in RTFD (Apple Notes, Pages): `GET /api/clipboard/rich` (`server/clipboard.ts`, osascript JXA), Mac only. **Gallery** (`/gallery`, `src/lib/gallery.ts`): `::: gallery m` … `:::`
+with one `![Header](src) Caption` per line, a non-editable block whose fields write data attributes that htmlToMarkdown reads.
+A click on a gallery picture opens it large (`GalleryViewer.tsx`, ← / →); a double click (editor) opens the cutout editor:
+a dashed frame of the tile's shape to drag / zoom (wheel, slider; a corner resizes from that corner, the opposite one fixed), saved as `![H](src "crop:x,y,z")` and drawn
+with `cropStyle` (object-position + scale around the same point). "Past the edges" / "Whole picture" there:
+`"crop:free,l,t,w,h"` (% of the picture, a soft theme colour around it, `.g-free`; the toolbar moves to the window bottom). `::: gallery m scroll` (Scroll switch in the bar):
+two rows high, measured by `fitScroll` in GalleryViewer.tsx. Backspace / Delete beside a gallery never deletes it (`galleryGuard` +
+a `beforeinput` guard): a list right below loses its first bullet, an empty line beside it goes, otherwise the caret jumps past; `linesIn` / `unnest` (editorLists.ts) keep galleries out of lists. ⌘V after clicking a gallery adds
+the pasted pictures to it (`pickedGallery`). Copying a selection with a gallery (`onCopy`) swaps it for the read-only grid (no
+buttons in the text); `galleryOfElement` reads such a grid back (class size, `.g-head` / `.g-cap`, the img's `data-src`).
+Popovers are portalled to `<body>` (panes with backdrop-filter break `position: fixed`).
+While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
+syntax right); hides on release (macOS sends no keyup
+for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
+resets). **Line generator** (`src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line generator` puts an
+outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```linegen todo|ul|ol ````, rendered only in the editor);
+↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); a triple click selects only its own line (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). The dock beside the editor lists the page's
+generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
+Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
+
+## Comments (notes, pages, PDFs)
+
+`Item.comments` (`NoteComment`), pure helpers in `src/lib/comments.ts` (anchors, layout, add / patch / remove; shared
+with the connector's `comments` tool), UI in `src/components/Comments.tsx` + `src/styles/comments.css`. A note comment is
+anchored to its words (`quote` + `prefix`, matched ignoring whitespace, so read view / Text editor / Notes editor agree);
+nothing is written into the Markdown. The words are underlined with the CSS Custom Highlight API (`::highlight(mystudy-comment)`).
+Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
+PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks sit in a column on the right of the scroller,
+which gets `--cm-room` as extra right padding (PdfView fits pages to the width without it); `layoutBlocks` keeps them level
+with their words without overlapping (the active one exactly). **One switch for all**: `ui['comments.show']` ('0' = hidden),
+the speech bubble (`CommentsToggle`) in NoteView's, PdfView's and the Notes page's top bar; resolved ones via
+`ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), floating `SelectionMenu` (read view: Comment, Copy), Comment button (PDF), ⌥⌘C (`isCommentKey`; ⌥⌘M also in a browser, the Mac app's Window menu takes it), ⌘K.
+The checkbox top right of a block = always underline (default); off (`NoteComment.hoverOnly`) underlines only while the
+block is hovered / active (the checkbox itself only shows on hover). Marking done keeps the comment (`resolveComment`:
+`resolvedAt` / `reopenedAt`); the clock beside the speech bubble opens the **comment history sidebar** (`CommentSidebar`,
+`ui['comments.side']`, beside the outline in NoteView, the Notes page and PdfView; `historyOf`: done ones too, with times):
+a click scrolls to the comment (`jumpToComment` → `useJump` in TextComments / PageComments; done or hidden ones flash
+their words, `::highlight(mystudy-comment-flash)` / `.cmark.flash`), the white round button restores a done one.
+**Pointing, not clicking**: pointing at a block shows it active at once (outlined, slid out, words lit) where it is,
+with a thin curve to its words (`pointed` + `.cm-link` in CommentColumn); it is not moved, so it never slides away from
+under the pointer. The caret in commented words activates **every** comment on
+them (`act` list in TextComments; PDFs: `together`, overlapping rects): the first level with the words, the rest right
+below (`layoutBlocks` takes a list). Long comments show 5 lines, the last cut a little early (whole word, measured in Block) with "… more" right after.
+Hidden comments (switch off) stay as 30 px comment-icon boxes (`mini`, `MINI_ROOM`) that open on hover. The line
+generator dock folds to its narrow form while the history is open or a comment column takes room (LineGenDock).
+**Deleted comments** are kept in `Item.deletedComments` (`removeComment` with text; `deletedAt`, `restoreComment` →
+`restoredAt`); the history lists them with a restore button unless Settings → Comments → "Deleted comments in the
+history" is Hide (`ui['comments.showDeleted']` = '0'; still kept). Connector: `comments` list shows them, `restore`.
+**Export**: the notes export window has a "Comments" switch (`ExportOptions.comments`: `commentsMarkdown` / `commentsText`
+at the end; PDF: words marked + numbered, list at the end, `printComments`); Library pages with comments get "Markdown or
+PDF… (with comments)" in the ⋯ menu; PDFs get "PDF with comments" (`src/lib/pdfComments.ts`, pdf-lib highlight + note
+annotations).
+**Comments on pictures** (`NoteComment.pic` = the picture's own source via `picKey` in lib/comments.ts, 'h:<hash>' for long
+data: URLs; `picN` = which of the pictures with that source; `quote` = its header / alt or "Picture"): picture menus →
+Comment (`commentOnPicture` → `pictureCommenter`, registered by each TextComments root), placed level with the picture
+(`findPic` / `picTop`), never underlined (`findQuote` skips them), a click on the picture activates them. A saved Ask
+Claude answer about a picture is such a comment (`picAnchor` → `AskOpen.cm`). Lists / exports / the connector name them
+with `onWhat` ([picture “Name”]). Read-only gallery pictures carry `data-src` too, so read and edit views agree.
+Older picture answers saved as `Item.asks` (quote "Picture “Name”" / "A picture") are turned into such comments by
+`migratePictureAsks` in the store's normalise (matched by the picture's alt / header; unclear ones stay).
+Settings → Comments → "Ask before marking a comment done" (`ui['comments.confirmResolve']`): off for a new library, on
+for libraries that existed before the setting (`confirmDefault` in the store's normalise).
+
+**Find (⌘F)** (`components/FindBar.tsx`, pure search in `src/lib/find.ts`, tested in `tests/find.test.ts`): a bar top right
+of the open view (the `.wm-content` pane, a `[data-find-root]` like NoteEditor, the ⌘N window; else the page on screen):
+count, ↵ / ⇧↵ / ⌘G / ⇧⌘G, match case ⌥⌘C, whole word ⌥⌘W, regex ⌥⌘R, in selection ⌥⌘L (a multi-line selection turns it
+on), ↑ / ↓ history, Esc leaves the match selected. Highlights use the CSS Custom Highlight API (`::highlight(find-all |
+find-current | find-scope)` in features.css), so the DOM and undo are untouched. Replace (chevron, ⌥⌘F in the bar,
+⇧⌘H): `execCommand('insertText')` on editable text only (Replace all = one undo step; $1 / $<name> for regex); the
+Markdown textarea is searched / replaced on its value. PDFs register a `FindProvider` (all pages' text from pdf.js; the
+n-th match on a page = the n-th in its text layer once rendered). Buttons, toolbars, `.g-bar`, `[data-find-skip]` are
+never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
+
+**Where you left off** (`components/LeftOff.tsx`, pure `src/lib/leftOff.ts`, tested in `tests/leftOff.test.ts`):
+`Item.leftOff` = the spot under the reading line (⅓ down the pane) when a document was closed, its tab left (`active`
+prop from WindowManager) or the app hidden; notes / pages keep the text block (index + first words, `findBlock`, so
+Read / Text editor / Notes editor agree), PDFs / notebooks the page, both + how far down it. Saved only after the reader
+moved (wheel, touch, keys, click), cleared when left within the first screen, never touches `updatedAt`. Drawn as a
+thin yellow line (opaque `--hl-yellow`, one `.lo-shine` glimmer) + bubble portalled into the scroll pane (`.lo-mark`; `.side` = bubble in the left margin when it fits, `.cut` = in a gap masked out of the line), a pill at the pane's edge (`.lo-pill`, portalled
+to `<body>`) jumps there until the line has been in sight; ⌘K "Jump to where you left off" (`jumpToLeftOff`: the
+visible view holding the focus or used last). Settings → Notes → Where you left off (`ui['leftoff.show']`). Used in
+NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_overview` shows "left off …".
+
+## Bin, backups, sync
+
+- **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): tabs Library / Notes / Flashcard decks (`ui['bin.tab']`), list / grid /
+  large grid with previews (`ui['bin.view']`); Restore all, Empty and Delete now ask first (`components/Confirm.tsx`,
+  `confirmDialog`). Deleting from the navigator asks too. Deleting a page / folder / set moves it to `data.bin` with an Undo toast;
+  entries are purged after 14 days (`purgeBin` in the store's normalise) or by Empty the Bin. Unreferenced files in
+  `files/` are removed a day later (`gcFiles` in server/store.ts).
+- **Monthly backup** (`components/Backup.tsx`, `server/backup.ts`): a nudge every 30 days (Back up now / Remind me
+  later / Skip this month; off in Settings → Backups). Copies the data file + `files/` into a dated folder in
+  `~/Documents/MyStudy Backups` (override `MYSTUDY_BACKUP_DIR`), on a drive under `/Volumes`, or a typed path.
+  `POST /api/backup` is local-only. **Restore** (Settings → Backups and Bin → Restore…, ⌘K "Restore from a backup",
+  `RestoreDialog` in Backup.tsx): `GET /api/backup/list?dir=…` (`listBackups`: default folder, `/Volumes/*/MyStudy
+  Backups`, the last place used, a typed folder), `POST /api/backup/restore {path}` (`restoreBackup`: current data →
+  "MyStudy Before restore …" in the default folder, then the backup's `files/` copied in and its data written with a
+  new `rev`). Local-only, Mac only (hidden on the device), refused while demo mode is on. Connector: `backups_list`.
+- **Azure sync** (`server/sync.ts`, backend `azure/functions`, `npm run azure:deploy`): off by default. Config + token in
+  `~/Library/Application Support/MyStudy/sync.json` (0600, never in git or the browser). Pushes local changes every 2 s,
+  polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.
+  Other devices get changes through the normal rev polling. Settings → Sync. **Only content syncs**: design, theme,
+  `startStyle`, `reviewHabitId` and all of `settings.ui` stay on each device (`src/lib/deviceState.ts`: `cloudCopy` up,
+  `withDevice` down, ui-only changes upload nothing; a `ui` key that should sync goes in `SHARED_UI`). **Storage modes** per device
+  (`src/lib/storageModes.ts`, pure, `tests/storage.test.ts`; `storage` / `download` in sync.json or the device's conf):
+  files all local (default) / last 30 days (`lastOpenedAt` / `updatedAt` + local use) / all in the cloud (a day after
+  opening); local modes download Complete or Dynamic (`GET /api/files/<id>` fetches a missing one, `ensureLocal`;
+  `?preview=1` doesn't count as use). A file leaves a device only once uploaded. Pictures in notes and custom papers
+  always stay. **Previews** (`src/lib/thumbs.ts`, `/api/thumbs`, Mac `data/thumbs/`, cloud `files/th_<fileId>`) are made
+  by the first device that draws a PDF / picture and synced to all. **Cross-device sync**: `data.syncShared.crossDevice`,
+  switched on the Mac (every Mac owns the cloud unless sync.json says `primary: false`); other devices pause while off.
+  Joining: `takeRemote` takes the cloud copy (own copy kept), else merged. Engine tested against a fake backend in
+  `tests/sync.test.ts`.
+
+## Library + Notes (two spaces)
+
+- **Library** = files and notes for courses; **Notes** (was "Pages"; ids, nav page and data keep `'pages'`) = quick notes
+  (`Item.space` / `Folder.space = 'pages'`). They never mix (`inLibrary` / `inPages` in `src/lib/spaces.ts`).
+  Temporary notes (`expiresAt`, `TEMP_CHOICES`) go to the Bin when due (`expirePages`). `nav.openPage(id)`; `openTab`
+  sends notes-space items there. Helpers in **`src/lib/notes.ts`**.
+
+- `src/components/Navigator.tsx` (`space` prop, ui prefix `nav` / `pnav`): nested folder tree (drag folders into folders),
+  search, New page (`NewPagePop` in `FolderPicker.tsx`: title + where it goes), right-click menus (`ContextMenu`),
+  ⌫ deletes (after asking), F2 renames. Collapses to a slim 17 px bar (`ui['nav.collapsed']`). "Auto minimize" (`ui['nav.mode'] =
+  'hover'`): `LiquidNav.tsx`, the slim bar stretches open as liquid (well-damped spring width, clip-path) and pushes the content beside it aside (PdfView re-renders once it settles); the cursor
+  crossing the edge breaks the surface only there (a dent + a short ripple, computed from time); a quick pass reverses
+  before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
+  Deleting asks first (`confirmDialog`).
+- **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
+  shared with the connector's `library_organize`): breadcrumb (drop target), list / grid / large previews like the Bin
+  (`ui['fx.view']`, `fx.sort`, `fx.folder`), search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V,
+  ⌘D duplicate ("… copy" names), drag onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after
+  asking. Files from the computer dropped on it are imported into that folder.
+- **"+ File"** (`NewFileMenu.tsx`): Page / Notebook / Import a PDF / other files; opens at once, a page with its title
+  selected (`focusPageTitle` in NoteView). Closing the tab of an untouched new file removes it (`isUntouchedNew`, in
+  `close` of workspace.tsx). Clicking a tab reveals its file in the navigator (`revealInNavigator`); the ⋯ in a
+  window's tab bar is the document menu (`DocMenu.tsx`: show, rename, duplicate, move, export, review, close, delete).
+- **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
+  subfolders (kept as folders) or only their direct files, destination picker; card files go to the Workshop.
+- `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
+  are notes, PDFs, review / quiz sessions or decks. Drag a tab (or a library item) onto a group's edges to split, onto
+  its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.
+- Views: `NoteView.tsx` (Read / Edit / Split, ⌘E highlight; "On this page" = `PageMinimap.tsx` (Read, Split and the Text editor; headings read from the page on screen): bars on the right, one per
+  heading, shorter for smaller levels, the section in view lit, opening into the heading list on hover; the toolbar
+  button / ⌘K pins the list open, `ui['note.outlinePin']`), `PdfView.tsx` (pdf.js, text layer, ink pen /
+  marker / eraser, anchors `p12`, pinch zoom, LiquidText-style workspace: `item.excerpts` = excerpt cards + notes on a
+  canvas beside the PDF, marks in the PDF), `NotebookView.tsx` (kind `notebook`, `item.sheets`: paper templates, PDF
+  pages / images as pages, placed images, text boxes; `src/lib/notebook.ts`). Paper ids (`src/lib/papers.ts`, pure):
+  `lined`, `dark:lined` (`Sheet.dark`), `custom:<id>` (`settings.notebook.papers`, an image / PDF page as `Sheet.bg`
+  with `bg.paper`); `settings.notebook.paper` is the default for new notebooks and "+ Page" (which no longer asks).
+  Paper menu in the notebook toolbar, each page's ⋯, Settings → Notebooks (`PaperPicker.tsx`).
+  **Export** (`NotebookExport.tsx`, `openNotebookExport(id)`; ⋯ menu, explorer right-click, ⌘K): PDF built from the data
+  with pdf-lib (`src/lib/nbExport.ts`, pure, also the connector's `notebook_export_pdf`: vector ink via `inkPaths` +
+  paper via `paperMarks` (keep in step with ink.css), embedded PDF pages, Helvetica text), page images rendered from that
+  PDF with pdf.js (`src/lib/notebookExport.ts`, zip with jszip), saved or shared (`src/native/share.ts` on the device).
+  Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
+- Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, coalesced
+  points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
+  (pure; perfect-freehand outlines per `InkStroke.pen`, the ballpoint's input calmed by `steadyPts`, taps as a round `dotOutline`, shapes / highlighter as lines) — screen and notebook export both
+  use it, so change looks only there. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
+  `tidyWords` + per-letter `beautifyLetters`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
+  (`InkToolbar.tsx` tools + colour window + width slider + tool menus, `Selection.tsx` lasso frame, `inkPrefs.ts`:
+  `ui['nb.ink']` JSON (per device like all of `ui`), per-device tool + finger drawing in localStorage `mystudy/ink-device`). Touch zoom: pinch +
+  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`). Pencil double-tap:
+  `src/lib/pencil.ts` ← `PencilBridge` in `ios/App/App/SceneDelegate.swift`. ⌘K notebook actions go through
+  `src/lib/notebookBus.ts`. Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
+  file clean-up and both sync engines rely on it, so add new file references there.
+
+## Notes (src/pages/Pages.tsx, src/components/notes/, src/styles/notes.css)
+
+- Notes screen: a "New note" box that flows open (liquid, `.fn`) on click; typing creates the note (title = first line
+  unless typed), deleting everything **uncreates** it (`uncreate`, no Bin), clicking away while empty folds it back.
+  Then Pinned, Temporary, Latest, and **collections** (= the Notes section's folders, with a colour) as fanned stacks
+  (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
+  opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
+- A note is always editing (`NoteEditor.tsx`, no Read / Markdown / Split): format bar (H1–H3, B I U S, lists, to-do,
+  highlight) + **Insert** top right (big tiles: code, math, inline math, picture, free picture, drawing, table, to-do,
+  quote, divider, link). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
+  as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
+  "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
+  `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
+- Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
+  window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
+- **Several notes** (`notes/Selection.tsx`, one shared selection): ⌘-click / ⇧-click or the Select button on the Notes
+  screen, a collection view, the "All n" window and the Notes sidebar; a bar at the bottom (`NoteSelectionHost`) moves,
+  pins, exports or deletes them. **Export…** (`notes/ExportDialog.tsx`, `openNoteExport(ids, page?)`): Markdown / PDF /
+  text, title, pictures, several notes as a .zip (collections = folders) or one file; pure parts in `lib/noteBatch.ts`.
+  **Import** (`notes/ImportNotes.tsx`, `openNoteImport`): .md / .txt / .html / .zip or pasted text, from the sidebar,
+  the Notes screen, a file drop on either or ⌘K. Making a note temporary asks first (not in the New note box).
+- **Pinned order** (`Item.pinOrder`, `sortPinned` / `placePinned` in notes.ts, drag hook `notes/PinDrag.tsx`): drag pinned
+  notes in the sidebar's Pinned section (`.nav-pins`, catches the drop before the collection tree) or the Notes screen's
+  Pinned shelf; one shared order, a note's collection never changes there; a note dropped in from elsewhere is pinned at
+  that spot. Connector: `notes_organize pin_position`, "pinned #n" in the overview.
+- **⌘N** anywhere (`QuickNote.tsx`, mounted in App): on the Start page it goes to Notes and opens the New note box, on
+  the Notes screen it opens that box (always: an empty side note is dropped, one with text tucked away), elsewhere a
+  side window on the right with a `draft` note (stored only once something is written, removed again when emptied:
+  `NoteEditor onlyWithText`, the window keeps an unstored `ghost`; saves live and is listed in Notes from then on; ⌘N again tucks the window away with its text, the next ⌘N brings the same note back; ✕ deletes
+  it after a confirmation, ✓ keeps it and closes, so the next ⌘N starts empty; "Open" continues in Notes; clicking
+  outside only dims it). A draft with text left when the app closed comes back on the next ⌘N; empty ones are dropped
+  on start (`dropEmptyDrafts`). Leaving an empty note also uncreates it. **Sidebar notes**: a quick note joins the sidebar
+  as the next number as soon as it has text (stays a `draft` there; emptied it leaves again, same id, so ⌘Z brings it
+  back: `emptied` in QuickNote.tsx), ✓ takes it off and keeps it as an ordinary note, ✕ discards it. Any other note is
+  added with the header's search bar ("Add a note…", `SidebarSearch`, suggestions float over the note), the note menu or
+  ⌘K "Add a note to the sidebar" (`pickSidebarNote`, focuses that search) / "Pin this note to the sidebar"
+  (`pinToSidebar`); `ui['qn.pinned']`, pure helpers `src/lib/sidebarNotes.ts`, also used by the connector's
+  `notes_organize sidebar`. With pinned notes it is a sidebar with a numbered switcher (`.qn-tabs`: dashed + = a new
+  quick note, 1 … n, an × on hover takes that note off with Undo), ⌘N toggles it everywhere and shows `ui['qn.last']`;
+  tucked away the numbers sit at the screen edge and pointing at them opens it as a "peek" that tucks itself away when
+  the pointer moves off. In the side window the format bar's Insert is a round + with Open left of it. `confirmNote` (`Confirm.tsx`) is the small
+  confirmation dialog.
+- New note box: shows its ghost second line while closed, flows down a little on hover, all the way on click. ⌘N
+  starts in its title. Top right while open: temporary (can be changed after writing), collection, Open (also when
+  empty), Done (keeps the note, empties and folds the box); "Saved" bottom right; a slim pill at the bottom centre
+  (`FormatIsland.tsx`) stretches into the format bar on hover.
+- No visible scrollbars on the Notes screen, in notes or in the "All n" window (`OverlayScroll.tsx` with `bar={false}`
+  only hides the native one; `bar` brings back a slim white overlay thumb). Only an opened shelf has a small one.
+- Section knob (`Shelf.tsx`) beside Pinned / Latest / Collections: a lying pill slider like MyCalendar's Today page. Any
+  pull towards the other side sends the knob there (accelerating, clamped inside the track, a small squash on arrival);
+  window-level pointerup / blur end a drag even outside the slider. Off: Pinned and Collections show one row, Latest two
+  (`ShelfBox rows`, counted from the grid's measured columns; the New collection tile keeps the last slot). On: every
+  entry, scrolling **vertically** (mouse wheel) in a box two rows high (`ui['notes.shelf.<name>']`). A collection view has
+  the same knob beside its NOTES heading (`notes.shelf.collection`, list view: six rows). Switching on drops the cards
+  in without clipping the box. Collection stacks:
+  hover lines the notes up in a row above the stack — the second and third note plus "All n" for 3+, the top note and
+  the second for 2, the note itself for 1.
+- Note menu (`NoteMenu.tsx`, `useNoteMenu`): right-click a note card or temporary row on the Notes screen, or a note in
+  a collection view / "All n" window: open, rename, pin, copy, Export…, share, Move to / Change collection (incl. "No collection"), select, delete.
+  In collection views and the window, hovering a note blends in ⋯ (the same menu) and a bin button (asks first).
+  Collection view (`cv`) has the same views as the window: big previews | grid | list (`ui['notes.cvView']`).
+- Enter on the Notes screen or in a collection view (nothing focused, no popover) opens the New note box, cursor in its
+  title. Backspace / ↑ at the start of the text jumps into the title there too (`jumpToTitle` in NoteEditor.tsx). The
+  format pill (`FormatIsland.tsx`) opens from the pointer's position against the open bar's rectangle (not :hover, with
+  hysteresis, so no flicker). Narrow editors (New note box, ⌘N window) put the fold arrow right after a heading once the
+  caret leaves it (`HeadingFolds place="after"`).
+- ⌘↵ (Ctrl+Enter) = Done in the New note box and ✓ in the ⌘N side window (RichEditor lets ⌘↵ through).
+- Title: a note whose title was never typed has `autoTitle: true` (title = first line). Then a "# Heading" first line
+  stays in the text (`splitTitleLine(…, auto)` only hides a first heading that repeats a typed title). Backspace or ↑ at
+  the very start of the text jumps into the title row (an empty first line goes with Backspace; a list item on the
+  first line loses its bullet first).
+- Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView read mode): an arrow left of the page beside every
+  h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
+  into a folded section opens it. Fold state per note while it is open (kept across Read ↔ Edit); a reopened note starts
+  unfolded except **locked** sections: a padlock beside a folded heading (`.hf-lock`, shackle closes on hover / opens on
+  hover when locked) saves it to `Item.foldLocks` (`src/lib/foldLocks.ts`, heading keys `H2:Text:0`), folded every time
+  the note or Library page opens until unlocked. Actions "Fold / Unfold all sections", "Lock folded sections",
+  "Unlock all sections".
+- "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
+  page previews (default) | grid | list (`ui['notes.collView']`); right-click / ⋯ opens the note menu. In the Notes
+  sidebar a click on a collection opens its view directly (`showCollection`, no window), only the arrow folds it open; "‹ All notes" sits above Pinned (not on the
+  Notes start page itself). "+ Note" there opens a new note at once with the cursor in its title (`focusTitle`). Moving
+  a note that is already in a collection to another one (or out) asks first.
+- The Dusk theme draws light check boxes in notes and pages (end of notes.css).
+- To-dos have no bullet in front of the box (notes.css); Enter in a to-do makes the next to-do (split by hand,
+  synchronously), Enter on an empty one leaves the list (RichEditor).
+- Lists are built by hand (`src/lib/editorLists.ts`, not execCommand, which nests the list in the <p>): `toggleList`
+  makes every selected line a bulleted / numbered / to-do item keeping its text (or text again), `unnest` repairs a list
+  left inside a <p> on every input. htmlToMarkdown reads a <p> holding blocks as blocks, keeps empty lines as `&nbsp;`
+  and joins two lists of the same kind into one tight list. Pasted plain text keeps its lines (`keepLines`). Pasted lists (`isListHtml`) go through `pastedHtmlToMarkdown`; several lines pasted
+into a list item become one item each (`pasteLinesIntoItem`). Enter at the very start of a heading / paragraph puts a plain
+empty line above (`enterAtStart`), not one with the heading or highlight.
+## Flashcards
+
+- Format: **MyStudy Card Markdown** (`.cards.md`) + CSV, parser/serialiser in `src/lib/cardFormat.ts` and
+  `src/lib/importers.ts`.
+- **Anki** both ways, pure in `src/lib/anki.ts` (jszip / sql.js / fzstd handed in: `src/lib/apkg.ts` in the app,
+  `mcp/anki.ts` in the connector; tested in `tests/anki.test.ts`): reads old (`collection.anki2/21`, JSON models) and
+  new packages (`collection.anki21b` zstd, notetypes / fields / templates tables with protobuf configs, protobuf media
+  list), Anki text exports as a one-type package (`ankiTextToPackage`). **Card layout** (`components/AnkiLayout.tsx`,
+  Workshop import + Deck Tailor): per note type which fields go on the front / back (drag chips, + / ×), Q & A or gap,
+  live preview; default from the first card template; remembered by note type name in `ui['anki.layouts']`. Pictures
+  the cards use are stored on Import (`storeImage`) as `file:` sources in the card text (`fileIdsOf` counts cards; they
+  always stay on the device). Export (`components/CardExport.tsx`, `openCardExport(ids)`): Anki .apkg (legacy
+  collection.anki2, Basic + Cloze note types, supersets → sub-decks, pictures as media, stable guids), Card Markdown or
+  CSV (several sets → .zip in superset folders). The connector bundle needs `mcp/sql-wasm.wasm` beside it (build:mcp
+  copies it, extraResources ships it).
+- Flashcards page: Import (file picker / drop files on the page → Workshop import) and Export buttons; right-click the
+  sets area (header actions), a set or a superset for a context menu.
+- Short format reference `src/lib/formatGuide.ts`, long guide `docs/CARD_FORMAT.md` — keep both in step with the parser.
+- **Audio** (`src/lib/sounds.ts` pure, player `src/lib/audio.ts`, tested in `tests/sounds.test.ts`): a sound is Anki's
+  `[sound:SRC]` in a card's text (`file:<id>.<ext>` = stored file, the extension only names the format; or a URL). The
+  Markdown renderer makes it a play button (`.snd`); CardView plays the side just shown (front on show, back +
+  explanation on reveal) unless Settings → Flashcards → Audio is Manually (`ui['cards.audio']`, default automatic), and
+  has a Replay pill in the kicker (also `R`). Files are fetched into typed blob URLs (no Content-Type / range needs).
+  Anki imports keep sounds (`sideMarkdown`), exports write them as media. Cards imported before that get their sounds
+  back from the same package (`ankiSounds` + `planSoundRestore`, `lib/ankiAudio.ts`: Workshop import hint "Add audio",
+  Settings → Flashcards, ⌘K, connector `restore_audio`); matched by plain text, only cards without audio change.
+- Card types: basic, mc, gap, tf; highlights `==…==` sweep in with a shimmer only while `card.seenAt` is unset.
+  Flashcards → Review options → Card look → Highlights (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
+  invisible cursor reads the card and lights highlighted letters as it passes), `cards.hlStretch` (letters stretch
+  as it passes), `cards.hlSpeed` (chars/s). Rating buttons are milky glass (`.grade` in features.css).
+  `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
+- SRS: SM-2 variant in `src/lib/srs.ts` (`schedule(…, options)`). Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
+- **Review options** (no longer in Settings; Settings → Flashcards only points there): Flashcards → "Review options"
+  (All sets = `settings.newPerDay` + `settings.study`) and the sliders button on every set / superset (`Deck.study`,
+  `DeckGroup.study`), dialog `components/StudyOptions.tsx` (`openStudyOptions(owner)`, owner `'root'` / `'g:<id>'` / set
+  id; also holds the highlight style under "Card look"). Pure logic in `src/lib/studyOptions.ts`: options are inherited
+  set → supersets → All sets → `STUDY_DEFAULTS`; `newPerDay` / `reviewsPerDay` are budgets capping everything below the
+  level that sets them; `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
+  `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
+  `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.
+- **Flashcard Workshop** (`Workshop.tsx`): sets, deck editor, new set in Card Markdown, import, format guide and
+  **Deck Tailor** (Claude upgrades a CSV / Anki / text file: highlights, MC / gap cards, links into a note; then import
+  or download).
+
+## Feature status
+
+`docs/FEATURE_STATUS.md`: what the app shows but doesn't (fully) do yet. Keep it current.
+## Flashcard supersets + active sets
+
+- `Deck.groupId` → `DeckGroup` (`data.deckGroups`, nested via `parentId`), helpers in `src/lib/supersets.ts`. The
+  Flashcards page browses them like folders (`ui['cards.group']`, breadcrumb = drop target; drag sets / supersets onto
+  a superset to move them). Every level can be studied: review **scopes** are `''` (all active sets), `'sel'` (the
+  quick selection, `ui['cards.pick']`), `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`.
+- The page has two sections, **Active** and **Inactive** (supersets and sets in each; a superset is inactive when all its
+  sets are). Drag a set / superset onto a section to switch it, onto a superset to move it. `Deck.inactive` sets are left
+  out of `''` (Review all), supersets and Up next. The Inactive section browses on its own (`ui['cards.inactiveGroup']`,
+  own breadcrumb, apart from `cards.group` above): an inactive set sits under the highest superset on its path that holds
+  only inactive sets, else under its own superset if that has no supersets inside (a "partial" card: only its inactive
+  sets, no Study all), else loose at the top (`inactiveAnchor` / `inactiveView` in supersets.ts, `tests/inactiveGroups.test.ts`). The toggle is a crossed-out eye (`ActiveToggle`: the slash is drawn /
+  wiped on hover, `pathLength` 1 + dash offset).
+- Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); cards
+  carry `view-transition-name` `fcd-<deck>` / `fcg-<superset>` so moved cards glide. Opening a superset is a plain
+  change (no View Transition): cards fade in with a 4 px rise, lightly staggered (`.entering .fc-in`, `--i`). Select sets
+  expands every active superset into a tree down to its last level (`GroupTree`) and shows a search (`PickSearch`) to
+  pick any set / superset by name.
+- Card Markdown front matter `superset: Uni / Semester 3 / Algorithms` files an imported set (created if missing).
+
+## Quizzes
+
+- `QuizSet` (`data.quizSets`): questions in Card Markdown (parsed by `quizFromMarkdown` in `src/lib/quizzes.ts`,
+  pure), `sourceItemIds`, `folderId` (common Library folder of its documents → section on the Quizzes page).
+  Attempts are `QuizResult`s with `quizId`; the `Quiz` component runs a QuizSet when given `'qz:<id>'`.
+- Quizzes page: Continue / latest row, Due next (`quizDue`: never taken → now, then 1 / 3 / 7 / 14 days by score),
+  sections by folder. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
+  `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
+  in the background; running / failed jobs show as cards. The demo build answers with a sample quiz.
+- Create quiz: a search over Library folders + documents (an arrow on a result opens `LibraryPicker`, a small file
+  explorer, at that folder / the file's folder; Browse… opens it at the root) and a **context** drop zone (images → sent
+  as images: API image blocks, or temp files the CLI may `Read`; PDFs / text → text; pasted text) used as example
+  questions or as the quiz material (a quiz can be made from context alone). Below Latest / Due next, quizzes are
+  browsed by **topic** (Library folders, `ui['quiz.folder']`) like supersets. Recent results: click → retake.
+
+## Claude
+
+- **Connector rule:** whenever a feature is added or changed (any feature, not only flashcards), update the my-study
+  connector in the same change: `INSTRUCTIONS`, `study_overview` and the tools in `mcp/server.ts`, the table in
+  `docs/CONNECTOR.md`, and `src/lib/formatGuide.ts` + `docs/CARD_FORMAT.md` for format changes.
+- Deck Tailor (`server/claude.ts`, `POST /api/claude/tailor`): Claude Code CLI on this Mac first (`claude -p`, override
+  `CLAUDE_BIN`), else the Claude API with a key saved in Settings — stored server-side in
+  `~/Library/Application Support/MyStudy/secrets.json` (0600), never sent to the browser or put in git.
+- Connector: `mcp/server.ts` → `mcp/study-mcp.mjs` (`npm run build:mcp`), registered as `my-study`. Setup and tools:
+  `docs/CONNECTOR.md`.
+
+## Ask Claude (cards, quizzes, documents, selections)
+
+`src/components/AskClaude.tsx` (+ `src/styles/ask.css`), pure helpers `src/lib/asks.ts` (tested in `tests/asks.test.ts`).
+`AskButton` = the small square button with the Ask Claude icon (`ClaudeMark`: rounded square open at the top right + two sparkles, currentColor, terracotta on hover): top right of a card (`CardView corner`, Review + Quiz), in the top bar of
+NoteView / PdfView / NoteEditor (Notes page only). The selection menus (RichEditor bubble `onAsk`, read view
+`SelectionMenu onAsk`, the PDF's selection pop) call `askAboutSelection()`, which finds the document by the
+`[data-ask-item]` root around the selection. `AskHost` (in App) is the prompt: question + checkbox (default off) that adds
+the card's lecture (`source.itemId` / the set's `sourceItemId`; a quiz's documents) or the selection's whole document;
+a document ask always sends the document (`readDocs` from quizJobs: note Markdown / PDF text). Then the answer bubble:
+changing words + bouncing dots (`Waiting`), the answer typed in (`Typed`, half-open Markdown closed by `partial`) while
+the bubble's height follows (`Bubble`). The bookmark top right saves (`saveAsk`) as is or as Claude's shorter version
+(`POST /api/claude/ask/summary` → JSON, `parseSummary`). Saved: `Card.asks`, `QuizQuestion.asks`, `Item.asks`
+(`AskNote`: q, a, at, quote?, page?, short?). Shown by `AskAround` (boxes left / right of the card, below it when the stage
+is under 1140 px; a box grows towards the card) and `AskRow` (below a document's top bar, for questions about the whole
+document). **A question about selected words is saved as a comment** on them instead: `AskOpen.cm` (notes: quote + prefix
+from `CommentHandle.anchor()` / `anchorOf` in TextComments; PDFs: page + rects), `NoteComment.ai = { q, short? }` with the
+answer as `text` (Markdown, rendered in the block under an "Asked Claude" tag, terracotta bar; `commentBody` for
+lists / exports / the connector). **Follow-ups**: after an answer the field moves below the bubble and asks a follow-up
+(`history` = earlier turns, `historyFor` in lib/asks.ts → `<earlier_conversation>` in `askPrompt`); the conversation is
+saved as one thing: first Q / A as before, the rest in `AskNote.more` / `NoteComment.ai.more` (`AskTurn`, `moreOf`); once
+saved, each new follow-up is stored at once. "Follow up" on an AI comment's foot (`askFollowUpOnComment`) or a saved box
+reopens it (`AskOpen.thread`); an AI comment lists its follow-ups under the first answer when opened (click the answer or
+"n follow-ups"). Card Markdown: `@followup` lines with their own `@answer` lines. Server: `askPrompt` /
+`askSummaryPrompt` in server/claude.ts; the demo answers with `sampleAnswer`; the device says "runs on your Mac".
+Card Markdown: `@ask` / `@answer` lines (`toCardMarkdown(…, {asks})`; set download asks first via `chooseDialog`; the
+deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContext`) / "… the selection".
+
+## MyCalendar link
+
+`server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`) for today's appointments and habits
+on the start page, and ticks the one habit picked in Settings when today's reviews are done. Nothing else is written.
