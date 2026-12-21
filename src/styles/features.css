@@ -1150,7 +1150,7 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
   --lo-ink: #2b2200;
 }
 @supports (color: rgb(from red r g b)) {
-  .lo-mark { --lo: rgb(from var(--hl-yellow) r g b); }
+  .lo-mark { --lo: rgb(from var(--hl-yellow) r g b / 1); }
 }
 /* a 10 px band holding the 2 px bar, so the glimmer can glow a little above and below it */
 .lo-line {
