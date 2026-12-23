@@ -3,7 +3,7 @@ import { emptyDataset, type Dataset, type Item } from '../src/types';
 import { ensureGroupPath } from '../src/lib/supersets';
 import { newSrs } from '../src/lib/importers';
 import { quizFromMarkdown } from '../src/lib/quizzes';
-import { binList, binMove, binRestore, commentsChange, findGroup, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage } from '../mcp/tools';
+import { binList, binMove, binRestore, commentsChange, findGroup, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, quizDelete, quizRead, quizUpdate, supersetManage } from '../mcp/tools';
 
 const note = (id: string, title: string, folderId: string | null, extra: Partial<Item> = {}): Item => ({
   id,
@@ -179,5 +179,35 @@ describe('connector: comments', () => {
     const c = d.items.find((i) => i.id === 'p9')!.comments![0];
     expect(c.page).toBe(12);
     expect(c.rects?.length).toBe(1);
+  });
+});
+
+describe('connector: PDF workspace', () => {
+  const pdf: Item = {
+    id: 'p9', kind: 'pdf', title: 'Slides', folderId: null, createdAt: 0, updatedAt: 0, pages: 12,
+    marks: [{ id: 'm1', page: 3, rects: [[0, 0.5, 1, 0.1]], text: 'late', color: '#ffe14d', createdAt: 0 }, { id: 'm2', page: 1, rects: [[0, 0.5, 1, 0.1]], text: 'early', color: '#ffe14d', createdAt: 0 }],
+    excerpts: [{ id: 'x1', kind: 'excerpt', text: 'A quote', page: 2, rects: [[0, 0, 1, 0.1]], x: 20, y: 20, color: '#fff', createdAt: 0 }],
+    comments: [{ id: 'c1', quote: 'one', text: 'Both!', page: 1, spots: [{ page: 5, rects: [], quote: 'two' }], createdAt: 0 }],
+  };
+  const d0 = () => ({ ...sample(), items: [...sample().items, pdf] });
+  const get = (d: Dataset) => d.items.find((i) => i.id === 'p9')!;
+  it('reads highlights in order, cards and comments on several passages', () => {
+    const md = pdfRead(d0(), pdf);
+    expect(md.indexOf('early')).toBeLessThan(md.indexOf('late'));
+    expect(md).toContain('> A quote (p. 2)');
+    expect(md).toContain('also p. 5 “two”');
+    expect(pdfCounts(pdf)).toBe('2 highlights, 1 workspace card');
+  });
+  it('adds a note card to a new group, linked to a page, and links two things once', () => {
+    let d = pdfWorkspace(d0(), { pdf: 'Slides', action: 'add_note', text: 'Mine', group: 'Exam', to: 'p2', label: 'see' }).d;
+    d = pdfWorkspace(d, { pdf: 'p9', action: 'add_note', text: 'Second', group: 'exam' }).d;
+    const i = get(d);
+    expect(i.wsGroups).toHaveLength(1);
+    expect(i.excerpts!.filter((e) => e.group === i.wsGroups![0].id).map((e) => e.text)).toEqual(['Mine', 'Second']);
+    expect(i.wsLinks![0]).toMatchObject({ b: { page: 2 }, label: 'see' });
+    d = pdfWorkspace(d, { pdf: 'p9', action: 'link', from: 'x1', to: 'p3' }).d;
+    expect(get(d).wsLinks).toHaveLength(2);
+    expect(pdfWorkspace(d, { pdf: 'p9', action: 'link', from: 'x1', to: 'p99' }).d).toBe(d);
+    expect(pdfWorkspace(d, { pdf: 'p9', action: 'link', from: 'x1', to: 'p3' }).d).toBe(d);
   });
 });

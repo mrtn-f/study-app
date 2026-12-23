@@ -162,6 +162,60 @@ outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
+## PDF annotation (LiquidText-style)
+
+`views/PdfView.tsx` + `components/pdf/*`, pure logic `lib/pdfWorkspace.ts`, all styles in `styles/pdf.css` (theme variables only).
+- **Tool bubble** (`components/pdf/Dock.tsx`): floats over the page, dragged by its grip or any button to an edge (flat at the bottom / top,
+  upright at the sides; `ui['pdf.dock']` = "edge:0..1"). Pointing at it (touch: ···) unfolds eraser, scissors, squeeze, undo, redo at its free
+  end; the buttons already there never move. Colours and the scissors' modes sit in a second bubble. Settings → PDFs → Tools or ⌘K: in the top bar instead (`ui['pdf.dockOff']`).
+- **Motion** (`lib/motion.ts`, off with reduced motion): pressed buttons cave in (`implode`), excerpts fly from the passage to their card (`fly`),
+  new cards grow (`appear`), removed ones shrink (`vanish`), highlights run over the words (`sweep`), folds close and open visibly.
+- **Guided tour** (`components/pdf/Tour.tsx`): starts the first time a PDF is open (`ui['pdf.tour']` = 'done' afterwards), small bubbles with one thing
+  to try each; doing it ticks the step and moves on, each step or all of it can be skipped, "Undo what I tried" at the end takes everything back.
+  **"?"** in the top bar (`components/pdf/Help.tsx`): slideshow of clips (`src/assets/pdf-clips/*.webp`, recorded from the demo with
+  `node scripts/pdf-clips.mjs`; run it again after visible changes). Both also in ⌘K. New feature = a slide, maybe a tour step.
+- **Tools** (keys V M P E X L, ⌘K "PDF: …" via `lib/pdfBus.ts`; only the front PDF view reacts): select; highlighter
+  (over text it marks the words = `item.marks`, beside text it draws marker ink); pen; eraser; scissors (area → picture with
+  its ink, `cutOut`; clicking them again switches between dragging a box and drawing a line around it, `ui['pdf.cut']`: `cutShape` turns the line
+  into the rectangle around its outermost points; `Excerpt.round` only marks older round cut-outs); link; squeeze. The Pencil draws in select mode; Pencil double-tap = eraser and back. The gestures live
+  in one capture listener on `.pdf-body` (`gesture`), a second finger always means pinch.
+- **Selection bar** (`.excerpt-pop`): highlight colours, Excerpt (tap, or drag it onto the workspace), Comment, "Same comment"
+  (puts the comment last opened on this passage too, `NoteComment.spots`), Link, Ask Claude. Tapping a highlight: colour, excerpt,
+  comment, link, remove.
+- **Workspace** (`item.excerpts` cards, `wsGroups`, `wsLinks`, `wsInk`; canvas 4000 × 6000, zoom 25–300 %): cards are excerpts
+  (words or cut-out), notes (Markdown, $math$), pictures, audio / video, voice notes (`lib/recorder.ts`), web links (YouTube plays on
+  the card), Library documents. Added with +, paste, drop (files, text, a file from the navigator), double-click (double tap) on empty canvas = note (left empty it goes away again), right-click or a held finger = the + menu there. Dropping a card at
+  another's edge sticks them together as a group (title, fold, take apart); lasso, ⇧-click or a mouse frame pick several.
+  Ink on a card moves with it. "Turn the workspace into a note" = `workspaceMarkdown`.
+- **Copy and paste** (`copyCards` / `pasteCards` / `clipText` in `lib/pdfWorkspace.ts`, clipboard access in `lib/clipboard.ts`): ⌘C / ⌘X / ⌘V / ⌘D
+  or the copy button on the picked cards; groups, links inside the selection and lassoed ink come along, also onto another PDF's workspace. Cards are kept in
+  `copied` (PdfView) as long as the system clipboard holds the same words; other apps get the words, or the picture of a single card. Pasting goes to the
+  mouse pointer (several pastes step down 26 px), else beside what is on screen. From outside: pictures, text (a web address = link card), HTML with
+  pictures (`partsOfHtml`), dropped the same way. Words copied from the PDF paste as an excerpt with their passage; a cut-out can be copied before it is a card.
+- **Export with the workspace** (`components/PdfExport.tsx` = `openPdfExport`, from the + menu, ⋯ / right-click menus, ⌘K; choices in `ui['pdf.export']`;
+  `lib/documentExport.ts` picks the maker, tests in `tests/pdfExport.test.ts`, `tests/studyFile.test.ts`):
+  - **PDF** (`lib/pdfExport.ts` with pdf-lib, layout in `lib/pdfBoard.ts`, turned / cropped pages in `lib/pdfFrame.ts`): `beside` widens each page to twice
+    its width (A4 → A3), `between` adds a page after the one the cards belong to, `end` puts the whole workspace last. A card belongs to its passage's page, else
+    to a linked passage's, else to the nearest card's (`pagesOfBlocks`). Original text and links stay; marks, ink and comments via `annotate`
+    (`lib/pdfComments.ts`). Excerpts, passages, notes with one link and the small tags are link annotations; tags sit in the page's left margin. Lines only
+    join things on the same sheet and can be off. Recordings are attached. Other PDFs of the workspace can follow in the file.
+  - **Web page** (`lib/pdfHtml.ts`): one HTML file, pages left, workspace right, both scroll, a click jumps. **Images** = the PDF as PNGs. **Markdown** = the
+    workspace as text (zip when it has files).
+  - **MyStudy file** (`.mystudy`, `lib/studyFile.ts`: zip of `mystudy.json` + `files/`): the PDF with everything on it, the other PDFs and the documents cards
+    link to. Import (Library → Import, drop, ⌘K) gives every document and file a new id and rewrites all references (`readStudyFile`), so it is a 1:1 copy.
+- **Links** (`LinkLayer.tsx`): drag from anything to anything with the link tool or a card's knob, or tap one end then the other; a double click on a card or a
+  highlight starts a link from it; the string hangs on the cursor until the next click (Esc lets it spring back, ⇧ keeps the tool in hand); let go on
+  empty canvas = a new linked note; a pen line from the PDF to a card (or card to card) becomes a link. Tap a line: go to either end,
+  name, colour, remove. An end out of sight sits at the edge as an arrow (tap = go there).
+- **Squeeze** (view only, never saved): two fingers above each other pinched together, ⌥-drag, or the squeeze menu: only my
+  annotations, only where a word stands, fold what I drag over. A place is one number g = (page − 1) + y; `rowsOf` cuts pages into slices.
+  Tapping a crease opens it; jumping into a fold opens it; ⌘F opens all; "where you left off" pauses while folded.
+- **Several PDFs on one workspace**: `item.wsDocs` (tabs above the page, `data-doctab`). `home` owns the workspace, `cur` is on screen and
+  owns its marks / ink / comments; excerpts and link ends of other PDFs carry `doc`.
+- Undo / redo (⌘Z / ⇧⌘Z) covers all of it. In a narrow pane comments beside the PDF are icons that open on tap. Settings → PDFs: highlights
+  also become cards, lines to passages, pinch to squeeze. `--total-scale-factor` on `.pdf-page` sizes pdf.js' text layer (needed for
+  selection to match the page).
+
 ## Comments (notes, pages, PDFs)
 
 `Item.comments` (`NoteComment`), pure helpers in `src/lib/comments.ts` (anchors, layout, add / patch / remove; shared
@@ -192,8 +246,8 @@ generator dock folds to its narrow form while the history is open or a comment c
 history" is Hide (`ui['comments.showDeleted']` = '0'; still kept). Connector: `comments` list shows them, `restore`.
 **Export**: the notes export window has a "Comments" switch (`ExportOptions.comments`: `commentsMarkdown` / `commentsText`
 at the end; PDF: words marked + numbered, list at the end, `printComments`); Library pages with comments get "Markdown or
-PDF… (with comments)" in the ⋯ menu; PDFs get "PDF with comments" (`src/lib/pdfComments.ts`, pdf-lib highlight + note
-annotations).
+PDF… (with comments)" in the ⋯ menu; PDFs get "PDF with my annotations" (`src/lib/pdfComments.ts`, pdf-lib: ink drawn
+in, highlights and comments, on every passage, as real annotations).
 **Comments on pictures** (`NoteComment.pic` = the picture's own source via `picKey` in lib/comments.ts, 'h:<hash>' for long
 data: URLs; `picN` = which of the pictures with that source; `quote` = its header / alt or "Picture"): picture menus →
 Comment (`commentOnPicture` → `pictureCommenter`, registered by each TextComments root), placed level with the picture
@@ -286,9 +340,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.
 - Views: `NoteView.tsx` (Read / Edit / Split, ⌘E highlight; "On this page" = `PageMinimap.tsx` (Read, Split and the Text editor; headings read from the page on screen): bars on the right, one per
   heading, shorter for smaller levels, the section in view lit, opening into the heading list on hover; the toolbar
-  button / ⌘K pins the list open, `ui['note.outlinePin']`), `PdfView.tsx` (pdf.js, text layer, ink pen /
-  marker / eraser, anchors `p12`, pinch zoom, LiquidText-style workspace: `item.excerpts` = excerpt cards + notes on a
-  canvas beside the PDF, marks in the PDF), `NotebookView.tsx` (kind `notebook`, `item.sheets`: paper templates, PDF
+  button / ⌘K pins the list open, `ui['note.outlinePin']`), `PdfView.tsx` (pdf.js, text layer, anchors `p12`,
+  pinch zoom, LiquidText-style annotation: see "PDF annotation" below), `NotebookView.tsx` (kind `notebook`, `item.sheets`: paper templates, PDF
   pages / images as pages, placed images, text boxes; `src/lib/notebook.ts`). Paper ids (`src/lib/papers.ts`, pure):
   `lined`, `dark:lined` (`Sheet.dark`), `custom:<id>` (`settings.notebook.papers`, an image / PDF page as `Sheet.bg`
   with `bg.paper`); `settings.notebook.paper` is the default for new notebooks and "+ Page" (which no longer asks).

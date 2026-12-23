@@ -16,7 +16,7 @@ export interface SettingsCatDef {
 
 export const SETTINGS_CATS: SettingsCatDef[] = [
   { id: 'look', label: 'Appearance', icon: 'palette', blurb: 'Design, colour theme and app logo' },
-  { id: 'notes', label: 'Notes and documents', icon: 'page', blurb: 'Notes, comments and notebooks' },
+  { id: 'notes', label: 'Notes and documents', icon: 'page', blurb: 'Notes, comments, PDFs and notebooks' },
   { id: 'cards', label: 'Flashcards', icon: 'cards', blurb: 'Review options moved to the Flashcards page' },
   { id: 'shortcuts', label: 'Shortcuts', icon: 'sliders', blurb: 'Favourite actions and page keys' },
   { id: 'claude', label: 'Claude', icon: 'sparkle', blurb: 'Deck Tailor and the connector' },
@@ -36,6 +36,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'app-logo', cat: 'look', label: 'App logo' },
   { id: 'notes', cat: 'notes', label: 'Notes' },
   { id: 'comments', cat: 'notes', label: 'Comments' },
+  { id: 'pdfs', cat: 'notes', label: 'PDFs' },
   { id: 'notebooks', cat: 'notes', label: 'Notebooks' },
   { id: 'flashcards', cat: 'cards', label: 'Flashcards' },
   { id: 'shortcuts', cat: 'shortcuts', label: 'Shortcuts' },
@@ -65,6 +66,10 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'line-spacing', section: 'notes', label: 'Line spacing', hint: 'Tight or roomy lines in notes', keywords: 'enter paragraph gap spacing editor text' },
   { id: 'comments-confirm', section: 'comments', label: 'Ask before marking a comment done', keywords: 'resolve confirm done tick comments' },
   { id: 'comments-deleted', section: 'comments', label: 'Deleted comments in the history', keywords: 'deleted removed restore comment history' },
+  { id: 'pdf-auto', section: 'pdfs', label: 'Highlights go to the workspace', hint: 'Every highlight in a PDF also becomes a card', keywords: 'pdf auto excerpt highlight card liquidtext annotation' },
+  { id: 'pdf-threads', section: 'pdfs', label: 'Lines from cards to their passage', hint: 'For the picked card, all of them, or none', keywords: 'pdf workspace thread line excerpt source link liquidtext' },
+  { id: 'pdf-pinch', section: 'pdfs', label: 'Pinch to squeeze', hint: 'Two fingers above each other fold the part between them away', keywords: 'pdf fold squeeze pinch gesture touch pages together liquidtext' },
+  { id: 'pdf-dock', section: 'pdfs', label: 'Tools', hint: 'In a floating bubble you can drag to an edge, or in the bar at the top', keywords: 'pdf toolbar dock floating bubble tools pen highlighter position bottom side' },
   { id: 'comments-show', section: 'comments', label: 'Show comments', hint: 'Beside notes, pages and PDFs', keywords: 'hide comments underline speech bubble' },
   { id: 'nb-paper', section: 'notebooks', label: 'Paper for new notebooks', hint: 'Lined, grid, dark or your own', keywords: 'notebook paper template lined grid dotted dark custom import background page' },
   { id: 'nb-writing', section: 'notebooks', label: 'Writing', hint: 'Smoothing, tidy handwriting, shapes, finger drawing', keywords: 'pencil pen ink smoothing tidy handwriting shape finger palm undo redo taps stabiliser' },

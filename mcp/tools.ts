@@ -1,10 +1,11 @@
 /*
  * Pure dataset changes behind the connector's tools for quizzes, the Notes section (Pages), the Bin, supersets and
- * Library files and folders (library_organize) and comments beside notes and PDFs (comments).
+ * Library files and folders (library_organize), comments beside notes and PDFs (comments) and the workspace of a PDF
+ * (pdf_workspace).
  * mcp/server.ts wires them to MCP tools; tests/connector.test.ts covers them. Each returns the new dataset (unchanged
  * when nothing could be done) and the message Claude gets back.
  */
-import type { BinEntry, Dataset, DeckGroup, Folder, Item, NoteComment, QuizSet } from '../src/types';
+import type { BinEntry, Dataset, DeckGroup, Excerpt, Folder, Item, LinkEnd, NoteComment, QuizSet } from '../src/types';
 import { addComment, commentBody, patchComment, removeComment, resolveComment, restoreComment, strip, tidyQuote, onWhat } from '../src/lib/comments';
 import { binOf, daysLeft, restoreOf } from '../src/lib/bin';
 import { toCardMarkdown } from '../src/lib/cardFormat';
@@ -14,6 +15,7 @@ import { folderPath, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '..
 import { uid } from '../src/lib/ids';
 import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
 import { setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
+import { addLink, boardOf, boardPatch, CARD_COLORS, endLabel, LINK_COLORS, marksInOrder, membersOf, workspaceMarkdown } from '../src/lib/pdfWorkspace';
 import { DECK_COLORS } from '../src/lib/palette';
 import { placePinned, sortPinned } from '../src/lib/notes';
 import { copyEntries, moveEntries, renameEntry, type Picked } from '../src/lib/explorer';
@@ -495,7 +497,7 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
   if (!hit) return { d, msg: err! };
   const list = hit.comments ?? [];
   const day = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
-  const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on ${onWhat(c)}: ${commentBody(c)}`;
+  const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on ${onWhat(c)}${alsoOn(c)}: ${commentBody(c)}`;
   if (a.action === 'list') {
     const gone = hit.deletedComments ?? [];
     if (!list.length && !gone.length) return { d, msg: `"${hit.title}" has no comments.` };
@@ -537,4 +539,83 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
   }
   const resolved = a.action === 'resolve';
   return { d: resolveComment(d, hit.id, c.id, resolved), msg: `Comment on “${c.quote}” ${resolved ? 'marked done (it stays in the comment history)' : 'reopened'}.` };
+}
+
+/* ------------------------------------------------------------------------------------------------ PDF annotations */
+
+const alsoOn = (c: NoteComment) => (c.spots?.length ? ` (also ${c.spots.map((s) => `p. ${s.page} “${s.quote}”`).join(', ')})` : '');
+
+/** everything the user did to a PDF, as Markdown: highlights, workspace (cards, groups, links), comments; '' = nothing */
+export function pdfRead(d: Dataset, i: Item, ids = false): string {
+  const title = (id: string) => d.items.find((x) => x.id === id)?.title;
+  const out: string[] = [];
+  const marks = marksInOrder(i.marks);
+  if (marks.length) out.push(`## Highlights\n${marks.map((m) => `- p. ${m.page}: ${m.text}`).join('\n')}`);
+  if (i.excerpts?.length) out.push(workspaceMarkdown(i, title).replace(/^# .*\n+/, '## Workspace\n\n').replace(/\n## (?!Workspace)/g, '\n### ').trim());
+  if (ids && i.excerpts?.length) out.push(`## Card ids\n${i.excerpts.map((e) => `- ${e.id}: ${endLabel({ card: e.id }, i.excerpts!, title)}`).join('\n')}${i.wsGroups?.length ? `\nGroups: ${i.wsGroups.map((g) => `${g.id} (${g.title || 'no name'})`).join(', ')}` : ''}`);
+  const inked = Object.entries(i.ink ?? {}).filter(([, s]) => s.length).map(([p]) => p);
+  if (inked.length || i.wsInk?.length) out.push(`Handwriting (can't be read here): ${[inked.length ? `page ${inked.join(', ')}` : '', i.wsInk?.length ? 'on the workspace' : ''].filter(Boolean).join('; ')}`);
+  if (i.wsDocs?.length) out.push(`PDFs read on the same workspace: ${i.wsDocs.map((x) => title(x) ?? 'a deleted PDF').join(', ')}`);
+  const cm = (i.comments ?? []).filter((c) => !c.resolved);
+  if (cm.length) out.push(`## Comments\n${cm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”${alsoOn(c)}: ${c.text}`).join('\n')}`);
+  return out.join('\n\n');
+}
+
+/** "3 highlights, 8 cards, 2 links" for study_overview */
+export const pdfCounts = (i: Item) =>
+  ([[i.marks?.length, 'highlight'], [i.excerpts?.length, 'workspace card'], [i.wsLinks?.length, 'link']] as [number | undefined, string][])
+    .filter(([n]) => n)
+    .map(([n, w]) => `${n} ${w}${n! > 1 ? 's' : ''}`)
+    .join(', ');
+
+export interface PdfWorkspaceChange {
+  pdf: string;
+  action: 'read' | 'add_note' | 'link';
+  /** add_note: the card's text (Markdown) */
+  text?: string;
+  /** add_note: the group it joins, by id or title (made when there is none) */
+  group?: string;
+  /** link: card ids or pages ("p3"); add_note: `to` = what the new card is linked to */
+  from?: string;
+  to?: string;
+  label?: string;
+}
+
+export function pdfWorkspace(d: Dataset, a: PdfWorkspaceChange): Out {
+  const { hit, err } = pick(d.items.filter((i) => i.kind === 'pdf' && !i.draft), a.pdf, (i) => i.title, 'PDF');
+  if (!hit) return { d, msg: err! };
+  if (a.action === 'read') return { d, msg: `# ${hit.title}\n\n${pdfRead(d, hit, true) || 'Nothing is marked in it and its workspace is empty.'}` };
+  const b = boardOf(hit);
+  const end = (ref: string | undefined): LinkEnd | null => {
+    const r = ref?.trim() ?? '';
+    if (b.excerpts.some((e) => e.id === r)) return { card: r };
+    const p = /^(?:p\.?|page)?\s*(\d+)$/i.exec(r);
+    return p && Number(p[1]) >= 1 && Number(p[1]) <= (hit.pages ?? Infinity) ? { page: Number(p[1]), x: 0.5, y: 0.05 } : null;
+  };
+  const save = (next: typeof b, msg: string): Out => ({ d: { ...d, items: d.items.map((i) => (i.id === hit.id ? { ...i, ...boardPatch(next), updatedAt: Date.now() } : i)) }, msg });
+  const bad = (what: string, ref?: string) => ({ d, msg: `"${ref ?? ''}" is no card id or page of "${hit.title}" (${what}). action "read" lists the card ids; pages are "p3".` });
+  if (a.action === 'link') {
+    const from = end(a.from), to = end(a.to);
+    if (!from) return bad('from', a.from);
+    if (!to) return bad('to', a.to);
+    const next = addLink(b, { id: uid('l'), a: from, b: to, color: LINK_COLORS[0], label: a.label?.trim() || undefined });
+    return next.links.length === b.links.length ? { d, msg: 'These two are linked already (or are the same thing).' } : save(next, `Linked ${a.from} and ${a.to} on the workspace of "${hit.title}".`);
+  }
+  const body = a.text?.trim();
+  if (!body) return { d, msg: 'Pass the card\'s text as "text".' };
+  const to = a.to ? end(a.to) : null;
+  if (a.to && !to) return bad('to', a.to);
+  // free cards go below everything; heights aren't known here, so leave plenty of room
+  const bottom = Math.max(0, ...b.excerpts.filter((e) => !e.group).map((e) => e.y + 160 + (e.ratio ? (e.w ?? 240) * e.ratio : 0)), ...b.groups.map((g) => g.y + 60 + 150 * membersOf(b.excerpts, g.id).length));
+  let groups = b.groups;
+  let gid: string | undefined;
+  if (a.group?.trim()) {
+    const known = groups.find((g) => g.id === a.group!.trim() || (g.title ?? '').toLowerCase() === a.group!.trim().toLowerCase());
+    gid = known?.id ?? uid('g');
+    if (!known) groups = [...groups, { id: gid, title: a.group.trim(), x: 24, y: Math.round(bottom + 24) }];
+  }
+  const c: Excerpt = { id: uid('x'), kind: 'note', text: body, color: CARD_COLORS[4], createdAt: Date.now(), x: gid ? 0 : 24, y: gid ? membersOf(b.excerpts, gid).length : Math.round(bottom + 24), ...(gid ? { group: gid } : {}) };
+  let next = { excerpts: [...b.excerpts, c], groups, links: b.links };
+  if (to) next = addLink(next, { id: uid('l'), a: { card: c.id }, b: to, color: LINK_COLORS[0], label: a.label?.trim() || undefined });
+  return save(next, `Note card added to the workspace of "${hit.title}" (${c.id})${gid ? ` in the group "${groups.find((g) => g.id === gid)?.title ?? ''}"` : ''}${to ? `, linked to ${a.to}` : ''}.`);
 }

@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { spotY } from '../lib/pdfDom';
 import type { Item, NoteComment } from '../types';
 import { useStore, useUi } from '../store';
 import { uid } from '../lib/ids';
@@ -721,12 +722,18 @@ export function CommentColumn({
   fresh,
   width,
   mini = false,
+  tapOpens = false,
   onActive,
   onHover,
   onFresh,
+  onReveal,
 }: {
+  /** PDFs: go to one of a comment's further passages */
+  onReveal?: (page: number, y: number) => void;
   /** comments are hidden: small comment-icon boxes that open on hover */
   mini?: boolean;
+  /** a tap on a small icon opens the comment for good (not only while pointing at it) */
+  tapOpens?: boolean;
   itemId: string;
   comments: NoteComment[];
   /** top of each comment's words in the scroller (px); null = the words are gone */
@@ -795,7 +802,11 @@ export function CommentColumn({
     <div
       className={`cm-col ${mini ? 'mini' : ''}`}
       style={{ width: mini ? MINI_H : width, height: y, ['--cm-w' as string]: `${Math.max(width, 220)}px` } as CSSProperties}
-      onClick={(e) => e.target === e.currentTarget && onActive(null)}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) return onActive(null);
+        const id = (e.target as Element).closest<HTMLElement>('[data-cm]')?.dataset.cm;
+        if (tapOpens && mini && id && !(e.target as Element).closest('button, label')) onActive(id);
+      }}
     >
       {link && Math.abs(link.from - link.to) > 6 && (
         <svg className="cm-link" style={{ top: Math.min(link.from, link.to) - 2, height: Math.abs(link.from - link.to) + 4 }} viewBox={`0 0 30 ${Math.abs(link.from - link.to) + 4}`} preserveAspectRatio="none" aria-hidden>
@@ -842,6 +853,8 @@ export function CommentColumn({
             onActive(null);
           }}
           onDelete={() => drop(c)}
+          onReveal={onReveal}
+          onDropSpot={(k) => set(c.id, { spots: c.spots?.filter((_, i) => i !== k) })}
           onFollowUp={() => {
             const el = els.current[c.id];
             if (el) askFollowUpOnComment(itemId, c, el.getBoundingClientRect());
@@ -885,8 +898,12 @@ function Block({
   onDelete,
   onUnderline,
   onFollowUp,
+  onReveal,
+  onDropSpot,
   mini,
 }: {
+  onReveal?: (page: number, y: number) => void;
+  onDropSpot: (k: number) => void;
   mini: boolean;
   /** an AI comment: reopen the conversation to ask Claude a follow-up question */
   onFollowUp: () => void;
@@ -996,6 +1013,20 @@ function Block({
         <p className="cm-quote" title={c.quote}>
           {lost ? <span className="cm-lost">Its words are gone · </span> : null}“{c.quote}”
         </p>
+      )}
+      {!!c.spots?.length && (
+        <div className="cm-spots">
+          {c.spots.map((s, k) => (
+            <span key={k}>
+              <button onClick={(e) => (e.stopPropagation(), onReveal?.(s.page, s.rects[0]?.[1] ?? 0))} title={`Also on “${s.quote}”`}>
+                also p. {s.page}
+              </button>
+              <button aria-label="Take this passage off the comment" title="Take this passage off the comment" onClick={(e) => (e.stopPropagation(), onDropSpot(k))}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
       )}
       {c.ai && (
         <p className="cm-ai-q" title="A question you asked Claude about these words">
@@ -1144,7 +1175,10 @@ export function PageComments({
   onHover,
   onFresh,
   onFlash,
+  onReveal,
 }: {
+  /** go to a place in the PDF (it may be folded away) */
+  onReveal: (page: number, y: number) => void;
   item: Item;
   host: HTMLElement | null;
   active: string | null;
@@ -1169,9 +1203,11 @@ export function PageComments({
     if (host.firstElementChild) ro.observe(host.firstElementChild);
     return () => ro.disconnect();
   }, [host]);
-  const mini = !on;
+  // beside the workspace there is little room: small icons, and an opened comment lies over the page's edge
+  const tight = room > 0 && room < 240;
+  const mini = !on || (tight && !active && !fresh);
   const visible = room > 0 && list.length > 0;
-  const space = mini ? MINI_ROOM : room;
+  const space = mini || tight ? MINI_ROOM : room;
   useLayoutEffect(() => {
     if (!host) return;
     host.style.setProperty('--cm-room', visible ? `${space}px` : '0px');
@@ -1182,30 +1218,23 @@ export function PageComments({
     const hb = host.getBoundingClientRect();
     const next: Record<string, number | null> = {};
     for (const c of list) {
-      const pg = host.querySelector<HTMLElement>(`.pdf-page[data-page="${c.page}"]`);
       const r = c.rects?.[0];
-      if (!pg || !r) {
-        next[c.id] = null;
-        continue;
-      }
-      const b = pg.getBoundingClientRect();
-      next[c.id] = b.top - hb.top + host.scrollTop + r[1] * b.height;
+      const y = c.page && r ? spotY(host, c.page, r[1]) : null;
+      next[c.id] = y === null ? null : y - hb.top + host.scrollTop;
     }
     setWant((w) => (same(w, next) ? w : next));
   }, [host, visible, list, tick]);
   useJump(item.id, (id) => {
     const c = (item.comments ?? []).find((x) => x.id === id) ?? item.deletedComments?.find((x) => x.id === id);
-    const pg = c && host?.querySelector<HTMLElement>(`.pdf-page[data-page="${c.page}"]`);
-    if (!c || !host || !pg) return;
-    const y = pg.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop + (c.rects?.[0]?.[1] ?? 0) * pg.offsetHeight;
-    host.scrollTo({ top: Math.max(0, y - host.clientHeight / 3), behavior: 'smooth' });
-    if (visible && !mini && list.some((x) => x.id === id)) onActive(id);
+    if (!c?.page || !host) return;
+    onReveal(c.page, c.rects?.[0]?.[1] ?? 0);
+    if (visible && on && list.some((x) => x.id === id)) onActive(id);
     else onFlash(id);
   });
   if (!host || !visible) return null;
   // comments whose rectangles overlap show together
   const group = active ? together(list, active) : null;
-  return <CommentColumn itemId={item.id} comments={list} want={want} active={group} fresh={fresh} width={room - 36} mini={mini} onActive={onActive} onHover={onHover} onFresh={onFresh} />;
+  return <CommentColumn itemId={item.id} comments={list} want={want} active={group} fresh={fresh} width={(tight ? 260 : room) - 36} mini={mini} tapOpens={on} onActive={onActive} onHover={onHover} onFresh={onFresh} onReveal={onReveal} />;
 }
 
 /** a new comment on a PDF selection (page + rectangles); returns its id */

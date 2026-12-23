@@ -202,3 +202,67 @@ export async function imageFiles(urls: string[]): Promise<File[]> {
   }
   return out;
 }
+
+/** a picture as PNG, the only kind every clipboard takes */
+export async function asPng(b: Blob): Promise<Blob | null> {
+  if (b.type === 'image/png') return b;
+  const url = URL.createObjectURL(b);
+  try {
+    return await canvasBlob(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** words and maybe a picture onto the clipboard, outside of a copy event (buttons, or when the browser sent none) */
+export async function writeClipboard(text: string, picture?: Promise<Blob | null>): Promise<boolean> {
+  try {
+    if (picture && typeof ClipboardItem !== 'undefined') {
+      // the promise goes in as it is: Safari only allows writing right after the tap
+      const png = picture.then(async (b) => (b && (await asPng(b))) ?? Promise.reject(new Error('no picture')));
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png, 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+    } else await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/** what is on the clipboard, for a Paste button; null = the browser doesn't let us look */
+export async function readClipboard(): Promise<{ text: string; html: string; files: File[] } | null> {
+  try {
+    const out = { text: '', html: '', files: [] as File[] };
+    for (const item of await navigator.clipboard.read())
+      for (const type of item.types) {
+        const b = await item.getType(type);
+        if (type === 'text/plain') out.text = await b.text();
+        else if (type === 'text/html') out.html = await b.text();
+        else if (type.startsWith('image/') && !out.files.length) out.files.push(new File([b], 'Picture', { type }));
+      }
+    return out;
+  } catch {
+    try {
+      return { text: await navigator.clipboard.readText(), html: '', files: [] };
+    } catch {
+      return null;
+    }
+  }
+}
+
+/** pasted or dragged HTML → its words, and its pictures as files (those that can be fetched) */
+export async function partsOfHtml(html: string): Promise<{ text: string; files: File[] }> {
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  const srcs = [...new Set(Array.from(body.querySelectorAll('img')).map((i) => i.getAttribute('src') ?? ''))].filter((s) => /^(data:image\/|blob:|https?:|\/)/i.test(s));
+  const files: File[] = [];
+  for (const s of srcs.slice(0, 20)) {
+    const b = await fetchBlob(new URL(s, location.href).href);
+    if (b?.type.startsWith('image/')) files.push(new File([b], 'Picture', { type: b.type }));
+  }
+  body.querySelectorAll('style, script').forEach((n) => n.remove());
+  return { text: (body.textContent ?? '').replace(/\s+/g, ' ').trim(), files };
+}

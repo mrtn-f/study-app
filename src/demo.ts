@@ -69,7 +69,7 @@ function sampleQuiz(docs0: { title: string; text: string }[], context: { name: s
 
 
 /* ---------------------------------------------------------------- fake API */
-const LS = 'mystudy-demo/data-v4'; // bump when the sample data gains features, so old previews reload it
+const LS = 'mystudy-demo/data-v6'; // bump when the sample data gains features, so old previews reload it
 let data: Dataset | null = null;
 function load(): Dataset {
   if (data) return data;
@@ -87,7 +87,7 @@ function load(): Dataset {
   }
   const d = demoDataset();
   // a backup that is "due", so the reminder shows in the preview
-  data = { ...d, settings: { ...d.settings, ui: { ...d.settings.ui, 'backup.since': String(Date.now() - 40 * 864e5) } }, rev: 1 };
+  data = { ...d, settings: { ...d.settings, theme: 'espresso', ui: { ...d.settings.ui, 'backup.since': String(Date.now() - 40 * 864e5) } }, rev: 1 };
   return data;
 }
 

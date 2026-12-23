@@ -54,6 +54,8 @@ export interface InkOptions {
   laserMode?: LaserMode;
   /** see the header */
   fingerDraws?: boolean;
+  /** false = with tool 'none' a pen doesn't draw either (PDF: highlighting text, cutting out, linking) */
+  penDraws?: boolean;
   /** tidy words after writing; `template` gives the ruled lines to sit them on */
   tidy?: boolean;
   template?: string;
@@ -71,6 +73,7 @@ export function usePencilSeen() {
   }, []);
   return seen;
 }
+export const pencilWasSeen = () => pencilSeen;
 function notePencil() {
   if (pencilSeen) return;
   pencilSeen = true;
@@ -200,6 +203,7 @@ export function InkSurface({
       if (e.pointerType === 'pen') {
         notePencil();
         if (e.buttons & 32 || e.button === 5) return 'eraser'; // a pen's eraser end
+        if (t === 'none' && o.penDraws === false) return null;
         return t === 'none' ? 'pen' : t;
       }
       if (t === 'none') return null;
@@ -540,7 +544,7 @@ export function InkSurface({
     };
     // the Pencil must neither scroll the page nor select text; a drawing finger neither
     const touch = (e: TouchEvent) => {
-      const stylus = Array.from(e.changedTouches).some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus');
+      const stylus = Array.from(e.changedTouches).some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus') && !(e.target as Element | null)?.closest?.('[data-ink-ignore]');
       // …and fingers resting on the page while the Pencil draws neither (they can make a held shape even)
       if (stylus || (g && e.touches.length === 1) || (g && (g.kind === 'draw' || g.kind === 'shape') && e.touches.length > 1)) e.preventDefault();
     };

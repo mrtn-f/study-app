@@ -134,6 +134,14 @@ describe('exporting comments', () => {
     const doc = await PDFDocument.load(out);
     const annots = doc.getPages()[0].node.lookup(PDFName.of('Annots'), PDFArray);
     expect(annots.size()).toBe(2);
+    // highlights, ink and a comment's further passages come along
+    const all = await pdfWithComments(await src.save(), [{ id: 'a', quote: 'E', text: 'x', page: 1, rects: [[0.1, 0.2, 0.3, 0.03]], spots: [{ page: 1, rects: [[0.1, 0.5, 0.3, 0.03]], quote: 'F' }], createdAt: 0 }], {
+      marks: [{ id: 'm', page: 1, rects: [[0.1, 0.6, 0.3, 0.03]], text: 'G', color: '#ffe14d', createdAt: 0 }],
+      ink: { 1: [{ tool: 'pen', color: '#1f2340', width: 0.003, pts: [[0.1, 0.1, 0.5], [0.2, 0.15, 0.5], [0.3, 0.1, 0.5]] }] },
+    });
+    const page = (await PDFDocument.load(all)).getPages()[0];
+    expect(page.node.lookup(PDFName.of('Annots'), PDFArray).size()).toBe(5);
+    expect(page.node.Contents()).toBeTruthy();
   });
 });
 

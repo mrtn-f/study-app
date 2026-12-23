@@ -44,6 +44,7 @@ import { openNoteExport } from '../components/notes/ExportDialog';
 import { openNoteImport } from '../components/notes/ImportNotes';
 import { clearNoteSelection, toggleSelectMode } from '../components/notes/Selection';
 import { openNotebookExport } from '../components/NotebookExport';
+import { openPdfExport } from '../components/PdfExport';
 import { openStudyOptions } from '../components/StudyOptions';
 import { openCardExport } from '../components/CardExport';
 import { canShareFiles } from './notebookExport';
@@ -64,6 +65,8 @@ import { findIsOpen, findStep, openFind } from '../components/FindBar';
 import { canJumpToLeftOff, jumpToLeftOff } from '../components/LeftOff';
 import { LEFT_OFF_KEY, leftOffShown } from './leftOff';
 import { isMacPlatform } from './platform';
+import { pickFiles } from './pickFiles';
+import { pdfCmd, type PdfCommand } from './pdfBus';
 const FMOD = isMacPlatform ? '⌘' : 'Ctrl+';
 
 /** the note open in front: in Notes, or the active tab of the focused Library group */
@@ -82,6 +85,11 @@ function openNoteId(c: ActionCtx): string {
 const notebookFocused = (c: ActionCtx) => {
   const id = focusedItem(c);
   return !!id && c.data.items.find((i) => i.id === id)?.kind === 'notebook';
+};
+
+const pdfFocused = (c: ActionCtx) => {
+  const id = focusedItem(c);
+  return !!id && c.data.items.find((i) => i.id === id)?.kind === 'pdf';
 };
 
 const focusedItem = (c: ActionCtx): string | undefined => {
@@ -125,17 +133,7 @@ export interface Action {
   run: (c: ActionCtx) => void;
 }
 
-/** opens the system file picker (must run inside a click / key handler) */
-export function pickFiles(accept = ''): Promise<File[]> {
-  return new Promise((resolve) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    if (accept) input.accept = accept;
-    input.onchange = () => resolve(Array.from(input.files ?? []));
-    input.click();
-  });
-}
+export { pickFiles };
 
 /** library files go to the Library, card files to the Workshop's import */
 export async function importAny(c: Pick<ActionCtx, 'update' | 'nav'>, files: File[]) {
@@ -342,6 +340,78 @@ export const ACTIONS: Action[] = [
       run: () => notebookCmd({ cmd: 'tool', tool }),
     }),
   ),
+  // the open PDF (views/PdfView.tsx)
+  ...(
+    [
+      ['select', 'Read and select text', 'hand', 'V', 'hand select scroll'],
+      ['marker', 'Highlighter', 'marker', 'M', 'highlight mark text yellow colour color'],
+      ['pen', 'Pen', 'pen', 'P', 'draw write ink handwriting'],
+      ['eraser', 'Eraser', 'eraser', 'E', 'erase remove ink'],
+      ['area', 'Cut out a figure', 'scissors', 'X', 'scissors area picture figure screenshot excerpt snapshot crop'],
+      ['link', 'Link two things', 'link', 'L', 'link connect line ink link reference passage card'],
+      ['fold', 'Fold a part away', 'squeeze', '', 'squeeze pinch fold collapse pages together compare'],
+    ] as const
+  ).map(
+    ([tool, label, icon, key, kw]): Action => ({
+      id: `pdf-tool-${tool}`,
+      title: `PDF: ${label}`,
+      hint: tool === 'fold' ? 'Drag over pages or lines to hide them, so distant places stand together' : `In the open PDF (${key})`,
+      icon,
+      keywords: `pdf annotate annotation liquidtext tool ${kw}`,
+      ...(key ? { keys: key } : {}),
+      when: (c) => pdfFocused(c),
+      run: () => pdfCmd({ cmd: 'tool', tool }),
+    }),
+  ),
+  ...(
+    [
+      ['pdf-workspace', 'PDF: show or hide the workspace', 'The canvas beside the PDF with excerpts, notes and links', 'columns', 'workspace canvas excerpts mind map side', { cmd: 'workspace' }],
+      ['pdf-annotations', 'PDF: show only my annotations', 'Folds everything without a highlight, comment, ink, excerpt or link away', 'squeeze', 'squeeze collapse highlights summary filter', { cmd: 'annotations' }],
+      ['pdf-unfold', 'PDF: show the whole document again', 'Opens every fold', 'undo', 'unfold expand squeeze', { cmd: 'unfold' }],
+      ['pdf-add-note', 'PDF workspace: new note', 'A card with your own words', 'text', 'card write note workspace', { cmd: 'add', what: 'note' }],
+      ['pdf-add-file', 'PDF workspace: add a picture, audio or video', 'From your files or photos', 'image', 'media image photo audio video file workspace', { cmd: 'add', what: 'file' }],
+      ['pdf-record', 'PDF workspace: record a voice note', 'Kept as a card you can play', 'mic', 'record audio voice microphone memo workspace', { cmd: 'add', what: 'record' }],
+      ['pdf-add-web', 'PDF workspace: add a web link or YouTube video', 'Videos play on the card', 'link', 'url website youtube video link workspace', { cmd: 'add', what: 'web' }],
+      ['pdf-add-item', 'PDF workspace: link to a document', 'A card that opens a note, notebook or file', 'page', 'library note document link workspace', { cmd: 'add', what: 'item' }],
+      ['pdf-paste', 'PDF workspace: paste', 'Pictures, words, web addresses or copied cards', 'copy', 'paste clipboard insert image text workspace', { cmd: 'add', what: 'paste' }],
+      ['pdf-copy-cards', 'PDF workspace: copy the picked cards', 'Paste them here, on another PDF’s workspace or in another app (⌘C)', 'copy', 'copy cut duplicate clipboard cards workspace', { cmd: 'copy' }],
+      ['pdf-add-doc', 'PDF: read another PDF alongside', 'Several PDFs share one workspace, links can run between them', 'pdf', 'multi document compare second tabs workspace', { cmd: 'addDoc' }],
+      ['pdf-dock', 'PDF: tools in a floating bubble or in the top bar', 'The bubble can be dragged to the bottom or a side', 'pen', 'toolbar dock floating bubble tools quick access position', { cmd: 'dock' }],
+      ['pdf-draw-cut', 'PDF: cut out by drawing around a figure', 'The line becomes a rectangle', 'cutLoop', 'scissors lasso loop circle rectangle freehand cutout area picture', { cmd: 'tool', tool: 'area', cut: 'draw' }],
+      ['pdf-tour', 'PDF: take the guided tour', 'Small things to try, step by step', 'help', 'tutorial guide intro onboarding learn how help', { cmd: 'tour' }],
+      ['pdf-help', 'PDF: show what I can do here', 'The main features as short clips', 'help', 'help features gif clips slideshow question how tutorial', { cmd: 'help' }],
+      ['pdf-to-note', 'PDF: turn the workspace into a note', 'Groups, excerpts with page numbers and links as Markdown in the Library', 'edit', 'export markdown outline workspace summary', { cmd: 'toNote' }],
+    ] as [string, string, string, string, string, PdfCommand][]
+  ).map(([id, title, hint, icon, kw, cmd]): Action => ({ id, title, hint, icon, keywords: `pdf annotate liquidtext ${kw}`, when: (c) => pdfFocused(c), run: () => pdfCmd(cmd) })),
+  {
+    id: 'pdf-export',
+    title: 'PDF: export with the workspace',
+    hint: 'As a PDF (cards beside each page, between pages or at the end), web page, images, Markdown or MyStudy file',
+    icon: 'download',
+    keywords: 'pdf export save share workspace cards links a3 a4 html web page png markdown mystudy file backup copy print',
+    when: (c) => pdfFocused(c),
+    run: (c) => openPdfExport(focusedItem(c)!),
+  },
+  {
+    id: 'import-mystudy',
+    title: 'Import a MyStudy file',
+    hint: 'A document exported as .mystudy comes back with its workspace, links and annotations',
+    icon: 'layers',
+    keywords: 'import open mystudy file restore document workspace pdf',
+    run: (c) => void pickFiles('.mystudy').then((f) => importAny(c, f)).catch((e: Error) => toast(`Import failed: ${e.message}`)),
+  },
+  {
+    id: 'pdf-export-annotated',
+    title: 'PDF: download with my annotations',
+    hint: 'A copy with your ink, highlights and comments that other PDF apps show',
+    icon: 'download',
+    keywords: 'pdf export save share annotated highlights comments ink',
+    when: (c) => pdfFocused(c),
+    run: (c) => {
+      const i = c.data.items.find((x) => x.id === focusedItem(c));
+      if (i) void import('../components/DocMenu').then((m) => m.downloadAnnotatedPdf(i));
+    },
+  },
   {
     id: 'nb-colors',
     title: 'Notebook colours',
