@@ -16,7 +16,7 @@ export function AddMenu({ at, onPick, onClose, hasCards }: { at: DOMRect; onPick
     </button>
   );
   return (
-    <Popover at={at} onClose={onClose} width={236} sheet="Add to the workspace">
+    <Popover at={at} onClose={onClose} width={264} sheet="Add to the workspace">
       <div className="ctx-menu">
         {row('note', 'text', 'Note')}
         {row('file', 'image', 'Picture, audio or video…')}
