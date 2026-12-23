@@ -11,12 +11,13 @@ import { uid } from './ids';
 import { quizFromMarkdown } from './quizzes';
 import type { Dataset, Item } from '../types';
 import { demoNotebook } from './demoNotebook';
+import { annotatedReading, SAMPLE_FILES, SLIDES, SLIDES_TITLE } from './demoReading';
 
 /** true while demo mode is on (set by the store): uploads then stay in memory */
 export const demoState = { on: false };
 
 /* ---------------------------------------------------------------- files */
-export const files = new Map<string, string>(); // id → blob URL
+export const files = new Map<string, string>(Object.entries(SAMPLE_FILES)); // id → blob URL
 export const hasDemoFile = (id: string) => files.has(id);
 export const demoFileUrl = (id: string) => files.get(id) ?? '';
 export function demoUpload(id: string, blob: Blob) {
@@ -146,11 +147,15 @@ export function readingPdf(): Blob {
   );
 }
 
+/** the slides read together with it on the same workspace (demoReading.ts) */
+export const bioSlidesPdf = () => slides(SLIDES, 'MyStudy preview - sample slides');
+
 /** the sample PDFs by title, so the browser preview can re-create their blob URLs after a reload */
 export const SAMPLE_PDFS: Record<string, () => Blob> = {
   'Lecture 4 slides.pdf': samplePdf,
   'Photosynthesis reading.pdf': readingPdf,
   'Lecture 3 slides.pdf': binnedPdf,
+  [SLIDES_TITLE]: bioSlidesPdf,
 };
 
 const BIO_NOTE = `# Photosynthesis
@@ -303,6 +308,9 @@ export function demoDataset(): Dataset {
   const readingId = uid('file');
   files.set(readingId, URL.createObjectURL(readingPdf()));
   const reading: Item = { id: uid('i'), kind: 'pdf', title: 'Photosynthesis reading.pdf', folderId: bio.id, createdAt: now - 6e6, updatedAt: now - 6e6, fileId: readingId, mime: 'application/pdf', pages: READING.length };
+  const slidesId = uid('file');
+  files.set(slidesId, URL.createObjectURL(bioSlidesPdf()));
+  const bioSlides: Item = { id: uid('i'), kind: 'pdf', title: SLIDES_TITLE, folderId: bio.id, createdAt: now - 6e6, updatedAt: now - 6e6, fileId: slidesId, mime: 'application/pdf', pages: SLIDES.length };
   const note: Item = { id: uid('i'), kind: 'note', title: 'Photosynthesis', folderId: bio.id, createdAt: now - 5e6, updatedAt: now - 5e6, lastOpenedAt: now - 4e6, content: BIO_NOTE,
     // comments beside the text (components/Comments.tsx)
     comments: [
@@ -348,7 +356,7 @@ export function demoDataset(): Dataset {
     pg('Meeting with Prof. Weber', '# Meeting with Prof. Weber\n\nAsk about the seminar topic and whether the thesis can start in April.\n', { folderId: ideas.id, updatedAt: now - 4.6e6 }),
     pg('Flat chores', '# Flat chores\n\nBins on Tuesday, bathroom this week, plants every Sunday.\n', { updatedAt: now - 5.2e6 }),
   );
-  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, reading, note, sheet, demoNotebook(la.id, pdfId, now), ...pages] };
+  const base: Dataset = { ...d, folders: [...d.folders, bio, ex, ideas, uniC, cook], items: [...items, pdf, annotatedReading(reading, bioSlides, note, now), bioSlides, note, sheet, demoNotebook(la.id, pdfId, now), ...pages] };
   const { deck, cards } = importParsed(base, parseCardMarkdown(BIO_CARDS), { folderId: bio.id, origin: 'Claude connector' });
   // supersets: Uni › Winter term › Linear Algebra, Biology, Languages › Spanish (with an inactive set)
   const g = (title: string, parentId: string | null, color: string) => ({ id: uid('sg'), title, parentId, color, createdAt: now, updatedAt: now });

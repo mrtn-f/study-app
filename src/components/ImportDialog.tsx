@@ -217,7 +217,7 @@ function ImportDialog({ folderId, initial, onClose }: { folderId: string | null;
         >
           <Icon name="upload" size={30} stroke={1.8} />
           <b>{reading ? 'Reading…' : 'Drop files or folders here'}</b>
-          <span>or click to choose files · PDFs, images, Markdown, text, card files</span>
+          <span>or click to choose files · PDFs, images, Markdown, text, card files, MyStudy files</span>
         </div>
         <div className="imp-row">
           <button className="btn small" onClick={() => dirIn.current?.click()}>

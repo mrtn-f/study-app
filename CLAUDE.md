@@ -9,7 +9,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 |---|---|
 | Dev / preview | `npm run dev` → :5183, `npm run preview` → :4183 (fixed ports) |
 | Check | `npx tsc --noEmit -p .`, `npm test` (vitest, `tests/`), `npm run build` |
-| Browser demo (no server) | `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API) |
+| Browser demo (no server) | `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API; previews start in Espresso) |
 | Mac app (Electron) | `npm run app:release` (build + install to /Applications; run on the Mac), `app:dev` = dev window. `docs/MACOS_APP.md` |
 | iPad / iPhone (Capacitor) | `npm run ios:open` → Xcode ▶; `ios:preview` = native build in a browser (:5184). `docs/IOS_APP.md` |
 | Connector bundle | `npm run build:mcp` → `mcp/study-mcp.mjs` (+ `sql-wasm.wasm`) |
@@ -42,7 +42,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Local API (Vite middleware + Mac app) | `server/api.ts`, `server/store.ts` (file I/O, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
 | Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/ids.ts` |
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
-| Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts`, `demoNotebook.ts`, `seed.ts` (old examples), `src/demo.ts` |
+| Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts`, `demoNotebook.ts`, `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
 | Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts`, `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |
 | Bin | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx` |
@@ -66,7 +66,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Themes / designs | `lib/themes.ts` (`THEMES`, `applyTheme`, `settingsFrom`), `lib/palette.ts`, `styles/themes.css`, `styles/designs.css` |
 | Logos / app icon | `lib/logos.ts`, `lib/tintedLogos.ts`, `components/AppLogo.tsx`, `src/assets/logos/`, `build/app-icons/` |
 | Toasts, confirm, icons | `components/Toast.tsx`, `Confirm.tsx` (`confirmDialog`), `notes/Confirm.tsx` (`confirmNote`), `Icon.tsx` |
-| Styles | `styles/base.css`, `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `notes.css`, `notes-batch.css` |
+| Styles | `styles/base.css`, `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css` |
 
 ## Documents
 
@@ -81,8 +81,10 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Cheatsheet (hold ⌘/) | `components/Cheatsheet.tsx` |
 | Find / replace (⌘F) | `components/FindBar.tsx`, `lib/find.ts` |
 | Where you left off | `components/LeftOff.tsx`, `lib/leftOff.ts` |
-| Comments (notes, PDFs, pictures) | `components/Comments.tsx`, `lib/comments.ts`, `styles/comments.css`, `lib/pdfComments.ts` (PDF export) |
-| PDF reader + excerpts | `views/PdfView.tsx` (+ `PdfViewLazy.tsx`), `lib/pdfjs.ts`, `src/pdf.worker.ts` |
+| Comments (notes, PDFs, pictures) | `components/Comments.tsx`, `lib/comments.ts`, `styles/comments.css`, `lib/pdfComments.ts` (annotated PDF export) |
+| PDF reader (tools, gestures, undo, docs on one workspace) | `views/PdfView.tsx` (+ `PdfViewLazy.tsx`), `components/pdf/PdfPage.tsx` (page / slice), `components/pdf/Menus.tsx`, `Dock.tsx` (tool bubble), `Tour.tsx` (guided tour), `Help.tsx` (the "?" clips, `scripts/pdf-clips.mjs`), `lib/motion.ts` (animations), `lib/pdfDom.ts` (text picking, cut-outs), `lib/pdfBus.ts` (⌘K commands, setting keys), `lib/pdfjs.ts`, `src/pdf.worker.ts`, `styles/pdf.css` |
+| PDF workspace (cards, groups, links, folds) | `components/pdf/Workspace.tsx`, `Card.tsx`, `LinkLayer.tsx`, `lib/pdfWorkspace.ts` (pure, tested), `lib/recorder.ts` (voice notes) |
+| PDF export with workspace, `.mystudy` files | `components/PdfExport.tsx` (window), `lib/documentExport.ts` (all formats), `lib/pdfExport.ts` (PDF, also connector), `lib/pdfBoard.ts` (cards on paper, pure), `lib/pdfFrame.ts` (turned / wider pages), `lib/pdfHtml.ts` (web page), `lib/studyFile.ts` (own format, import in `lib/actions.ts`) |
 | Notebooks (ink pages) | `views/NotebookView.tsx`, `lib/notebook.ts`, `lib/papers.ts`, `components/PaperPicker.tsx`, `components/notebook/*`, `lib/notebookBus.ts` |
 | Notebook export | `components/NotebookExport.tsx`, `lib/nbExport.ts` (PDF, also connector), `lib/notebookExport.ts` (images / zip) |
 | Ink | `components/InkSurface.tsx`, `lib/inkRender.ts` (stroke look — change looks only here), `lib/inkGeom.ts`, `lib/pinch.ts`, `lib/pencil.ts` |

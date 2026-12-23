@@ -35,6 +35,9 @@ export function createFolder(update: Update, name: string, parentId: string | nu
   return id;
 }
 
+/** MyStudy's own file: a document with everything on it (lib/studyFile.ts) */
+export const isStudyFile = (name: string) => /\.mystudy$/i.test(name);
+
 /** files that are flashcard sets rather than library files */
 export const isCardFile = (name: string) => /\.(cards\.md|csv|tsv|apkg|colpkg)$/i.test(name);
 
@@ -51,6 +54,15 @@ export async function importLibraryFiles(update: Update, files: File[], folderId
   const now = Date.now();
   const items: Item[] = [];
   for (const f of files) {
+    if (isStudyFile(f.name)) {
+      const { readStudyFile } = await import('./studyFile');
+      const s = await readStudyFile(await f.arrayBuffer(), (k) => uid(k === 'item' ? 'i' : 'b'), folderId, now);
+      const mimes = new Map(s.items.flatMap((i) => [[i.fileId, i.mime], ...(i.excerpts ?? []).map((e) => [e.fileId, e.mime])] as [string | undefined, string | undefined][]));
+      for (const x of s.files) await uploadFile(x.id, new Blob([(await x.bytes()) as BlobPart], { type: mimes.get(x.id) }));
+      items.push(...s.items);
+      ids.push(s.items[0].id);
+      continue;
+    }
     const kind = kindOf(f);
     const id = uid('i');
     const title = f.name.replace(/\.(md|markdown|txt)$/i, '');

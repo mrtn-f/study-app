@@ -28,6 +28,7 @@ import { Icon, itemIcon } from './Icon';
 import { ITEM_MIME } from './WindowManager';
 import { ContextMenu, FolderList, Popover, type MenuItem } from './FolderPicker';
 import { openNotebookExport } from './NotebookExport';
+import { openPdfExport } from './PdfExport';
 import { openImport } from './ImportDialog';
 import { confirmDialog } from './Confirm';
 import { toast } from './Toast';
@@ -295,6 +296,10 @@ export function FileExplorer() {
       if (en.item?.kind === 'notebook') {
         const id = en.item.id;
         items.push({ label: 'Export as PDF…', icon: 'pdf', run: () => openNotebookExport(id, { format: 'pdf' }) }, { label: 'Export as images…', icon: 'image', run: () => openNotebookExport(id, { format: 'images' }) });
+      }
+      if (en.item?.kind === 'pdf' && en.item.fileId) {
+        const id = en.item.id;
+        items.push({ label: 'Export…', icon: 'download', run: () => openPdfExport(id) });
       }
     }
     items.push(

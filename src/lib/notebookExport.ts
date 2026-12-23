@@ -27,16 +27,16 @@ export interface ExportResult {
 }
 
 /* ------------------------------------------------------------------ helpers for the PDF builder (canvas, files) */
-async function fileBytes(fileId: string): Promise<Uint8Array | null> {
+export async function fileBytes(fileId: string): Promise<Uint8Array | null> {
   if (!(await ensureFile(fileId))) return null;
   const r = await fetch(fileUrl(fileId));
   return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
 }
-const canvasBytes = (c: HTMLCanvasElement, type = 'image/png', q?: number) =>
+export const canvasBytes = (c: HTMLCanvasElement, type = 'image/png', q?: number) =>
   new Promise<Uint8Array | null>((res) => c.toBlob((b) => (b ? void b.arrayBuffer().then((a) => res(new Uint8Array(a))) : res(null)), type, q));
 
 /** any picture the browser can show → PNG (keeps transparency) */
-async function toPng(bytes: Uint8Array): Promise<Uint8Array | null> {
+export async function toPng(bytes: Uint8Array): Promise<Uint8Array | null> {
   try {
     const bmp = await createImageBitmap(new Blob([bytes as BlobPart]));
     const c = document.createElement('canvas');
@@ -51,7 +51,7 @@ async function toPng(bytes: Uint8Array): Promise<Uint8Array | null> {
 }
 
 /** a PDF page that can't be embedded, as a sharp picture (~300 dpi, capped for the iPad's canvas limit) */
-async function rasterPdf(fileId: string, page: number): Promise<Uint8Array | null> {
+export async function rasterPdf(fileId: string, page: number): Promise<Uint8Array | null> {
   try {
     const p = await (await loadPdf(fileId)).getPage(page);
     const v1 = p.getViewport({ scale: 1 });
@@ -105,6 +105,12 @@ export async function exportNotebook(item: Item, o: ExportOptions): Promise<Expo
   if (o.format === 'pdf') return { blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), name: `${exportName(title)}${suffix}.pdf`, problems };
 
   // page images: render the PDF we just made, so the pictures match it exactly
+  const { blob, name } = await pdfImages(bytes, { format: o.format, scale: o.scale, title, numbers: want, total: all.length, suffix, clear: o.noPaper, onPage: (d, t) => o.onProgress?.(t + d, t * 2, 'Drawing images') });
+  return { blob, name, problems };
+}
+
+/** a PDF's pages as pictures: one page = the picture itself, several = a zip. `numbers` = what the pages are called */
+export async function pdfImages(bytes: Uint8Array, o: { format: 'png' | 'jpeg'; scale?: number; title: string; numbers?: number[]; total?: number; suffix?: string; clear?: boolean; onPage?: (done: number, total: number) => void }): Promise<{ blob: Blob; name: string }> {
   const { pdfjs } = await import('./pdfjs');
   const task = pdfjs.getDocument({ data: bytes.slice() });
   const doc = await task.promise;
@@ -114,6 +120,7 @@ export async function exportNotebook(item: Item, o: ExportOptions): Promise<Expo
   const mime = o.format === 'png' ? 'image/png' : 'image/jpeg';
   const c = document.createElement('canvas');
   const singles: Blob[] = [];
+  const total = o.total ?? doc.numPages;
   for (let n = 1; n <= doc.numPages; n++) {
     const p = await doc.getPage(n);
     const v1 = p.getViewport({ scale: 1 });
@@ -122,20 +129,20 @@ export async function exportNotebook(item: Item, o: ExportOptions): Promise<Expo
     c.width = Math.floor(vp.width);
     c.height = Math.floor(vp.height);
     // without paper, PNGs stay transparent behind the writing
-    await p.render({ canvas: c, canvasContext: c.getContext('2d', { alpha: true })!, viewport: vp, background: o.noPaper && o.format === 'png' ? 'rgba(0,0,0,0)' : '#ffffff' }).promise;
+    await p.render({ canvas: c, canvasContext: c.getContext('2d', { alpha: true })!, viewport: vp, background: o.clear && o.format === 'png' ? 'rgba(0,0,0,0)' : '#ffffff' }).promise;
     const b = await canvasBytes(c, mime, 0.92);
-    if (!b) throw new Error(`Page ${want[n - 1]} couldn't be drawn`);
-    const name = pageFileName(title, want[n - 1], all.length, ext);
+    if (!b) throw new Error(`Page ${o.numbers?.[n - 1] ?? n} couldn't be drawn`);
+    const name = pageFileName(o.title, o.numbers?.[n - 1] ?? n, total, ext);
     zip.file(name, b);
     if (doc.numPages === 1) singles.push(new Blob([b as BlobPart], { type: mime }));
-    o.onProgress?.(doc.numPages + n, doc.numPages * 2, 'Drawing images');
+    o.onPage?.(n, doc.numPages);
     p.cleanup();
   }
   void task.destroy();
   // one page = the picture itself, no zip around it
-  if (singles.length === 1) return { blob: singles[0], name: pageFileName(title, want[0], all.length, ext), problems };
+  if (singles.length === 1) return { blob: singles[0], name: pageFileName(o.title, o.numbers?.[0] ?? 1, total, ext) };
   const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType: 'application/zip' });
-  return { blob, name: `${exportName(title)}${suffix} - ${ext.toUpperCase()} images.zip`, problems };
+  return { blob, name: `${exportName(o.title)}${o.suffix ?? ''} - ${ext.toUpperCase()} images.zip` };
 }
 
 /** [1, 2, 3, 5] → "1-3, 5" */

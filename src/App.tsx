@@ -30,6 +30,7 @@ import { ToastHost } from './components/Toast';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
 import { NotebookExportHost } from './components/NotebookExport';
+import { PdfExportHost } from './components/PdfExport';
 import { StudyOptionsHost } from './components/StudyOptions';
 import { CardExportHost } from './components/CardExport';
 import { QuickNoteHost } from './components/notes/QuickNote';
@@ -58,6 +59,7 @@ export function App() {
         <BackupHost />
         <ImportHost />
         <NotebookExportHost />
+        <PdfExportHost />
         <StudyOptionsHost />
         <CardExportHost />
         <QuickNoteHost />

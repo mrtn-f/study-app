@@ -72,7 +72,7 @@ export function useStart() {
       type="file"
       multiple
       hidden
-      accept={accept || '.pdf,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp,.csv,.tsv,.apkg,.colpkg'}
+      accept={accept || '.pdf,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp,.csv,.tsv,.apkg,.colpkg,.mystudy'}
       onChange={(e) => {
         void importFiles(Array.from(e.target.files ?? []));
         e.target.value = '';

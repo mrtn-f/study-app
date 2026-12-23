@@ -47,6 +47,8 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>MyStudy can take a photo of a page and put it into a notebook.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record voice notes on the workspace beside a PDF.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>MyStudy can save exported pages and images to your photos.</string>
 	<key>UISupportsDocumentBrowser</key>

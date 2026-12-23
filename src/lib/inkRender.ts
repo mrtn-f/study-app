@@ -96,33 +96,34 @@ export function dotOutline(pts: number[][], size: number, pen: PenType | undefin
   return Array.from({ length: 16 }, (_, i) => [cx + Math.cos((i / 16) * Math.PI * 2) * r, cy + Math.sin((i / 16) * Math.PI * 2) * r]);
 }
 
-const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
+/** `k` = steps per unit: 10 for a page, finer for thin lines on a big canvas (the PDF workspace) */
+const fmt = (n: number, k = 10) => (Math.round(n * k) / k).toString();
 
 /** a closed, smooth outline (quadratic curves through the midpoints) */
-export function outlinePath(pts: number[][]): string {
+export function outlinePath(pts: number[][], k = 10): string {
   const n = pts.length;
   if (n < 3) return '';
-  let d = `M${fmt(pts[0][0])} ${fmt(pts[0][1])}Q`;
+  let d = `M${fmt(pts[0][0], k)} ${fmt(pts[0][1], k)}Q`;
   for (let i = 0; i < n; i++) {
     const [x0, y0] = pts[i];
     const [x1, y1] = pts[(i + 1) % n];
-    d += `${fmt(x0)} ${fmt(y0)} ${fmt((x0 + x1) / 2)} ${fmt((y0 + y1) / 2)} `;
+    d += `${fmt(x0, k)} ${fmt(y0, k)} ${fmt((x0 + x1) / 2, k)} ${fmt((y0 + y1) / 2, k)} `;
   }
   return d + 'Z';
 }
 
 /** a centre line: straight segments (shapes) or smoothed through the midpoints (highlighter) */
-export function linePath(pts: number[][], smooth: boolean, closed = false): string {
+export function linePath(pts: number[][], smooth: boolean, closed = false, k = 10): string {
   if (!pts.length) return '';
-  if (!smooth || pts.length < 3) return pts.map(([x, y], i) => `${i ? 'L' : 'M'}${fmt(x)} ${fmt(y)}`).join('') + (closed ? 'Z' : '');
-  let d = `M${fmt(pts[0][0])} ${fmt(pts[0][1])}`;
+  if (!smooth || pts.length < 3) return pts.map(([x, y], i) => `${i ? 'L' : 'M'}${fmt(x, k)} ${fmt(y, k)}`).join('') + (closed ? 'Z' : '');
+  let d = `M${fmt(pts[0][0], k)} ${fmt(pts[0][1], k)}`;
   for (let i = 1; i < pts.length - 1; i++) {
     const [x0, y0] = pts[i];
     const [x1, y1] = pts[i + 1];
-    d += `Q${fmt(x0)} ${fmt(y0)} ${fmt((x0 + x1) / 2)} ${fmt((y0 + y1) / 2)}`;
+    d += `Q${fmt(x0, k)} ${fmt(y0, k)} ${fmt((x0 + x1) / 2, k)} ${fmt((y0 + y1) / 2, k)}`;
   }
   const [lx, ly] = pts[pts.length - 1];
-  return d + `L${fmt(lx)} ${fmt(ly)}`;
+  return d + `L${fmt(lx, k)} ${fmt(ly, k)}`;
 }
 
 const cache = new WeakMap<InkStroke, { ratio: number; out: InkPath[] }>();
@@ -141,7 +142,8 @@ export function inkPaths(s: InkStroke, ratio: number, live = false): InkPath[] {
 function build(s: InkStroke, ratio: number, live: boolean): InkPath[] {
   const pts = s.pts.map(([x, y, p]) => [x * 1000, y * 1000 * ratio, p]);
   const w = s.width * 1000;
-  if (s.tool === 'marker') return [{ d: linePath(pts, true), mode: 'stroke', color: s.color, width: w, opacity: 0.38, blend: 'multiply', cap: 'butt' }];
+  const k = w < 1.5 ? 1000 : 10;
+  if (s.tool === 'marker') return [{ d: linePath(pts, true, false, k), mode: 'stroke', color: s.color, width: w, opacity: 0.38, blend: 'multiply', cap: 'butt' }];
   if (s.shape) {
     const closed = s.shape !== 'line' && s.shape !== 'arrow';
     const out: InkPath[] = [];
@@ -161,7 +163,7 @@ function build(s: InkStroke, ratio: number, live: boolean): InkPath[] {
     const [x, y] = pts[0] ?? [0, 0];
     outline = Array.from({ length: 16 }, (_, i) => [x + Math.cos((i / 16) * Math.PI * 2) * size, y + Math.sin((i / 16) * Math.PI * 2) * size]);
   }
-  return [{ d: outlinePath(outline), mode: 'fill', color: s.color, opacity: s.pen === 'pencil' ? 0.85 : 1, grain: s.pen === 'pencil' }];
+  return [{ d: outlinePath(outline, k), mode: 'fill', color: s.color, opacity: s.pen === 'pencil' ? 0.85 : 1, grain: s.pen === 'pencil' }];
 }
 
 /** the two short lines of an arrow head at the last point */

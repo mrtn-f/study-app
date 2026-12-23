@@ -126,9 +126,20 @@ let resolveImage: (src: string) => string = (s) => s;
 export const setImageResolver = (fn: (src: string) => string) => (resolveImage = fn);
 export const imageSrc = (src: string) => resolveImage(src);
 
+let mathAs: 'html' | 'mathml' = 'html';
+/** formulas as MathML, which browsers draw without KaTeX's fonts and styles (exported web pages) */
+export function withMathMl<T>(fn: () => T): T {
+  mathAs = 'mathml';
+  try {
+    return fn();
+  } finally {
+    mathAs = 'html';
+  }
+}
+
 function tex(src: string, display: boolean) {
   try {
-    return katex.renderToString(src, { displayMode: display, throwOnError: false, output: 'html', strict: 'ignore' });
+    return katex.renderToString(src, { displayMode: display, throwOnError: false, output: mathAs, strict: 'ignore' });
   } catch {
     return `<code>${escapeHtml(src)}</code>`;
   }
