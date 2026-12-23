@@ -1,7 +1,7 @@
 # MyStudy Card Markdown
 
 A plain-text format for flashcard sets. Write it by hand, ask Claude for it, or export a set from the app.
-Files end in `.cards.md` (or `.csv`, see the end). Import them in **Flashcard Workshop → Import**, through the
+Files end in `.cards.md` (or `.csv`, see the end). Import them in **Flashcards → New → Import a file**, through the
 Claude connector (`flashcards_import_set`), or let **Deck Tailor** convert an existing CSV / Anki / text file into it.
 
 The short reference that the app, Deck Tailor and the connector use lives in `src/lib/formatGuide.ts`.
@@ -152,5 +152,5 @@ tf,Every real 2×2 matrix has a real eigenvalue.,false,,The 90° rotation has no
   `$…$`. Sets can be exported back as an Anki package (Flashcards → Export), sounds included. Cards imported before
   MyStudy kept audio get their sounds back by choosing the same package again: the import shows "Add audio", or
   Settings → Flashcards → "Audio for cards imported earlier" (⌘K "Add audio to Anki cards imported earlier").
-- **Deck Tailor** (Workshop) upgrades any of these with Claude: highlights, choice and gap cards, explanations, and
+- **Deck Tailor** (Flashcards → New → Make cards with Claude) upgrades any of these with Claude: highlights, choice and gap cards, explanations, and
   links into a lecture note. You can edit the result before importing it or download it as `.cards.md`.

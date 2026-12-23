@@ -83,16 +83,28 @@
 .os .tr.on { font-weight: 500; }
 .os .tr-count { font-size: 13px; color: var(--muted); }
 
-/* hidden: a button in the page's top left corner, the page makes room for it */
+.os-sec { min-width: 0; min-height: 24px; padding: 0 6px; margin-left: -6px; border-radius: 6px; display: flex; align-items: center; gap: 6px; color: inherit; font: inherit; }
+.os-sec:hover { color: var(--text); }
+.os-sec svg { opacity: 0; transition: transform 0.18s, opacity 0.12s; }
+.os-sec:hover svg, .os-sec:focus-visible svg, .os-sec[aria-expanded='false'] svg { opacity: 1; }
+.os-sec[aria-expanded='true'] svg { transform: rotate(90deg); }
+
+/* hidden: the pages take the whole window. The button that brings the sidebar back sits in a slim strip above the
+   heading, so heading and content keep one left edge; rows of tabs and an open note's header move beside it */
 .os-show { position: absolute; left: 10px; top: 8px; z-index: 40; }
 .shell.ribbed.side-off .start-d { padding-top: 64px; }
-.shell.ribbed.side-off .page-head { padding-left: 60px; }
-.shell.ribbed.side-off .settings-wrap { padding-left: 60px; }
-.shell.ribbed.side-off .ph-head { padding-left: 20px; }
+.shell.ribbed.side-off :is(.page-head, .pages-home, .lib-home) { padding-top: 58px; }
+.shell.ribbed.side-off :is(.start-d, .page-head, .page-body, .pages-home, .lib-home) { padding-left: clamp(40px, 4vw, 88px); padding-right: clamp(40px, 4vw, 88px); }
+.shell.ribbed.side-off .settings-wrap { padding-left: clamp(40px, 4vw, 88px); gap: 40px; }
+.shell.ribbed.side-off .settings-body > * { max-width: 1180px; }
 .shell.ribbed.side-off .wm-tree > .wm-group > .wm-tabs,
 .shell.ribbed.side-off .wm-tree > .wm-split > .wm-pane:first-child .wm-tabs,
 .shell.ribbed.side-off .page-pane-top { padding-left: 54px; }
 :root[data-design='ribbed'] .side-off .session .review-top { padding-left: 30px; }
+/* pages that were capped for a narrow stage fill it here */
+.shell.ribbed .pages-home { max-width: none; }
+.shell.ribbed.side-off .ne-page { max-width: 820px; }
+.shell.ribbed.side-off .ne-wide .ne-page { max-width: none; }
 
 /* ------------------------------------------------------------------ pages */
 .shell.ribbed .page-head { padding: 32px 40px 18px; }
@@ -100,7 +112,6 @@
 .shell.ribbed .page-head .eyebrow,
 .shell.ribbed .ph-head:not(.cv-head) .eyebrow,
 .shell.ribbed .lib-hero .eyebrow { display: none; }
-.shell.ribbed :is(.page-head, .lib-hero, .review-done, .panel-intro) .cv-row { padding: 0; background: none; box-shadow: none; }
 
 /* windows: tabs in one 52 px row, lines instead of gaps between panes */
 .shell.ribbed .wm-tabs { height: 52px; padding: 0 10px; }

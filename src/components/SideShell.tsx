@@ -8,14 +8,14 @@
 import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { Deck, DeckGroup } from '../types';
 import { useStore, useUi } from '../store';
-import { useNav, type Page } from '../nav';
+import { sectionOf, useNav, type Page } from '../nav';
 import { ACTIONS } from '../lib/commands';
-import { deckStats, groupStats, queueFor } from '../lib/derived';
+import { deckStats, queueFor } from '../lib/derived';
 import { dueLabel, openAttempt, quizDue } from '../lib/quizzes';
-import { groupAllInactive, setActive } from '../lib/supersets';
+import { decksInGroup, inactiveOpenable, setActive } from '../lib/supersets';
 import { navKeyLabel } from '../lib/shortcuts';
 import { askSession, OneSidebar, SIDE_HIDDEN, useRunning, type Session } from '../lib/oneSidebar';
-import { openCreateQuiz, pendingCreate, pendingSession } from '../pages/Practise';
+import { pendingSession } from '../pages/Practise';
 import { Icon } from './Icon';
 import { Navigator } from './Navigator';
 import { MOD, useActionCtx, useSpotlight } from './Search';
@@ -61,7 +61,7 @@ function Sidebar({ onHide }: { onHide: () => void }) {
   const [menu, setMenu] = useState<Menu>(null);
   const cardsDue = useMemo(() => queueFor(data, '').length, [data]);
   const quizzesDue = useMemo(() => data.quizSets.filter((z) => quizDue(data, z) <= Date.now()).length, [data]);
-  const on = nav.page === 'workshop' ? 'flashcards' : nav.page;
+  const on = sectionOf(nav.page);
 
   const go = (p: Page) => {
     // a click on the page you are on leads back to its overview
@@ -143,6 +143,25 @@ export function useStartSession() {
   };
 }
 
+/** a tree's section: its heading folds it (ui key), `tools` show on hover */
+function Section({ id, label, n, tools, children }: { id: string; label: string; n?: number; tools?: ReactNode; children: ReactNode }) {
+  const { ui, setUi } = useUi();
+  const shut = ui[id] === '1';
+  return (
+    <>
+      <div className="k">
+        <button className="os-sec" aria-expanded={!shut} onClick={() => setUi(id, shut ? '0' : '1')}>
+          {label}
+          <Icon name="chevronRight" size={12} stroke={2.2} />
+          {shut && !!n && <span className="os-n">{n}</span>}
+        </button>
+        {tools && <span className="os-tools">{tools}</span>}
+      </div>
+      {!shut && children}
+    </>
+  );
+}
+
 const indent = (depth: number) => ({ paddingLeft: 10 + depth * 18 }) as CSSProperties;
 
 /* ------------------------------------------------------------------ card sets */
@@ -159,12 +178,7 @@ function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
   };
   const known = new Set(data.deckGroups.map((g) => g.id));
   const parentOf = (id: string | null | undefined) => (id && known.has(id) ? id : null);
-  const due = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const k of data.decks) m.set(k.id, deckStats(data, k).due);
-    for (const g of data.deckGroups) m.set(g.id, groupStats(data, g.id).due);
-    return m;
-  }, [data]);
+  const due = useMemo(() => new Map(data.decks.map((k) => [k.id, deckStats(data, k).due])), [data]);
   const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
   const editing = nav.page === 'workshop' ? nav.workshop : undefined;
 
@@ -175,7 +189,7 @@ function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
       y: e.clientY,
       items: [
         { label: 'Study', icon: 'play', run: () => start({ kind: 'review', deckId: k.id }) },
-        { label: 'Edit in the Workshop', icon: 'edit', run: () => nav.openWorkshop({ panel: 'sets', deckId: k.id }) },
+        { label: 'Edit set', icon: 'edit', run: () => nav.openWorkshop({ panel: 'sets', deckId: k.id }) },
         { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('review', k.id, { where: 'right' }) },
         { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(k.id) },
         { label: k.inactive ? 'Make active' : 'Make inactive', icon: 'eye', run: () => update((d) => setActive(d, [k.id], !!k.inactive)) },
@@ -199,65 +213,73 @@ function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
       </button>
     );
   };
-  const groupRow = (g: DeckGroup, depth: number): ReactNode => {
-    const shut = folded.has(g.id);
-    const on = !editing && !running && ui['cards.group'] === g.id;
+  /** Active and Inactive show the same supersets, each with only its own sets inside */
+  type Side = 'active' | 'inactive';
+  const mine = (k: Deck, side: Side) => !!k.inactive === (side === 'inactive');
+  const groupRow = (g: DeckGroup, depth: number, side: Side): ReactNode => {
+    const off = side === 'inactive';
+    const key = off ? `x:${g.id}` : g.id;
+    const shut = folded.has(key);
+    const n = decksInGroup(data, g.id).reduce((sum, k) => sum + (mine(k, side) ? due.get(k.id)! : 0), 0);
+    const on = !off && !editing && !running && ui['cards.group'] === g.id;
     return (
-      <div key={g.id}>
+      <div key={key}>
         <div className={`os-row ${on ? 'on' : ''}`} style={indent(depth)}>
-          <button className={`tr-caret ${shut ? '' : 'open'}`} onClick={() => fold(g.id)} aria-expanded={!shut} aria-label={`${shut ? 'Unfold' : 'Fold'} ${g.title}`}>
+          <button className={`tr-caret ${shut ? '' : 'open'}`} onClick={() => fold(key)} aria-expanded={!shut} aria-label={`${shut ? 'Unfold' : 'Fold'} ${g.title}`}>
             <Icon name="chevronRight" size={12} stroke={2.2} />
           </button>
           <button
             className="os-open"
-            title={`Open “${g.title}”`}
+            title={off && !inactiveOpenable(data, g.id) ? undefined : `Open “${g.title}”`}
             onClick={() => {
-              setUi('cards.group', g.id);
+              // the page's Inactive section opens supersets on its own; one it doesn't show just folds here
+              if (off && !inactiveOpenable(data, g.id)) return fold(key);
+              setUi(off ? 'cards.inactiveGroup' : 'cards.group', g.id);
               askSession('review', null);
               nav.go('flashcards');
             }}
           >
             <span className="dot" style={{ background: g.color }} />
             <span className="os-label">{g.title}</span>
-            {!!due.get(g.id) && <span className="os-n">{due.get(g.id)}</span>}
+            {n > 0 && <span className="os-n">{n}</span>}
           </button>
         </div>
-        {!shut && tree(g.id, depth + 1)}
+        {!shut && tree(g.id, depth + 1, side)}
       </div>
     );
   };
-  const tree = (parent: string | null, depth: number): ReactNode => (
+  const shows = (g: DeckGroup, side: Side) => {
+    const inside = decksInGroup(data, g.id);
+    // an empty superset stays with the active ones
+    return inside.length ? inside.some((k) => mine(k, side)) : side === 'active';
+  };
+  const tree = (parent: string | null, depth: number, side: Side): ReactNode => (
     <>
-      {data.deckGroups.filter((g) => parentOf(g.parentId) === parent && !groupAllInactive(data, g.id)).sort(byTitle).map((g) => groupRow(g, depth))}
-      {data.decks.filter((k) => !k.inactive && parentOf(k.groupId) === parent).sort(byTitle).map((k) => deckRow(k, depth))}
+      {data.deckGroups.filter((g) => parentOf(g.parentId) === parent && shows(g, side)).sort(byTitle).map((g) => groupRow(g, depth, side))}
+      {data.decks.filter((k) => mine(k, side) && parentOf(k.groupId) === parent).sort(byTitle).map((k) => deckRow(k, depth))}
     </>
   );
-  const off = data.decks.filter((k) => k.inactive).sort(byTitle);
+  const count = (side: Side) => data.decks.filter((k) => mine(k, side)).length;
   return (
     <div className="os-tree">
-      <p className="k">Active</p>
-      {tree(null, 0)}
-      {!data.decks.some((k) => !k.inactive) && <p className="nav-none">No active sets.</p>}
-      {off.length > 0 && (
-        <>
-          <p className="k">Inactive</p>
-          {off.map((k) => deckRow(k, 0))}
-        </>
+      <Section
+        id="cnav.shut.active"
+        label="Active"
+        n={count('active')}
+        tools={
+          <button onClick={() => nav.openWorkshop({ panel: 'new' })} aria-label="New card set" title="New card set">
+            <Icon name="plus" size={15} />
+          </button>
+        }
+      >
+        {tree(null, 0, 'active')}
+        {!count('active') && <p className="nav-none">No active sets.</p>}
+      </Section>
+      {count('inactive') > 0 && (
+        <Section id="cnav.shut.inactive" label="Inactive" n={count('inactive')}>
+          {tree(null, 0, 'inactive')}
+        </Section>
       )}
-      <p className="k">Workshop</p>
-      {(
-        [
-          ['sets', 'Edit sets', 'edit'],
-          ['new', 'New set', 'plus'],
-          ['import', 'Import', 'upload'],
-          ['tailor', 'Deck Tailor', 'sparkle'],
-        ] as const
-      ).map(([panel, label, icon]) => (
-        <button key={panel} className={`os-row ${editing?.panel === panel && !editing.deckId ? 'on' : ''}`} onClick={() => nav.openWorkshop({ panel, deckId: '' })}>
-          <Icon name={icon} size={15} />
-          <span className="os-label">{label}</span>
-        </button>
-      ))}
     </div>
   );
 }
@@ -280,20 +302,17 @@ function QuizTree() {
   const later = list.filter((x) => !ready.includes(x));
   return (
     <div className="os-tree">
-      {ready.length > 0 && <p className="k">Ready</p>}
-      {ready.map(row)}
-      {later.length > 0 && <p className="k">Later</p>}
-      {later.map(row)}
-      <p className="k">New</p>
-      <button className="os-row" onClick={() => {
-          // the dialog lives on the overview: during a quiz go back there first
-          if (!running) return openCreateQuiz();
-          pendingCreate.v = true;
-          askSession('quiz', null);
-        }}>
-        <Icon name="plus" size={15} />
-        <span className="os-label">Create a quiz</span>
-      </button>
+      {ready.length > 0 && (
+        <Section id="qnav.shut.ready" label="Ready" n={ready.length}>
+          {ready.map(row)}
+        </Section>
+      )}
+      {later.length > 0 && (
+        <Section id="qnav.shut.later" label="Later" n={later.length}>
+          {later.map(row)}
+        </Section>
+      )}
+      {!list.length && <p className="nav-none">No quizzes yet.</p>}
     </div>
   );
 }

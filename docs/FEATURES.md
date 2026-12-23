@@ -50,8 +50,9 @@ on them, tested), `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
 **Design C · Ribbed Glass** (`settings.design = 'ribbed'`, Dec 2026, from the "Ribbed Glass" draft; layout in `src/styles/ribbed.css`):
 one sidebar for everything (`components/SideShell.tsx`): Home, Library, Notes, Cards, Quizzes with due counts, below them a tree for the
 open page: files (Library, Home, Settings, Bin) and notes = `Navigator` with `embedded` (same drag, rename, menus; its find field is ⌘K
-here), card sets (click = study, right-click = edit, options, active / inactive; a superset opens on the Cards page) + the Workshop's
-panels, or the quizzes. Clicking the open page's row leads back to its overview. `ui['side.hidden']` hides it (sidebar button, ⌘K "Hide or
+here), card sets (click = study, right-click = edit, options, active / inactive; a superset opens on the Cards page; Active and Inactive both
+keep the superset folders, each showing only its own sets), or the quizzes. The headings Active / Inactive and Ready / Later fold their section
+(`ui['cnav.shut.*']`, `ui['qnav.shut.*']`). Clicking the open page's row leads back to its overview. `ui['side.hidden']` hides it (sidebar button, ⌘K "Hide or
 show the sidebar"). Pages ask `useOneSidebar()` (`lib/oneSidebar.ts`) and then leave their own navigator out; the running session is
 shared there too (`useRunning`, `askSession`). **Home** (`pages/StartHome.tsx`): the last three documents as real pages
 (`components/PagePreview.tsx`: the PDF page you stopped on, note text, notebook page with ink; a page wider than high gets the wide place), cards due with
@@ -82,7 +83,7 @@ At the top left (`LogoMark`: A rail, start page 2 sidebar, B wordmark) every μ 
 see-through ink, Night μ / μ flashcards cut out with masks); the picker, tab icon and app icons keep the originals. A new
 logo file needs an entry there too.
 **Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
-⌥⌘W Workshop, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
+⌥⌘W a new card set, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
 A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
 note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
@@ -280,7 +281,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   `close` of workspace.tsx). Clicking a tab reveals its file in the navigator (`revealInNavigator`); the ⋯ in a
   window's tab bar is the document menu (`DocMenu.tsx`: show, rename, duplicate, move, export, review, close, delete).
 - **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
-  subfolders (kept as folders) or only their direct files, destination picker; card files go to the Workshop.
+  subfolders (kept as folders) or only their direct files, destination picker; card files go to Flashcards → New cards → Import.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
   are notes, PDFs, review / quiz sessions or decks. Drag a tab (or a library item) onto a group's edges to split, onto
   its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.
@@ -410,15 +411,16 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   `mcp/anki.ts` in the connector; tested in `tests/anki.test.ts`): reads old (`collection.anki2/21`, JSON models) and
   new packages (`collection.anki21b` zstd, notetypes / fields / templates tables with protobuf configs, protobuf media
   list), Anki text exports as a one-type package (`ankiTextToPackage`). **Card layout** (`components/AnkiLayout.tsx`,
-  Workshop import + Deck Tailor): per note type which fields go on the front / back (drag chips, + / ×), Q & A or gap,
+  import + Deck Tailor): per note type which fields go on the front / back (drag chips, + / ×), Q & A or gap,
   live preview; default from the first card template; remembered by note type name in `ui['anki.layouts']`. Pictures
   the cards use are stored on Import (`storeImage`) as `file:` sources in the card text (`fileIdsOf` counts cards; they
   always stay on the device). Export (`components/CardExport.tsx`, `openCardExport(ids)`): Anki .apkg (legacy
   collection.anki2, Basic + Cloze note types, supersets → sub-decks, pictures as media, stable guids), Card Markdown or
   CSV (several sets → .zip in superset folders). The connector bundle needs `mcp/sql-wasm.wasm` beside it (build:mcp
   copies it, extraResources ships it).
-- Flashcards page: Import (file picker / drop files on the page → Workshop import) and Export buttons; right-click the
-  sets area (header actions), a set or a superset for a context menu.
+- Flashcards page header: Review, **New** (write a set, import a file, make cards with Claude, superset) and **⋯** (select sets,
+  review options, export, card format). Card files can be dropped on the page; right-click the sets area, a set or a superset
+  for a context menu.
 - Short format reference `src/lib/formatGuide.ts`, long guide `docs/CARD_FORMAT.md` — keep both in step with the parser.
 - **Audio** (`src/lib/sounds.ts` pure, player `src/lib/audio.ts`, tested in `tests/sounds.test.ts`): a sound is Anki's
   `[sound:SRC]` in a card's text (`file:<id>.<ext>` = stored file, the extension only names the format; or a URL). The
@@ -426,7 +428,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   explanation on reveal) unless Settings → Flashcards → Audio is Manually (`ui['cards.audio']`, default automatic), and
   has a Replay pill in the kicker (also `R`). Files are fetched into typed blob URLs (no Content-Type / range needs).
   Anki imports keep sounds (`sideMarkdown`), exports write them as media. Cards imported before that get their sounds
-  back from the same package (`ankiSounds` + `planSoundRestore`, `lib/ankiAudio.ts`: Workshop import hint "Add audio",
+  back from the same package (`ankiSounds` + `planSoundRestore`, `lib/ankiAudio.ts`: import hint "Add audio",
   Settings → Flashcards, ⌘K, connector `restore_audio`); matched by plain text, only cards without audio change.
 - Card types: basic, mc, gap, tf; highlights `==…==` sweep in with a shimmer only while `card.seenAt` is unset.
   Flashcards → Review options → Card look → Highlights (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
@@ -442,7 +444,9 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   level that sets them; `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
   `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
   `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.
-- **Flashcard Workshop** (`Workshop.tsx`): sets, deck editor, new set in Card Markdown, import, format guide and
+- **Making and editing sets** (`Workshop.tsx`, part of Flashcards since Dec 2026: nav page `workshop`, `sectionOf()` marks Cards,
+  breadcrumb back to the superset): New cards = Write (card by card, the first card makes the set; or as Card Markdown) | Import |
+  With Claude; the set editor; the format guide. Rarely needed fields fold behind `More`. The third way is the
   **Deck Tailor** (Claude upgrades a CSV / Anki / text file: highlights, MC / gap cards, links into a note; then import
   or download).
 
@@ -474,15 +478,15 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - `QuizSet` (`data.quizSets`): questions in Card Markdown (parsed by `quizFromMarkdown` in `src/lib/quizzes.ts`,
   pure), `sourceItemIds`, `folderId` (common Library folder of its documents → section on the Quizzes page).
   Attempts are `QuizResult`s with `quizId`; the `Quiz` component runs a QuizSet when given `'qz:<id>'`.
-- Quizzes page: Continue / latest row, Due next (`quizDue`: never taken → now, then 1 / 3 / 7 / 14 days by score),
-  sections by folder. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
+- Quizzes page: the quiz to take next on top (started, else due: `quizDue`: never taken → now, then 1 / 3 / 7 / 14 days by score),
+  below it one list of the others, narrowed by folder chips; right-click or ⋯ on a row for its documents, beside notes, delete. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
   `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
-  in the background; running / failed jobs show as cards. The demo build answers with a sample quiz.
+  in the background; running / failed jobs show in the list. The demo build answers with a sample quiz.
 - Create quiz: a search over Library folders + documents (an arrow on a result opens `LibraryPicker`, a small file
   explorer, at that folder / the file's folder; Browse… opens it at the root) and a **context** drop zone (images → sent
   as images: API image blocks, or temp files the CLI may `Read`; PDFs / text → text; pasted text) used as example
-  questions or as the quiz material (a quiz can be made from context alone). Below Latest / Due next, quizzes are
-  browsed by **topic** (Library folders, `ui['quiz.folder']`) like supersets. Recent results: click → retake.
+  questions or as the quiz material (a quiz can be made from context alone). Language, title, wishes and this drop zone fold
+  behind one line; dropping something opens it. Folder chips = Library folders (`ui['quiz.folder']`). Past results fold out at the end: click → retake.
 
 ## Claude
 

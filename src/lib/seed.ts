@@ -108,7 +108,7 @@ export function seedDataset(): Dataset {
 - **Flashcards**: review what's due. Cards can be questions, multiple choice, gap texts or true / false, with ==highlights== and links back to your notes.
 - **Supersets**: group sets on the Flashcards page (Languages › Spanish, Uni › Semester › Course) and study any level at once.
 - **Quizzes**: pick notes, PDFs or a folder and Claude writes a quiz on them.
-- **Flashcard Workshop**: create sets, import CSV / Anki / Card Markdown files, and let the **Deck Tailor** upgrade old decks with Claude.
+- **New card sets**: New on the Flashcards page: write cards, import CSV / Anki / Card Markdown files, or let the **Deck Tailor** make them with Claude.
 - **Settings**: switch between the three designs, connect a MyCalendar habit, and set up Claude.
 
 Try the example set *Eigenvalues (example)* — its cards jump to [[Lecture 4 – Eigenvalues#Definition 4.3]].

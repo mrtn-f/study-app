@@ -233,8 +233,8 @@ export function StartA() {
           <button className="pill glow wide" disabled={!s.due} onClick={s.startReview}>
             Start review
           </button>
-          <button className="link" onClick={() => nav.openWorkshop({ panel: 'sets' })}>
-            Flashcard Workshop →
+          <button className="link" onClick={() => nav.go('flashcards')}>
+            All card sets →
           </button>
         </section>
       </div>
@@ -269,9 +269,6 @@ export function StartB() {
         </button>
         <button className="tr" onClick={() => nav.go('quizzes')}>
           Quizzes
-        </button>
-        <button className="tr" onClick={() => nav.openWorkshop({ panel: 'sets' })}>
-          Flashcard Workshop
         </button>
         <div className="sb-k">
           <p className="k">LIBRARY</p>
@@ -434,8 +431,8 @@ export function StartB() {
           <button className="pill on wide" disabled={!s.due} onClick={s.startReview}>
             Start review
           </button>
-          <button className="link" onClick={() => nav.openWorkshop({ panel: 'sets' })}>
-            Flashcard Workshop →
+          <button className="link" onClick={() => nav.go('flashcards')}>
+            All card sets →
           </button>
         </div>
       </section>
@@ -486,7 +483,7 @@ export function StartC({ preview }: { preview?: boolean } = {}) {
         {tile(
           'cards',
           'Flashcards',
-          s.due ? `About ${reviewMinutes(s.due)} minute${reviewMinutes(s.due) === 1 ? '' : 's'}. Review now to keep your streak.` : 'All caught up. Make a new set in the Workshop.',
+          s.due ? `About ${reviewMinutes(s.due)} minute${reviewMinutes(s.due) === 1 ? '' : 's'}. Review now to keep your streak.` : 'All caught up. Time for a new set.',
           () => nav.go('flashcards'),
           s.due ? <span className="due">{s.due} due</span> : undefined,
         )}

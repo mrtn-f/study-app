@@ -227,7 +227,7 @@ export function Review({
           <button className="icon-btn" onClick={() => openStudyOptions(deckId && deckId !== 'sel' ? deckId : 'root')} aria-label="Review options" title="Review options">
             <Icon name="sliders" size={17} />
           </button>
-          <button className="icon-btn" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: card.deckId })} aria-label="Edit this set" title="Edit this set in the Workshop">
+          <button className="icon-btn" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: card.deckId })} aria-label="Edit this set" title="Edit this set">
             <Icon name="edit" size={16} />
           </button>
           {onClose && (

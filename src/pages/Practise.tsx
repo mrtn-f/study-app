@@ -7,8 +7,10 @@
  * "Select" quick-picks sets (and whole supersets); "Review all" then reviews only those (ui 'cards.pick').
  * Drag a set or superset onto a superset (or a breadcrumb) to move it.
  *
- * Quizzes: quizzes Claude made from documents (lib/quizzes.ts), filed by the Library folder of their documents;
- * Continue / latest on top, "Due next" beside it, "Create quiz" opens the document picker.
+ * "New" makes sets (components/Workshop.tsx, part of this section), the rest is under "More".
+ *
+ * Quizzes: quizzes Claude made from documents (lib/quizzes.ts): one to take next on top, below it one list of all of
+ * them (started, due, later), narrowed by the Library folder of their documents; past results fold out at the end.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import type { CardSource, Dataset, Deck, DeckGroup, Item, QuizSet } from '../types';
@@ -214,8 +216,7 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   const [picking, setPicking] = useState(false);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  /** card files (also Anki packages) go to the Workshop's import, where the card layout and the target are chosen */
+  /** card files (also Anki packages) go to New cards → Import, where the card layout and the target are chosen */
   const importFiles = (files: File[]) => {
     const f = files.find((x) => isCardFile(x.name) || /\.(txt|md|markdown)$/i.test(x.name));
     if (!f) return toast('That isn’t a card file (.apkg, .cards.md, .csv, .txt)');
@@ -368,16 +369,41 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       picked.length > 0 && { label: 'Clear selection', icon: 'x', run: () => setPicked([]) },
       { label: 'New superset', icon: 'folderPlus', run: addGroup },
       { label: 'New set…', icon: 'plus', run: () => nav.openWorkshop({ panel: 'new' }) },
-      { label: 'Import…', icon: 'upload', run: () => fileInput.current?.click() },
+      { label: 'Import…', icon: 'upload', run: () => nav.openWorkshop({ panel: 'import' }) },
       data.decks.length > 0 && { label: 'Export…', icon: 'download', run: () => openCardExport(current ? decksInGroup(data, current.id).map((k) => k.id) : undefined) },
-      { label: 'Flashcard Workshop', icon: 'wand', run: () => nav.openWorkshop({ panel: 'sets' }) },
+      { label: 'Make cards with Claude…', icon: 'sparkle', run: () => nav.openWorkshop({ panel: 'tailor' }) },
       { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(current ? `g:${current.id}` : 'root') },
     ]);
+  /** a menu under its button */
+  const under = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: r.right - 200, y: r.bottom + 6 };
+  };
+  const newMenu = (e: React.MouseEvent) =>
+    setMenu({
+      ...under(e),
+      items: [
+        { label: 'Write a set', icon: 'edit', run: () => nav.openWorkshop({ panel: 'new' }) },
+        { label: 'Import a file', icon: 'upload', run: () => nav.openWorkshop({ panel: 'import' }) },
+        { label: 'Make cards with Claude', icon: 'sparkle', run: () => nav.openWorkshop({ panel: 'tailor' }) },
+        { label: 'Superset', icon: 'folderPlus', run: addGroup },
+      ],
+    });
+  const moreMenu = (e: React.MouseEvent) => {
+    const items: (MenuItem | false)[] = [
+      { label: picking ? 'Done selecting' : 'Select sets', icon: 'check', run: () => transition(() => setPicking(!picking)) },
+      picked.length > 0 && { label: 'Clear the selection', icon: 'x', run: () => setPicked([]) },
+      { label: 'Review options', icon: 'sliders', run: () => openStudyOptions(current ? `g:${current.id}` : 'root') },
+      data.decks.length > 0 && { label: 'Export', icon: 'download', run: () => openCardExport(current ? decksInGroup(data, current.id).map((k) => k.id) : undefined) },
+      { label: 'Card format', icon: 'book', run: () => nav.openWorkshop({ panel: 'guide' }) },
+    ];
+    setMenu({ ...under(e), items: items.filter((m): m is MenuItem => !!m) });
+  };
   const deckMenu = (e: React.MouseEvent, k: Deck) => {
     const due = deckStats(data, k).due;
     showMenu(e, [
       due > 0 && { label: `Review · ${due} due`, icon: 'play', run: () => start({ kind: 'review', deckId: k.id }) },
-      { label: 'Edit in the Workshop', icon: 'edit', run: () => nav.openWorkshop({ panel: 'sets', deckId: k.id }) },
+      { label: 'Edit set', icon: 'edit', run: () => nav.openWorkshop({ panel: 'sets', deckId: k.id }) },
       { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('review', k.id, { where: 'right' }) },
       { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(k.id) },
       { label: k.inactive ? 'Make active' : 'Make inactive', icon: 'eye', run: () => toggleActive([k.id], !!k.inactive) },
@@ -430,20 +456,9 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
         importFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      <input
-        ref={fileInput}
-        type="file"
-        hidden
-        accept=".apkg,.colpkg,.md,.markdown,.txt,.csv,.tsv"
-        onChange={(e) => {
-          if (e.target.files?.length) importFiles(Array.from(e.target.files));
-          e.target.value = '';
-        }}
-      />
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       <header className="page-head">
         <div>
-          <p className="eyebrow">SPACED REPETITION</p>
           <h1 className="fc-crumbs">
             <button className={`fc-crumb ${dropOn === 'root' ? 'drop' : ''}`} onClick={() => open('')} {...groupDrop(null)}>
               Flashcards
@@ -459,42 +474,24 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
           </h1>
         </div>
         <div className="cv-row">
-          <button className="btn primary big" disabled={!totalDue} onClick={() => start({ kind: 'review', deckId: scopeAll })}>
+          <button className="btn primary big" disabled={!totalDue} onClick={() => start({ kind: 'review', deckId: scopeAll })} title={totalDue ? `About ${reviewMinutes(totalDue)} min` : undefined}>
             <Icon name="play" size={15} />{' '}
             {totalDue
-              ? `${picked.length ? `Review selected (${picked.length})` : 'Review all'} · ${totalDue} due · ~${reviewMinutes(totalDue)} min`
+              ? `Review ${totalDue} ${picked.length ? 'selected ' : ''}card${totalDue === 1 ? '' : 's'}`
               : picked.length
                 ? 'Selection caught up'
                 : 'All caught up'}
           </button>
-          <button
-            className={`btn ${picking ? 'on' : ''}`}
-            onClick={() => transition(() => setPicking(!picking))}
-            title="Pick the sets “Review all” should study"
-          >
-            <Icon name="check" size={15} /> {picking ? 'Done selecting' : picked.length ? `Selection · ${picked.length}` : 'Select sets'}
-          </button>
-          {picked.length > 0 && (
-            <button className="btn ghost" onClick={() => setPicked([])} title="Review all active sets again">
-              Clear selection
+          {(picking || picked.length > 0) && (
+            <button className={`btn ${picking ? 'on' : ''}`} onClick={() => transition(() => setPicking(!picking))} title="Pick the sets “Review” should study">
+              <Icon name="check" size={15} /> {picking ? 'Done selecting' : `Selection (${picked.length})`}
             </button>
           )}
-          <button className="btn" onClick={() => nav.openWorkshop({ panel: 'sets' })}>
-            <Icon name="wand" size={15} /> Flashcard Workshop
+          <button className="btn" onClick={newMenu} aria-haspopup="menu">
+            <Icon name="plus" size={15} /> New
           </button>
-          <button className="btn" onClick={() => openStudyOptions('root')} title="New cards per day, order, card types, timing — for all sets">
-            <Icon name="sliders" size={15} /> Review options
-          </button>
-          <button className="btn" onClick={() => fileInput.current?.click()} title="Import an Anki deck (.apkg), Card Markdown, CSV or an Anki text export — or drop the file here">
-            <Icon name="upload" size={15} /> Import
-          </button>
-          <button
-            className="btn"
-            disabled={!data.decks.length}
-            onClick={() => openCardExport(current ? decksInGroup(data, current.id).map((k) => k.id) : undefined)}
-            title="Export sets as an Anki deck (.apkg), Card Markdown or CSV"
-          >
-            <Icon name="download" size={15} /> Export
+          <button className="icon-btn head-more" onClick={moreMenu} aria-haspopup="menu" aria-label="More" title="More">
+            <Icon name="more" size={19} stroke={2.4} />
           </button>
         </div>
       </header>
@@ -502,7 +499,7 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
         <div className={entering ? 'entering' : ''} key={`a:${openId}`}>
         {picking && (
           <p className="fc-pick-hint fc-in">
-            <Icon name="check" size={14} /> Click sets or supersets to add them to the selection. “Review all” then studies only the selected sets.
+            <Icon name="check" size={14} /> Click sets or supersets to add them to the selection. “Review” then studies only these.
           </p>
         )}
         {picking && <PickSearch pickedSet={pickedSet} onPick={togglePick} />}
@@ -511,7 +508,7 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
           <div className="empty-hero">
             <Icon name="cards" size={36} />
             <h2>No card sets yet</h2>
-            <p>Create or import one in the Flashcard Workshop — or ask Claude to make one with the MyStudy connector.</p>
+            <p>Write one, import a file, or let Claude make the cards from your notes.</p>
             <button className="btn primary" onClick={() => nav.openWorkshop({ panel: 'new' })}>
               Create a set
             </button>
@@ -521,9 +518,6 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
             <section className={`fc-section fc-zone ${dropOn === 'active' ? 'drop' : ''}`} {...dropProps('active', dropState(true))}>
               <div className="fc-sec-head">
                 <p className="eyebrow">ACTIVE</p>
-                <button className="btn ghost small" onClick={addGroup}>
-                  <Icon name="folderPlus" size={14} /> New superset
-                </button>
               </div>
               {picking ? (
                 <div className="fc-trees">
@@ -543,7 +537,7 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
                 </p>
               )}
               {!picking && !activeGroups.length && active.length > 0 && !current && (
-                <p className="muted small fc-empty-line fc-tip">Tip: group sets into supersets with New superset, then drag sets onto them.</p>
+                <p className="muted small fc-empty-line fc-tip">Tip: New → Superset makes a folder for sets. Drag sets onto it.</p>
               )}
             </section>
           </>
@@ -571,7 +565,6 @@ function FlashcardsHome({ start }: { start: (s: Session) => void }) {
                   </button>
                 </span>
               ))}
-              {!inCrumbs.length && <span> · NOT IN “REVIEW ALL”</span>}
             </p>
             {inView.groups.length + inView.decks.length ? (
               <div className="deck-grid">
@@ -808,7 +801,7 @@ function ActiveToggle({ active, onToggle, what }: { active: boolean; onToggle: (
   return (
     <button
       className={`icon-btn eye-toggle ${active ? 'is-on' : 'is-off'}`}
-      title={active ? `Make inactive (leave the ${what} out of Review all)` : `Make active (back into Review all)`}
+      title={active ? `Make inactive (leave the ${what} out of reviews)` : `Make active (review it again)`}
       aria-label={active ? 'Make inactive' : 'Make active'}
       aria-pressed={!active}
       onClick={(e) => {
@@ -998,7 +991,7 @@ function DeckCard({
           >
             <Icon name="columns" size={15} />
           </button>
-          <button className="icon-btn" title="Edit in the Workshop" aria-label="Edit" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
+          <button className="icon-btn" title="Edit set" aria-label="Edit" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
             <Icon name="edit" size={15} />
           </button>
         </span>
@@ -1034,19 +1027,7 @@ function QuizzesHome({ start }: { start: (s: Session) => void }) {
   const now = Date.now();
   const run = (z: QuizSet) => start({ kind: 'quiz', deckId: `qz:${z.id}` });
 
-  // Continue (unfinished) first, then the newest quizzes
-  const unfinished = data.quizSets.filter((z) => openAttempt(data, z.id)).sort((a, b) => openAttempt(data, b.id)!.at - openAttempt(data, a.id)!.at);
-  const latest = data.quizSets
-    .filter((z) => !unfinished.includes(z))
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, Math.max(0, 3 - unfinished.length));
-  const top = [...unfinished.slice(0, 3), ...latest];
-  const dueNext = data.quizSets
-    .map((z) => ({ z, at: quizDue(data, z) }))
-    .sort((a, b) => a.at - b.at)
-    .slice(0, 5);
-
-  // topics = Library folders, browsed like flashcard supersets (ui 'quiz.folder' = the open one)
+  // topics = Library folders of the documents; one narrows the list (ui 'quiz.folder')
   const validFolder = (z: { folderId: string | null }) => (z.folderId && data.folders.some((f) => f.id === z.folderId) ? z.folderId : null);
   const topicId = data.settings.ui['quiz.folder'] && data.folders.some((f) => f.id === data.settings.ui['quiz.folder']) ? data.settings.ui['quiz.folder'] : null;
   const openTopic = (id: string | null) =>
@@ -1055,23 +1036,30 @@ function QuizzesHome({ start }: { start: (s: Session) => void }) {
   const under = (fid: string | null, top: string) => folderPath(data, fid).some((f) => f.id === top);
   const topics = data.folders
     .filter((f) => f.space !== 'pages' && f.parentId === topicId)
-    .map((f) => {
-      const qs = data.quizSets.filter((z) => under(validFolder(z), f.id));
-      return { f, qs, jobs: jobs.filter((j) => under(j.folderId, f.id)), due: qs.filter((z) => quizDue(data, z) <= now).length };
-    })
-    .filter((t) => t.qs.length || t.jobs.length)
+    .map((f) => ({ f, n: data.quizSets.filter((z) => under(validFolder(z), f.id)).length + jobs.filter((j) => under(j.folderId, f.id)).length }))
+    .filter((t) => t.n)
     .sort((a, b) => a.f.name.localeCompare(b.f.name));
-  const here = data.quizSets.filter((z) => validFolder(z) === topicId).sort((a, b) => b.createdAt - a.createdAt);
-  const hereJobs = jobs.filter((j) => (j.folderId && data.folders.some((f) => f.id === j.folderId) ? j.folderId : null) === topicId);
+  // one list, everything below the topic: started first, then by when it is due
+  const list = data.quizSets
+    .filter((z) => !topicId || under(validFolder(z), topicId))
+    .map((z) => ({ z, at: quizDue(data, z), open: openAttempt(data, z.id) }))
+    .sort((a, b) => Number(!!b.open) - Number(!!a.open) || a.at - b.at || b.z.createdAt - a.z.createdAt);
+  const shownJobs = jobs.filter((j) => !topicId || under(j.folderId, topicId));
+  const next = list[0] && (list[0].open || list[0].at <= now) ? list[0] : undefined;
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [showResults, setShowResults] = useState(false);
   const [retake, setRetake] = useState<{ title: string; deckId: string } | null>(null);
 
   const remove = (z: QuizSet) => {
-    if (!window.confirm(`Delete the quiz “${z.title}”? Its results are deleted too.`)) return;
-    update((d) => ({
-      ...d,
-      quizSets: d.quizSets.filter((x) => x.id !== z.id),
-      quizzes: d.quizzes.filter((q) => q.quizId !== z.id),
-    }));
+    void confirmDialog({ title: `Delete the quiz “${z.title}”?`, body: 'Its results are deleted too.', ok: 'Delete', danger: true }).then(
+      (ok) =>
+        ok &&
+        update((d) => ({
+          ...d,
+          quizSets: d.quizSets.filter((x) => x.id !== z.id),
+          quizzes: d.quizzes.filter((q) => q.quizId !== z.id),
+        })),
+    );
   };
   const results = data.quizzes
     .filter((q) => q.answered >= q.total && q.total > 0)
@@ -1082,79 +1070,52 @@ function QuizzesHome({ start }: { start: (s: Session) => void }) {
       ? (data.quizSets.find((z) => z.id === q.quizId)?.title ?? 'Deleted quiz')
       : `${data.decks.find((d) => d.id === q.deckId)?.title ?? 'Deleted set'} · from cards`;
 
-  const card = (z: QuizSet, badge?: string) => {
-    const last = lastAttempt(data, z.id);
-    const openA = openAttempt(data, z.id);
-    const due = quizDue(data, z);
+  const quizMenu = (e: React.MouseEvent, z: QuizSet) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
     const docs = z.sourceItemIds.map((id) => data.items.find((i) => i.id === id)).filter((i): i is Item => !!i);
-    return (
-      <div key={(badge ?? '') + z.id} className="deck-card quiz-card">
-        <button className="deck-main" onClick={() => run(z)}>
-          {badge && <span className="qz-badge">{badge}</span>}
-          <b>{z.title}</b>
-          <span className="muted">
-            {z.questions.length} questions ·{' '}
-            {openA
-              ? `${openA.answered} of ${openA.total} answered`
-              : last
-                ? `last ${Math.round((last.correct / last.total) * 100)}% · ${timeAgo(last.at)}`
-                : 'not taken yet'}
-          </span>
-          {openA && (
-            <span className="deck-progress">
-              <span style={{ width: `${(openA.answered / openA.total) * 100}%` }} />
-            </span>
-          )}
-        </button>
-        {docs.length > 0 && (
-          <div className="qz-docs">
-            {docs.slice(0, 3).map((i) => (
-              <button key={i.id} className="qz-doc" onClick={() => nav.openItem(i.id)} title={`Open ${i.title}`}>
-                <Icon name={i.kind === 'pdf' ? 'pdf' : 'page'} size={12} /> {i.title}
-              </button>
-            ))}
-            {docs.length > 3 && <span className="muted small">+{docs.length - 3}</span>}
-          </div>
-        )}
-        <div className="deck-actions">
-          <button className="btn small primary" onClick={() => run(z)}>
-            {openA ? 'Continue' : last ? 'Retake' : 'Start'}
-          </button>
-          <span className={`qz-due ${due <= now ? 'now' : ''}`}>{dueLabel(due, now)}</span>
-          <span className="deck-tools">
-            <button
-              className="icon-btn"
-              title="Open beside your notes in the Library"
-              aria-label="Open beside notes"
-              onClick={() => nav.openTab('quiz', `qz:${z.id}`, { where: 'right' })}
-            >
-              <Icon name="columns" size={15} />
-            </button>
-            <button className="icon-btn" title="Delete quiz" aria-label="Delete quiz" onClick={() => remove(z)}>
-              <Icon name="trash" size={15} />
-            </button>
-          </span>
-        </div>
-      </div>
-    );
+    setMenu({
+      ...(e.type === 'contextmenu' ? { x: e.clientX, y: e.clientY } : { x: r.right - 200, y: r.bottom + 6 }),
+      items: [
+        { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('quiz', `qz:${z.id}`, { where: 'right' }) },
+        ...docs.slice(0, 5).map((i) => ({ label: `Open “${i.title}”`, icon: i.kind === 'pdf' ? 'pdf' : 'page', run: () => nav.openItem(i.id) })),
+        { label: 'Delete', icon: 'trash', danger: true, run: () => remove(z) },
+      ],
+    });
   };
-  const jobCard = (j: QuizJob) => (
-    <div key={j.id} className={`deck-card quiz-card job ${j.state}`}>
-      <div className="deck-main">
-        <span className="qz-badge">{j.state === 'running' ? 'Claude is writing…' : 'Failed'}</span>
+  const state = (z: QuizSet, open: (typeof list)[number]['open']) => {
+    if (open) return `${open.answered} of ${open.total} answered`;
+    const last = lastAttempt(data, z.id);
+    return last ? `${Math.round((last.correct / last.total) * 100)}% last time` : 'New';
+  };
+  const row = ({ z, at, open }: (typeof list)[number]) => (
+    <div key={z.id} className="qz-row" onContextMenu={(e) => quizMenu(e, z)}>
+      <button className="qz-open" onClick={() => run(z)}>
+        <b>{z.title}</b>
+        <span className="qz-count">
+          {z.questions.length} question{z.questions.length === 1 ? '' : 's'}
+        </span>
+        <span className="qz-state">{state(z, open)}</span>
+        <span className={`qz-when ${open || at <= now ? 'now' : ''}`}>{open ? 'Continue' : at <= now ? 'Due' : dueLabel(at, now)}</span>
+      </button>
+      <button className="icon-btn" aria-label={`More for ${z.title}`} title="More" onClick={(e) => quizMenu(e, z)}>
+        <Icon name="more" size={17} stroke={2.4} />
+      </button>
+    </div>
+  );
+  const jobRow = (j: QuizJob) => (
+    <div key={j.id} className={`qz-row job ${j.state}`}>
+      <span className="qz-open">
         <b>{j.title}</b>
-        <span className="muted">{j.state === 'running' ? 'Reading the documents and writing questions — you can keep working.' : j.error}</span>
-        {j.state === 'running' && <span className="qz-shimmer" />}
-      </div>
+        <span className="qz-state">{j.state === 'running' ? 'Claude is writing it, you can keep working' : j.error}</span>
+      </span>
       {j.state === 'error' && (
-        <div className="deck-actions">
-          <span className="deck-tools">
-            <button className="btn small" onClick={() => quizJobs.dismiss(j.id)}>
-              Dismiss
-            </button>
-          </span>
-        </div>
+        <button className="btn small" onClick={() => quizJobs.dismiss(j.id)}>
+          Dismiss
+        </button>
       )}
+      {j.state === 'running' && <span className="qz-shimmer" />}
     </div>
   );
 
@@ -1162,110 +1123,75 @@ function QuizzesHome({ start }: { start: (s: Session) => void }) {
     <div className="page practise quizzes">
       <header className="page-head">
         <div>
-          <p className="eyebrow">TEST YOURSELF</p>
           <h1>Quizzes</h1>
         </div>
-        <div className="cv-row">
-          <button className="btn primary big" onClick={() => setCreating(true)}>
-            <Icon name="sparkle" size={15} /> Create quiz
+        {data.quizSets.length + jobs.length > 0 && (
+          <button className="btn" onClick={() => setCreating(true)}>
+            <Icon name="plus" size={15} /> New quiz
           </button>
-        </div>
+        )}
       </header>
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       <div className="page-body">
         {!data.quizSets.length && !jobs.length ? (
           <div className="empty-hero">
             <Icon name="quiz" size={36} />
             <h2>No quizzes yet</h2>
-            <p>Pick lecture notes, PDFs or a whole folder, and Claude writes a quiz on them. It shows up here, filed under its folder.</p>
+            <p>Pick notes, PDFs or a whole folder, and Claude writes a quiz on them.</p>
             <button className="btn primary" onClick={() => setCreating(true)}>
               <Icon name="sparkle" size={14} /> Create quiz
             </button>
           </div>
         ) : (
           <>
-            <div className="qz-top">
-              <section>
-                <p className="eyebrow">{unfinished.length ? 'CONTINUE · LATEST' : 'LATEST'}</p>
-                <div className="qz-top-row">
-                  {jobs.filter((j) => j.state === 'running').map(jobCard)}
-                  {top.map((z) => card(z, unfinished.includes(z) ? 'Continue' : lastAttempt(data, z.id) ? 'Latest' : 'New'))}
+            {next && (
+              <section className="qz-next">
+                <div>
+                  <h2>{next.z.title}</h2>
+                  <p>
+                    {next.z.questions.length} question{next.z.questions.length === 1 ? '' : 's'}, {state(next.z, next.open).replace('New', 'not taken yet')}
+                  </p>
                 </div>
-              </section>
-              <aside className="qz-duenext">
-                <p className="eyebrow">DUE NEXT</p>
-                {dueNext.length ? (
-                  dueNext.map(({ z, at }) => (
-                    <button key={z.id} className="qz-due-row" onClick={() => run(z)}>
-                      <span>
-                        <b>{z.title}</b>
-                        <span className={`qz-due ${at <= now ? 'now' : ''}`}>{dueLabel(at, now)}</span>
-                      </span>
-                      <Icon name="play" size={13} />
-                    </button>
-                  ))
-                ) : (
-                  <p className="muted small">Nothing yet.</p>
-                )}
-              </aside>
-            </div>
-            <section className="fc-section qz-topics" key={topicId ?? 'root'}>
-              <div className="fc-sec-head">
-                <p className="qz-crumbs">
-                  <button className="eyebrow" onClick={() => openTopic(null)}>
-                    ALL QUIZZES
+                <span className="qz-next-acts">
+                  <button className="icon-btn" aria-label={`More for ${next.z.title}`} title="More" onClick={(e) => quizMenu(e, next.z)}>
+                    <Icon name="more" size={18} stroke={2.4} />
                   </button>
-                  {topicPath.map((f) => (
-                    <span key={f.id}>
-                      <Icon name="chevronRight" size={13} />
-                      <button onClick={() => openTopic(f.id)}>{f.name}</button>
-                    </span>
-                  ))}
-                </p>
-              </div>
-              {topics.length > 0 && (
-                <div className="deck-grid qz-topic-grid">
-                  {topics.map((t, i) => (
-                    <button
-                      key={t.f.id}
-                      className="deck-card group-card qz-topic fc-in"
-                      style={{ ['--deck' as string]: t.f.color, ['--i' as string]: i, viewTransitionName: `qzt-${t.f.id}` }}
-                      onClick={() => openTopic(t.f.id)}
-                    >
-                      <span className="deck-main">
-                        <span className="deck-stripe" />
-                        <b>
-                          <Icon name="folder" size={16} /> {t.f.name}
-                        </b>
-                        <span className="muted">
-                          {t.qs.length} quiz{t.qs.length === 1 ? '' : 'zes'}
-                          {t.due ? ` · ${t.due} due` : ''}
-                          {t.jobs.length ? ' · Claude is writing one' : ''}
-                        </span>
-                        <span className="qz-topic-titles">
-                          {t.qs.slice(0, 3).map((z) => (
-                            <span key={z.id}>{z.title}</span>
-                          ))}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {here.length + hereJobs.length > 0 ? (
-                <div className="deck-grid">
-                  {hereJobs.map(jobCard)}
-                  {here.map((z) => card(z))}
-                </div>
-              ) : (
-                !topics.length && <p className="muted small fc-empty-line">No quizzes here yet.</p>
-              )}
+                  <button className="btn primary big" onClick={() => run(next.z)}>
+                    <Icon name="play" size={15} /> {next.open ? 'Continue' : 'Start'}
+                  </button>
+                </span>
+              </section>
+            )}
+            {(topicId || topics.length > 1) && (
+              <nav className="qz-chips" aria-label="Folders">
+                <button className={topicId ? '' : 'on'} onClick={() => openTopic(null)}>
+                  All
+                </button>
+                {topicPath.map((f) => (
+                  <button key={f.id} className="on" onClick={() => openTopic(f.id)}>
+                    {f.name}
+                  </button>
+                ))}
+                {topics.map((t) => (
+                  <button key={t.f.id} onClick={() => openTopic(t.f.id)}>
+                    <span className="dot" style={{ background: t.f.color }} /> {t.f.name}
+                  </button>
+                ))}
+              </nav>
+            )}
+            <section className="qz-list">
+              {shownJobs.map(jobRow)}
+              {list.filter((x) => x !== next).map(row)}
+              {!list.length && !shownJobs.length && <p className="muted">No quizzes in this folder.</p>}
             </section>
           </>
         )}
         {results.length > 0 && (
           <section className="results">
-            <p className="eyebrow">RECENT RESULTS</p>
-            {results.map((q) => {
+            <button className="more-line" aria-expanded={showResults} onClick={() => setShowResults(!showResults)}>
+              <Icon name="chevronRight" size={13} stroke={2.2} /> Past results
+            </button>
+            {showResults && results.map((q) => {
               const exists = q.quizId ? data.quizSets.some((z) => z.id === q.quizId) : data.decks.some((d) => d.id === q.deckId);
               return (
                 <button
@@ -1336,6 +1262,8 @@ function CreateQuizDialog({ onClose }: { onClose: () => void }) {
   const [context, setContext] = useState<QuizContext[]>([]);
   const [pasting, setPasting] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  // language, title, wishes and examples stay folded until asked for (or something is dropped)
+  const [wide, setWide] = useState(false);
   const [ctxError, setCtxError] = useState('');
   const [status, setStatus] = useState<ClaudeStatus | null>(null);
   const fileIn = useRef<HTMLInputElement>(null);
@@ -1391,6 +1319,7 @@ function CreateQuizDialog({ onClose }: { onClose: () => void }) {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
+    setWide(true);
     const files = Array.from(e.dataTransfer.files);
     if (files.length) void addFiles(files);
     else {
@@ -1421,7 +1350,7 @@ function CreateQuizDialog({ onClose }: { onClose: () => void }) {
         onDrop={onDrop}
       >
         <h2>Create a quiz</h2>
-        <p className="muted small">Pick documents or folders from your Library. Claude reads them and writes the questions; the quiz is filed under their folder.</p>
+        <p className="muted">What should it be about? Pick notes, PDFs or whole folders.</p>
 
         <div className="cq-search">
           <label className="search-field">
@@ -1498,13 +1427,49 @@ function CreateQuizDialog({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
+        <div className="cq-count-row">
+          <label>
+            Questions
+            <span className="seg">
+              {[5, 10, 15, 20].map((n) => (
+                <button key={n} className={count === n ? 'on' : ''} onClick={() => setCount(n)}>
+                  {n}
+                </button>
+              ))}
+            </span>
+          </label>
+        </div>
+        <button className="more-line" aria-expanded={wide} onClick={() => setWide(!wide)}>
+          <Icon name="chevronRight" size={13} stroke={2.2} /> Language, title, wishes and examples
+        </button>
+        {wide && (
+          <>
+        <div className="cq-opts">
+          <label>
+            Language
+            <input value={language} onChange={(e) => setLanguage(e.target.value)} placeholder="Same as the documents" list="cq-langs" />
+            <datalist id="cq-langs">
+              {['English', 'German', 'Spanish', 'French', 'Italian'].map((l) => (
+                <option key={l} value={l} />
+              ))}
+            </datalist>
+          </label>
+          <label>
+            Title
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Claude picks one" />
+          </label>
+          <label className="wide">
+            Wishes
+            <textarea rows={2} value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="e.g. make the questions similar to the attached exam, focus on proofs, only chapter 3" />
+          </label>
+        </div>
         <div className={`cq-drop ${over ? 'over' : ''} ${context.length ? 'has' : ''}`}>
           <div className="cq-drop-hint">
             <Icon name="upload" size={16} />
             <span>
-              <b>Context (optional)</b>
+              <b>Examples</b>
               <span className="muted small">
-                Drop example questions, screenshots, PDFs or text here — then say below what to do with them, e.g. “make the questions like the ones in the image”.{' '}
+                Drop old exams, screenshots or text here, and say above what Claude should do with them.{' '}
                 <button className="link" onClick={() => fileIn.current?.click()}>
                   Choose files
                 </button>{' '}
@@ -1552,35 +1517,8 @@ function CreateQuizDialog({ onClose }: { onClose: () => void }) {
           {ctxError && <p className="cq-warn">{ctxError}</p>}
         </div>
 
-        <div className="cq-opts">
-          <label>
-            Questions
-            <span className="seg">
-              {[5, 10, 15, 20].map((n) => (
-                <button key={n} className={count === n ? 'on' : ''} onClick={() => setCount(n)}>
-                  {n}
-                </button>
-              ))}
-            </span>
-          </label>
-          <label>
-            Language
-            <input value={language} onChange={(e) => setLanguage(e.target.value)} placeholder="Same as the documents" list="cq-langs" />
-            <datalist id="cq-langs">
-              {['English', 'German', 'Spanish', 'French', 'Italian'].map((l) => (
-                <option key={l} value={l} />
-              ))}
-            </datalist>
-          </label>
-          <label>
-            Title
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Claude picks one" />
-          </label>
-          <label className="wide">
-            Anything else?
-            <textarea rows={2} value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="e.g. make the questions similar to the attached exam, focus on proofs, only chapter 3" />
-          </label>
-        </div>
+          </>
+        )}
         {DEMO ? (
           <p className="cq-warn">Browser preview: Claude isn’t connected here, so you get a sample quiz. On your Mac, Claude writes it from the documents.</p>
         ) : (
@@ -1590,7 +1528,7 @@ function CreateQuizDialog({ onClose }: { onClose: () => void }) {
           <span className="muted small cq-count">
             {chosen.length ? `${chosen.length} document${chosen.length === 1 ? '' : 's'}` : ''}
             {chosen.length && context.length ? ' · ' : ''}
-            {context.length ? `${context.length} context file${context.length === 1 ? '' : 's'}` : ''}
+            {context.length ? `${context.length} example${context.length === 1 ? '' : 's'}` : ''}
           </span>
           <button className="btn" onClick={onClose}>
             Cancel
@@ -1599,7 +1537,7 @@ function CreateQuizDialog({ onClose }: { onClose: () => void }) {
             <Icon name="sparkle" size={14} /> Create with Claude
           </button>
         </div>
-        {over && <div className="cq-dropveil">Drop to add as context</div>}
+        {over && <div className="cq-dropveil">Drop to add as an example</div>}
       </div>
       {explore && (
         <LibraryPicker
