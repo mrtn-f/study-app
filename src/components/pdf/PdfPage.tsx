@@ -16,8 +16,6 @@ export interface PageOver {
   rects: PageRect[];
   color?: string;
   n?: number;
-  /** a cut-out that is a circle / ellipse */
-  round?: boolean;
   /** the line being drawn around a cut-out (page fractions) */
   line?: [number, number][];
 }
@@ -163,7 +161,7 @@ export const PdfPage = memo(function PdfPage({
         <div className="xmarks" aria-hidden>
           {marks.map((m) => m.rects.map((r, i) => <span key={m.id + i} data-m={m.id} className={`pmark ${sweeping.has(m.id) ? 'run' : ''}`} style={{ ...at(r), ['--xc' as string]: m.color, ['--i' as string]: i } as CSSProperties} />))}
           {excerpts.map((m) => !(m.markId && marks.some((k) => k.id === m.markId)) && spans(m.rects, m.id, `xmark ${m.fileId ? 'area' : ''} ${m.round ? 'round' : ''}`, m.color))}
-          {over && spans(over.rects, `o${over.n ?? ''}`, `pover ${over.kind} ${over.round ? 'round' : ''}`, over.color)}
+          {over && spans(over.rects, `o${over.n ?? ''}`, `pover ${over.kind}`, over.color)}
           {over?.line && (
             <svg className="pover-line" viewBox="0 0 1 1" preserveAspectRatio="none">
               <polygon points={over.line.map((p) => p.join()).join(' ')} vectorEffect="non-scaling-stroke" />

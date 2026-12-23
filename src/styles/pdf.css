@@ -331,7 +331,7 @@
 .pdf-body:has(.pdf-scroll :is(.cm-block.on, .cm-block.mini:hover)) .lnk-layer { opacity: 0.3; }
 
 /* ------------------------------------------------------------------ cutting out: box or a drawn line */
-.pover.area.round, .xmark.area.round { border-radius: 50%; }
+.xmark.area.round { border-radius: 50%; }
 .pover-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .pover-line polygon { fill: #4f7cff1f; stroke: #4f7cff; stroke-width: 2px; stroke-linejoin: round; }
 .cut-modes { display: flex; gap: 2px; }
@@ -384,3 +384,25 @@
 @media (max-width: 520px) { .ph-text { min-height: 116px; } .ph-foot { padding-left: 16px; } .ph-foot .tour-dots { gap: 3px; } }
 @media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; opacity: 0.8; } .tour-tip, .tour-in, .tour-ok, .ph, .ph-back, .ph-pic img, .ph-text { animation: none; transition: none; } }
 .wc-pic.round { background: none; }
+
+/* ------------------------------------------------------------------ export window (components/PdfExport.tsx) */
+.modal.pdfx { width: min(860px, 100%); grid-template-columns: 330px 1fr; }
+.pdfx .nbx-preview { background: var(--btn-bg); }
+.pdfx .nbx-preview.wide .nbx-ph { aspect-ratio: 1.414; }
+.pdfx-kind { display: grid; place-items: center; align-content: center; gap: 10px; aspect-ratio: 1.2; color: var(--muted); font-size: 15px; }
+.pdfx-types, .pdfx-lay { display: flex; flex-wrap: wrap; gap: 6px; }
+.pdfx-types button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 600; color: inherit; background: var(--btn-bg); }
+.pdfx-lay { display: grid; grid-template-columns: 1fr 1fr; }
+.pdfx-lay button { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 11px 8px 9px; border-radius: 12px; font-size: 12.5px; font-weight: 600; color: inherit; background: var(--btn-bg); }
+.pdfx :is(.pdfx-types, .pdfx-lay) button.on { box-shadow: 0 0 0 2px var(--accent); }
+.pdfx-lay svg { width: 104px; height: 31px; overflow: visible; }
+.pdfx-lay .p { fill: #fff; stroke: #0003; }
+.pdfx-lay .w { fill: #ffe9a8; stroke: #0003; }
+.pdfx-lay path { fill: none; stroke: #6b6577; stroke-width: 1.3; }
+.pdfx-lay .ln { stroke: #7c5cf0; stroke-width: 1.4; }
+.pdfx .nbx-sum { margin-top: 8px; }
+.pdfx .nbx-check { margin-top: 12px; }
+@media (max-width: 760px) {
+  .modal.pdfx { grid-template-columns: 1fr; }
+  .pdfx .nbx-preview { position: static; width: 70%; margin: 0 auto; }
+}

@@ -15,7 +15,7 @@ const SLIDES: { id: string; title: string; text: string; touch?: string }[] = [
   { id: 'excerpt', title: 'Excerpts', text: 'Drag “Excerpt” onto the workspace. A click on the card goes back to its place in the PDF.' },
   { id: 'note', title: 'Notes', text: 'Double-click an empty place on the workspace and write.', touch: 'Tap an empty place on the workspace twice and write.' },
   { id: 'link', title: 'Links', text: 'Double-click a card or a highlight, then click what it belongs to. A click on the line names it, colours it or removes it.', touch: 'Tap a card or a highlight twice, then tap what it belongs to. Tap the line to name, colour or remove it.' },
-  { id: 'cut', title: 'Cut out', text: 'The scissors take a figure along as a picture. Click them again to draw a line around it: it becomes a rectangle or a circle.' },
+  { id: 'cut', title: 'Cut out', text: 'The scissors take a figure along as a picture. Click them again to draw a line around it: it becomes a rectangle.' },
   { id: 'group', title: 'Groups', text: 'Drop a card at the edge of another and they stick together. Give the group a name, or fold it up.' },
   { id: 'squeeze', title: 'Fold parts away', text: 'Hold ⌥ (Alt) and drag over what you don’t need. The squeeze button can also show only what you marked.', touch: 'Pinch with two fingers above each other. The squeeze button can also show only what you marked.' },
   { id: 'media', title: 'Pictures, sound and web', text: 'Right-click the workspace to add pictures, voice notes, videos, web links and documents.', touch: 'Hold a finger on the workspace to add pictures, voice notes, videos, web links and documents.' },

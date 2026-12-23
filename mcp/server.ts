@@ -29,6 +29,8 @@ import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supe
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
 import { exportName, notebookPdf } from '../src/lib/nbExport';
+import { pdfWithWorkspace } from '../src/lib/pdfExport';
+import { itemsWith, packStudyFile, STUDY_EXT } from '../src/lib/studyFile';
 import { sidebarIds } from '../src/lib/sidebarNotes';
 import { onWhat } from '../src/lib/comments';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -120,7 +122,11 @@ shows all of it as Markdown (use it to make flashcards from what the user found 
 card ids, adds a note card (optionally in a group or linked to a card / page) and links two things. Add to a workspace only
 when the user asks. Highlights, excerpts, pictures and recordings are made in the app. A comment on a PDF can sit on
 several passages ("also p. 3"). Handwriting can't be read here. Squeezing (folding parts of a PDF away) is only a way of
-looking at it and isn't stored.
+looking at it and isn't stored. Cards can be copied, cut and pasted (also onto another PDF's workspace), and pictures, text
+and web addresses pasted or dropped onto it. pdf_export saves a PDF together with its workspace on this Mac: as a PDF with
+the cards beside each page (twice the paper, A4 becomes A3), on pages in between or at the end, with working jumps between
+cards and passages; or as a MyStudy file (.mystudy), which the app imports again exactly as it was. In the app the same
+window (+ on the workspace, the document's ⋯ menu, ⌘K "Export this PDF…") also makes a web page, images and Markdown.
 
 Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
 on (one switch in the top bar shows or hides all of them: hidden ones stay as small comment icons that open on hover; done ones are hidden beside the text but stay in each
@@ -827,6 +833,18 @@ server.registerTool(
   async (a) => change((d) => libraryOrganize(d, a)),
 );
 
+/** a stored file; one that lives only in the cloud is fetched */
+const storedFile = async (id: string) => ((await fetchCloudFile(id)) || existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null);
+/** into a folder of the user's (default ~/Downloads), never over a file that is there */
+const saveExport = (to: string | undefined, name: string, ext: string, bytes: Uint8Array) => {
+  const dir = (to?.trim() || join(homedir(), 'Downloads')).replace(/^~(?=$|\/)/, homedir());
+  mkdirSync(dir, { recursive: true });
+  let file = join(dir, `${name}${ext}`);
+  for (let n = 2; existsSync(file); n++) file = join(dir, `${name} ${n}${ext}`);
+  writeFileSync(file, bytes);
+  return file;
+};
+
 server.registerTool(
   'notebook_export_pdf',
   {
@@ -848,15 +866,50 @@ server.registerTool(
     if (!want.length) return text(`"${a.pages}" names no pages; the notebook has ${all.length}.`);
     const { bytes, problems } = await notebookPdf(
       want.map((n) => all[n - 1]),
-      { file: async (id) => ((await fetchCloudFile(id)) || existsSync(join(FILES_DIR, id)) ? new Uint8Array(readFileSync(join(FILES_DIR, id))) : null) }, // files that live only in the cloud are fetched
+      { file: storedFile },
       { title: i.title, noPaper: a.paper === false },
     );
-    const dir = (a.to?.trim() || join(homedir(), 'Downloads')).replace(/^~(?=$|\/)/, homedir());
-    mkdirSync(dir, { recursive: true });
-    let file = join(dir, `${exportName(i.title)}.pdf`);
-    for (let n = 2; existsSync(file); n++) file = join(dir, `${exportName(i.title)} ${n}.pdf`);
-    writeFileSync(file, bytes);
+    const file = saveExport(a.to, exportName(i.title), '.pdf', bytes);
     return text(`Saved ${want.length} page${want.length === 1 ? '' : 's'} of "${i.title}" to ${file}${problems.length ? `\nLeft out: ${problems.join('; ')}` : ''}`);
+  },
+);
+
+server.registerTool(
+  'pdf_export',
+  {
+    description:
+      'Save a PDF of the Library together with its workspace on this Mac, like Export in the app. As "pdf": the cards beside each page on wider paper (A4 becomes A3), on pages in between, or all at the end; excerpts, linked passages and tags are clickable and jump. As "mystudy": MyStudy\'s own file with everything (PDFs, cards, pictures, recordings, links), which the app imports again exactly as it was. Writes to ~/Downloads unless "to" names a folder. Web page, images and Markdown are only made in the app.',
+    inputSchema: {
+      pdf: z.string().describe('PDF title or id'),
+      format: z.enum(['pdf', 'mystudy']).optional().describe('Default pdf'),
+      layout: z.enum(['beside', 'between', 'end', 'none']).optional().describe('pdf: where the workspace goes; default beside. none = only the PDF with its annotations'),
+      lines: z.boolean().optional().describe('pdf: draw the link lines; default true (links stay clickable without them)'),
+      annotations: z.boolean().optional().describe('pdf: highlights, ink and comments on the pages; default true'),
+      other_pdfs: z.boolean().optional().describe('pdf: also the other PDFs on the same workspace; default true'),
+      to: z.string().optional().describe('Folder to write into (default ~/Downloads); "~" works'),
+    },
+  },
+  async (a) => {
+    const d = readData();
+    const i = findItem(d, a.pdf);
+    if (!i || i.kind !== 'pdf') return text(`No PDF called "${a.pdf}". Use study_overview to see the PDFs.`);
+    const title = exportName(i.title.replace(/\.pdf$/i, ''));
+    const left = (p: string[]) => (p.length ? `\nNote: ${p.join('; ')}` : '');
+    try {
+      if (a.format === 'mystudy') {
+        const { bytes, problems } = await packStudyFile(itemsWith(i, d.items), storedFile);
+        return text(`Saved "${i.title}" with its workspace to ${saveExport(a.to, title, STUDY_EXT, bytes)}. Import it in MyStudy with Library → Import.${left(problems)}`);
+      }
+      const others = a.other_pdfs === false || a.layout === 'none' ? [] : itemsWith(i, d.items, false).filter((x) => x.id !== i.id && x.kind === 'pdf' && x.fileId);
+      const { bytes, problems, pages } = await pdfWithWorkspace(
+        { home: i, others, title: (id) => d.items.find((x) => x.id === id)?.title },
+        { file: storedFile },
+        { layout: a.layout ?? 'beside', lines: a.lines !== false, annotations: a.annotations !== false },
+      );
+      return text(`Saved "${i.title}" (${pages} pages) to ${saveExport(a.to, `${title}${a.layout === 'none' ? '' : ' (with workspace)'}`, '.pdf', bytes)}${left(problems)}`);
+    } catch (e) {
+      return text(`Couldn't export "${i.title}": ${(e as Error).message}`);
+    }
   },
 );
 

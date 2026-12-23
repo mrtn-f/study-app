@@ -18,6 +18,7 @@ import { printMarkdown } from './notes/ShareMenu';
 import { NB_RENDER_ALL } from '../lib/notebook';
 import { FolderList, Popover } from './FolderPicker';
 import { openNotebookExport } from './NotebookExport';
+import { openPdfExport } from './PdfExport';
 import { openNoteExport } from './notes/ExportDialog';
 import { canShareFiles } from '../lib/notebookExport';
 import { NATIVE } from '../native/platform';
@@ -209,6 +210,7 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
             </>
           )}
           {(item.kind === 'pdf' || item.kind === 'image' || item.kind === 'file') && row('download', `Download ${item.kind === 'pdf' ? 'the PDF' : 'the file'}`, done(() => downloadFile(item)))}
+          {item.kind === 'pdf' && item.fileId && row('download', 'Export with the workspace…', done(() => openPdfExport(item.id)))}
           {annotated(item) && row('marker', 'PDF with my annotations', done(() => void downloadAnnotatedPdf(item)))}
           <p className="dm-k" />
           {row(

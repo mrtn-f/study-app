@@ -177,7 +177,7 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 - **Tools** (keys V M P E X L, ⌘K "PDF: …" via `lib/pdfBus.ts`; only the front PDF view reacts): select; highlighter
   (over text it marks the words = `item.marks`, beside text it draws marker ink); pen; eraser; scissors (area → picture with
   its ink, `cutOut`; clicking them again switches between dragging a box and drawing a line around it, `ui['pdf.cut']`: `cutShape` turns the line
-  into the rectangle or ellipse it is closer to, by its outermost points, `Excerpt.round`); link; squeeze. The Pencil draws in select mode; Pencil double-tap = eraser and back. The gestures live
+  into the rectangle around its outermost points; `Excerpt.round` only marks older round cut-outs); link; squeeze. The Pencil draws in select mode; Pencil double-tap = eraser and back. The gestures live
   in one capture listener on `.pdf-body` (`gesture`), a second finger always means pinch.
 - **Selection bar** (`.excerpt-pop`): highlight colours, Excerpt (tap, or drag it onto the workspace), Comment, "Same comment"
   (puts the comment last opened on this passage too, `NoteComment.spots`), Link, Ask Claude. Tapping a highlight: colour, excerpt,
@@ -187,6 +187,22 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   the card), Library documents. Added with +, paste, drop (files, text, a file from the navigator), double-click (double tap) on empty canvas = note (left empty it goes away again), right-click or a held finger = the + menu there. Dropping a card at
   another's edge sticks them together as a group (title, fold, take apart); lasso, ⇧-click or a mouse frame pick several.
   Ink on a card moves with it. "Turn the workspace into a note" = `workspaceMarkdown`.
+- **Copy and paste** (`copyCards` / `pasteCards` / `clipText` in `lib/pdfWorkspace.ts`, clipboard access in `lib/clipboard.ts`): ⌘C / ⌘X / ⌘V / ⌘D
+  or the copy button on the picked cards; groups, links inside the selection and lassoed ink come along, also onto another PDF's workspace. Cards are kept in
+  `copied` (PdfView) as long as the system clipboard holds the same words; other apps get the words, or the picture of a single card. Pasting goes to the
+  mouse pointer (several pastes step down 26 px), else beside what is on screen. From outside: pictures, text (a web address = link card), HTML with
+  pictures (`partsOfHtml`), dropped the same way. Words copied from the PDF paste as an excerpt with their passage; a cut-out can be copied before it is a card.
+- **Export with the workspace** (`components/PdfExport.tsx` = `openPdfExport`, from the + menu, ⋯ / right-click menus, ⌘K; choices in `ui['pdf.export']`;
+  `lib/documentExport.ts` picks the maker, tests in `tests/pdfExport.test.ts`, `tests/studyFile.test.ts`):
+  - **PDF** (`lib/pdfExport.ts` with pdf-lib, layout in `lib/pdfBoard.ts`, turned / cropped pages in `lib/pdfFrame.ts`): `beside` widens each page to twice
+    its width (A4 → A3), `between` adds a page after the one the cards belong to, `end` puts the whole workspace last. A card belongs to its passage's page, else
+    to a linked passage's, else to the nearest card's (`pagesOfBlocks`). Original text and links stay; marks, ink and comments via `annotate`
+    (`lib/pdfComments.ts`). Excerpts, passages, notes with one link and the small tags are link annotations; tags sit in the page's left margin. Lines only
+    join things on the same sheet and can be off. Recordings are attached. Other PDFs of the workspace can follow in the file.
+  - **Web page** (`lib/pdfHtml.ts`): one HTML file, pages left, workspace right, both scroll, a click jumps. **Images** = the PDF as PNGs. **Markdown** = the
+    workspace as text (zip when it has files).
+  - **MyStudy file** (`.mystudy`, `lib/studyFile.ts`: zip of `mystudy.json` + `files/`): the PDF with everything on it, the other PDFs and the documents cards
+    link to. Import (Library → Import, drop, ⌘K) gives every document and file a new id and rewrites all references (`readStudyFile`), so it is a 1:1 copy.
 - **Links** (`LinkLayer.tsx`): drag from anything to anything with the link tool or a card's knob, or tap one end then the other; a double click on a card or a
   highlight starts a link from it; the string hangs on the cursor until the next click (Esc lets it spring back, ⇧ keeps the tool in hand); let go on
   empty canvas = a new linked note; a pen line from the PDF to a card (or card to card) becomes a link. Tap a line: go to either end,

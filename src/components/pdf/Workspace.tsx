@@ -32,6 +32,8 @@ export interface WsApi {
   /** a free place in the visible part for a card of this size */
   freeSpot: (h?: number) => { x: number; y: number };
   zoom: (to: 'in' | 'out' | 'fit') => void;
+  /** the drawn strokes that are picked (lasso, frame) */
+  pickedInk: () => number[];
 }
 
 interface Drag {
@@ -67,6 +69,8 @@ export function Workspace({
   onOpenItem,
   onDropFiles,
   onDropText,
+  onDropHtml,
+  onCopy,
   onDropItem,
   onTap,
   onEmpty,
@@ -98,6 +102,10 @@ export function Workspace({
   onOpenItem: (id: string) => void;
   onDropFiles: (files: File[], at: { x: number; y: number }) => void;
   onDropText: (text: string, at: { x: number; y: number }) => void;
+  /** something dragged over from a web page or another app: `html` may hold pictures */
+  onDropHtml: (html: string, text: string, at: { x: number; y: number }) => void;
+  /** the picked cards and drawing go to the clipboard */
+  onCopy: () => void;
   onDropItem: (id: string, at: { x: number; y: number }) => void;
   /** a double click on the empty canvas: makes a note, returns its id */
   onTap: (at: { x: number; y: number }) => string;
@@ -147,6 +155,7 @@ export function Workspace({
   const allBoxes = () => Array.from(canvas.current?.querySelectorAll<HTMLElement>('[data-free]') ?? []).map(boxOf);
   useImperativeHandle(api, () => ({
     toWorld,
+    pickedInk: () => st.current.selInk,
     freeSpot: (h = 130) => {
       const s = scroller.current!;
       const v = { x: s.scrollLeft / z.current, y: s.scrollTop / z.current, w: s.clientWidth / z.current, h: s.clientHeight / z.current };
@@ -488,6 +497,9 @@ export function Workspace({
               <button className="ic" title="Write on this card" aria-label="Write on this card" onClick={() => setEditing(c.id)}>
                 <Icon name="edit" size={14} />
               </button>
+              <button className="ic" title="Copy (⌘C)" aria-label="Copy this card" onClick={onCopy}>
+                <Icon name="copy" size={14} />
+              </button>
               <button className="ic" title="Remove" aria-label="Remove this card" onClick={() => (vanish(cardEl(c.id)), onSelect([]), onEdit((b) => removeCards(b, [c.id])))}>
                 <Icon name="trash" size={14} />
               </button>
@@ -527,7 +539,7 @@ export function Workspace({
         className={`ws-scroll ${over ? 'over' : ''}`}
         ref={scroller}
         onDragOver={(e) => {
-          if (['text/plain', 'Files', 'text/uri-list', ITEM_MIME].some((t) => e.dataTransfer.types.includes(t))) {
+          if (['text/plain', 'Files', 'text/uri-list', 'text/html', ITEM_MIME].some((t) => e.dataTransfer.types.includes(t))) {
             e.preventDefault();
             e.stopPropagation();
             setOver(true);
@@ -549,11 +561,13 @@ export function Workspace({
           const item = e.dataTransfer.getData(ITEM_MIME);
           if (item) return e.preventDefault(), e.stopPropagation(), onDropItem(item, toWorld(e.clientX, e.clientY));
           const t = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-          if (!files.length && !t.trim()) return;
+          const html = e.dataTransfer.getData('text/html');
+          if (!files.length && !t.trim() && !html) return;
           e.preventDefault();
           e.stopPropagation();
           const p = toWorld(e.clientX, e.clientY);
           if (files.length) onDropFiles(files, p);
+          else if (/<img\b/i.test(html)) onDropHtml(html, t, p);
           else onDropText(t, p);
         }}
       >
@@ -650,6 +664,9 @@ export function Workspace({
                   )}
                   {selected.length > 0 &&
                     CARD_COLORS.map((k) => <button key={k} className="dot" style={{ background: k }} aria-label={`Colour ${k}`} onClick={() => onEdit((b) => ({ ...b, excerpts: b.excerpts.map((x) => (selected.includes(x.id) ? { ...x, color: k } : x)) }))} />)}
+                  <button className="ic" title="Copy (⌘C)" aria-label="Copy" onClick={onCopy}>
+                    <Icon name="copy" size={14} />
+                  </button>
                   <button
                     className="ic"
                     aria-label="Remove"

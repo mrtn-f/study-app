@@ -47,9 +47,9 @@ export function lineRects(rects: PageRect[]): PageRect[] {
 export const inRects = (rects: PageRect[] | undefined, x: number, y: number, pad = 0.004) =>
   !!rects?.some((r) => x >= r[0] - pad && x <= r[0] + r[2] + pad && y >= r[1] - pad && y <= r[1] + r[3] + pad);
 
-/** a line drawn around something (page fractions) → the rectangle or ellipse it is closer to, reaching exactly as far as
- *  the line does up, down, left and right. `from` / `to` = the line and its place on that shape, for the morph */
-export function cutShape(line: [number, number][]): { rect: PageRect; round: boolean; from: [number, number][]; to: [number, number][] } | null {
+/** a line drawn around something (page fractions) → the rectangle reaching exactly as far as the line does up, down, left
+ *  and right. `from` / `to` = the line and its place on that rectangle, for the morph */
+export function cutShape(line: [number, number][]): { rect: PageRect; from: [number, number][]; to: [number, number][] } | null {
   if (line.length < 3) return null;
   const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]);
   const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
@@ -66,15 +66,12 @@ export function cutShape(line: [number, number][]): { rect: PageRect; round: boo
     const t = seg[k] ? (at - done) / seg[k] : 0;
     even.push([pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t]);
   }
-  const square = ([x, y]: [number, number]) => Math.max(Math.abs(x), Math.abs(y)) || 1e-6;
-  const off = (f: (p: [number, number]) => number) => even.reduce((n, p) => n + Math.abs(f(p) - 1), 0);
-  const round = off((p) => Math.hypot(...p)) < off(square);
   const out = ([x, y]: [number, number]): [number, number] => [x0 + ((x + 1) / 2) * w, y0 + ((y + 1) / 2) * h];
-  const onto = (p: [number, number]): [number, number] => {
-    const d = round ? Math.hypot(...p) || 1e-6 : square(p);
-    return [p[0] / d, p[1] / d];
+  const onto = ([x, y]: [number, number]): [number, number] => {
+    const d = Math.max(Math.abs(x), Math.abs(y)) || 1e-6;
+    return [x / d, y / d];
   };
-  return { rect: [x0, y0, w, h].map(r4) as PageRect, round, from: even.map(out), to: even.map((p) => out(onto(p))) };
+  return { rect: [x0, y0, w, h].map(r4) as PageRect, from: even.map(out), to: even.map((p) => out(onto(p))) };
 }
 
 /* ---------------------------------------------------------------- folding */
@@ -254,6 +251,50 @@ export function ungroup(b: Board, gid: string, heights: Record<string, number>):
 }
 
 export const removeCards = (b: Board, ids: string[]): Board => tidyBoard({ ...b, excerpts: b.excerpts.filter((e) => !ids.includes(e.id)) });
+
+/* ---------------------------------------------------------------- copy and paste */
+/** cards on the clipboard with their groups, the links between them (and to passages) and drawing */
+export interface Clip {
+  /** the PDF the workspace belongs to: passages without a `doc` are on it */
+  home: string;
+  board: Board;
+  ink: InkStroke[];
+}
+export function copyCards(b: Board, home: string, ids: string[], ink: InkStroke[] = []): Clip {
+  const has = new Set(ids);
+  const left = b.excerpts.filter((e) => has.has(e.id));
+  // what is left of a group when only a part of it is copied: two cards still are one
+  const groups = b.groups.filter((g) => left.filter((e) => e.group === g.id).length > 1);
+  const links = b.links.filter((l) => [l.a, l.b].every((n) => !('card' in n) || has.has(n.card)) && [l.a, l.b].some((n) => 'card' in n));
+  // a card without its group: where the group was
+  const excerpts = left.map((e) => (e.group && !groups.some((g) => g.id === e.group) ? free(e, b.groups.find((g) => g.id === e.group)?.x ?? 0, b.groups.find((g) => g.id === e.group)?.y ?? 0) : e));
+  return { home, board: { excerpts, groups, links }, ink };
+}
+/** the copied things as new ones: at a point (their top left corner), else a little beside the originals */
+export function pasteCards(c: Clip, home: string, newId: (kind: 'x' | 'g' | 'l') => string, at?: { x: number; y: number }, now = Date.now()): { board: Board; ink: InkStroke[] } {
+  const { excerpts, groups, links } = c.board;
+  const spots = [...groups, ...excerpts.filter((e) => !e.group)];
+  const inkX = c.ink.flatMap((s) => s.pts.map((p) => p[0] * WS_W)), inkY = c.ink.flatMap((s) => s.pts.map((p) => p[1] * WS_H));
+  const x0 = Math.min(...spots.map((s) => s.x), ...inkX), y0 = Math.min(...spots.map((s) => s.y), ...inkY);
+  const dx = at ? Math.max(0, at.x) - x0 : 26, dy = at ? Math.max(0, at.y) - y0 : 26;
+  const ids = new Map([...excerpts.map((e) => [e.id, newId('x')] as const), ...groups.map((g) => [g.id, newId('g')] as const)]);
+  const docOf = (doc?: string) => ((doc ?? c.home) === home ? undefined : (doc ?? c.home));
+  const place = (p: { x: number; y: number }) => ({ x: Math.round(clamp(p.x + dx, 0, WS_W - 60)), y: Math.round(clamp(p.y + dy, 0, WS_H - 60)) });
+  const end = (n: LinkEnd): LinkEnd => ('card' in n ? { card: ids.get(n.card)! } : { ...n, doc: docOf(n.doc) });
+  return {
+    board: {
+      excerpts: excerpts.map((e, i) => ({ ...e, id: ids.get(e.id)!, ...(e.group ? { group: ids.get(e.group)! } : place(e)), ...(e.page ? { doc: docOf(e.doc) } : {}), createdAt: now + i })),
+      groups: groups.map((g) => ({ ...g, id: ids.get(g.id)!, ...place(g) })),
+      links: links.map((l) => ({ ...l, id: newId('l'), a: end(l.a), b: end(l.b) })),
+    },
+    ink: moveStrokes(c.ink, c.ink.map((_, i) => i), dx, dy),
+  };
+}
+/** copied cards as plain text, for other apps */
+export const clipText = (c: Clip, title: (itemId: string) => string | undefined = () => undefined): string => {
+  const inOrder = [...c.board.groups.flatMap((g) => membersOf(c.board.excerpts, g.id)), ...c.board.excerpts.filter((e) => !e.group).sort((a, b) => a.y - b.y || a.x - b.x)];
+  return inOrder.map((e) => [e.kind === 'link' && e.url ? e.url : e.text || cardTitle(e, title), e.note].filter(Boolean).join('\n')).join('\n\n');
+};
 
 /** which drawn strokes lie on a box of the canvas (they move along with it) */
 export function strokesIn(ink: InkStroke[], box: { x: number; y: number; w: number; h: number }): number[] {

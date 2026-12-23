@@ -18,16 +18,17 @@ describe('text rectangles', () => {
 
 describe('a line drawn around something', () => {
   const wobble = (i: number) => 0.004 * Math.sin(i * 1.7);
-  it('a loop becomes an ellipse that reaches as far as the line', () => {
+  it('a loop becomes a rectangle that reaches as far as the line', () => {
     const line = Array.from({ length: 60 }, (_, i): [number, number] => [0.5 + 0.2 * Math.cos(i / 9.7) + wobble(i), 0.4 + 0.1 * Math.sin(i / 9.7) + wobble(i + 3)]);
     const s = cutShape(line)!;
-    expect(s.round).toBe(true);
+    // every point of the line has its place on the edge of the box
+    for (const [x, y] of s.to) expect(Math.min(Math.abs(x - s.rect[0]), Math.abs(x - s.rect[0] - s.rect[2]), Math.abs(y - s.rect[1]), Math.abs(y - s.rect[1] - s.rect[3]))).toBeLessThan(1e-3);
     const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]);
     [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)].forEach((v, k) => expect(s.rect[k]).toBeCloseTo(v, 3));
   });
   it('a box with soft corners, not quite closed, becomes a rectangle', () => {
     const line: [number, number][] = [[0.13, 0.1], [0.3, 0.105], [0.48, 0.1], [0.5, 0.12], [0.505, 0.2], [0.5, 0.29], [0.48, 0.3], [0.3, 0.295], [0.12, 0.3], [0.1, 0.28], [0.103, 0.2], [0.1, 0.13]];
-    expect(cutShape(line)).toMatchObject({ round: false, rect: [0.1, 0.1, 0.405, 0.2] });
+    expect(cutShape(line)).toMatchObject({ rect: [0.1, 0.1, 0.405, 0.2] });
   });
   it('a dot is nothing', () => expect(cutShape([[0.5, 0.5], [0.501, 0.5], [0.5, 0.501]])).toBeNull());
 });

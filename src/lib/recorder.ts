@@ -26,9 +26,22 @@ export async function startRecording(): Promise<Recording> {
   };
 }
 
+/** a drawing (SVG) has no pixels of its own: only an <img> can read it */
+async function bitmapOf(f: File): Promise<ImageBitmap | HTMLImageElement> {
+  try {
+    return await createImageBitmap(f);
+  } catch (e) {
+    if (f.type !== 'image/svg+xml') throw e;
+    const img = new Image();
+    img.src = URL.createObjectURL(f);
+    await img.decode();
+    if (!img.width || !img.height) throw e;
+    return img;
+  }
+}
 /** a photo from the iPad can be 12 MB of HEIC: anything big, or that other devices can't show, becomes a JPEG */
 export async function tidyPicture(f: File): Promise<{ blob: Blob; ratio: number }> {
-  const bmp = await createImageBitmap(f);
+  const bmp = await bitmapOf(f);
   const ratio = bmp.height / bmp.width;
   const web = /^image\/(png|jpeg|gif|webp|svg\+xml|avif)$/.test(f.type);
   if (web && f.size < 1_500_000) return { blob: f, ratio };

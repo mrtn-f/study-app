@@ -34,6 +34,9 @@ import { addComment, patchComment, shown, SHOW_KEY, RESOLVED_KEY, tidyQuote } fr
 import { findMatches, registerFindProvider, type ProviderMatch } from '../lib/find';
 import {
   addLink,
+  clipText,
+  copyCards,
+  pasteCards,
   annotatedRanges,
   asUrl,
   boardOf,
@@ -54,10 +57,13 @@ import {
   rowsOf,
   workspaceMarkdown,
   type Board,
+  type Clip,
   type Fold,
 } from '../lib/pdfWorkspace';
 import { cutOut, inPage, placeAt, searchRanges, spotBox, spotY, TextPicker, type TextPos } from '../lib/pdfDom';
 import { AUTO_EXCERPT, CUT_MODE, DOCK_AT, DOCK_OFF, PDF_EVENT, PINCH_FOLD, THREADS, TOUR, WS_SIZE, type PdfCommand, type PdfTool } from '../lib/pdfBus';
+import { fetchBlob, partsOfHtml, readClipboard, writeClipboard } from '../lib/clipboard';
+import { openPdfExport } from '../components/PdfExport';
 import { startRecording, tidyPicture, type Recording } from '../lib/recorder';
 import { PdfPage, type PageOver } from '../components/pdf/PdfPage';
 import { Workspace, type WsApi } from '../components/pdf/Workspace';
@@ -84,11 +90,15 @@ interface Picked {
   at: DOMRect;
   /** cut out with the scissors: a picture, not words */
   area?: boolean;
-  round?: boolean;
 }
 
 /** the PDF view used last: keys and ⌘K actions go there when several are open side by side */
 let front: object | null = null;
+/** what was copied last: cards (as new cards again), or words of a PDF (as an excerpt with its passage). It counts as
+ *  long as the system's clipboard still holds the same words */
+let copied: { text: string; clip?: Clip; pick?: Picked & { doc: string } } | null = null;
+const sameWords = (a: string, b: string) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
+
 /** the shared pdf.js worker can't open a PDF while it is still closing one */
 let closing: Promise<unknown> = Promise.resolve();
 
@@ -409,11 +419,11 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   /** the picture of a cut-out area, stored as a file */
   const cutFile = async (p: Picked) => {
     const ink = S.current.cur.ink?.[p.page] ?? [];
-    const blob = await cutOut(doc!, p.page, p.rects[0], ink, p.round);
+    const blob = await cutOut(doc!, p.page, p.rects[0], ink);
     const fileId = uid('file');
     await uploadFile(fileId, blob);
     const s = S.current.sizes[p.page - 1];
-    return { fileId, mime: 'image/png', ...(p.round ? { round: true } : {}), ratio: +((p.rects[0][3] * s.h) / (p.rects[0][2] * s.w)).toFixed(4) };
+    return { fileId, mime: 'image/png', ratio: +((p.rects[0][3] * s.h) / (p.rects[0][2] * s.w)).toFixed(4) };
   };
   const addExcerpt = async (p: Picked, at?: { x: number; y: number }, extra: Partial<Excerpt> = {}, start: DOMRect | null = passageBox(p)): Promise<Excerpt | null> => {
     const from = S.current.docRef;
@@ -478,10 +488,108 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     if (url) return putCard(newCard({ kind: 'link', url, text: '' }, at));
     // words dragged out of the PDF with the mouse keep their passage
     const s = readSelection();
-    const same = (x: string) => x.replace(/\s+/g, '');
-    if (s && same(s.text) === same(t)) return void addExcerpt(s, at);
-    addNote(at, t.trim());
+    if (s && sameWords(s.text, t)) return void addExcerpt(s, at);
+    const p = copied?.pick;
+    if (p && sameWords(p.text, t)) return putCard(newCard({ kind: 'excerpt', text: p.text, page: p.page, rects: p.rects, doc: p.doc === S.current.home.id ? undefined : p.doc, color: cardColorOf(S.current.markerColor) }, at, 60 + Math.ceil(p.text.length / 34) * 18));
+    const c = newCard({ kind: 'note', text: t.trim() }, at, 40 + Math.ceil(t.length / 34) * 18);
+    putCard(c);
   };
+  /** words and pictures from a web page or another app; `text` = what there is without the pictures */
+  const addHtml = async (html: string, text: string, at?: { x: number; y: number }) => {
+    const { files, text: words } = await partsOfHtml(html);
+    // a picture dragged over comes with its address as the text
+    if (words) addText(words, at);
+    if (files.length) await addFiles(files, at && words ? { x: at.x, y: at.y + 60 + Math.ceil(words.length / 34) * 18 } : at);
+    else if (!words && text.trim()) addText(text, at);
+  };
+
+  /* ---------------------------------------------------------------- copy and paste */
+  /** where the mouse is on the canvas: things are pasted there */
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const f = (e: PointerEvent) => void (mouse.current = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null);
+    window.addEventListener('pointermove', f, { passive: true });
+    return () => window.removeEventListener('pointermove', f);
+  }, []);
+  const underMouse = () => {
+    const m = mouse.current;
+    return m && wsApi.current && document.elementFromPoint(m.x, m.y)?.closest('.ws-scroll') && bodyEl.current?.contains(document.elementFromPoint(m.x, m.y)) ? wsApi.current.toWorld(m.x, m.y) : undefined;
+  };
+  const picOf = (c?: Excerpt) => (c?.fileId && (c.kind === 'image' || c.kind === 'excerpt') ? fetchBlob(fileUrl(c.fileId, c.mime)) : undefined);
+  /** the picked cards and drawing; null = nothing is picked */
+  const pickedClip = (): Clip | null => {
+    const h = S.current.home;
+    const strokes = (wsApi.current?.pickedInk() ?? []).map((i) => h.wsInk?.[i]).filter((s): s is InkStroke => !!s);
+    return cards.length || strokes.length ? copyCards(boardOf(h), h.id, cards, strokes) : null;
+  };
+  const takeClip = (c: Clip) => {
+    const text = clipText(c, titleOf) || 'Drawing';
+    copied = { text, clip: c };
+    return { text, picture: c.board.excerpts.length === 1 ? picOf(c.board.excerpts[0]) : undefined };
+  };
+  const copyPicked = () => {
+    const c = pickedClip();
+    if (!c) return false;
+    const { text, picture } = takeClip(c);
+    void writeClipboard(text, picture);
+    toast(c.board.excerpts.length > 1 ? `Copied ${c.board.excerpts.length} cards` : c.board.excerpts.length ? 'Copied the card' : 'Copied the drawing');
+    return true;
+  };
+  const removePicked = () => {
+    const strokes = new Set(wsApi.current?.pickedInk() ?? []);
+    cards.forEach((c) => vanish(cardEl(c)));
+    editBoard((b) => removeCards(b, cards), strokes.size ? (l) => l.filter((_, i) => !strokes.has(i)) : undefined);
+    setCards([]);
+  };
+  const pasteClip = (c: Clip, at?: { x: number; y: number }) => {
+    const p = pasteCards(c, S.current.home.id, (k) => uid(k), at);
+    editBoard((b) => ({ excerpts: [...b.excerpts, ...p.board.excerpts], groups: [...b.groups, ...p.board.groups], links: [...b.links, ...p.board.links] }), p.ink.length ? (l) => [...l, ...p.ink] : undefined);
+    // pasted again without moving the mouse: beside the last one, not on top of it
+    if (!at && copied?.clip === c) copied = { ...copied, clip: { ...c, board: { ...c.board, excerpts: c.board.excerpts.map((e) => (e.group ? e : { ...e, x: e.x + 26, y: e.y + 26 })), groups: c.board.groups.map((g) => ({ ...g, x: g.x + 26, y: g.y + 26 })) } } };
+    const ids = p.board.excerpts.map((e) => e.id);
+    if (ids[0]) showCard(ids[0]);
+    setCards(ids);
+  };
+  /** a cut-out that isn't on the workspace yet: as a picture for other apps, as an excerpt with its passage here */
+  const copyArea = async (p: Picked) => {
+    try {
+      const file = cutFile(p);
+      void writeClipboard(`Cut-out from page ${p.page}`, file.then((f) => fetchBlob(fileUrl(f.fileId, f.mime))));
+      const h = S.current.home;
+      const card = { ...newCard({ kind: 'excerpt', page: p.page, rects: p.rects, doc: S.current.docRef, color: cardColorOf(S.current.markerColor) }, { x: 0, y: 0 }), ...(await file) };
+      copied = { text: `Cut-out from page ${p.page}`, clip: { home: h.id, board: { excerpts: [card], groups: [], links: [] }, ink: [] } };
+      toast('Copied the cut-out');
+    } catch (e) {
+      toast(`Couldn’t copy that: ${(e as Error).message}`);
+    }
+  };
+  const lastPaste = useRef({ x: 0, y: 0, n: 0 });
+  const paste = (d: { text: string; html: string; files: File[] }, at = underMouse()) => {
+    const { text, html, files } = d;
+    setWsOpen(true);
+    if (at) {
+      // several things pasted while the mouse rests: each a little lower, so none hides the one before
+      const l = lastPaste.current;
+      const n = Math.hypot(l.x - at.x, l.y - at.y) < 4 ? l.n + 1 : 0;
+      lastPaste.current = { ...at, n };
+      at = { x: at.x + n * 26, y: at.y + n * 26 };
+    }
+    if (copied?.clip && sameWords(copied.text, text)) return pasteClip(copied.clip, at);
+    // Word, Numbers … add a picture of the words: the words count
+    const words = !!text.trim() && !!html && !/^\s*$/.test(html.replace(/<style[\s\S]*?<\/style>|<[^>]*>|&nbsp;/gi, ''));
+    if (files.length && !words) void addFiles(files, at);
+    else if (/<img\b/i.test(html)) void addHtml(html, text, at);
+    else if (text.trim()) addText(text, at);
+    else toast('There is nothing on the clipboard that can go on the workspace');
+  };
+  const pasteFromMenu = async (at?: { x: number; y: number }) => {
+    const d = await readClipboard();
+    if (d) return paste(d, at);
+    if (copied?.clip) return pasteClip(copied.clip, at);
+    toast(matchMedia('(pointer: coarse)').matches ? 'MyStudy isn’t allowed to read the clipboard' : 'Press ⌘V to paste (reading the clipboard isn’t allowed here)');
+  };
+  /** ⌘C / ⌘X: what is picked, until the browser's copy event asks for the words */
+  const asked = useRef<{ text: string; picture?: Promise<Blob | null> } | null>(null);
   const addDoc = (id: string) => {
     if (id !== S.current.home.id && !S.current.home.wsDocs?.includes(id)) change({ id: S.current.home.id, fn: (i) => ({ wsDocs: [...(i.wsDocs ?? []).filter((x) => x !== id), id] }) });
     setCurId(id);
@@ -521,6 +629,8 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     setWsOpen(true);
     const r = at ?? viewEl.current?.querySelector('.ws-toggle')?.getBoundingClientRect() ?? new DOMRect(200, 100);
     if (w === 'note') addNote(pos);
+    else if (w === 'paste') void pasteFromMenu(pos);
+    else if (w === 'export') openPdfExport(S.current.home.id);
     else if (w === 'file') void pickFiles('image/*,audio/*,video/*').then((f) => addFiles(f, pos));
     else if (w === 'record') void record(pos);
     else if (w === 'toNote') toNote();
@@ -866,10 +976,10 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   /** the scissors: a box, or a line drawn around it */
   const drawCut = ui[CUT_MODE] === 'draw';
   const morph = useRef(0);
-  const cutReady = (pageEl: HTMLElement, n: number, r: PageRect, round: boolean) => {
+  const cutReady = (pageEl: HTMLElement, n: number, r: PageRect) => {
     const b = pageEl.getBoundingClientRect();
-    setOvers({ [n]: { kind: 'area', rects: [r], round } });
-    setSel({ text: '', page: n, rects: [r], area: true, round, at: new DOMRect(b.left + r[0] * b.width, b.top + r[1] * b.height, r[2] * b.width, r[3] * b.height) });
+    setOvers({ [n]: { kind: 'area', rects: [r] } });
+    setSel({ text: '', page: n, rects: [r], area: true, at: new DOMRect(b.left + r[0] * b.width, b.top + r[1] * b.height, r[2] * b.width, r[3] * b.height) });
   };
   const gesture = useRef<(e: PointerEvent) => void>(() => undefined);
   gesture.current = (e) => {
@@ -1054,7 +1164,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
               setOvers({ [n]: { kind: 'area', rects: [], line: s.from.map((p, i) => [p[0] + (s.to[i][0] - p[0]) * q, p[1] + (s.to[i][1] - p[1]) * q]) } });
               return void requestAnimationFrame(stepTo);
             }
-            cutReady(pageEl, n, s.rect, s.round);
+            cutReady(pageEl, n, s.rect);
           };
           stepTo();
         },
@@ -1071,7 +1181,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
         (moved, x, y, cancelled) => {
           const r = rect(x, y).map((v) => Math.round(v * 1e4) / 1e4) as PageRect;
           if (!moved || cancelled || r[2] < 0.015 || r[3] < 0.008) return setOvers({});
-          cutReady(pageEl, n, r, false);
+          cutReady(pageEl, n, r);
         },
       );
     }
@@ -1193,7 +1303,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     setPending(null);
     clearPick();
   };
-  const act = useRef({ key: (_e: KeyboardEvent) => undefined as void, cmd: (_c: PdfCommand) => undefined as void, paste: (_e: ClipboardEvent) => undefined as void, pencil: (_a: string) => undefined as void });
+  const act = useRef({ key: (_e: KeyboardEvent) => undefined as void, cmd: (_c: PdfCommand) => undefined as void, copy: (_e: ClipboardEvent) => undefined as void, paste: (_e: ClipboardEvent) => undefined as void, pencil: (_a: string) => undefined as void });
   const lastTool = useRef<PdfTool>('select');
   act.current = {
     key: (e) => {
@@ -1202,13 +1312,34 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
       const k = e.key.toLowerCase();
       if ((e.metaKey || e.ctrlKey) && k === 'z') return e.preventDefault(), e.shiftKey ? redo() : undo();
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && 'cxd'.includes(k)) {
+        const words = readSelection();
+        if (words) return void (k === 'c' && (copied = { text: words.text, pick: { ...words, doc: S.current.cur.id } }));
+        if (!(window.getSelection()?.isCollapsed ?? true)) return;
+        if (k === 'c' && sel?.area) return e.preventDefault(), void copyArea(sel);
+        const c = pickedClip();
+        if (!c) return;
+        if (k === 'd') {
+          e.preventDefault();
+          return pasteClip(c);
+        }
+        asked.current = takeClip(c);
+        if (k === 'x') removePicked();
+        // the copy event follows at once; where none comes, the clipboard is written directly
+        window.setTimeout(() => {
+          const a = asked.current;
+          asked.current = null;
+          if (a) void writeClipboard(a.text, a.picture);
+        }, 60);
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.fp-pop, [role="dialog"][aria-modal="true"]')) return;
       const t = ({ v: 'select', m: 'marker', p: 'pen', e: 'eraser', x: 'area', l: 'link' } as Record<string, PdfTool>)[k];
       if (t) return e.preventDefault(), pick(t);
       if (e.key === 'Escape' && (tool !== 'select' || pending || sel || linkSel || cards.length)) return e.preventDefault(), pick('select'), setLinkSel(null), setCards([]);
       if (e.key === 'Backspace' || e.key === 'Delete') {
         if (linkSel) return e.preventDefault(), editBoard((b) => ({ ...b, links: b.links.filter((l) => l.id !== linkSel) })), setLinkSel(null);
-        if (cards.length) return e.preventDefault(), cards.forEach((c) => vanish(cardEl(c))), editBoard((b) => removeCards(b, cards)), setCards([]);
+        if (cards.length || wsApi.current?.pickedInk().length) return e.preventDefault(), removePicked();
       }
     },
     cmd: (c) => {
@@ -1222,16 +1353,26 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       else if (c.cmd === 'add') add(c.what);
       else if (c.cmd === 'addDoc') add('pdf');
       else if (c.cmd === 'toNote') toNote();
+      else if (c.cmd === 'copy') copyPicked() || toast('Tap a card first, then copy it');
       else if (c.cmd === 'dock') setUi(DOCK_OFF, ui[DOCK_OFF] === '1' ? '0' : '1');
     },
-    paste: (e) => {
-      if (!isFront() || !wsOpen || (e.target as HTMLElement).closest?.('input,textarea,[contenteditable]')) return;
-      const files = Array.from(e.clipboardData?.files ?? []);
-      const t = e.clipboardData?.getData('text/plain') ?? '';
-      if (!files.length && !t.trim()) return;
+    copy: (e) => {
+      const a = asked.current;
+      asked.current = null;
+      if (!a) return;
       e.preventDefault();
-      if (files.length) void addFiles(files);
-      else addText(t);
+      if (a.picture) return void writeClipboard(a.text, a.picture);
+      e.clipboardData?.setData('text/plain', a.text);
+    },
+    paste: (e) => {
+      if (!isFront() || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const d = { text: e.clipboardData?.getData('text/plain') ?? '', html: e.clipboardData?.getData('text/html') ?? '', files: Array.from(e.clipboardData?.files ?? []) };
+      if (!d.files.length && !d.text.trim() && !d.html) return;
+      const field = (e.target as HTMLElement).closest?.('input,textarea,[contenteditable]');
+      // a picture can't go into a note's text: it becomes a card
+      if (field && !(field.matches('.wc-input') && d.files.length && !d.text.trim())) return;
+      e.preventDefault();
+      paste(d);
     },
     pencil: (a) => {
       if (!isFront() || a === 'ignore') return;
@@ -1245,15 +1386,20 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     const key = (e: KeyboardEvent) => act.current.key(e);
     const cmd = (e: Event) => act.current.cmd((e as CustomEvent<PdfCommand>).detail);
     const paste = (e: ClipboardEvent) => act.current.paste(e);
+    const copy = (e: ClipboardEvent) => act.current.copy(e);
     const off = onPencil((e) => act.current.pencil(e.action));
     window.addEventListener('keydown', key);
     window.addEventListener(PDF_EVENT, cmd);
     window.addEventListener('paste', paste);
+    window.addEventListener('copy', copy);
+    window.addEventListener('cut', copy);
     return () => {
       off();
       window.removeEventListener('keydown', key);
       window.removeEventListener(PDF_EVENT, cmd);
       window.removeEventListener('paste', paste);
+      window.removeEventListener('copy', copy);
+      window.removeEventListener('cut', copy);
     };
   }, [active]);
 
@@ -1359,7 +1505,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   const cutModes = tool === 'area' && (
     <span className="cut-modes" role="radiogroup" aria-label="How to cut out">
       {([['box', 'boxDash', 'Box'], ['draw', 'loop', 'Draw']] as const).map(([m, icon, label]) => (
-        <button key={m} role="radio" aria-checked={drawCut === (m === 'draw')} className={drawCut === (m === 'draw') ? 'on' : ''} title={m === 'box' ? 'Drag a box around a figure' : 'Draw a line around it: it becomes a rectangle or a circle'} onClick={() => (setUi(CUT_MODE, m), clearPick())}>
+        <button key={m} role="radio" aria-checked={drawCut === (m === 'draw')} className={drawCut === (m === 'draw') ? 'on' : ''} title={m === 'box' ? 'Drag a box around a figure' : 'Draw a line around it: it becomes a rectangle'} onClick={() => (setUi(CUT_MODE, m), clearPick())}>
           <Icon name={icon} size={15} /> {label}
         </button>
       ))}
@@ -1528,6 +1674,8 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
               onOpenItem={(id) => nav.openItem(id, undefined, 'right')}
               onDropFiles={(f, at) => void addFiles(f, at)}
               onDropText={addText}
+              onDropHtml={(h, t, at) => void addHtml(h, t, at)}
+              onCopy={copyPicked}
               onDropItem={(id, at) => {
                 const i = data.items.find((x) => x.id === id);
                 if (i && id !== home.id) putCard(newCard({ kind: 'link', itemId: id, text: i.title }, at));
@@ -1642,8 +1790,8 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
               <Icon name="link" size={14} /> <span className="lb">Link</span>
             </button>
             {sel.area && (
-              <button className="btn small" title={sel.round ? 'Make it a rectangle' : 'Make it round'} aria-label={sel.round ? 'Make it a rectangle' : 'Make it round'} onClick={() => (setSel({ ...sel, round: !sel.round }), setOvers({ [sel.page]: { kind: 'area', rects: sel.rects, round: !sel.round } }))}>
-                <Icon name={sel.round ? 'boxDash' : 'circle'} size={14} />
+              <button className="btn small" title="Copy as a picture (⌘C)" aria-label="Copy as a picture" onClick={() => void copyArea(sel)}>
+                <Icon name="copy" size={14} />
               </button>
             )}
             {!sel.area && (

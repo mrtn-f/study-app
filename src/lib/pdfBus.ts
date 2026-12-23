@@ -5,9 +5,10 @@ export type PdfCommand =
   | { cmd: 'workspace' }
   | { cmd: 'annotations' }
   | { cmd: 'unfold' }
-  | { cmd: 'add'; what: 'note' | 'file' | 'record' | 'web' | 'item' }
+  | { cmd: 'add'; what: 'note' | 'file' | 'record' | 'web' | 'item' | 'paste' }
   | { cmd: 'addDoc' }
   | { cmd: 'toNote' }
+  | { cmd: 'copy' }
   | { cmd: 'dock' }
   | { cmd: 'tour' }
   | { cmd: 'help' };

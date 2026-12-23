@@ -7,7 +7,7 @@ import { Popover } from '../FolderPicker';
 import { Icon, itemIcon } from '../Icon';
 import { toast } from '../Toast';
 
-export type AddWhat = 'note' | 'file' | 'record' | 'web' | 'item' | 'pdf' | 'toNote';
+export type AddWhat = 'note' | 'file' | 'record' | 'web' | 'item' | 'pdf' | 'toNote' | 'paste' | 'export';
 
 export function AddMenu({ at, onPick, onClose, hasCards }: { at: DOMRect; onPick: (w: AddWhat) => void; onClose: () => void; hasCards: boolean }) {
   const row = (w: AddWhat, icon: string, label: string) => (
@@ -18,6 +18,7 @@ export function AddMenu({ at, onPick, onClose, hasCards }: { at: DOMRect; onPick
   return (
     <Popover at={at} onClose={onClose} width={264} sheet="Add to the workspace">
       <div className="ctx-menu">
+        {row('paste', 'copy', 'Paste')}
         {row('note', 'text', 'Note')}
         {row('file', 'image', 'Picture, audio or video…')}
         {row('record', 'mic', 'Record a voice note')}
@@ -25,6 +26,7 @@ export function AddMenu({ at, onPick, onClose, hasCards }: { at: DOMRect; onPick
         {row('item', 'page', 'Link to a document…')}
         <hr />
         {row('pdf', 'pdf', 'Read another PDF alongside…')}
+        {row('export', 'download', 'Export with the workspace…')}
         {hasCards && row('toNote', 'edit', 'Turn the workspace into a note')}
       </div>
     </Popover>
