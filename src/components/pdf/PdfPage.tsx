@@ -7,6 +7,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { pdfjs } from '../../lib/pdfjs';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { Excerpt, InkStroke, NoteComment, PageRect, PdfMark } from '../../types';
+import { sweeping } from '../../lib/motion';
 import { InkSurface, type InkOptions, type InkTool } from '../InkSurface';
 
 /** what is drawn over a page while a tool is in use */
@@ -15,6 +16,10 @@ export interface PageOver {
   rects: PageRect[];
   color?: string;
   n?: number;
+  /** a cut-out that is a circle / ellipse */
+  round?: boolean;
+  /** the line being drawn around a cut-out (page fractions) */
+  line?: [number, number][];
 }
 
 /** the last few rendered pages, so a page cut into slices (or put back together) shows at once */
@@ -156,9 +161,14 @@ export const PdfPage = memo(function PdfPage({
       >
         <canvas ref={canvas} />
         <div className="xmarks" aria-hidden>
-          {marks.map((m) => spans(m.rects, m.id, 'pmark', m.color))}
-          {excerpts.map((m) => !(m.markId && marks.some((k) => k.id === m.markId)) && spans(m.rects, m.id, `xmark ${m.fileId ? 'area' : ''}`, m.color))}
-          {over && spans(over.rects, `o${over.n ?? ''}`, `pover ${over.kind}`, over.color)}
+          {marks.map((m) => m.rects.map((r, i) => <span key={m.id + i} data-m={m.id} className={`pmark ${sweeping.has(m.id) ? 'run' : ''}`} style={{ ...at(r), ['--xc' as string]: m.color, ['--i' as string]: i } as CSSProperties} />))}
+          {excerpts.map((m) => !(m.markId && marks.some((k) => k.id === m.markId)) && spans(m.rects, m.id, `xmark ${m.fileId ? 'area' : ''} ${m.round ? 'round' : ''}`, m.color))}
+          {over && spans(over.rects, `o${over.n ?? ''}`, `pover ${over.kind} ${over.round ? 'round' : ''}`, over.color)}
+          {over?.line && (
+            <svg className="pover-line" viewBox="0 0 1 1" preserveAspectRatio="none">
+              <polygon points={over.line.map((p) => p.join()).join(' ')} vectorEffect="non-scaling-stroke" />
+            </svg>
+          )}
         </div>
         <div className="cmarks" aria-hidden>
           {comments.map(({ c, rects }, k) => spans(rects, c.id + k, `cmark ${cmLit === c.id ? 'on' : ''} ${cmFlash === c.id ? 'flash' : ''}`))}

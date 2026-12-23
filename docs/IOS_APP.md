@@ -65,7 +65,8 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   (no jump on release), two-finger double tap = undo, three-finger double tap = redo. Fingers resting on the page while the Pencil
   draws neither scroll, zoom nor tap (`inkBusy` in pinch.ts); two of them on a held shape make it even (circle, square). The % pill shows the zoom; tap it for 100 %.
 - **PDF annotation (LiquidText-style)**: the highlighter marks the words a finger or the Pencil drags over; select text →
-  drag **Excerpt** onto the workspace; the scissors cut out figures. Tap a card → its passage, tap the tab beside a
+  drag **Excerpt** onto the workspace; the scissors cut out figures (box or drawn line). Tap the empty workspace twice = note, a card or
+  highlight twice = link from it, hold a finger = the + menu. ··· in the tool bubble shows the other tools. Tap a card → its passage, tap the tab beside a
   passage → its card. A Pencil line from the page to a card links them. **Squeeze:** two fingers above each other, pinched
   together, fold away what is between them (tap the crease to open it); sideways or zoomed in, pinching zooms. Cards
   dropped on each other's edge become a group. Voice notes ask for the microphone the first time (`Info.plist`).

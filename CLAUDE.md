@@ -9,7 +9,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 |---|---|
 | Dev / preview | `npm run dev` → :5183, `npm run preview` → :4183 (fixed ports) |
 | Check | `npx tsc --noEmit -p .`, `npm test` (vitest, `tests/`), `npm run build` |
-| Browser demo (no server) | `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API) |
+| Browser demo (no server) | `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API; previews start in Espresso) |
 | Mac app (Electron) | `npm run app:release` (build + install to /Applications; run on the Mac), `app:dev` = dev window. `docs/MACOS_APP.md` |
 | iPad / iPhone (Capacitor) | `npm run ios:open` → Xcode ▶; `ios:preview` = native build in a browser (:5184). `docs/IOS_APP.md` |
 | Connector bundle | `npm run build:mcp` → `mcp/study-mcp.mjs` (+ `sql-wasm.wasm`) |
@@ -81,7 +81,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Find / replace (⌘F) | `components/FindBar.tsx`, `lib/find.ts` |
 | Where you left off | `components/LeftOff.tsx`, `lib/leftOff.ts` |
 | Comments (notes, PDFs, pictures) | `components/Comments.tsx`, `lib/comments.ts`, `styles/comments.css`, `lib/pdfComments.ts` (annotated PDF export) |
-| PDF reader (tools, gestures, undo, docs on one workspace) | `views/PdfView.tsx` (+ `PdfViewLazy.tsx`), `components/pdf/PdfPage.tsx` (page / slice), `components/pdf/Menus.tsx`, `lib/pdfDom.ts` (text picking, cut-outs), `lib/pdfBus.ts` (⌘K commands, setting keys), `lib/pdfjs.ts`, `src/pdf.worker.ts`, `styles/pdf.css` |
+| PDF reader (tools, gestures, undo, docs on one workspace) | `views/PdfView.tsx` (+ `PdfViewLazy.tsx`), `components/pdf/PdfPage.tsx` (page / slice), `components/pdf/Menus.tsx`, `Dock.tsx` (tool bubble), `Tour.tsx` (guided tour), `Help.tsx` (the "?" clips, `scripts/pdf-clips.mjs`), `lib/motion.ts` (animations), `lib/pdfDom.ts` (text picking, cut-outs), `lib/pdfBus.ts` (⌘K commands, setting keys), `lib/pdfjs.ts`, `src/pdf.worker.ts`, `styles/pdf.css` |
 | PDF workspace (cards, groups, links, folds) | `components/pdf/Workspace.tsx`, `Card.tsx`, `LinkLayer.tsx`, `lib/pdfWorkspace.ts` (pure, tested), `lib/recorder.ts` (voice notes) |
 | Notebooks (ink pages) | `views/NotebookView.tsx`, `lib/notebook.ts`, `lib/papers.ts`, `components/PaperPicker.tsx`, `components/notebook/*`, `lib/notebookBus.ts` |
 | Notebook export | `components/NotebookExport.tsx`, `lib/nbExport.ts` (PDF, also connector), `lib/notebookExport.ts` (images / zip) |

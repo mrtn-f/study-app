@@ -372,6 +372,10 @@ export const ACTIONS: Action[] = [
       ['pdf-add-web', 'PDF workspace: add a web link or YouTube video', 'Videos play on the card', 'link', 'url website youtube video link workspace', { cmd: 'add', what: 'web' }],
       ['pdf-add-item', 'PDF workspace: link to a document', 'A card that opens a note, notebook or file', 'page', 'library note document link workspace', { cmd: 'add', what: 'item' }],
       ['pdf-add-doc', 'PDF: read another PDF alongside', 'Several PDFs share one workspace, links can run between them', 'pdf', 'multi document compare second tabs workspace', { cmd: 'addDoc' }],
+      ['pdf-dock', 'PDF: tools in a floating bubble or in the top bar', 'The bubble can be dragged to the bottom or a side', 'pen', 'toolbar dock floating bubble tools quick access position', { cmd: 'dock' }],
+      ['pdf-draw-cut', 'PDF: cut out by drawing around a figure', 'The line becomes a rectangle or a circle', 'cutLoop', 'scissors lasso loop circle rectangle freehand cutout area picture', { cmd: 'tool', tool: 'area', cut: 'draw' }],
+      ['pdf-tour', 'PDF: take the guided tour', 'Small things to try, step by step', 'help', 'tutorial guide intro onboarding learn how help', { cmd: 'tour' }],
+      ['pdf-help', 'PDF: show what I can do here', 'The main features as short clips', 'help', 'help features gif clips slideshow question how tutorial', { cmd: 'help' }],
       ['pdf-to-note', 'PDF: turn the workspace into a note', 'Groups, excerpts with page numbers and links as Markdown in the Library', 'edit', 'export markdown outline workspace summary', { cmd: 'toNote' }],
     ] as [string, string, string, string, string, PdfCommand][]
   ).map(([id, title, hint, icon, kw, cmd]): Action => ({ id, title, hint, icon, keywords: `pdf annotate liquidtext ${kw}`, when: (c) => pdfFocused(c), run: () => pdfCmd(cmd) })),

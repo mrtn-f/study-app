@@ -4,15 +4,19 @@
  *   - drag a card anywhere; near another card's top or bottom edge it snaps to it and they become a group. Dragging a
  *     card out of a group takes it out, dragging the group's title bar moves all of it. Ink on a card moves with it.
  *   - tap an excerpt → its passage; tap a note → write; the picked card shows colours, link knob, width handle, bin.
- *   - pinch / ⌃ wheel zooms; the Pencil draws on the canvas at any time; double-click makes a note.
+ *   - pinch / ⌃ wheel zooms; the Pencil draws on the canvas at any time.
+ *   - a double click on the empty canvas makes a note there (left empty, it goes away again); a right click or a held finger
+ *     opens the + menu there. A double click on a card takes a link string from it (PdfView gesture).
  *   - several at once: drag over the canvas with the mouse, ⇧-click, or the lasso (cards and ink).
  */
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import type { Excerpt, InkStroke, LinkEnd, WsGroup } from '../../types';
+import { flushSync } from 'react-dom';
 import { usePinchZoom, zoomAtCentre } from '../../lib/pinch';
 import { CARD_COLORS, CARD_W, dropCard, groupCards, MAX_W, membersOf, MIN_W, moveStrokes, removeCards, strokesIn, ungroup, WS_H, WS_W, type Board } from '../../lib/pdfWorkspace';
 import { uid } from '../../lib/ids';
 import { InkSurface, type InkTool } from '../InkSurface';
+import { appear, settle, vanish } from '../../lib/motion';
 import { Icon } from '../Icon';
 import { CardBody } from './Card';
 
@@ -46,6 +50,7 @@ export function Workspace({
   groups,
   ink,
   tool,
+  carrying,
   inkColor,
   selected,
   focus,
@@ -63,7 +68,8 @@ export function Workspace({
   onDropFiles,
   onDropText,
   onDropItem,
-  onAdd,
+  onTap,
+  onEmpty,
   onMenu,
   onStopRecording,
   onInk,
@@ -74,6 +80,8 @@ export function Workspace({
   groups: WsGroup[];
   ink: InkStroke[];
   tool: InkTool;
+  /** a link string hangs on the pointer */
+  carrying: boolean;
   inkColor: string;
   selected: string[];
   focus: { id: string; n: number } | null;
@@ -91,8 +99,12 @@ export function Workspace({
   onDropFiles: (files: File[], at: { x: number; y: number }) => void;
   onDropText: (text: string, at: { x: number; y: number }) => void;
   onDropItem: (id: string, at: { x: number; y: number }) => void;
-  onAdd: (what: 'note', at: { x: number; y: number }) => void;
-  onMenu: (at: DOMRect) => void;
+  /** a double click on the empty canvas: makes a note, returns its id */
+  onTap: (at: { x: number; y: number }) => string;
+  /** a note was left without a word */
+  onEmpty: (id: string) => void;
+  /** the + menu, at a button or at a point of the canvas */
+  onMenu: (at: DOMRect, pos?: { x: number; y: number }) => void;
   onStopRecording: () => void;
   onInk: (next: InkStroke[], el: HTMLElement) => void;
   /** a drag or zoom changed where things are */
@@ -160,6 +172,21 @@ export function Workspace({
     },
   }));
 
+  // new cards and groups grow out of their place (a whole workspace arriving, e.g. by sync, just appears)
+  const born = useRef(new Set<string>());
+  const known = useRef(new Set([...excerpts, ...groups].map((x) => x.id)));
+  useLayoutEffect(() => {
+    const now = [...excerpts, ...groups].map((x) => x.id);
+    const fresh = now.filter((id) => !known.current.has(id));
+    known.current = new Set(now);
+    if (!fresh.length || fresh.length > 3) return;
+    for (const id of fresh) {
+      appear(canvas.current?.querySelector<HTMLElement>(`[data-x="${id}"], [data-g="${id}"]`) ?? null);
+      born.current.add(id);
+      window.setTimeout(() => born.current.delete(id), 600);
+    }
+  }, [excerpts, groups]);
+
   // show the card asked for (its passage was tapped, or it is new)
   useEffect(() => {
     if (!focus) return;
@@ -173,9 +200,11 @@ export function Workspace({
       const r = el.getBoundingClientRect(), v = s.getBoundingClientRect();
       if (r.top < v.top + 8 || r.bottom > v.bottom - 8 || r.left < v.left + 8 || r.right > v.right - 8)
         s.scrollBy({ left: r.left + r.width / 2 - v.left - v.width / 2, top: r.top + Math.min(r.height, v.height) / 2 - v.top - v.height / 2, behavior: 'smooth' });
-      el.classList.remove('pulse');
-      void el.offsetWidth;
-      el.classList.add('pulse');
+      if (!born.current.has(focus.id)) {
+        el.classList.remove('pulse');
+        void el.offsetWidth;
+        el.classList.add('pulse');
+      }
       if (e.kind === 'note' && !e.text) setEditing(e.id);
     }, 40);
     return () => window.clearTimeout(t);
@@ -259,6 +288,11 @@ export function Workspace({
     );
   };
 
+  const jumping = useRef(0);
+  const linking = useRef(carrying);
+  linking.current = carrying;
+  // a string is taken from the card: it isn't being written on
+  useEffect(() => void (carrying && setEditing(null)), [carrying]);
   const dragCard = (e: RPointerEvent, c: Excerpt) => {
     if (inkOn || (e.pointerType === 'mouse' && e.button !== 0)) return;
     if ((e.target as Element).closest('textarea,input,button,a,audio,video,iframe,.wc-bar')) return;
@@ -301,13 +335,18 @@ export function Workspace({
           // let go over the PDF: back to where it was
           if (!document.elementFromPoint(x, y)?.closest('.ws-scroll')) return;
           const { box, to } = at(x, y);
-          return onEdit((b) => dropCard(b, c.id, Math.round(box.x), Math.round(box.y), to, () => uid('g')), idx.length ? (l) => moveStrokes(l, idx, box.x - b0.x, box.y - b0.y) : undefined);
+          onEdit((b) => dropCard(b, c.id, Math.round(box.x), Math.round(box.y), to, () => uid('g')), idx.length ? (l) => moveStrokes(l, idx, box.x - b0.x, box.y - b0.y) : undefined);
+          return void requestAnimationFrame(() => settle(cardEl(c.id)));
         }
         const sel = st.current.selected;
         if (add) return onSelect(sel.includes(c.id) ? sel.filter((s) => s !== c.id) : [...sel, c.id]);
         onSelect([c.id]);
         if (c.kind === 'note' || target.closest('[data-edit]')) setEditing(c.id);
-        else if (c.page) onJump(c);
+        else if (c.page) {
+          // a moment later: a double click links it instead of scrolling the PDF away
+          window.clearTimeout(jumping.current);
+          jumping.current = window.setTimeout(() => !linking.current && onJump(c), 240);
+        }
       },
     );
   };
@@ -334,11 +373,37 @@ export function Workspace({
     onSelect(cards);
     setSelInk(strokes);
   };
+  const lastTap = useRef({ t: 0, x: 0, y: 0 });
   const background = (e: RPointerEvent) => {
     if (inkOn || (e.target as Element).closest('[data-free],.ws-frame')) return;
+    // ends the writing first (an empty note goes away then)
+    canvas.current?.querySelector<HTMLElement>('.wc-input')?.blur();
     setEditing(null);
     if (!e.shiftKey) onSelect([]), setSelInk([]);
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (e.button !== 0 || e.ctrlKey || e.pointerType === 'pen') return;
+    const tap = (x: number, y: number) => {
+      const t = performance.now(), l = lastTap.current;
+      lastTap.current = { t, x, y };
+      if (t - l.t > 420 || Math.hypot(x - l.x, y - l.y) > (e.pointerType === 'touch' ? 28 : 10)) return;
+      lastTap.current.t = 0;
+      const id = onTap(toWorld(x, y));
+      // at once, still inside the tap: only then does the iPad bring up its keyboard
+      flushSync(() => setEditing(id));
+      if (e.pointerType !== 'touch') return;
+      // the mouse press browsers send after a tap would take the keyboard away again
+      const keep = (ev: Event) => ev.preventDefault();
+      window.addEventListener('mousedown', keep, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener('mousedown', keep, true), 400);
+    };
+    if (e.pointerType === 'touch') {
+      const { clientX, clientY } = e;
+      let held = false;
+      const hold = window.setTimeout(() => {
+        held = true;
+        onMenu(new DOMRect(clientX, clientY, 0, 0), toWorld(clientX, clientY));
+      }, 480);
+      return track(e, () => window.clearTimeout(hold), (moved, x, y, cancelled) => (window.clearTimeout(hold), !moved && !cancelled && !held && tap(x, y)), false);
+    }
     const a = toWorld(e.clientX, e.clientY);
     const rect = (x: number, y: number) => {
       const b = toWorld(x, y);
@@ -346,7 +411,8 @@ export function Workspace({
     };
     track(e, (x, y) => setRubber(rect(x, y)), (moved, x, y, cancelled) => {
       setRubber(null);
-      if (!moved || cancelled) return;
+      if (cancelled) return;
+      if (!moved) return e.shiftKey ? undefined : tap(x, y);
       const r = rect(x, y);
       pickIn((px, py) => px > r.x && px < r.x + r.w && py > r.y && py < r.y + r.h);
     });
@@ -403,7 +469,7 @@ export function Workspace({
           source={sourceOf(c)}
           editing={editing === c.id && !opts.solo}
           onEdit={() => (onSelect([c.id]), setEditing(c.id))}
-          onDone={() => setEditing((x) => (x === c.id ? null : x))}
+          onDone={(text) => (setEditing((x) => (x === c.id ? null : x)), c.kind === 'note' && !text.trim() && onEmpty(c.id))}
           onSave={(p) => onPatch(c.id, p)}
           onJump={() => (onSelect([c.id]), onJump(c))}
           onOpenItem={onOpenItem}
@@ -422,7 +488,7 @@ export function Workspace({
               <button className="ic" title="Write on this card" aria-label="Write on this card" onClick={() => setEditing(c.id)}>
                 <Icon name="edit" size={14} />
               </button>
-              <button className="ic" title="Remove" aria-label="Remove this card" onClick={() => (onSelect([]), onEdit((b) => removeCards(b, [c.id])))}>
+              <button className="ic" title="Remove" aria-label="Remove this card" onClick={() => (vanish(cardEl(c.id)), onSelect([]), onEdit((b) => removeCards(b, [c.id])))}>
                 <Icon name="trash" size={14} />
               </button>
             </div>
@@ -467,6 +533,15 @@ export function Workspace({
             setOver(true);
           }
         }}
+        onContextMenu={(e) => {
+          const t = e.target as Element;
+          if (t.closest('textarea, input, a, audio, video')) return;
+          e.preventDefault();
+          const card = t.closest<HTMLElement>('[data-x]');
+          if (card) return onSelect([card.dataset.x!]);
+          // a held finger has its own timer (background)
+          if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') onMenu(new DOMRect(e.clientX, e.clientY, 0, 0), toWorld(e.clientX, e.clientY));
+        }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => {
           setOver(false);
@@ -488,10 +563,6 @@ export function Workspace({
             ref={canvas}
             style={{ width: WS_W, height: WS_H, transform: `scale(${zoom})` }}
             onPointerDown={background}
-            onDoubleClick={(e) => {
-              if (inkOn || (e.target as Element).closest('[data-free],.ws-frame')) return;
-              onAdd('note', toWorld(e.clientX, e.clientY));
-            }}
           >
             {groups.map((g) => {
               const m = membersOf(excerpts, g.id);
@@ -585,6 +656,7 @@ export function Workspace({
                     title="Remove"
                     onClick={() => {
                       const cards = selected, strokes = new Set(selInk);
+                      cards.forEach((id) => vanish(cardEl(id)));
                       onSelect([]);
                       onEdit((b) => removeCards(b, cards), strokes.size ? (l) => l.filter((_, i) => !strokes.has(i)) : undefined);
                     }}
@@ -601,7 +673,7 @@ export function Workspace({
             <p>
               <b>Pull things out of the PDF.</b> Select words, or cut out a figure with the scissors, and drag it here. It stays linked to its page.
             </p>
-            <p>Double-click for a note, or use + for pictures, recordings, links and other PDFs. Draw anywhere with the pen.</p>
+            <p>Double-click anywhere for a note, or a card to link it. Right-click (or hold a finger) for pictures, recordings, links and other PDFs. Draw anywhere with the pen.</p>
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Excerpt, InkStroke, Item } from '../src/types';
-import { addLink, annotatedRanges, asUrl, cleanFolds, dropCard, foldsAround, foldLabel, groupCards, lineRects, membersOf, moveStrokes, removeCards, rowsOf, strokesIn, tidyBoard, ungroup, workspaceMarkdown, WS_H, WS_W, youtubeId, type Board } from '../src/lib/pdfWorkspace';
+import { addLink, annotatedRanges, asUrl, cleanFolds, cutShape, dropCard, foldsAround, foldLabel, groupCards, lineRects, membersOf, moveStrokes, removeCards, rowsOf, strokesIn, tidyBoard, ungroup, workspaceMarkdown, WS_H, WS_W, youtubeId, type Board } from '../src/lib/pdfWorkspace';
 import { fileIdsOf } from '../src/lib/files';
 
 const card = (id: string, x = 0, y = 0, extra: Partial<Excerpt> = {}): Excerpt => ({ id, kind: 'note', text: id, x, y, color: '#fff', createdAt: 0, ...extra });
@@ -14,6 +14,22 @@ describe('text rectangles', () => {
     ]);
   });
   it('keeps two columns apart', () => expect(lineRects([[0.1, 0.1, 0.3, 0.02], [0.6, 0.1, 0.3, 0.02]])).toHaveLength(2));
+});
+
+describe('a line drawn around something', () => {
+  const wobble = (i: number) => 0.004 * Math.sin(i * 1.7);
+  it('a loop becomes an ellipse that reaches as far as the line', () => {
+    const line = Array.from({ length: 60 }, (_, i): [number, number] => [0.5 + 0.2 * Math.cos(i / 9.7) + wobble(i), 0.4 + 0.1 * Math.sin(i / 9.7) + wobble(i + 3)]);
+    const s = cutShape(line)!;
+    expect(s.round).toBe(true);
+    const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]);
+    [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)].forEach((v, k) => expect(s.rect[k]).toBeCloseTo(v, 3));
+  });
+  it('a box with soft corners, not quite closed, becomes a rectangle', () => {
+    const line: [number, number][] = [[0.13, 0.1], [0.3, 0.105], [0.48, 0.1], [0.5, 0.12], [0.505, 0.2], [0.5, 0.29], [0.48, 0.3], [0.3, 0.295], [0.12, 0.3], [0.1, 0.28], [0.103, 0.2], [0.1, 0.13]];
+    expect(cutShape(line)).toMatchObject({ round: false, rect: [0.1, 0.1, 0.405, 0.2] });
+  });
+  it('a dot is nothing', () => expect(cutShape([[0.5, 0.5], [0.501, 0.5], [0.5, 0.501]])).toBeNull());
 });
 
 describe('folding', () => {

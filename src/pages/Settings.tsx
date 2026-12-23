@@ -35,7 +35,7 @@ import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { Icon } from '../components/Icon';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, searchSettings, sectionOf, takeSettingsTarget, type SettingsCat } from '../lib/settingsIndex';
-import { AUTO_EXCERPT, PINCH_FOLD, THREADS } from '../lib/pdfBus';
+import { AUTO_EXCERPT, DOCK_OFF, PINCH_FOLD, THREADS } from '../lib/pdfBus';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
   { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards (1) or a sidebar of folders (2).' },
@@ -1186,6 +1186,9 @@ function PdfSettings() {
   return (
     <section className="set-group" data-sid="pdfs">
       <h2>PDFs</h2>
+      <div className="set-row" data-sid="pdf-dock">
+        {row('Tools', 'In a small bubble over the page: drag it to the bottom or to a side, and point at it to see more tools. Or fixed in the bar at the top.', DOCK_OFF, ui[DOCK_OFF] === '1' ? '1' : '0', [['0', 'Bubble'], ['1', 'Top bar']])}
+      </div>
       <div className="set-row" data-sid="pdf-auto">
         {row('Highlights go to the workspace', 'With this on, every highlight you make also becomes a card on the workspace beside the PDF.', AUTO_EXCERPT, ui[AUTO_EXCERPT] === '1' ? '1' : '0', [['1', 'On'], ['0', 'Off']])}
       </div>

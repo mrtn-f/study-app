@@ -12,7 +12,7 @@ import { hostOf, youtubeId } from '../../lib/pdfWorkspace';
 import { Icon, itemIcon } from '../Icon';
 
 /** a text field as tall as its text */
-function Grow({ value, placeholder, onSave, onDone }: { value: string; placeholder: string; onSave: (v: string) => void; onDone: () => void }) {
+function Grow({ value, placeholder, onSave, onDone }: { value: string; placeholder: string; onSave: (v: string) => void; onDone: (v: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [v, setV] = useState(value);
   const last = useRef(value);
@@ -42,10 +42,14 @@ function Grow({ value, placeholder, onSave, onDone }: { value: string; placehold
       placeholder={placeholder}
       rows={1}
       onChange={(e) => setV(e.target.value)}
-      onBlur={() => (save(), onDone())}
+      onBlur={() => {
+        save();
+        // another app is in front: the field stays open for coming back
+        if (document.hasFocus()) onDone(v);
+      }}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) (e.preventDefault(), save(), onDone());
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) (e.preventDefault(), save(), onDone(v));
       }}
     />
   );
@@ -60,7 +64,7 @@ function Text({ value, className }: { value: string; className: string }) {
 function Picture({ e }: { e: Excerpt }) {
   const url = useFileUrl(e.fileId, e.mime);
   return (
-    <div className="wc-pic" style={{ aspectRatio: e.ratio ? `1 / ${e.ratio}` : undefined }}>
+    <div className={`wc-pic ${e.round ? 'round' : ''}`} style={{ aspectRatio: e.ratio ? `1 / ${e.ratio}` : undefined }}>
       {url && <img src={url} alt={e.text || 'Picture'} draggable={false} />}
     </div>
   );
@@ -145,7 +149,8 @@ export function CardBody({
   source: string;
   editing: boolean;
   onEdit: () => void;
-  onDone: () => void;
+  /** writing ended, with this text */
+  onDone: (text: string) => void;
   onSave: (patch: Partial<Excerpt>) => void;
   onJump: () => void;
   onOpenItem: (id: string) => void;

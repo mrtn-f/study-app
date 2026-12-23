@@ -87,6 +87,8 @@ export interface Excerpt {
   /** the picture of a cut-out area, or an added picture / audio / video file */
   fileId?: string;
   mime?: string;
+  /** a cut-out in the shape of a circle / ellipse */
+  round?: boolean;
   /** height / width of the picture, so the card has its size before the picture loads */
   ratio?: number;
   url?: string;

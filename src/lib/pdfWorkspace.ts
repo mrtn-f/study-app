@@ -47,6 +47,36 @@ export function lineRects(rects: PageRect[]): PageRect[] {
 export const inRects = (rects: PageRect[] | undefined, x: number, y: number, pad = 0.004) =>
   !!rects?.some((r) => x >= r[0] - pad && x <= r[0] + r[2] + pad && y >= r[1] - pad && y <= r[1] + r[3] + pad);
 
+/** a line drawn around something (page fractions) → the rectangle or ellipse it is closer to, reaching exactly as far as
+ *  the line does up, down, left and right. `from` / `to` = the line and its place on that shape, for the morph */
+export function cutShape(line: [number, number][]): { rect: PageRect; round: boolean; from: [number, number][]; to: [number, number][] } | null {
+  if (line.length < 3) return null;
+  const xs = line.map((p) => p[0]), ys = line.map((p) => p[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+  if (w < 0.015 || h < 0.008) return null;
+  // evenly spaced points of the closed line, the box around it being −1 … 1
+  const pts = [...line, line[0]].map(([x, y]) => [((x - x0) / w) * 2 - 1, ((y - y0) / h) * 2 - 1]);
+  const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+  const total = seg.reduce((a, b) => a + b, 0);
+  const N = 72;
+  const even: [number, number][] = [];
+  for (let i = 0, k = 0, done = 0; i < N; i++) {
+    const at = (total * i) / N;
+    while (k < seg.length - 1 && done + seg[k] < at) done += seg[k++];
+    const t = seg[k] ? (at - done) / seg[k] : 0;
+    even.push([pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t]);
+  }
+  const square = ([x, y]: [number, number]) => Math.max(Math.abs(x), Math.abs(y)) || 1e-6;
+  const off = (f: (p: [number, number]) => number) => even.reduce((n, p) => n + Math.abs(f(p) - 1), 0);
+  const round = off((p) => Math.hypot(...p)) < off(square);
+  const out = ([x, y]: [number, number]): [number, number] => [x0 + ((x + 1) / 2) * w, y0 + ((y + 1) / 2) * h];
+  const onto = (p: [number, number]): [number, number] => {
+    const d = round ? Math.hypot(...p) || 1e-6 : square(p);
+    return [p[0] / d, p[1] / d];
+  };
+  return { rect: [x0, y0, w, h].map(r4) as PageRect, round, from: even.map(out), to: even.map((p) => out(onto(p))) };
+}
+
 /* ---------------------------------------------------------------- folding */
 export type Fold = [number, number];
 export type Row = { kind: 'slice'; key: string; page: number; y0: number; y1: number; sq?: boolean } | { kind: 'fold'; key: string; from: number; to: number };

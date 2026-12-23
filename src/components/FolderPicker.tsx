@@ -142,7 +142,8 @@ export function Popover({
     );
   const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
   const below = at.bottom + 6;
-  const up = below > window.innerHeight - 320;
+  // upwards near the bottom, unless there is even less room above
+  const up = below > window.innerHeight - 320 && (('top' in at && at.top) || at.bottom) > window.innerHeight - below;
   return createPortal(
     <div ref={ref} className="fp-pop" style={up ? { left, bottom: window.innerHeight - (('top' in at && at.top) || at.bottom) + 6, width } : { left, top: below, width }} role="dialog">
       {children}

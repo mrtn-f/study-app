@@ -69,6 +69,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'pdf-auto', section: 'pdfs', label: 'Highlights go to the workspace', hint: 'Every highlight in a PDF also becomes a card', keywords: 'pdf auto excerpt highlight card liquidtext annotation' },
   { id: 'pdf-threads', section: 'pdfs', label: 'Lines from cards to their passage', hint: 'For the picked card, all of them, or none', keywords: 'pdf workspace thread line excerpt source link liquidtext' },
   { id: 'pdf-pinch', section: 'pdfs', label: 'Pinch to squeeze', hint: 'Two fingers above each other fold the part between them away', keywords: 'pdf fold squeeze pinch gesture touch pages together liquidtext' },
+  { id: 'pdf-dock', section: 'pdfs', label: 'Tools', hint: 'In a floating bubble you can drag to an edge, or in the bar at the top', keywords: 'pdf toolbar dock floating bubble tools pen highlighter position bottom side' },
   { id: 'comments-show', section: 'comments', label: 'Show comments', hint: 'Beside notes, pages and PDFs', keywords: 'hide comments underline speech bubble' },
   { id: 'nb-paper', section: 'notebooks', label: 'Paper for new notebooks', hint: 'Lined, grid, dark or your own', keywords: 'notebook paper template lined grid dotted dark custom import background page' },
   { id: 'nb-writing', section: 'notebooks', label: 'Writing', hint: 'Smoothing, tidy handwriting, shapes, finger drawing', keywords: 'pencil pen ink smoothing tidy handwriting shape finger palm undo redo taps stabiliser' },

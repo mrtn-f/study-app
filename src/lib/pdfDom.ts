@@ -138,7 +138,7 @@ export class TextPicker {
 
 /* ---------------------------------------------------------------- cut-outs */
 /** an area of a page as a sharp picture, with the ink drawn on it */
-export async function cutOut(doc: PDFDocumentProxy, pageNo: number, rect: PageRect, ink: InkStroke[]): Promise<Blob> {
+export async function cutOut(doc: PDFDocumentProxy, pageNo: number, rect: PageRect, ink: InkStroke[], round = false): Promise<Blob> {
   const page = await doc.getPage(pageNo);
   const v1 = page.getViewport({ scale: 1 });
   const scale = Math.max(1, Math.min(4, 1400 / (rect[2] * v1.width), 1800 / (rect[3] * v1.height)));
@@ -166,7 +166,18 @@ export async function cutOut(doc: PDFDocumentProxy, pageNo: number, rect: PageRe
         ctx.stroke(path);
       }
     }
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The picture could not be made'))), 'image/png'));
+  let out = c;
+  if (round) {
+    // on a canvas of its own: the one pdf.js drew on has no transparency
+    out = document.createElement('canvas');
+    out.width = c.width;
+    out.height = c.height;
+    const o = out.getContext('2d')!;
+    o.ellipse(c.width / 2, c.height / 2, c.width / 2, c.height / 2, 0, 0, Math.PI * 2);
+    o.clip();
+    o.drawImage(c, 0, 0);
+  }
+  return new Promise((ok, no) => out.toBlob((b) => (b ? ok(b) : no(new Error('The picture could not be made'))), 'image/png'));
 }
 
 /** where words appear in a PDF: one range per hit line (for folding everything else away) */

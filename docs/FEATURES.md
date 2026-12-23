@@ -152,19 +152,30 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
 ## PDF annotation (LiquidText-style)
 
 `views/PdfView.tsx` + `components/pdf/*`, pure logic `lib/pdfWorkspace.ts`, all styles in `styles/pdf.css` (theme variables only).
-- **Tools** (toolbar, keys V M P E X L, ⌘K "PDF: …" via `lib/pdfBus.ts`; only the front PDF view reacts): select; highlighter
+- **Tool bubble** (`components/pdf/Dock.tsx`): floats over the page, dragged by its grip or any button to an edge (flat at the bottom / top,
+  upright at the sides; `ui['pdf.dock']` = "edge:0..1"). Pointing at it (touch: ···) unfolds eraser, scissors, squeeze, undo, redo at its free
+  end; the buttons already there never move. Colours and the scissors' modes sit in a second bubble. Settings → PDFs → Tools or ⌘K: in the top bar instead (`ui['pdf.dockOff']`).
+- **Motion** (`lib/motion.ts`, off with reduced motion): pressed buttons cave in (`implode`), excerpts fly from the passage to their card (`fly`),
+  new cards grow (`appear`), removed ones shrink (`vanish`), highlights run over the words (`sweep`), folds close and open visibly.
+- **Guided tour** (`components/pdf/Tour.tsx`): starts the first time a PDF is open (`ui['pdf.tour']` = 'done' afterwards), small bubbles with one thing
+  to try each; doing it ticks the step and moves on, each step or all of it can be skipped, "Undo what I tried" at the end takes everything back.
+  **"?"** in the top bar (`components/pdf/Help.tsx`): slideshow of clips (`src/assets/pdf-clips/*.webp`, recorded from the demo with
+  `node scripts/pdf-clips.mjs`; run it again after visible changes). Both also in ⌘K. New feature = a slide, maybe a tour step.
+- **Tools** (keys V M P E X L, ⌘K "PDF: …" via `lib/pdfBus.ts`; only the front PDF view reacts): select; highlighter
   (over text it marks the words = `item.marks`, beside text it draws marker ink); pen; eraser; scissors (area → picture with
-  its ink, `cutOut`); link; squeeze. The Pencil draws in select mode; Pencil double-tap = eraser and back. The gestures live
+  its ink, `cutOut`; clicking them again switches between dragging a box and drawing a line around it, `ui['pdf.cut']`: `cutShape` turns the line
+  into the rectangle or ellipse it is closer to, by its outermost points, `Excerpt.round`); link; squeeze. The Pencil draws in select mode; Pencil double-tap = eraser and back. The gestures live
   in one capture listener on `.pdf-body` (`gesture`), a second finger always means pinch.
 - **Selection bar** (`.excerpt-pop`): highlight colours, Excerpt (tap, or drag it onto the workspace), Comment, "Same comment"
   (puts the comment last opened on this passage too, `NoteComment.spots`), Link, Ask Claude. Tapping a highlight: colour, excerpt,
   comment, link, remove.
 - **Workspace** (`item.excerpts` cards, `wsGroups`, `wsLinks`, `wsInk`; canvas 4000 × 6000, zoom 25–300 %): cards are excerpts
   (words or cut-out), notes (Markdown, $math$), pictures, audio / video, voice notes (`lib/recorder.ts`), web links (YouTube plays on
-  the card), Library documents. Added with +, paste, drop (files, text, a file from the navigator), double-click = note. Dropping a card at
+  the card), Library documents. Added with +, paste, drop (files, text, a file from the navigator), double-click (double tap) on empty canvas = note (left empty it goes away again), right-click or a held finger = the + menu there. Dropping a card at
   another's edge sticks them together as a group (title, fold, take apart); lasso, ⇧-click or a mouse frame pick several.
   Ink on a card moves with it. "Turn the workspace into a note" = `workspaceMarkdown`.
-- **Links** (`LinkLayer.tsx`): drag from anything to anything with the link tool or a card's knob, or tap one end then the other; let go on
+- **Links** (`LinkLayer.tsx`): drag from anything to anything with the link tool or a card's knob, or tap one end then the other; a double click on a card or a
+  highlight starts a link from it; the string hangs on the cursor until the next click (Esc lets it spring back, ⇧ keeps the tool in hand); let go on
   empty canvas = a new linked note; a pen line from the PDF to a card (or card to card) becomes a link. Tap a line: go to either end,
   name, colour, remove. An end out of sight sits at the edge as an arrow (tap = go there).
 - **Squeeze** (view only, never saved): two fingers above each other pinched together, ⌥-drag, or the squeeze menu: only my

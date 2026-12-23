@@ -46,7 +46,7 @@ import {
   endLabel,
   foldLabel,
   foldsAround,
-  inRects,
+  cutShape, inRects,
   lineRects,
   LINK_COLORS,
   MARK_COLORS,
@@ -56,13 +56,17 @@ import {
   type Board,
   type Fold,
 } from '../lib/pdfWorkspace';
-import { cutOut, inPage, placeAt, searchRanges, spotY, TextPicker, type TextPos } from '../lib/pdfDom';
-import { AUTO_EXCERPT, PDF_EVENT, PINCH_FOLD, THREADS, WS_SIZE, type PdfCommand, type PdfTool } from '../lib/pdfBus';
+import { cutOut, inPage, placeAt, searchRanges, spotBox, spotY, TextPicker, type TextPos } from '../lib/pdfDom';
+import { AUTO_EXCERPT, CUT_MODE, DOCK_AT, DOCK_OFF, PDF_EVENT, PINCH_FOLD, THREADS, TOUR, WS_SIZE, type PdfCommand, type PdfTool } from '../lib/pdfBus';
 import { startRecording, tidyPicture, type Recording } from '../lib/recorder';
 import { PdfPage, type PageOver } from '../components/pdf/PdfPage';
 import { Workspace, type WsApi } from '../components/pdf/Workspace';
-import { LinkLayer, type LiveLine } from '../components/pdf/LinkLayer';
+import { LinkLayer, type LineApi } from '../components/pdf/LinkLayer';
+import { Help } from '../components/pdf/Help';
+import { Tour } from '../components/pdf/Tour';
+import { Dock } from '../components/pdf/Dock';
 import { AddMenu, FoldMenu, ItemPicker, WebPop, type AddWhat } from '../components/pdf/Menus';
+import { calm, fly, implode, sweep, vanish } from '../lib/motion';
 import { pickFiles } from '../lib/pickFiles';
 import { createNote, importLibraryFiles } from '../lib/actions';
 import { toast } from '../components/Toast';
@@ -80,12 +84,24 @@ interface Picked {
   at: DOMRect;
   /** cut out with the scissors: a picture, not words */
   area?: boolean;
+  round?: boolean;
 }
 
 /** the PDF view used last: keys and ⌘K actions go there when several are open side by side */
 let front: object | null = null;
 /** the shared pdf.js worker can't open a PDF while it is still closing one */
 let closing: Promise<unknown> = Promise.resolve();
+
+/** the tool in your hand: the mouse pointer over the pages and the workspace */
+const svgCursor = (w: number, body: string, x: number, y: number, alt: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`)}") ${x} ${y}, ${alt}`;
+const toolCursor = (tool: PdfTool, color: string) =>
+  tool === 'marker'
+    ? svgCursor(30, `<rect x="11" y="5" width="8" height="20" rx="3" fill="${color}" stroke="#fff" stroke-width="3.5"/><rect x="11" y="5" width="8" height="20" rx="3" fill="${color}" stroke="#2a2536" stroke-width="1.3"/>`, 15, 15, 'text')
+    : tool === 'pen'
+      ? svgCursor(30, `<path d="M4 26l2-7L21 4l5 5L11 24z" fill="#fff" stroke="#2a2536" stroke-width="1.4"/><path d="M4 26l2-7 5 5z" fill="${color}" stroke="#2a2536" stroke-width="1.4"/>`, 4, 26, 'crosshair')
+      : tool === 'eraser'
+        ? svgCursor(24, '<circle cx="12" cy="12" r="8" fill="#ffffffa0" stroke="#fff" stroke-width="3.5"/><circle cx="12" cy="12" r="8" stroke="#2a2536" stroke-width="1.4"/>', 12, 12, 'cell')
+        : undefined;
 
 const NONE: never[] = [];
 const byPage = <T,>(list: T[], pageOf: (x: T) => number | undefined) => {
@@ -125,10 +141,10 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   const [folds, setFolds] = useState<Fold[]>([]);
   const [sq, setSq] = useState<Fold | null>(null);
   const [overs, setOvers] = useState<Record<number, PageOver>>({});
-  const [live, setLive] = useState<LiveLine | null>(null);
   /** the first end of a link, when it was tapped rather than dragged */
   const [pending, setPending] = useState<{ end: LinkEnd; back: PdfTool } | null>(null);
-  const [menu, setMenu] = useState<{ kind: 'add' | 'item' | 'pdf' | 'web' | 'fold'; at: DOMRect } | null>(null);
+  const [menu, setMenu] = useState<{ kind: 'add' | 'item' | 'pdf' | 'web' | 'fold'; at: DOMRect; pos?: { x: number; y: number } } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const [rec, setRec] = useState<number | null>(null);
   const recorder = useRef<Recording | null>(null);
   const pencil = usePencilSeen();
@@ -143,7 +159,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   }, []);
   const pagesEl = useRef<HTMLDivElement>(null);
   const wsApi = useRef<WsApi | null>(null);
-  const lines = useRef<{ update: () => void } | null>(null);
+  const lines = useRef<LineApi | null>(null);
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
   const me = useRef({});
@@ -378,6 +394,13 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     editBoard((b) => more({ ...b, excerpts: [...b.excerpts, c] }));
     showCard(c.id);
   };
+  const cardEl = (id: string) => bodyEl.current?.querySelector<HTMLElement>(`.ws-card[data-x="${id}"]`) ?? null;
+  /** where a passage is on screen (a new card starts its flight there) */
+  const passageBox = (p: Pick<Picked, 'page' | 'rects'>) => {
+    const el = scroller.current, r = p.rects[0];
+    const s = el && r && spotBox(el, p.page, r[1]);
+    return s && !s.hidden ? new DOMRect(s.page.left + r[0] * s.page.width, s.page.top + r[1] * s.page.height, r[2] * s.page.width, r[3] * s.page.height) : null;
+  };
   const clearPick = () => {
     setSel(null);
     setOvers({});
@@ -386,13 +409,13 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   /** the picture of a cut-out area, stored as a file */
   const cutFile = async (p: Picked) => {
     const ink = S.current.cur.ink?.[p.page] ?? [];
-    const blob = await cutOut(doc!, p.page, p.rects[0], ink);
+    const blob = await cutOut(doc!, p.page, p.rects[0], ink, p.round);
     const fileId = uid('file');
     await uploadFile(fileId, blob);
     const s = S.current.sizes[p.page - 1];
-    return { fileId, mime: 'image/png', ratio: +((p.rects[0][3] * s.h) / (p.rects[0][2] * s.w)).toFixed(4) };
+    return { fileId, mime: 'image/png', ...(p.round ? { round: true } : {}), ratio: +((p.rects[0][3] * s.h) / (p.rects[0][2] * s.w)).toFixed(4) };
   };
-  const addExcerpt = async (p: Picked, at?: { x: number; y: number }, extra: Partial<Excerpt> = {}): Promise<Excerpt | null> => {
+  const addExcerpt = async (p: Picked, at?: { x: number; y: number }, extra: Partial<Excerpt> = {}, start: DOMRect | null = passageBox(p)): Promise<Excerpt | null> => {
     const from = S.current.docRef;
     clearPick();
     try {
@@ -400,13 +423,29 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       const ratio = pic.ratio ?? 0;
       const c = newCard({ kind: 'excerpt', text: p.text, page: p.page, rects: p.rects, doc: from, color: cardColorOf(S.current.markerColor), ...pic, ...extra }, at, ratio ? CARD_W * ratio + 60 : 60 + Math.ceil(p.text.length / 34) * 18);
       putCard(c);
+      if (start) fly(() => cardEl(c.id), start);
       return c;
     } catch (e) {
       toast(`Couldn’t cut that out: ${(e as Error).message}`);
       return null;
     }
   };
-  const addNote = (at?: { x: number; y: number }, text = '') => putCard(newCard({ kind: 'note', text }, at));
+  /** the last new note: left empty, it goes as if it had never been */
+  const bornNote = useRef({ id: '', depth: 0 });
+  const addNote = (at?: { x: number; y: number }, text = '') => {
+    const c = newCard({ kind: 'note', text }, at);
+    putCard(c);
+    bornNote.current = { id: c.id, depth: undoStack.current.length };
+    return c.id;
+  };
+  const dropEmpty = (id: string) => {
+    const b = boardOf(latest(S.current.home.id) ?? S.current.home);
+    // one that something is linked to was meant
+    if (!b.excerpts.some((e) => e.id === id && !e.text.trim()) || b.links.some((l) => [l.a, l.b].some((n) => 'card' in n && n.card === id))) return;
+    vanish(cardEl(id), false);
+    if (bornNote.current.id === id && bornNote.current.depth === undoStack.current.length) step(undoStack.current, []);
+    else editBoard((x) => removeCards(x, [id]));
+  };
   const addFiles = async (files: File[], at?: { x: number; y: number }) => {
     let p = at;
     for (const f of files) {
@@ -447,7 +486,9 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     if (id !== S.current.home.id && !S.current.home.wsDocs?.includes(id)) change({ id: S.current.home.id, fn: (i) => ({ wsDocs: [...(i.wsDocs ?? []).filter((x) => x !== id), id] }) });
     setCurId(id);
   };
-  const record = async () => {
+  const recAt = useRef<{ x: number; y: number } | undefined>(undefined);
+  const record = async (at?: { x: number; y: number }) => {
+    recAt.current = at;
     try {
       recorder.current = await startRecording();
       setWsOpen(true);
@@ -460,7 +501,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     const r = recorder.current;
     recorder.current = null;
     setRec(null);
-    if (r) await addFiles([await r.stop()]);
+    if (r) await addFiles([await r.stop()], recAt.current);
   };
   useEffect(() => {
     if (rec === null) return;
@@ -475,14 +516,15 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     const id = createNote(update, { title: `${h.title.replace(/\.pdf$/i, '')} — workspace`, folderId: h.folderId, content: workspaceMarkdown(h, titleOf) });
     toast('The workspace is now a note in the Library', { label: 'Open', run: () => nav.openItem(id, undefined, 'right') });
   };
-  const add = (w: AddWhat, at?: DOMRect) => {
+  /** `pos` = where on the canvas (the menu was opened there) */
+  const add = (w: AddWhat, at?: DOMRect, pos?: { x: number; y: number }) => {
     setWsOpen(true);
     const r = at ?? viewEl.current?.querySelector('.ws-toggle')?.getBoundingClientRect() ?? new DOMRect(200, 100);
-    if (w === 'note') addNote();
-    else if (w === 'file') void pickFiles('image/*,audio/*,video/*').then((f) => addFiles(f));
-    else if (w === 'record') void record();
+    if (w === 'note') addNote(pos);
+    else if (w === 'file') void pickFiles('image/*,audio/*,video/*').then((f) => addFiles(f, pos));
+    else if (w === 'record') void record(pos);
     else if (w === 'toNote') toNote();
-    else setMenu({ kind: w, at: r });
+    else setMenu({ kind: w, at: r, pos });
   };
 
   /* ---------------------------------------------------------------- picking text */
@@ -504,14 +546,18 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     return () => document.removeEventListener('selectionchange', f);
   }, [readSelection]);
 
-  const addMark = (p: Picked, color: string) => {
+  /** `run` = the colour runs over the words (the highlighter tool has already painted them) */
+  const addMark = (p: Picked, color: string, run = false) => {
     const m: PdfMark = { id: uid('m'), page: p.page, rects: p.rects, text: p.text, color, createdAt: Date.now() };
     const mark = { id: S.current.cur.id, fn: (i: Item) => ({ marks: [...(i.marks ?? []), m] }) };
+    if (run) sweep(m.id);
     clearPick();
     if (S.current.ui[AUTO_EXCERPT] !== '1') return change(mark);
     const c = newCard({ kind: 'excerpt', text: p.text, page: p.page, rects: p.rects, doc: S.current.docRef, markId: m.id, color: cardColorOf(color) }, undefined, 60 + Math.ceil(p.text.length / 34) * 18);
+    const start = passageBox(p);
     change(mark, board((b) => ({ ...b, excerpts: [...b.excerpts, c] })));
     showCard(c.id);
+    if (start) fly(() => cardEl(c.id), start);
   };
 
   /* ---------------------------------------------------------------- comments beside the pages */
@@ -601,14 +647,14 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     const first = el?.querySelector('.pdf-slice.sq');
     if (el && first) el.scrollTop += first.getBoundingClientRect().top - y;
   };
-  const endSqueeze = () => {
+  const endSqueeze = () => runSqueeze((squeeze.current?.k ?? 1) < 0.6);
+  const runSqueeze = (shut: boolean, ms = 170) => {
     const s = squeeze.current, el = scroller.current;
     if (!s || !el) return;
-    const shut = s.k < 0.6;
     const from = s.k, t0 = performance.now();
     const top = el.querySelector('.pdf-slice.sq')?.getBoundingClientRect().top ?? 0;
     const run = () => {
-      const t = Math.min(1, (performance.now() - t0) / 170);
+      const t = Math.min(1, (performance.now() - t0) / ms);
       const e = 1 - (1 - t) ** 3;
       setK(from + ((shut ? 0 : 1) - from) * e);
       holdTop(top);
@@ -621,6 +667,25 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       pagesEl.current?.style.removeProperty('--k');
     };
     requestAnimationFrame(run);
+  };
+  /** fold a part away, or open a crease, so that one sees the paper move; the crease stays where it is */
+  const foldAway = (range: Fold) => {
+    const top = spotY(scroller.current!, Math.floor(range[0]) + 1, range[0] % 1);
+    const view = scroller.current!.getBoundingClientRect();
+    if (squeeze.current || calm() || top === null || top < view.top) return refold([...S.current.folds, range], range[0] - 0.001 > 0 ? range[0] - 0.001 : range[1] + 0.001);
+    flushSync(() => setSq(range));
+    squeeze.current = { range, H: 1, k: 1 };
+    runSqueeze(true, 260);
+  };
+  const openFold = (range: Fold, crease: Element) => {
+    const rest = S.current.folds.filter(([a]) => Math.abs(a - range[0]) > 0.001);
+    if (squeeze.current || calm()) return refold(rest, range[0] > 0 ? range[0] : range[1]);
+    const y = crease.getBoundingClientRect().top;
+    pagesEl.current?.style.setProperty('--k', '0');
+    flushSync(() => (setFolds(rest), setSq(range)));
+    holdTop(y);
+    squeeze.current = { range, H: 1, k: 0 };
+    runSqueeze(false, 260);
   };
   usePinchZoom(scroller, pagesEl, zoom, setZoom, [doc], 0.5, 4, {
     onLive: () => lines.current?.update(),
@@ -651,7 +716,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   /* ---------------------------------------------------------------- links */
   const lineColor = LINK_COLORS[0];
   /** what lies at a point: a card, a passage or spot in the PDF, or an empty place on the canvas */
-  const endAt = useCallback((x: number, y: number): LinkEnd | { canvas: { x: number; y: number } } | null => {
+  const endAt = useCallback((x: number, y: number, quick = false): LinkEnd | { canvas: { x: number; y: number } } | null => {
     const under = document.elementsFromPoint(x, y);
     const hit = <T extends HTMLElement>(q: string) => under.map((e) => e.closest<T>(q)).find((e) => e && bodyEl.current?.contains(e)) ?? null;
     const card = hit('.ws-card[data-x]');
@@ -668,37 +733,61 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     const on = [...(cur.marks ?? []), ...(home.excerpts ?? []).filter((e) => (e.doc ?? home.id) === cur.id), ...(cur.comments ?? []).map((k) => ({ ...k, text: k.quote }))].find((k) => k.page === n && inRects(k.rects, px, py));
     const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
     if (on) return { doc: docRef, page: n, x: r4(px), y: r4(on.rects![0][1]), rects: on.rects, text: on.text || undefined };
-    return { doc: docRef, page: n, x: r4(px), y: r4(py), text: new TextPicker(pageEl).lineAt(x, y) || undefined };
+    return { doc: docRef, page: n, x: r4(px), y: r4(py), text: (!quick && new TextPicker(pageEl).lineAt(x, y)) || undefined };
   }, []);
-  const join = (a: LinkEnd, to: LinkEnd | { canvas: { x: number; y: number } } | null) => {
-    if (!to) return;
+  /** the string's free end goes to a point; a card, highlight or passage there pulls it in */
+  const aim = (from: LinkEnd | null, x: number, y: number) => {
+    const to = endAt(x, y, true);
+    const self = from && to && 'card' in from && 'card' in to && from.card === to.card;
+    lines.current?.aim(x, y, !to || self ? null : 'canvas' in to ? 'note' : 'card' in to || to.rects?.length ? to : null);
+  };
+  /** make the link; false = there is nothing to link to */
+  const join = (a: LinkEnd, to: LinkEnd | { canvas: { x: number; y: number } } | null): boolean => {
+    if (!to) return false;
     const id = uid('l');
     if ('canvas' in to) {
       // let go on the empty canvas: a new note at the end of the line (a mind map grows this way)
       const c = newCard({ kind: 'note' }, { x: to.canvas.x - (('card' in a) ? CARD_W / 2 : 10), y: to.canvas.y - 12 });
-      return putCard(c, (b) => addLink(b, { id, a, b: { card: c.id }, color: lineColor }));
+      putCard(c, (b) => addLink(b, { id, a, b: { card: c.id }, color: lineColor }));
+      return true;
     }
     const link: WsLink = { id, a, b: to, color: lineColor };
-    if (addLink({ excerpts: [], groups: [], links: [] }, link).links.length) editBoard((b) => addLink(b, link));
+    if (!addLink({ excerpts: [], groups: [], links: [] }, link).links.length) return false;
+    editBoard((b) => addLink(b, link));
+    return true;
   };
-  /** drag a line from `from`; a tap instead remembers it and the next tap makes the link */
+  /** the string is let go at a point. The link tool goes back to its place after one link (⇧ keeps it in hand) */
+  const land = (from: LinkEnd, x: number, y: number, back: PdfTool, keep: boolean) => {
+    const ok = join(from, endAt(x, y));
+    lines.current?.drop(ok ? 'land' : 'back');
+    setPending(null);
+    setTool(back === 'link' ? (keep ? 'link' : 'select') : back);
+    // the click that follows must not press what lies under the end
+    const eat = (ev: Event) => (ev.stopPropagation(), ev.preventDefault());
+    window.addEventListener('click', eat, { capture: true, once: true });
+    window.setTimeout(() => window.removeEventListener('click', eat, true), 60);
+  };
+  /** drag a string from `from`; after a tap it stays on the cursor until the next one */
   const startLink = (from: LinkEnd, e: PointerEvent, back: PdfTool = S.current.tool) => {
     const id = e.pointerId, sx = e.clientX, sy = e.clientY;
+    const knob = (e.target as Element).closest?.('.wc-knob');
     let moved = false;
     const mv = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+      if (!moved) lines.current?.hold({ from, color: lineColor, x: sx, y: sy });
       moved = true;
-      setLive({ from, to: [ev.clientX, ev.clientY], color: lineColor });
+      aim(from, ev.clientX, ev.clientY);
     };
     const end = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
       window.removeEventListener('pointermove', mv);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
-      setLive(null);
-      if (ev.type === 'pointercancel') return;
-      if (moved) return join(from, endAt(ev.clientX, ev.clientY));
+      if (ev.type === 'pointercancel') return lines.current?.drop('back');
+      if (moved) return land(from, ev.clientX, ev.clientY, back, ev.shiftKey);
+      implode(knob);
+      lines.current?.hold({ from, color: lineColor, x: sx, y: sy, loose: ev.pointerType === 'touch' });
       setPending({ end: from, back });
       setTool('link');
     };
@@ -706,14 +795,44 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
   };
-  /** "Link" in a menu: this passage is one end, the next tap the other */
-  const linkFrom = (p: { page: number; rects: PageRect[]; text: string }) => {
-    setPending({ end: { doc: docRef, page: p.page, x: p.rects[0]?.[0] ?? 0.5, y: p.rects[0]?.[1] ?? 0, rects: p.rects, text: p.text || undefined }, back: tool === 'link' ? 'select' : tool });
+  /** "Link" in a menu: the button pops, and the string from this passage hangs on the cursor until the next click */
+  const linkFrom = (p: { page: number; rects: PageRect[]; text: string }, btn: Element) => {
+    const end: LinkEnd = { doc: docRef, page: p.page, x: p.rects[0]?.[0] ?? 0.5, y: p.rects[0]?.[1] ?? 0, rects: p.rects, text: p.text || undefined };
+    const at = implode(btn) ?? hand.current;
+    lines.current?.hold({ from: end, color: lineColor, x: at.x, y: at.y, loose: hand.current.type === 'touch' });
+    setPending({ end, back: tool === 'link' ? 'select' : tool });
     setTool('link');
     setMarkMenu(null);
     clearPick();
     if (!S.current.wsOpen) setWsOpen(true);
   };
+  /** where the pointer is: a carried string hangs there */
+  const hand = useRef({ x: 0, y: 0, type: 'touch' });
+  useEffect(() => {
+    if (!active) return;
+    const f = (e: PointerEvent) => {
+      hand.current = { x: e.clientX, y: e.clientY, type: e.pointerType };
+      if (e.type === 'pointermove' && e.pointerType !== 'touch' && S.current.tool === 'link' && !e.buttons) aimRef.current(S.current.pending?.end ?? null, e.clientX, e.clientY);
+    };
+    window.addEventListener('pointermove', f);
+    window.addEventListener('pointerdown', f, true);
+    return () => {
+      window.removeEventListener('pointermove', f);
+      window.removeEventListener('pointerdown', f, true);
+    };
+  }, [active]);
+  const aimRef = useRef(aim);
+  aimRef.current = aim;
+  // the link tool without a start yet: a loose end on the cursor. Leaving the tool lets the string spring back
+  const linkBtn = useRef<HTMLButtonElement>(null);
+  const wasLink = useRef(false);
+  useEffect(() => {
+    const on = tool === 'link';
+    if (on && !pending && hand.current.type !== 'touch') lines.current?.hold({ from: null, color: lineColor, x: hand.current.x, y: hand.current.y });
+    if (!on) lines.current?.drop('back');
+    if (!on && wasLink.current && !calm()) linkBtn.current?.firstElementChild?.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.25)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
+    wasLink.current = on;
+  }, [tool, pending, lineColor]);
 
   /* ---------------------------------------------------------------- tools on the pages (mouse, finger and Pencil alike) */
   /** a tap on a page: what is there? */
@@ -728,12 +847,47 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     if (c) setCmActive(c.id);
   };
 
+  /** a double click on a card or a marked passage takes a link string from it */
+  const firstTap = useRef({ key: '', t: 0, x: 0, y: 0 });
+  const doubleTap = (e: PointerEvent, target: Element): LinkEnd | null => {
+    const was = firstTap.current, t = performance.now();
+    firstTap.current = { key: '', t: 0, x: 0, y: 0 };
+    if (tool !== 'select' || e.altKey || e.shiftKey || e.metaKey || e.ctrlKey || e.pointerType === 'pen') return null;
+    const field = !!target.closest('textarea');
+    if (target.closest('button, input, a, audio, video, iframe, .lnk-layer, .cm-block, .cm-side, .ws-head, .pdf-dock, .wc-bar')) return null;
+    const end = endAt(e.clientX, e.clientY, true);
+    const key = !end || 'canvas' in end ? '' : 'card' in end ? end.card : end.rects?.length ? `${end.page}:${end.rects[0]}` : '';
+    if (!key) return null;
+    if (key === was.key && t - was.t < 420 && Math.hypot(e.clientX - was.x, e.clientY - was.y) < (e.pointerType === 'touch' ? 28 : 10)) return end as LinkEnd;
+    // in a note that is being written on, a double click picks a word
+    if (!field) firstTap.current = { key, t, x: e.clientX, y: e.clientY };
+    return null;
+  };
+  /** the scissors: a box, or a line drawn around it */
+  const drawCut = ui[CUT_MODE] === 'draw';
+  const morph = useRef(0);
+  const cutReady = (pageEl: HTMLElement, n: number, r: PageRect, round: boolean) => {
+    const b = pageEl.getBoundingClientRect();
+    setOvers({ [n]: { kind: 'area', rects: [r], round } });
+    setSel({ text: '', page: n, rects: [r], area: true, round, at: new DOMRect(b.left + r[0] * b.width, b.top + r[1] * b.height, r[2] * b.width, r[3] * b.height) });
+  };
   const gesture = useRef<(e: PointerEvent) => void>(() => undefined);
   gesture.current = (e) => {
     front = me.current;
     const target = e.target as Element;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (target.closest('button, input, textarea, a, .lnk-layer, .cm-block, .excerpt-pop, .cm-side, .ws-head')) return;
+    const twice = doubleTap(e, target);
+    if (twice) {
+      e.preventDefault();
+      e.stopPropagation();
+      (document.activeElement as HTMLElement | null)?.closest('textarea')?.blur();
+      window.getSelection()?.removeAllRanges();
+      setMarkMenu(null);
+      setCards([]);
+      return startLink(twice, e, 'select');
+    }
+    // with a string in hand a click always lands it, also on the buttons of a card
+    if (!(pending && target.closest('.ws-card, .pdf-page')) && target.closest('button, input, textarea, a, .lnk-layer, .cm-block, .excerpt-pop, .cm-side, .ws-head, .pdf-dock')) return;
     setMarkMenu(null);
     setLinkSel(null);
     if (!cmFresh) setCmActive(null);
@@ -775,11 +929,9 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       if (!from) return;
       if (pending) {
         const p = pending;
-        return own(() => undefined, (_m, x, y, cancelled) => {
-          if (cancelled) return;
-          setPending(null);
-          setTool(p.back === 'link' ? 'link' : p.back);
-          join(p.end, endAt(x, y));
+        // a finger may scroll to the place first: the browser then cancels the tap and the string stays in hand
+        return own((x, y) => aim(p.end, x, y), (_m, x, y, cancelled) => {
+          if (!cancelled) land(p.end, x, y, p.back, e.shiftKey);
         });
       }
       if ('canvas' in from) return;
@@ -795,13 +947,21 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       if (!a || 'canvas' in a || (inWs && t === 'select')) return;
       if (e.pointerType === 'touch' && pencilWasSeen()) return;
       const side = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest('.ws-scroll');
-      const mv = (ev: PointerEvent) => ev.pointerId === id && setLive(!inWs && side(ev.clientX, ev.clientY) ? { from: a, to: [ev.clientX, ev.clientY], color: penColor } : inWs && !side(ev.clientX, ev.clientY) ? { from: a, to: [ev.clientX, ev.clientY], color: penColor } : null);
+      let across = false;
+      const mv = (ev: PointerEvent) => {
+        if (ev.pointerId !== id) return;
+        const now = side(ev.clientX, ev.clientY) !== inWs;
+        if (now && !across) lines.current?.hold({ from: a, color: penColor, x: ev.clientX, y: ev.clientY });
+        if (!now && across) lines.current?.drop('back');
+        across = now;
+        if (now) aim(a, ev.clientX, ev.clientY);
+      };
       const up = (ev: PointerEvent) => {
         if (ev.pointerId !== id) return;
         window.removeEventListener('pointermove', mv, true);
         window.removeEventListener('pointerup', up, true);
         window.removeEventListener('pointercancel', up, true);
-        setLive(null);
+        lines.current?.drop(ev.type === 'pointercancel' ? 'back' : 'land');
         if (ev.type === 'pointercancel') return;
         const b = endAt(ev.clientX, ev.clientY);
         const crossed = side(ev.clientX, ev.clientY) !== inWs;
@@ -843,6 +1003,63 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
         },
       );
     }
+    // the eraser also takes highlights away (strokes: InkSurface)
+    if (t === 'eraser') {
+      if (e.pointerType === 'touch' && pencilWasSeen()) return;
+      const rubbed = new Set<string>();
+      const rub = (ev: PointerEvent) => {
+        if (ev.pointerId !== id) return;
+        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('.pdf-page');
+        if (!over) return;
+        const [px, py] = inPage(over, ev.clientX, ev.clientY);
+        for (const m of cur.marks ?? [])
+          if (m.page === Number(over.dataset.page) && !rubbed.has(m.id) && inRects(m.rects, px, py)) {
+            rubbed.add(m.id);
+            over.querySelectorAll(`[data-m="${m.id}"]`).forEach((s) => s.classList.add('rub'));
+          }
+      };
+      const up = (ev: PointerEvent) => {
+        if (ev.pointerId !== id) return;
+        window.removeEventListener('pointermove', rub);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        if (!rubbed.size) return;
+        if (ev.type === 'pointercancel') return bodyEl.current?.querySelectorAll('.pmark.rub').forEach((s) => s.classList.remove('rub'));
+        change({ id: cur.id, fn: (i) => ({ marks: i.marks?.filter((m) => !rubbed.has(m.id)) }) });
+      };
+      rub(e);
+      window.addEventListener('pointermove', rub);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+      return;
+    }
+    if (t === 'area' && drawCut) {
+      const line = [inPage(pageEl, x0, y0) as [number, number]];
+      return own(
+        (x, y) => {
+          const [px, py] = inPage(pageEl, x, y);
+          line.push([Math.max(0, Math.min(1, px)), Math.max(0, Math.min(1, py))]);
+          setOvers({ [n]: { kind: 'area', rects: [], line: [...line] } });
+        },
+        (moved, _x, _y, cancelled) => {
+          const s = moved && !cancelled ? cutShape(line) : null;
+          if (!s) return setOvers({});
+          // the line settles into its shape
+          const t0 = performance.now(), run = ++morph.current;
+          const stepTo = () => {
+            if (run !== morph.current) return;
+            const k = calm() ? 1 : Math.min(1, (performance.now() - t0) / 260);
+            const q = 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
+            if (k < 1) {
+              setOvers({ [n]: { kind: 'area', rects: [], line: s.from.map((p, i) => [p[0] + (s.to[i][0] - p[0]) * q, p[1] + (s.to[i][1] - p[1]) * q]) } });
+              return void requestAnimationFrame(stepTo);
+            }
+            cutReady(pageEl, n, s.rect, s.round);
+          };
+          stepTo();
+        },
+      );
+    }
     if (t === 'area') {
       const [ax, ay] = inPage(pageEl, x0, y0);
       const rect = (x: number, y: number): PageRect => {
@@ -854,8 +1071,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
         (moved, x, y, cancelled) => {
           const r = rect(x, y).map((v) => Math.round(v * 1e4) / 1e4) as PageRect;
           if (!moved || cancelled || r[2] < 0.015 || r[3] < 0.008) return setOvers({});
-          const b = pageEl.getBoundingClientRect();
-          setSel({ text: '', page: n, rects: [r], area: true, at: new DOMRect(b.left + r[0] * b.width, b.top + r[1] * b.height, r[2] * b.width, r[3] * b.height) });
+          cutReady(pageEl, n, r, false);
         },
       );
     }
@@ -891,7 +1107,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
           setOvers({});
           if (!moved || cancelled) return;
           const f = range(ny);
-          if (f[1] - f[0] > 0.02) refold([...S.current.folds, f], f[0] - 0.001 > 0 ? f[0] - 0.001 : f[1] + 0.001);
+          if (f[1] - f[0] > 0.02) foldAway(f);
         },
       );
     }
@@ -905,39 +1121,74 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   }, [home.fileId]);
 
   /** drag the "Excerpt" button (or a cut-out) onto the workspace: follows mouse, finger and Pencil */
-  const [ghost, setGhost] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [ghost, setGhost] = useState<{ x: number; y: number; text: string; tilt: number } | null>(null);
+  const ghostEl = useRef<HTMLDivElement>(null);
   const dragOut = (e: RPointerEvent, p: Picked, extra: Partial<Excerpt> = {}) => {
     e.preventDefault();
     const id = e.pointerId, x0 = e.clientX, y0 = e.clientY;
-    let moved = false;
+    const btn = e.currentTarget as HTMLElement;
+    let moved = false, px = x0, tilt = 0;
     const mv = (ev: PointerEvent) => {
       if (ev.pointerId !== id || (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6)) return;
-      if (!moved) setWsOpen(true);
+      // the button pops and the card is in your hand; it leans into the movement
+      if (!moved) setWsOpen(true), implode(btn);
       moved = true;
-      setGhost({ x: ev.clientX, y: ev.clientY, text: p.text || 'Cut-out' });
+      tilt = tilt * 0.7 + Math.max(-7, Math.min(7, (ev.clientX - px) * 0.5)) * 0.3;
+      px = ev.clientX;
+      setGhost({ x: ev.clientX, y: ev.clientY, text: p.text || 'Cut-out', tilt });
     };
     const end = (ev: PointerEvent) => {
       if (ev.pointerId !== id) return;
       window.removeEventListener('pointermove', mv);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
-      setGhost(null);
-      if (ev.type === 'pointercancel') return;
-      setMarkMenu(null);
-      if (!moved) return void addExcerpt(p, undefined, extra);
+      const held = ghostEl.current?.getBoundingClientRect() ?? null;
+      if (ev.type === 'pointercancel') return setGhost(null);
+      if (!moved) return implode(btn), setMarkMenu(null), void addExcerpt(p, undefined, extra);
       const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.ws-scroll');
       if (over && wsApi.current) {
         const w = wsApi.current.toWorld(ev.clientX, ev.clientY);
-        void addExcerpt(p, { x: w.x - CARD_W / 2, y: w.y - 16 }, extra);
-      }
+        void addExcerpt(p, { x: w.x - CARD_W / 2, y: w.y - 16 }, extra, held);
+      } else vanish(ghostEl.current);
+      setGhost(null);
+      setMarkMenu(null);
     };
     window.addEventListener('pointermove', mv);
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
   };
 
+  /* ---------------------------------------------------------------- the tour and the ? */
+  const [help, setHelp] = useState(false);
+  /** how much there was to undo when the tour began */
+  const [tour, setTour] = useState<{ depth: number; n: number } | null>(null);
+  const startTour = () => {
+    setHelp(false);
+    setWsOpen(true);
+    pick('select');
+    setTour({ depth: undoStack.current.length, n: Date.now() });
+  };
+  const endTour = (undoIt: boolean) => {
+    const from = tour?.depth ?? 0;
+    setTour(null);
+    setUi(TOUR, 'done');
+    if (!undoIt) return;
+    pick('select');
+    setFolds([]);
+    while (undoStack.current.length > from) undo();
+    redoStack.current = [];
+  };
+  const firstTime = ui[TOUR] !== 'done';
+  useEffect(() => {
+    if (!firstTime || !active || !doc || tour) return;
+    const t = window.setTimeout(() => isFront() && startTour(), 900);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstTime, active, doc]);
+
   /* ---------------------------------------------------------------- keys, Pencil, ⌘K */
   const pick = (t: PdfTool) => {
+    morph.current++;
     setTool(t);
     setPending(null);
     clearPick();
@@ -957,18 +1208,21 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       if (e.key === 'Escape' && (tool !== 'select' || pending || sel || linkSel || cards.length)) return e.preventDefault(), pick('select'), setLinkSel(null), setCards([]);
       if (e.key === 'Backspace' || e.key === 'Delete') {
         if (linkSel) return e.preventDefault(), editBoard((b) => ({ ...b, links: b.links.filter((l) => l.id !== linkSel) })), setLinkSel(null);
-        if (cards.length) return e.preventDefault(), editBoard((b) => removeCards(b, cards)), setCards([]);
+        if (cards.length) return e.preventDefault(), cards.forEach((c) => vanish(cardEl(c))), editBoard((b) => removeCards(b, cards)), setCards([]);
       }
     },
     cmd: (c) => {
       if (!isFront()) return;
-      if (c.cmd === 'tool') pick(c.tool);
+      if (c.cmd === 'tool') c.cut && setUi(CUT_MODE, c.cut), pick(c.tool);
+      else if (c.cmd === 'tour') startTour();
+      else if (c.cmd === 'help') setHelp(true);
       else if (c.cmd === 'workspace') setWsOpen((o) => !o);
       else if (c.cmd === 'annotations') onlyAnnotations();
       else if (c.cmd === 'unfold') refold([]);
       else if (c.cmd === 'add') add(c.what);
       else if (c.cmd === 'addDoc') add('pdf');
       else if (c.cmd === 'toNote') toNote();
+      else if (c.cmd === 'dock') setUi(DOCK_OFF, ui[DOCK_OFF] === '1' ? '0' : '1');
     },
     paste: (e) => {
       if (!isFront() || !wsOpen || (e.target as HTMLElement).closest?.('input,textarea,[contenteditable]')) return;
@@ -1051,26 +1305,46 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
 
   const mark = markMenu && cur.marks?.find((m) => m.id === markMenu.id);
   const popAt = (r: DOMRect, w = 190): CSSProperties => ({ left: Math.max(w, Math.min(r.left + r.width / 2, window.innerWidth - w)), top: r.bottom + 62 > window.innerHeight ? Math.max(8, r.top - 52) : r.bottom + 10 });
+  const cursor = toolCursor(tool, tool === 'marker' ? markerColor : penColor);
   const TOOLS: [PdfTool, string, string][] = [
     ['select', 'hand', 'Read and select text (V) — the Apple Pencil still draws'],
     ['marker', 'marker', 'Highlighter: marks the words you drag over (M)'],
     ['pen', 'pen', 'Pen (P) — a line from the PDF to a card links them'],
-    ['eraser', 'eraser', 'Eraser: drag over strokes (E)'],
-    ['area', 'scissors', 'Cut out a figure or area (X)'],
-    ['link', 'link', 'Link: drag from anything to anything (L)'],
+    ['eraser', 'eraser', 'Eraser: drag over strokes and highlights (E)'],
+    ['area', drawCut ? 'cutLoop' : 'scissors', `Cut out: ${drawCut ? 'draw around a figure' : 'drag a box'} (X). Click again to switch`],
+    ['link', 'link', 'Link: click one thing, then the other (L). ⇧ keeps the string in hand'],
   ];
 
-  return (
-    <div data-ask-item={cur.id} ref={viewEl} className={`pdf-view tool-${tool} ${wsOpen ? 'with-ws' : ''}`}>
-      <div className="view-toolbar">
-        <div className="tb-group">
-          {TOOLS.map(([t, icon, label]) => (
-            <button key={t} className={`tb-btn ${tool === t ? 'on' : ''}`} title={label} aria-label={label.split(/[:(—]/)[0].trim()} aria-pressed={tool === t} onClick={() => pick(t)}>
-              <Icon name={icon} size={16} />
-            </button>
-          ))}
-          {(tool === 'pen' || tool === 'marker' || (tool === 'select' && pencil)) && (
-            <span className="tb-swatches">
+  const dock = ui[DOCK_OFF] !== '1';
+  const touchy = pencil || matchMedia('(pointer: coarse)').matches;
+  const toolBtn = (id: PdfTool) => {
+    const [t, icon, label] = TOOLS.find((x) => x[0] === id)!;
+    return (
+      <button
+      key={t}
+      ref={t === 'link' ? linkBtn : undefined}
+      className={`tb-btn ${tool === t ? 'on' : ''} ${t === 'link' && tool === t ? 'taken' : ''}`}
+      title={label}
+      aria-label={label.split(/[:(—]/)[0].trim()}
+      aria-pressed={tool === t}
+      onClick={(e) => {
+        if (t === 'area' && tool === 'area') {
+          setUi(CUT_MODE, drawCut ? 'box' : 'draw');
+          return clearPick();
+        }
+        if (t !== 'link') return pick(t);
+        // the link tool is taken out of the bar; a click on its empty place puts it back
+        if (tool === 'link') return pick(pending && pending.back !== 'link' ? pending.back : 'select');
+        implode(e.currentTarget);
+        pick('link');
+      }}
+    >
+      <Icon name={icon} size={16} />
+</button>
+    );
+  };
+  const swatches = (tool === 'pen' || tool === 'marker' || (tool === 'select' && pencil)) && (
+    <span className="tb-swatches">
               {(tool === 'marker' ? MARK_COLORS : PEN_COLORS).map((c) => (
                 <button
                   key={c}
@@ -1080,16 +1354,49 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
                   onClick={() => (tool === 'marker' ? setMarkerColor(c) : setPenColor(c))}
                 />
               ))}
-            </span>
-          )}
-          <button className="tb-btn" title="Undo (⌘Z)" aria-label="Undo" onClick={undo}>
+    </span>
+  );
+  const cutModes = tool === 'area' && (
+    <span className="cut-modes" role="radiogroup" aria-label="How to cut out">
+      {([['box', 'boxDash', 'Box'], ['draw', 'loop', 'Draw']] as const).map(([m, icon, label]) => (
+        <button key={m} role="radio" aria-checked={drawCut === (m === 'draw')} className={drawCut === (m === 'draw') ? 'on' : ''} title={m === 'box' ? 'Drag a box around a figure' : 'Draw a line around it: it becomes a rectangle or a circle'} onClick={() => (setUi(CUT_MODE, m), clearPick())}>
+          <Icon name={icon} size={15} /> {label}
+        </button>
+      ))}
+    </span>
+  );
+  const undoBtn = (
+    <button className="tb-btn" title="Undo (⌘Z)" aria-label="Undo" onClick={undo}>
             <Icon name="undo" size={16} />
           </button>
-        </div>
-        <div className="tb-group">
-          <button data-pop-toggle className={`tb-btn ${folds.length || tool === 'fold' ? 'on' : ''}`} title="Squeeze the PDF: fold parts away, show only what you marked" aria-label="Squeeze the PDF" onClick={(e) => setMenu(menu?.kind === 'fold' ? null : { kind: 'fold', at: e.currentTarget.getBoundingClientRect() })}>
+  );
+  const redoBtn = (
+    <button className="tb-btn" title="Redo (⇧⌘Z)" aria-label="Redo" onClick={redo}>
+      <Icon name="redo" size={16} />
+    </button>
+  );
+  const squeezeBtn = (
+    <button data-pop-toggle className={`tb-btn ${folds.length || tool === 'fold' ? 'on' : ''}`} title="Squeeze the PDF: fold parts away, show only what you marked" aria-label="Squeeze the PDF" onClick={(e) => setMenu(menu?.kind === 'fold' ? null : { kind: 'fold', at: e.currentTarget.getBoundingClientRect() })}>
             <Icon name="squeeze" size={16} />
           </button>
+  );
+
+  return (
+    <div data-ask-item={cur.id} ref={viewEl} className={`pdf-view tool-${tool} ${wsOpen ? 'with-ws' : ''} ${pending ? 'carrying' : ''}`} style={{ ['--cur' as string]: cursor } as CSSProperties}>
+      <div className="view-toolbar">
+        <div className="tb-group">
+          {!dock && (
+            <>
+              {TOOLS.map((t) => toolBtn(t[0]))}
+              {swatches}
+              {cutModes}
+              {undoBtn}
+              {redoBtn}
+            </>
+          )}
+        </div>
+        <div className="tb-group">
+          {!dock && squeezeBtn}
           <button className="tb-btn" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>
             <Icon name="zoomOut" size={16} />
           </button>
@@ -1114,6 +1421,9 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
           </span>
           <AskButton target={{ kind: 'item', id: cur.id }} page={page} label="Ask Claude about this PDF" />
           <CommentsToggle item={cur} />
+          <button className={`tb-btn pdf-help ${help ? 'on' : ''}`} title="What you can do here, in short clips" aria-label="What you can do here" onClick={() => setHelp(true)}>
+            <Icon name="help" size={16} />
+          </button>
           <button className={`tb-btn ws-toggle ${wsOpen ? 'on' : ''}`} title="Workspace: excerpts, notes and links beside the PDF" aria-label="Workspace" onClick={() => setWsOpen((o) => !o)}>
             <Icon name="columns" size={16} />
             {excerpts.length > 0 && <span className="ws-count">{excerpts.length}</span>}
@@ -1121,7 +1431,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
         </div>
       </div>
       <AskRow target={{ kind: 'item', id: cur.id }} />
-      <div className={`pdf-body ${narrow ? 'narrow' : ''}`} ref={bodyEl}>
+      <div className={`pdf-body ${narrow ? 'narrow' : ''} ${dock ? 'has-dock' : ''}`} ref={bodyEl}>
         <div className="pdf-col">
           {docs.length > 1 && (
             <div className="ws-docs" role="tablist" aria-label="PDFs on this workspace">
@@ -1157,7 +1467,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
               {doc &&
                 rows.map((r) =>
                   r.kind === 'fold' ? (
-                    <button key={r.key} className="pdf-fold" data-from={r.from} data-to={r.to} style={{ width: (sizes[Math.min(sizes.length - 1, Math.floor(r.from))]?.w ?? baseW) * scale }} onClick={() => refold(folds.filter(([a]) => Math.abs(a - r.from) > 0.001), r.from > 0 ? r.from : r.to)} title="Show this part again">
+                    <button key={r.key} className="pdf-fold" data-from={r.from} data-to={r.to} style={{ width: (sizes[Math.min(sizes.length - 1, Math.floor(r.from))]?.w ?? baseW) * scale }} onClick={(e) => openFold([r.from, r.to], e.currentTarget)} title="Show this part again">
                       <span>{foldLabel([r.from, r.to])}</span>
                     </button>
                   ) : (
@@ -1203,6 +1513,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
               groups={groups}
               ink={home.wsInk ?? NONE}
               tool={inkTool}
+              carrying={!!pending}
               inkColor={tool === 'marker' ? markerColor : penColor}
               selected={cards}
               focus={focusCard}
@@ -1221,8 +1532,16 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
                 const i = data.items.find((x) => x.id === id);
                 if (i && id !== home.id) putCard(newCard({ kind: 'link', itemId: id, text: i.title }, at));
               }}
-              onAdd={(_, at) => addNote({ x: at.x - 12, y: at.y - 12 })}
-              onMenu={(at) => setMenu(menu?.kind === 'add' ? null : { kind: 'add', at })}
+              onTap={(at) => {
+                let id = '';
+                flushSync(() => (id = addNote({ x: at.x - 12, y: at.y - 14 })));
+                return id;
+              }}
+              onEmpty={dropEmpty}
+              onMenu={(at, pos) => {
+                if (tool === 'link' && pos) return pick('select');
+                setMenu(menu?.kind === 'add' && !pos ? null : { kind: 'add', at, pos });
+              }}
               onStopRecording={() => void stopRecording()}
               onInk={(next) => {
                 if (inkLink.current && next.length > (S.current.home.wsInk?.length ?? 0)) return;
@@ -1240,7 +1559,6 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
           threads={threads}
           docId={cur.id}
           homeId={home.id}
-          live={live}
           selected={linkSel}
           canPick={tool === 'select'}
           onSelect={(id) => (setLinkSel(id), setCards([]))}
@@ -1249,38 +1567,85 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
           onDelete={(id) => (setLinkSel(null), editBoard((b) => ({ ...b, links: b.links.filter((l) => l.id !== id) })))}
           labelOf={(n) => endLabel(n, excerpts, titleOf)}
         />
-        {(pending || tool === 'fold' || tool === 'area') && !sel && (
-          <div className="pdf-hint" role="status">
-            {pending ? `From ${'card' in pending.end ? `“${cardTitle(excerpts.find((e) => 'card' in pending.end && e.id === pending.end.card) ?? newCard({ kind: 'note' }, { x: 0, y: 0 }), titleOf)}”` : `page ${pending.end.page}`}: now tap where the link leads` : tool === 'fold' ? 'Drag over the part to fold away' : 'Drag a box around a figure'}
+        {dock && (
+          <Dock
+            host={bodyEl}
+            at={ui[DOCK_AT]}
+            middle={wsOpen && !narrow ? (1 - wsShare) / 2 : 0.5}
+            onMove={(at) => setUi(DOCK_AT, at)}
+            keepOpen={tool === 'eraser' || tool === 'area' || tool === 'fold' || menu?.kind === 'fold'}
+            main={
+              <>
+                {toolBtn('select')}
+                {toolBtn('marker')}
+                {toolBtn('pen')}
+                {toolBtn('link')}
+                <button className="tb-btn" data-pop-toggle title="Add a note, picture, recording, link or document" aria-label="Add something" onClick={(e) => setMenu(menu?.kind === 'add' ? null : { kind: 'add', at: e.currentTarget.getBoundingClientRect() })}>
+                  <Icon name="plus" size={16} />
+                </button>
+              </>
+            }
+            extra={
+              <>
+                {toolBtn('eraser')}
+                {toolBtn('area')}
+                {squeezeBtn}
+                {undoBtn}
+                {redoBtn}
+              </>
+            }
+            colors={swatches || cutModes}
+          />
+        )}
+        {(pending || tool === 'fold' || tool === 'area' || tool === 'link') && !sel && (
+          <div className={`pdf-hint ${tool === 'link' || (tool === 'area' && dock) ? 'for-link' : ''}`} role="status">
+            {pending ? `From ${'card' in pending.end ? `“${cardTitle(excerpts.find((e) => 'card' in pending.end && e.id === pending.end.card) ?? newCard({ kind: 'note' }, { x: 0, y: 0 }), titleOf)}”` : `page ${pending.end.page}`}: now tap where the link leads` : tool === 'fold' ? 'Drag over the part to fold away' : tool === 'link' ? 'Tap what the link starts from' : drawCut ? 'Draw a line around a figure' : 'Drag a box around a figure'}
             <button onClick={() => pick(pending ? (pending.back === 'link' ? 'select' : pending.back) : 'select')}>{pending ? 'Cancel' : 'Done'}</button>
           </div>
         )}
       </div>
+      {tour && active && (
+        <Tour
+          key={tour.n}
+          host={viewEl}
+          touch={touchy}
+          dock={dock}
+          tried={undoStack.current.length > tour.depth}
+          now={{ marks: cur.marks?.length ?? 0, excerpts: excerpts.filter((e) => e.kind === 'excerpt').length, notes: excerpts.filter((e) => e.kind === 'note').length, links: links.length, cuts: excerpts.filter((e) => e.page && e.fileId).length + (sel?.area ? 1 : 0), folds: folds.length, dock: ui[DOCK_AT] ?? '' }}
+          onEnd={endTour}
+        />
+      )}
+      {help && active && <Help touch={touchy} onTour={startTour} onClose={() => setHelp(false)} />}
       {sel &&
         active &&
         createPortal(
-          <div className="excerpt-pop" style={popAt(sel.at, 230)} role="toolbar" aria-label={sel.area ? 'Cut-out' : 'Selected words'}>
+          <div className={`excerpt-pop ${ghost ? 'held' : ''}`} style={popAt(sel.at, sel.area ? 200 : 262)} role="toolbar" aria-label={sel.area ? 'Cut-out' : 'Selected words'}>
             {!sel.area && (
               <span className="dots">
                 {MARK_COLORS.map((c) => (
-                  <button key={c} className="dot" style={{ background: c }} title="Highlight" aria-label={`Highlight ${c}`} onPointerDown={(e) => e.preventDefault()} onClick={() => (setMarkerColor(c), addMark(sel, c))} />
+                  <button key={c} className="dot" style={{ background: c }} title="Highlight" aria-label={`Highlight ${c}`} onPointerDown={(e) => e.preventDefault()} onClick={(e) => (implode(e.currentTarget), setMarkerColor(c), addMark(sel, c, true))} />
                 ))}
               </span>
             )}
             <button className="btn small primary drag" title="Put it on the workspace — tap, or drag it to its place" onPointerDown={(e) => dragOut(e, sel)}>
               <Icon name="columns" size={14} /> Excerpt
             </button>
-            <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={() => addComment_(sel)} title={`Comment  ${COMMENT_KEY}`}>
+            <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={(e) => (implode(e.currentTarget), addComment_(sel))} title={`Comment  ${COMMENT_KEY}`}>
               <CommentGlyph size={14} /> <span className="lb">Comment</span>
             </button>
             {openCm && (
-              <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={() => addSpot(openCm, sel)} title={`Put the comment “${openCm.text.slice(0, 60)}” on this passage too`}>
+              <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={(e) => (implode(e.currentTarget), addSpot(openCm, sel))} title={`Put the comment “${openCm.text.slice(0, 60)}” on this passage too`}>
                 + Same comment
               </button>
             )}
-            <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={() => linkFrom(sel)} title="Link this to a card or another passage">
+            <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={(e) => linkFrom(sel, e.currentTarget)} title="Link this to a card or another passage">
               <Icon name="link" size={14} /> <span className="lb">Link</span>
             </button>
+            {sel.area && (
+              <button className="btn small" title={sel.round ? 'Make it a rectangle' : 'Make it round'} aria-label={sel.round ? 'Make it a rectangle' : 'Make it round'} onClick={() => (setSel({ ...sel, round: !sel.round }), setOvers({ [sel.page]: { kind: 'area', rects: sel.rects, round: !sel.round } }))}>
+                <Icon name={sel.round ? 'boxDash' : 'circle'} size={14} />
+              </button>
+            )}
             {!sel.area && (
               <button
                 className="btn small ask-sel"
@@ -1297,7 +1662,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       {mark &&
         active &&
         createPortal(
-          <div className="excerpt-pop" style={popAt(markMenu!.at, 200)} role="toolbar" aria-label="Highlight">
+          <div className={`excerpt-pop ${ghost ? 'held' : ''}`} style={popAt(markMenu!.at, 200)} role="toolbar" aria-label="Highlight">
             <span className="dots">
               {MARK_COLORS.map((c) => (
                 <button key={c} className={`dot ${mark.color === c ? 'on' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} onClick={() => change({ id: cur.id, fn: (i) => ({ marks: i.marks?.map((m) => (m.id === mark.id ? { ...m, color: c } : m)) }) })} />
@@ -1312,13 +1677,13 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
                 <Icon name="columns" size={14} /> Excerpt
               </button>
             )}
-            <button className="btn small" onClick={() => (setMarkMenu(null), addComment_(mark))}>
+            <button className="btn small" onClick={(e) => (implode(e.currentTarget), setMarkMenu(null), addComment_(mark))}>
               <CommentGlyph size={14} /> <span className="lb">Comment</span>
             </button>
-            <button className="btn small" onClick={() => linkFrom(mark)}>
+            <button className="btn small" onClick={(e) => linkFrom(mark, e.currentTarget)}>
               <Icon name="link" size={14} /> <span className="lb">Link</span>
             </button>
-            <button className="btn small" aria-label="Remove the highlight" title="Remove the highlight" onClick={() => (setMarkMenu(null), change({ id: cur.id, fn: (i) => ({ marks: i.marks?.filter((m) => m.id !== mark.id) }) }))}>
+            <button className="btn small" aria-label="Remove the highlight" title="Remove the highlight" onClick={(e) => (implode(e.currentTarget), setMarkMenu(null), change({ id: cur.id, fn: (i) => ({ marks: i.marks?.filter((m) => m.id !== mark.id) }) }))}>
               <Icon name="trash" size={14} />
             </button>
           </div>,
@@ -1326,16 +1691,16 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
         )}
       {ghost &&
         createPortal(
-          <div className="ws-ghost" style={{ left: ghost.x, top: ghost.y, ['--xc' as string]: cardColorOf(markerColor) } as CSSProperties}>
+          <div className="ws-ghost" ref={ghostEl} style={{ left: ghost.x, top: ghost.y, ['--tilt' as string]: `${ghost.tilt.toFixed(1)}deg`, ['--xc' as string]: cardColorOf(markerColor) } as CSSProperties}>
             {ghost.text.length > 120 ? `${ghost.text.slice(0, 120)}…` : ghost.text}
           </div>,
           document.body,
         )}
-      {menu?.kind === 'add' && <AddMenu at={menu.at} hasCards={excerpts.length > 0} onClose={() => setMenu(null)} onPick={(w) => add(w, menu.at)} />}
-      {menu?.kind === 'fold' && <FoldMenu at={menu.at} touch={pencil || matchMedia('(pointer: coarse)').matches} folded={folds.length > 0} onClose={() => setMenu(null)} onAnnotations={onlyAnnotations} onSearch={(q) => void onlySearch(q)} onTool={() => pick('fold')} onUnfold={() => refold([])} />}
-      {menu?.kind === 'web' && <WebPop at={menu.at} onClose={() => setMenu(null)} onPick={(url, title) => putCard(newCard({ kind: 'link', url, text: title }))} />}
-      {menu?.kind === 'item' && <ItemPicker at={menu.at} title="Link to a document" filter={(i) => i.id !== home.id} onClose={() => setMenu(null)} onPick={(i) => putCard(newCard({ kind: 'link', itemId: i.id, text: i.title }))} />}
-      {menu?.kind === 'pdf' && <ItemPicker at={menu.at} title="Read another PDF alongside" filter={(i) => i.kind === 'pdf' && !docs.some((d) => d.id === i.id)} onClose={() => setMenu(null)} onPick={(i) => addDoc(i.id)} />}
+      {menu?.kind === 'add' && <AddMenu at={menu.at} hasCards={excerpts.length > 0} onClose={closeMenu} onPick={(w) => add(w, menu.at, menu.pos)} />}
+      {menu?.kind === 'fold' && <FoldMenu at={menu.at} touch={touchy} folded={folds.length > 0} onClose={closeMenu} onAnnotations={onlyAnnotations} onSearch={(q) => void onlySearch(q)} onTool={() => pick('fold')} onUnfold={() => refold([])} />}
+      {menu?.kind === 'web' && <WebPop at={menu.at} onClose={closeMenu} onPick={(url, title) => putCard(newCard({ kind: 'link', url, text: title }, menu.pos))} />}
+      {menu?.kind === 'item' && <ItemPicker at={menu.at} title="Link to a document" filter={(i) => i.id !== home.id} onClose={closeMenu} onPick={(i) => putCard(newCard({ kind: 'link', itemId: i.id, text: i.title }, menu.pos))} />}
+      {menu?.kind === 'pdf' && <ItemPicker at={menu.at} title="Read another PDF alongside" filter={(i) => i.kind === 'pdf' && !docs.some((d) => d.id === i.id)} onClose={closeMenu} onPick={(i) => addDoc(i.id)} />}
     </div>
   );
 }
