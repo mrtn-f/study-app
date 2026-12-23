@@ -28,6 +28,8 @@ interface Props {
   compact?: boolean;
   /** top right corner of the card (the Ask Claude button) */
   corner?: ReactNode;
+  /** small line above the question instead of the kind of card */
+  kicker?: string;
 }
 
 export function Md({ src, className, animate, onWiki, inline }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean }) {
@@ -62,7 +64,7 @@ export function sourceLabel(s: CardSource) {
   return [s.title, where].filter(Boolean).join(' › ') || 'Source';
 }
 
-export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, compact, corner }: Props) {
+export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, compact, corner, kicker }: Props) {
   const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : null);
   const [picked, setPicked] = useState<number[]>([]);
   const [hint, setHint] = useState(false);
@@ -164,7 +166,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
     <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''} ${corner ? 'has-corner' : ''}`}>
       {corner && <div className="cv-corner">{corner}</div>}
       <div className="cv-kicker">
-        <span>{label}</span>
+        <span>{kicker && card.type === 'basic' ? kicker : [kicker, label].filter(Boolean).join(' · ')}</span>
         {anySounds && !compact && (
           <button
             className={`cv-audio ${playing && sideSounds.includes(playing) ? 'playing' : ''} ${refused ? 'nudge' : ''}`}

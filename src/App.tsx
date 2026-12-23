@@ -4,12 +4,15 @@
  *   dusk      A · Rail: rail on the left + rounded stage. Start page A (cards) or, with settings.startStyle 'sidebar',
  *             B: the start page has its own sidebar (no rail) that morphs into the rail on the other pages
  *   launcher  B (was C2): a top bar with the wordmark and links
+ *   ribbed    C · Ribbed Glass: one sidebar for pages, files, notes and sets (components/SideShell.tsx)
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
 import { NavProvider, useNav, type Page } from './nav';
 import { Icon } from './components/Icon';
 import { StartA, StartB, StartC } from './pages/Start';
+import { StartD } from './pages/StartHome';
+import { SideShell } from './components/SideShell';
 import { LibraryPage } from './pages/Library';
 import { PagesPage } from './pages/Pages';
 import { PractisePage } from './pages/Practise';
@@ -39,9 +42,11 @@ import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design, StartStyle } from './types';
-import { THEMES, applyTheme, themeOf } from './lib/themes';
+import { THEMES, applyTheme, themeOf, withDesign } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 import { FindBar } from './components/FindBar';
+// last, so design C's layout comes after the pages' own styles
+import './styles/ribbed.css';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -150,6 +155,8 @@ function Shell() {
       </div>
     );
 
+  if (design === 'ribbed') return <SideShell>{page}</SideShell>;
+
   const bare = startStyle === 'sidebar' && nav.page === 'start';
   return (
     <div className={`shell ${design} start-${startStyle} page-${nav.page}`}>
@@ -162,7 +169,7 @@ function Shell() {
 function PageView({ page, design, startStyle, preview }: { page: Page; design: Design; startStyle: StartStyle; preview?: boolean }) {
   return (
     <>
-      {page === 'start' && (design === 'launcher' ? <StartC preview={preview} /> : startStyle === 'sidebar' ? <StartB /> : <StartA />)}
+      {page === 'start' && (design === 'launcher' ? <StartC preview={preview} /> : design === 'ribbed' ? <StartD /> : startStyle === 'sidebar' ? <StartB /> : <StartA />)}
       {page === 'library' && <LibraryPage />}
       {page === 'pages' && <PagesPage preview={preview} />}
       {page === 'flashcards' && <PractisePage mode="flashcards" />}
@@ -346,8 +353,9 @@ function DemoBar() {
     ['a', 'A1', { design: 'dusk', startStyle: 'cards' }],
     ['b', 'A2', { design: 'dusk', startStyle: 'sidebar' }],
     ['c', 'B', { design: 'launcher' }],
+    ['d', 'C', { design: 'ribbed' }],
   ];
-  const on = s.design === 'launcher' ? 'c' : s.startStyle === 'sidebar' ? 'b' : 'a';
+  const on = s.design === 'ribbed' ? 'd' : s.design === 'launcher' ? 'c' : s.startStyle === 'sidebar' ? 'b' : 'a';
   const reset = () => {
     try {
       localStorage.removeItem('mystudy-demo/data');
@@ -362,7 +370,7 @@ function DemoBar() {
     <div className="demo-bar" role="toolbar" aria-label="Preview">
       <span>Preview · sample data</span>
       {opts.map(([id, label, patch]) => (
-        <button key={id} className={on === id ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }))}>
+        <button key={id} className={on === id ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: { ...withDesign(d.settings, patch.design!), ...patch } }))}>
           {label}
         </button>
       ))}

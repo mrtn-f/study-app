@@ -24,7 +24,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
   `src/lib/formatGuide.ts` + `docs/CARD_FORMAT.md`.
 - **Every new setting** gets an entry in `src/lib/settingsIndex.ts` (rows carry `data-sid`, tested).
 - New file references in the dataset → `fileIdsOf` in `src/lib/files.ts` (file GC + both sync engines rely on it).
-- Design = layout only (`designs.css`, no colours), theme = colours only (`themes.css`); colour tweaks use `[data-dark]` /
+- Design = layout only (`designs.css`, `ribbed.css`, no colours); switch it with `withDesign()` (`lib/themes.ts`), theme = colours only (`themes.css`); colour tweaks use `[data-dark]` /
   `[data-theme]`, never `[data-design]`.
 - `settings.ui` (`useUi(key, default)`) is per device, never synced (sync a key via `SHARED_UI` in `lib/deviceState.ts`).
 - Shared code checks `NATIVE` (`src/native/platform.ts`) only where it must; iOS-only code lives in `src/native/`.
@@ -55,6 +55,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Feature | Files |
 |---|---|
 | Start pages (A1 / A2 / B launcher) | `src/pages/Start.tsx`, `src/styles/designs.css` |
+| Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `pages/StartHome.tsx`, `components/PagePreview.tsx`, `components/Liquid.tsx`, `styles/ribbed.css` |
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
 | Tabs / splits / floating windows | `src/workspace.tsx`, `components/WindowManager.tsx` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |

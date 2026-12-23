@@ -11,7 +11,7 @@ import { useInkPrefs } from '../components/notebook/inkPrefs';
 import { Toggle } from '../components/notebook/InkToolbar';
 import { paperLabel } from '../lib/notebook';
 import type { Design, StartStyle } from '../types';
-import { THEMES, swatch, themeOf, type ThemeDef } from '../lib/themes';
+import { THEMES, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
 import { useCalendarToday } from '../lib/useCalendar';
@@ -40,6 +40,7 @@ import { AUTO_EXCERPT, DOCK_OFF, PINCH_FOLD, THREADS } from '../lib/pdfBus';
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
   { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards (1) or a sidebar of folders (2).' },
   { id: 'launcher', letter: 'B', name: 'Launcher', desc: 'A top bar, one question, a search field and a drifting colour blob on the start page.' },
+  { id: 'ribbed', letter: 'C', name: 'Ribbed Glass', desc: 'One sidebar for pages, files, notes and card sets that you can hide, and your last pages as large previews. Comes with its black theme.' },
 ];
 
 type Info = { dataDir: string; mcp: string; node: string; mcpBuilt: boolean } | null;
@@ -274,14 +275,14 @@ export function SettingsPage() {
   );
 }
 
-/** Settings → Appearance → Design: the layout (A Rail / C Launcher) and A's start page */
+/** Settings → Appearance → Design: the layout (A Rail / B Launcher / C Ribbed Glass) and A's start page */
 function DesignSettings() {
   const { data, update } = useStore();
-  const set = (design: Design) => update((d) => ({ ...d, settings: { ...d.settings, design } }));
+  const set = (design: Design) => update((d) => ({ ...d, settings: withDesign(d.settings, design) }));
   return (
     <section className="set-group" data-sid="design">
       <h2>Design</h2>
-      <p className="muted">The design is the layout; the theme is only the colours. Every theme works in both designs.</p>
+      <p className="muted">The design is the layout; the theme is only the colours. Every theme works in every design.</p>
       <div className="design-picker" data-sid="design-pick">
         {DESIGNS.map((d) => (
           <button key={d.id} className={`design-opt ${data.settings.design === d.id ? 'on' : ''}`} onClick={() => set(d.id)}>
@@ -1119,7 +1120,7 @@ function StartStyleRow() {
         <b>Start page</b>
         <p className="muted">
           {!a
-            ? 'Only in design A: B has its own start page with the search.'
+            ? 'Only in design A: B and C have their own start page.'
             : style === 'cards'
               ? '1: Continue, Due today and Today’s appointments as cards, with the rail beside them.'
               : '2: its own sidebar of folders and a drop zone; the sidebar turns into the rail on the other pages.'}
