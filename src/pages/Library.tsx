@@ -8,15 +8,17 @@ import { Icon, itemIcon } from '../components/Icon';
 import { timeAgo } from '../lib/actions';
 import { createNotebook } from '../lib/notebook';
 import { itemDetail } from '../lib/derived';
+import { useOneSidebar } from '../lib/oneSidebar';
 import { inLibrary } from '../lib/spaces';
 import { openImport } from '../components/ImportDialog';
 import { NewFileMenu } from '../components/NewFileMenu';
 import { FileExplorer } from '../components/FileExplorer';
 
 export function LibraryPage() {
+  const one = useOneSidebar();
   return (
     <div className="library">
-      <Navigator />
+      {!one && <Navigator />}
       <div className="library-main">
         <WindowManager empty={<LibraryHome />} />
       </div>

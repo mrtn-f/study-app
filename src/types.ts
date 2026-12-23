@@ -5,8 +5,8 @@
  */
 
 /** layout only (colours are the theme): 'dusk' = A · Rail (rail + stage; the id stays for older app versions),
- *  'launcher' = B (was C2). The very old 'glass' is read as 'dusk' with the sidebar start page and the Glass theme (normalise in store.tsx). */
-export type Design = 'dusk' | 'launcher';
+ *  'launcher' = B (was C2), 'ribbed' = C · Ribbed Glass (one sidebar for everything). The very old 'glass' is read as 'dusk' with the sidebar start page and the Glass theme (normalise in store.tsx). */
+export type Design = 'dusk' | 'launcher' | 'ribbed';
 /** design A's start page: A's cards (default) or B's sidebar of folders */
 export type StartStyle = 'cards' | 'sidebar';
 
@@ -425,7 +425,7 @@ export interface QuizResult {
 
 export interface Settings {
   design: Design;
-  /** colour theme id (src/lib/themes.ts); unset = the design's own (A → Dusk, B → Daylight) */
+  /** colour theme id (src/lib/themes.ts); unset = the design's own (A → Dusk, B → Daylight, C → Ribbed Glass) */
   theme?: string;
   /** design A's start page */
   startStyle?: StartStyle;

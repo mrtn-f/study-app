@@ -15,6 +15,9 @@ import { api } from '../lib/api';
 import { CardView, type Outcome } from './CardView';
 import { AskAround, AskButton } from './AskClaude';
 import { Icon } from './Icon';
+import { Liquid } from './Liquid';
+import { openStudyOptions } from './StudyOptions';
+import { useNav } from '../nav';
 
 const GRADES: { g: Grade; label: string; cls: string }[] = [
   { g: 1, label: 'Again', cls: 'again' },
@@ -23,19 +26,30 @@ const GRADES: { g: Grade; label: string; cls: string }[] = [
   { g: 4, label: 'Easy', cls: 'easy' },
 ];
 
+/** what a session shows right now (design C's column beside the card) */
+export interface ReviewStep {
+  card?: Card;
+  answered: boolean;
+  /** the cards after this one */
+  next: string[];
+}
+
 export function Review({
   deckId,
   onSource,
   onWiki,
   onClose,
   embedded,
+  onStep,
 }: {
   deckId: string;
   onSource?: (s: CardSource) => void;
   onWiki?: (t: string) => void;
   onClose?: () => void;
   embedded?: boolean;
+  onStep?: (s: ReviewStep) => void;
 }) {
+  const nav = useNav();
   const { data, update, demo } = useStore(); // demo mode never ticks your real habit
   const [queue, setQueue] = useState<string[]>(() => queueFor(data, deckId).map((c) => c.id));
   const [pos, setPos] = useState(0);
@@ -64,6 +78,13 @@ export function Review({
   }, [card, update]);
 
   useEffect(() => setOutcome(null), [pos, queue]);
+
+  const answered = !!outcome;
+  useEffect(() => {
+    onStep?.({ card, answered, next: queue.slice(pos + 1) });
+    // the card's own fields change while it is shown (seen, answered): only a new card or its answer counts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card?.id, answered, queue, pos]);
 
   const rate = (g: Grade) => {
     if (!card) return;
@@ -188,12 +209,34 @@ export function Review({
     );
 
   const suggested: Grade | null = outcome === 'wrong' ? 1 : outcome === 'right' ? 3 : null;
+  // design C: one header line and moving light in the progress bar
+  const glass = data.settings.design === 'ribbed' && !embedded;
   const opts = effectiveOptions(data, card.deckId);
   // basic cards may be asked back → front (the set's review options)
   const asked = askedSide(data, card);
 
   return (
     <div className={`review ${embedded ? 'embedded' : ''}`}>
+      {glass ? (
+        <div className="review-top">
+          <span className="review-deck">Reviewing {scopeName ? `“${scopeName}”` : 'all sets'}</span>
+          <span className="review-left">
+            {stats.done} done, {left} left
+          </span>
+          <span className="flex1" />
+          <button className="icon-btn" onClick={() => openStudyOptions(deckId && deckId !== 'sel' ? deckId : 'root')} aria-label="Review options" title="Review options">
+            <Icon name="sliders" size={17} />
+          </button>
+          <button className="icon-btn" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: card.deckId })} aria-label="Edit this set" title="Edit this set in the Workshop">
+            <Icon name="edit" size={16} />
+          </button>
+          {onClose && (
+            <button className="icon-btn" onClick={onClose} aria-label="End the review" title="End the review">
+              <Icon name="x" size={17} />
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="review-top">
         <span className="review-deck">
           {scopeName && !deck ? `${scopeName} · ` : ''}
@@ -206,8 +249,9 @@ export function Review({
           </button>
         )}
       </div>
-      <div className="review-bar">
-        <span style={{ width: `${(pos / queue.length) * 100}%` }} />
+      )}
+      <div className="review-bar" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={pos}>
+        <span style={{ width: `${(pos / queue.length) * 100}%` }}>{glass && <Liquid width={600} height={6} wide={7} />}</span>
       </div>
       <div
         className={`review-stage ${swipe ? 'swiping' : ''} ${swipe > SWIPE ? 'to-good' : swipe < -SWIPE ? 'to-again' : ''}`}
@@ -222,6 +266,7 @@ export function Review({
             onAnswered={setOutcome}
             onSource={onSource}
             onWiki={onWiki}
+            kicker={glass && !deck ? data.decks.find((d) => d.id === card.deckId)?.title : undefined}
             corner={<AskButton target={{ kind: 'card', id: card.id }} card={asked} label="Ask Claude about this card" />}
           />
         </AskAround>
