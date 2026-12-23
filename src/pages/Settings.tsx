@@ -35,6 +35,7 @@ import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { Icon } from '../components/Icon';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, searchSettings, sectionOf, takeSettingsTarget, type SettingsCat } from '../lib/settingsIndex';
+import { AUTO_EXCERPT, PINCH_FOLD, THREADS } from '../lib/pdfBus';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
   { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards (1) or a sidebar of folders (2).' },
@@ -146,6 +147,7 @@ export function SettingsPage() {
       case 'app-logo': return <LogoSettings />;
       case 'notes': return <NoteSettings />;
       case 'comments': return <CommentSettings />;
+      case 'pdfs': return <PdfSettings />;
       case 'notebooks': return <NotebookSettings />;
       case 'flashcards': return <FlashcardSettings />;
       case 'shortcuts': return <ShortcutSettings />;
@@ -1160,6 +1162,40 @@ function ThemePicker() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Settings → PDFs: highlights, link lines and the squeeze gesture (views/PdfView.tsx) */
+function PdfSettings() {
+  const { ui, setUi } = useUi();
+  const row = (label: string, text: string, key: string, now: string, choices: [string, string][]) => (
+    <>
+      <div>
+        <b>{label}</b>
+        <p className="muted">{text}</p>
+      </div>
+      <div className="seg-pick" role="radiogroup" aria-label={label}>
+        {choices.map(([v, l]) => (
+          <button key={v} role="radio" aria-checked={now === v} className={now === v ? 'on' : ''} onClick={() => setUi(key, v)}>
+            {l}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+  return (
+    <section className="set-group" data-sid="pdfs">
+      <h2>PDFs</h2>
+      <div className="set-row" data-sid="pdf-auto">
+        {row('Highlights go to the workspace', 'With this on, every highlight you make also becomes a card on the workspace beside the PDF.', AUTO_EXCERPT, ui[AUTO_EXCERPT] === '1' ? '1' : '0', [['1', 'On'], ['0', 'Off']])}
+      </div>
+      <div className="set-row" data-sid="pdf-threads">
+        {row('Lines from cards to their passage', 'A thin dotted line from an excerpt to where it stands in the PDF. Links you draw yourself always show.', THREADS, ['all', 'off'].includes(ui[THREADS]) ? ui[THREADS] : 'selected', [['selected', 'Picked card'], ['all', 'All'], ['off', 'None']])}
+      </div>
+      <div className="set-row" data-sid="pdf-pinch">
+        {row('Pinch to squeeze', 'Put two fingers on the page, one above the other, and pinch: the part between them folds away. Pinching sideways, or when zoomed in, zooms as usual.', PINCH_FOLD, ui[PINCH_FOLD] === '0' ? '0' : '1', [['1', 'On'], ['0', 'Off']])}
+      </div>
+    </section>
   );
 }
 

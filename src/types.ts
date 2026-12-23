@@ -57,22 +57,73 @@ export interface InkStroke {
   t?: number;
 }
 
+/** rectangles on a PDF page in page coordinates 0..1: x, y, w, h */
+export type PageRect = [number, number, number, number];
+
 /**
- * PDF workspace (LiquidText-style): excerpts pulled out of the PDF and free notes, laid out on a canvas beside it.
- * An excerpt remembers where it came from (page + text rectangles in page coordinates 0..1), so tapping it jumps back.
+ * PDF workspace (LiquidText-style, lib/pdfWorkspace.ts): cards on a canvas beside the PDF. An excerpt (words or a
+ * cut-out area) remembers where it came from (document + page + rectangles), so tapping it jumps back.
+ *   excerpt = from the PDF · note = typed text · image / media = an added picture, audio or video file (`fileId`)
+ *   link = a web address (`url`) or a document of the Library (`itemId`)
  */
 export interface Excerpt {
   id: string;
-  kind: 'excerpt' | 'note';
+  kind: 'excerpt' | 'note' | 'image' | 'media' | 'link';
   text: string;
   page?: number;
-  rects?: [number, number, number, number][];
-  /** position on the workspace canvas (px) */
+  rects?: PageRect[];
+  /** excerpts from another PDF of the workspace (`Item.wsDocs`): its item id; unset = the PDF the workspace belongs to */
+  doc?: string;
+  /** the highlight (PdfMark) it was made from: the passage is then drawn once */
+  markId?: string;
+  /** position on the workspace canvas (px); in a group `y` is only the place in its list */
   x: number;
   y: number;
+  /** card width (default CARD_W) */
+  w?: number;
   color: string;
   /** your own words under an excerpt */
   note?: string;
+  /** the picture of a cut-out area, or an added picture / audio / video file */
+  fileId?: string;
+  mime?: string;
+  /** height / width of the picture, so the card has its size before the picture loads */
+  ratio?: number;
+  url?: string;
+  itemId?: string;
+  /** the group (WsGroup) it is stuck to */
+  group?: string;
+  createdAt: number;
+}
+
+/** cards stuck together on the workspace: a column that moves as one */
+export interface WsGroup {
+  id: string;
+  title?: string;
+  x: number;
+  y: number;
+  closed?: boolean;
+}
+
+/** one end of a link: a workspace card, or a spot in a PDF */
+export type LinkEnd = { card: string } | { doc?: string; page: number; x: number; y: number; rects?: PageRect[]; text?: string };
+
+/** a line drawn between two places (LiquidText's ink links); tapping it goes to the other end */
+export interface WsLink {
+  id: string;
+  a: LinkEnd;
+  b: LinkEnd;
+  color: string;
+  label?: string;
+}
+
+/** a highlight on the PDF's own text */
+export interface PdfMark {
+  id: string;
+  page: number;
+  rects: PageRect[];
+  text: string;
+  color: string;
   createdAt: number;
 }
 
@@ -139,7 +190,9 @@ export interface NoteComment {
   prefix?: string;
   /** PDFs: page number (1-based) and the text rectangles on it (page coordinates 0..1: x, y, w, h) */
   page?: number;
-  rects?: [number, number, number, number][];
+  rects?: PageRect[];
+  /** PDFs: more passages the same comment is on */
+  spots?: { page: number; rects: PageRect[]; quote: string }[];
   text: string;
   createdAt: number;
   updatedAt?: number;
@@ -182,8 +235,15 @@ export interface Item {
   pages?: number;
   /** pdf ink per page number (1-based) */
   ink?: Record<string, InkStroke[]>;
-  /** pdf: excerpts + notes on the workspace beside it */
+  /** pdf: highlights on its text */
+  marks?: PdfMark[];
+  /** pdf: the cards on the workspace beside it, their groups, the links and the drawing on the canvas */
   excerpts?: Excerpt[];
+  wsGroups?: WsGroup[];
+  wsLinks?: WsLink[];
+  wsInk?: InkStroke[];
+  /** pdf: other PDFs read together with this one on the same workspace (item ids) */
+  wsDocs?: string[];
   /** notebook: its pages */
   sheets?: Sheet[];
   /** notebook: cover colour */

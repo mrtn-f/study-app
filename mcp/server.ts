@@ -37,7 +37,7 @@ import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
 import { sortPinned } from '../src/lib/notes';
 import { fetchCloudFile, syncStatus } from '../server/sync';
-import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
+import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 /** "· left off page 12 (middle), 2 h ago" (lib/leftOff.ts) */
@@ -112,6 +112,15 @@ Pinned notes have their own order (dragged in the app's sidebar Pinned section o
 shown as "pinned #n" in study_overview); notes_organize pin_position sets it. It never moves a note between collections.
 In the app a collection opens from the Notes sidebar (one click) or its stack on the Notes screen; its notes show as big
 previews, a grid or a list, and a knob beside "Notes" turns them into a box two rows high that scrolls.
+
+PDFs: beside the text the user can highlight words, draw, cut figures out, and fill a workspace (a canvas next to the PDF)
+with cards: excerpts that lead back to their page, own notes, pictures, voice notes, web links, documents; cards can be
+stuck together in named groups, and links run between cards, passages and other PDFs read on the same workspace. notes_read
+shows all of it as Markdown (use it to make flashcards from what the user found important); pdf_workspace also lists the
+card ids, adds a note card (optionally in a group or linked to a card / page) and links two things. Add to a workspace only
+when the user asks. Highlights, excerpts, pictures and recordings are made in the app. A comment on a PDF can sit on
+several passages ("also p. 3"). Handwriting can't be read here. Squeezing (folding parts of a PDF away) is only a way of
+looking at it and isn't stored.
 
 Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
 on (one switch in the top bar shows or hides all of them: hidden ones stay as small comment icons that open on hover; done ones are hidden beside the text but stay in each
@@ -215,7 +224,7 @@ server.registerTool(
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
       const kept = (i.foldLocks ?? []).map((k) => k.replace(/^H\d:/, '').replace(/:\d+$/, ''));
       const cm = (i.comments ?? []).filter((c) => !c.resolved).length;
-      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}${leftOffNote(i)}`);
+      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${i.kind === 'pdf' && pdfCounts(i) ? ` · ${pdfCounts(i)}` : ''}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}${leftOffNote(i)}`);
     }
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
@@ -441,21 +450,15 @@ const savedAsks = (i: Item) => (i.asks?.length ? `\n\n---\nQuestions the user as
 
 server.registerTool(
   'notes_read',
-  { description: 'Read a note from MyStudy (Markdown) by title or id — to write flashcards about it. For a PDF it returns the excerpts and notes from its workspace; for a handwritten notebook its typed text boxes and which PDF pages / images it holds.', inputSchema: { note: z.string() } },
+  { description: 'Read a note from MyStudy (Markdown) by title or id — to write flashcards about it. For a PDF it returns the highlights, comments and the workspace beside it (excerpts, notes, groups, links); for a handwritten notebook its typed text boxes and which PDF pages / images it holds.', inputSchema: { note: z.string() } },
   async (a) => {
     const d = readData();
     const i = findItem(d, a.note);
     if (!i) return text(`No note called "${a.note}". Use study_overview to see the titles.`);
-    const pdfCm = i.kind === 'pdf' ? (i.comments ?? []).filter((c) => !c.resolved) : [];
-    if (i.kind === 'pdf' && !i.excerpts?.length && pdfCm.length)
-      return text(`# ${i.title} — comments\n\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}${savedAsks(i)}`);
-    if (i.kind === 'pdf' && i.excerpts?.length)
-      return text(
-        `# ${i.title} — workspace\n\n` +
-          i.excerpts.map((e) => (e.kind === 'excerpt' ? `> ${e.text}${e.page ? ` (p. ${e.page})` : ''}${e.note ? `\n\n${e.note}` : ''}` : `Note: ${e.text}`)).join('\n\n') +
-          (pdfCm.length ? `\n\n## Comments\n${pdfCm.map((c) => `- (${c.id}) p. ${c.page} on “${c.quote}”: ${c.text}`).join('\n')}` : '') +
-          savedAsks(i),
-      );
+    if (i.kind === 'pdf') {
+      const own = pdfRead(d, i);
+      if (own) return text(`# ${i.title}: what the user marked and wrote\n\n${own}${savedAsks(i)}`);
+    }
     if (i.kind === 'notebook') {
       const pages = (i.sheets ?? []).map((s, n) => {
         const shapes = s.ink.filter((k) => k.shape);
@@ -905,6 +908,24 @@ server.registerTool(
     if (a.action === 'list') return text(commentsChange(readData(), a).msg);
     return change((d) => commentsChange(d, a));
   },
+);
+
+server.registerTool(
+  'pdf_workspace',
+  {
+    description:
+      'The annotations of a PDF and the workspace beside it (cards with excerpts, notes, media, groups, links): read them with card ids, add a note card, or link two cards / pages. Change it only when the user asks.',
+    inputSchema: {
+      pdf: z.string().describe('Title or id of the PDF'),
+      action: z.enum(['read', 'add_note', 'link']),
+      text: z.string().optional().describe('add_note: the text of the card (Markdown, $math$)'),
+      group: z.string().optional().describe('add_note: name or id of the group it joins (made when there is none)'),
+      from: z.string().optional().describe('link: a card id or a page like "p3"'),
+      to: z.string().optional().describe('link: the other end; add_note: link the new card to this card id or page'),
+      label: z.string().optional().describe('A few words on the link'),
+    },
+  },
+  async (a) => (a.action === 'read' ? text(pdfWorkspace(readData(), a).msg) : change((d) => pdfWorkspace(d, a))),
 );
 
 await server.connect(new StdioServerTransport());

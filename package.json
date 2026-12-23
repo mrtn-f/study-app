@@ -110,6 +110,7 @@
       "identity": null,
       "extendInfo": {
         "NSDocumentsFolderUsageDescription": "MyStudy saves monthly backups to Documents/MyStudy Backups.",
+        "NSMicrophoneUsageDescription": "MyStudy records voice notes on the workspace beside a PDF.",
         "NSRemovableVolumesUsageDescription": "MyStudy can save backups to an external drive.",
         "LSApplicationCategoryType": "public.app-category.education"
       }

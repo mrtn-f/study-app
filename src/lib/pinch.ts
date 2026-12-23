@@ -18,6 +18,11 @@ interface Opts {
   max?: number;
   onTaps?: (fingers: 2 | 3) => void;
   onLive?: (zoom: number, done: boolean) => void;
+  /**
+   * PDFs: two fingers above each other moving together squeeze the document between them (LiquidText) instead of
+   * zooming out. `start` gets the two heights (client y) and says whether it takes over.
+   */
+  squeeze?: { start: (top: number, bottom: number) => boolean; move: (top: number, bottom: number) => void; end: () => void };
 }
 
 /** the anchor under a point: which page and where in it (0..1) */
@@ -73,7 +78,7 @@ export function usePinchZoom(
     const clampZ = (z: number) => Math.max(min, Math.min(max, z));
 
     /* ---------------------------------------------------------------- pinch + pan */
-    let pinch: { d: number; z: number; m0: [number, number]; anchor: ReturnType<typeof anchorAt>; origin: [number, number] } | null = null;
+    let pinch: { mode?: 'zoom' | 'squeeze'; tall: boolean; ys: [number, number]; d: number; z: number; m0: [number, number]; anchor: ReturnType<typeof anchorAt>; origin: [number, number] } | null = null;
     let f = 1;
     let last: [number, number] = [0, 0];
     // quick multi-finger taps; two in a row with the same number of fingers = a double tap
@@ -87,7 +92,7 @@ export function usePinchZoom(
     const begin = (a: Touch, b: Touch) => {
       const m0 = mid(a, b);
       const pr = pages.getBoundingClientRect();
-      pinch = { d: Math.max(1, dist(a, b)), z: zoomRef.current, m0, anchor: anchorAt(pages, m0[0], m0[1]), origin: [m0[0] - pr.left, m0[1] - pr.top] };
+      pinch = { tall: Math.abs(a.clientY - b.clientY) > 90 && Math.abs(a.clientX - b.clientX) < 0.6 * Math.abs(a.clientY - b.clientY), ys: [Math.min(a.clientY, b.clientY), Math.max(a.clientY, b.clientY)], d: Math.max(1, dist(a, b)), z: zoomRef.current, m0, anchor: anchorAt(pages, m0[0], m0[1]), origin: [m0[0] - pr.left, m0[1] - pr.top] };
       f = 1;
       last = m0;
       pages.style.transformOrigin = `${pinch.origin[0]}px ${pinch.origin[1]}px`;
@@ -104,7 +109,10 @@ export function usePinchZoom(
       for (const x of fingers(e.changedTouches)) tap.start.set(x.identifier, [x.clientX, x.clientY]);
       tap.n = Math.max(tap.n, t.length);
       if (t.length === 2) begin(t[0], t[1]);
-      else if (t.length > 2) pinch = null;
+      else if (t.length > 2) {
+        if (pinch?.mode === 'squeeze') o.current.squeeze?.end();
+        pinch = null;
+      }
     };
     const tm = (e: TouchEvent) => {
       const t = fingers(e.touches);
@@ -115,6 +123,14 @@ export function usePinchZoom(
         }
       if (!pinch || t.length !== 2 || inkBusy.pen) return;
       e.preventDefault();
+      const ys: [number, number] = [Math.min(t[0].clientY, t[1].clientY), Math.max(t[0].clientY, t[1].clientY)];
+      if (!pinch.mode) {
+        const by = dist(t[0], t[1]) - pinch.d;
+        // wait a moment to see where the fingers go (only when they could squeeze at all)
+        if (o.current.squeeze && pinch.tall && pinch.z <= 1.05 && Math.abs(by) < 9) return;
+        pinch.mode = o.current.squeeze && pinch.tall && pinch.z <= 1.05 && by < 0 && o.current.squeeze.start(...pinch.ys) ? 'squeeze' : 'zoom';
+      }
+      if (pinch.mode === 'squeeze') return o.current.squeeze?.move(...ys);
       const raw = (pinch.z * dist(t[0], t[1])) / pinch.d;
       // a soft rubber band past the limits
       const z = raw > max ? max * (1 + Math.log(raw / max) * 0.25) : raw < min ? min * (1 - Math.log(min / raw) * 0.25) : raw;
@@ -140,6 +156,7 @@ export function usePinchZoom(
       if (!pinch || left >= 2) return;
       const p = pinch;
       pinch = null;
+      if (p.mode === 'squeeze') return o.current.squeeze?.end();
       const z = +clampZ(p.z * f).toFixed(3);
       const [mx, my] = last;
       const r = el.getBoundingClientRect();

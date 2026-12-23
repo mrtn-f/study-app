@@ -81,16 +81,17 @@ export function printNotebook(root: HTMLElement | null, title: string) {
   }, 1500);
 }
 
-/** the original PDF with the comments as PDF annotations (highlights + notes), lib/pdfComments.ts */
-async function downloadPdfWithComments(i: Item) {
+export const annotated = (i: Item) => i.kind === 'pdf' && !!(i.comments?.length || i.marks?.length || Object.values(i.ink ?? {}).some((k) => k.length));
+/** the original PDF with ink, highlights and comments in it (as PDF annotations), lib/pdfComments.ts */
+export async function downloadAnnotatedPdf(i: Item) {
   if (!i.fileId) return;
   try {
     const r = await fetch(fileUrl(i.fileId, i.mime));
     const { pdfWithComments } = await import('../lib/pdfComments');
-    const out = await pdfWithComments(await r.arrayBuffer(), i.comments ?? []);
+    const out = await pdfWithComments(await r.arrayBuffer(), i.comments ?? [], { marks: i.marks, ink: i.ink });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
-    a.download = `${i.title.replace(/\.pdf$/i, '')} (with comments).pdf`;
+    a.download = `${i.title.replace(/\.pdf$/i, '')} (annotated).pdf`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   } catch (err) {
@@ -208,7 +209,7 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
             </>
           )}
           {(item.kind === 'pdf' || item.kind === 'image' || item.kind === 'file') && row('download', `Download ${item.kind === 'pdf' ? 'the PDF' : 'the file'}`, done(() => downloadFile(item)))}
-          {item.kind === 'pdf' && !!item.comments?.length && row('comment', 'PDF with comments', done(() => void downloadPdfWithComments(item)))}
+          {annotated(item) && row('marker', 'PDF with my annotations', done(() => void downloadAnnotatedPdf(item)))}
           <p className="dm-k" />
           {row(
             'check',

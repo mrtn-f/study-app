@@ -64,10 +64,11 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 - **Touch in notebooks** (`src/lib/pinch.ts`): one finger scrolls with momentum, two fingers pinch and pan at once
   (no jump on release), two-finger double tap = undo, three-finger double tap = redo. Fingers resting on the page while the Pencil
   draws neither scroll, zoom nor tap (`inkBusy` in pinch.ts); two of them on a held shape make it even (circle, square). The % pill shows the zoom; tap it for 100 %.
-- **PDF workspace (LiquidText-style)**: select text → **Excerpt** (or drag the selection into the workspace). The
-  excerpt becomes a card on a free canvas beside the PDF and the passage stays marked in the PDF. Tap a card → the PDF
-  jumps to the passage and it flashes; tap the tab beside a marked passage → its card. Cards can be moved anywhere, get
-  your own note, and free notes can go between them (+ or double-tap the canvas). Undo with ⌘Z.
+- **PDF annotation (LiquidText-style)**: the highlighter marks the words a finger or the Pencil drags over; select text →
+  drag **Excerpt** onto the workspace; the scissors cut out figures. Tap a card → its passage, tap the tab beside a
+  passage → its card. A Pencil line from the page to a card links them. **Squeeze:** two fingers above each other, pinched
+  together, fold away what is between them (tap the crease to open it); sideways or zoomed in, pinching zooms. Cards
+  dropped on each other's edge become a group. Voice notes ask for the microphone the first time (`Info.plist`).
 - **Notebooks (GoodNotes-style)**: Library → **New notebook** (or ⌘K → "New notebook"). Paper: blank, lined,
   squared, dotted, Cornell. **+ Page** adds a page; each page's ☰ menu changes its paper, duplicates, moves or deletes
   it. **Insert**: an image or photo onto the page (move with the hand tool, resize with the round handle), an image as a

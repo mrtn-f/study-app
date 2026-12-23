@@ -69,7 +69,7 @@ function sampleQuiz(docs0: { title: string; text: string }[], context: { name: s
 
 
 /* ---------------------------------------------------------------- fake API */
-const LS = 'mystudy-demo/data-v4'; // bump when the sample data gains features, so old previews reload it
+const LS = 'mystudy-demo/data-v5'; // bump when the sample data gains features, so old previews reload it
 let data: Dataset | null = null;
 function load(): Dataset {
   if (data) return data;

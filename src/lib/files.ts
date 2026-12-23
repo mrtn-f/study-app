@@ -1,9 +1,9 @@
 /**
  * Every stored file (files/<id>) a dataset still uses: imported PDFs / images, and a notebook's paper (PDF page or
- * image) and placed images, pictures in flashcards — in the Library and in the Bin — and the custom notebook papers in settings. Used by the clean-up of unused files (server/store.ts)
+ * image) and placed images, pictures and recordings on a PDF's workspace, pictures in flashcards — in the Library and in the Bin — and the custom notebook papers in settings. Used by the clean-up of unused files (server/store.ts)
  * and by both sync engines (server/sync.ts, src/native/sync.ts). Pure.
  */
-type ItemLike = { fileId?: string; content?: string; floats?: { src: string }[]; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
+type ItemLike = { fileId?: string; content?: string; floats?: { src: string }[]; excerpts?: { fileId?: string }[]; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
 type CardLike = { front?: string; back?: string; explanation?: string; options?: { text?: string }[] };
 type DocLike = { items?: ItemLike[]; cards?: CardLike[]; bin?: { items?: ItemLike[]; cards?: CardLike[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
 
@@ -13,6 +13,8 @@ export function fileIdsOf(d: DocLike): Set<string> {
   for (const p of d.settings?.notebook?.papers ?? []) if (p.fileId) ids.add(p.fileId);
   for (const i of [...(d.items ?? []), ...(d.bin ?? []).flatMap((e) => e.items ?? [])]) {
     if (i.fileId) ids.add(i.fileId);
+    // cut-outs, pictures and recordings on a PDF's workspace
+    for (const e of i.excerpts ?? []) if (e.fileId) ids.add(e.fileId);
     for (const s of i.sheets ?? []) {
       if (s.bg?.fileId) ids.add(s.bg.fileId);
       for (const m of s.images ?? []) if (m.fileId) ids.add(m.fileId);
