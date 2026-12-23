@@ -236,4 +236,4 @@
   .lnk.live .ln, .ws-rec i, .ws-card.pulse { animation: none; }
 }
 /* an opened comment lies under the lines: they step back while it is read */
-.pdf-body:has(.pdf-scroll .cm-block.on) .lnk-layer { opacity: 0.3; }
+.pdf-body:has(.pdf-scroll :is(.cm-block.on, .cm-block.mini:hover)) .lnk-layer { opacity: 0.3; }
