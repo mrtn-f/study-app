@@ -26,6 +26,7 @@
  * Pure TypeScript (no DOM): used by the app, the Claude connector and the tests.
  */
 import type { Card, CardOption, CardSource, CardType } from '../types';
+import { stripSounds } from './sounds';
 
 export interface ParsedSourceRef {
   /** note title ('' = the set's default source) */
@@ -364,4 +365,21 @@ export function gapMatches(given: string, answers: string[]): boolean {
       .trim();
   const g = norm(given);
   return answers.some((a) => norm(a) === g);
+}
+
+/* ------------------------------------------------------------------ a card as plain sides (piles, the laid-out set) */
+
+/** the question side without its sounds, gaps as "…" */
+export function cardFace(c: Card): string {
+  const front = stripSounds(c.front);
+  return c.type === 'gap' ? splitGaps(front).map((p) => (typeof p === 'string' ? p : '…')).join('').replace(/…\./g, '…') : front;
+}
+
+/** the answer side: the right options, the filled-in text, true / false, with what is written on the back */
+export function cardAnswer(c: Card): string {
+  const back = stripSounds(c.back ?? '');
+  if (c.type === 'gap') return splitGaps(stripSounds(c.front)).map((p) => (typeof p === 'string' ? p : `**${p.answers[0]}**`)).join('');
+  if (c.type === 'mc') return [(c.options ?? []).filter((o) => o.correct).map((o) => stripSounds(o.text)).join('\n\n'), back].filter(Boolean).join('\n\n');
+  if (c.type === 'tf') return [c.truth ? '**True**' : '**False**', back].filter(Boolean).join('\n\n');
+  return back;
 }

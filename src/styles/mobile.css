@@ -690,9 +690,6 @@
 :root[data-native] .hf-btn {
   opacity: 0.45;
 }
-:root[data-native] .fc-section.inactive .deck-card {
-  opacity: 0.8;
-}
 :root[data-native] .nav-collapse,
 :root[data-native] .navigator .tr {
   min-height: 40px;

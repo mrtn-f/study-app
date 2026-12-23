@@ -59,14 +59,15 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
 | Tabs / splits / floating windows | `src/workspace.tsx`, `components/WindowManager.tsx` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
-| Flashcards + Quizzes pages, sessions | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx`, `CardView.tsx` |
+| Flashcards start page (piles, folder bar, tree, search) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileSections`), `styles/piles.css` |
+| Quizzes page, review / quiz sessions (column beside the card) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx`, `CardView.tsx` |
 | Settings | `src/pages/Settings.tsx`, `src/lib/settingsIndex.ts`; open with `openSettings(c, id)` (commands.ts) |
 | ⌘K search + actions | `components/Search.tsx`, `lib/search.ts`, `lib/commands.ts`, `lib/editorBus.ts` |
 | Shortcuts, favourites ⌘1–⌘0 | `src/lib/shortcuts.ts` |
 | Themes / designs | `lib/themes.ts` (`THEMES`, `applyTheme`, `settingsFrom`), `lib/palette.ts`, `styles/themes.css`, `styles/designs.css` |
 | Logos / app icon | `lib/logos.ts`, `lib/tintedLogos.ts`, `components/AppLogo.tsx`, `src/assets/logos/`, `build/app-icons/` |
 | Toasts, confirm, icons | `components/Toast.tsx`, `Confirm.tsx` (`confirmDialog`), `notes/Confirm.tsx` (`confirmNote`), `Icon.tsx` |
-| Styles | `styles/base.css`, `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css` |
+| Styles | `styles/base.css`, `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css`, `piles.css` |
 
 ## Documents
 
@@ -104,9 +105,9 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Anki import / export | `lib/anki.ts`, `lib/apkg.ts`, `mcp/anki.ts`, `components/AnkiLayout.tsx`, `CardExport.tsx`, `lib/ankiAudio.ts` |
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
 | SRS + review options | `lib/srs.ts`, `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
-| Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Practise.tsx`) |
+| Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
 | Highlight sweep | `components/HighlightSweep.tsx` |
-| Making / editing sets, import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
+| Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
 | Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `server/claude.ts` (`askPrompt`, CLI first, else API key in `secrets.json`) |
 | Connector (`my-study`) | `mcp/server.ts`, `mcp/tools.ts`, `docs/CONNECTOR.md` |

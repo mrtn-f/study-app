@@ -1,61 +1,34 @@
 /*
- * Flashcards and Quizzes pages, and the review / quiz session itself. A card's "Show in notes" opens the lecture note
+ * The Quizzes page, and the review / quiz session itself. A card's "Show in notes" opens the lecture note
  * beside the card (on this page), so the session keeps going.
- *
- * Flashcards: supersets (lib/supersets.ts) are browsed like folders (ui 'cards.group' = the open one, breadcrumb on
- * top); every level can be studied. Sets are active or inactive (inactive ones sit below and stay out of "Review all").
- * "Select" quick-picks sets (and whole supersets); "Review all" then reviews only those (ui 'cards.pick').
- * Drag a set or superset onto a superset (or a breadcrumb) to move it.
- *
- * "New" makes sets (components/Workshop.tsx, part of this section), the rest is under "More".
+ * The Flashcards start page is pages/Flashcards.tsx.
  *
  * Quizzes: quizzes Claude made from documents (lib/quizzes.ts): one to take next on top, below it one list of all of
  * them (started, due, later), narrowed by the Library folder of their documents; past results fold out at the end.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
-import type { CardSource, Dataset, Deck, DeckGroup, Item, QuizSet } from '../types';
-import { useStore } from '../store';
+import type { CardSource, Dataset, Item, QuizSet } from '../types';
+import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
-import { deckStats, groupStats, queueFor, reviewMinutes } from '../lib/derived';
-import {
-  decksInGroup,
-  groupAllInactive,
-  groupPath,
-  inactiveCrumbs,
-  inactiveView,
-  moveDeck,
-  pathLabel,
-  moveGroup,
-  newGroup,
-  pickedDeckIds,
-  PICK_KEY,
-  removeGroup,
-  setActive,
-  wouldLoop,
-  type InactiveGroup,
-} from '../lib/supersets';
 import { docsInFolder, dueLabel, folderPath, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
 import { createQuiz, quizJobs, readContextFile, type QuizContext, type QuizJob } from '../lib/quizJobs';
-import { DECK_COLORS } from '../lib/palette';
 import { SESSION_EVENT, setRunning, type Session } from '../lib/oneSidebar';
 import { transition } from '../lib/transition';
 import { api, type ClaudeStatus } from '../lib/api';
 import { DEMO } from '../demo';
+import { FlashcardsHome } from './Flashcards';
+import { CommentGlyph, useCommentsShown } from '../components/Comments';
 import { Review, type ReviewStep } from '../components/Review';
 import { Md } from '../components/CardView';
 import { stripSounds } from '../lib/sounds';
-import { openStudyOptions } from '../components/StudyOptions';
-import { optionsSummary } from '../lib/studyOptions';
 import { Quiz } from '../components/Quiz';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { NoteView } from '../views/NoteView';
 import { PdfView } from '../views/PdfViewLazy';
 import { resolveWiki, sourceAnchor } from '../components/WindowManager';
-import { deleteDeck, isCardFile, timeAgo } from '../lib/actions';
+import { timeAgo } from '../lib/actions';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
-import { openCardExport } from '../components/CardExport';
-import { pendingImport } from '../components/Workshop';
 import { confirmDialog } from '../components/Confirm';
 
 /** set before switching to this page to start a session at once ("Start review" on the start page).
@@ -91,6 +64,9 @@ export function PractisePage({ mode }: { mode: 'flashcards' | 'quizzes' }) {
 
 /* ================================================================== session */
 
+/** '0' = the column beside the card is folded */
+export const REVIEW_SIDE = 'review.side';
+
 function SessionView({ session, onClose }: { session: Session; onClose: () => void }) {
   const { data } = useStore();
   const nav = useNav();
@@ -99,10 +75,19 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
     anchor?: string;
     nonce: number;
   } | null>(null);
-  const onSource = (s: CardSource) => s.itemId && setSide({ itemId: s.itemId, anchor: sourceAnchor(s), nonce: Date.now() });
+  // the column on the right folds to a slim button and stays that way (ui 'review.side'); asking for a source opens it
+  const { ui, setUi } = useUi();
+  const folded = ui[REVIEW_SIDE] === '0';
+  const fold = (off: boolean) => setUi(REVIEW_SIDE, off ? '0' : '1');
+  const [comments, showComments] = useCommentsShown();
+  const showSide = (itemId: string, anchor?: string) => {
+    setSide({ itemId, anchor, nonce: Date.now() });
+    if (folded) fold(false);
+  };
+  const onSource = (s: CardSource) => s.itemId && showSide(s.itemId, sourceAnchor(s));
   const onWiki = (t: string, from?: string) => {
     const r = resolveWiki(data, t, from);
-    if (r) setSide({ itemId: r.itemId, anchor: r.anchor, nonce: Date.now() });
+    if (r) showSide(r.itemId, r.anchor);
   };
   const close = () => (onClose(), setSide(null));
   // design C: a column beside the card. Before the answer the next cards, after it the passage the card comes from
@@ -116,8 +101,14 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
   );
   const shown = side ?? auto;
   const sideItem = shown ? data.items.find((i) => i.id === shown.itemId) : undefined;
+  const nextUp = column && !sideItem && !!step?.card;
+  const foldBtn = (
+    <button className="icon-btn side-fold" aria-label="Hide this column" title="Hide this column" onClick={() => fold(true)}>
+      <Icon name="chevronRight" size={16} />
+    </button>
+  );
   return (
-    <div className={`page practise session ${sideItem ? 'with-side' : ''}`}>
+    <div className={`page practise session ${sideItem && !folded ? 'with-side' : ''}`}>
       <div className="session-main">
         {session.kind === 'review' ? (
           <Review key={session.deckId} deckId={session.deckId} onStep={column ? setStep : undefined} onSource={onSource} onWiki={onWiki} onClose={close} />
@@ -125,8 +116,14 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
           <Quiz key={session.deckId} deckId={session.deckId} onSource={onSource} onWiki={onWiki} onClose={close} />
         )}
       </div>
-      {sideItem && (
-        <aside className={`session-side ${side ? '' : 'auto'}`}>
+      {folded && (sideItem || nextUp) && (
+        <button className={`side-unfold ${side ? '' : 'auto'}`} onClick={() => fold(false)} aria-label={sideItem ? `Show “${sideItem.title}”` : 'Show the next cards'} title={sideItem ? `Show “${sideItem.title}”` : 'Show the next cards'}>
+          <Icon name="chevronLeft" size={16} />
+          <Icon name={sideItem ? 'page' : 'cards'} size={16} />
+        </button>
+      )}
+      {sideItem && !folded && (
+        <aside className={`session-side ${comments ? '' : 'quiet'} ${side ? '' : 'auto'}`}>
           <div className="side-head">
             <span>
               <Icon name="link" size={14} /> {sideItem.title}
@@ -134,6 +131,18 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
             <button className="btn small" onClick={() => nav.openItem(sideItem.id, shown!.anchor)}>
               Open in Library
             </button>
+            {!!sideItem.comments?.length && (
+              <button
+                className={`icon-btn side-comments ${comments ? 'on' : ''}`}
+                aria-pressed={comments}
+                aria-label={comments ? 'Hide comments' : 'Show comments'}
+                title={comments ? 'Hide comments (in all documents)' : 'Show comments (in all documents)'}
+                onClick={() => showComments(!comments)}
+              >
+                <CommentGlyph size={16} />
+              </button>
+            )}
+            {foldBtn}
             {side && (
               <button className="icon-btn" aria-label="Close" onClick={() => setSide(null)}>
                 <Icon name="x" size={15} />
@@ -149,9 +158,12 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
           </div>
         </aside>
       )}
-      {column && !sideItem && step?.card && (
+      {nextUp && step && !folded && (
         <aside className="session-next">
-          <h2>{step.next.length ? 'Up next' : 'Last card'}</h2>
+          <div className="sn-head">
+            <h2>{step.next.length ? 'Up next' : 'Last card'}</h2>
+            {foldBtn}
+          </div>
           {step.next.slice(0, 8).map((id, n) => {
             const c = data.cards.find((x) => x.id === id);
             return (
@@ -165,837 +177,6 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
           })}
         </aside>
       )}
-    </div>
-  );
-}
-
-/* ================================================================== flashcards */
-
-type Drag = { kind: 'deck' | 'group'; id: string };
-const DRAG_MIME = 'application/x-mystudy-cards';
-const readDrag = (e: DragEvent): Drag | null => {
-  try {
-    return JSON.parse(e.dataTransfer.getData(DRAG_MIME)) as Drag;
-  } catch {
-    return null;
-  }
-};
-const startDrag = (e: DragEvent, d: Drag) => {
-  e.dataTransfer.setData(DRAG_MIME, JSON.stringify(d));
-  e.dataTransfer.effectAllowed = 'move';
-};
-
-const groupInactive = groupAllInactive;
-const dragDeckIds = (d: Dataset, dr: Drag) => (dr.kind === 'deck' ? [dr.id] : decksInGroup(d, dr.id).map((k) => k.id));
-
-/** true for a moment after `deps` change: the cards of a newly opened level fade in */
-function useEntering(deps: unknown[]) {
-  const [entering, setEntering] = useState(true);
-  useEffect(() => {
-    setEntering(true);
-    const t = window.setTimeout(() => setEntering(false), 900);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  return entering;
-}
-
-function FlashcardsHome({ start }: { start: (s: Session) => void }) {
-  const { data, update } = useStore();
-  const nav = useNav();
-  const ui = data.settings.ui;
-  const setUiNow = (k: string, v: string) =>
-    update((d) => ({
-      ...d,
-      settings: { ...d.settings, ui: { ...d.settings.ui, [k]: v } },
-    }));
-  const openId = ui['cards.group'] && data.deckGroups.some((g) => g.id === ui['cards.group']) ? ui['cards.group'] : '';
-  const open = (id: string) => setUiNow('cards.group', id);
-  const crumbs = groupPath(data, openId || null);
-  const current = crumbs[crumbs.length - 1];
-  const [picking, setPicking] = useState(false);
-  const [dropOn, setDropOn] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  /** card files (also Anki packages) go to New cards → Import, where the card layout and the target are chosen */
-  const importFiles = (files: File[]) => {
-    const f = files.find((x) => isCardFile(x.name) || /\.(txt|md|markdown)$/i.test(x.name));
-    if (!f) return toast('That isn’t a card file (.apkg, .cards.md, .csv, .txt)');
-    pendingImport.files = [f];
-    nav.openWorkshop({ panel: 'import' });
-  };
-  // the Inactive section browses its own supersets (lib/supersets.ts inactiveView), apart from the one open above
-  const inCrumbs = inactiveCrumbs(data, ui['cards.inactiveGroup'] ?? '');
-  const inOpenId = inCrumbs.length ? inCrumbs[inCrumbs.length - 1].id : '';
-  const openInactive = (id: string) => setUiNow('cards.inactiveGroup', id);
-  // cards fade in one after another only right after opening a level (not when one moves between sections)
-  const entering = useEntering([openId, picking]);
-  const enteringIn = useEntering([inOpenId, picking]);
-  const picked = pickedDeckIds(data);
-  const pickedSet = new Set(picked);
-  const setPicked = (ids: string[]) => setUiNow(PICK_KEY, JSON.stringify([...new Set(ids)]));
-  const togglePick = (ids: string[]) => {
-    const allOn = ids.length > 0 && ids.every((id) => pickedSet.has(id));
-    setPicked(allOn ? picked.filter((id) => !ids.includes(id)) : [...picked, ...ids]);
-  };
-
-  const scopeAll = picked.length ? 'sel' : '';
-  const totalDue = queueFor(data, scopeAll).length;
-  const groups = data.deckGroups.filter((g) => (g.parentId ?? '') === openId).sort((a, b) => a.title.localeCompare(b.title));
-  const sets = data.decks
-    .filter((k) => (k.groupId ?? '') === openId || (!openId && k.groupId && !data.deckGroups.some((g) => g.id === k.groupId)))
-    .sort((a, b) => deckStats(data, b).due - deckStats(data, a).due || b.updatedAt - a.updatedAt);
-  const activeGroups = groups.filter((g) => !groupInactive(data, g.id));
-  const active = sets.filter((k) => !k.inactive);
-  const inView = inactiveView(data, inOpenId);
-
-  /** drop on a superset (card or breadcrumb) = move it there */
-  const dropInto = (target: string | null) => (e: DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDropOn(null);
-    const dr = readDrag(e);
-    if (!dr) return;
-    if (dr.kind === 'deck') transition(() => update((d) => moveDeck(d, dr.id, target)));
-    else if (dr.id !== target && !wouldLoop(data, dr.id, target)) transition(() => update((d) => moveGroup(d, dr.id, target)));
-  };
-  /** drop on the Active / Inactive section = switch it (a superset switches every set inside it) */
-  const dropState = (activeNow: boolean) => (e: DragEvent) => {
-    e.preventDefault();
-    setDropOn(null);
-    const dr = readDrag(e);
-    if (dr) transition(() => update((d) => setActive(d, dragDeckIds(d, dr), activeNow)));
-  };
-  const dropProps = (key: string, onDrop: (e: DragEvent) => void) => ({
-    onDragOver: (e: DragEvent) => {
-      if (!e.dataTransfer.types.includes(DRAG_MIME)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setDropOn(key);
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropOn((cur) => (cur === key ? null : cur));
-    },
-    onDrop,
-  });
-  const groupDrop = (id: string | null) => dropProps(id ?? 'root', dropInto(id));
-
-  const addGroup = () => {
-    const g = newGroup(data, 'New superset', openId || null);
-    transition(() =>
-      update((d) => ({
-        ...d,
-        deckGroups: [...d.deckGroups, g],
-        settings: {
-          ...d.settings,
-          ui: { ...d.settings.ui, 'cards.group': g.id },
-        },
-      })),
-    );
-  };
-  const toggleActive = (ids: string[], on: boolean) => transition(() => update((d) => setActive(d, ids, on)));
-
-  const groupCard = (g: DeckGroup, i: number) => (
-    <GroupCard
-      key={g.id}
-      i={i}
-      group={g}
-      picking={picking}
-      picked={decksInGroup(data, g.id).map((k) => k.id)}
-      pickedSet={pickedSet}
-      onPick={togglePick}
-      onOpen={() => open(g.id)}
-      onStudy={() => start({ kind: 'review', deckId: `g:${g.id}` })}
-      onToggle={(on) =>
-        toggleActive(
-          decksInGroup(data, g.id).map((k) => k.id),
-          on,
-        )
-      }
-      drop={dropOn === g.id}
-      dropProps={groupDrop(g.id)}
-      onMenu={(e) => groupMenu(e, g)}
-    />
-  );
-  /** a superset in the Inactive section: opens there; a partial one holds only its inactive sets */
-  const inactiveGroupCard = (e: InactiveGroup, i: number) => (
-    <GroupCard
-      key={e.group.id}
-      i={i}
-      group={e.group}
-      inactiveEntry={e}
-      where={inOpenId ? '' : pathLabel(data, e.group.parentId)}
-      picking={picking}
-      picked={e.sets.map((k) => k.id)}
-      pickedSet={pickedSet}
-      onPick={togglePick}
-      onOpen={() => openInactive(e.group.id)}
-      onStudy={e.partial ? undefined : () => start({ kind: 'review', deckId: `g:${e.group.id}` })}
-      onToggle={(on) =>
-        toggleActive(
-          e.sets.map((k) => k.id),
-          on,
-        )
-      }
-      drop={dropOn === `in:${e.group.id}`}
-      dropProps={dropProps(`in:${e.group.id}`, dropInto(e.group.id))}
-      onMenu={(ev) => groupMenu(ev, e.group, true)}
-    />
-  );
-  const deckCard = (k: Deck, i: number) => (
-    <DeckCard
-      key={k.id}
-      i={i}
-      deck={k}
-      picking={picking}
-      picked={pickedSet.has(k.id)}
-      onPick={() => togglePick([k.id])}
-      start={start}
-      onToggle={(on) => toggleActive([k.id], on)}
-      onMenu={(e) => deckMenu(e, k)}
-    />
-  );
-  const empty = !data.decks.length && !data.deckGroups.length;
-
-  /** right-click menus: the sets area (the header's actions), a set, a superset */
-  const showMenu = (e: React.MouseEvent, items: (MenuItem | false | undefined)[]) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setMenu({ x: e.clientX, y: e.clientY, items: items.filter((m): m is MenuItem => !!m) });
-  };
-  const pageMenu = (e: React.MouseEvent) =>
-    showMenu(e, [
-      totalDue > 0 && { label: picked.length ? `Review selected · ${totalDue} due` : `Review all · ${totalDue} due`, icon: 'play', run: () => start({ kind: 'review', deckId: scopeAll }) },
-      { label: picking ? 'Done selecting' : 'Select sets…', icon: 'check', run: () => transition(() => setPicking(!picking)) },
-      picked.length > 0 && { label: 'Clear selection', icon: 'x', run: () => setPicked([]) },
-      { label: 'New superset', icon: 'folderPlus', run: addGroup },
-      { label: 'New set…', icon: 'plus', run: () => nav.openWorkshop({ panel: 'new' }) },
-      { label: 'Import…', icon: 'upload', run: () => nav.openWorkshop({ panel: 'import' }) },
-      data.decks.length > 0 && { label: 'Export…', icon: 'download', run: () => openCardExport(current ? decksInGroup(data, current.id).map((k) => k.id) : undefined) },
-      { label: 'Make cards with Claude…', icon: 'sparkle', run: () => nav.openWorkshop({ panel: 'tailor' }) },
-      { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(current ? `g:${current.id}` : 'root') },
-    ]);
-  /** a menu under its button */
-  const under = (e: React.MouseEvent) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return { x: r.right - 200, y: r.bottom + 6 };
-  };
-  const newMenu = (e: React.MouseEvent) =>
-    setMenu({
-      ...under(e),
-      items: [
-        { label: 'Write a set', icon: 'edit', run: () => nav.openWorkshop({ panel: 'new' }) },
-        { label: 'Import a file', icon: 'upload', run: () => nav.openWorkshop({ panel: 'import' }) },
-        { label: 'Make cards with Claude', icon: 'sparkle', run: () => nav.openWorkshop({ panel: 'tailor' }) },
-        { label: 'Superset', icon: 'folderPlus', run: addGroup },
-      ],
-    });
-  const moreMenu = (e: React.MouseEvent) => {
-    const items: (MenuItem | false)[] = [
-      { label: picking ? 'Done selecting' : 'Select sets', icon: 'check', run: () => transition(() => setPicking(!picking)) },
-      picked.length > 0 && { label: 'Clear the selection', icon: 'x', run: () => setPicked([]) },
-      { label: 'Review options', icon: 'sliders', run: () => openStudyOptions(current ? `g:${current.id}` : 'root') },
-      data.decks.length > 0 && { label: 'Export', icon: 'download', run: () => openCardExport(current ? decksInGroup(data, current.id).map((k) => k.id) : undefined) },
-      { label: 'Card format', icon: 'book', run: () => nav.openWorkshop({ panel: 'guide' }) },
-    ];
-    setMenu({ ...under(e), items: items.filter((m): m is MenuItem => !!m) });
-  };
-  const deckMenu = (e: React.MouseEvent, k: Deck) => {
-    const due = deckStats(data, k).due;
-    showMenu(e, [
-      due > 0 && { label: `Review · ${due} due`, icon: 'play', run: () => start({ kind: 'review', deckId: k.id }) },
-      { label: 'Edit set', icon: 'edit', run: () => nav.openWorkshop({ panel: 'sets', deckId: k.id }) },
-      { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('review', k.id, { where: 'right' }) },
-      { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(k.id) },
-      { label: k.inactive ? 'Make active' : 'Make inactive', icon: 'eye', run: () => toggleActive([k.id], !!k.inactive) },
-      { label: pickedSet.has(k.id) ? 'Remove from selection' : 'Add to selection', icon: 'check', run: () => togglePick([k.id]) },
-      { label: 'Export…', icon: 'download', run: () => openCardExport([k.id]) },
-      {
-        label: 'Delete',
-        icon: 'trash',
-        danger: true,
-        run: () =>
-          void confirmDialog({ title: `Delete “${k.title}”?`, body: 'The set and its cards go to the Bin for 14 days.', ok: 'Delete', danger: true }).then((ok) => ok && deleteDeck(update, k.id, k.title)),
-      },
-    ]);
-  };
-  const groupMenu = (e: React.MouseEvent, g: DeckGroup, inactiveSide = false) => {
-    const inside = decksInGroup(data, g.id).map((k) => k.id);
-    const s = groupStats(data, g.id);
-    const off = groupInactive(data, g.id);
-    showMenu(e, [
-      { label: 'Open', icon: 'folder', run: () => (inactiveSide ? openInactive(g.id) : open(g.id)) },
-      s.due > 0 && { label: `Study all · ${s.due} due`, icon: 'play', run: () => start({ kind: 'review', deckId: `g:${g.id}` }) },
-      { label: 'Review options…', icon: 'sliders', run: () => openStudyOptions(`g:${g.id}`) },
-      inside.length > 0 && { label: off ? 'Make active' : 'Make inactive', icon: 'eye', run: () => toggleActive(inside, off) },
-      inside.length > 0 && { label: inside.every((id) => pickedSet.has(id)) ? 'Remove from selection' : 'Add to selection', icon: 'check', run: () => togglePick(inside) },
-      { label: 'New superset inside', icon: 'folderPlus', run: () => transition(() => update((d) => ({ ...d, deckGroups: [...d.deckGroups, newGroup(d, 'New superset', g.id)] }))) },
-      inside.length > 0 && { label: 'Export…', icon: 'download', run: () => openCardExport(inside) },
-      {
-        label: 'Remove superset',
-        icon: 'trash',
-        danger: true,
-        run: () =>
-          void confirmDialog({ title: `Remove the superset “${g.title}”?`, body: 'Its sets stay and move up one level.', ok: 'Remove', danger: true }).then((ok) => {
-            if (!ok) return;
-            update((d) => removeGroup(d, g.id));
-            if (openId === g.id) open(g.parentId ?? '');
-          }),
-      },
-    ]);
-  };
-
-  return (
-    <div
-      className="page practise flashcards"
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return;
-        e.preventDefault();
-        importFiles(Array.from(e.dataTransfer.files));
-      }}
-    >
-      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
-      <header className="page-head">
-        <div>
-          <h1 className="fc-crumbs">
-            <button className={`fc-crumb ${dropOn === 'root' ? 'drop' : ''}`} onClick={() => open('')} {...groupDrop(null)}>
-              Flashcards
-            </button>
-            {crumbs.map((g) => (
-              <span key={g.id} className="fc-crumb-wrap">
-                <Icon name="chevronRight" size={18} />
-                <button className={`fc-crumb ${dropOn === g.id ? 'drop' : ''}`} onClick={() => open(g.id)} {...groupDrop(g.id)}>
-                  {g.title}
-                </button>
-              </span>
-            ))}
-          </h1>
-        </div>
-        <div className="cv-row">
-          <button className="btn primary big" disabled={!totalDue} onClick={() => start({ kind: 'review', deckId: scopeAll })} title={totalDue ? `About ${reviewMinutes(totalDue)} min` : undefined}>
-            <Icon name="play" size={15} />{' '}
-            {totalDue
-              ? `Review ${totalDue} ${picked.length ? 'selected ' : ''}card${totalDue === 1 ? '' : 's'}`
-              : picked.length
-                ? 'Selection caught up'
-                : 'All caught up'}
-          </button>
-          {(picking || picked.length > 0) && (
-            <button className={`btn ${picking ? 'on' : ''}`} onClick={() => transition(() => setPicking(!picking))} title="Pick the sets “Review” should study">
-              <Icon name="check" size={15} /> {picking ? 'Done selecting' : `Selection (${picked.length})`}
-            </button>
-          )}
-          <button className="btn" onClick={newMenu} aria-haspopup="menu">
-            <Icon name="plus" size={15} /> New
-          </button>
-          <button className="icon-btn head-more" onClick={moreMenu} aria-haspopup="menu" aria-label="More" title="More">
-            <Icon name="more" size={19} stroke={2.4} />
-          </button>
-        </div>
-      </header>
-      <div className="page-body" onContextMenu={pageMenu}>
-        <div className={entering ? 'entering' : ''} key={`a:${openId}`}>
-        {picking && (
-          <p className="fc-pick-hint fc-in">
-            <Icon name="check" size={14} /> Click sets or supersets to add them to the selection. “Review” then studies only these.
-          </p>
-        )}
-        {picking && <PickSearch pickedSet={pickedSet} onPick={togglePick} />}
-        {current && <GroupBar group={current} start={start} onRemoved={() => open(current.parentId ?? '')} />}
-        {empty ? (
-          <div className="empty-hero">
-            <Icon name="cards" size={36} />
-            <h2>No card sets yet</h2>
-            <p>Write one, import a file, or let Claude make the cards from your notes.</p>
-            <button className="btn primary" onClick={() => nav.openWorkshop({ panel: 'new' })}>
-              Create a set
-            </button>
-          </div>
-        ) : (
-          <>
-            <section className={`fc-section fc-zone ${dropOn === 'active' ? 'drop' : ''}`} {...dropProps('active', dropState(true))}>
-              <div className="fc-sec-head">
-                <p className="eyebrow">ACTIVE</p>
-              </div>
-              {picking ? (
-                <div className="fc-trees">
-                  {activeGroups.map((g, i) => (
-                    <GroupTree key={g.id} group={g} depth={0} i={i} pickedSet={pickedSet} onPick={togglePick} />
-                  ))}
-                  {active.length > 0 && <div className="deck-grid">{active.map(deckCard)}</div>}
-                </div>
-              ) : activeGroups.length + active.length ? (
-                <div className="deck-grid">
-                  {activeGroups.map(groupCard)}
-                  {active.map((k, i) => deckCard(k, i + activeGroups.length))}
-                </div>
-              ) : (
-                <p className="muted small fc-empty-line">
-                  {current ? `Nothing active in “${current.title}”.` : 'No active sets.'} Drag sets or supersets here to study them again.
-                </p>
-              )}
-              {!picking && !activeGroups.length && active.length > 0 && !current && (
-                <p className="muted small fc-empty-line fc-tip">Tip: New → Superset makes a folder for sets. Drag sets onto it.</p>
-              )}
-            </section>
-          </>
-        )}
-        </div>
-        {!empty && (
-          <section
-            key={`i:${inOpenId}`}
-            className={`fc-section fc-zone inactive ${dropOn === 'inactive' ? 'drop' : ''} ${enteringIn ? 'entering' : ''}`}
-            {...dropProps('inactive', dropState(false))}
-          >
-            <p className="eyebrow fc-in-crumbs">
-              <button className="fc-crumb" onClick={() => openInactive('')} disabled={!inCrumbs.length}>
-                INACTIVE
-              </button>
-              {inCrumbs.map((g) => (
-                <span key={g.id} className="fc-crumb-wrap">
-                  <Icon name="chevronRight" size={12} />
-                  <button
-                    className={`fc-crumb ${dropOn === `in:${g.id}` ? 'drop' : ''}`}
-                    onClick={() => openInactive(g.id)}
-                    {...dropProps(`in:${g.id}`, dropInto(g.id))}
-                  >
-                    {g.title}
-                  </button>
-                </span>
-              ))}
-            </p>
-            {inView.groups.length + inView.decks.length ? (
-              <div className="deck-grid">
-                {inView.groups.map(inactiveGroupCard)}
-                {inView.decks.map((k, i) => deckCard(k, i + inView.groups.length))}
-              </div>
-            ) : (
-              <p className="muted small fc-empty-line fc-dropline">Drag a set or superset here to pause it.</p>
-            )}
-          </section>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Select mode: a superset opened up to its full depth (active sets only), every level pickable */
-/** select mode: find any set or superset by name (also inactive ones and ones in other supersets) and pick it */
-function PickSearch({ pickedSet, onPick }: { pickedSet: Set<string>; onPick: (ids: string[]) => void }) {
-  const { data } = useStore();
-  const [q, setQ] = useState('');
-  const needle = q.trim().toLowerCase();
-  const hits = !needle
-    ? []
-    : [
-        ...data.deckGroups
-          .filter((g) => g.title.toLowerCase().includes(needle))
-          .map((g) => ({ kind: 'group' as const, id: g.id, title: g.title, where: pathLabel(data, g.parentId), ids: decksInGroup(data, g.id).map((k) => k.id) })),
-        ...data.decks
-          .filter((k) => k.title.toLowerCase().includes(needle))
-          .map((k) => ({ kind: 'deck' as const, id: k.id, title: k.title, where: pathLabel(data, k.groupId), ids: [k.id], inactive: k.inactive })),
-      ]
-        .sort((a, b) => Number(!a.title.toLowerCase().startsWith(needle)) - Number(!b.title.toLowerCase().startsWith(needle)) || a.title.localeCompare(b.title))
-        .slice(0, 12);
-  return (
-    <div className="fc-pick-search fc-in">
-      <label className="search-field">
-        <Icon name="search" size={14} />
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find sets to select" onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
-      </label>
-      {needle && (
-        <div className="fc-pick-results">
-          {!hits.length && <p className="muted small" style={{ padding: '6px 10px' }}>No set or superset matches “{q.trim()}”.</p>}
-          {hits.map((h) => {
-            const on = h.ids.length > 0 && h.ids.every((id) => pickedSet.has(id));
-            return (
-              <button key={h.kind + h.id} className={`fc-pick-res ${on ? 'on' : ''}`} disabled={!h.ids.length} onClick={() => onPick(h.ids)}>
-                <span className="pick-box">{on ? '✓' : ''}</span>
-                <Icon name={h.kind === 'group' ? 'folder' : 'cards'} size={15} />
-                <span>
-                  <b>{h.title}</b>
-                  <span className="muted small">
-                    {[h.where || 'Flashcards', h.kind === 'group' ? `${h.ids.length} sets` : '', 'inactive' in h && h.inactive ? 'inactive' : ''].filter(Boolean).join(' · ')}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function GroupTree({
-  group,
-  depth,
-  i,
-  pickedSet,
-  onPick,
-}: {
-  group: DeckGroup;
-  depth: number;
-  i: number;
-  pickedSet: Set<string>;
-  onPick: (ids: string[]) => void;
-}) {
-  const { data } = useStore();
-  const all = decksInGroup(data, group.id).filter((k) => !k.inactive);
-  const on = all.length > 0 && all.every((k) => pickedSet.has(k.id));
-  const some = !on && all.some((k) => pickedSet.has(k.id));
-  const subs = data.deckGroups.filter((g) => g.parentId === group.id && !groupInactive(data, g.id)).sort((a, b) => a.title.localeCompare(b.title));
-  const decks = data.decks.filter((k) => k.groupId === group.id && !k.inactive);
-  if (!all.length && !subs.length) return null;
-  return (
-    <div
-      className={`fc-tree ${on ? 'picked' : some ? 'some' : ''}`}
-      style={{
-        ['--deck' as string]: group.color,
-        ['--i' as string]: i,
-        ['--depth' as string]: depth,
-      }}
-    >
-      <button className="fc-tree-head" onClick={() => onPick(all.map((k) => k.id))}>
-        <span className="pick-box">{on ? '✓' : some ? '–' : ''}</span>
-        <span className="deck-stripe" />
-        <b>{group.title}</b>
-        <span className="muted small">
-          {all.length} active set{all.length === 1 ? '' : 's'}
-        </span>
-      </button>
-      <div className="fc-tree-body">
-        {decks.length > 0 && (
-          <div className="fc-tree-sets">
-            {decks.map((k, j) => {
-              const s = deckStats(data, k);
-              const p = pickedSet.has(k.id);
-              return (
-                <button
-                  key={k.id}
-                  className={`fc-mini ${p ? 'picked' : ''}`}
-                  style={{
-                    ['--deck' as string]: k.color,
-                    ['--i' as string]: j,
-                    viewTransitionName: `fcd-${k.id}`,
-                  }}
-                  onClick={() => onPick([k.id])}
-                >
-                  <span className="pick-box">{p ? '✓' : ''}</span>
-                  <span>
-                    <b>{k.title}</b>
-                    <span className="muted small">
-                      {s.due} due · {s.total} cards
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {subs.map((g, j) => (
-          <GroupTree key={g.id} group={g} depth={depth + 1} i={j} pickedSet={pickedSet} onPick={onPick} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function GroupBar({ group, start, onRemoved }: { group: DeckGroup; start: (s: Session) => void; onRemoved: () => void }) {
-  const { data, update } = useStore();
-  const s = groupStats(data, group.id);
-  const setGroup = (patch: Partial<DeckGroup>) =>
-    update((d) => ({
-      ...d,
-      deckGroups: d.deckGroups.map((g) => (g.id === group.id ? { ...g, ...patch, updatedAt: Date.now() } : g)),
-    }));
-  const decks = decksInGroup(data, group.id);
-  return (
-    <div
-      className="fc-groupbar"
-      style={{
-        ['--deck' as string]: group.color,
-      }}
-    >
-      <span className="deck-stripe" />
-      <input className="fc-group-title" value={group.title} onChange={(e) => setGroup({ title: e.target.value })} aria-label="Superset name" />
-      <span className="muted">
-        {s.sets} sets · {s.total} cards · {s.mature} learned
-        {optionsSummary(data, `g:${group.id}`) && <span className="fc-opts"> · {optionsSummary(data, `g:${group.id}`)}</span>}
-      </span>
-      <span className="de-colors">
-        {DECK_COLORS.map((c) => (
-          <button
-            key={c}
-            className={`swatch ${group.color === c ? 'on' : ''}`}
-            style={{ background: c }}
-            aria-label={`Colour ${c}`}
-            onClick={() => setGroup({ color: c })}
-          />
-        ))}
-      </span>
-      <span className="fc-groupbar-acts">
-        {decks.length > 0 && (
-          <ActiveToggle
-            active={!groupInactive(data, group.id)}
-            onToggle={(on) =>
-              transition(() =>
-                update((d) =>
-                  setActive(
-                    d,
-                    decks.map((k) => k.id),
-                    on,
-                  ),
-                ),
-              )
-            }
-            what="superset"
-          />
-        )}
-        <button className="icon-btn" title="Review options for everything in this superset" aria-label="Review options" onClick={() => openStudyOptions(`g:${group.id}`)}>
-          <Icon name="sliders" size={15} />
-        </button>
-        <button
-          className="icon-btn"
-          title="Remove superset (its sets and supersets move up one level)"
-          aria-label="Remove superset"
-          onClick={() => {
-            if (!window.confirm(`Remove the superset “${group.title}”? Its sets stay and move up one level.`)) return;
-            update((d) => removeGroup(d, group.id));
-            onRemoved();
-          }}
-        >
-          <Icon name="trash" size={15} />
-        </button>
-        <button className="btn primary" disabled={!s.due || !decks.length} onClick={() => start({ kind: 'review', deckId: `g:${group.id}` })}>
-          <Icon name="play" size={14} /> Study all · {s.due} due
-        </button>
-      </span>
-    </div>
-  );
-}
-
-/** ⚙ review options of a set or superset; tinted when it sets options of its own */
-function OptionsButton({ owner, what }: { owner: string; what: string }) {
-  const { data } = useStore();
-  const summary = optionsSummary(data, owner);
-  return (
-    <button
-      className={`icon-btn so-btn ${summary ? 'has' : ''}`}
-      title={summary ? `Review options of this ${what}: ${summary}` : `Review options of this ${what}`}
-      aria-label="Review options"
-      onClick={(e) => {
-        e.stopPropagation();
-        openStudyOptions(owner);
-      }}
-    >
-      <Icon name="sliders" size={15} />
-    </button>
-  );
-}
-
-/** the eye that gets crossed out: hovering draws the line in (top right → bottom left) or wipes it away */
-function ActiveToggle({ active, onToggle, what }: { active: boolean; onToggle: (on: boolean) => void; what: string }) {
-  return (
-    <button
-      className={`icon-btn eye-toggle ${active ? 'is-on' : 'is-off'}`}
-      title={active ? `Make inactive (leave the ${what} out of reviews)` : `Make active (review it again)`}
-      aria-label={active ? 'Make inactive' : 'Make active'}
-      aria-pressed={!active}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle(!active);
-      }}
-    >
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
-        <circle cx="12" cy="12" r="3" />
-        <path className="eye-slash" d="M20.5 3.5 3.5 20.5" pathLength={1} />
-      </svg>
-    </button>
-  );
-}
-
-function GroupCard({
-  group,
-  inactiveEntry,
-  where,
-  i,
-  picking,
-  picked,
-  pickedSet,
-  onPick,
-  onOpen,
-  onStudy,
-  onToggle,
-  drop,
-  dropProps,
-  onMenu,
-}: {
-  group: DeckGroup;
-  /** shown in the Inactive section (a partial one counts only its inactive sets) */
-  inactiveEntry?: InactiveGroup;
-  /** the superset's place, when it is shown away from it */
-  where?: string;
-  i: number;
-  picking: boolean;
-  picked: string[];
-  pickedSet: Set<string>;
-  onPick: (ids: string[]) => void;
-  onOpen: () => void;
-  onStudy?: () => void;
-  onToggle: (on: boolean) => void;
-  drop: boolean;
-  dropProps: object;
-  onMenu?: (e: React.MouseEvent) => void;
-}) {
-  const { data } = useStore();
-  const partial = !!inactiveEntry?.partial;
-  const s = partial ? setsStats(data, inactiveEntry!.sets) : groupStats(data, group.id);
-  const subs = partial ? 0 : data.deckGroups.filter((g) => g.parentId === group.id).length;
-  const on = picked.length > 0 && picked.every((id) => pickedSet.has(id));
-  const some = !on && picked.some((id) => pickedSet.has(id));
-  const inactive = partial || groupInactive(data, group.id);
-  return (
-    <div
-      className={`deck-card group-card fc-in ${drop ? 'drop' : ''} ${picking ? 'picking' : ''} ${on ? 'picked' : some ? 'some' : ''}`}
-      style={{
-        ['--deck' as string]: group.color,
-        ['--i' as string]: i,
-        // a partial superset shows in both sections, so its inactive card gets a name of its own
-        viewTransitionName: `${partial ? 'fcgi' : 'fcg'}-${group.id}`,
-      }}
-      draggable={!picking}
-      onDragStart={(e) => startDrag(e, { kind: 'group', id: group.id })}
-      onContextMenu={onMenu}
-      {...dropProps}
-    >
-      <button className="deck-main" onClick={() => (picking ? onPick(picked) : onOpen())}>
-        {picking && <span className="pick-box">{on ? '✓' : some ? '–' : ''}</span>}
-        <span className="deck-stripe" />
-        <b>
-          <Icon name="folder" size={16} /> {group.title}
-        </b>
-        {where && <span className="muted small fc-where">in {where}</span>}
-        <span className="muted">
-          {partial ? 'inactive here · ' : ''}
-          {subs ? `${subs} superset${subs === 1 ? '' : 's'} · ` : ''}
-          {s.sets} set{s.sets === 1 ? '' : 's'} · {s.total} cards · {s.due} due
-        </span>
-        <span className="deck-progress">
-          <span style={{ width: `${s.total ? (s.mature / s.total) * 100 : 0}%` }} />
-        </span>
-      </button>
-      <div className="deck-actions">
-        {onStudy && (
-          <button className="btn small primary" disabled={!s.due} onClick={onStudy}>
-            Study all
-          </button>
-        )}
-        <span className="deck-tools">
-          {s.sets > 0 && <ActiveToggle active={!inactive} onToggle={onToggle} what="superset" />}
-          <OptionsButton owner={`g:${group.id}`} what="superset" />
-          <button className="icon-btn" title="Open" aria-label="Open superset" onClick={onOpen}>
-            <Icon name="chevronRight" size={16} />
-          </button>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** groupStats for a hand-picked list of sets (the inactive sets of a partial superset) */
-function setsStats(d: Dataset, decks: Deck[]) {
-  const all = decks.map((k) => deckStats(d, k));
-  return {
-    sets: decks.length,
-    total: all.reduce((n, x) => n + x.total, 0),
-    due: all.reduce((n, x) => n + x.due, 0),
-    mature: all.reduce((n, x) => n + x.mature, 0),
-  };
-}
-
-function DeckCard({
-  deck,
-  i,
-  picking,
-  picked,
-  onPick,
-  start,
-  onToggle,
-  onMenu,
-}: {
-  deck: Deck;
-  i: number;
-  picking: boolean;
-  picked: boolean;
-  onPick: () => void;
-  start: (s: Session) => void;
-  onToggle: (on: boolean) => void;
-  onMenu?: (e: React.MouseEvent) => void;
-}) {
-  const { data } = useStore();
-  const nav = useNav();
-  const s = deckStats(data, deck);
-  return (
-    <div
-      className={`deck-card fc-in ${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${deck.inactive ? 'is-inactive' : ''}`}
-      style={{
-        ['--deck' as string]: deck.color,
-        ['--i' as string]: i,
-        viewTransitionName: `fcd-${deck.id}`,
-      }}
-      draggable={!picking}
-      onDragStart={(e) => startDrag(e, { kind: 'deck', id: deck.id })}
-      onContextMenu={onMenu}
-    >
-      <button
-        className="deck-main"
-        onClick={() => (picking ? onPick() : s.due ? start({ kind: 'review', deckId: deck.id }) : nav.openWorkshop({ panel: 'sets', deckId: deck.id }))}
-      >
-        {picking && <span className="pick-box">{picked ? '✓' : ''}</span>}
-        {!picking && picked && <span className="pick-dot" title="In the Review all selection" />}
-        <span className="deck-stripe" />
-        <b>{deck.title}</b>
-        <span className="muted">
-          {s.due} due · {s.total} cards · {s.mature} learned
-        </span>
-        <span className="deck-progress">
-          <span style={{ width: `${s.total ? (s.mature / s.total) * 100 : 0}%` }} />
-        </span>
-      </button>
-      <div className="deck-actions">
-        <button className="btn small primary" disabled={!s.due} onClick={() => start({ kind: 'review', deckId: deck.id })}>
-          Review
-        </button>
-        <span className="deck-tools">
-          <ActiveToggle active={!deck.inactive} onToggle={onToggle} what="set" />
-          <OptionsButton owner={deck.id} what="set" />
-          <button
-            className="icon-btn"
-            title="Open beside your notes in the Library"
-            aria-label="Open beside notes"
-            onClick={() => nav.openTab('review', deck.id, { where: 'right' })}
-          >
-            <Icon name="columns" size={15} />
-          </button>
-          <button className="icon-btn" title="Edit set" aria-label="Edit" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
-            <Icon name="edit" size={15} />
-          </button>
-        </span>
-      </div>
     </div>
   );
 }

@@ -26,7 +26,7 @@ import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
 import { audioMode } from './sounds';
 import { restoreSoundsFromFile } from './ankiAudio';
-import { openCreateQuiz, pendingCreate, pendingSession } from '../pages/Practise';
+import { openCreateQuiz, pendingCreate, pendingSession, REVIEW_SIDE } from '../pages/Practise';
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
@@ -632,6 +632,26 @@ export const ACTIONS: Action[] = [
     when: (c) => pickedDeckIds(c.data).length > 0 && queueFor(c.data, 'sel').length > 0,
     run: (c) => {
       pendingSession.v = { kind: 'review', deckId: 'sel' };
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'review-side',
+    title: 'Hide or show the column beside the card',
+    hint: 'The lecture, or the next cards, while reviewing',
+    icon: 'sidebar',
+    keywords: 'review side window panel collapse fold lecture notes source',
+    when: (c) => c.nav.page === 'flashcards' || c.nav.page === 'quizzes',
+    run: (c) => c.setUi(REVIEW_SIDE, c.data.settings.ui[REVIEW_SIDE] === '0' ? '1' : '0'),
+  },
+  {
+    id: 'all-sets',
+    title: 'Show all flashcard sets',
+    hint: 'Every superset laid open',
+    icon: 'layers',
+    keywords: 'flashcards supersets folders overview piles back',
+    run: (c) => {
+      c.setUi('cards.group', '');
       c.nav.go('flashcards');
     },
   },

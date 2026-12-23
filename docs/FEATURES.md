@@ -498,8 +498,8 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
   `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.
 - **Making and editing sets** (`Workshop.tsx`, part of Flashcards since Dec 2026: nav page `workshop`, `sectionOf()` marks Cards,
-  breadcrumb back to the superset): New cards = Write (card by card, the first card makes the set; or as Card Markdown) | Import |
-  With Claude; the set editor; the format guide. Rarely needed fields fold behind `More`. The third way is the
+  breadcrumb back to the page): New cards = Write (card by card, the first card makes the set; or as Card Markdown) | Import |
+  With Claude; the set editor (below); the format guide. Rarely needed fields fold behind `More`. The third way is the
   **Deck Tailor** (Claude upgrades a CSV / Anki / text file: highlights, MC / gap cards, links into a note; then import
   or download).
 
@@ -508,22 +508,28 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 `docs/FEATURE_STATUS.md`: what the app shows but doesn't (fully) do yet. Keep it current.
 ## Flashcard supersets + active sets
 
-- `Deck.groupId` → `DeckGroup` (`data.deckGroups`, nested via `parentId`), helpers in `src/lib/supersets.ts`. The
-  Flashcards page browses them like folders (`ui['cards.group']`, breadcrumb = drop target; drag sets / supersets onto
-  a superset to move them). Every level can be studied: review **scopes** are `''` (all active sets), `'sel'` (the
-  quick selection, `ui['cards.pick']`), `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`.
-- The page has two sections, **Active** and **Inactive** (supersets and sets in each; a superset is inactive when all its
-  sets are). Drag a set / superset onto a section to switch it, onto a superset to move it. `Deck.inactive` sets are left
-  out of `''` (Review all), supersets and Up next. The Inactive section browses on its own (`ui['cards.inactiveGroup']`,
-  own breadcrumb, apart from `cards.group` above): an inactive set sits under the highest superset on its path that holds
-  only inactive sets, else under its own superset if that has no supersets inside (a "partial" card: only its inactive
-  sets, no Study all), else loose at the top (`inactiveAnchor` / `inactiveView` in supersets.ts, `tests/inactiveGroups.test.ts`). The toggle is a crossed-out eye (`ActiveToggle`: the slash is drawn /
-  wiped on hover, `pathLength` 1 + dash offset).
-- Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); cards
-  carry `view-transition-name` `fcd-<deck>` / `fcg-<superset>` so moved cards glide. Opening a superset is a plain
-  change (no View Transition): cards fade in with a 4 px rise, lightly staggered (`.entering .fc-in`, `--i`). Select sets
-  expands every active superset into a tree down to its last level (`GroupTree`) and shows a search (`PickSearch`) to
-  pick any set / superset by name.
+- `Deck.groupId` → `DeckGroup` (`data.deckGroups`, nested via `parentId`), helpers in `src/lib/supersets.ts`. Every level
+  can be studied: review **scopes** are `''` (all active sets), `'sel'` (the quick selection, `ui['cards.pick']`),
+  `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`. `Deck.inactive` sets are left out of
+  `''`, supersets and Up next; a superset is inactive when all its sets are (`groupAllInactive`).
+- **Start page** (`pages/Flashcards.tsx`, `styles/piles.css`): each set is a pile (thicker with more cards, the next due card
+  on top, a coloured tab with the due count). All folders lie open: a section per top-level superset (foldable,
+  `ui['cards.shut']`), in it a run per superset below, named by its path (`pileSections`, `tests/piles.test.ts`); inactive
+  sets are grey at the end of their run. Click a pile = its cards laid out, its play button (hover) = review.
+- **Getting around:** the folder bar (All › the way to the open superset › the supersets inside, or its neighbours at the end
+  of a branch; `ui['cards.group']` narrows page and Review), its tree button (every superset at once), "Find a set" (`/`,
+  narrows the piles by set or superset name, ↵ opens the first). Path labels open their superset. Bar, tree, headings and
+  labels take dropped sets / supersets. Rename and colour are edited in place of the name (⋯ → Name and colour).
+- "Select sets" (⋯): a click picks piles, labels or headings; Review then studies the selection.
+- Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); piles carry
+  `view-transition-name` `fcd-<deck>` so moved ones glide; hovering lifts the top card.
+- **A set laid out** (`DeckEditor` in `components/Workshop.tsx`): cards as tiles, click turns one over (`cardFace` /
+  `cardAnswer` in lib/cardFormat.ts), double-click / pencil edits it in place, right-click for more. Dragging a tile onto a
+  set in the strip at the bottom moves the card (undo in the toast). ⋯ holds details, edit as text, options, export, delete.
+- **Beside a review** (`SessionView` in pages/Practise.tsx): the lecture ("Show in notes"; design C also the next cards) folds to
+  a slim button (`ui['review.side']` = '0', ⌘K "Hide or show the column beside the card") and stays folded until it is opened or
+  a source is asked for. A lecture with comments has the comment switch in its head (`ui['comments.show']`, all documents);
+  off hides them completely here (elsewhere small boxes stay), on in a slim column shows them as small boxes.
 - Card Markdown front matter `superset: Uni / Semester 3 / Algorithms` files an imported set (created if missing).
 
 ## Quizzes

@@ -63,7 +63,7 @@ sounds; cards imported before that can get them back with flashcards_import_set 
 Anki: flashcards_import_set takes an Anki package on this Mac (anki_file, any Anki version, pictures and sounds included); look at
 it first with anki_preview: true, which lists its note types and fields, and pass anki_layout to choose which fields go
 on the front and back (the app's import offers the same "Card layout" editor). flashcards_export_set with format
-"apkg" saves a set as an Anki package. In the app the Flashcards page has Import / Export buttons (export: Anki .apkg,
+"apkg" saves a set as an Anki package. In the app the Flashcards page has Import under New and Export under ⋯ (export: Anki .apkg,
 Card Markdown or CSV, several sets at once) and right-click menus on sets, supersets and the empty space.
 
 Language: write cards and quiz questions in the language of the source material (German lecture notes → German cards)
@@ -71,9 +71,9 @@ unless the user asks for another language; the Card Markdown keywords themselves
 
 Organising: put new sets where they belong — pass "superset" (a path like "Uni / Winter term / Linear Algebra", created
 if missing) to flashcards_import_set, or move sets later with flashcards_organize. Sets the user is not studying right
-now can be made inactive (they stay out of "Review all"; in the app they sit in the Inactive section, which
-groups them under the highest superset holding only inactive sets, or under their own superset when it has no supersets
-inside, and is browsed apart from the Active supersets). Quizzes are shown
+now can be made inactive (they stay out of "Review all"; in the app they lie greyed at the end of
+their superset). The app lays every superset open on one page, each set as a pile of cards named by its superset path, so
+keep superset names short; a click on a set lays out its cards for editing. Quizzes are shown
 by topic = the Library folder of their documents, so link quizzes to their documents.
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
 aside cards forgotten too often, timing) live on the Flashcards page in the app, for all sets and for each superset and

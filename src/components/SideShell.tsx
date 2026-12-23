@@ -12,7 +12,7 @@ import { sectionOf, useNav, type Page } from '../nav';
 import { ACTIONS } from '../lib/commands';
 import { deckStats, queueFor } from '../lib/derived';
 import { dueLabel, openAttempt, quizDue } from '../lib/quizzes';
-import { decksInGroup, inactiveOpenable, setActive } from '../lib/supersets';
+import { decksInGroup, setActive } from '../lib/supersets';
 import { navKeyLabel } from '../lib/shortcuts';
 import { askSession, OneSidebar, SIDE_HIDDEN, useRunning, type Session } from '../lib/oneSidebar';
 import { pendingSession } from '../pages/Practise';
@@ -230,11 +230,9 @@ function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
           </button>
           <button
             className="os-open"
-            title={off && !inactiveOpenable(data, g.id) ? undefined : `Open “${g.title}”`}
+            title={`Open “${g.title}”`}
             onClick={() => {
-              // the page's Inactive section opens supersets on its own; one it doesn't show just folds here
-              if (off && !inactiveOpenable(data, g.id)) return fold(key);
-              setUi(off ? 'cards.inactiveGroup' : 'cards.group', g.id);
+              setUi('cards.group', g.id);
               askSession('review', null);
               nav.go('flashcards');
             }}
