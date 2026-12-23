@@ -3,7 +3,7 @@
  * (designs.css) sets the layout, so every theme works in both designs. Set on <html> as data-theme="<id>" plus
  * data-dark="true|false" (and data-family / data-draft for the MyCalendar ones), by applyTheme() in lib/themes.ts.
  *
- *   dusk, glass, daylight   MyStudy's own palettes (A's violet dusk, B's dark glass, C2's light launcher), every variable
+ *   dusk, glass, daylight, ribbed   MyStudy's own palettes (A's violet dusk, B's dark glass, C2's light launcher), every variable
  *                           written out.
  *   everything else         the colour themes of MyCalendar (calendar-app src/themes.css + themes-drafts.css, Dec 2026),
  *                           copied with their own variable names prefixed --c-… The "engine" block below maps those onto
@@ -11,6 +11,34 @@
  *                           copy its block, prefix the variables, add it to THEMES in lib/themes.ts.
  * Dusk and Glass exist in MyCalendar too; they are the same palettes, kept here in their hand-tuned MyStudy form.
  */
+
+/* the moving light (components/Liquid.tsx) in every theme; six-digit hex only, the shader reads them */
+:root {
+  --liq-1: #1a3a9e;
+  --liq-2: #3f79ee;
+  --liq-3: #b3a1f7;
+  --liq-4: #ffc48a;
+}
+
+/* small pages on Home (components/PagePreview.tsx) are white paper in every theme */
+.pv-paper {
+  --text: #17171b;
+  --muted: #5c5c66;
+  --faint: #85858f;
+  --line: #17171b1f;
+  --line-strong: #17171b33;
+  --link: #2f4fd0;
+  --accent: #2f4fd0;
+  --accent-soft: #2f4fd01a;
+  --btn-bg: #17171b0d;
+  --btn-ink: #17171b;
+  --code-bg: #17171b0d;
+  --panel: #17171b08;
+  --panel-solid: #ffffff;
+  --panel-shadow: inset 0 0 0 1px #17171b14;
+  background: #ffffff;
+  color: #17171b;
+}
 
 :root,
 :root[data-theme='dusk'] {
@@ -167,6 +195,104 @@
   --blob-a: #6d4fd8;
   --blob-b: #2d2160;
   --tile-grad: linear-gradient(150deg, #c4b5fd, #7c5cf0);
+}
+
+/* Ribbed Glass: near black, white buttons, no accent colour of its own. The marker is a real opaque yellow with dark
+   letters. The only colour in the interface is the light behind the Review ring and the progress bar (--liq-…). */
+:root[data-theme='ribbed'] {
+  --blob-opacity: 0.5;
+  --bg: #0b0b0c;
+  --stage-bg: #0b0b0c;
+  --stage-solid: #131315;
+  --text: #f3f3f1;
+  --muted: #a6a6ab;
+  --faint: #85858b;
+  --line: #ffffff17;
+  --line-strong: #ffffff2b;
+  --link: #a9c4ff;
+  --accent: #f3f3f1;
+  --accent-soft: #ffffff1f;
+  --input-bg: #ffffff0d;
+  --kbd-bg: #ffffff17;
+  --code-bg: #ffffff0d;
+  --panel: #18181b;
+  --panel-solid: #1c1c1f;
+  --panel-hover: #202024;
+  --panel-shadow: none;
+  --btn-bg: #ffffff12;
+  --btn-hover: #ffffff1f;
+  --btn-ink: #f3f3f1;
+  --btn-shadow: none;
+  --primary-bg: #f3f3f1;
+  --primary-ink: #141416;
+  --primary-shadow: none;
+  --seg-on: #ffffff24;
+  --badge-bg: #f3f3f1;
+  --badge-ink: #141416;
+  --good: #6ee7b7;
+  --good-soft: #6ee7b71f;
+  --bad: #fb7185;
+  --bad-soft: #fb71851f;
+  --warn: #fbbf24;
+  --rail-bg: #131315;
+  --rail-shadow: none;
+  --rail-ink: #d4d4d6;
+  --rail-on-bg: #ffffff1a;
+  --rail-on-ink: #ffffff;
+  --rail-on-shadow: none;
+  --logo-bg: #1c1c1f;
+  --logo-ink: #f3f3f1;
+  --logo-shadow: inset 0 0 0 1px #ffffff1f;
+  --nav-bg: #131315;
+  --nav-bg-hover: #1c1c1f;
+  --nav-shadow: none;
+  --nav-ink: #d4d4d6;
+  --nav-ink-2: #d4d4d6;
+  --nav-on: #ffffff1a;
+  --search-bg: #ffffff0d;
+  --win-bg: #131315;
+  --win-shadow: none;
+  --win-shadow-focus: none;
+  --tabbar-bg: #0b0b0c;
+  --tab-on: #ffffff17;
+  --tab-on-shadow: none;
+  --pdf-bg: #050506;
+  --card-bg: #18181b;
+  --card-ink: #f3f3f1;
+  --card-muted: #b4b4b9;
+  --card-faint: #929298;
+  --card-soft: #ffffff0d;
+  --card-line: #ffffff1a;
+  --card-shadow: inset 0 1px 0 #ffffff14;
+  --hl-yellow: #ffe45c;
+  --hl-green: #8ef0b7;
+  --hl-blue: #9fd2ff;
+  --hl-pink: #ffb3d9;
+  --hl-orange: #ffc58f;
+  --hl-purple: #cdb8ff;
+  --shimmer: #ffffffa6;
+  --flash: #ffffff26;
+  --blob-a: #4f7fe8;
+  --blob-b: #b7a5ef;
+  --tile-grad: linear-gradient(150deg, #2a2a2e, #1c1c1f);
+  --mark-ink: #17150c;
+}
+:root[data-theme='ribbed'] mark.hl {
+  color: var(--mark-ink);
+}
+:root[data-theme='ribbed'] .grade {
+  background: #242428;
+  box-shadow: none;
+}
+:root[data-theme='ribbed'] .grade:hover:not(:disabled) {
+  background: #2f2f34;
+}
+:root[data-theme='ribbed'] .grade.suggested {
+  box-shadow: 0 0 0 1.5px #ffffff8c;
+}
+:root[data-theme='ribbed'] .grade b {
+  color: var(--text);
+  text-shadow: none;
 }
 
 :root[data-theme='daylight'] {

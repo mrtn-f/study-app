@@ -35,7 +35,8 @@ import { sortPinned } from '../lib/notes';
 
 
 
-export function Navigator({ space = 'library' }: { space?: Space }) {
+/** `embedded`: only the tree, inside design C's one sidebar (SideShell.tsx) — that one has the search, New and hiding */
+export function Navigator({ space = 'library', embedded = false }: { space?: Space; embedded?: boolean }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const nav = useNav();
@@ -94,6 +95,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   // the item shown in the focused window (Library) or the open page (Pages) is highlighted
   const activeItem = useMemo(() => {
     if (isPages) return nav.pageId;
+    if (embedded && nav.page !== 'library') return undefined;
     const groups = [ws.root, ...ws.floats.map((f) => f.group)];
     const find = (n: typeof ws.root): string | undefined => {
       if (!n) return undefined;
@@ -105,7 +107,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
       if (r) return r;
     }
     return undefined;
-  }, [ws, isPages, nav.pageId]);
+  }, [ws, isPages, nav.pageId, nav.page, embedded]);
 
   const mine = isPages ? inPages : inLibrary;
   const items = data.items.filter(mine);
@@ -251,6 +253,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
   };
 
   // static: open / closed with the button; hover: the slim bar stretches into the navigator while pointed at
+  if (embedded) return full('embedded');
   const hoverMode = ui[`${prefix}.mode`] === 'hover' && !NATIVE; // touch screens have no hover
   const busy = asking || !!renaming || !!newPage || !!menu || !!moving || !!copying;
   if (hoverMode) return <LiquidNav hold={busy}>{full('overlay')}</LiquidNav>;
@@ -395,7 +398,33 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
     );
   }
 
+  /** section headings: capitals in the navigator, normal type in the one sidebar */
+  function head(label: string) {
+    return embedded ? label.charAt(0) + label.slice(1).toLowerCase() : label;
+  }
+
+  /** embedded: new file, new folder and import sit beside the first heading */
+  function headTools() {
+    if (!embedded) return null;
+    return (
+      <span className="os-tools">
+        {!isPages && (
+          <button onClick={(e) => setNewPage(e.currentTarget.getBoundingClientRect())} aria-label="New file" title="New file">
+            <Icon name="plus" size={15} />
+          </button>
+        )}
+        <button onClick={() => newFolder(selFolder)} aria-label={isPages ? 'New collection' : 'New folder'} title={isPages ? 'New collection' : selFolder ? 'New folder inside the selected folder' : 'New folder'}>
+          <Icon name="folderPlus" size={15} />
+        </button>
+        <button onClick={() => (isPages ? openNoteImport({ collectionId: selFolder }) : openImport({ folderId: selFolder }))} aria-label="Import" title="Import">
+          <Icon name="upload" size={14} />
+        </button>
+      </span>
+    );
+  }
+
   function full(extra: string) {
+    const hoverMode = !embedded && ui[`${prefix}.mode`] === 'hover' && !NATIVE;
     const pinned = isPages ? sortPinned(items) : [];
     const temp = isPages ? items.filter((i) => i.expiresAt && !i.pinned).sort((a, b) => a.expiresAt! - b.expiresAt!) : [];
     // pages without a folder that are already listed under Pinned / Temporary aren't repeated
@@ -412,6 +441,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           else openImport({ folderId: selFolder, dropped: e.dataTransfer });
         }}
       >
+        {!embedded && (
+        <>
         <div className="nav-top">
           <label className="nav-search">
             <Icon name="search" size={14} stroke={2.2} />
@@ -444,6 +475,8 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             <Icon name="upload" size={14} /> Import
           </button>
         </div>
+        </>
+        )}
         <div
           className="nav-tree"
           onClick={(e) => e.target === e.currentTarget && setSelFolder(null)}
@@ -457,7 +490,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
             </>
           ) : (
             <>
-              {isPages && !(nav.page === 'pages' && !nav.pageId && !sessionStorage.getItem('mystudy/collection')) && (
+              {isPages && !embedded && !(nav.page === 'pages' && !nav.pageId && !sessionStorage.getItem('mystudy/collection')) && (
                 <button
                   className="nav-back"
                   onClick={() => {
@@ -470,7 +503,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
               )}
               {pinned.length > 0 && (
                 <>
-                  <p className="k">PINNED</p>
+                  <p className="k">{head('PINNED')}</p>
                   {/* its own list: dragging here only reorders the pins, the notes stay in their collections */}
                   <div className="nav-pins" {...pinDrag.box}>
                     {pinned.map((i) => renderItem(i, 0, pinDrag))}
@@ -479,14 +512,19 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
               )}
               {temp.length > 0 && (
                 <>
-                  <p className="k">TEMPORARY</p>
+                  <p className="k">{head('TEMPORARY')}</p>
                   {temp.map((i) => renderItem(i, 0))}
                 </>
               )}
-              {folders.length > 0 && <p className="k">{isPages ? 'COLLECTIONS' : 'FOLDERS'}</p>}
+              {(folders.length > 0 || embedded) && (
+                <p className="k">
+                  {head(isPages ? 'COLLECTIONS' : embedded ? 'FILES' : 'FOLDERS')}
+                  {headTools()}
+                </p>
+              )}
               {children(null).map((f) => renderFolder(f, 0))}
               <div className="nav-unsorted" onClick={() => setSelFolder(null)}>
-                {loose.length > 0 && <p className="k">{isPages ? 'NOTES' : 'UNSORTED'}</p>}
+                {loose.length > 0 && (isPages || !embedded) && <p className="k">{head(isPages ? 'NOTES' : 'UNSORTED')}</p>}
                 {loose.map((i) => renderItem(i, 0))}
               </div>
               {!folders.length && !items.length && <p className="nav-none">{isPages ? 'No notes yet.' : 'No files yet. Import or drop files here.'}</p>}
@@ -494,7 +532,7 @@ export function Navigator({ space = 'library' }: { space?: Space }) {
           )}
         </div>
         {/* touch screens have no hover, so no "Auto minimize" there */}
-        {!NATIVE && (
+        {!NATIVE && !embedded && (
         <div className="nav-foot">
           <button
             className="nav-mode"

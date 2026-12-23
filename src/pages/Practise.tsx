@@ -35,10 +35,13 @@ import {
 import { docsInFolder, dueLabel, folderPath, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
 import { createQuiz, quizJobs, readContextFile, type QuizContext, type QuizJob } from '../lib/quizJobs';
 import { DECK_COLORS } from '../lib/palette';
+import { SESSION_EVENT, setRunning, type Session } from '../lib/oneSidebar';
 import { transition } from '../lib/transition';
 import { api, type ClaudeStatus } from '../lib/api';
 import { DEMO } from '../demo';
-import { Review } from '../components/Review';
+import { Review, type ReviewStep } from '../components/Review';
+import { Md } from '../components/CardView';
+import { stripSounds } from '../lib/sounds';
 import { openStudyOptions } from '../components/StudyOptions';
 import { optionsSummary } from '../lib/studyOptions';
 import { Quiz } from '../components/Quiz';
@@ -59,13 +62,27 @@ export const pendingSession: {
   v: { kind: 'review' | 'quiz'; deckId: string } | null;
 } = { v: null };
 
-type Session = { kind: 'review' | 'quiz'; deckId: string };
-
 export function PractisePage({ mode }: { mode: 'flashcards' | 'quizzes' }) {
   const [session, setSession] = useState<Session | null>(() => pendingSession.v);
   useEffect(() => {
     pendingSession.v = null;
   }, []);
+  // design C's sidebar marks the running session, starts another one or leads back to the overview
+  const kind = mode === 'flashcards' ? 'review' : 'quiz';
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { kind: k, s } = (e as CustomEvent<{ kind: string; s: Session | null }>).detail;
+      if (k !== kind) return;
+      pendingSession.v = null;
+      setSession(s);
+    };
+    window.addEventListener(SESSION_EVENT, on);
+    return () => window.removeEventListener(SESSION_EVENT, on);
+  }, [kind]);
+  useEffect(() => {
+    setRunning(session);
+    return () => setRunning(null);
+  }, [session]);
   if (session) return <SessionView session={session} onClose={() => setSession(null)} />;
   return mode === 'flashcards' ? <FlashcardsHome start={setSession} /> : <QuizzesHome start={setSession} />;
 }
@@ -86,36 +103,64 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
     if (r) setSide({ itemId: r.itemId, anchor: r.anchor, nonce: Date.now() });
   };
   const close = () => (onClose(), setSide(null));
-  const sideItem = side ? data.items.find((i) => i.id === side.itemId) : undefined;
+  // design C: a column beside the card. Before the answer the next cards, after it the passage the card comes from
+  const column = data.settings.design === 'ribbed' && session.kind === 'review';
+  const [step, setStep] = useState<ReviewStep | null>(null);
+  const src = step?.answered ? step.card?.source : undefined;
+  const auto = useMemo(
+    () => (column && src?.itemId ? { itemId: src.itemId, anchor: sourceAnchor(src), nonce: Date.now() } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [column, src],
+  );
+  const shown = side ?? auto;
+  const sideItem = shown ? data.items.find((i) => i.id === shown.itemId) : undefined;
   return (
     <div className={`page practise session ${sideItem ? 'with-side' : ''}`}>
       <div className="session-main">
         {session.kind === 'review' ? (
-          <Review key={session.deckId} deckId={session.deckId} onSource={onSource} onWiki={onWiki} onClose={close} />
+          <Review key={session.deckId} deckId={session.deckId} onStep={column ? setStep : undefined} onSource={onSource} onWiki={onWiki} onClose={close} />
         ) : (
           <Quiz key={session.deckId} deckId={session.deckId} onSource={onSource} onWiki={onWiki} onClose={close} />
         )}
       </div>
       {sideItem && (
-        <aside className="session-side">
+        <aside className={`session-side ${side ? '' : 'auto'}`}>
           <div className="side-head">
             <span>
               <Icon name="link" size={14} /> {sideItem.title}
             </span>
-            <button className="btn small" onClick={() => nav.openItem(sideItem.id, side!.anchor)}>
+            <button className="btn small" onClick={() => nav.openItem(sideItem.id, shown!.anchor)}>
               Open in Library
             </button>
-            <button className="icon-btn" aria-label="Close" onClick={() => setSide(null)}>
-              <Icon name="x" size={15} />
-            </button>
+            {side && (
+              <button className="icon-btn" aria-label="Close" onClick={() => setSide(null)}>
+                <Icon name="x" size={15} />
+              </button>
+            )}
           </div>
           <div className="side-body">
             {sideItem.kind === 'pdf' ? (
-              <PdfView item={sideItem} anchor={side!.anchor} nonce={side!.nonce} active />
+              <PdfView item={sideItem} anchor={shown!.anchor} nonce={shown!.nonce} active />
             ) : (
-              <NoteView item={sideItem} anchor={side!.anchor} nonce={side!.nonce} onWiki={onWiki} narrow leftOff={false} />
+              <NoteView item={sideItem} anchor={shown!.anchor} nonce={shown!.nonce} onWiki={onWiki} narrow leftOff={false} />
             )}
           </div>
+        </aside>
+      )}
+      {column && !sideItem && step?.card && (
+        <aside className="session-next">
+          <h2>{step.next.length ? 'Up next' : 'Last card'}</h2>
+          {step.next.slice(0, 8).map((id, n) => {
+            const c = data.cards.find((x) => x.id === id);
+            return (
+              c && (
+                <div key={id + n} className="sn-row">
+                  <Md inline src={stripSounds(c.front).replace(/\{\{.*?\}\}/g, '…').split('\n')[0]} />
+                  <span>{data.decks.find((k) => k.id === c.deckId)?.title}</span>
+                </div>
+              )
+            );
+          })}
         </aside>
       )}
     </div>

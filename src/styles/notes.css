@@ -62,8 +62,8 @@
 .nf-bar button:hover { background: var(--btn-hover); }
 
 /* insert + share tiles: big squares, a fine symbol and the name */
-.nt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 2px; }
-.nt-grid.share { grid-template-columns: repeat(4, 1fr); }
+.nt-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 2px; }
+.nt-grid.share { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .nt-tile { aspect-ratio: 1; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px;
   background: var(--btn-bg); box-shadow: var(--btn-shadow); color: var(--text); transition: background 0.15s, transform 0.15s; text-align: center; }
 .nt-tile:hover { background: var(--btn-hover); transform: translateY(-2px); }

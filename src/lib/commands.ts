@@ -6,7 +6,8 @@
  * might use). The search picks them up automatically; `when` hides an action that doesn't apply right now.
  */
 import type { Dataset, Design, StartStyle } from '../types';
-import { THEMES, themeOf } from './themes';
+import { THEMES, themeOf, withDesign } from './themes';
+import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
@@ -155,9 +156,9 @@ const design = (id: Design, name: string, hint: string): Action => ({
   title: `Switch to design ${name}`,
   hint,
   icon: 'sparkle',
-  keywords: 'layout look appearance design style rail launcher a b c',
+  keywords: 'layout look appearance design style rail launcher ribbed glass sidebar black a b c',
   when: (c) => c.data.settings.design !== id,
-  run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: id } })),
+  run: (c) => c.update((d) => ({ ...d, settings: withDesign(d.settings, id) })),
 });
 
 /** design A's start page; 'design-glass' keeps the id of the old design B so a ⌘1 … ⌘0 favourite still works */
@@ -168,7 +169,7 @@ const startStyle = (style: StartStyle, id: string, title: string, hint: string):
   icon: 'sparkle',
   keywords: 'start page home layout design a 1 2 cards sidebar folders glass',
   when: (c) => c.data.settings.design !== 'dusk' || (c.data.settings.startStyle ?? 'cards') !== style,
-  run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, design: 'dusk', startStyle: style } })),
+  run: (c) => c.update((d) => ({ ...d, settings: { ...withDesign(d.settings, 'dusk'), startStyle: style } })),
 });
 
 /** open Settings at a category, section or setting (lib/settingsIndex.ts ids); 'search' focuses the settings search */
@@ -1143,6 +1144,16 @@ export const ACTIONS: Action[] = [
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
   design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (1) or a sidebar (2)'),
   design('launcher', 'B · Launcher', 'A top bar and a centred search on the start page'),
+  design('ribbed', 'C · Ribbed Glass', 'One sidebar for pages, files, notes and card sets, on black'),
+  {
+    id: 'toggle-sidebar',
+    title: 'Hide or show the sidebar',
+    hint: 'Design C: gives the page the whole window',
+    icon: 'sidebar',
+    keywords: 'sidebar navigation files collapse wide full focus',
+    when: (c) => c.data.settings.design === 'ribbed' && !NATIVE,
+    run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [SIDE_HIDDEN]: d.settings.ui[SIDE_HIDDEN] === '1' ? '0' : '1' } } })),
+  },
   startStyle('cards', 'start-cards', 'Start page 1: cards', 'Design A’s start page with Continue, Due and Today cards'),
   startStyle('sidebar', 'design-glass', 'Start page 2: sidebar of folders', 'Design A’s start page with its own sidebar and a drop zone'),
   {

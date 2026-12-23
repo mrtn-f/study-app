@@ -20,6 +20,7 @@ import { Popover } from '../components/FolderPicker';
 import { toast } from '../components/Toast';
 import { deleteFolder, deleteItem, timeAgo } from '../lib/actions';
 import { leftLabel, TEMP_CHOICES } from '../lib/spaces';
+import { useOneSidebar } from '../lib/oneSidebar';
 import { headingsOf, uid } from '../lib/ids';
 import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, sortPinned, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
 import { jumpToTitle, NoteEditor } from '../components/notes/NoteEditor';
@@ -47,6 +48,7 @@ export function PagesPage({ preview }: { preview?: boolean }) {
   const nav = useNav();
   const item = nav.pageId ? data.items.find((i) => i.id === nav.pageId && isNote(i)) : undefined;
   const phone = usePhone();
+  const one = useOneSidebar();
   // the iPhone: one screen at a time, its own Notes screen (native/PhoneNotes.tsx) or the open note
   if (phone && !preview)
     return (
@@ -56,7 +58,7 @@ export function PagesPage({ preview }: { preview?: boolean }) {
     );
   return (
     <div className="library pages">
-      <Navigator space="pages" />
+      {!one && <Navigator space="pages" />}
       <div className="library-main">{item && !preview ? <PageEditor item={item} /> : <NotesHome preview={preview} />}</div>
     </div>
   );

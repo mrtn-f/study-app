@@ -47,15 +47,28 @@ navigator elsewhere). Names shown to the user: designs **A / B**, start pages **
 (`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise). Set as `html[data-design]` / `html[data-start]`;
 layout variables and the start pages in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()`
 on them, tested), `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
+**Design C · Ribbed Glass** (`settings.design = 'ribbed'`, Dec 2026, from the "Ribbed Glass" draft; layout in `src/styles/ribbed.css`):
+one sidebar for everything (`components/SideShell.tsx`): Home, Library, Notes, Cards, Quizzes with due counts, below them a tree for the
+open page: files (Library, Home, Settings, Bin) and notes = `Navigator` with `embedded` (same drag, rename, menus; its find field is ⌘K
+here), card sets (click = study, right-click = edit, options, active / inactive; a superset opens on the Cards page) + the Workshop's
+panels, or the quizzes. Clicking the open page's row leads back to its overview. `ui['side.hidden']` hides it (sidebar button, ⌘K "Hide or
+show the sidebar"). Pages ask `useOneSidebar()` (`lib/oneSidebar.ts`) and then leave their own navigator out; the running session is
+shared there too (`useRunning`, `askSession`). **Home** (`pages/StartHome.tsx`): the last three documents as real pages
+(`components/PagePreview.tsx`: the PDF page you stopped on, note text, notebook page with ink; a page wider than high gets the wide place), cards due with
+sets, "Pick up again" (open quizzes, marked for review, due quizzes, older files). **Review**: one header line, card, ratings below, and a
+column on the right (from 1180 px): next cards before the answer, the source passage after it. **Moving light**
+(`components/Liquid.tsx`, WebGL, theme colours `--liq-1 … 4`) only in Home's Review ring and the review's progress bar; still with
+reduced motion, CSS gradient without WebGL. Picking C also puts its theme on (`withDesign`, the earlier theme comes back when you leave C with it still
+on). iPad / iPhone keep their own frames and get Home, the review and the colours.
 **Themes** (`settings.theme`, `THEMES` in `src/lib/themes.ts`, colours in `src/styles/themes.css`; unset = the design's own:
-A → Dusk, B → Daylight): MyStudy's own Dusk / Glass / Daylight (every variable written out) plus all of MyCalendar's
+A → Dusk, B → Daylight, C → Ribbed Glass): MyStudy's own Dusk / Glass / Daylight / Ribbed Glass (every variable written out) plus all of MyCalendar's
 themes from its current code (Original, Minimal (light / dark follows the device), Moon Garden, Nebula, Sol Studio, Iris,
 Halo, Studio Grey, Lilac, Espresso, Sage, Ember; its Dusk and Glass are ours). Those keep MyCalendar's variable names
 prefixed `--c-…`, and one "engine" block (`html[data-family='cal']`, `:where()` so a theme can override) maps them onto
 our variables, so bringing one over = copy its palette block + a `THEMES` entry (`tests/themes.test.ts` checks both).
 `applyTheme` sets `data-theme`, `data-dark` (light type on the page), `data-cards` (dark flash cards), `data-family`,
 `data-draft`. Use `[data-dark]` / `[data-theme]` for colour tweaks, never `[data-design]`. ⌘K: "Theme: …", "Next colour
-theme", "Start page 1 / 2", design switches. Demo build: the preview bar has A1 / A2 / B + a theme menu.
+theme", "Start page 1 / 2", design switches. Demo build: the preview bar has A1 / A2 / B / C + a theme menu.
 **App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
 the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile, in the
 theme's colours); shown in the A rail, the start page 2 sidebar, beside the B wordmark, as the tab icon **and as the app icon**:

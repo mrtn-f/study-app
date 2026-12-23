@@ -1,5 +1,5 @@
 /*
- * The three start pages (Settings → Design):
+ * The start pages of designs A and B (Settings → Design); design C's is pages/StartHome.tsx and shares useStart():
  *   A  Dusk      MyCalendar style: greeting, Start something new, Continue, Today in MyCalendar, Library, Flashcards
  *   B  Glass     sidebar with folders, a "Start something" drop zone, Continue; Today + Flashcards on the right
  *   C  Launcher  one question, a search / create field, side tiles, Pick up where you left off + Up next (drifting blob)
@@ -26,7 +26,7 @@ import { requestSettings } from '../lib/settingsIndex';
 const libItems = (d: Dataset) => d.items.filter(inLibrary);
 const libFolders = (d: Dataset) => d.folders.filter(inLibrary);
 
-function useStart() {
+export function useStart() {
   const { data, update } = useStore();
   const nav = useNav();
   const cal = useCalendarToday();

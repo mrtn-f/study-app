@@ -27,6 +27,7 @@ export const THEMES: ThemeDef[] = [
   { id: 'dusk', name: 'Dusk', dark: true, preview: ['#5f5d80', '#8c89ad', '#ffd2a6', '#ff8a6b'], blurb: 'Hazy violet glass and a warm horizon glow' },
   { id: 'glass', name: 'Glass', dark: true, darkCards: true, preview: ['#0f0e14', '#3a2670', '#c4b5fd'], blurb: 'Calm dark glass with soft violet light' },
   { id: 'daylight', name: 'Daylight', dark: false, preview: ['#f6f7f9', '#b9e6f2', '#c9c3fb', '#3d4bd8'], blurb: 'Light and quiet, ink blue accents' },
+  { id: 'ribbed', name: 'Ribbed Glass', dark: true, darkCards: true, preview: ['#0b0b0c', '#1c1c1f', '#4f7fe8', '#b7a5ef', '#ffc48a'], blurb: 'Near black, white buttons, light behind glass in small places' },
   { id: 'original', name: 'Original', dark: false, cal: true, preview: ['#e4f86a', '#c7cdf1', '#a896f5'], blurb: 'MyCalendar’s first look: lime, periwinkle, a black frame' },
   { id: 'minimal', name: 'Minimal', dark: 'auto', darkCards: 'auto', cal: true, preview: ['#ffffff', '#ffffff', '#000000', '#000000'], blurb: 'Only black and white, light or dark like the device' },
   { id: 'moonglass', name: 'Moon Garden', dark: true, darkCards: true, cal: true, draft: true, preview: ['#b1a79c', '#d9d2c9', '#fff6e3', '#8d8379'], blurb: 'Frosted acrylic on a warm wall, lit from below' },
@@ -49,15 +50,27 @@ export function settingsFrom(base: Settings, s: Partial<Settings> | undefined): 
     out.design = 'dusk';
     out.startStyle = out.startStyle ?? 'sidebar';
     out.theme = out.theme ?? 'glass';
-  } else if (design !== 'dusk' && design !== 'launcher') out.design = 'dusk';
+  } else if (design !== 'dusk' && design !== 'launcher' && design !== 'ribbed') out.design = 'dusk';
   return out;
 }
 
 export const themeById = (id: string | undefined): ThemeDef | undefined => THEMES.find((t) => t.id === id);
 
-/** each design's own look when no theme was picked: A → Dusk, B → Daylight */
+/** each design's own look when no theme was picked: A → Dusk, B → Daylight, C → Ribbed Glass */
 export function defaultTheme(design: Design): string {
-  return design === 'launcher' ? 'daylight' : 'dusk';
+  return design === 'launcher' ? 'daylight' : design === 'ribbed' ? 'ribbed' : 'dusk';
+}
+
+/** ui key: the theme picked before design C brought its own */
+const THEME_BEFORE = 'look.themeBefore';
+
+/** switch the design. C · Ribbed Glass was drawn together with its black theme, so picking it also puts that theme on
+ *  (any other can be picked afterwards); leaving it with that theme still on brings the earlier one back. */
+export function withDesign(s: Settings, design: Design): Settings {
+  if (s.design === design) return s;
+  if (design === 'ribbed') return { ...s, design, theme: undefined, ui: { ...s.ui, [THEME_BEFORE]: s.theme ?? '' } };
+  const own = s.design === 'ribbed' && themeOf(s).id === 'ribbed';
+  return own ? { ...s, design, theme: s.ui[THEME_BEFORE] || undefined } : { ...s, design };
 }
 
 /** the theme in use */

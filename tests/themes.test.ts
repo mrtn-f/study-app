@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { THEMES, defaultTheme, settingsFrom, themeOf } from '../src/lib/themes';
+import { THEMES, defaultTheme, settingsFrom, themeOf, withDesign } from '../src/lib/themes';
 import { emptyDataset, type Settings } from '../src/types';
 
 const css = readFileSync(new URL('../src/styles/themes.css', import.meta.url), 'utf8');
 const designs = readFileSync(new URL('../src/styles/designs.css', import.meta.url), 'utf8');
+const ribbed = readFileSync(new URL('../src/styles/ribbed.css', import.meta.url), 'utf8');
 const base = emptyDataset().settings;
 
 describe('colour themes', () => {
@@ -24,16 +25,47 @@ describe('colour themes', () => {
     for (const id of cal) expect(THEMES.some((t) => t.id === id), id).toBe(true);
   });
 
-  it('designs.css holds no colour variables (designs are layout only)', () => {
-    for (const v of ['--text:', '--accent:', '--panel:', '--stage-bg:', '--bg:']) expect(designs, v).not.toContain(v);
+  it('designs.css and ribbed.css hold no colour variables (designs are layout only)', () => {
+    for (const v of ['--text:', '--accent:', '--panel:', '--stage-bg:', '--bg:', '--liq-1:'])
+      for (const file of [designs, ribbed]) expect(file, v).not.toContain(v);
   });
 
   it('each design keeps its own look when no theme is picked', () => {
     expect(defaultTheme('dusk')).toBe('dusk');
     expect(defaultTheme('launcher')).toBe('daylight');
+    expect(defaultTheme('ribbed')).toBe('ribbed');
     expect(themeOf({ design: 'launcher' }).id).toBe('daylight');
     expect(themeOf({ design: 'dusk', theme: 'nebula' }).id).toBe('nebula');
     expect(themeOf({ design: 'dusk', theme: 'gone' }).id).toBe('dusk');
+  });
+});
+
+describe('design C · Ribbed Glass', () => {
+  it('is kept when settings are read', () => {
+    expect(settingsFrom(base, { design: 'ribbed' }).design).toBe('ribbed');
+  });
+
+  it('brings its black theme and gives the earlier one back', () => {
+    const before = { ...base, design: 'dusk' as const, theme: 'sage' };
+    const c = withDesign(before, 'ribbed');
+    expect(themeOf(c).id).toBe('ribbed');
+    expect(withDesign(c, 'launcher')).toMatchObject({ design: 'launcher', theme: 'sage' });
+    // no theme picked before: back to the design's own
+    expect(themeOf(withDesign(withDesign(base, 'ribbed'), 'dusk')).id).toBe('dusk');
+  });
+
+  it('keeps a theme picked while it is on', () => {
+    const c = { ...withDesign({ ...base, theme: 'sage' }, 'ribbed'), theme: 'halo' };
+    expect(withDesign(c, 'dusk').theme).toBe('halo');
+  });
+
+  it('picking the design that is already on changes nothing', () => {
+    const c = { ...withDesign(base, 'ribbed'), theme: 'halo' };
+    expect(withDesign(c, 'ribbed')).toBe(c);
+  });
+
+  it('the moving light’s colours are plain hex (the shader reads them)', () => {
+    for (const n of [1, 2, 3, 4]) expect(css).toMatch(new RegExp(`--liq-${n}: #[0-9a-f]{6};`));
   });
 });
 
