@@ -489,6 +489,9 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   as it passes), `cards.hlSpeed` (chars/s). Rating buttons are milky glass (`.grade` in features.css).
   `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
 - SRS: SM-2 variant in `src/lib/srs.ts` (`schedule(…, options)`). Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
+  A flashcard day starts at **3 am** (`studyDay` in `lib/ids.ts`): cards counted in days are due from 3 am, daily limits and
+  "today only" reset then. Rating buttons show only once the card is turned. The pencil in the review header edits the
+  current card (`CardForm` from Workshop.tsx). iPhone / iPad: a tap below a basic card turns it.
 - **Review options** (no longer in Settings; Settings → Flashcards only points there): Flashcards → "Review options"
   (All sets = `settings.newPerDay` + `settings.study`) and the sliders button on every set / superset (`Deck.study`,
   `DeckGroup.study`), dialog `components/StudyOptions.tsx` (`openStudyOptions(owner)`, owner `'root'` / `'g:<id>'` / set
