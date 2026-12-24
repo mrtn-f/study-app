@@ -40,3 +40,16 @@ export const startOfDay = (t = Date.now()) => {
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 };
+
+/** flashcard days start at 3 am: a review at 1 am still belongs to the day before */
+export const DAY_STARTS_AT = 3;
+/** local midnight of the flashcard day a time falls in; `plus` = that many days later */
+export const studyDay = (t = Date.now(), plus = 0) => {
+  const d = new Date(t);
+  if (d.getHours() < DAY_STARTS_AT) d.setDate(d.getDate() - 1);
+  d.setDate(d.getDate() + plus);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+/** when that flashcard day begins (3 am) */
+export const studyDayStart = (t = Date.now(), plus = 0) => new Date(studyDay(t, plus)).setHours(DAY_STARTS_AT);

@@ -495,7 +495,7 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
 
 /* ------------------------------------------------------------------ single card form */
 
-function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDone: (saved?: boolean) => void; onAdd?: (c: Card) => void }) {
+export function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDone: (saved?: boolean) => void; onAdd?: (c: Card) => void }) {
   const { data, update } = useStore();
   const [type, setType] = useState<CardType>(card?.type ?? 'basic');
   const [front, setFront] = useState(card?.front ?? '');

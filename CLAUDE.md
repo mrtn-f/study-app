@@ -104,7 +104,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Card format (Card Markdown, CSV) | `lib/cardFormat.ts`, `lib/importers.ts`, `lib/formatGuide.ts`, `docs/CARD_FORMAT.md` |
 | Anki import / export | `lib/anki.ts`, `lib/apkg.ts`, `mcp/anki.ts`, `components/AnkiLayout.tsx`, `CardExport.tsx`, `lib/ankiAudio.ts` |
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
-| SRS + review options | `lib/srs.ts`, `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
+| SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
 | Highlight sweep | `components/HighlightSweep.tsx` |
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |

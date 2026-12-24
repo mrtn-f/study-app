@@ -2,6 +2,7 @@
  * A review session: today's queue of one set ('' = all sets). After answering, rate the card (Again / Hard / Good /
  * Easy, keys 1–4; for MC / gap / TF the matching rating is suggested). "Again" brings the card back in this session.
  * When the queue is empty and a MyCalendar habit is chosen in Settings, it gets ticked.
+ * The pencil edits the card in place. On iPhone / iPad a tap below an unturned basic card turns it too.
  * Touch: once answered, swipe the card left for Again or right for Good (it follows the finger and flies out).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,6 +17,9 @@ import { CardView, type Outcome } from './CardView';
 import { AskAround, AskButton } from './AskClaude';
 import { Icon } from './Icon';
 import { Liquid } from './Liquid';
+import { CardForm } from './Workshop';
+import { EDIT_CARD_EVENT } from '../lib/commands';
+import { NATIVE } from '../native/platform';
 import { openStudyOptions } from './StudyOptions';
 import { useNav } from '../nav';
 
@@ -59,6 +63,9 @@ export function Review({
   const firstSeen = useRef(new Map<string, boolean>());
 
   const card: Card | undefined = data.cards.find((c) => c.id === queue[pos]);
+  const cardDeck = card && data.decks.find((d) => d.id === card.deckId);
+  const [editing, setEditing] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
   // deckId is a scope: one set, 'g:<superset>', 'sel' (quick selection) or '' (all active sets) — lib/supersets.ts
   const deck = deckId && !deckId.startsWith('g:') && deckId !== 'sel' ? data.decks.find((d) => d.id === deckId) : undefined;
   const scopeName = deckId.startsWith('g:') || deckId === 'sel' ? scopeTitle(data, deckId) : deck?.title;
@@ -77,7 +84,7 @@ export function Review({
     }
   }, [card, update]);
 
-  useEffect(() => setOutcome(null), [pos, queue]);
+  useEffect(() => (setOutcome(null), setEditing(false)), [pos, queue]);
 
   const answered = !!outcome;
   useEffect(() => {
@@ -111,7 +118,7 @@ export function Review({
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea')) return;
+      if (editing || (e.target as HTMLElement).closest('input,textarea,select')) return;
       if (outcome && ['1', '2', '3', '4'].includes(e.key)) {
         e.preventDefault();
         rate(Number(e.key) as Grade);
@@ -125,6 +132,22 @@ export function Review({
   });
 
   const left = queue.length - pos;
+
+  // the edited card is asked again from its front
+  const toggleEdit = () => (setOutcome(null), setEditing((v) => !v));
+
+  useEffect(() => {
+    window.addEventListener(EDIT_CARD_EVENT, toggleEdit);
+    return () => window.removeEventListener(EDIT_CARD_EVENT, toggleEdit);
+  });
+
+  // iPhone / iPad: a tap anywhere below the card turns it
+  const tapBelow = (e: React.MouseEvent) => {
+    const el = stage.current;
+    if (!NATIVE || outcome || editing || !el || (e.target as HTMLElement).closest('button,a,input,textarea,select,label')) return;
+    const view = el.querySelector('.card-view');
+    if (view && e.clientY > view.getBoundingClientRect().bottom) el.querySelector<HTMLButtonElement>('.cv-reveal')?.click();
+  };
 
   // touch: swipe an answered card left (Again) or right (Good)
   const [swipe, setSwipe] = useState(0);
@@ -216,7 +239,7 @@ export function Review({
   const asked = askedSide(data, card);
 
   return (
-    <div className={`review ${embedded ? 'embedded' : ''}`}>
+    <div className={`review ${embedded ? 'embedded' : ''}`} onClick={tapBelow}>
       {glass ? (
         <div className="review-top">
           <span className="review-deck">Reviewing {scopeName ? `“${scopeName}”` : 'all sets'}</span>
@@ -224,11 +247,14 @@ export function Review({
             {stats.done} done, {left} left
           </span>
           <span className="flex1" />
+          <button className={`icon-btn ${editing ? 'on' : ''}`} onClick={toggleEdit} aria-label="Edit this card" title="Edit this card" aria-pressed={editing}>
+            <Icon name="edit" size={16} />
+          </button>
           <button className="icon-btn" onClick={() => openStudyOptions(deckId && deckId !== 'sel' ? deckId : 'root')} aria-label="Review options" title="Review options">
             <Icon name="sliders" size={17} />
           </button>
           <button className="icon-btn" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: card.deckId })} aria-label="Edit this set" title="Edit this set">
-            <Icon name="edit" size={16} />
+            <Icon name="layers" size={16} />
           </button>
           {onClose && (
             <button className="icon-btn" onClick={onClose} aria-label="End the review" title="End the review">
@@ -243,6 +269,9 @@ export function Review({
           {deck?.title ?? data.decks.find((d) => d.id === card.deckId)?.title}
         </span>
         <span className="review-left">{left} left</span>
+        <button className={`icon-btn ${editing ? 'on' : ''}`} onClick={toggleEdit} aria-label="Edit this card" title="Edit this card" aria-pressed={editing}>
+          <Icon name="edit" size={16} />
+        </button>
         {onClose && (
           <button className="icon-btn" onClick={onClose} aria-label="Close review">
             <Icon name="x" size={16} />
@@ -253,25 +282,32 @@ export function Review({
       <div className="review-bar" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={pos}>
         <span style={{ width: `${(pos / queue.length) * 100}%` }}>{glass && <Liquid width={600} height={6} wide={7} />}</span>
       </div>
-      <div
-        className={`review-stage ${swipe ? 'swiping' : ''} ${swipe > SWIPE ? 'to-good' : swipe < -SWIPE ? 'to-again' : ''}`}
-        style={swipe ? { transform: `translateX(${swipe}px) rotate(${swipe / 40}deg)` } : undefined}
-        {...swipeProps}
-      >
-        <AskAround target={{ kind: 'card', id: card.id }}>
-          <CardView
-            key={card.id + pos}
-            card={asked}
-            animate={animate}
-            onAnswered={setOutcome}
-            onSource={onSource}
-            onWiki={onWiki}
-            kicker={glass && !deck ? data.decks.find((d) => d.id === card.deckId)?.title : undefined}
-            corner={<AskButton target={{ kind: 'card', id: card.id }} card={asked} label="Ask Claude about this card" />}
-          />
-        </AskAround>
-      </div>
-      <div className={`grade-row ${outcome ? 'show' : ''}`}>
+      {editing && cardDeck ? (
+        <div className="review-edit">
+          <CardForm key={card.id} deck={cardDeck} card={card} onDone={() => setEditing(false)} />
+        </div>
+      ) : (
+        <div
+          ref={stage}
+          className={`review-stage ${swipe ? 'swiping' : ''} ${swipe > SWIPE ? 'to-good' : swipe < -SWIPE ? 'to-again' : ''}`}
+          style={swipe ? { transform: `translateX(${swipe}px) rotate(${swipe / 40}deg)` } : undefined}
+          {...swipeProps}
+        >
+          <AskAround target={{ kind: 'card', id: card.id }}>
+            <CardView
+              key={card.id + pos}
+              card={asked}
+              animate={animate}
+              onAnswered={setOutcome}
+              onSource={onSource}
+              onWiki={onWiki}
+              kicker={glass && !deck ? data.decks.find((d) => d.id === card.deckId)?.title : undefined}
+              corner={<AskButton target={{ kind: 'card', id: card.id }} card={asked} label="Ask Claude about this card" />}
+            />
+          </AskAround>
+        </div>
+      )}
+      <div className={`grade-row flip-only ${outcome && !editing ? 'show' : ''}`}>
         {GRADES.map(({ g, label, cls }) => (
           <button key={g} className={`grade ${cls} ${suggested === g ? 'suggested' : ''}`} disabled={!outcome} onClick={() => rate(g)}>
             <b>{label}</b>

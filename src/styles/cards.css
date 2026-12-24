@@ -427,6 +427,15 @@ mark.hl-purple {
 .grade-row.show {
   opacity: 1;
 }
+/* a review shows no rating buttons until the card is turned (the space stays, so nothing jumps) */
+.grade-row.flip-only:not(.show) {
+  visibility: hidden;
+}
+.review-edit {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 .grade {
   position: relative;
   min-width: 120px;

@@ -3,7 +3,7 @@
  * (1 / 8 minutes), then the interval grows with the card's ease. Pure functions.
  */
 import type { Card, Srs, StudyOptions } from '../types';
-import { DAY, startOfDay } from './ids';
+import { studyDayStart } from './ids';
 
 export type Grade = 1 | 2 | 3 | 4;
 const MIN = 60_000;
@@ -38,7 +38,7 @@ export function schedule(s: Srs, grade: Grade, now = Date.now(), o: ScheduleOpti
   if (grade === 4) ease += 0.15;
   reps += 1;
   interval = Math.min(o.maxDays ?? 36500, Math.max(1, Math.round(interval * 10) / 10));
-  return { due: startOfDay(now) + Math.round(interval) * DAY + 4 * 3_600_000, interval, ease, reps, lapses, last: now };
+  return { due: studyDayStart(now, Math.round(interval)), interval, ease, reps, lapses, last: now };
 }
 
 /** "1 min", "8 min", "3 days" … — shown under the rating buttons */
@@ -53,7 +53,8 @@ export function previewLabel(s: Srs, grade: Grade, now = Date.now(), o: Schedule
 }
 
 export const isNew = (c: Card) => c.srs.reps === 0 && !c.srs.last;
-export const isDue = (c: Card, now = Date.now()) => !isNew(c) && c.srs.due <= now;
+/** cards counted in days are due from 3 am of their day, short learning steps to the minute */
+export const isDue = (c: Card, now = Date.now()) => !isNew(c) && (c.srs.interval >= 1 ? c.srs.due < studyDayStart(now, 1) : c.srs.due <= now);
 
 /** today's queue: due cards first (oldest due first), then up to `newLimit` new cards in creation order */
 export function dueQueue(cards: Card[], newLimit: number, now = Date.now()): Card[] {
