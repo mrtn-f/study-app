@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Card, CardSource, CardType, Dataset, Deck } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
-import { cardAnswer, cardFace, parseCardMarkdown, toCardMarkdown, type ParseResult } from '../lib/cardFormat';
+import { cardAnswer, cardFace, GAP_MODES, parseCardMarkdown, setGapAnswers, splitGaps, toCardMarkdown, type Gap, type ParseResult } from '../lib/cardFormat';
 import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS } from '../lib/importers';
 import { deleteDeck } from '../lib/actions';
 import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiLayouts, type AnkiPackage } from '../lib/anki';
@@ -28,6 +28,7 @@ import { CardView, Md } from './CardView';
 import { Icon } from './Icon';
 import { ContextMenu, type MenuItem } from './FolderPicker';
 import { openStudyOptions } from './StudyOptions';
+import { resolveOption } from '../lib/studyOptions';
 import { openCardExport } from './CardExport';
 import { requestSettings } from '../lib/settingsIndex';
 import '../styles/piles.css';
@@ -138,6 +139,9 @@ export function Workshop() {
 /** "New set" inside a folder on the Flashcards page: where the set goes */
 export const newSetIn = { v: '' };
 
+/** the card a set opens with in its form (Flashcards → Stats → Hardest cards) */
+export const editCardIn = { v: '' };
+
 /** a set that was just made: its editor opens with the form for the next card */
 let justMade = '';
 
@@ -160,13 +164,15 @@ export function DeckEditor({
   const nav = useNav();
   const deck = data.decks.find((d) => d.id === deckId);
   const cards = useMemo(() => data.cards.filter((c) => c.deckId === deckId).sort((a, b) => a.createdAt - b.createdAt), [data.cards, deckId]);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(() => editCardIn.v || null);
   const [adding, setAdding] = useState(() => justMade === deckId);
   const [round, setRound] = useState(0); // a fresh form after each added card
   const [details, setDetails] = useState(false);
   const [dropOn, setDropOn] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   useEffect(() => {
+    if (editCardIn.v) document.querySelector('.tile-form')?.scrollIntoView({ block: 'center' });
+    editCardIn.v = '';
     justMade = '';
   }, []);
   const [mdMode, setMdMode] = useState(false);
@@ -495,6 +501,53 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
 
 /* ------------------------------------------------------------------ single card form */
 
+/** the other answers each gap accepts, as chips under the text (they are the "a/b" in {{a/b}}) */
+function GapVariations({ front, onChange, deckId }: { front: string; onChange: (front: string) => void; deckId: string }) {
+  const { data } = useStore();
+  const [typed, setTyped] = useState<Record<number, string>>({});
+  const gaps = splitGaps(front).filter((p): p is Gap => typeof p !== 'string' && p.answers.length > 0);
+  if (!gaps.length) return null;
+  const modes = resolveOption(data, deckId, 'gapModes').value;
+  const add = (i: number) => {
+    const v = (typed[i] ?? '').trim();
+    if (v && !gaps[i].answers.includes(v)) onChange(setGapAnswers(front, i, [...gaps[i].answers, v]));
+    setTyped({ ...typed, [i]: '' });
+  };
+  return (
+    <div className="gap-vars">
+      <span className="cf-label">Also accept</span>
+      {gaps.map((g, i) => (
+        <div key={i} className="gv-row">
+          <b>{g.answers[0]}</b>
+          {g.answers.slice(1).map((a, j) => (
+            <button key={a + j} type="button" className="gv-chip" title="Remove" aria-label={`Remove ${a}`} onClick={() => onChange(setGapAnswers(front, i, g.answers.filter((_, k) => k !== j + 1)))}>
+              {a} <Icon name="x" size={11} />
+            </button>
+          ))}
+          <input
+            value={typed[i] ?? ''}
+            placeholder="Another answer, then ↵"
+            aria-label={`Another answer for ${g.answers[0]}`}
+            onChange={(e) => setTyped({ ...typed, [i]: e.target.value })}
+            onBlur={() => add(i)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.metaKey) return;
+              e.preventDefault();
+              add(i);
+            }}
+          />
+        </div>
+      ))}
+      <p className="gv-note">
+        {modes.length ? `Doesn’t matter: ${GAP_MODES.filter((m) => modes.includes(m.id)).map((m) => m.label.toLowerCase()).join(', ')}.` : 'Only the exact answer counts.'}{' '}
+        <button type="button" className="so-link" onClick={() => openStudyOptions(deckId)}>
+          Change
+        </button>
+      </p>
+    </div>
+  );
+}
+
 function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDone: (saved?: boolean) => void; onAdd?: (c: Card) => void }) {
   const { data, update } = useStore();
   const [type, setType] = useState<CardType>(card?.type ?? 'basic');
@@ -561,6 +614,7 @@ function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDo
           {type === 'gap' ? 'Text with {{gaps}}' : type === 'tf' ? 'Statement' : 'Question'}
           <textarea rows={type === 'gap' ? 4 : 2} value={front} onChange={(e) => setFront(e.target.value)} placeholder={type === 'gap' ? 'The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ}}.' : 'Use ==highlight==, $math$ …'} />
         </label>
+        {type === 'gap' && <GapVariations front={front} onChange={setFront} deckId={deck.id} />}
         {type === 'basic' && (
           <label>
             Answer

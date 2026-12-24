@@ -70,9 +70,14 @@ Each card starts with a `## ` heading. Case does not matter (`## mc:` works).
 | --- | --- |
 | `{{roots}}` | one blank |
 | `{{roots\|starts with r}}` | a blank with a hint shown inside it |
-| `{{colour/color}}` | several accepted answers |
+| `{{colour/color}}` | several accepted answers, the first one is shown as the solution |
+| `{{20,000/twenty thousand}}` | the same: spelled-out numbers, abbreviations, synonyms |
+| `{{km\/h}}` | a slash that belongs to the answer |
 
-Answers are checked leniently: case, accents, surrounding spaces and punctuation don't matter.
+What still counts as right is set in Flashcards → Review options → "Gap texts accept", for all sets, a superset or a set.
+On by default: capital letters, accents, punctuation (hyphens and spaces too) and number formats (`20,000` = `20.000` =
+`20000`). Off by default: a missing article and small typos. Variations are also edited in the card's form, and after a
+wrong answer "Accept … too" adds what was typed to the card.
 
 ## Lines every card may have
 

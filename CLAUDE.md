@@ -42,7 +42,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Local API (Vite middleware + Mac app) | `server/api.ts`, `server/store.ts` (file I/O, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
 | Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/ids.ts` |
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
-| Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts`, `demoNotebook.ts`, `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
+| Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts`, `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
 | Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts`, `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |
 | Bin | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx` |
@@ -60,7 +60,8 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
 | Tabs / splits / floating windows | `src/workspace.tsx`, `components/WindowManager.tsx` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
-| Flashcards start page (piles, folder bar, tree, search) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileSections`), `styles/piles.css` |
+| Flashcards start page (piles, folder bar, tree, search) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css`; Active / Inactive rows = `components/notes/Shelf.tsx` |
+| Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
 | Quizzes page, review / quiz sessions (column beside the card) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx`, `CardView.tsx` |
 | Settings | `src/pages/Settings.tsx`, `src/lib/settingsIndex.ts`; open with `openSettings(c, id)` (commands.ts) |
 | ⌘K search + actions | `components/Search.tsx`, `lib/search.ts`, `lib/commands.ts`, `lib/editorBus.ts` |
@@ -106,6 +107,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Card format (Card Markdown, CSV) | `lib/cardFormat.ts`, `lib/importers.ts`, `lib/formatGuide.ts`, `docs/CARD_FORMAT.md` |
 | Anki import / export | `lib/anki.ts`, `lib/apkg.ts`, `mcp/anki.ts`, `components/AnkiLayout.tsx`, `CardExport.tsx`, `lib/ankiAudio.ts` |
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
+| Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
 | SRS + review options | `lib/srs.ts`, `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
 | Highlight sweep | `components/HighlightSweep.tsx` |

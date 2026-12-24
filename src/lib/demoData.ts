@@ -10,6 +10,7 @@ import { importParsed } from './importers';
 import { todayKey, uid } from './ids';
 import { quizFromMarkdown } from './quizzes';
 import type { Dataset, Item } from '../types';
+import { demoHistory } from './demoHistory';
 import { demoNotebook } from './demoNotebook';
 import { annotatedReading, SAMPLE_FILES, SLIDES, SLIDES_TITLE } from './demoReading';
 
@@ -401,7 +402,8 @@ export function demoDataset(): Dataset {
     { id: 'demo-ut3', title: 'Rework lecture 7', course: 'Biology', kind: 'VL', ...lectureDay(0) },
   ];
   base.items = base.items.map((i) => (i.id === pdf.id ? { ...i, uniTasks: [uniTasks[0]] } : i));
-  return { ...base, uniTasks, deckGroups, quizSets, quizzes, bin, decks, cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards] };
+  const past = demoHistory(now, { es, bio: bioG, la: laG });
+  return { ...base, uniTasks, deckGroups, quizSets, quizzes, bin, decks: [...decks, ...past.decks], cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards, ...past.cards], reviews: past.reviews };
 }
 
 /* ------------------------------------------------------------------ a note with pictures (inline + a gallery) */
