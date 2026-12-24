@@ -18,7 +18,7 @@ import { setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
 import { addLink, boardOf, boardPatch, CARD_COLORS, endLabel, LINK_COLORS, marksInOrder, membersOf, workspaceMarkdown } from '../src/lib/pdfWorkspace';
 import { DECK_COLORS } from '../src/lib/palette';
 import { placePinned, sortPinned } from '../src/lib/notes';
-import { copyEntries, moveEntries, renameEntry, type Picked } from '../src/lib/explorer';
+import { copyEntries, moveEntries, renameEntry, setStar, type Picked } from '../src/lib/explorer';
 
 export interface Out {
   d: Dataset;
@@ -400,9 +400,9 @@ export interface LibraryChange {
   /** what to change: a Library file (note, PDF, image, notebook) or folder — title / name, path, or id */
   target?: string;
   kind: 'file' | 'folder';
-  action: 'create_folder' | 'rename' | 'move' | 'copy';
-  /** rename: the new name; move / copy: the destination folder path ("" = top level, created if missing); create_folder: the path */
-  to: string;
+  action: 'create_folder' | 'rename' | 'move' | 'copy' | 'star' | 'unstar';
+  /** not used by star / unstar; rename: the new name; move / copy: the destination folder path ("" = top level, created if missing); create_folder: the path */
+  to?: string;
 }
 
 /** a Library folder by id, exact path ("Uni / Algebra") or unique name */
@@ -431,8 +431,8 @@ export function ensureLibraryPath(d: Dataset, path: string): { d: Dataset; id: s
 
 export function libraryOrganize(d0: Dataset, a: LibraryChange): Out {
   if (a.action === 'create_folder') {
-    if (!a.to.trim()) return { d: d0, msg: 'Pass the folder path in "to", e.g. "Uni / Algebra".' };
-    const r = ensureLibraryPath(d0, a.to);
+    if (!a.to?.trim()) return { d: d0, msg: 'Pass the folder path in "to", e.g. "Uni / Algebra".' };
+    const r = ensureLibraryPath(d0, a.to!);
     return { d: r.d, msg: r.d === d0 ? `The folder ${fpath(d0, r.id)} already exists (${r.id}).` : `Created ${fpath(r.d, r.id)} (${r.id}).` };
   }
   if (!a.target?.trim()) return { d: d0, msg: 'Pass the file or folder in "target".' };
@@ -454,12 +454,17 @@ export function libraryOrganize(d0: Dataset, a: LibraryChange): Out {
     p = { items: [hit.id], folders: [] };
     label = `"${hit.title}"`;
   }
-  if (a.action === 'rename') {
-    if (!a.to.trim()) return { d: d0, msg: 'Pass the new name in "to".' };
-    const d = renameEntry(d0, a.kind === 'folder' ? 'folder' : 'item', p.folders[0] ?? p.items[0], a.to);
-    return { d, msg: `Renamed ${label} to "${a.to.trim()}".` };
+  if (a.action === 'star' || a.action === 'unstar') {
+    const on = a.action === 'star';
+    const d = setStar(d0, a.kind === 'folder' ? 'folder' : 'item', p.folders[0] ?? p.items[0], on);
+    return { d, msg: d === d0 ? `${label} is ${on ? 'already' : 'not'} a favourite.` : on ? `${label} is a favourite now.` : `${label} is no longer a favourite.` };
   }
-  const dest = ensureLibraryPath(d0, a.to);
+  if (a.action === 'rename') {
+    if (!a.to?.trim()) return { d: d0, msg: 'Pass the new name in "to".' };
+    const d = renameEntry(d0, a.kind === 'folder' ? 'folder' : 'item', p.folders[0] ?? p.items[0], a.to!);
+    return { d, msg: `Renamed ${label} to "${a.to!.trim()}".` };
+  }
+  const dest = ensureLibraryPath(d0, a.to ?? '');
   const where = dest.id ? fpath(dest.d, dest.id) : 'the Library top level';
   if (a.action === 'move') {
     const r = moveEntries(dest.d, p, dest.id);

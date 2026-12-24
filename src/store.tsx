@@ -17,6 +17,7 @@ import { api } from './lib/api';
 import { demoDataset, demoState } from './lib/demoData';
 import { purgeBin } from './lib/bin';
 import { expirePages } from './lib/spaces';
+import { changedUi, keepUi } from './lib/deviceState';
 
 const LS = 'mystudy/data';
 
@@ -75,8 +76,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saving = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const offlineRef = useRef(false);
+  /** interface flags changed here and not saved yet: a reload from outside must not undo them */
+  const unsavedUi = useRef<Record<string, string>>({});
 
-  const take = useCallback((d: Dataset, outside: boolean) => {
+  const take = useCallback((incoming: Dataset, outside: boolean) => {
+    const d = keepUi(incoming, unsavedUi.current);
+    if (d !== incoming) dirty.current = true;
     revRef.current = d.rev ?? 0;
     dataRef.current = d;
     setData(d);
@@ -118,6 +123,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const { rev } = await api<{ rev: number }>('/api/data', { method: 'PUT', json: { baseRev: revRef.current, data: snapshot } });
       revRef.current = rev;
+      for (const [k, v] of Object.entries(unsavedUi.current)) if (snapshot.settings.ui[k] === v) delete unsavedUi.current[k];
       if (dataRef.current === snapshot) dataRef.current = { ...snapshot, rev };
     } catch (e) {
       const err = e as Error & { status?: number; body?: Dataset };
@@ -146,6 +152,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const next = fn(dataRef.current);
       if (next === dataRef.current) return;
+      if (next.settings !== dataRef.current.settings) Object.assign(unsavedUi.current, changedUi(dataRef.current.settings.ui, next.settings.ui));
       dataRef.current = next;
       setData(next);
       dirty.current = true;

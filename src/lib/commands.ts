@@ -14,7 +14,7 @@ import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
 import { addPaper, createNotebook, importPaper } from './notebook';
 import { notebookCmd } from './notebookBus';
-import { revealInNavigator } from './explorer';
+import { revealInNavigator, setStar } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { hasEditor, runEditorCmd, toggleNoteWide } from './editorBus';
@@ -521,6 +521,42 @@ export const ACTIONS: Action[] = [
     run: (c) => {
       c.nav.go('library');
       window.setTimeout(() => document.querySelector<HTMLElement>('.fx-body')?.focus(), 120);
+    },
+  },
+  {
+    id: 'library-home',
+    title: 'Library start page',
+    hint: 'Recent files and the file explorer; your open tabs stay',
+    icon: 'home',
+    keywords: 'home start overview library tabs',
+    run: (c) => {
+      c.nav.go('library');
+      c.ws.showHome();
+    },
+  },
+  {
+    id: 'library-new-tab',
+    title: 'New tab in the Library',
+    hint: 'Opens the start page in a new tab; what you open there takes its place',
+    icon: 'plus',
+    keywords: 'tab window start',
+    run: (c) => {
+      c.nav.go('library');
+      c.ws.newTab();
+    },
+  },
+  {
+    id: 'library-favourite',
+    title: 'Favourite this file',
+    hint: 'Adds or removes the star of the file in the focused window; favourites top the file explorer',
+    icon: 'star',
+    keywords: 'star favorite pin unstar favourites',
+    when: (c) => !!focusedItem(c),
+    run: (c) => {
+      const item = c.data.items.find((i) => i.id === focusedItem(c));
+      if (!item) return;
+      c.update((d) => setStar(d, 'item', item.id, !item.starred));
+      toast(item.starred ? `“${item.title}” is no longer a favourite` : `“${item.title}” is a favourite`);
     },
   },
   {

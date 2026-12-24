@@ -107,6 +107,7 @@ Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment 
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.
 library_organize creates Library folder paths and renames, moves or copies a Library file (note, PDF, image, notebook)
 or folder with everything inside (copies get a free name like "Notes copy"), like the file explorer on the Library page.
+star / unstar mark a file or folder as a favourite (listed in the explorer's Favourites section; study_overview lists them).
 notebook_export_pdf saves a handwritten notebook as a PDF file on this Mac (vector handwriting and paper, imported PDF
 pages embedded, typed text selectable); in the app the same export (also as PNG / JPEG page images in a zip, or through
 the share sheet on the iPad) is in the notebook's ⋯ menu → Export, the Library's right-click menu and ⌘K.
@@ -233,6 +234,8 @@ server.registerTool(
       const cm = (i.comments ?? []).filter((c) => !c.resolved).length;
       lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${i.kind === 'pdf' && pdfCounts(i) ? ` · ${pdfCounts(i)}` : ''}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}${leftOffNote(i)}`);
     }
+    const starred = [...lib.filter((f) => f.starred).map((f) => `${fpath(f.id)} (folder, ${f.id})`), ...d.items.filter((i) => i.space !== 'pages' && i.starred).map((i) => `${i.title} (${i.id})`)];
+    if (starred.length) lines.push('', '## Library favourites (starred)', ...starred.map((x) => `- ${x}`));
     lines.push('', '## Notes collections (the Notes section)', ...d.folders.filter((f) => f.space === 'pages').map((f) => `- ${f.name} (${f.id})`));
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
     const pinRank = new Map(sortPinned(pages).map((x, k) => [x.id, k + 1]));
@@ -822,12 +825,12 @@ server.registerTool(
   'library_organize',
   {
     description:
-      'Organise the Library like its file explorer: create a folder path, or rename / move / copy a Library file (note, PDF, image, notebook) or a folder with everything inside. Destination folders are paths like "Uni / Algebra" ("" = top level), created if missing. Copies get a free name ("Slides copy.pdf"). Deleting is bin_move.',
+      'Organise the Library like its file explorer: create a folder path, or rename / move / copy / star / unstar (favourite) a Library file (note, PDF, image, notebook) or a folder with everything inside. Destination folders are paths like "Uni / Algebra" ("" = top level), created if missing. Copies get a free name ("Slides copy.pdf"). Deleting is bin_move.',
     inputSchema: {
-      action: z.enum(['create_folder', 'rename', 'move', 'copy']),
+      action: z.enum(['create_folder', 'rename', 'move', 'copy', 'star', 'unstar']),
       kind: z.enum(['file', 'folder']).describe('What target is (ignored for create_folder)'),
       target: z.string().optional().describe('The file title / id, or the folder path / name / id (not for create_folder)'),
-      to: z.string().describe('rename: the new name; move / copy: destination folder path ("" = top level); create_folder: the path'),
+      to: z.string().optional().describe('rename: the new name; move / copy: destination folder path ("" = top level); create_folder: the path; not for star / unstar'),
     },
   },
   async (a) => change((d) => libraryOrganize(d, a)),

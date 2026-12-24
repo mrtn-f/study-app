@@ -57,7 +57,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Start pages (A1 / A2 / B launcher) | `src/pages/Start.tsx`, `src/styles/designs.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `pages/StartHome.tsx`, `components/PagePreview.tsx`, `components/Liquid.tsx`, `styles/ribbed.css` |
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
-| Tabs / splits / floating windows | `src/workspace.tsx`, `components/WindowManager.tsx` |
+| Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
 | Flashcards start page (piles, folder bar, tree, search) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileSections`), `styles/piles.css` |
 | Quizzes page, review / quiz sessions (column beside the card) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx`, `CardView.tsx` |

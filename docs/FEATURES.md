@@ -326,10 +326,20 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
   Deleting asks first (`confirmDialog`).
 - **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
-  shared with the connector's `library_organize`): breadcrumb (drop target), list / grid / large previews like the Bin
-  (`ui['fx.view']`, `fx.sort`, `fx.folder`), search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V,
-  ⌘D duplicate ("… copy" names), drag onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after
-  asking. Files from the computer dropped on it are imported into that folder.
+  shared with the connector's `library_organize`): breadcrumb (drop target) and new-item buttons on the first row, sort,
+  view and search on the row below, list / grid / large previews like the Bin (`ui['fx.view']`, `fx.sort`). One click
+  opens a folder (⌘-click / right-click selects it), a double-click a file. The folder shown is component state, so
+  leaving the Library returns it to the top. The file window has a faint dashed outline (accent while dragging onto it).
+  Search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V, ⌘D duplicate ("… copy" names), drag
+  onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after asking. Files from the computer dropped
+  on it are imported into that folder.
+- **Favourites**: the star top right of a file or folder (`starred` on `Item` / `Folder`, `setStar`; synced; copies are
+  not starred) lists it in the collapsible Favourites section above the files (`ui['fx.favs']`), from any folder. It also
+  stays where it is. Connector: `library_organize` star / unstar.
+- **Start page in tabs**: left of a window's tabs the home button shows the Library start page over them
+  (`Group.active === HOME`), "+" after them opens it as a new tab (kind `home`), and Split right / down opens a new half
+  with just the file explorer (kind `files`). What is opened while a `home` / `files` tab is in front takes its place.
+  ⌘K: "Library start page", "New tab in the Library".
 - **"+ File"** (`NewFileMenu.tsx`): Page / Notebook / Import a PDF / other files; opens at once, a page with its title
   selected (`focusPageTitle` in NoteView). Closing the tab of an untouched new file removes it (`isUntouchedNew`, in
   `close` of workspace.tsx). Clicking a tab reveals its file in the navigator (`revealInNavigator`); the ⋯ in a

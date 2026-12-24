@@ -3,11 +3,12 @@
  *   - drag a tab onto another window: centre = add it there, an edge = split that window
  *   - drag a tab onto the thin strips at the workspace edges = dock it along the whole edge
  *   - drag a file from the navigator onto a window = open it there
- *   - window buttons: split right, split down, float (window in window), dock a floating window back
+ *   - window buttons: split right, split down (the new half shows the file explorer), float (window in window), dock back
+ *   - tab bar: the home button (Library start page, tabs stay) left of the tabs, "+" (new tab) after them
  *   - floating windows: drag by the tab bar, resize from the corner
  */
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import { groupsOf, useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
+import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { groupsOf, HOME, useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import type { CardSource, Dataset } from '../types';
@@ -22,13 +23,19 @@ import { fileUrl, useFileUrl } from '../lib/api';
 import { deleteItem } from '../lib/actions';
 import { revealInNavigator } from '../lib/explorer';
 import { DocMenu } from './DocMenu';
+import { FileExplorer } from './FileExplorer';
 
 const TAB_MIME = 'application/x-mystudy-tab';
 export const ITEM_MIME = 'application/x-mystudy-item';
 
 let draggingKind: 'tab' | 'item' | null = null;
 
+/** the Library start page, also shown inside windows (new tab, home button) */
+const Home = createContext<ReactNode>(null);
+
 export function tabTitle(t: Tab, d: Dataset): string {
+  if (t.kind === 'home') return 'Library';
+  if (t.kind === 'files') return 'Choose a file';
   if (t.kind === 'item') return d.items.find((i) => i.id === t.ref)?.title ?? 'Missing file';
   const deck = d.decks.find((k) => k.id === t.ref);
   if (t.kind === 'review') return deck ? `Review · ${deck.title}` : 'Review · all sets';
@@ -37,6 +44,8 @@ export function tabTitle(t: Tab, d: Dataset): string {
 }
 
 function tabIcon(t: Tab, d: Dataset) {
+  if (t.kind === 'home') return 'home';
+  if (t.kind === 'files') return 'folder';
   if (t.kind === 'item') return itemIcon(d.items.find((i) => i.id === t.ref)?.kind ?? 'file');
   return t.kind === 'quiz' ? 'quiz' : 'cards';
 }
@@ -132,6 +141,7 @@ export function WindowManager({ empty }: { empty: ReactNode }) {
 
   return (
     <div className={`wm ${dragging ? 'dragging' : ''}`}>
+      <Home.Provider value={empty}>
       <div className="wm-tree">{w.ws.root ? <NodeView node={w.ws.root} /> : empty}</div>
       {dragging && w.ws.root && (
         <>
@@ -145,6 +155,7 @@ export function WindowManager({ empty }: { empty: ReactNode }) {
       {w.ws.floats.map((f) => (
         <FloatWindow key={f.id} f={f} />
       ))}
+      </Home.Provider>
     </div>
   );
 }
@@ -193,7 +204,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const body = useRef<HTMLDivElement>(null);
   const focused = w.ws.focus === group.id;
   const [docAt, setDocAt] = useState<DOMRect | null>(null);
-  const active = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
+  const home = useContext(Home);
+  const atHome = group.active === HOME;
+  const active = atHome ? undefined : (group.tabs.find((t) => t.id === group.active) ?? group.tabs[0]);
 
   const zoneAt = (e: DragEvent): Zone => {
     if (float) return 'center';
@@ -226,6 +239,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   return (
     <div className={`wm-group ${focused ? 'focused' : ''} ${float ? 'floating' : ''}`} onPointerDownCapture={() => (float ? w.raiseFloat(float.id) : w.focusGroup(group.id))}>
       <div className="wm-tabs" onPointerDown={float ? (e) => startMove(e, float, w.updateFloat) : undefined}>
+        <button className={`wm-act wm-home ${atHome ? 'on' : ''}`} title="Library start page (your tabs stay)" aria-label="Library start page" aria-pressed={atHome} onClick={() => w.showHome(group.id)}>
+          <Icon name="home" size={15} />
+        </button>
         <div className="wm-tablist" role="tablist" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
           {group.tabs.map((t) => (
             <div
@@ -262,19 +278,20 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
               </button>
             </div>
           ))}
+          <button className="wm-act wm-new" title="New tab" aria-label="New tab" onPointerDown={(e) => e.stopPropagation()} onClick={() => w.newTab(group.id)}>
+            <Icon name="plus" size={15} />
+          </button>
         </div>
         <div className="wm-actions" onPointerDown={(e) => e.stopPropagation()}>
-          {active && (
-            <>
-              {active.kind === 'item' && data.items.some((i) => i.id === active.ref) && (
+              {active?.kind === 'item' && data.items.some((i) => i.id === active.ref) && (
                 <button data-pop-toggle className={`wm-act ${docAt ? 'on' : ''}`} title="More: rename, move, export, delete…" aria-label="Document menu" aria-expanded={!!docAt} onClick={(e) => setDocAt(docAt ? null : e.currentTarget.getBoundingClientRect())}>
                   <Icon name="more" size={17} stroke={5} />
                 </button>
               )}
-              <button className="wm-act" title="Split right" aria-label="Split right" onClick={() => w.splitTab(active.id, 'right')}>
+              <button className="wm-act" title="Split right" aria-label="Split right" onClick={() => w.splitGroup(group.id, 'right')}>
                 <Icon name="splitRight" size={15} />
               </button>
-              <button className="wm-act" title="Split down" aria-label="Split down" onClick={() => w.splitTab(active.id, 'down')}>
+              <button className="wm-act" title="Split down" aria-label="Split down" onClick={() => w.splitGroup(group.id, 'down')}>
                 <Icon name="splitDown" size={15} />
               </button>
               {float ? (
@@ -282,7 +299,7 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
                   <Icon name="dock" size={15} />
                 </button>
               ) : (
-                <button className="wm-act" title="Float (window in window)" aria-label="Float" onClick={() => w.floatTab(active.id)}>
+                active && <button className="wm-act" title="Float (window in window)" aria-label="Float" onClick={() => w.floatTab(active.id)}>
                   <Icon name="float" size={15} />
                 </button>
               )}
@@ -291,8 +308,6 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
                   <Icon name="x" size={15} />
                 </button>
               )}
-            </>
-          )}
         </div>
       </div>
       <div className="wm-body" ref={body} onDragOver={over} onDragLeave={() => setZone(null)} onDrop={drop}>
@@ -301,6 +316,7 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
             <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
           </div>
         ))}
+        {atHome && <div className="wm-content">{home}</div>}
         {zone && <div className={`wm-drop ${zone}`} />}
       </div>
       {docAt && active?.kind === 'item' && data.items.find((i) => i.id === active.ref) && (
@@ -367,6 +383,13 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
     if (r) w.open({ kind: 'item', ref: r.itemId, anchor: r.anchor }, tab.kind === 'item' ? 'focus' : 'right');
   };
 
+  if (tab.kind === 'home') return <Home.Consumer>{(home) => home}</Home.Consumer>;
+  if (tab.kind === 'files')
+    return (
+      <div className="lib-home lib-picker">
+        <FileExplorer />
+      </div>
+    );
   if (tab.kind === 'review') return <Review deckId={tab.ref} embedded onSource={onSource} onWiki={onWiki} onClose={() => w.close(tab.id)} />;
   if (tab.kind === 'quiz') return <Quiz deckId={tab.ref} embedded onSource={onSource} onWiki={onWiki} onClose={() => w.close(tab.id)} />;
   if (tab.kind === 'deck')
