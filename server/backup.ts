@@ -9,6 +9,7 @@
  * in the default folder, then copies the backup's files/ in and writes its study-data.json with a new `rev`, so the
  * open app (and the connector, and sync) pick it up like any other change.
  */
+import { execFile } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
@@ -136,4 +137,16 @@ export function restoreBackup(path: string): { safety: string; rev: number } {
   void _old;
   const rev = writeData(data as Dataset);
   return { safety, rev };
+}
+
+/** the Mac's own "choose a folder" window; '' when it was cancelled */
+export function chooseFolder(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'darwin') return reject(new Error('Choosing a folder only works on a Mac. Type the path instead.'));
+    execFile('osascript', ['-e', 'activate', '-e', 'POSIX path of (choose folder with prompt "Choose a folder for MyStudy backups")'], (e, out, stderr) => {
+      // -128 = the window was cancelled
+      if (e) return /-128/.test(stderr) ? resolve('') : reject(new Error('The folder window could not be opened. Type the path instead.'));
+      resolve(out.trim().replace(/(.)\/$/, '$1'));
+    });
+  });
 }

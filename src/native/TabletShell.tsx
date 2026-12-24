@@ -14,6 +14,7 @@ import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { ACTIONS } from '../lib/commands';
 import { queueFor } from '../lib/derived';
 import { NATIVE } from './platform';
+import { useSwipeBack } from './swipeBack';
 
 export function useTablet() {
   const get = () => NATIVE && document.documentElement.dataset.device === 'tablet' && window.innerWidth > 760;
@@ -36,6 +37,7 @@ function morph(f: () => void) {
 
 export function TabletShell({ rail, children }: { rail: { page: Page; label: string; icon: string }[]; children: ReactNode }) {
   const nav = useNav();
+  useSwipeBack(nav.back);
   const { data } = useStore();
   const { ui, setUi } = useUi();
   const { open } = useSpotlight();

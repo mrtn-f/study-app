@@ -599,3 +599,12 @@ deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContex
 
 `server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`) for today's appointments and habits
 on the start page, and ticks the one habit picked in Settings when today's reviews are done. Nothing else is written.
+
+## Small fixes (pictures, line generator, backups, deletions, iOS)
+
+- **Double-click a picture** (text picture in a note or page, Read mode, an opened image file, a free picture, a workspace card, a notebook picture) shows it large (`openPictureViewer` in GalleryViewer.tsx).
+- **Line generator undo / redo:** ⌘Z / ⇧⌘Z in an empty generator undoes / redoes the lines it added; with unsent text in it, the text's own undo.
+- **Backups → Another folder** opens the Mac's folder window (`POST /api/backup/pick`); the path can still be typed.
+- **Edit → Text** has no cheat sheet button (holding ⌘/ still shows it).
+- **Deletions always ask first** (standing rule, CLAUDE.md).
+- **iPhone / iPad: swipe from the left edge** goes back: closes a dialog, then an open file → file list (iPhone), else the previous page (`native/swipeBack.ts`, `nav.back`).

@@ -18,6 +18,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 ## Rules (always)
 
+- **Every deletion asks first** (`confirmDialog` / `confirmNote`): files, folders, flashcards, supersets and whatever else a new feature lets the user delete, even when it goes to the Bin or has Undo.
 - **Every user-facing feature = an action** in `src/lib/commands.ts` (`ACTIONS`) so ⌘K can run it.
 - **Every feature change updates the `my-study` connector** in the same change: `INSTRUCTIONS`, `study_overview`, tools in
   `mcp/server.ts` (pure changes in `mcp/tools.ts`), table in `docs/CONNECTOR.md`; format changes also
@@ -48,7 +49,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx` |
 | MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
 | Electron | `electron/main.ts`, `electron/appIcon.ts` |
-| iOS native | `src/native/` (`boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
+| iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
 
 ## Pages and shell
 
