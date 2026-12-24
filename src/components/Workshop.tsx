@@ -29,6 +29,7 @@ import { Icon } from './Icon';
 import { ContextMenu, type MenuItem } from './FolderPicker';
 import { openStudyOptions } from './StudyOptions';
 import { openCardExport } from './CardExport';
+import { confirmDialog } from './Confirm';
 import { requestSettings } from '../lib/settingsIndex';
 import '../styles/piles.css';
 
@@ -190,7 +191,8 @@ export function DeckEditor({
     put(to.id);
     toast(`Moved to “${to.title}”`, { label: 'Undo', run: () => put(deckId) });
   };
-  const deleteCard = (c: Card) => {
+  const deleteCard = async (c: Card) => {
+    if (!(await confirmDialog({ title: 'Delete this card?', body: plainText(c.front).slice(0, 120), ok: 'Delete', danger: true }))) return;
     update((d) => ({ ...d, cards: d.cards.filter((x) => x.id !== c.id) }));
     toast('Card deleted', { label: 'Undo', run: () => update((d) => (d.cards.some((x) => x.id === c.id) ? d : { ...d, cards: [...d.cards, c] })) });
   };
@@ -213,7 +215,7 @@ export function DeckEditor({
       { label: 'Edit', icon: 'edit', run: () => setEditing(c.id) },
       !!c.source?.itemId && { label: 'Show in notes', icon: 'link', run: () => openSource(c.source!) },
       others.length > 0 && { label: 'Move to…', icon: 'cards', run: () => show(at, others.slice(0, 14).map(({ k }) => ({ label: k.title, run: () => moveCard(c.id, k) }))) },
-      { label: 'Delete', icon: 'trash', danger: true, run: () => deleteCard(c) },
+      { label: 'Delete', icon: 'trash', danger: true, run: () => void deleteCard(c) },
     ]);
   };
   const more = (e: React.MouseEvent) =>
@@ -229,10 +231,12 @@ export function DeckEditor({
         label: 'Delete set',
         icon: 'trash',
         danger: true,
-        run: () => {
-          deleteDeck(update, deck.id, deck.title);
-          if (!embedded) nav.go('flashcards');
-        },
+        run: () =>
+          void confirmDialog({ title: `Delete “${deck.title}”?`, body: 'The set and its cards go to the Bin for 14 days.', ok: 'Delete', danger: true }).then((ok) => {
+            if (!ok) return;
+            deleteDeck(update, deck.id, deck.title);
+            if (!embedded) nav.go('flashcards');
+          }),
       },
     ]);
 
@@ -457,7 +461,9 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
   // saved Claude questions are shown too (@ask / @answer), so they can be edited or deleted here
   const [text, setText] = useState(() => deckMarkdown(data, deck, { asks: true }));
   const parsed = useMemo(() => parseCardMarkdown(text), [text]);
-  const save = () => {
+  const save = async () => {
+    const gone = data.cards.filter((c) => c.deckId === deck.id).length - parsed.cards.length;
+    if (gone > 0 && !(await confirmDialog({ title: `Delete ${gone} card${gone === 1 ? '' : 's'}?`, body: 'The text holds fewer cards than the set. The missing ones are deleted.', ok: 'Delete and save', danger: true }))) return;
     update((d) => {
       const old = d.cards.filter((c) => c.deckId === deck.id);
       const { cards } = importParsed(d, parsed, { intoDeckId: deck.id });
@@ -482,7 +488,7 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
     <div className="md-editor">
       <MarkdownWithPreview text={text} setText={setText} parsed={parsed} />
       <div className="cv-row">
-        <button className="btn primary" onClick={save} disabled={!parsed.cards.length}>
+        <button className="btn primary" onClick={() => void save()} disabled={!parsed.cards.length}>
           Save {parsed.cards.length} cards
         </button>
         <button className="btn ghost" onClick={onDone}>

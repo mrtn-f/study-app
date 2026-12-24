@@ -20,6 +20,7 @@ import { Quiz } from './Quiz';
 import { DeckEditor } from './Workshop';
 import { fileUrl, useFileUrl } from '../lib/api';
 import { deleteItem } from '../lib/actions';
+import { confirmDialog } from './Confirm';
 import { revealInNavigator } from '../lib/explorer';
 import { DocMenu } from './DocMenu';
 
@@ -387,7 +388,9 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
         narrow={narrow}
         active={active}
         extra={
-          <button className="tb-btn" title="Move to the Bin" aria-label="Delete page" onClick={() => deleteItem(update, item.id, item.title)}>
+          <button className="tb-btn" title="Move to the Bin" aria-label="Delete page" onClick={async () => {
+            if (await confirmDialog({ title: `Delete “${item.title}”?`, body: 'It moves to the Bin, where it stays for 14 days.', ok: 'Delete', danger: true })) deleteItem(update, item.id, item.title);
+          }}>
             <Icon name="trash" size={15} />
           </button>
         }
