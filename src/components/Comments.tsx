@@ -403,12 +403,14 @@ export function TextComments({
   }, [root, host]);
 
   // hidden comments stay as small boxes with a comment icon (mini), which open on hover
-  const mini = !on;
-  const visible = room > 0 && list.length > 0;
+  const beside = !!host?.closest('.session-side'); // the lecture beside a flashcard: too slim for the column = small boxes too
+  const mini = !on || (beside && !room);
+  const visible = (room > 0 || (beside && hostW >= 240)) && list.length > 0;
   // beside the "On this page" bars: move the column left, then the text, then narrow the column (fitBesideBars)
   const wide = !!host?.closest('.note-view.wide');
-  const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : 760, canShrink: !mini });
-  const space = Math.max(0, fit.room + fit.pad);
+  const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : 760, canShrink: !mini, minText: beside ? 300 : undefined });
+  // fitBesideBars counts with 40 px beside the text, a narrow note has 20
+  const space = Math.max(0, fit.room + fit.pad) + (!mini && host?.closest('.note-view.narrow') ? 20 : 0);
   // the room on the right: CSS variables on the scroller (React doesn't own them, so they stay)
   useLayoutEffect(() => {
     if (!host) return;

@@ -1,15 +1,14 @@
 /*
- * Flashcard Workshop: every card set, creating sets (card form or Card Markdown), importing files (Card Markdown, CSV,
- * Anki text / .apkg), the Deck Tailor (Claude upgrades a deck: highlights, multiple choice, gaps, links to a note;
- * then import or download) and the format guide with a live preview.
+ * Making and editing card sets, a part of the Flashcards page (nav page 'workshop'; its breadcrumb leads back there).
+ * "New cards" has three ways: Write (card by card or as Card Markdown), Import (Card Markdown, CSV, Anki text / .apkg)
+ * and With Claude (the Deck Tailor: turns a deck or notes into cards; then import or download). Plus the editor of one
+ * set (its cards laid out, DeckEditor) and the format guide. What is rarely needed sits behind `More`.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Card, CardSource, CardType, Dataset, Deck } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
-import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../lib/cardFormat';
-import { deckAskCount } from '../lib/asks';
-import { chooseDialog } from './Confirm';
+import { cardAnswer, cardFace, GAP_MODES, parseCardMarkdown, setGapAnswers, splitGaps, toCardMarkdown, type Gap, type ParseResult } from '../lib/cardFormat';
 import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS } from '../lib/importers';
 import { deleteDeck } from '../lib/actions';
 import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiLayouts, type AnkiPackage } from '../lib/anki';
@@ -25,9 +24,14 @@ import { plainText } from '../lib/markdown';
 import { api, downloadText, type ClaudeStatus } from '../lib/api';
 import { DECK_COLORS } from '../lib/palette';
 import { pathLabel, setActive } from '../lib/supersets';
-import { CardView } from './CardView';
+import { CardView, Md } from './CardView';
 import { Icon } from './Icon';
+import { ContextMenu, type MenuItem } from './FolderPicker';
+import { openStudyOptions } from './StudyOptions';
+import { resolveOption } from '../lib/studyOptions';
+import { openCardExport } from './CardExport';
 import { requestSettings } from '../lib/settingsIndex';
+import '../styles/piles.css';
 
 /** files handed over from the library / start page (dropped card files) */
 export const pendingImport: { files: File[] } = { files: [] };
@@ -45,23 +49,6 @@ export function deckMarkdown(d: Dataset, deck: Deck, opts: { asks?: boolean } = 
     titleOfFn(d),
     opts,
   );
-}
-
-/** downloads a set as Card Markdown; with saved Claude questions it asks first whether they go along (@ask lines) */
-export async function downloadDeck(d: Dataset, deck: Deck) {
-  const n = deckAskCount(d, deck.id);
-  let asks = false;
-  if (n) {
-    const c = await chooseDialog({
-      title: 'Include your questions to Claude?',
-      body: `${n} saved question${n === 1 ? '' : 's'} and answer${n === 1 ? '' : 's'} on the cards of this set. They are written as @ask / @answer lines below each card and come back when the file is imported.`,
-      ok: 'With questions',
-      alt: 'Cards only',
-    });
-    if (!c) return;
-    asks = c === 'ok';
-  }
-  downloadText(`${fileName(deck.title)}.cards.md`, deckMarkdown(d, deck, { asks }));
 }
 
 export function deckCsv(d: Dataset, deck: Deck) {
@@ -89,133 +76,86 @@ export const fileName = (t: string) => t.replace(/[^\w\- ]+/g, '').trim().replac
 
 /* ================================================================== page */
 
-export function Workshop() {
-  const nav = useNav();
-  const { workshop } = nav;
-  const tabs: { id: typeof workshop.panel; label: string; icon: string }[] = [
-    { id: 'sets', label: 'Sets', icon: 'cards' },
-    { id: 'new', label: 'New set', icon: 'plus' },
-    { id: 'import', label: 'Import', icon: 'upload' },
-    { id: 'tailor', label: 'Deck Tailor', icon: 'sparkle' },
-    { id: 'guide', label: 'Format guide', icon: 'book' },
-  ];
+/** what is rarely needed, folded away behind one line */
+export function More({ label, open: start = false, children }: { label: string; open?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(start);
   return (
-    <div className="page workshop">
-      <header className="page-head">
-        <div>
-          <p className="eyebrow">CREATE · IMPORT · UPGRADE</p>
-          <h1>Flashcard Workshop</h1>
-        </div>
-        <nav className="seg-tabs">
-          {tabs.map((t) => (
-            <button key={t.id} className={workshop.panel === t.id && !(t.id === 'sets' && workshop.deckId) ? 'on' : ''} onClick={() => nav.openWorkshop({ panel: t.id, deckId: '' })}>
-              <Icon name={t.icon} size={15} /> {t.label}
-            </button>
-          ))}
-        </nav>
-      </header>
-      <div className="page-body">
-        {workshop.panel === 'sets' && workshop.deckId ? (
-          <DeckEditor deckId={workshop.deckId} onBack={() => nav.openWorkshop({ panel: 'sets', deckId: '' })} />
-        ) : workshop.panel === 'sets' ? (
-          <SetList />
-        ) : workshop.panel === 'new' ? (
-          <NewSet />
-        ) : workshop.panel === 'import' ? (
-          <ImportPanel />
-        ) : workshop.panel === 'tailor' ? (
-          <DeckTailor />
-        ) : (
-          <FormatGuide />
-        )}
-      </div>
+    <div className="more-fold">
+      <button className="more-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="chevronRight" size={13} stroke={2.2} /> {label}
+      </button>
+      {open && <div className="more-body">{children}</div>}
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ sets */
-
-function SetList() {
-  const { data, update } = useStore();
+export function Workshop() {
   const nav = useNav();
-  if (!data.decks.length)
+  const { panel, deckId } = nav.workshop;
+  const ways: { id: typeof panel; label: string }[] = [
+    { id: 'new', label: 'Write' },
+    { id: 'import', label: 'Import' },
+    { id: 'tailor', label: 'With Claude' },
+  ];
+  if (panel === 'sets')
     return (
-      <div className="empty-hero">
-        <Icon name="cards" size={36} />
-        <h2>No card sets yet</h2>
-        <p>Write a new set, import a file, or let the Deck Tailor turn your notes into cards.</p>
-        <div className="cv-row">
-          <button className="btn primary" onClick={() => nav.openWorkshop({ panel: 'new' })}>
-            New set
-          </button>
-          <button className="btn" onClick={() => nav.openWorkshop({ panel: 'import' })}>
-            Import
-          </button>
-        </div>
+      <div className="page workshop set-page">
+        <DeckEditor key={deckId} deckId={deckId} />
       </div>
     );
   return (
-    <div className="deck-grid">
-      {data.decks
-        .slice()
-        .sort((a, b) => b.updatedAt - a.updatedAt)
-        .map((deck) => {
-          const s = deckStats(data, deck);
-          const src = deck.sourceItemId ? data.items.find((i) => i.id === deck.sourceItemId) : undefined;
-          return (
-            <div key={deck.id} className="deck-card" style={{ ['--deck' as string]: deck.color }}>
-              <button className="deck-main" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
-                <span className="deck-stripe" />
-                <b>{deck.title}</b>
-                <span className="muted">
-                  {s.total} cards · {s.due} due{deck.inactive ? ' · inactive' : ''}{deck.origin ? ` · ${deck.origin}` : ''}
-                </span>
-                {deck.groupId && <span className="deck-path">{pathLabel(data, deck.groupId)}</span>}
-                {src && (
-                  <span className="deck-src">
-                    <Icon name="link" size={12} /> {src.title}
-                  </span>
-                )}
+    <div className="page workshop">
+      <header className="page-head">
+        <h1 className="fc-crumbs">
+          <button className="fc-crumb up" onClick={() => nav.go('flashcards')}>
+            Flashcards
+          </button>
+          <span className="fc-crumb-wrap">
+            <Icon name="chevronRight" size={18} />
+            <span className="fc-crumb here">{panel === 'guide' ? 'Card format' : 'New cards'}</span>
+          </span>
+        </h1>
+        {ways.some((w) => w.id === panel) && (
+          <nav className="seg-tabs" aria-label="How to make them">
+            {ways.map((w) => (
+              <button key={w.id} className={panel === w.id ? 'on' : ''} aria-current={panel === w.id ? 'page' : undefined} onClick={() => nav.openWorkshop({ panel: w.id })}>
+                {w.label}
               </button>
-              <div className="deck-actions">
-                <button className="btn small primary" disabled={!s.due} onClick={() => nav.openTab('review', deck.id)}>
-                  Review
-                </button>
-                <span className="deck-tools">
-                  <button className="icon-btn" title="Edit" aria-label="Edit" onClick={() => nav.openWorkshop({ panel: 'sets', deckId: deck.id })}>
-                    <Icon name="edit" size={15} />
-                  </button>
-                  <button className="icon-btn" title="Download as Card Markdown" aria-label="Download" onClick={() => void downloadDeck(data, deck)}>
-                  <Icon name="download" size={15} />
-                </button>
-                <button
-                  className="icon-btn"
-                  title="Delete set"
-                  aria-label="Delete set"
-                  onClick={() => deleteDeck(update, deck.id, deck.title)}
-                >
-                  <Icon name="trash" size={15} />
-                </button>
-                </span>
-              </div>
-            </div>
-          );
-        })}
+            ))}
+          </nav>
+        )}
+      </header>
+      <div className="page-body">
+        <div className="ws-col">
+          {panel === 'new' ? <NewSet /> : panel === 'import' ? <ImportPanel /> : panel === 'tailor' ? <DeckTailor /> : <FormatGuide />}
+        </div>
+      </div>
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ one set */
 
+/** "New set" inside a folder on the Flashcards page: where the set goes */
+export const newSetIn = { v: '' };
+
+/** the card a set opens with in its form (Flashcards → Stats → Hardest cards) */
+export const editCardIn = { v: '' };
+
+/** a set that was just made: its editor opens with the form for the next card */
+let justMade = '';
+
+/**
+ * One set with its cards laid out like on a table: a click turns a card over, a double-click (or the pencil) edits it in
+ * place, dragging it onto a set at the bottom moves it there. Also a Library tab (`embedded`: a slim head, no sets below).
+ */
 export function DeckEditor({
   deckId,
-  onBack,
   embedded,
   onOpenWorkshop,
   onSource,
 }: {
   deckId: string;
-  onBack?: () => void;
   embedded?: boolean;
   onOpenWorkshop?: () => void;
   onSource?: (s: CardSource) => void;
@@ -224,8 +164,17 @@ export function DeckEditor({
   const nav = useNav();
   const deck = data.decks.find((d) => d.id === deckId);
   const cards = useMemo(() => data.cards.filter((c) => c.deckId === deckId).sort((a, b) => a.createdAt - b.createdAt), [data.cards, deckId]);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(() => editCardIn.v || null);
+  const [adding, setAdding] = useState(() => justMade === deckId);
+  const [round, setRound] = useState(0); // a fresh form after each added card
+  const [details, setDetails] = useState(false);
+  const [dropOn, setDropOn] = useState('');
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  useEffect(() => {
+    if (editCardIn.v) document.querySelector('.tile-form')?.scrollIntoView({ block: 'center' });
+    editCardIn.v = '';
+    justMade = '';
+  }, []);
   const [mdMode, setMdMode] = useState(false);
   const [q, setQ] = useState('');
   if (!deck) return <div className="view-empty">This set was deleted.</div>;
@@ -233,136 +182,277 @@ export function DeckEditor({
   const setDeck = (patch: Partial<Deck>) => update((d) => ({ ...d, decks: d.decks.map((k) => (k.id === deckId ? { ...k, ...patch, updatedAt: Date.now() } : k)) }));
   const shown = q ? cards.filter((c) => plainText(`${c.front} ${c.back ?? ''} ${(c.options ?? []).map((o) => o.text).join(' ')}`).toLowerCase().includes(q.toLowerCase())) : cards;
   const notes = data.items.filter((i) => i.kind === 'note' || i.kind === 'pdf');
+  const path = pathLabel(data, deck.groupId);
+  const openSource = onSource ?? ((src: CardSource) => src.itemId && nav.openItem(src.itemId, src.page ? `p${src.page}` : src.anchor, 'right'));
+  // sets a card can be dropped on, the ones from the same superset first
+  const others = data.decks
+    .filter((k) => k.id !== deckId)
+    .map((k) => ({ k, path: pathLabel(data, k.groupId) }))
+    .sort((a, b) => Number(b.k.groupId === deck.groupId) - Number(a.k.groupId === deck.groupId) || a.path.localeCompare(b.path) || a.k.title.localeCompare(b.k.title));
 
-  return (
-    <div className={`deck-editor ${embedded ? 'embedded' : ''}`}>
-      <div className="de-head" style={{ ['--deck' as string]: deck.color }}>
-        {onBack && (
-          <button className="btn ghost small" onClick={onBack}>
-            <Icon name="chevronLeft" size={14} /> All sets
+  const moveCard = (cardId: string, to: Deck) => {
+    const put = (id: string) =>
+      update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === cardId ? { ...c, deckId: id } : c)), decks: d.decks.map((k) => (k.id === to.id || k.id === deckId ? { ...k, updatedAt: Date.now() } : k)) }));
+    put(to.id);
+    toast(`Moved to “${to.title}”`, { label: 'Undo', run: () => put(deckId) });
+  };
+  const deleteCard = (c: Card) => {
+    update((d) => ({ ...d, cards: d.cards.filter((x) => x.id !== c.id) }));
+    toast('Card deleted', { label: 'Undo', run: () => update((d) => (d.cards.some((x) => x.id === c.id) ? d : { ...d, cards: [...d.cards, c] })) });
+  };
+  const addCard = () => {
+    setMdMode(false);
+    setQ('');
+    setAdding(true);
+  };
+
+  const show = (at: { x: number; y: number }, items: (MenuItem | false | undefined)[]) => setMenu({ ...at, items: items.filter((m): m is MenuItem => !!m) });
+  const under = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: Math.max(8, r.right - 200), y: r.bottom + 6 };
+  };
+  const cardMenu = (e: React.MouseEvent, c: Card) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const at = { x: e.clientX, y: e.clientY };
+    show(at, [
+      { label: 'Edit', icon: 'edit', run: () => setEditing(c.id) },
+      !!c.source?.itemId && { label: 'Show in notes', icon: 'link', run: () => openSource(c.source!) },
+      others.length > 0 && { label: 'Move to…', icon: 'cards', run: () => show(at, others.slice(0, 14).map(({ k }) => ({ label: k.title, run: () => moveCard(c.id, k) }))) },
+      { label: 'Delete', icon: 'trash', danger: true, run: () => deleteCard(c) },
+    ]);
+  };
+  const more = (e: React.MouseEvent) =>
+    show(under(e), [
+      { label: details ? 'Hide details' : 'Details', icon: 'sliders', run: () => setDetails(!details) },
+      { label: mdMode ? 'Show the cards' : 'Edit as text', icon: 'text', run: () => setMdMode(!mdMode) },
+      !embedded && { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('deck', deck.id, { where: 'right' }) },
+      embedded && !!onOpenWorkshop && { label: 'Open in Flashcards', icon: 'cards', run: onOpenWorkshop },
+      { label: 'Review options', icon: 'clock', run: () => openStudyOptions(deck.id) },
+      { label: deck.inactive ? 'Make active' : 'Make inactive', icon: 'eye', run: () => update((d) => setActive(d, [deck.id], !!deck.inactive)) },
+      { label: 'Export', icon: 'download', run: () => openCardExport([deck.id]) },
+      {
+        label: 'Delete set',
+        icon: 'trash',
+        danger: true,
+        run: () => {
+          deleteDeck(update, deck.id, deck.title);
+          if (!embedded) nav.go('flashcards');
+        },
+      },
+    ]);
+
+  const head = (
+    <header className={embedded ? 'de-line' : 'page-head set-head'} style={{ ['--deck' as string]: deck.color }}>
+      <div className="set-name">
+        {!embedded && (
+          <button className="icon-btn" onClick={() => nav.go('flashcards')} aria-label="Back to all sets" title="Back to all sets">
+            <Icon name="chevronLeft" size={22} />
           </button>
         )}
-        <input className="de-title" value={deck.title} onChange={(e) => setDeck({ title: e.target.value })} aria-label="Set title" />
-        <input className="de-desc" value={deck.description ?? ''} placeholder="Description" onChange={(e) => setDeck({ description: e.target.value })} aria-label="Description" />
-        <div className="de-meta">
-          <span>
-            {s.total} cards · {s.due} due · {s.mature} learned
-          </span>
-          <label>
-            Folder{' '}
-            <select value={deck.folderId ?? ''} onChange={(e) => setDeck({ folderId: e.target.value || null })}>
-              <option value="">—</option>
-              {data.folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Superset{' '}
-            <select value={deck.groupId ?? ''} onChange={(e) => setDeck({ groupId: e.target.value || null })}>
-              <option value="">— (top level)</option>
-              {data.deckGroups
-                .map((g) => ({ g, label: pathLabel(data, g.id) }))
-                .sort((a, b) => a.label.localeCompare(b.label))
-                .map(({ g, label }) => (
-                  <option key={g.id} value={g.id}>
-                    {label}
+        <input className="de-title" value={deck.title} size={Math.max(4, deck.title.length)} onChange={(e) => setDeck({ title: e.target.value })} aria-label="Set title" />
+        <span className="set-sum">
+          {s.total} card{s.total === 1 ? '' : 's'}
+          {path && !embedded ? ` in ${path}` : ''}
+          {deck.inactive ? ', inactive' : ''}
+        </span>
+      </div>
+      <div className="cv-row">
+        <button className={`btn primary ${embedded ? '' : 'big'}`} disabled={!s.due} onClick={() => nav.openTab('review', deck.id, { where: embedded ? 'right' : 'focus' })}>
+          <Icon name="play" size={14} /> {s.due ? `Review ${s.due}` : 'All caught up'}
+        </button>
+        <button
+          className="btn"
+          aria-haspopup="menu"
+          onClick={(e) =>
+            show(under(e), [
+              { label: 'Card', icon: 'plus', run: addCard },
+              { label: 'Import a file', icon: 'upload', run: () => nav.openWorkshop({ panel: 'import' }) },
+              { label: 'Make cards with Claude', icon: 'sparkle', run: () => nav.openWorkshop({ panel: 'tailor' }) },
+            ])
+          }
+        >
+          <Icon name="plus" size={14} /> New
+        </button>
+        <button className="icon-btn head-more" aria-label="More" title="More" aria-haspopup="menu" onClick={more}>
+          <Icon name="more" size={18} stroke={2.4} />
+        </button>
+      </div>
+    </header>
+  );
+
+  const body = (
+    <>
+      {details && (
+        <div className="set-details">
+          <input className="de-desc" value={deck.description ?? ''} placeholder="Description" onChange={(e) => setDeck({ description: e.target.value })} aria-label="Description" />
+          <div className="de-meta">
+            <label>
+              Superset
+              <select value={deck.groupId ?? ''} onChange={(e) => setDeck({ groupId: e.target.value || null })}>
+                <option value="">None (top level)</option>
+                {data.deckGroups
+                  .map((g) => ({ g, label: pathLabel(data, g.id) }))
+                  .sort((a, b) => a.label.localeCompare(b.label))
+                  .map(({ g, label }) => (
+                    <option key={g.id} value={g.id}>
+                      {label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Library folder
+              <select value={deck.folderId ?? ''} onChange={(e) => setDeck({ folderId: e.target.value || null })}>
+                <option value="">None</option>
+                {data.folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
                   </option>
                 ))}
-            </select>
-          </label>
-          <label className="de-active">
-            <input type="checkbox" checked={!deck.inactive} onChange={(e) => update((d) => setActive(d, [deck.id], e.target.checked))} /> Active
-          </label>
-          <label>
-            Lecture note{' '}
-            <select value={deck.sourceItemId ?? ''} onChange={(e) => setDeck({ sourceItemId: e.target.value || undefined })}>
-              <option value="">—</option>
-              {notes.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.title}
-                </option>
+              </select>
+            </label>
+            <label>
+              Lecture note
+              <select value={deck.sourceItemId ?? ''} onChange={(e) => setDeck({ sourceItemId: e.target.value || undefined })}>
+                <option value="">None</option>
+                {notes.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="de-colors">
+              {DECK_COLORS.map((c) => (
+                <button key={c} className={`swatch ${deck.color === c ? 'on' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} onClick={() => setDeck({ color: c })} />
               ))}
-            </select>
-          </label>
-          <span className="de-colors">
-            {DECK_COLORS.map((c) => (
-              <button key={c} className={`swatch ${deck.color === c ? 'on' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} onClick={() => setDeck({ color: c })} />
-            ))}
-          </span>
+            </span>
+          </div>
         </div>
-        <div className="cv-row">
-          <button className="btn primary" disabled={!s.due} onClick={() => nav.openTab('review', deck.id, { where: embedded ? 'right' : 'focus' })}>
-            <Icon name="play" size={14} /> Review
-          </button>
-          {!embedded && (
-            <button className="btn" onClick={() => nav.openTab('deck', deck.id, { where: 'right' })} title="Open this set in the Library workspace, next to your notes">
-              <Icon name="columns" size={14} /> Open beside notes
-            </button>
-          )}
-          {embedded && onOpenWorkshop && (
-            <button className="btn" onClick={onOpenWorkshop}>
-              Open in Workshop
-            </button>
-          )}
-          <button className="btn" onClick={() => void downloadDeck(data, deck)}>
-            <Icon name="download" size={14} /> .cards.md
-          </button>
-          <button className="btn" onClick={() => downloadText(`${fileName(deck.title)}.csv`, deckCsv(data, deck), 'text/csv')}>
-            <Icon name="download" size={14} /> .csv
-          </button>
-          <button className={`btn ${mdMode ? 'on' : ''}`} onClick={() => setMdMode(!mdMode)}>
-            <Icon name="edit" size={14} /> {mdMode ? 'Card list' : 'Edit as Markdown'}
-          </button>
-        </div>
-      </div>
-
+      )}
       {mdMode ? (
         <DeckMarkdownEditor deck={deck} onDone={() => setMdMode(false)} />
       ) : (
         <>
-          <div className="de-toolbar">
-            <label className="search-field">
-              <Icon name="search" size={14} />
-              <input placeholder="Search cards" value={q} onChange={(e) => setQ(e.target.value)} />
+          {cards.length > 8 && (
+            <label className="pl-find on set-find">
+              <Icon name="search" size={15} />
+              <input placeholder="Find a card" aria-label="Find a card" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
             </label>
-            <button className="btn primary small" onClick={() => setAdding(true)}>
-              <Icon name="plus" size={14} /> Add card
-            </button>
-          </div>
-          {adding && <CardForm deck={deck} onDone={() => setAdding(false)} />}
-          <div className="card-list">
-            {shown.map((c, i) =>
+          )}
+          <div className="tiles">
+            {shown.map((c) =>
               editing === c.id ? (
-                <CardForm key={c.id} deck={deck} card={c} onDone={() => setEditing(null)} />
-              ) : (
-                <div key={c.id} className="card-row">
-                  <span className="cr-n">{i + 1}</span>
-                  <div className="cr-body">
-                    <span className={`type-tag t-${c.type}`}>{TYPE_NAME[c.type]}</span>
-                    <CardView card={c} showAnswer compact onSource={onSource ?? ((src) => src.itemId && nav.openItem(src.itemId, src.page ? `p${src.page}` : src.anchor, 'right'))} />
-                  </div>
-                  <div className="cr-actions">
-                    <button className="icon-btn" aria-label="Edit card" onClick={() => setEditing(c.id)}>
-                      <Icon name="edit" size={15} />
-                    </button>
-                    <button
-                      className="icon-btn"
-                      aria-label="Delete card"
-                      onClick={() => update((d) => ({ ...d, cards: d.cards.filter((x) => x.id !== c.id) }))}
-                    >
-                      <Icon name="trash" size={15} />
-                    </button>
-                  </div>
+                <div key={c.id} className="tile-form">
+                  <CardForm deck={deck} card={c} onDone={() => setEditing(null)} />
                 </div>
+              ) : (
+                <CardTile key={c.id} card={c} draggable={!embedded && others.length > 0} onEdit={() => setEditing(c.id)} onMenu={(e) => cardMenu(e, c)} />
               ),
             )}
-            {!shown.length && <p className="muted center">{q ? 'No card matches.' : 'No cards yet — add one, or edit the set as Markdown.'}</p>}
+            {adding ? (
+              <div className="tile-form">
+                <CardForm key={round} deck={deck} onDone={(saved) => (saved ? setRound(round + 1) : setAdding(false))} />
+              </div>
+            ) : (
+              !q && (
+                <button className="tile-new" onClick={addCard}>
+                  <Icon name="plus" size={17} /> New card
+                </button>
+              )
+            )}
           </div>
+          {q && !shown.length && <p className="muted">No card matches “{q}”.</p>}
         </>
       )}
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+    </>
+  );
+
+  if (embedded)
+    return (
+      <div className="deck-editor embedded">
+        {head}
+        {body}
+      </div>
+    );
+  return (
+    <>
+      {head}
+      <div className="page-body">{body}</div>
+      {others.length > 0 && !mdMode && (
+        <footer className="set-drops" aria-label="Other sets">
+          <span>Drop a card on a set to move it</span>
+          {others.map(({ k, path: p }) => (
+            <button
+              key={k.id}
+              className={`set-drop ${dropOn === k.id ? 'drop' : ''}`}
+              title={p ? `${p} › ${k.title}` : k.title}
+              onClick={() => nav.openWorkshop({ panel: 'sets', deckId: k.id })}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(CARD_MIME)) return;
+                e.preventDefault();
+                setDropOn(k.id);
+              }}
+              onDragLeave={() => setDropOn('')}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDropOn('');
+                const id = e.dataTransfer.getData(CARD_MIME);
+                if (id) moveCard(id, k);
+              }}
+            >
+              <span className="pl-dot" style={{ background: k.color }} />
+              {k.title}
+            </button>
+          ))}
+        </footer>
+      )}
+    </>
+  );
+}
+
+const CARD_MIME = 'application/x-mystudy-card';
+
+/** one card on the table; a click turns it over */
+function CardTile({ card, draggable, onEdit, onMenu }: { card: Card; draggable: boolean; onEdit: () => void; onMenu: (e: React.MouseEvent) => void }) {
+  const [back, setBack] = useState(false);
+  const answer = cardAnswer(card);
+  return (
+    <div
+      className={`tile ${back ? 'back' : ''}`}
+      draggable={draggable}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(CARD_MIME, card.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onContextMenu={onMenu}
+    >
+      <div
+        className="tile-face"
+        role="button"
+        tabIndex={0}
+        aria-label={back ? 'Show the question' : 'Show the answer'}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a,button')) return;
+          if (e.detail === 2) onEdit();
+          else setBack(!back);
+        }}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          setBack(!back);
+        }}
+      >
+        <div className="tile-text" key={String(back)}>
+          <Md src={back ? answer || '_No answer written_' : card.type === 'gap' ? cardFace(card) : card.front} />
+        </div>
+        <span className="tile-kind">{back ? 'Back' : TYPE_NAME[card.type]}</span>
+      </div>
+      <button className="icon-btn tile-edit" onClick={onEdit} aria-label="Edit card" title="Edit (double-click)">
+        <Icon name="edit" size={15} />
+      </button>
     </div>
   );
 }
@@ -411,7 +501,54 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
 
 /* ------------------------------------------------------------------ single card form */
 
-function CardForm({ deck, card, onDone }: { deck: Deck; card?: Card; onDone: () => void }) {
+/** the other answers each gap accepts, as chips under the text (they are the "a/b" in {{a/b}}) */
+function GapVariations({ front, onChange, deckId }: { front: string; onChange: (front: string) => void; deckId: string }) {
+  const { data } = useStore();
+  const [typed, setTyped] = useState<Record<number, string>>({});
+  const gaps = splitGaps(front).filter((p): p is Gap => typeof p !== 'string' && p.answers.length > 0);
+  if (!gaps.length) return null;
+  const modes = resolveOption(data, deckId, 'gapModes').value;
+  const add = (i: number) => {
+    const v = (typed[i] ?? '').trim();
+    if (v && !gaps[i].answers.includes(v)) onChange(setGapAnswers(front, i, [...gaps[i].answers, v]));
+    setTyped({ ...typed, [i]: '' });
+  };
+  return (
+    <div className="gap-vars">
+      <span className="cf-label">Also accept</span>
+      {gaps.map((g, i) => (
+        <div key={i} className="gv-row">
+          <b>{g.answers[0]}</b>
+          {g.answers.slice(1).map((a, j) => (
+            <button key={a + j} type="button" className="gv-chip" title="Remove" aria-label={`Remove ${a}`} onClick={() => onChange(setGapAnswers(front, i, g.answers.filter((_, k) => k !== j + 1)))}>
+              {a} <Icon name="x" size={11} />
+            </button>
+          ))}
+          <input
+            value={typed[i] ?? ''}
+            placeholder="Another answer, then ↵"
+            aria-label={`Another answer for ${g.answers[0]}`}
+            onChange={(e) => setTyped({ ...typed, [i]: e.target.value })}
+            onBlur={() => add(i)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.metaKey) return;
+              e.preventDefault();
+              add(i);
+            }}
+          />
+        </div>
+      ))}
+      <p className="gv-note">
+        {modes.length ? `Doesn’t matter: ${GAP_MODES.filter((m) => modes.includes(m.id)).map((m) => m.label.toLowerCase()).join(', ')}.` : 'Only the exact answer counts.'}{' '}
+        <button type="button" className="so-link" onClick={() => openStudyOptions(deckId)}>
+          Change
+        </button>
+      </p>
+    </div>
+  );
+}
+
+function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDone: (saved?: boolean) => void; onAdd?: (c: Card) => void }) {
   const { data, update } = useStore();
   const [type, setType] = useState<CardType>(card?.type ?? 'basic');
   const [front, setFront] = useState(card?.front ?? '');
@@ -454,12 +591,13 @@ function CardForm({ deck, card, onDone }: { deck: Deck; card?: Card; onDone: () 
   const valid = front.trim() && (type !== 'mc' || draft.options!.some((o) => o.correct)) && (type !== 'gap' || /\{\{[^}]+\}\}/.test(front));
   const save = () => {
     if (!valid) return;
+    if (onAdd) return onAdd({ ...draft, id: uid('c') });
     update((d) => ({
       ...d,
       cards: card ? d.cards.map((c) => (c.id === card.id ? draft : c)) : [...d.cards, { ...draft, id: uid('c') }],
       decks: d.decks.map((k) => (k.id === deck.id ? { ...k, updatedAt: Date.now() } : k)),
     }));
-    onDone();
+    onDone(true);
   };
 
   return (
@@ -476,6 +614,7 @@ function CardForm({ deck, card, onDone }: { deck: Deck; card?: Card; onDone: () 
           {type === 'gap' ? 'Text with {{gaps}}' : type === 'tf' ? 'Statement' : 'Question'}
           <textarea rows={type === 'gap' ? 4 : 2} value={front} onChange={(e) => setFront(e.target.value)} placeholder={type === 'gap' ? 'The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ}}.' : 'Use ==highlight==, $math$ …'} />
         </label>
+        {type === 'gap' && <GapVariations front={front} onChange={setFront} deckId={deck.id} />}
         {type === 'basic' && (
           <label>
             Answer
@@ -509,67 +648,70 @@ function CardForm({ deck, card, onDone }: { deck: Deck; card?: Card; onDone: () 
             </button>
           </div>
         )}
-        <label>
-          Explanation (shown after answering)
-          <textarea rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
-        </label>
-        <label>
-          Hint
-          <input value={hint} onChange={(e) => setHint(e.target.value)} />
-        </label>
-        <div className="cf-source">
+        <More label="Explanation, hint and source" open={!!(card?.explanation || card?.hint || card?.source)}>
           <label>
-            Answer is in
-            <select
-              value={srcItem}
-              onChange={(e) => {
-                setSrcItem(e.target.value);
-                setSrcAnchor('');
-              }}
-            >
-              <option value="">— no link —</option>
-              {data.items
-                .filter((i) => i.kind === 'note' || i.kind === 'pdf')
-                .map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.title}
-                  </option>
-                ))}
-            </select>
+            Explanation, shown after answering
+            <textarea rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
           </label>
-          {srcNote?.kind === 'note' && heads.length > 0 && (
+          <label>
+            Hint
+            <input value={hint} onChange={(e) => setHint(e.target.value)} />
+          </label>
+          <div className="cf-source">
             <label>
-              Section
-              <select value={srcAnchor} onChange={(e) => setSrcAnchor(e.target.value)}>
-                <option value="">— whole page —</option>
-                {heads.map((h) => (
-                  <option key={h.slug} value={h.slug}>
-                    {'  '.repeat(h.level - 1)}
-                    {h.text}
-                  </option>
-                ))}
+              Answer is in
+              <select
+                value={srcItem}
+                onChange={(e) => {
+                  setSrcItem(e.target.value);
+                  setSrcAnchor('');
+                }}
+              >
+                <option value="">No link</option>
+                {data.items
+                  .filter((i) => i.kind === 'note' || i.kind === 'pdf')
+                  .map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.title}
+                    </option>
+                  ))}
               </select>
             </label>
-          )}
-          {srcNote?.kind === 'pdf' && (
-            <label>
-              Page
-              <input type="number" min={1} value={srcAnchor.replace(/^p/, '')} onChange={(e) => setSrcAnchor(e.target.value ? `p${e.target.value}` : '')} />
-            </label>
-          )}
-        </div>
+            {srcNote?.kind === 'note' && heads.length > 0 && (
+              <label>
+                Section
+                <select value={srcAnchor} onChange={(e) => setSrcAnchor(e.target.value)}>
+                  <option value="">Whole page</option>
+                  {heads.map((h) => (
+                    <option key={h.slug} value={h.slug}>
+                      {'  '.repeat(h.level - 1)}
+                      {h.text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {srcNote?.kind === 'pdf' && (
+              <label>
+                Page
+                <input type="number" min={1} value={srcAnchor.replace(/^p/, '')} onChange={(e) => setSrcAnchor(e.target.value ? `p${e.target.value}` : '')} />
+              </label>
+            )}
+          </div>
+        </More>
         <div className="cv-row">
           <button className="btn primary" disabled={!valid} onClick={save}>
             {card ? 'Save card' : 'Add card'}
           </button>
-          <button className="btn ghost" onClick={onDone}>
-            Cancel
-          </button>
+          {!onAdd && (
+            <button className="btn ghost" onClick={() => onDone()}>
+              {card ? 'Cancel' : 'Done'}
+            </button>
+          )}
         </div>
       </div>
       <div className="cf-preview">
-        <p className="eyebrow">PREVIEW — TRY IT</p>
-        {front.trim() ? <CardView key={JSON.stringify(draft)} card={draft} animate onAnswered={() => undefined} /> : <p className="muted">Start typing to see the card.</p>}
+        {front.trim() ? <CardView key={JSON.stringify(draft)} card={draft} animate onAnswered={() => undefined} /> : <p className="muted">The card shows up here while you write.</p>}
       </div>
     </div>
   );
@@ -656,38 +798,73 @@ The {{answer}} goes here.
 = true
 `;
 
+/** the format guide's "Try it" hands its example over here */
+const pendingText = { v: '' };
+
 function NewSet() {
   const { data, update } = useStore();
   const nav = useNav();
-  const [text, setText] = useState(NEW_SET_TEMPLATE);
+  const [asText, setAsText] = useState(!!pendingText.v);
+  const [text, setText] = useState(pendingText.v || NEW_SET_TEMPLATE);
+  useEffect(() => {
+    pendingText.v = '';
+    newSetIn.v = '';
+  }, []);
+  const [title, setTitle] = useState('');
+  // a set made inside an open superset lands in that superset
+  const [groupId, setGroupId] = useState(() => [newSetIn.v, data.settings.ui['cards.group']].find((id) => id && data.deckGroups.some((g) => g.id === id)) ?? '');
   const [folderId, setFolderId] = useState('');
   const [sourceId, setSourceId] = useState('');
   const parsed = useMemo(() => parseCardMarkdown(text), [text]);
+  const place = { folderId: folderId || null, sourceItemId: sourceId || undefined };
+  /** card by card: the first card makes the set, the rest goes on in its editor */
+  const deck: Deck = useMemo(
+    () => ({ id: uid('d'), title: '', folderId: null, color: DECK_COLORS[data.decks.length % DECK_COLORS.length], createdAt: Date.now(), updatedAt: Date.now(), origin: 'Workshop' }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const first = (c: Card) => {
+    update((d) => ({ ...d, decks: [...d.decks, { ...deck, ...place, groupId: groupId || null, title: title.trim() || 'New set' }], cards: [...d.cards, c] }));
+    justMade = deck.id;
+    nav.openWorkshop({ panel: 'sets', deckId: deck.id });
+  };
   const create = () => {
     let id = '';
     update((d) => {
-      const r = importParsed(d, parsed, { folderId: folderId || null, sourceItemId: sourceId || undefined, origin: 'Workshop' });
+      const r = importParsed(d, parsed, { ...place, title: title.trim() || undefined, origin: 'Workshop' });
       id = r.deck.id;
-      return { ...d, folders: r.folders, deckGroups: r.deckGroups, decks: [...d.decks, r.deck], cards: [...d.cards, ...r.cards] };
+      return { ...d, folders: r.folders, deckGroups: r.deckGroups, decks: [...d.decks, { ...r.deck, groupId: r.deck.groupId ?? (groupId || null) }], cards: [...d.cards, ...r.cards] };
     });
     nav.openWorkshop({ panel: 'sets', deckId: id });
   };
-  const blank = () => {
-    const deck: Deck = { id: uid('d'), title: 'New set', folderId: folderId || null, sourceItemId: sourceId || undefined, color: DECK_COLORS[data.decks.length % DECK_COLORS.length], createdAt: Date.now(), updatedAt: Date.now(), origin: 'Workshop' };
-    update((d) => ({ ...d, decks: [...d.decks, deck] }));
-    nav.openWorkshop({ panel: 'sets', deckId: deck.id });
-  };
   return (
     <div className="panel-col">
-      <div className="panel-intro">
-        <p>
-          Write the cards in <b>Card Markdown</b> (see the Format guide) — or start an empty set and add cards one by one with the card form.
-        </p>
-        <div className="cv-row">
+      <div className="ns-head">
+        <input className="de-title" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Name of the set" aria-label="Name of the set" />
+        <button className="link" onClick={() => setAsText(!asText)}>
+          {asText ? 'Card by card' : 'Write as text'}
+        </button>
+      </div>
+      <More label="Where it belongs">
+        <div className="de-meta">
           <label>
-            Folder{' '}
+            Superset
+            <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+              <option value="">None (top level)</option>
+              {data.deckGroups
+                .map((g) => ({ g, label: pathLabel(data, g.id) }))
+                .sort((a, b) => a.label.localeCompare(b.label))
+                .map(({ g, label }) => (
+                  <option key={g.id} value={g.id}>
+                    {label}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Library folder
             <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-              <option value="">— none —</option>
+              <option value="">None</option>
               {data.folders.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
@@ -696,9 +873,9 @@ function NewSet() {
             </select>
           </label>
           <label>
-            Link to lecture note{' '}
+            Lecture note
             <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
-              <option value="">— none —</option>
+              <option value="">None</option>
               {data.items
                 .filter((i) => i.kind === 'note' || i.kind === 'pdf')
                 .map((i) => (
@@ -708,17 +885,23 @@ function NewSet() {
                 ))}
             </select>
           </label>
-          <button className="btn" onClick={blank}>
-            Empty set + card form
-          </button>
         </div>
-      </div>
-      <MarkdownWithPreview text={text} setText={setText} parsed={parsed} />
-      <div className="cv-row">
-        <button className="btn primary" disabled={!parsed.cards.length} onClick={create}>
-          Create set with {parsed.cards.length} cards
-        </button>
-      </div>
+      </More>
+      {asText ? (
+        <>
+          <MarkdownWithPreview text={text} setText={setText} parsed={parsed} />
+          <div className="cv-row">
+            <button className="btn primary" disabled={!parsed.cards.length} onClick={create}>
+              Create set with {parsed.cards.length} cards
+            </button>
+            <button className="link" onClick={() => nav.openWorkshop({ panel: 'guide' })}>
+              How the format works
+            </button>
+          </div>
+        </>
+      ) : (
+        <CardForm key={sourceId} deck={{ ...deck, sourceItemId: sourceId || undefined }} onAdd={first} onDone={() => undefined} />
+      )}
     </div>
   );
 }
@@ -811,11 +994,17 @@ function ImportPreview({
                 <input value={title} onChange={(e) => setTitle(e.target.value)} />
               </label>
             )}
+            <button className="btn primary" disabled={saving} onClick={() => void go()}>
+              {saving ? 'Storing pictures…' : `Import ${parsed.cards.length} cards`}
+            </button>
+          </div>
+          <More label="Folder and lecture note">
+          <div className="de-meta">
             {!into && (
               <label>
-                Folder
+                Library folder
                 <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-                  <option value="">{parsed.meta.folder ? `${parsed.meta.folder} (from the file)` : '— none —'}</option>
+                  <option value="">{parsed.meta.folder ? `${parsed.meta.folder} (from the file)` : 'None'}</option>
                   {data.folders.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.name}
@@ -827,7 +1016,7 @@ function ImportPreview({
             <label>
               Links go to
               <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
-                <option value="">{parsed.meta.source ? `${parsed.meta.source} (from the file)` : '— no lecture note —'}</option>
+                <option value="">{parsed.meta.source ? `${parsed.meta.source} (from the file)` : 'No lecture note'}</option>
                 {data.items
                   .filter((i) => i.kind === 'note' || i.kind === 'pdf')
                   .map((i) => (
@@ -837,10 +1026,8 @@ function ImportPreview({
                   ))}
               </select>
             </label>
-            <button className="btn primary" disabled={saving} onClick={() => void go()}>
-              {saving ? 'Storing pictures…' : `Import ${parsed.cards.length} cards`}
-            </button>
           </div>
+          </More>
           <div className="mdp-cards grid">
             {parsed.cards.slice(0, 12).map((c, i) => (
               <CardView
@@ -858,7 +1045,7 @@ function ImportPreview({
   );
 }
 
-function FileDrop({ onFiles, label, accept }: { onFiles: (f: File[]) => void; label: string; accept: string }) {
+function FileDrop({ onFiles, label, hint, accept }: { onFiles: (f: File[]) => void; label: string; hint?: string; accept: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   return (
@@ -878,7 +1065,7 @@ function FileDrop({ onFiles, label, accept }: { onFiles: (f: File[]) => void; la
     >
       <Icon name="upload" size={26} />
       <b>{label}</b>
-      <span className="muted">or click to choose a file</span>
+      <span className="muted">{hint ?? 'or click to choose a file'}</span>
       <input
         ref={input}
         type="file"
@@ -974,8 +1161,16 @@ function ImportPanel() {
   const anki = useAnkiImport();
   const [name, setName] = useState('');
   const [paste, setPaste] = useState('');
+  const [pasting, setPasting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const reset = () => {
+    anki.setPkg(null);
+    setPlain(null);
+    setPaste('');
+    setPasting(false);
+  };
   const read = async (f: File) => {
+    setPasting(false);
     setBusy(true);
     try {
       setName(f.name.replace(/\.(cards\.md|md|csv|tsv|txt|apkg|colpkg)$/i, ''));
@@ -1002,11 +1197,12 @@ function ImportPanel() {
   const parsed = anki.parsed ?? plain;
   return (
     <div className="panel-col" {...panelDrop((f) => void read(f))}>
-      <div className="two-col">
-        <FileDrop label="Drop a card file" accept={CARD_ACCEPT} onFiles={(f) => void read(f[0])} />
+      {!parsed && !pasting && <FileDrop label="Drop a card file" hint="Anki (.apkg, .txt), CSV or Card Markdown" accept={CARD_ACCEPT} onFiles={(f) => void read(f[0])} />}
+      {pasting && (
         <div className="paste-box">
           <textarea
-            placeholder={'…or paste Card Markdown, CSV or an Anki text export here'}
+            autoFocus
+            placeholder="Card Markdown, CSV or an Anki text export"
             value={paste}
             onChange={(e) => {
               setPaste(e.target.value);
@@ -1017,12 +1213,20 @@ function ImportPanel() {
               setPlain(t.trim() && !pkg?.notes.length ? parseAnyCardText('pasted', t) : null);
             }}
           />
-          <p className="muted small">
-            Supported: <b>.cards.md</b> (Card Markdown), <b>.csv / .tsv</b> (columns type, front, back, options …, or just front, back), Anki <b>.apkg</b> (any Anki version, with
-            pictures) and Anki “Notes in Plain Text” <b>.txt</b>. For Anki decks you choose what goes on the front and back below. Old decks without highlights or quiz cards? Try
-            the <b>Deck Tailor</b>.
-          </p>
         </div>
+      )}
+      <div className="cv-row">
+        {parsed && !pasting && <span className="muted">{name}</span>}
+        {(pasting || parsed) && (
+          <button className="link" onClick={reset}>
+            Choose another file
+          </button>
+        )}
+        {!pasting && !parsed && (
+          <button className="link" onClick={() => setPasting(true)}>
+            Paste text instead
+          </button>
+        )}
       </div>
       {busy && <p className="muted">Reading…</p>}
       {anki.pkg && anki.pkg.notes.length > 0 && <RestoreAudioHint pkg={anki.pkg} layouts={anki.layouts} />}
@@ -1118,81 +1322,64 @@ function DeckTailor() {
 
   return (
     <div className="panel-col tailor" {...panelDrop((f) => !busy && !result && void readFile(f))}>
-      <div className="tailor-intro">
-        <span className="tailor-badge">
-          <Icon name="sparkle" size={22} />
-        </span>
-        <div>
-          <h2>Deck Tailor</h2>
-          <p>
-            Hand over an old deck (CSV, Anki, plain text) or lecture notes. Claude re-tailors it into MyStudy cards — key words highlighted, quiz and gap cards where they fit,
-            each card linked to the section of your lecture note that explains it. Then import it as a new set or download the file.
-          </p>
-          <p className={`claude-status ${status?.available ? 'ok' : 'off'}`}>
-            {status === null
-              ? 'Checking Claude…'
-              : status.available
-                ? `Claude is ready (${status.via === 'cli' ? 'via your Claude Code login' : 'via your API key'}).`
-                : `Claude is not set up: ${status.reason ?? ''} `}
-            {status && !status.available && (
-              <button className="link" onClick={() => (nav.go('settings'), requestSettings('claude'))}>
-                Open Settings
-              </button>
-            )}
-          </p>
-        </div>
-      </div>
+      <p className="ws-lead">Give Claude an old deck or your lecture notes. You get finished cards back, check them, and import them as a set.</p>
+      {status && !status.available && (
+        <p className="claude-status off">
+          Claude is not set up: {status.reason ?? ''}{' '}
+          <button className="link" onClick={() => (nav.go('settings'), requestSettings('claude'))}>
+            Open Settings
+          </button>
+        </p>
+      )}
 
       {!result ? (
         <>
-          <div className="two-col">
+          <div className="ws-src">
             <FileDrop
-              label={fileName2 ? `Loaded: ${fileName2}` : 'Drop a CSV, Anki (.apkg) or text file'}
+              label={fileName2 ? fileName2 : 'Drop a file'}
+              hint={fileName2 ? 'Drop another one to replace it' : 'Anki, CSV or text'}
               accept=".csv,.tsv,.txt,.md,.markdown,.apkg,.colpkg"
               onFiles={(f) => void readFile(f[0])}
             />
-            <textarea className="tailor-text" placeholder="…or paste cards / notes here" value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea className="tailor-text" placeholder="Or paste cards or notes here" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
           {pkg && <AnkiLayoutEditor pkg={pkg} layouts={layouts} setLayout={setLayout} media={previewMedia} />}
-          <div className="tailor-opts">
-            {(
-              [
-                ['highlights', 'Highlight the key words', 'Adds ==marks== that sweep in when a card is first shown'],
-                ['choice', 'Make multiple-choice cards', 'Short answers become 3–4 options with plausible distractors'],
-                ['gaps', 'Make gap texts', 'Definitions become fill-in-the-blank cards'],
-                ['generate', 'Write cards from notes', 'If you give it notes instead of cards'],
-              ] as const
-            ).map(([k, label, desc]) => (
-              <label key={k} className="check-row">
-                <input type="checkbox" checked={opts[k]} onChange={(e) => setOpts({ ...opts, [k]: e.target.checked })} />
-                <span>
-                  <b>{label}</b>
-                  <span className="muted">{desc}</span>
-                </span>
+          <input className="ws-wish" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Any wishes? For example: in German, at most 30 cards" aria-label="Wishes" />
+          <More label="What Claude may do">
+            <div className="ws-checks">
+              {(
+                [
+                  ['highlights', 'Highlight the key words'],
+                  ['choice', 'Make multiple-choice cards'],
+                  ['gaps', 'Make gap texts'],
+                  ['generate', 'Write new cards from notes'],
+                ] as const
+              ).map(([k, label]) => (
+                <label key={k}>
+                  <input type="checkbox" checked={opts[k]} onChange={(e) => setOpts({ ...opts, [k]: e.target.checked })} /> {label}
+                </label>
+              ))}
+            </div>
+            <div className="de-meta">
+              <label>
+                Link the cards to a lecture note
+                <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+                  <option value="">None</option>
+                  {data.items
+                    .filter((i) => i.kind === 'note')
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.title}
+                      </option>
+                    ))}
+                </select>
               </label>
-            ))}
-            <label className="field">
-              Link cards to this lecture note
-              <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
-                <option value="">— none —</option>
-                {data.items
-                  .filter((i) => i.kind === 'note')
-                  .map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.title}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label className="field">
-              Anything else? (optional)
-              <input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="e.g. answer in German, max. 30 cards, focus on proofs" />
-            </label>
-          </div>
+            </div>
+          </More>
           {error && <p className="err">{error}</p>}
           <div className="cv-row">
             <button className="btn primary big" disabled={!text.trim() || busy || !status?.available} onClick={() => void run()}>
-              <Icon name="sparkle" size={16} /> {busy ? `Tailoring… ${Math.round((now - started) / 1000)} s` : 'Tailor with Claude'}
+              <Icon name="sparkle" size={16} /> {busy ? `Writing cards… ${Math.round((now - started) / 1000)} s` : 'Make cards'}
             </button>
             {busy && <span className="muted">This takes a minute or two for a big deck.</span>}
           </div>
@@ -1218,32 +1405,28 @@ function DeckTailor() {
 /* ------------------------------------------------------------------ guide */
 
 function FormatGuide() {
-  const [text, setText] = useState(SAMPLE_CARDS);
-  const parsed = useMemo(() => parseCardMarkdown(text), [text]);
+  const nav = useNav();
   return (
     <div className="panel-col guide">
-      <div className="guide-cols">
-        <div className="guide-text">
-          <p>
-            Card sets can be written as plain text in <b>MyStudy Card Markdown</b> (<code>.cards.md</code>) or as a CSV. Claude knows the format too: the MyStudy connector gives it
-            this guide, so you can ask “make flashcards from this lecture and import them”.
-          </p>
-          <div className="cv-row">
-            <button className="btn" onClick={() => downloadText('MyStudy-Card-Markdown-guide.md', CARD_FORMAT_GUIDE)}>
-              <Icon name="download" size={14} /> Download guide
-            </button>
-            <button className="btn" onClick={() => void navigator.clipboard?.writeText(CARD_FORMAT_GUIDE)}>
-              Copy for a Claude chat
-            </button>
-          </div>
-          <pre className="guide-pre">{CARD_FORMAT_GUIDE}</pre>
-        </div>
-        <div className="guide-try">
-          <p className="eyebrow">TRY IT — EDIT ON THE LEFT, CARDS ON THE RIGHT</p>
-          <MarkdownWithPreview text={text} setText={setText} parsed={parsed} />
-        </div>
+      <p className="ws-lead">Sets can also be written as plain text. Claude knows the format too, through the MyStudy connector.</p>
+      <div className="cv-row">
+        <button
+          className="btn primary"
+          onClick={() => {
+            pendingText.v = SAMPLE_CARDS;
+            nav.openWorkshop({ panel: 'new' });
+          }}
+        >
+          Try it with an example
+        </button>
+        <button className="btn" onClick={() => void navigator.clipboard?.writeText(CARD_FORMAT_GUIDE)}>
+          Copy for a Claude chat
+        </button>
+        <button className="btn" onClick={() => downloadText('MyStudy-Card-Markdown-guide.md', CARD_FORMAT_GUIDE)}>
+          Download
+        </button>
       </div>
+      <pre className="guide-pre">{CARD_FORMAT_GUIDE}</pre>
     </div>
   );
 }
-

@@ -1,7 +1,7 @@
 # MyStudy Card Markdown
 
 A plain-text format for flashcard sets. Write it by hand, ask Claude for it, or export a set from the app.
-Files end in `.cards.md` (or `.csv`, see the end). Import them in **Flashcard Workshop → Import**, through the
+Files end in `.cards.md` (or `.csv`, see the end). Import them in **Flashcards → New → Import a file**, through the
 Claude connector (`flashcards_import_set`), or let **Deck Tailor** convert an existing CSV / Anki / text file into it.
 
 The short reference that the app, Deck Tailor and the connector use lives in `src/lib/formatGuide.ts`.
@@ -70,9 +70,14 @@ Each card starts with a `## ` heading. Case does not matter (`## mc:` works).
 | --- | --- |
 | `{{roots}}` | one blank |
 | `{{roots\|starts with r}}` | a blank with a hint shown inside it |
-| `{{colour/color}}` | several accepted answers |
+| `{{colour/color}}` | several accepted answers, the first one is shown as the solution |
+| `{{20,000/twenty thousand}}` | the same: spelled-out numbers, abbreviations, synonyms |
+| `{{km\/h}}` | a slash that belongs to the answer |
 
-Answers are checked leniently: case, accents, surrounding spaces and punctuation don't matter.
+What still counts as right is set in Flashcards → Review options → "Gap texts accept", for all sets, a superset or a set.
+On by default: capital letters, accents, punctuation (hyphens and spaces too) and number formats (`20,000` = `20.000` =
+`20000`). Off by default: a missing article and small typos. Variations are also edited in the card's form, and after a
+wrong answer "Accept … too" adds what was typed to the card.
 
 ## Lines every card may have
 
@@ -152,5 +157,5 @@ tf,Every real 2×2 matrix has a real eigenvalue.,false,,The 90° rotation has no
   `$…$`. Sets can be exported back as an Anki package (Flashcards → Export), sounds included. Cards imported before
   MyStudy kept audio get their sounds back by choosing the same package again: the import shows "Add audio", or
   Settings → Flashcards → "Audio for cards imported earlier" (⌘K "Add audio to Anki cards imported earlier").
-- **Deck Tailor** (Workshop) upgrades any of these with Claude: highlights, choice and gap cards, explanations, and
+- **Deck Tailor** (Flashcards → New → Make cards with Claude) upgrades any of these with Claude: highlights, choice and gap cards, explanations, and
   links into a lecture note. You can edit the result before importing it or download it as `.cards.md`.

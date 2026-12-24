@@ -136,73 +136,49 @@ export function setActive(d: Dataset, deckIds: string[], active: boolean): Datas
   return { ...d, decks: d.decks.map((k) => (ids.has(k.id) ? { ...k, inactive: !active || undefined, updatedAt: Date.now() } : k)) };
 }
 
-/* ------------------------------------------------------------------ the Inactive section */
-/*
- * The Inactive section has its own folder view (ui 'cards.inactiveGroup'), independent of the superset open above.
- * An inactive set is shown under the highest superset on its path that holds only inactive sets (its "anchor"). When
- * no superset on its path is all inactive, its own superset still holds it there if that superset has no supersets
- * inside (a "partial" anchor: only its inactive sets are shown); otherwise the set sits loose at the top.
- */
-
 /** a superset counts as inactive when it has sets and all of them are inactive */
 export function groupAllInactive(d: Dataset, groupId: string): boolean {
   const ds = decksInGroup(d, groupId);
   return ds.length > 0 && ds.every((k) => k.inactive);
 }
 
-/** the superset an inactive set is shown under in the Inactive section (null = top level) */
-export function inactiveAnchor(d: Dataset, deck: Deck): string | null {
-  const path = groupPath(d, deck.groupId);
-  if (!path.length) return null;
-  const top = path.find((g) => groupAllInactive(d, g.id));
-  if (top) return top.id;
-  const own = path[path.length - 1];
-  return d.deckGroups.some((g) => g.parentId === own.id) ? null : own.id;
-}
+/* ------------------------------------------------------------------ the Flashcards page */
+/*
+ * Every folder lies open on the page: the sets of all supersets (or of the open one) follow each other superset by
+ * superset, each run named by its path. Active and inactive sets are two sections (pages/Flashcards.tsx).
+ */
 
-/** a superset that holds active sets too and is shown in the Inactive section with only its inactive sets */
-export function isPartialAnchor(d: Dataset, groupId: string): boolean {
-  return !groupAllInactive(d, groupId) && d.decks.some((k) => k.inactive && k.groupId === groupId && inactiveAnchor(d, k) === groupId);
-}
+/** the sets lying directly in one superset; `path` = its way down from what is open ([] = the open one itself, or none) */
+export type PileRun = { group: DeckGroup | null; path: string[]; decks: Deck[] };
 
-/** can the Inactive section open this superset? (an anchor or anything inside an all-inactive one) */
-export function inactiveOpenable(d: Dataset, groupId: string): boolean {
-  return groupAllInactive(d, groupId) || isPartialAnchor(d, groupId);
-}
-
-/** the Inactive section's breadcrumb: from the anchor down to the open superset */
-export function inactiveCrumbs(d: Dataset, groupId: string): DeckGroup[] {
-  if (!groupId || !inactiveOpenable(d, groupId)) return [];
-  const path = groupPath(d, groupId);
-  const from = path.findIndex((g) => g.id === groupId || groupAllInactive(d, g.id));
-  return path.slice(Math.max(0, from));
-}
-
-export type InactiveGroup = { group: DeckGroup; partial: boolean; sets: Deck[] };
-
-/** what the Inactive section shows at a level ('' = its top level) */
-export function inactiveView(d: Dataset, openId: string): { groups: InactiveGroup[]; decks: Deck[] } {
-  const inactive = d.decks.filter((k) => k.inactive);
-  const entry = (g: DeckGroup): InactiveGroup => {
-    const partial = !groupAllInactive(d, g.id);
-    const sets = partial ? inactive.filter((k) => k.groupId === g.id) : decksInGroup(d, g.id);
-    return { group: g, partial, sets };
+/** `q` keeps the sets whose own name or the name of a superset above them matches */
+export function pileRuns(d: Dataset, openId: string, inactive: boolean, q = ''): PileRun[] {
+  const needle = q.trim().toLowerCase();
+  const known = new Set(d.deckGroups.map((g) => g.id));
+  const hit = (t: string) => t.toLowerCase().includes(needle);
+  const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, undefined, { numeric: true });
+  const setsOf = (id: string | null, all: boolean) =>
+    d.decks.filter((k) => !!k.inactive === inactive && (id ? k.groupId === id : !k.groupId || !known.has(k.groupId)) && (all || hit(k.title))).sort(byTitle);
+  const runs: PileRun[] = [];
+  const seen = new Set<string>();
+  const walk = (g: DeckGroup, path: string[], above: boolean) => {
+    if (seen.has(g.id)) return;
+    seen.add(g.id);
+    const all = above || !needle || hit(g.title);
+    const decks = setsOf(g.id, all);
+    const inner = d.deckGroups.filter((x) => x.parentId === g.id).sort(byTitle);
+    // a superset with nothing in it still shows among the active ones, as a place to drop sets
+    const bare = !needle && !inactive && !inner.length && g.id !== openId && !d.decks.some((k) => k.groupId === g.id);
+    if (decks.length || bare) runs.push({ group: g, path, decks });
+    for (const x of inner) walk(x, [...path, x.title], all);
   };
-  const byTitle = (a: InactiveGroup, b: InactiveGroup) => a.group.title.localeCompare(b.group.title);
-  if (!openId || !inactiveOpenable(d, openId)) {
-    const anchors = new Map<string | null, Deck[]>();
-    for (const k of inactive) {
-      const a = inactiveAnchor(d, k);
-      anchors.set(a, [...(anchors.get(a) ?? []), k]);
-    }
-    const groups = [...anchors.keys()]
-      .filter((id): id is string => !!id)
-      .map((id) => entry(d.deckGroups.find((g) => g.id === id)!))
-      .sort(byTitle);
-    return { groups, decks: anchors.get(null) ?? [] };
+  const open = openId ? d.deckGroups.find((g) => g.id === openId) : undefined;
+  if (open) {
+    walk(open, [], !!needle && groupPath(d, open.parentId).some((p) => hit(p.title)));
+    return runs;
   }
-  const groups = groupAllInactive(d, openId)
-    ? d.deckGroups.filter((g) => g.parentId === openId && groupAllInactive(d, g.id)).map(entry).sort(byTitle)
-    : [];
-  return { groups, decks: inactive.filter((k) => k.groupId === openId) };
+  for (const g of d.deckGroups.filter((x) => !x.parentId || !known.has(x.parentId)).sort(byTitle)) walk(g, [g.title], false);
+  const loose = setsOf(null, !needle);
+  if (loose.length) runs.push({ group: null, path: [], decks: loose });
+  return runs;
 }

@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
-import { NavProvider, useNav, type Page } from './nav';
+import { NavProvider, sectionOf, useNav, type Page } from './nav';
 import { Icon } from './components/Icon';
 import { StartA, StartB, StartC } from './pages/Start';
 import { StartD } from './pages/StartHome';
@@ -83,7 +83,6 @@ export const RAIL: { page: Page; label: string; icon: string }[] = [
   { page: 'pages', label: 'Notes', icon: 'page' },
   { page: 'flashcards', label: 'Cards', icon: 'cards' },
   { page: 'quizzes', label: 'Quizzes', icon: 'quiz' },
-  { page: 'workshop', label: 'Workshop', icon: 'wand' },
 ];
 
 function Shell() {
@@ -119,7 +118,7 @@ function Shell() {
       const p = navPageFor(e);
       if (p) {
         e.preventDefault();
-        if (p === 'workshop') ctxRef.current.nav.openWorkshop({ panel: 'sets' });
+        if (p === 'workshop') ctxRef.current.nav.openWorkshop({ panel: 'new' });
         else nav.go(p);
         return;
       }
@@ -187,7 +186,7 @@ function Rail() {
   const { data } = useStore();
   const nav = useNav();
   const due = queueFor(data, '').length;
-  const isOn = (p: Page) => nav.page === p;
+  const isOn = (p: Page) => sectionOf(nav.page) === p;
   const logo = useLogo();
   return (
     <nav className="rail" aria-label="Sections">
@@ -232,7 +231,6 @@ function LauncherBar() {
     ['pages', 'Notes'],
     ['flashcards', 'Flashcards'],
     ['quizzes', 'Quizzes'],
-    ['workshop', 'Workshop'],
   ];
   return (
     <header className="lbar">
@@ -240,7 +238,7 @@ function LauncherBar() {
       {nav.page !== 'start' && (
         <nav className="lbar-links">
           {links.map(([p, label]) => {
-            const on = nav.page === p;
+            const on = sectionOf(nav.page) === p;
             return (
               <button key={p} className={on ? 'on' : ''} onClick={() => nav.go(p)}>
                 {label}
@@ -292,7 +290,7 @@ function Wordmark() {
   const scale = W / window.innerWidth;
   const H = Math.round(window.innerHeight * scale);
   const logo = useLogo();
-  const label: Record<Page, string> = { start: 'Search', library: 'Library', pages: 'Notes', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcard Workshop', settings: 'Settings', bin: 'Bin' };
+  const label: Record<Page, string> = { start: 'Search', library: 'Library', pages: 'Notes', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcards', settings: 'Settings', bin: 'Bin' };
   return (
     <div
       className="wordmark-wrap"

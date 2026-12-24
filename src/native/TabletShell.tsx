@@ -6,7 +6,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { useNav, type Page } from '../nav';
+import { sectionOf, useNav, type Page } from '../nav';
 import { useStore, useUi } from '../store';
 import { Icon } from '../components/Icon';
 import { useActionCtx, useSpotlight } from '../components/Search';
@@ -44,7 +44,7 @@ export function TabletShell({ rail, children }: { rail: { page: Page; label: str
   const due = queueFor(data, '').length;
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
-  const go = (p: Page) => (p === 'workshop' ? nav.openWorkshop({ panel: 'sets' }) : nav.go(p));
+  const go = (p: Page) => nav.go(p);
   const toggle = () => morph(() => setUi('tablet.sidebar', side ? '0' : '1'));
   const run = (id: string) => () => {
     const a = ACTIONS.find((x) => x.id === id);
@@ -104,7 +104,7 @@ export function TabletShell({ rail, children }: { rail: { page: Page; label: str
           </div>
           <h2 className="tt-title">MyStudy</h2>
           {rail.map((r) => (
-            <button key={r.page} className={`tt-row ${nav.page === r.page ? 'on' : ''}`} onClick={() => go(r.page)} aria-current={nav.page === r.page ? 'page' : undefined}>
+            <button key={r.page} className={`tt-row ${sectionOf(nav.page) === r.page ? 'on' : ''}`} onClick={() => go(r.page)} aria-current={sectionOf(nav.page) === r.page ? 'page' : undefined}>
               <Icon name={r.icon} size={20} stroke={1.9} />
               <span>{r.label}</span>
               {badge(r.page)}
@@ -126,7 +126,7 @@ export function TabletShell({ rail, children }: { rail: { page: Page; label: str
             <Icon name="sidebar" size={20} stroke={1.9} />
           </button>
           {rail.map((r) => (
-            <button key={r.page} className={`tt-tab ${nav.page === r.page ? 'on' : ''}`} onClick={() => go(r.page)} aria-current={nav.page === r.page ? 'page' : undefined}>
+            <button key={r.page} className={`tt-tab ${sectionOf(nav.page) === r.page ? 'on' : ''}`} onClick={() => go(r.page)} aria-current={sectionOf(nav.page) === r.page ? 'page' : undefined}>
               {r.label}
               {badge(r.page)}
             </button>

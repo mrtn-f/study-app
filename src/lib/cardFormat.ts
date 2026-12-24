@@ -25,7 +25,8 @@
  *
  * Pure TypeScript (no DOM): used by the app, the Claude connector and the tests.
  */
-import type { Card, CardOption, CardSource, CardType } from '../types';
+import type { Card, CardOption, CardSource, CardType, GapMode } from '../types';
+import { stripSounds } from './sounds';
 
 export interface ParsedSourceRef {
   /** note title ('' = the set's default source) */
@@ -346,22 +347,106 @@ export function splitGaps(s: string): (string | Gap)[] {
   while ((m = re.exec(s))) {
     if (m.index > last) out.push(s.slice(last, m.index));
     const [ans, hint] = m[1].split('|');
-    out.push({ answers: ans.split('/').map((x) => x.trim()).filter(Boolean), hint: hint?.trim() || undefined });
+    out.push({ answers: splitAnswers(ans), hint: hint?.trim() || undefined });
     last = m.index + m[0].length;
   }
   if (last < s.length) out.push(s.slice(last));
   return out;
 }
 
-/** lenient answer check for gaps (case, accents, surrounding spaces and punctuation don't matter) */
-export function gapMatches(given: string, answers: string[]): boolean {
-  const norm = (x: string) =>
-    x
-      .normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[\s.,;:!?"'()]+/g, ' ')
-      .trim();
-  const g = norm(given);
-  return answers.some((a) => norm(a) === g);
+/** "colour/color" → both; an answer's own slash is written "\/" ("km\/h") */
+export const splitAnswers = (s: string): string[] =>
+  s
+    .replace(/\\\//g, '\u0001')
+    .split('/')
+    .map((x) => x.replace(/\u0001/g, '/').trim())
+    .filter(Boolean);
+
+/** the text with other accepted answers in its n-th gap (the first one is the answer that is shown) */
+export function setGapAnswers(front: string, index: number, answers: string[]): string {
+  let n = -1;
+  return front.replace(/\{\{([^}]+)\}\}/g, (m, body: string) => {
+    if (++n !== index) return m;
+    const cut = body.indexOf('|');
+    const list = answers.map((a) => a.replace(/[{}|]/g, '').trim().replace(/\//g, '\\/')).filter(Boolean);
+    return list.length ? `{{${list.join('/')}${cut < 0 ? '' : body.slice(cut)}}}` : m;
+  });
+}
+
+/** what a typed gap may get "wrong" (Review options → Gap texts), with the labels shown there */
+export const GAP_MODES: { id: GapMode; label: string; hint: string }[] = [
+  { id: 'case', label: 'Capitals', hint: 'Billion = billion' },
+  { id: 'accents', label: 'Accents', hint: 'café = cafe' },
+  { id: 'punct', label: 'Punctuation', hint: 'x-axis = x axis' },
+  { id: 'numbers', label: 'Number format', hint: '20,000 = 20.000 = 20000' },
+  { id: 'articles', label: 'Articles', hint: 'the cell = cell, der Kern = Kern' },
+  { id: 'typos', label: 'Small typos', hint: 'mitochndria = mitochondria' },
+];
+export const DEFAULT_GAP_MODES: GapMode[] = ['case', 'accents', 'punct', 'numbers'];
+
+function normGap(x: string, on: (m: GapMode) => boolean): string {
+  let s = x.normalize('NFKC');
+  if (on('accents')) s = s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+  if (on('case')) s = s.toLowerCase();
+  if (on('numbers')) {
+    // groups of three are thousands (20,000 · 20.000 · 20 000 · 20'000), but 0.125 stays a decimal; then a decimal comma is a point
+    s = s.replace(/(^|[^\d.,])([1-9]\d{0,2}(?:([.,'’\s])\d{3})(?:\3\d{3})*)(?!\d)/g, (_m, pre: string, num: string) => pre + num.replace(/\D/g, ''));
+    s = s.replace(/(\d),(?=\d)/g, '$1.');
+  }
+  if (on('punct')) {
+    s = s
+      .replace(/(\d)\.(?=\d)/g, '$1\u0001')
+      .replace(/([^\s\d])[-–‐](?=[^\s\d])/g, '$1 ')
+      .replace(/[\s.,;:!?"'’“”„()]+/g, ' ')
+      .replace(/\u0001/g, '.');
+  }
+  s = s.replace(/\s+/g, ' ').trim();
+  if (on('articles')) s = s.replace(/^(?:the|an?|der|die|das|den|dem|eine?|el|la|los|las|una?|le|les)\s+(?=\S)/i, '');
+  return s;
+}
+
+/** at most `max` letters added, left out, changed or swapped with their neighbour */
+function closeTo(a: string, b: string, max: number): boolean {
+  if (Math.abs(a.length - b.length) > max) return false;
+  const rows: number[][] = [Array.from({ length: b.length + 1 }, (_, j) => j)];
+  for (let i = 1; i <= a.length; i++) {
+    rows[i] = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+    }
+  }
+  return rows[a.length][b.length] <= max;
+}
+
+/** is what was typed one of the accepted answers? `modes` = the differences that don't matter */
+export function gapMatches(given: string, answers: string[], modes: GapMode[] = DEFAULT_GAP_MODES): boolean {
+  if (!given.trim()) return false;
+  const on = (m: GapMode) => modes.includes(m);
+  const g = normGap(given, on);
+  return answers.some((a) => {
+    const n = normGap(a, on);
+    if (!n || !g) return given.trim() === a.trim();
+    if (n === g) return true;
+    // a typo only in longer words, never in numbers
+    return on('typos') && n.length >= 5 && !/\d/.test(n + g) && closeTo(g, n, n.length >= 10 ? 2 : 1);
+  });
+}
+
+/* ------------------------------------------------------------------ a card as plain sides (piles, the laid-out set) */
+
+/** the question side without its sounds, gaps as "…" */
+export function cardFace(c: Card): string {
+  const front = stripSounds(c.front);
+  return c.type === 'gap' ? splitGaps(front).map((p) => (typeof p === 'string' ? p : '…')).join('').replace(/…\./g, '…') : front;
+}
+
+/** the answer side: the right options, the filled-in text, true / false, with what is written on the back */
+export function cardAnswer(c: Card): string {
+  const back = stripSounds(c.back ?? '');
+  if (c.type === 'gap') return splitGaps(stripSounds(c.front)).map((p) => (typeof p === 'string' ? p : `**${p.answers[0]}**`)).join('');
+  if (c.type === 'mc') return [(c.options ?? []).filter((o) => o.correct).map((o) => stripSounds(o.text)).join('\n\n'), back].filter(Boolean).join('\n\n');
+  if (c.type === 'tf') return [c.truth ? '**True**' : '**False**', back].filter(Boolean).join('\n\n');
+  return back;
 }

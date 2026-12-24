@@ -18,17 +18,27 @@ interface Nav {
   /** open in the workspace and switch to the Library (a page of the Pages section opens there instead) */
   openTab: (kind: TabKind, ref: string, opts?: { anchor?: string; where?: Where; stay?: boolean }) => void;
   openItem: (itemId: string, anchor?: string, where?: Where) => void;
-  /** Workshop: which set is being edited ('' = overview) and which panel */
+  /** making and editing card sets, part of Flashcards (components/Workshop.tsx): the set being edited, or a panel */
   workshop: { deckId: string; panel: 'sets' | 'import' | 'tailor' | 'guide' | 'new' };
+  /** panel 'sets' without a set = the Flashcards page */
   openWorkshop: (w: Partial<Nav['workshop']>) => void;
 }
 
 const Ctx = createContext<Nav | null>(null);
 
+/** the page of this window before a reload; which set was being edited isn't kept, so that leads to Flashcards */
+const storedPage = () => {
+  const p = sessionStorage.getItem('mystudy/page') as Page | null;
+  return p === 'workshop' ? 'flashcards' : p;
+};
+
+/** the section a page belongs to (making and editing sets is part of Flashcards) */
+export const sectionOf = (p: Page): Page => (p === 'workshop' ? 'flashcards' : p);
+
 export function NavProvider({ children }: { children: ReactNode }) {
   const { update, data } = useStore();
   // the launcher design always opens on its search screen; the others come back to the page you were on
-  const [page, setPage] = useState<Page>(() => (data.settings.design === 'launcher' ? 'start' : (sessionStorage.getItem('mystudy/page') as Page) || 'start'));
+  const [page, setPage] = useState<Page>(() => (data.settings.design === 'launcher' ? 'start' : storedPage() ?? 'start'));
   const [pageId, setPageId] = useState(() => sessionStorage.getItem('mystudy/pageId') ?? '');
   const [pageAnchor, setPageAnchor] = useState<{ anchor: string; nonce: number } | undefined>();
   const dataRef = useRef(data);
@@ -36,7 +46,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const [workshop, setWorkshop] = useState<Nav['workshop']>({ deckId: '', panel: 'sets' });
   const { open } = useWorkspace();
   const [lastOther, setLastOther] = useState<Page>(() => {
-    const p = sessionStorage.getItem('mystudy/page') as Page | null;
+    const p = storedPage();
     return p && p !== 'start' ? p : 'library';
   });
   const pageRef = useRef(page);
@@ -98,7 +108,9 @@ export function NavProvider({ children }: { children: ReactNode }) {
 
   const openWorkshop = useCallback(
     (w: Partial<Nav['workshop']>) => {
-      show('workshop', () => setWorkshop((cur) => ({ deckId: w.deckId ?? (w.panel && w.panel !== 'sets' ? '' : cur.deckId), panel: w.panel ?? 'sets' })));
+      const panel = w.panel ?? 'sets';
+      if (panel === 'sets' && !w.deckId) return show('flashcards');
+      show('workshop', () => setWorkshop({ deckId: panel === 'sets' ? w.deckId! : '', panel }));
     },
     [show],
   );

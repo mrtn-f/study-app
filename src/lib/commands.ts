@@ -26,7 +26,8 @@ import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
 import { audioMode } from './sounds';
 import { restoreSoundsFromFile } from './ankiAudio';
-import { openCreateQuiz, pendingCreate, pendingSession } from '../pages/Practise';
+import { openCardStats } from '../pages/Flashcards';
+import { openCreateQuiz, pendingCreate, pendingSession, REVIEW_SIDE } from '../pages/Practise';
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
@@ -636,6 +637,37 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'review-side',
+    title: 'Hide or show the column beside the card',
+    hint: 'The lecture, or the next cards, while reviewing',
+    icon: 'sidebar',
+    keywords: 'review side window panel collapse fold lecture notes source',
+    when: (c) => c.nav.page === 'flashcards' || c.nav.page === 'quizzes',
+    run: (c) => c.setUi(REVIEW_SIDE, c.data.settings.ui[REVIEW_SIDE] === '0' ? '1' : '0'),
+  },
+  {
+    id: 'card-stats',
+    title: 'Flashcard stats',
+    hint: 'What you remember, activity, what is coming up',
+    icon: 'chart',
+    keywords: 'statistics performance progress streak retention heatmap forecast chart hardest cards',
+    run: (c) => {
+      c.nav.go('flashcards');
+      openCardStats();
+    },
+  },
+  {
+    id: 'all-sets',
+    title: 'Show all flashcard sets',
+    hint: 'Every superset laid open',
+    icon: 'layers',
+    keywords: 'flashcards supersets folders overview piles back',
+    run: (c) => {
+      c.setUi('cards.group', '');
+      c.nav.go('flashcards');
+    },
+  },
+  {
     id: 'clear-selection',
     title: 'Clear the flashcard selection',
     hint: '“Review all” studies every active set again',
@@ -644,17 +676,16 @@ export const ACTIONS: Action[] = [
     when: (c) => pickedDeckIds(c.data).length > 0,
     run: (c) => c.setUi(PICK_KEY, '[]'),
   },
-  { id: 'new-set', title: 'New flashcard set', hint: 'Write cards in the Workshop', icon: 'cards', keywords: 'create deck cards', run: (c) => c.nav.openWorkshop({ panel: 'new' }) },
+  { id: 'new-set', title: 'New flashcard set', hint: 'Card by card, or as text', icon: 'cards', keywords: 'create deck cards workshop write', keys: navKeyLabel('workshop'), run: (c) => c.nav.openWorkshop({ panel: 'new' }) },
   { id: 'import-cards', title: 'Import flashcards', hint: 'Card Markdown, CSV or Anki (.apkg)', icon: 'upload', keywords: 'anki csv apkg colpkg deck package layout front back', run: (c) => c.nav.openWorkshop({ panel: 'import' }) },
   { id: 'export-cards', title: 'Export flashcards', hint: 'Anki .apkg, Card Markdown or CSV', icon: 'download', keywords: 'anki apkg csv markdown deck sets download save', run: () => openCardExport() },
-  { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
+  { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights workshop', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: navKeyLabel('library'), run: (c) => c.nav.go('library') },
   { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
   { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: navKeyLabel('flashcards'), run: (c) => c.nav.go('flashcards') },
   { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: navKeyLabel('quizzes'), run: (c) => c.nav.go('quizzes') },
-  { id: 'go-workshop', title: 'Go to Flashcard Workshop', icon: 'wand', keys: navKeyLabel('workshop'), run: (c) => c.nav.openWorkshop({ panel: 'sets' }) },
   { id: 'go-settings', title: 'Open Settings', icon: 'settings', keywords: 'preferences options', keys: navKeyLabel('settings'), run: (c) => c.nav.go('settings') },
   { id: 'go-bin', title: 'Open the Bin', hint: 'Restore deleted things', icon: 'trash', keywords: 'trash deleted restore recycle', keys: navKeyLabel('bin'), run: (c) => c.nav.go('bin') },
   {

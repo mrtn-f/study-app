@@ -5,7 +5,7 @@
  * section is renamed here too. Used by App.tsx's Shell when usePhone() is true (iPhone app, narrow windows of it).
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { useNav, type Page } from '../nav';
+import { sectionOf, useNav, type Page } from '../nav';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
 import { useSpotlight } from '../components/Search';
@@ -51,7 +51,7 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
     nav.go(p);
   };
   const tab = (p: Page, label: string, icon: string) => (
-    <button key={p} className={`pt ${nav.page === p ? 'on' : ''}`} onClick={() => go(p)} aria-current={nav.page === p ? 'page' : undefined}>
+    <button key={p} className={`pt ${sectionOf(nav.page) === p ? 'on' : ''}`} onClick={() => go(p)} aria-current={sectionOf(nav.page) === p ? 'page' : undefined}>
       <Icon name={icon} size={22} stroke={2} />
       <span>{label}</span>
       {p === 'flashcards' && due > 0 && <span className="pt-badge">{due}</span>}

@@ -13,7 +13,7 @@ npm run app:release   # on the Mac: build MyStudy.app and install it into /Appli
 - **Library**: nested folders, Markdown notes, PDFs with ink, split / floating windows, folder import (with or without subfolders).
 - **Pages**: quick notes kept apart from the Library that save as you type; pin them, make them temporary (they go to the Bin after 1 h … 1 week), or copy one into the Library.
 - **Flashcards**: basic, multiple choice, gap text, true / false, animated highlights, math, "Show in notes" links.
-- **Flashcard Workshop**: create, edit, import (Card Markdown, CSV, Anki), and **Deck Tailor** to upgrade a set with Claude.
+- **New card sets** (Flashcards → New): write, import (Card Markdown, CSV, Anki), or let Claude make them from an old deck or notes (**Deck Tailor**).
 - **Claude connector**: `docs/CONNECTOR.md`. **Card format**: `docs/CARD_FORMAT.md`.
 - **Search everything** with ⌘K: pages, files, sets and every action the app offers (Tab switches the filter).
 - **Edit pages as text** (Notion-style menus on selection and `/`) or as Markdown (hold ⌘/ for a cheatsheet), with a draggable split and syntax-coloured code blocks.
