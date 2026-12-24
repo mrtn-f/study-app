@@ -26,6 +26,7 @@ import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
 import { audioMode } from './sounds';
 import { restoreSoundsFromFile } from './ankiAudio';
+import { openCardStats } from '../pages/Flashcards';
 import { openCreateQuiz, pendingCreate, pendingSession, REVIEW_SIDE } from '../pages/Practise';
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
@@ -693,6 +694,17 @@ export const ACTIONS: Action[] = [
     keywords: 'review side window panel collapse fold lecture notes source',
     when: (c) => c.nav.page === 'flashcards' || c.nav.page === 'quizzes',
     run: (c) => c.setUi(REVIEW_SIDE, c.data.settings.ui[REVIEW_SIDE] === '0' ? '1' : '0'),
+  },
+  {
+    id: 'card-stats',
+    title: 'Flashcard stats',
+    hint: 'What you remember, activity, what is coming up',
+    icon: 'chart',
+    keywords: 'statistics performance progress streak retention heatmap forecast chart hardest cards',
+    run: (c) => {
+      c.nav.go('flashcards');
+      openCardStats();
+    },
   },
   {
     id: 'all-sets',

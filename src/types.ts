@@ -309,6 +309,9 @@ export interface AskNote {
 
 /* ---------------------------------------------------------------- flashcards */
 
+/** a difference a typed gap may have and still count: capitals, accents, punctuation, number formats, articles, a typo */
+export type GapMode = 'case' | 'accents' | 'punct' | 'numbers' | 'articles' | 'typos';
+
 export type CardType = 'basic' | 'mc' | 'gap' | 'tf';
 
 /** where the answer is explained: a note (or pdf) and a heading anchor inside it */
@@ -427,6 +430,8 @@ export interface StudyOptions {
   maxDays?: number;
   /** all intervals are multiplied by this percentage (100) */
   intervalPercent?: number;
+  /** gap texts: what may differ from the written answer (lib/cardFormat.ts GAP_MODES; default DEFAULT_GAP_MODES) */
+  gapModes?: GapMode[];
   /** a card forgotten this many times is set aside (left out of reviews); 0 = never */
   leechLapses?: number;
 }
