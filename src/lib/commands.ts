@@ -60,6 +60,8 @@ import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsInd
 import { commentOnSelection } from '../components/Comments';
 import { askAboutSelection, askFromContext } from '../components/AskClaude';
 import { askAboutPicture, commentOnPicture, copyPicture, pickedPicture } from '../components/PictureMenu';
+import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
+import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, toolboxKey, type BarKind } from './toolbox';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 import { findIsOpen, findStep, openFind } from '../components/FindBar';
 import { canJumpToLeftOff, jumpToLeftOff } from '../components/LeftOff';
@@ -252,6 +254,54 @@ export const ACTIONS: Action[] = [
     keywords: 'pin pinned order sort arrange drag move up down',
     when: (c) => c.data.items.some((i) => i.space === 'pages' && i.pinned),
     run: (c) => c.nav.openPage(''),
+  },
+  {
+    id: 'autocorrect',
+    title: 'Automatic corrections while typing',
+    hint: 'On / off: != turns into ≠, -> into →, <= into ≤ … in notes and documents; Esc right after takes one back (Settings → Notes)',
+    icon: 'edit',
+    keywords: 'autocorrect auto correct replace symbols arrows not equal math typing esc setting',
+    run: (c) => {
+      const on = autocorrectOn(c.data.settings.ui);
+      c.setUi(AUTOCORRECT_KEY, on ? '0' : '1');
+      toast(on ? 'Automatic corrections are off' : 'Automatic corrections are on');
+    },
+  },
+  {
+    id: 'toolbox-open',
+    title: 'Open / close the button box',
+    hint: 'The tinted box at the top right of a document: drag buttons into it to fold them away, or out again',
+    icon: 'chevronLeft',
+    keywords: 'button box toolbar collapse expand fold hide buttons arrow drag customise top right',
+    run: (c) => {
+      // hovering has no open / closed of its own: this keeps it open
+      const hover = c.data.settings.ui[TOOLBOX_MODE] === 'hover';
+      if (hover) c.setUi(TOOLBOX_MODE, 'lock');
+      c.setUi(TOOLBOX_OPEN, !hover && c.data.settings.ui[TOOLBOX_OPEN] === '1' ? '0' : '1');
+    },
+  },
+  {
+    id: 'toolbox-mode',
+    title: 'Button box: open on hover / stay locked',
+    hint: 'Hover: opens while you point at it. Locked: stays open or closed until you click the arrow (Settings → Notes)',
+    icon: 'lock',
+    keywords: 'button box toolbar hover dynamic lock mode collapse expand setting',
+    run: (c) => {
+      const hover = c.data.settings.ui[TOOLBOX_MODE] === 'hover';
+      c.setUi(TOOLBOX_MODE, hover ? 'lock' : 'hover');
+      toast(hover ? 'The button box stays open or closed until you click its arrow' : 'The button box opens while you point at it');
+    },
+  },
+  {
+    id: 'toolbox-reset',
+    title: 'Put the document buttons back',
+    hint: 'The usual buttons in the usual order at the top right of notes, pages, PDFs and notebooks',
+    icon: 'undo',
+    keywords: 'button box toolbar reset default order arrange restore',
+    run: (c) => {
+      for (const k of Object.keys(BAR_DEFAULTS) as BarKind[]) c.setUi(toolboxKey(k), '');
+      toast('The document buttons are back in their usual places');
+    },
   },
   { id: 'fold-all', title: 'Fold all sections', hint: 'Collapse every heading of the open note or page (or click the arrow beside a heading)', icon: 'chevronDown', keywords: 'collapse headings outline hide sections', run: () => foldAll(true) },
   { id: 'unfold-all', title: 'Unfold all sections', hint: 'Show every section of the open note or page again', icon: 'chevronDown', keywords: 'expand headings outline show sections', run: () => foldAll(false) },
@@ -895,7 +945,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'comments-toggle',
     title: 'Show / hide comments',
-    hint: 'All comments beside notes, pages and PDFs at once (the speech bubble in the top bar)',
+    hint: 'The comments beside notes, pages and PDFs (the speech bubble in the top bar); in a split view only in the window you used last',
     icon: 'comment',
     keywords: 'comments margin annotations hide show toggle on off',
     run: (c) => {

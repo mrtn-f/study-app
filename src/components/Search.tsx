@@ -7,7 +7,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
-import { useWorkspace } from '../workspace';
+import { allGroups, useWorkspace } from '../workspace';
+import { perWindow, windowUi } from '../lib/windowUi';
 import { ACTIONS, type ActionCtx } from '../lib/commands';
 import { FILTERS, searchAll, type Filter, type Hit } from '../lib/search';
 import { createNote } from '../lib/actions';
@@ -24,8 +25,13 @@ export function useActionCtx(): ActionCtx {
   const { data, update, demo, setDemo } = useStore();
   const nav = useNav();
   const ws = useWorkspace();
-  const { setUi } = useUi();
-  return { data, update, nav, ws, setUi, demo, setDemo };
+  const { setUi: setDevice } = useUi();
+  // actions act on the Library window used last: they read and set what that window shows (lib/windowUi.ts)
+  const { setWindowUi } = ws;
+  const win = nav.page === 'library' ? allGroups(ws.ws).find((g) => g.id === ws.ws.focus) : undefined;
+  const seen = useMemo(() => (win?.ui ? { ...data, settings: { ...data.settings, ui: windowUi(data.settings.ui, win.ui) } } : data), [data, win?.ui]);
+  const setUi = useCallback((k: string, v: string) => (win && perWindow(k) ? setWindowUi(win.id, k, v) : setDevice(k, v)), [win?.id, setWindowUi, setDevice]);
+  return { data: seen, update, nav, ws, setUi, demo, setDemo };
 }
 
 export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' | 'spotlight'; onDone?: () => void; autoFocus?: boolean }) {

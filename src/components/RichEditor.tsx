@@ -21,8 +21,10 @@ import { MOD } from './Search';
 import { COMMENT_KEY, CommentGlyph } from './Comments';
 import { ClaudeMark } from './AskClaude';
 import { HeadingFolds } from './HeadingFolds';
-import { toggleList, unnest, type ListKind } from '../lib/editorLists';
-import { createHistory, type EditorHistory } from '../lib/editorHistory';
+import { indentItems, nextBox, outdentItems, toggleList, unnest, type ListKind } from '../lib/editorLists';
+import { createHistory, patchHtml, revealCaret, scrollPaneOf, type EditorHistory } from '../lib/editorHistory';
+import { autocorrectOn, correctionFor } from '../lib/autocorrect';
+import { useUi } from '../store';
 import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
@@ -75,15 +77,6 @@ export interface RichApi {
   tagNext: (undo: () => void, redo: () => void) => void;
   /** caret into the title row (titleRow mode) */
   focusTitle: (atEnd?: boolean) => void;
-}
-
-/** the element that scrolls an editor (its pane, else the page) */
-function scrollPaneOf(el: HTMLElement): Element | null {
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    const o = getComputedStyle(p).overflowY;
-    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
-  }
-  return document.scrollingElement;
 }
 
 const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, value);
@@ -279,10 +272,15 @@ export function RichEditor({
 
   // (re)render when the page changes from outside (another view, the connector, undo in Markdown view)
   useLayoutEffect(() => {
+    // only blank space at the ends differs (an emptied page comes back as '' instead of '\n'): nothing to draw
     if (!ref.current || value === last.current) return;
+    if (last.current !== null && value.trim() === last.current.trim()) return void (last.current = value);
     const row = rowEl();
     const head = titleRow ? titleRowHtml(row ? titleRowText(row) : titleRow.text, titleRow.placeholder) : '';
-    ref.current.innerHTML = head + (renderMarkdown(value, { editable: true }) || '<p><br></p>');
+    const pane = last.current === null ? null : scrollPaneOf(ref.current);
+    const top = pane?.scrollTop ?? 0;
+    patchHtml(ref.current, head + (renderMarkdown(value, { editable: true }) || '<p><br></p>'));
+    if (pane) pane.scrollTop = top;
     ref.current.querySelectorAll('input[type=checkbox]').forEach((b) => b.removeAttribute('disabled'));
     last.current = value;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -309,7 +307,7 @@ export function RichEditor({
       setActiveEditor(el, (c) => {
         if (!savedRange.current) {
           // no caret yet: put it at the end
-          el.focus();
+          el.focus({ preventScroll: true });
           const r = document.createRange();
           r.selectNodeContents(el);
           r.collapse(false);
@@ -440,7 +438,7 @@ export function RichEditor({
     savedRange.current = s?.rangeCount ? s.getRangeAt(0).cloneRange() : null;
   };
   const restoreRange = () => {
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     const s = window.getSelection();
     if (savedRange.current && s) {
       s.removeAllRanges();
@@ -465,7 +463,7 @@ export function RichEditor({
   const toLast = () => {
     const s = window.getSelection();
     if (s?.rangeCount && inEditor(s.anchorNode)) return;
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     if (!s) return;
     s.removeAllRanges();
     if (lastRange.current && ref.current?.contains(lastRange.current.startContainer)) s.addRange(lastRange.current);
@@ -871,7 +869,7 @@ export function RichEditor({
   };
   /** caret right after an inline chip */
   const caretAfter = (node: HTMLElement) => {
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     let next = node.nextSibling;
     if (!next || next.nodeType !== 3) {
       next = document.createTextNode('\u200b');
@@ -894,7 +892,7 @@ export function RichEditor({
       if (!t) {
         const prev = m.atom.previousSibling;
         m.atom.remove();
-        ref.current?.focus();
+        ref.current?.focus({ preventScroll: true });
         if (prev) {
           const r = document.createRange();
           r.setStartAfter(prev);
@@ -1061,13 +1059,15 @@ export function RichEditor({
     return el ?? null;
   };
   const caretIn = (el: HTMLElement, atStart: boolean) => {
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     const r = document.createRange();
     r.selectNodeContents(el);
     r.collapse(atStart);
     const s = window.getSelection();
     s?.removeAllRanges();
     s?.addRange(r);
+    const pane = scrollPaneOf(el);
+    if (pane) revealCaret(pane);
   };
   /** `at` = where in the visible pane it should land, as a share of its height (shortcuts / dock: ¾ down) */
   const jumpToGen = (gen: HTMLElement, at?: number) => {
@@ -1614,8 +1614,114 @@ export function RichEditor({
     return f && (f.tagName === 'INPUT' || f.tagName === 'TEXTAREA') && f.closest('.gallery') && ref.current?.contains(f) ? (f as HTMLInputElement | HTMLTextAreaElement) : null;
   };
 
+  /**
+   * A to-do box with the focus (it was just clicked, or reached with Tab): Tab / ↓ goes to the next box, ⇧Tab / ↑ to
+   * the one before, Enter and space tick it, Esc puts the caret into its line.
+   */
+  const boxKeys = (e: RKeyboardEvent<HTMLDivElement>): boolean => {
+    const box = e.target as HTMLInputElement;
+    const root = ref.current;
+    if (!root || box.tagName !== 'INPUT' || box.type !== 'checkbox' || !box.closest('li') || e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (e.key === ' ') return true;
+    if (e.key === 'Enter') box.click();
+    else if (e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const to = nextBox(root, box, e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey));
+      to?.focus({ preventScroll: true });
+      to?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const li = box.parentElement!;
+      const r = document.createRange();
+      r.selectNodeContents(li);
+      const sub = Array.from(li.children).find((c) => /^(UL|OL)$/.test(c.tagName));
+      if (sub) r.setEndBefore(sub);
+      r.collapse(false);
+      root.focus({ preventScroll: true });
+      const s = window.getSelection();
+      s?.removeAllRanges();
+      s?.addRange(r);
+    } else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  };
+  /** Tab / ⇧Tab in a list: sub-points; Enter on an empty sub-point and Backspace at its start: one level up */
+  const listKeys = (e: RKeyboardEvent<HTMLDivElement>): boolean => {
+    const root = ref.current;
+    const s = window.getSelection();
+    if (!root || !s?.rangeCount || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const n = s.anchorNode;
+    const li = (n instanceof Element ? n : n?.parentElement)?.closest('li') as HTMLElement | null;
+    if (!li || !root.contains(li)) return false;
+    const r = s.getRangeAt(0);
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      hist.current?.cut();
+      if (e.shiftKey ? outdentItems(root, r) : indentItems(root, r)) after();
+      return true;
+    }
+    if (!s.isCollapsed || li.parentElement?.parentElement?.tagName !== 'LI' || e.shiftKey) return false;
+    const blank = (x: string) => !x.replace(/[\u200b\u00a0\s]/g, '');
+    let up = false;
+    if (e.key === 'Enter') up = blank(li.textContent ?? '') && !li.querySelector('img, .math-atom, ul, ol');
+    else if (e.key === 'Backspace') {
+      const pre = document.createRange();
+      pre.setStart(li, 0);
+      pre.setEnd(r.startContainer, r.startOffset);
+      // (the space after a to-do box counts as its start)
+      up = !pre.toString().replace(/[\u200b\u00a0]/g, '') && !pre.cloneContents().querySelector('img, .math-atom');
+    }
+    if (!up) return false;
+    e.preventDefault();
+    hist.current?.cut();
+    outdentItems(root, r);
+    after();
+    return true;
+  };
+
+  /* ---------------------------------------------------------- automatic corrections (lib/autocorrect.ts) */
+  const fixes = autocorrectOn(useUi().ui);
+  /** the last correction, for Esc */
+  const fixed = useRef<{ node: Text; at: number; to: string; typed: string } | null>(null);
+  const autocorrect = () => {
+    const s = window.getSelection();
+    const node = s?.anchorNode;
+    if (!fixes || !s?.isCollapsed || node?.nodeType !== 3 || node.parentElement?.closest('code, pre, .math-atom')) return;
+    const off = s.anchorOffset;
+    const blk = blockOf(node);
+    if (!blk) return;
+    const line = document.createRange();
+    line.setStart(blk, 0);
+    line.setEnd(node, off);
+    const c = correctionFor(line.toString());
+    if (!c || c.len + c.tail > off) return;
+    const t = node as Text;
+    // a step of its own: ⌘Z also goes back to what was typed
+    hist.current?.cut();
+    const at = off - c.len - c.tail;
+    t.replaceData(at, c.len, c.to);
+    s.collapse(t, at + c.to.length + c.tail);
+    fixed.current = { node: t, at, to: c.to, typed: c.typed };
+    save();
+  };
+  /** Esc right after a correction (or while still in the next word) */
+  const unfix = (): boolean => {
+    const f = fixed.current;
+    fixed.current = null;
+    const s = window.getSelection();
+    if (!f?.node.isConnected || !s?.isCollapsed || s.anchorNode !== f.node) return false;
+    const end = f.at + f.to.length;
+    const off = s.anchorOffset;
+    if (f.node.data.slice(f.at, end) !== f.to || off < end || !/^[\s\u00a0]?\S*$/.test(f.node.data.slice(end, off))) return false;
+    hist.current?.cut();
+    f.node.replaceData(f.at, f.to.length, f.typed);
+    s.collapse(f.node, off + f.typed.length - f.to.length);
+    after();
+    return true;
+  };
+
   const onKeyDown = (e: RKeyboardEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest?.('.linegen')) return lineGenKey(e);
+    if (boxKeys(e)) return;
     const field = galleryField(e.target);
     if (field) {
       // the fields are single lines: Enter goes from the header to the caption, and out of the caption
@@ -1645,7 +1751,13 @@ export function RichEditor({
         return setSlash(null);
       }
     }
+    if (e.key === 'Escape' && unfix()) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (titleKeys(e)) return;
+    if (listKeys(e)) return;
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === 'z' || k === 'y') {
@@ -1895,6 +2007,8 @@ export function RichEditor({
       const s = window.getSelection();
       if (made || (s?.anchorNode === ref.current && !row.nextElementSibling)) caretInto(row);
     }
+    const ev = e.nativeEvent as InputEvent;
+    if (ev.inputType === 'insertText' && !ev.isComposing) autocorrect();
     save();
     if (titleRowOf(window.getSelection()?.anchorNode ?? null)) return setSlash(null);
     if (inlineMathShortcut()) return setSlash(null);
@@ -1920,9 +2034,10 @@ export function RichEditor({
     s?.addRange(r);
     save();
   };
-  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block'));
-  /** a click in the empty space below a code block (or math, table, divider, quote) continues with a text line there */
-  const clickBelow = (e: React.MouseEvent): boolean => {
+  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block') || n.classList.contains('gallery') || n.classList.contains('linegen'));
+  /** a click in the empty space below a code block (or math, table, divider, quote, gallery, line generator) continues
+   *  with a text line there */
+  const clickBelow = (e: { target: EventTarget | null; clientY: number }): boolean => {
     const root = ref.current;
     if (!root || e.target !== root) return false;
     const kids = Array.from(root.children).filter((c) => !c.classList.contains('hf-hidden'));
@@ -1941,9 +2056,31 @@ export function RichEditor({
       window.getSelection()?.addRange(r);
       return true;
     }
+    root.focus({ preventScroll: true });
     lineAfter(above!);
     return true;
   };
+  // the empty part of the pane below the page: writing goes on at its end (below a gallery or the like, on a new line)
+  const belowPage = useRef<(e: MouseEvent) => void>(() => {});
+  belowPage.current = (e) => {
+    const root = ref.current;
+    const t = e.target as HTMLElement;
+    const pane = root && e.button === 0 ? scrollPaneOf(root, true) : null;
+    if (!root || !pane || t === root || root.contains(t) || !pane.contains(t) || !t.contains(root) || e.clientX > pane.getBoundingClientRect().left + pane.clientWidth) return;
+    const last = Array.from(root.children).filter((c) => !c.classList.contains('hf-hidden')).pop();
+    if (!last || e.clientY <= last.getBoundingClientRect().bottom || last !== root.lastElementChild) return;
+    e.preventDefault();
+    root.focus({ preventScroll: true });
+    if (STUCK(last)) return lineAfter(last);
+    let line = last as HTMLElement;
+    while (/^(UL|OL|LI)$/.test(line.tagName) && line.lastElementChild && /^(UL|OL|LI)$/.test(line.lastElementChild.tagName)) line = line.lastElementChild as HTMLElement;
+    caretInto(line);
+  };
+  useEffect(() => {
+    const on = (e: MouseEvent) => belowPage.current(e);
+    document.addEventListener('mousedown', on);
+    return () => document.removeEventListener('mousedown', on);
+  }, []);
 
   const onClick = (e: React.MouseEvent) => {
     if (clickBelow(e)) return;
@@ -1981,6 +2118,8 @@ export function RichEditor({
     if (el instanceof HTMLInputElement && el.type === 'checkbox') {
       if (el.checked) el.setAttribute('checked', '');
       else el.removeAttribute('checked');
+      // the box keeps the keyboard: Tab goes on to the next one, Enter ticks (a tap leaves the screen keyboard alone)
+      if (!lastTouch.current && el.closest('li')) el.focus({ preventScroll: true });
       save();
     }
   };
@@ -2361,7 +2500,9 @@ export function RichEditor({
     window.addEventListener('pointerdown', down, true);
     return () => window.removeEventListener('pointerdown', down, true);
   }, []);
+  const lastTouch = useRef(false);
   const onPointerDown = (e: React.PointerEvent) => {
+    lastTouch.current = e.pointerType === 'touch';
     const el = e.target as HTMLElement;
     const root = ref.current;
     const clickedGallery = el.closest?.('.gallery.g-edit') as HTMLElement | null;
@@ -2610,8 +2751,9 @@ export function RichEditor({
       focusTitle: (atEnd = true) => {
         const row = rowEl();
         if (!row) return;
-        ref.current?.focus();
+        ref.current?.focus({ preventScroll: true });
         caretInto(row, atEnd);
+        row.scrollIntoView({ block: 'nearest' });
       },
     };
 

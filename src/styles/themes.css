@@ -20,6 +20,22 @@
   --liq-4: #ffc48a;
 }
 
+/* the box for folded buttons at the top right of a document (components/ToolBox.tsx): a tint that stands out from the
+   bar. Dusk a little darker and bluer than its background, Original a deeper periwinkle, else a touch of the accent */
+:root {
+  --tbox-bg: color-mix(in srgb, var(--accent) 13%, transparent);
+  --tbox-line: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+:root[data-theme='dusk'],
+:root:not([data-theme]) {
+  --tbox-bg: #3c3d69b3;
+  --tbox-line: #2c2d5466;
+}
+:root[data-theme='original'] {
+  --tbox-bg: #b4bbeb;
+  --tbox-line: #969fdc80;
+}
+
 /* small pages on Home (components/PagePreview.tsx) are white paper in every theme */
 .pv-paper {
   --text: #17171b;

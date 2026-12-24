@@ -6,7 +6,7 @@
  *   - window buttons: split right, split down, float (window in window), dock a floating window back
  *   - floating windows: drag by the tab bar, resize from the corner
  */
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { groupsOf, useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -22,6 +22,7 @@ import { fileUrl, useFileUrl } from '../lib/api';
 import { deleteItem } from '../lib/actions';
 import { revealInNavigator } from '../lib/explorer';
 import { DocMenu } from './DocMenu';
+import { WindowUiCtx } from '../lib/windowUi';
 
 const TAB_MIME = 'application/x-mystudy-tab';
 export const ITEM_MIME = 'application/x-mystudy-item';
@@ -192,6 +193,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const [zone, setZone] = useState<Zone | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const focused = w.ws.focus === group.id;
+  // what is switched in this window stays in this window (lib/windowUi.ts)
+  const { setWindowUi } = w;
+  const own = useMemo(() => ({ ui: group.ui, set: (k: string, v: string) => setWindowUi(group.id, k, v) }), [group.ui, group.id, setWindowUi]);
   const [docAt, setDocAt] = useState<DOMRect | null>(null);
   const active = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
 
@@ -298,7 +302,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
       <div className="wm-body" ref={body} onDragOver={over} onDragLeave={() => setZone(null)} onDrop={drop}>
         {group.tabs.map((t) => (
           <div key={t.id} className="wm-content" hidden={t.id !== active?.id}>
-            <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+            <WindowUiCtx.Provider value={own}>
+              <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+            </WindowUiCtx.Provider>
           </div>
         ))}
         {zone && <div className={`wm-drop ${zone}`} />}

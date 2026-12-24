@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
+import { inFocusedWindow } from '../lib/windowUi';
 import { setFoldLocks, startFolds } from '../lib/foldLocks';
 
 const HEAD = /^H[1-4]$/;
@@ -199,14 +200,17 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
   }, [root, apply, place]);
 
   useEffect(() => {
-    const on = (e: Event) => setFolded((e as CustomEvent<boolean>).detail && root ? new Set(headings(root).map((h) => h.key)) : new Set());
+    const on = (e: Event) => {
+      if (!inFocusedWindow(root)) return;
+      setFolded((e as CustomEvent<boolean>).detail && root ? new Set(headings(root).map((h) => h.key)) : new Set());
+    };
     window.addEventListener(FOLD_EVENT, on);
     return () => window.removeEventListener(FOLD_EVENT, on);
   }, [root]);
 
   useEffect(() => {
     const on = (e: Event) => {
-      if (!root || !id || !root.getClientRects().length) return; // only the text on screen, not hidden tabs
+      if (!root || !id || !root.getClientRects().length || !inFocusedWindow(root)) return; // only the text in use, not hidden tabs or other windows
       const keys = headings(root).map((h) => h.key);
       const lock = (e as CustomEvent<boolean>).detail;
       update((d) => setFoldLocks(d, id, lock ? keys.filter((k) => foldedRef.current.has(k)) : keys, lock, keys));

@@ -45,7 +45,8 @@ describe('comment layout', () => {
       ],
       null,
     );
-    expect(t).toEqual({ a: 100, b: 170, c: 400 });
+    // a and b share the space around their words, c has room
+    expect(t).toEqual({ a: 75, b: 145, c: 400 });
   });
 
   it('puts the active block exactly beside its text and moves the ones above up', () => {
@@ -60,7 +61,14 @@ describe('comment layout', () => {
     expect(t.a).toBe(50);
   });
 
-  it('never moves a block above the top of the page', () => {
+  it('a crowd does not drift down: the last one is no further off than the first', () => {
+    const list = Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, want: 1000 + i * 30, h: 90 }));
+    const t = layoutBlocks(list, null);
+    expect(Math.abs(t.c0 - 1000)).toBeCloseTo(Math.abs(t.c8 - 1240));
+    for (let i = 1; i < 9; i++) expect(t[`c${i}`] - t[`c${i - 1}`]).toBeGreaterThanOrEqual(100);
+  });
+
+  it('never moves a block above the top of the page, and the active one stays level with its words', () => {
     const t = layoutBlocks(
       [
         { id: 'a', want: 0, h: 60 },
@@ -68,8 +76,9 @@ describe('comment layout', () => {
       ],
       'b',
     );
-    expect(t.a).toBe(0);
-    expect(t.b).toBe(70);
+    expect(t.b).toBe(10);
+    expect(t.a).toBe(60);
+    expect(layoutBlocks([{ id: 'a', want: 0, h: 60 }, { id: 'b', want: 10, h: 40 }], null)).toEqual({ a: 0, b: 70 });
   });
 });
 

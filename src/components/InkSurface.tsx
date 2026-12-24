@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { InkStroke, PenType, ShapeKind } from '../types';
 import { baseWidth, inkPaths, type InkPath } from '../lib/inkRender';
-import { inkBusy } from '../lib/pinch';
+import { guardPen, penEnd, penStart } from '../lib/penGuard';
 import { eraseSegments, evenShape, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
 
 export type LaserMode = 'dot' | 'trail' | 'stay';
@@ -186,6 +186,7 @@ export function InkSurface({
     const host = svg.current?.parentElement;
     if (!host) return;
     let g: Gesture | null = null;
+    let byPen = false;
     let holdTimer = 0;
 
     const pc = (e: PointerEvent): [number, number, number] => {
@@ -319,6 +320,9 @@ export function InkSurface({
       e.preventDefault();
       e.stopPropagation();
       host.setPointerCapture?.(e.pointerId);
+      byPen = e.pointerType === 'pen';
+      // a finger that erases can still turn into a two-finger pinch, one that draws can't
+      if (byPen || t === 'pen' || t === 'marker' || t === 'shape') penStart(host, byPen);
       settleTidy();
       // a toolbar button keeps the focus otherwise, and a key (Space for even shapes) would show its focus ring
       const fe = document.activeElement as HTMLElement | null;
@@ -347,7 +351,6 @@ export function InkSurface({
           if (p.opts.shapeFill) stroke.fill = true;
         }
         g = { kind: 'shape', id: e.pointerId, stroke, from: [pt[0], pt[1] * p.ratio], auto: kind === 'auto' };
-        inkBusy.pen = true;
         setLive(stroke);
       } else {
         const tl = t as 'pen' | 'marker';
@@ -356,7 +359,6 @@ export function InkSurface({
         const first = stab.push(pt[0], pt[1], pt[2], e.timeStamp);
         const stroke: InkStroke = { tool: tl, color: p.color, width: baseWidth(tl, pen, p.size), pts: [first], ...(pen ? { pen } : {}), t: Date.now() };
         g = { kind: 'draw', id: e.pointerId, stroke, stab, last: pt, anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
-        inkBusy.pen = true;
         setLive(stroke);
         if (p.opts.holdToShape && tl === 'pen') {
           window.clearTimeout(holdTimer);
@@ -460,7 +462,7 @@ export function InkSurface({
       window.clearTimeout(holdTimer);
       const cur = g;
       g = null;
-      inkBusy.pen = false;
+      penEnd();
       spaceEven = false;
       const p = props.current;
       if (cur.kind === 'erase') {
@@ -545,9 +547,10 @@ export function InkSurface({
     // the Pencil must neither scroll the page nor select text; a drawing finger neither
     const touch = (e: TouchEvent) => {
       const stylus = Array.from(e.changedTouches).some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus') && !(e.target as Element | null)?.closest?.('[data-ink-ignore]');
-      // …and fingers resting on the page while the Pencil draws neither (they can make a held shape even)
-      if (stylus || (g && e.touches.length === 1) || (g && (g.kind === 'draw' || g.kind === 'shape') && e.touches.length > 1)) e.preventDefault();
+      // …and fingers resting on the page while the Pencil works on it neither (they can make a held shape even)
+      if (stylus || (g && e.touches.length === 1) || (g && (byPen || g.kind === 'draw' || g.kind === 'shape') && e.touches.length > 1)) e.preventDefault();
     };
+    const unguard = guardPen();
     window.addEventListener('keydown', keyDown, true);
     host.addEventListener('pointerdown', down, true);
     host.addEventListener('pointermove', move);
@@ -557,7 +560,8 @@ export function InkSurface({
     host.addEventListener('touchstart', touch, { passive: false });
     host.addEventListener('touchmove', touch, { passive: false });
     return () => {
-      inkBusy.pen = false;
+      if (g) penEnd();
+      unguard();
       window.clearTimeout(holdTimer);
       window.clearTimeout(tidy.current.timer);
       if (raf) cancelAnimationFrame(raf);
@@ -591,7 +595,7 @@ export function InkSurface({
   const vb = (m: Mat) => `matrix(${m[0]} ${m[1]} ${m[2]} ${m[3]} ${m[4] * 1000} ${m[5] * 1000})`;
   const er = ERASER_R * (opts.eraser?.size ?? 1) * 1000;
   return (
-    <svg ref={svg} className={`ink-layer ink-surface ${className}`} viewBox={`0 0 1000 ${1000 * ratio}`} preserveAspectRatio="none" aria-hidden>
+    <svg ref={svg} data-pen={tool !== 'none' ? '' : undefined} className={`ink-layer ink-surface ${className}`} viewBox={`0 0 1000 ${1000 * ratio}`} preserveAspectRatio="none" aria-hidden>
       <defs>
         <filter id="ink-grain" x="-5%" y="-5%" width="110%" height="110%">
           <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="3" result="n" />

@@ -15,7 +15,8 @@ import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
 import { PageMinimap } from '../components/PageMinimap';
-import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
+import { ToolBar } from '../components/ToolBox';
+import { CommentSidebar, CommentsToggle, HistoryToggle, TextComments, type CommentHandle } from '../components/Comments';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
 import { LeftOff } from '../components/LeftOff';
 
@@ -238,49 +239,57 @@ export function NoteView({
             </button>
           </div>
         )}
-        <div className="tb-group">
-          {sourceShown && (
-            <button className={`tb-btn ${sheet ? 'on' : ''}`} title={`Markdown cheat sheet (hold ${MOD}/)`} aria-label="Markdown cheat sheet" onClick={() => setSheet(!sheet)}>
-              ?
-            </button>
-          )}
-          {extra}
-          <AskButton target={{ kind: 'item', id: item.id }} label="Ask Claude about this page" />
-          <CommentsToggle item={item} />
-          {!narrow && (
-            <button
-              className={`tb-btn ${item.wide ? 'on' : ''}`}
-              title={item.wide ? 'Centred page' : 'Full width'}
-              aria-label="Full width"
-              aria-pressed={!!item.wide}
-              onClick={toggleWide}
-            >
-              <span aria-hidden="true">↔</span>
-            </button>
-          )}
-          <button
-            className={`tb-chip ${item.reviewDue ? 'on' : ''}`}
-            title="Shows in Up next on the start page"
-            onClick={() =>
-              update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, reviewDue: i.reviewDue ? undefined : todayKey() } : i)) }))
-            }
-          >
-            <Icon name="check" size={14} /> {item.reviewDue ? 'Marked for review' : 'Mark for review'}
-          </button>
-          {showMap && headCount > 1 && (
-            <button
-              className={`tb-btn ${pinOutline ? 'on' : ''}`}
-              title={pinOutline ? 'On this page: always open (click to show it on hover only)' : 'On this page: opens on hover (click to keep it open)'}
-              aria-label="Keep On this page open"
-              aria-pressed={pinOutline}
-              onClick={() => {
-                setUi('note.outlinePin', pinOutline ? '0' : '1');
-              }}
-            >
-              <Icon name="menu" size={16} />
-            </button>
-          )}
-        </div>
+        <ToolBar
+          kind="note"
+          items={[
+            {
+              id: 'sheet',
+              node: sourceShown && (
+                <button className={`tb-btn ${sheet ? 'on' : ''}`} title={`Markdown cheat sheet (hold ${MOD}/)`} aria-label="Markdown cheat sheet" onClick={() => setSheet(!sheet)}>
+                  ?
+                </button>
+              ),
+            },
+            { id: 'bin', node: extra },
+            { id: 'ask', node: <AskButton target={{ kind: 'item', id: item.id }} label="Ask Claude about this page" /> },
+            { id: 'comments', node: <CommentsToggle item={item} /> },
+            { id: 'history', node: <HistoryToggle /> },
+            {
+              id: 'wide',
+              node: !narrow && (
+                <button className={`tb-btn ${item.wide ? 'on' : ''}`} title={item.wide ? 'Centred page' : 'Full width'} aria-label="Full width" aria-pressed={!!item.wide} onClick={toggleWide}>
+                  <span aria-hidden="true">↔</span>
+                </button>
+              ),
+            },
+            {
+              id: 'review',
+              node: (
+                <button
+                  className={`tb-chip ${item.reviewDue ? 'on' : ''}`}
+                  title="Shows in Up next on the start page"
+                  onClick={() => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, reviewDue: i.reviewDue ? undefined : todayKey() } : i)) }))}
+                >
+                  <Icon name="check" size={14} /> {item.reviewDue ? 'Marked for review' : 'Mark for review'}
+                </button>
+              ),
+            },
+            {
+              id: 'outline',
+              node: showMap && headCount > 1 && (
+                <button
+                  className={`tb-btn ${pinOutline ? 'on' : ''}`}
+                  title={pinOutline ? 'On this page: always open (click to show it on hover only)' : 'On this page: opens on hover (click to keep it open)'}
+                  aria-label="Keep On this page open"
+                  aria-pressed={pinOutline}
+                  onClick={() => setUi('note.outlinePin', pinOutline ? '0' : '1')}
+                >
+                  <Icon name="menu" size={16} />
+                </button>
+              ),
+            },
+          ]}
+        />
       </div>
       <AskRow target={{ kind: 'item', id: item.id }} />
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>

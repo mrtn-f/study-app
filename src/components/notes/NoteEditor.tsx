@@ -7,7 +7,8 @@
  */
 import { LeftOff } from '../LeftOff';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../Comments';
+import { ToolBar, type BarItem } from '../ToolBox';
+import { CommentSidebar, CommentsToggle, HistoryToggle, TextComments, type CommentHandle } from '../Comments';
 import { AskButton, AskRow, askAboutSelection } from '../AskClaude';
 import type { Item, NoteFloat } from '../../types';
 import { useStore, useUi } from '../../store';
@@ -84,7 +85,8 @@ export function NoteEditor({
 }: {
   item: Item;
   variant?: 'page' | 'side';
-  actions?: ReactNode;
+  /** buttons before the others: for an open note (variant 'page') one by one, so each can be dragged (ToolBox.tsx) */
+  actions?: ReactNode | BarItem[];
   autoFocus?: boolean;
   /** the ⌘N side window: the note is stored only while something is written in it (added at the first keystroke,
    *  removed again when everything is deleted); `item` may be a note that isn't in the data yet */
@@ -307,6 +309,12 @@ export function NoteEditor({
   ];
 
   const keep = (e: React.MouseEvent) => e.preventDefault();
+  const insertBtn = (
+    <button data-pop-toggle className={`ne-insert ${insert ? 'on' : ''} ${variant === 'side' ? 'icon' : ''}`} onMouseDown={keep} onClick={(e) => setInsert(insert ? null : e.currentTarget.getBoundingClientRect())} title="Insert code, math, pictures, a drawing…" aria-label="Insert">
+      <Icon name="plus" size={15} stroke={2.2} />
+      {variant !== 'side' && ' Insert'}
+    </button>
+  );
   const fmtBtn = (label: ReactNode, title: string, on: boolean, run: () => void) => (
     <button className={`nfb ${on ? 'on' : ''}`} title={title} aria-label={title} aria-pressed={on} onMouseDown={keep} onClick={run}>
       {label}
@@ -356,27 +364,36 @@ export function NoteEditor({
             {fmtBtn(<span className="nfb-hl">ab</span>, `Highlight  ${MOD}E`, false, () => api.current?.highlight('yellow'))}
           </div>
         )}
-        <div className="ne-right">
-          {actions}
-          {comments && <AskButton target={{ kind: 'item', id: item.id }} label="Ask Claude about this note" />}
-          {comments && <CommentsToggle item={item} className="nfb" />}
-          {variant === 'page' && (
-            <button
-              className={`nfb ne-widebtn ${item.wide ? 'on' : ''}`}
-              onMouseDown={keep}
-              onClick={() => set({ wide: !item.wide || undefined })}
-              title={item.wide ? 'Centred page' : 'Full width'}
-              aria-label="Full width"
-              aria-pressed={!!item.wide}
-            >
-              <WideGlyph wide={!!item.wide} />
-            </button>
-          )}
-          <button data-pop-toggle className={`ne-insert ${insert ? 'on' : ''} ${variant === 'side' ? 'icon' : ''}`} onMouseDown={keep} onClick={(e) => setInsert(insert ? null : e.currentTarget.getBoundingClientRect())} title="Insert code, math, pictures, a drawing…" aria-label="Insert">
-            <Icon name="plus" size={15} stroke={2.2} />
-            {variant !== 'side' && ' Insert'}
-          </button>
-        </div>
+        {variant === 'page' ? (
+          <div className="ne-right">
+            <ToolBar
+              kind="page"
+              items={[
+                ...(Array.isArray(actions) ? (actions as BarItem[]) : []),
+                { id: 'ask', node: <AskButton target={{ kind: 'item', id: item.id }} label="Ask Claude about this note" /> },
+                { id: 'comments', node: <CommentsToggle item={item} className="nfb" /> },
+                { id: 'history', node: <HistoryToggle className="nfb" /> },
+                {
+                  id: 'wide',
+                  node: (
+                    <button className={`nfb ne-widebtn ${item.wide ? 'on' : ''}`} onMouseDown={keep} onClick={() => set({ wide: !item.wide || undefined })} title={item.wide ? 'Centred page' : 'Full width'} aria-label="Full width" aria-pressed={!!item.wide}>
+                      <WideGlyph wide={!!item.wide} />
+                    </button>
+                  ),
+                },
+                { id: 'insert', node: insertBtn },
+              ]}
+            />
+          </div>
+        ) : (
+          <div className="ne-right">
+            {actions as ReactNode}
+            {comments && <AskButton target={{ kind: 'item', id: item.id }} label="Ask Claude about this note" />}
+            {comments && <CommentsToggle item={item} className="nfb" />}
+            {comments && <HistoryToggle className="nfb" />}
+            {insertBtn}
+          </div>
+        )}
       </div>
       {comments && <AskRow target={{ kind: 'item', id: item.id }} />}
       <div className="ne-row">
