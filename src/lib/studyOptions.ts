@@ -16,6 +16,7 @@
  *     "All sets" for Review all and the quick selection).
  */
 import type { Card, Dataset, Deck, DeckGroup, StudyOptions, TodayLimits } from '../types';
+import { DEFAULT_GAP_MODES, GAP_MODES } from './cardFormat';
 import { schedule, type Grade, isDue, isNew } from './srs';
 import { studyDay, studyDayStart } from './ids';
 import { decksInScope, groupPath } from './supersets';
@@ -37,6 +38,7 @@ export const STUDY_DEFAULTS: Required<StudyOptions> = {
   easyDays: 4,
   maxDays: 3650,
   intervalPercent: 100,
+  gapModes: DEFAULT_GAP_MODES,
   leechLapses: 0,
 };
 
@@ -242,6 +244,10 @@ export function sanitizeOptions(o: Partial<Record<StudyKey, unknown>>): Partial<
         break;
       case 'direction':
         if (v === 'front' || v === 'back' || v === 'both') out[k] = v;
+        break;
+      case 'gapModes':
+        // an empty list is a choice too: only the exact answer counts
+        out[k] = Array.isArray(v) ? GAP_MODES.map((m) => m.id).filter((m) => v.includes(m)) : undefined;
         break;
       case 'types': {
         const ok = Array.isArray(v) ? v.filter((t) => ['basic', 'mc', 'gap', 'tf'].includes(t)) : [];

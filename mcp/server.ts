@@ -24,6 +24,7 @@ import { headingsOf, uid } from '../src/lib/ids';
 import { settingsFrom, themeOf } from '../src/lib/themes';
 import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
+import { cardStats, statsText } from '../src/lib/cardStats';
 import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
@@ -55,6 +56,14 @@ Flashcards and quizzes are written in MyStudy Card Markdown. Call flashcards_for
 quiz questions, and follow it exactly: "## Q:", "## MC:", "## GAP", "## TF:" headings, ==highlights== only in answers
 and explanations, {{gaps}}, $math$, "@source [[Note#Section]]" links to note sections.
 
+Gap texts are typed in by the user, so accept every fair way to write the answer: list variations with a slash,
+"{{20,000/twenty thousand}}", "{{billion/bn}}", "{{USA/United States}}" (the first one is shown as the solution; write
+"\\/" for a slash that belongs to the answer, "{{km\\/h}}"). Do this whenever you write or improve gap cards: spelled-out
+numbers, abbreviations, synonyms, singular / plural when both are right. You need not list what the checking modes cover
+(option gapModes in flashcards_review_options, on by default: case = capital letters, accents, punct = punctuation, hyphens
+and spaces, numbers = 20,000 / 20.000 / 20 000 / 20000; off by default: articles = a leading the / der / la, typos = one
+wrong letter in longer words). Turn a mode off where that detail is the point (e.g. case for German nouns).
+
 Audio: a card side can play sounds, written like Anki's "[sound:file:<id>.mp3]" (stored file) or "[sound:https://…]";
 the app shows a play button there, plays a side's audio when it is revealed (or only on request: Settings → Flashcards →
 Audio) and has a Replay button on the card. Keep such tags unchanged when rewriting cards. Anki imports keep their
@@ -71,9 +80,11 @@ unless the user asks for another language; the Card Markdown keywords themselves
 
 Organising: put new sets where they belong — pass "superset" (a path like "Uni / Winter term / Linear Algebra", created
 if missing) to flashcards_import_set, or move sets later with flashcards_organize. Sets the user is not studying right
-now can be made inactive (they stay out of "Review all"; in the app they lie greyed at the end of
-their superset). The app lays every superset open on one page, each set as a pile of cards named by its superset path, so
-keep superset names short; a click on a set lays out its cards for editing. Quizzes are shown
+now can be made inactive (they stay out of "Review all"). The app's Flashcards page lists the sets that are due now on top,
+then Active and Inactive (each two rows, or all of them scrolling), every set as a pile of cards named by its superset
+path, so keep superset names short; a click on a set lays out its cards for editing. Its Stats button shows how reviewing
+goes; flashcards_stats gives you the same numbers (remembered, streak, stages, weakest sets, hardest cards): use it to
+answer "how am I doing?" and to decide which cards to rewrite or quiz on. Quizzes are shown
 by topic = the Library folder of their documents, so link quizzes to their documents.
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
 aside cards forgotten too often, timing) live on the Flashcards page in the app, for all sets and for each superset and
@@ -586,10 +597,27 @@ server.registerTool(
 );
 
 server.registerTool(
+  'flashcards_stats',
+  {
+    description:
+      'How reviewing goes, for all sets or one superset (the app\'s Flashcards → Stats): share of cards remembered (last 30 days and the 30 before), streak, answers today, how well the cards sit (new / learning / getting there / learned), reviews due in the next days, recall by time of day, every set with its recall (weakest first) and the cards forgotten most often with their ids. Read-only.',
+    inputSchema: { superset: z.string().optional().describe('Superset path, title or id; left out = all sets') },
+  },
+  async ({ superset }) => {
+    const d = readData();
+    const t = superset?.trim() ?? '';
+    const path = t.replace(/\s*[/›]\s*/g, ' › ').toLowerCase();
+    const g = t ? (d.deckGroups.find((x) => x.id === t) ?? d.deckGroups.find((x) => pathLabel(d, x.id).toLowerCase() === path) ?? d.deckGroups.find((x) => x.title.toLowerCase() === t.toLowerCase())) : undefined;
+    if (t && !g) return text(`No superset called "${superset}".`);
+    return text(statsText(cardStats(d, g?.id ?? ''), g ? pathLabel(d, g.id) : 'all sets'));
+  },
+);
+
+server.registerTool(
   'flashcards_review_options',
   {
     description:
-      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, setting aside cards forgotten too often, and the timing of answers. The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
+      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often, and the timing of answers. The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
     inputSchema: {
       target: z.string().describe('"all" for all sets, a superset path / title / id, or a set title / id'),
       newPerDay: z.number().int().min(0).nullable().optional().describe('New cards per day'),
@@ -606,6 +634,11 @@ server.registerTool(
       easyDays: z.number().int().min(1).nullable().optional(),
       maxDays: z.number().int().min(1).nullable().optional(),
       intervalPercent: z.number().int().min(50).max(300).nullable().optional(),
+      gapModes: z
+        .array(z.enum(['case', 'accents', 'punct', 'numbers', 'articles', 'typos']))
+        .nullable()
+        .optional()
+        .describe('Gap texts: differences that still count as right (the whole list; [] = exactly as written). case = capital letters, accents, punct = punctuation / hyphens / spaces, numbers = thousands separators, articles = leading the / der / la, typos = one wrong letter in longer words'),
       reset: z.boolean().optional(),
       today_only: z
         .boolean()

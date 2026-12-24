@@ -10,6 +10,7 @@ import { importParsed } from './importers';
 import { uid } from './ids';
 import { quizFromMarkdown } from './quizzes';
 import type { Dataset, Item } from '../types';
+import { demoHistory } from './demoHistory';
 import { demoNotebook } from './demoNotebook';
 import { annotatedReading, SAMPLE_FILES, SLIDES, SLIDES_TITLE } from './demoReading';
 
@@ -393,7 +394,8 @@ export function demoDataset(): Dataset {
   const quiz2 = quizFromMarkdown(withGroups, DEMO_QUIZ_BIO, { sources: [note], origin: 'Claude' }).quiz;
   const quizSets = [{ ...quiz, createdAt: now - 3 * 864e5 }, { ...quiz2, createdAt: now - 36e5 }];
   const quizzes = [{ id: uid('q'), deckId: '', quizId: quiz.id, at: now - 2 * 864e5, total: quiz.questions.length, correct: quiz.questions.length - 1, answered: quiz.questions.length, cardIds: quiz.questions.map((q) => q.id) }];
-  return { ...base, deckGroups, quizSets, quizzes, bin, decks, cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards] };
+  const past = demoHistory(now, { es, bio: bioG, la: laG });
+  return { ...base, deckGroups, quizSets, quizzes, bin, decks: [...decks, ...past.decks], cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards, ...past.cards], reviews: past.reviews };
 }
 
 /* ------------------------------------------------------------------ a note with pictures (inline + a gallery) */
