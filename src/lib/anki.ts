@@ -16,6 +16,7 @@
  */
 import type { Card } from '../types';
 import type { ParseResult, ParsedCard } from './cardFormat';
+import { splitAnswers } from './cardFormat';
 import { ankiHtmlToMarkdown, parseCsv } from './importers';
 import { audioMime, cardKey } from './sounds';
 
@@ -500,7 +501,7 @@ export function markdownToAnki(md: string, toHtml: (s: string) => string, opts: 
     let k = 0;
     s = s.replace(/\{\{([^}]+)\}\}/g, (_m, g: string) => {
       const [ans, hint] = g.split('|');
-      return put(`{{c${++k}::${esc(ans.split('/')[0].trim())}${hint ? `::${esc(hint.trim())}` : ''}}}`);
+      return put(`{{c${++k}::${esc(splitAnswers(ans)[0] ?? '')}${hint ? `::${esc(hint.trim())}` : ''}}}`);
     });
   }
   // sounds stay Anki's own [sound:name] (renamed to the media file below)

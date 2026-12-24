@@ -7,10 +7,11 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { createPortal } from 'react-dom';
 import type { Card, CardSource } from '../types';
 import { renderMarkdown } from '../lib/markdown';
-import { gapMatches, splitGaps, type Gap } from '../lib/cardFormat';
+import { gapMatches, setGapAnswers, splitGaps, type Gap } from '../lib/cardFormat';
 import { Icon } from './Icon';
 import { useHighlightSweep } from './HighlightSweep';
-import { useUi } from '../store';
+import { useStore, useUi } from '../store';
+import { resolveOption } from '../lib/studyOptions';
 import { audioMode, cardSounds, stripSounds } from '../lib/sounds';
 import { playSounds, soundClick, stopSounds, useSoundPlaying } from '../lib/audio';
 
@@ -314,7 +315,22 @@ function GapText({
     setSlots(Array.from(ref.current.querySelectorAll<HTMLElement>('.gap-slot')).sort((a, b) => Number(a.dataset.gap) - Number(b.dataset.gap)));
   }, [html]);
 
-  const check = () => onCheck(gaps.every((g, i) => gapMatches(vals[i] ?? '', g.answers)));
+  // what may differ (capitals, number format …) comes from the set's review options, more answers from the card itself
+  const { data, update } = useStore();
+  const modes = useMemo(() => resolveOption(data, card.deckId, 'gapModes').value, [data, card.deckId]);
+  const [extra, setExtra] = useState<Record<number, string>>({}); // accepted just now
+  useEffect(() => setExtra({}), [card.id]);
+  const fits = (i: number, more = extra) => gapMatches(vals[i] ?? '', [...gaps[i].answers, ...(more[i] ? [more[i]] : [])], modes);
+  const own = done === 'wrong' && data.cards.some((c) => c.id === card.id);
+  const accept = (i: number) => {
+    const v = vals[i].trim();
+    update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, front: setGapAnswers(c.front, i, [...gaps[i].answers, v]) } : c)) }));
+    const more = { ...extra, [i]: v };
+    setExtra(more);
+    if (gaps.every((_, j) => fits(j, more))) onCheck(true);
+  };
+
+  const check = () => onCheck(gaps.every((_, i) => fits(i)));
   const click = (e: MouseEvent) => {
     if (soundClick(e)) return;
     const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
@@ -330,7 +346,7 @@ function GapText({
       {slots.map((el, i) => {
         const g = gaps[i];
         if (!g) return null;
-        const ok = done && gapMatches(vals[i] ?? '', g.answers);
+        const ok = done && fits(i);
         const w = Math.max(4, ...g.answers.map((a) => a.length), (g.hint ?? '').length) + 1;
         return createPortal(
           done ? (
@@ -360,6 +376,16 @@ function GapText({
           `g${i}`,
         );
       })}
+      {own &&
+        gaps.map(
+          (_, i) =>
+            vals[i]?.trim() &&
+            !fits(i) && (
+              <button key={i} className="gap-accept" onClick={() => accept(i)} title="Adds it to the accepted answers of this gap">
+                <Icon name="check" size={14} /> Accept “{vals[i].trim()}” too
+              </button>
+            ),
+        )}
       {!done && (
         <div className="cv-row">
           <button className="btn primary" onClick={check}>

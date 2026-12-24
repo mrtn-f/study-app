@@ -513,14 +513,24 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`. `Deck.inactive` sets are left out of
   `''`, supersets and Up next; a superset is inactive when all its sets are (`groupAllInactive`).
 - **Start page** (`pages/Flashcards.tsx`, `styles/piles.css`): each set is a pile (thicker with more cards, the next due card
-  on top, a coloured tab with the due count). All folders lie open: a section per top-level superset (foldable,
-  `ui['cards.shut']`), in it a run per superset below, named by its path (`pileSections`, `tests/piles.test.ts`); inactive
-  sets are grey at the end of their run. Click a pile = its cards laid out, its play button (hover) = review.
+  on top, a coloured tab with the due count). **Due now** on top: the active sets with cards due, most first, a click
+  reviews one. Then **Active** and **Inactive**, each two rows, or with the knob a two-row box that scrolls (`ShelfBox` of the
+  Notes screen, `useShelf('cards.active' | 'cards.inactive' | 'cards.due')`). In both the sets follow each other folder by
+  folder (`pileRuns`, `tests/piles.test.ts`), the first of a folder carries its path. Dropping a set on a section switches
+  it, on a pile also moves it into that folder. Searching shows all rows. Click a pile = its cards laid out, its play button
+  (hover) = review.
 - **Getting around:** the folder bar (All › the way to the open superset › the supersets inside, or its neighbours at the end
-  of a branch; `ui['cards.group']` narrows page and Review), its tree button (every superset at once), "Find a set" (`/`,
-  narrows the piles by set or superset name, ↵ opens the first). Path labels open their superset. Bar, tree, headings and
-  labels take dropped sets / supersets. Rename and colour are edited in place of the name (⋯ → Name and colour).
-- "Select sets" (⋯): a click picks piles, labels or headings; Review then studies the selection.
+  of a branch; `ui['cards.group']` narrows page, Review and Stats), its tree button (every superset at once), "Find a set"
+  (`/`, narrows the piles by set or superset name, ↵ opens the first). Path labels open their superset. Bar and tree take
+  dropped sets / supersets. Name and colour are edited in the heading of the open superset (⋯ → Name and colour).
+- "Select sets" (⋯): a click picks piles, paths or folders in the bar; Review then studies the selection.
+- **Stats** (button, ⌘K "Flashcard stats"; `CardStats.tsx`, `lib/cardStats.ts`, tested): for all sets or the open superset;
+  remembered (first answer of a day to a card seen before, last 30 days against the 30 before), streak, learned (interval of
+  3 weeks or more), stages, 26-week activity, recall per week and by time of day (needs 5 answers), reviews due in 14
+  days, hardest cards, sets with the shakiest first. One hue (`--accent`), nothing stored. Connector: `flashcards_stats`.
+- **Gap answers** (`gapMatches` in lib/cardFormat.ts): `{{a/b}}` lists accepted answers (`\/` = a real slash), edited in the
+  card's form ("Also accept") or added after a wrong answer with "Accept … too". Modes (review options → "Gap texts accept",
+  `StudyOptions.gapModes`): case, accents, punct, numbers on by default; articles, typos off.
 - Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); piles carry
   `view-transition-name` `fcd-<deck>` so moved ones glide; hovering lifts the top card.
 - **A set laid out** (`DeckEditor` in `components/Workshop.tsx`): cards as tiles, click turns one over (`cardFace` /

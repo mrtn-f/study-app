@@ -25,6 +25,7 @@ import {
   type OptionsOwner,
   type StudyKey,
 } from '../lib/studyOptions';
+import { GAP_MODES } from '../lib/cardFormat';
 import { decksInGroup, groupPath, subtreeGroupIds } from '../lib/supersets';
 import { queueFor } from '../lib/derived';
 import { isNew, previewLabel } from '../lib/srs';
@@ -356,6 +357,22 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
             </span>
           </span>
         </div>
+        {row(
+          'gapModes',
+          'Gap texts accept',
+          'These differences don’t count as mistakes. Other accepted answers are written on the card itself.',
+          <span className="so-chips">
+            {GAP_MODES.map((m) => {
+              const modes = resolveOption(data, owner, 'gapModes').value;
+              const on = modes.includes(m.id);
+              return (
+                <button key={m.id} className={`so-chip ${on ? 'on' : ''} ${own.gapModes ? '' : 'inh'}`} aria-pressed={on} title={m.hint} onClick={() => set({ gapModes: on ? modes.filter((x) => x !== m.id) : [...modes, m.id] })}>
+                  {m.label}
+                </button>
+              );
+            })}
+          </span>,
+        )}
         {row(
           'leechLapses',
           'Set aside hard cards',
