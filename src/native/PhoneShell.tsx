@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon';
 import { useSpotlight } from '../components/Search';
 import { queueFor } from '../lib/derived';
 import { NATIVE } from './platform';
+import { useSwipeBack } from './swipeBack';
 import { useWorkspace } from '../workspace';
 
 const MAIN = 4; // the first four sections get a tab, the rest go under More
@@ -38,6 +39,12 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
   const [files, setFiles] = useState(false);
   const { ws } = useWorkspace();
   useEffect(() => setFiles(false), [ws.focus, ws.root]);
+  // edge swipe: an open file goes back to the files first
+  useSwipeBack(nav.back, () => {
+    if (nav.page !== 'library' || files || !ws.root) return false;
+    setFiles(true);
+    return true;
+  });
   const tabs = rail.filter((r) => r.page !== 'start').slice(0, MAIN - 1);
   const rest: { page?: Page; label: string; icon: string; run?: () => void }[] = [
     ...rail.filter((r) => r.page !== 'start' && !tabs.includes(r)),

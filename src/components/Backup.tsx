@@ -118,6 +118,16 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
     : [];
   const isCustom = choice === 'custom' || (choice && !options.some((o) => o.id === choice));
   const dir = isCustom ? custom || (choice !== 'custom' ? choice : '') : choice;
+  /** the system's folder window; without one (not a Mac) the path field stays */
+  const browse = async () => {
+    setErr('');
+    try {
+      const { path } = await api<{ path: string }>('/api/backup/pick', { method: 'POST' });
+      if (path) setCustom(path);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
   const run = async () => {
     setBusy(true);
     setErr('');
@@ -162,11 +172,11 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
                   </span>
                 </button>
               ))}
-              <button role="radio" aria-checked={!!isCustom} className={`bk-opt ${isCustom ? 'on' : ''}`} onClick={() => setChoice('custom')}>
+              <button role="radio" aria-checked={!!isCustom} className={`bk-opt ${isCustom ? 'on' : ''}`} onClick={() => (setChoice('custom'), void browse())}>
                 <Icon name="edit" size={18} />
                 <span>
                   <b>Another folder</b>
-                  <span>Type a path, e.g. /Volumes/Backup/Uni</span>
+                  <span>Choose it, or type a path</span>
                 </span>
               </button>
               {isCustom && <input autoFocus className="bk-path" value={custom || (choice !== 'custom' ? choice : '')} onChange={(e) => setCustom(e.target.value)} placeholder="/Volumes/MyDrive/MyStudy Backups" />}
@@ -242,6 +252,17 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const chosen = list?.find((b) => b.path === pick);
+  const browse = async () => {
+    setErr('');
+    try {
+      const { path } = await api<{ path: string }>('/api/backup/pick', { method: 'POST' });
+      if (!path) return;
+      setFolder(path);
+      await look(path);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
   const run = async () => {
     if (!chosen) return;
     const ok = await confirmDialog({
@@ -311,6 +332,9 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
                 }}
               >
                 <input className="bk-path" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="Another folder, e.g. /Volumes/Backup/Uni" />
+                <button type="button" className="btn small" onClick={() => void browse()}>
+                  Choose…
+                </button>
                 <button className="btn small" disabled={!folder.trim()}>
                   Look there
                 </button>

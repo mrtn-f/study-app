@@ -70,13 +70,13 @@
   --dot: #9aa7c0;
   --frame: #9db0d6;
 }
-/* dark paper: the same templates, light lines on a deep blue-grey page */
+/* dark paper: the same templates, light lines on a greyish black page */
 .nb-sheet.dark {
-  background-color: #1d2030;
-  --rule: #39415c;
+  background-color: #1e1e20;
+  --rule: #404044;
   --margin: #8a4a58;
-  --dot: #59627e;
-  --frame: #56618a;
+  --dot: #616166;
+  --frame: #63636a;
   box-shadow: 0 10px 30px -12px #000c, 0 0 0 1px #fff1;
 }
 .nb-sheet.dark .nb-textarea::placeholder {
@@ -307,9 +307,9 @@
   background-size: 4px 4px;
 }
 .nb-paper-mini.dark {
-  background-color: #1d2030;
-  --rule: #4a5370;
-  --dot: #6c7594;
+  background-color: #1e1e20;
+  --rule: #4e4e53;
+  --dot: #76767c;
   box-shadow: 0 0 0 1px #fff2;
 }
 .nb-paper-mini.tiny {

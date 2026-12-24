@@ -15,6 +15,7 @@
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
  *   GET     /api/image-proxy?url=…  a web picture for a paste (no CORS on the server), local only
  *   GET     /api/clipboard/rich  text + pictures of the Mac's clipboard (RTFD from Notes, Pages …), Mac only
+ *   POST    /api/backup/pick     the Mac's folder window → {path} ('' = cancelled)
  *   GET     /api/backup/list?dir=…  backups found there (+ default folder, drives);  POST /api/backup/restore {path}
  *   GET     /api/sync/status     cloud sync state;  POST /api/sync/config {url?, token?, enabled?};  POST /api/sync/now
  *   GET     /api/thumbs/<id>     preview picture of a document (always local, synced);  POST /api/thumbs?id=… saves one
@@ -30,7 +31,7 @@ import { calendarToday, tickHabit } from './calendar';
 import { currentRev, filePath, readData, saveFile, saveThumb, thumbPath, writeData } from './store';
 import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
-import { backupNow, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
+import { backupNow, chooseFolder, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
 import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncStatus } from './sync';
 import { readRichClipboard } from './clipboard';
 
@@ -209,6 +210,14 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const { dir } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
     try {
       return json(res, backupNow(typeof dir === 'string' ? dir : undefined));
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 400);
+    }
+  }
+  if (path === '/api/backup/pick' && req.method === 'POST') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    try {
+      return json(res, { path: await chooseFolder() });
     } catch (e) {
       return json(res, { error: (e as Error).message }, 400);
     }
