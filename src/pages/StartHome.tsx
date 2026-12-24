@@ -9,6 +9,7 @@ import { useStartSession } from '../components/SideShell';
 import { PagePreview } from '../components/PagePreview';
 import { LiquidButton } from '../components/Liquid';
 import { Icon, itemIcon } from '../components/Icon';
+import { reviewDay, toReview } from '../lib/uniLinks';
 import { calendarLine } from '../lib/useCalendar';
 import { continueList, deckStats, greeting, reviewMinutes } from '../lib/derived';
 import { quizDue } from '../lib/quizzes';
@@ -53,7 +54,7 @@ export function StartD() {
   const again: { key: string; icon: string; title: string; meta: string; open: () => void }[] = [
     ...recent.filter((c) => c.kind === 'quiz').map((c) => ({ key: c.key, icon: 'quiz', title: c.title, meta: c.detail, open: () => start({ kind: 'quiz', deckId: c.deckId! }) })),
     ...data.items
-      .filter((i) => i.reviewDue && new Date(`${i.reviewDue}T00:00:00`).getTime() <= now && !shown.includes(i))
+      .filter((i) => toReview(i) && new Date(`${reviewDay(i)}T00:00:00`).getTime() <= now && !shown.includes(i))
       .map((i) => ({ key: `r-${i.id}`, icon: itemIcon(i.kind), title: i.title, meta: 'Marked for review', open: () => nav.openItem(i.id) })),
     ...data.quizSets
       .filter((z) => quizDue(data, z) <= now && !recent.some((c) => c.deckId === `qz:${z.id}`))

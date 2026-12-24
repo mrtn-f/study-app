@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Item } from '../src/types';
+import { importFolder } from '../src/lib/explorer';
+import { importParsed } from '../src/lib/importers';
+import { parseCardMarkdown } from '../src/lib/cardFormat';
+import { pictureInfo } from '../mcp/images';
 import { ensureGroupPath } from '../src/lib/supersets';
 import { newSrs } from '../src/lib/importers';
 import { quizFromMarkdown } from '../src/lib/quizzes';
-import { binList, binMove, binRestore, commentsChange, findGroup, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, quizDelete, quizRead, quizUpdate, supersetManage } from '../mcp/tools';
+import { binList, binMove, binRestore, commentsChange, findGroup, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, placePictures, insertBelow, uniChange, quizDelete, quizRead, quizUpdate, supersetManage } from '../mcp/tools';
 
 const note = (id: string, title: string, folderId: string | null, extra: Partial<Item> = {}): Item => ({
   id,
@@ -209,5 +213,66 @@ describe('connector: PDF workspace', () => {
     expect(get(d).wsLinks).toHaveLength(2);
     expect(pdfWorkspace(d, { pdf: 'p9', action: 'link', from: 'x1', to: 'p99' }).d).toBe(d);
     expect(pdfWorkspace(d, { pdf: 'p9', action: 'link', from: 'x1', to: 'p3' }).d).toBe(d);
+  });
+});
+
+describe('connector: folder paths', () => {
+  it('follows a path instead of making one folder with slashes in its name', () => {
+    const r = importFolder(sample(), 'biology / Masters / WS 24/25');
+    const made = r.d.folders.slice(3);
+    expect(made.map((f) => [f.name, f.parentId])).toEqual([['Masters', 'bio'], ['WS 24/25', made[0].id]]);
+    expect(r.id).toBe(made[1].id);
+    expect(importFolder(r.d, 'Biology/Masters').id).toBe(made[0].id);
+    // a single name is that folder wherever it is
+    expect(importFolder(r.d, 'masters').id).toBe(made[0].id);
+    expect(importFolder(r.d, 'ideas').id).not.toBe('ideas');
+    expect(importFolder(r.d, ' ')).toEqual({ d: r.d, id: null });
+  });
+  it('also for "folder:" in a card file', () => {
+    const r = importParsed(sample(), parseCardMarkdown('---\ndeck: X\nfolder: Uni / Masters\n---\n\n## Q: a\nb\n'), {});
+    expect(r.folders.slice(3).map((f) => f.name)).toEqual(['Uni', 'Masters']);
+    expect(r.deck.folderId).toBe(r.folders[4].id);
+  });
+});
+
+describe('connector: pictures', () => {
+  const pic = { fileId: 'b_one', mime: 'image/png', ratio: 0.5, header: 'Cell [1]', caption: 'A cell' };
+  const md = '# Cells\n\n## Intro\ntext one\nmore\n\n```\n## Intro in code\n\nx\n```\n\n## End';
+  it('goes below a heading, a paragraph or to the end', () => {
+    expect(insertBelow(md, 'PIC', 'Intro')).toContain('## Intro\n\nPIC\n\ntext one');
+    expect(insertBelow(md, 'PIC', 'more')).toContain('more\n\nPIC\n\n```');
+    expect(insertBelow(md, 'PIC', 'in code')).toContain('x\n```\n\nPIC\n\n## End');
+    expect(insertBelow(md, 'PIC')).toMatch(/## End\n\nPIC\n$/);
+    expect(insertBelow(md, 'PIC', 'nowhere')).toBeNull();
+  });
+  it('is placed in notes, on workspaces and in notebooks', () => {
+    const d = sample();
+    d.items.push(note('pdf', 'Slides', null, { kind: 'pdf' }), note('nb', 'Book', null, { kind: 'notebook', sheets: [{ id: 's', template: 'blank', ratio: 2, ink: [] }] }));
+    expect(placePictures(d, { document: 'Cells', after: 'Intro' }, [pic]).d.items[0].content).toContain('![Cell  1](file:b_one)\n\n*A cell*');
+    expect(placePictures(d, { document: 'Cells', gallery: 'm' }, [pic]).d.items[0].content).toContain('::: gallery m\n![Cell  1](file:b_one) A cell\n:::');
+    const p = placePictures(d, { document: 'Slides', group: 'Figures' }, [pic, pic]).d.items.find((i) => i.id === 'pdf')!;
+    expect(p.excerpts!.map((e) => [e.kind, e.fileId, e.y, e.group])).toEqual([0, 1].map((n) => ['image', 'b_one', n, p.wsGroups![0].id]));
+    const b = placePictures(d, { document: 'Book', w: 0.8 }, [pic]).d.items.find((i) => i.id === 'nb')!;
+    expect(b.sheets![0].images![0]).toMatchObject({ w: 0.8, h: 0.2 });
+    expect(placePictures(d, { document: 'Book', page: 3 }, [pic]).d).toBe(d);
+  });
+  it('knows a picture when it sees one', () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    expect(pictureInfo(new Uint8Array(png))).toEqual({ mime: 'image/png', w: 1, h: 1 });
+    expect(pictureInfo(new TextEncoder().encode('ssh-rsa AAAA this is no picture at all, really'))).toBeNull();
+  });
+});
+
+describe('connector: uni tasks', () => {
+  it('links documents, sets the status and reviews them', () => {
+    let d: Dataset = { ...sample(), uniTasks: [{ id: 't1', title: 'Rework', course: 'Bio' }, { id: 't2', title: 'Rework', course: 'Chem' }] };
+    expect(uniChange(d, { action: 'link', documents: ['Cells'], task: 'Rework' }).msg).toContain('Pass the id');
+    d = uniChange(d, { action: 'link', documents: ['Cells', 'Atoms'], task: 'rework', course: 'bio' }).d;
+    expect(uniChange(d, { action: 'list' }).msg).toContain('Rework (t1) · Bio · linked: Cells, Atoms');
+    const one = uniChange(d, { action: 'mark_reviewed', documents: ['Cells'] });
+    expect(one.msg).toContain('other files are still to review');
+    expect(one.d.items[0].uniTasks![0].pending).toBe('done');
+    expect(uniChange(d, { action: 'unlink', documents: ['Cells'], task: 't1' }).d.items[0].uniTasks).toBeUndefined();
+    expect(uniChange(d, { action: 'mark_for_review', documents: ['nope'] }).d).toBe(d);
   });
 });

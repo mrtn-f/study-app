@@ -47,6 +47,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Bin | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx` |
 | MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
+| Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
 | Electron | `electron/main.ts`, `electron/appIcon.ts` |
 | iOS native | `src/native/` (`boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
 
@@ -86,6 +87,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | PDF reader (tools, gestures, undo, docs on one workspace) | `views/PdfView.tsx` (+ `PdfViewLazy.tsx`), `components/pdf/PdfPage.tsx` (page / slice), `components/pdf/Menus.tsx`, `Dock.tsx` (tool bubble), `Tour.tsx` (guided tour), `Help.tsx` (the "?" clips, `scripts/pdf-clips.mjs`), `lib/motion.ts` (animations), `lib/pdfDom.ts` (text picking, cut-outs), `lib/pdfBus.ts` (⌘K commands, setting keys), `lib/pdfjs.ts`, `src/pdf.worker.ts`, `styles/pdf.css` |
 | PDF workspace (cards, groups, links, folds) | `components/pdf/Workspace.tsx`, `Card.tsx`, `LinkLayer.tsx`, `lib/pdfWorkspace.ts` (pure, tested), `lib/recorder.ts` (voice notes) |
 | PDF export with workspace, `.mystudy` files | `components/PdfExport.tsx` (window), `lib/documentExport.ts` (all formats), `lib/pdfExport.ts` (PDF, also connector), `lib/pdfBoard.ts` (cards on paper, pure), `lib/pdfFrame.ts` (turned / wider pages), `lib/pdfHtml.ts` (web page), `lib/studyFile.ts` (own format, import in `lib/actions.ts`) |
+| Bundles (documents + their sets and quizzes in one `.mystudy`) | `components/BundleExport.tsx`, `lib/studyFile.ts` (`connectedTo`, `extrasFor`, `addStudyFile`), `lib/studyIds.ts` |
 | Notebooks (ink pages) | `views/NotebookView.tsx`, `lib/notebook.ts`, `lib/papers.ts`, `components/PaperPicker.tsx`, `components/notebook/*`, `lib/notebookBus.ts` |
 | Notebook export | `components/NotebookExport.tsx`, `lib/nbExport.ts` (PDF, also connector), `lib/notebookExport.ts` (images / zip) |
 | Ink | `components/InkSurface.tsx`, `lib/inkRender.ts` (stroke look — change looks only here), `lib/inkGeom.ts`, `lib/pinch.ts`, `lib/pencil.ts` |
@@ -94,7 +96,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 `NoteEditor.tsx` (always-editing note, Insert menu), `QuickNote.tsx` (⌘N side window + sidebar notes, `lib/sidebarNotes.ts`),
 `Collections.tsx` (fanned stacks, "All n" window), `Shelf.tsx` (section knob), `NoteMenu.tsx`, `Selection.tsx` (multi-select),
-`ExportDialog.tsx` + `lib/noteBatch.ts`, `ImportNotes.tsx`, `ShareMenu.tsx`, `PinDrag.tsx` (pinned order), `NoteCanvas.tsx`
+`ExportDialog.tsx` + `lib/noteBatch.ts`, `ImportNotes.tsx`, `ShareMenu.tsx` (also the share button of Library documents), `PinDrag.tsx` (pinned order), `NoteCanvas.tsx`
 (free pictures + drawing), `FormatIsland.tsx`, `OverlayScroll.tsx`, `glyphs.tsx`.
 
 ## Flashcards, quizzes, Claude
@@ -110,7 +112,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
 | Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `server/claude.ts` (`askPrompt`, CLI first, else API key in `secrets.json`) |
-| Connector (`my-study`) | `mcp/server.ts`, `mcp/tools.ts`, `docs/CONNECTOR.md` |
+| Connector (`my-study`) | `mcp/server.ts`, `mcp/tools.ts`, `mcp/images.ts` (pictures from paths / web), `docs/CONNECTOR.md` |
 
 ## Tests
 

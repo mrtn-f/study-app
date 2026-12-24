@@ -71,5 +71,8 @@ feature on your Mac or iPad.
 The **Mark for review** button on a page stores today's date on that page (`reviewDue`). From then on the page shows
 up in **Up next** on the start page as "Review “title”", tagged *Today* (and *Overdue* from tomorrow on) and sorted
 by that date, next to the flashcard sets that have cards due. Clicking it there opens the page. Clicking the button
-again (it then says **Marked for review**) removes the mark. Nothing else happens: no flashcards are made, nothing is
-scheduled for later, the mark never clears itself, and it doesn't touch MyCalendar.
+again (it then says **To review**) marks it as reviewed and removes the mark.
+
+A document linked to a uni task (⋯ → **Link to a uni task…**) is to review by itself while that task is active in MyCalendar, and
+marking it reviewed checks the task off there. Only tasks that already exist can be linked: MyCalendar makes a rule's tasks when they are due.
+On the iPad / iPhone the check-off waits until the Mac has synced.

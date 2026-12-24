@@ -7,7 +7,7 @@
 import { seedDataset } from './seed';
 import { parseCardMarkdown } from './cardFormat';
 import { importParsed } from './importers';
-import { uid } from './ids';
+import { todayKey, uid } from './ids';
 import { quizFromMarkdown } from './quizzes';
 import type { Dataset, Item } from '../types';
 import { demoNotebook } from './demoNotebook';
@@ -393,7 +393,15 @@ export function demoDataset(): Dataset {
   const quiz2 = quizFromMarkdown(withGroups, DEMO_QUIZ_BIO, { sources: [note], origin: 'Claude' }).quiz;
   const quizSets = [{ ...quiz, createdAt: now - 3 * 864e5 }, { ...quiz2, createdAt: now - 36e5 }];
   const quizzes = [{ id: uid('q'), deckId: '', quizId: quiz.id, at: now - 2 * 864e5, total: quiz.questions.length, correct: quiz.questions.length - 1, answered: quiz.questions.length, cardIds: quiz.questions.map((q) => q.id) }];
-  return { ...base, deckGroups, quizSets, quizzes, bin, decks, cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards] };
+  // MyCalendar's open uni tasks; the slides belong to one of them, so they are "to review"
+  const lectureDay = (ago: number) => ({ date: todayKey(new Date(now - ago * 864e5)), start: now - ago * 864e5 });
+  const uniTasks = [
+    { id: 'demo-ut1', title: 'Rework lecture 4', course: 'Linear Algebra', kind: 'VL', ...lectureDay(1) },
+    { id: 'demo-ut2', title: 'Exercise sheet 4', course: 'Linear Algebra', kind: 'Exercise', ...lectureDay(1), due: todayKey(new Date(now + 2 * 864e5)) },
+    { id: 'demo-ut3', title: 'Rework lecture 7', course: 'Biology', kind: 'VL', ...lectureDay(0) },
+  ];
+  base.items = base.items.map((i) => (i.id === pdf.id ? { ...i, uniTasks: [uniTasks[0]] } : i));
+  return { ...base, uniTasks, deckGroups, quizSets, quizzes, bin, decks, cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards] };
 }
 
 /* ------------------------------------------------------------------ a note with pictures (inline + a gallery) */

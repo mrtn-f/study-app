@@ -155,6 +155,7 @@ if (DEMO) {
       return reply({ rev });
     }
     if (path === '/api/calendar/today') return reply(today());
+    if (path === '/api/calendar/uni') return reply({ connected: false, tasks: [] });
     if (path === '/api/calendar/tick') return reply({ ok: true });
     if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);
     if (path === '/api/claude/tailor') return reply({ error: NO_CLAUDE.reason }, 502);

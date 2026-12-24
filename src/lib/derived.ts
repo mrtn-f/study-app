@@ -1,6 +1,7 @@
 /** numbers and lists the start pages and the flashcard pages show (pure functions of the dataset) */
 import type { Card, Dataset, Deck, Item } from '../types';
 import { studyQueue } from './studyOptions';
+import { reviewDay, toReview } from './uniLinks';
 import { startOfDay } from './ids';
 import { decksInGroup } from './supersets';
 
@@ -105,15 +106,16 @@ const dayLabel = (iso: string) => {
 export function todoList(d: Dataset, max = 3): TodoEntry[] {
   const folderName = (id: string | null) => d.folders.find((f) => f.id === id)?.name ?? 'Library';
   const reviews: (TodoEntry & { sort: number })[] = d.items
-    .filter((i) => i.reviewDue)
-    .map((i) => ({
+    .filter(toReview)
+    .map((i) => ({ i, day: reviewDay(i)! }))
+    .map(({ i, day }) => ({
       key: i.id,
       title: `Review “${i.title}”`,
-      detail: `${folderName(i.folderId)} · marked for review`,
-      when: dayLabel(i.reviewDue!),
-      urgent: dayLabel(i.reviewDue!) === 'Today' || dayLabel(i.reviewDue!) === 'Overdue',
+      detail: `${folderName(i.folderId)} · ${i.uniTasks?.some((l) => !l.done && !l.gone) ? 'uni task' : 'marked for review'}`,
+      when: dayLabel(day),
+      urgent: dayLabel(day) === 'Today' || dayLabel(day) === 'Overdue',
       itemId: i.id,
-      sort: new Date(i.reviewDue! + 'T12:00:00').getTime(),
+      sort: new Date(day + 'T12:00:00').getTime(),
     }));
   const decks = d.decks
     .filter((k) => !k.inactive)

@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { useStore, useUi } from '../store';
-import { headingsOf, todayKey } from '../lib/ids';
+import { headingsOf } from '../lib/ids';
 import { Md } from '../components/CardView';
 import { Icon } from '../components/Icon';
 import { RichEditor } from '../components/RichEditor';
@@ -16,6 +16,7 @@ import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/edit
 import { storeImage } from '../lib/notes';
 import { PageMinimap } from '../components/PageMinimap';
 import { CommentSidebar, CommentsToggle, TextComments, type CommentHandle } from '../components/Comments';
+import { ReviewChip } from '../components/ReviewStatus';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
 import { LeftOff } from '../components/LeftOff';
 
@@ -258,15 +259,7 @@ export function NoteView({
               <span aria-hidden="true">↔</span>
             </button>
           )}
-          <button
-            className={`tb-chip ${item.reviewDue ? 'on' : ''}`}
-            title="Shows in Up next on the start page"
-            onClick={() =>
-              update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, reviewDue: i.reviewDue ? undefined : todayKey() } : i)) }))
-            }
-          >
-            <Icon name="check" size={14} /> {item.reviewDue ? 'Marked for review' : 'Mark for review'}
-          </button>
+          <ReviewChip item={item} />
           {showMap && headCount > 1 && (
             <button
               className={`tb-btn ${pinOutline ? 'on' : ''}`}

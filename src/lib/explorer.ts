@@ -7,6 +7,7 @@ import type { Dataset, Folder, Item } from '../types';
 import { binOf } from './bin';
 import { uid } from './ids';
 import { inLibrary } from './spaces';
+import { DECK_COLORS } from './palette';
 
 export interface Picked {
   items: string[];
@@ -85,7 +86,7 @@ export function copyEntries(d: Dataset, p: Picked, to: string | null, now = Date
   const ids = nothing();
   const taken = namesIn(d, to);
   const copyItem = (src: Item, folderId: string | null, title = src.title): Item => {
-    const c: Item = { ...structuredClone(src), id: uid('i'), title, folderId, createdAt: now, updatedAt: now, lastOpenedAt: undefined, reviewDue: undefined };
+    const c: Item = { ...structuredClone(src), id: uid('i'), title, folderId, createdAt: now, updatedAt: now, lastOpenedAt: undefined, reviewDue: undefined, uniTasks: undefined };
     newItems.push(c);
     return c;
   };
@@ -154,4 +155,45 @@ export function isUntouchedNew(i: Item): boolean {
   if (i.kind === 'notebook')
     return i.title === 'Untitled notebook' && (i.sheets ?? []).length <= 1 && (i.sheets ?? []).every((s) => !s.ink.length && !s.images?.length && !s.texts?.length && (!s.bg || !!s.bg.paper));
   return false;
+}
+
+/* ------------------------------------------------------------------ folder paths ("Uni / Algebra") */
+/** " / " separates levels, so a name like "WS 24/25" stays whole; without spaces every "/" does */
+const levels = (path: string) => path.split(/\s\/\s/.test(path) ? /\s+\/\s+/ : '/').map((x) => x.trim()).filter(Boolean);
+const child = (d: Dataset, parentId: string | null, name: string) => d.folders.find((f) => inLibrary(f) && f.parentId === parentId && f.name.trim().toLowerCase() === name.toLowerCase());
+
+/** the Library folder at a path from the top level; undefined when a level is missing */
+export function findLibraryPath(d: Dataset, path: string): Folder | undefined {
+  let f: Folder | undefined;
+  for (const name of levels(path)) {
+    f = child(d, f?.id ?? null, name);
+    if (!f) return undefined;
+  }
+  return f;
+}
+
+/** a Library folder path, created as needed; "" = top level */
+export function ensureLibraryPath(d: Dataset, path: string): { d: Dataset; id: string | null } {
+  let parent: string | null = null;
+  let out = d;
+  for (const name of levels(path)) {
+    const hit = child(out, parent, name);
+    if (hit) parent = hit.id;
+    else {
+      const f: Folder = { id: uid('f'), name, parentId: parent, color: DECK_COLORS[out.folders.length % DECK_COLORS.length], createdAt: Date.now() };
+      out = { ...out, folders: [...out.folders, f] };
+      parent = f.id;
+    }
+  }
+  return { d: out, id: parent };
+}
+
+/** the folder an import names: a path is followed (and created), a single name is that folder wherever it is */
+export function importFolder(d: Dataset, ref: string | undefined): { d: Dataset; id: string | null } {
+  if (!ref?.trim()) return { d, id: null };
+  if (levels(ref).length === 1) {
+    const f = d.folders.find((x) => inLibrary(x) && (x.id === ref.trim() || x.name.toLowerCase() === ref.trim().toLowerCase()));
+    if (f) return { d, id: f.id };
+  }
+  return ensureLibraryPath(d, ref);
 }

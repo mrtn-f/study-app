@@ -6,6 +6,7 @@
  *   POST    /api/files?id=…      upload bytes of an imported file;  GET /api/files/<id> serves it
  *   GET     /api/calendar/today  MyCalendar's appointments + habits for today
  *   POST    /api/calendar/tick   tick the chosen review habit in MyCalendar
+ *   GET     /api/calendar/uni    ticks the uni tasks whose linked files were reviewed, then MyCalendar's uni tasks
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
  *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
@@ -26,7 +27,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
 import { parseSummary } from '../src/lib/asks';
-import { calendarToday, tickHabit } from './calendar';
+import { calendarToday, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, filePath, readData, saveFile, saveThumb, thumbPath, writeData } from './store';
 import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
@@ -35,6 +36,14 @@ import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, se
 import { readRichClipboard } from './clipboard';
 
 startSync();
+// reviews that arrive from the iPad / iPhone while no window is open still tick their uni tasks
+setInterval(() => {
+  try {
+    if (existsSync(DATA_FILE)) syncUniTasks(readData().items);
+  } catch {
+    /* next time */
+  }
+}, 60_000).unref?.();
 
 type Next = () => void;
 
@@ -131,6 +140,10 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
   if (path === '/api/info')
     return json(res, { dataDir: DATA_DIR, mcp: resolve(process.cwd(), 'mcp/study-mcp.mjs'), node: process.execPath, mcpBuilt: existsSync(resolve(process.cwd(), 'mcp/study-mcp.mjs')) });
   if (path === '/api/calendar/today') return json(res, calendarToday());
+  if (path === '/api/calendar/uni') {
+    const r = syncUniTasks(existsSync(DATA_FILE) ? readData().items : []);
+    return json(res, r ? { connected: true, tasks: r.tasks } : { connected: false, tasks: [] });
+  }
   if (path === '/api/calendar/tick' && req.method === 'POST') {
     const { habitId } = JSON.parse((await readBody(req)).toString('utf8'));
     return json(res, { ok: tickHabit(String(habitId)) });

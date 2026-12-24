@@ -9,6 +9,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { continueList, greeting, longDate, partOfDay, queueFor, reviewMinutes, todoList, type ContinueEntry, type TodoEntry } from '../lib/derived';
+import { toggleReview } from '../components/ReviewStatus';
 import { calendarLine, fmtTime, useCalendarToday } from '../lib/useCalendar';
 import { createFolder, createNote, importLibraryFiles, isCardFile } from '../lib/actions';
 import { openImport } from '../components/ImportDialog';
@@ -45,7 +46,8 @@ export function useStart() {
     }
   };
   const doneTodo = (t: TodoEntry) => {
-    if (t.itemId) update((d) => ({ ...d, items: d.items.map((i) => (i.id === t.itemId ? { ...i, reviewDue: undefined } : i)) }));
+    const item = data.items.find((i) => i.id === t.itemId);
+    if (item) toggleReview(data, update, item);
     else openTodo(t);
   };
   const newPage = (title?: string) => nav.openPage(createNote(update, { title, space: 'pages' }));

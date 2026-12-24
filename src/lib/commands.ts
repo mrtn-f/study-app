@@ -10,6 +10,8 @@ import { THEMES, themeOf, withDesign } from './themes';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
+import { openBundleExport } from '../components/BundleExport';
+import { openUniLink, toggleReview } from '../components/ReviewStatus';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
 import { addPaper, createNotebook, importPaper } from './notebook';
@@ -393,9 +395,39 @@ export const ACTIONS: Action[] = [
     run: (c) => openPdfExport(focusedItem(c)!),
   },
   {
+    id: 'doc-bundle',
+    title: 'Export as a bundle with cards and quizzes',
+    hint: 'This document and the sets and quizzes made from it, in one file that keeps their links',
+    icon: 'layers',
+    keywords: 'export bundle share save document flashcards quiz together mystudy linked package',
+    when: (c) => !!focusedItem(c),
+    run: (c) => openBundleExport({ items: [focusedItem(c)!], folders: [] }),
+  },
+  {
+    id: 'doc-uni-task',
+    title: 'Link this document to a uni task',
+    hint: 'To review while the task is active in MyCalendar; reviewing it checks the task off',
+    icon: 'calendar',
+    keywords: 'mycalendar calendar uni task link connect lecture review check off todo',
+    when: (c) => !!focusedItem(c),
+    run: (c) => openUniLink([focusedItem(c)!]),
+  },
+  {
+    id: 'doc-review',
+    title: 'Mark for review / as reviewed',
+    hint: 'Reviewing a document checks off its uni task in MyCalendar',
+    icon: 'check',
+    keywords: 'review reviewed mark done up next uni task check off',
+    when: (c) => !!focusedItem(c),
+    run: (c) => {
+      const i = c.data.items.find((x) => x.id === focusedItem(c));
+      if (i) toggleReview(c.data, c.update, i);
+    },
+  },
+  {
     id: 'import-mystudy',
     title: 'Import a MyStudy file',
-    hint: 'A document exported as .mystudy comes back with its workspace, links and annotations',
+    hint: 'A document or bundle exported as .mystudy comes back with its workspace, cards, quizzes and links',
     icon: 'layers',
     keywords: 'import open mystudy file restore document workspace pdf',
     run: (c) => void pickFiles('.mystudy').then((f) => importAny(c, f)).catch((e: Error) => toast(`Import failed: ${e.message}`)),
