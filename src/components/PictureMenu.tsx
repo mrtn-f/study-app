@@ -1,7 +1,7 @@
 /**
  * Menus for pictures in notes and pages (text pictures `img.note-img` and gallery pictures `img.g-pic`):
  *  - right-click (on the iPad: hold, src/native/longPress.ts) → a context menu: open large / edit cutout (galleries),
- *    copy, cut, Ask Claude, set free (Notes), delete. In Read mode only what doesn't change the page.
+ *    copy, cut, Ask Claude, set free (Notes), delete. In a preview only what doesn't change the page.
  *  - a click on a text picture in an editor → a small icon bar above it (copy, cut, Ask Claude, delete).
  * Editors register what they can do with their pictures (`registerPicEditor`); `PictureMenuHost` (in App) renders both.
  */

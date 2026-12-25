@@ -2,12 +2,12 @@
  * Collapsible sections: an arrow left of the page next to every heading (h1–h4) of a text. Clicking it hides
  * everything below the heading up to the next heading of the same or a higher level.
  *
- * - Works on the editable text (RichEditor) and the rendered Markdown (NoteView read mode). The arrows live in a
+ * - Works on the editable text (RichEditor) and the rendered Markdown (NoteView's preview). The arrows live in a
  *   layer beside the text, never inside it, so nothing of this ends up in the saved Markdown.
  * - Hidden blocks get the class `hf-hidden` (display: none); the folded heading `hf-folded`. Both are re-applied
  *   whenever the text changes (the editor may rebuild its HTML), and taken off again by htmlToMarkdown ignoring them.
  * - Moving the caret into a folded section (typing Enter at a folded heading, search, ↑ ↓) opens it again.
- * - Fold state is kept per text (`id`) while it is on screen (also across Read ↔ Edit); closing the note / page and
+ * - Fold state is kept per text (`id`) while it is on screen (also across Edit ↔ Split); closing the note / page and
  *   opening it again starts with every section open, except the locked ones.
  * - Lock: a folded section shows an open padlock left of its arrow (after the heading's text when the margin is too
  *   narrow) (the shackle closes when hovered); clicking it locks the
@@ -78,7 +78,7 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
 
   useEffect(() => setFolded(startFolds(memory.get(id), locksRef.current)), [id]);
   useEffect(() => void memory.set(id, folded), [id, folded]);
-  // closing the note: forget its folds a moment later (Read ↔ Edit mounts a new layer at once and keeps them)
+  // closing the note: forget its folds a moment later (Edit ↔ Split mounts a new layer at once and keeps them)
   useEffect(() => {
     if (!id) return;
     clearTimeout(forget.get(id));

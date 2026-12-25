@@ -196,7 +196,7 @@ export function FindBar() {
     const t = target.current;
     if (!t) return;
     const r = t.root === document.body ? { top: 0, right: window.innerWidth, width: window.innerWidth } : t.root.getBoundingClientRect();
-    // below the view's own toolbar (format bar, Read / Edit, PDF tools) when it has one at the top
+    // below the view's own toolbar (format bar, Edit / Split, PDF tools) when it has one at the top
     let y = r.top + 10;
     if (t.root !== document.body)
       for (const tb of t.root.querySelectorAll<HTMLElement>(TOOLBARS)) {

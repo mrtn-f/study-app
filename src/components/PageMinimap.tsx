@@ -1,7 +1,7 @@
 /*
  * "On this page" beside a Library page: by default a slim column of bars on the right (one per heading, longer for
  * bigger headings, the section in view lit), which opens into the heading list while hovered. The toolbar button pins
- * the list open instead (`ui['note.outlinePin']`). Works in Read, Split (read pane) and the Text editor: the headings
+ * the list open instead (`ui['note.outlinePin']`). Works in Edit and in Split's preview: the headings
  * are read from the page on screen, so headings typed in the editor show up at once.
  */
 import type React from 'react';
@@ -101,7 +101,7 @@ export function PageMinimap({
 }: {
   /** the scrolling pane */
   scroller: HTMLElement | null;
-  /** where the page's text is inside it (`.note-md` in Read, `.rt` in the editor) */
+  /** where the page's text is inside it (`.note-md` in the preview, `.rt` in the editor) */
   rootSel: string;
   pinned: boolean;
   onJump: (el: HTMLElement) => void;

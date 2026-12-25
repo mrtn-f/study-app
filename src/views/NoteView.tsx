@@ -1,27 +1,32 @@
 /*
- * A page (Markdown note): Read, Edit or Split view, an outline of its headings, [[links]] to other pages, math and
- * ==highlights==. Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
+ * A page (Markdown note): one switch between Edit (the page as text you edit directly) and Split (its Markdown beside a
+ * preview, which can be closed: 'source'), an outline of its headings, [[links]] to other pages, math and ==highlights==.
+ * Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { useStore, useUi } from '../store';
 import { headingsOf } from '../lib/ids';
+import { inFocusedWindow } from '../lib/windowUi';
 import { Md } from '../components/CardView';
 import { Icon } from '../components/Icon';
 import { RichEditor } from '../components/RichEditor';
 import { HeadingFolds } from '../components/HeadingFolds';
 import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
-import { clearActiveEditor, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
+import { clearActiveEditor, NOTE_VIEW_EVENT, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
 import { PageMinimap } from '../components/PageMinimap';
 import { ToolBar } from '../components/ToolBox';
-import { CommentSidebar, CommentsToggle, HistoryToggle, TextComments, type CommentHandle } from '../components/Comments';
+import { CommentSidebar, CommentsToggle, HistoryToggle, flashRange, TextComments, type CommentHandle } from '../components/Comments';
 import { ReviewChip } from '../components/ReviewStatus';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
 import { LeftOff } from '../components/LeftOff';
 
-type Mode = 'read' | 'edit' | 'split';
+/** edit = the text editor, split = Markdown + preview, source = Split with its preview closed */
+type Mode = 'edit' | 'split' | 'source';
+/** the view saved for a page; anything else (also the old Read) opens in Edit */
+const savedMode = (v: string | undefined): Mode => (v === 'split' || v === 'source' ? v : 'edit');
 
 /* a page just made with "+ File" opens with its title selected, ready to type over "Untitled page" */
 let titleFor = '';
@@ -42,7 +47,6 @@ export function NoteView({
   onWiki,
   narrow,
   extra,
-  defaultMode,
   active = true,
   leftOff = true,
 }: {
@@ -52,7 +56,6 @@ export function NoteView({
   leftOff?: boolean;
   /** more toolbar buttons (Pages: pin, temporary, copy, delete) */
   extra?: ReactNode;
-  defaultMode?: Mode;
   item: Item;
   anchor?: string;
   nonce?: number;
@@ -61,12 +64,12 @@ export function NoteView({
 }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
-  const [mode, setMode] = useState<Mode>(() => (ui[`note.mode.${item.id}`] as Mode) || defaultMode || (item.content && item.content.length > 40 ? 'read' : 'edit'));
+  const [mode, setMode] = useState<Mode>(() => savedMode(ui[`note.mode.${item.id}`]));
   const readRef = useRef<HTMLDivElement | null>(null);
   // "On this page": bars on the right that open on hover, or (pinned) the heading list always open
   const pinOutline = ui['note.outlinePin'] === '1';
   const content = item.content ?? '';
-  // the pane the minimap follows (read pane in Read / Split, the editor's pane in Text), and its heading count
+  // the pane the minimap follows (the preview in Split, else the editor's pane), and its heading count
   const [mapPane, setMapPane] = useState<HTMLDivElement | null>(null);
   const [headCount, setHeadCount] = useState(0);
   const folder = data.folders.find((f) => f.id === item.folderId);
@@ -84,8 +87,6 @@ export function NoteView({
     return () => el.removeEventListener(NOTE_WIDE_EVENT, on);
   }, [item.id, update]);
   const setTitle = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, title: v, updatedAt: Date.now() } : i)) }));
-  // Edit shows the page as text you edit directly (rich) or as its Markdown source
-  const editor = ui['note.editor'] === 'markdown' ? 'markdown' : 'text';
   const pages = useMemo(
     () => data.items.filter((i) => i.kind === 'note' && i.id !== item.id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) })),
     [data.items, item.id],
@@ -94,11 +95,9 @@ export function NoteView({
   const hasTitleLine = !!titleLine && titleLine[1].trim().toLowerCase() === item.title.trim().toLowerCase();
   const body = hasTitleLine ? content.slice(titleLine![0].length).replace(/^\n+/, '') : content;
   const setBody = (md: string) => setContent(hasTitleLine ? `${titleLine![0]}\n${md}` : md);
-  // editing (Text, Markdown or Split): hold ⌘/ for the cheat sheet, or pin it open with "?"
-  const sourceShown = mode !== 'read';
-  // Edit as text (not Markdown): no cheat sheet button, the Markdown syntax isn't what is being written
-  const textOnly = mode === 'edit' && editor === 'text';
-  const held = useHeldCheatsheet(sourceShown);
+  // hold ⌘/ for the cheat sheet, or pin it open with "?" (not in Edit: Markdown syntax isn't what is being written)
+  const textOnly = mode === 'edit';
+  const held = useHeldCheatsheet(true);
   const [sheet, setSheet] = useState(false);
   // Split: drag the line between source and page (share of the source, 0.2–0.8)
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -122,27 +121,24 @@ export function NoteView({
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
   };
-  // comments beside the text (read view and the Text editor; not in Split or Markdown)
+  // comments beside the text (in Edit, not in Split)
   const [cmHost, setCmHost] = useState<HTMLDivElement | null>(null);
   const [cmRoot, setCmRoot] = useState<HTMLElement | null>(null);
   const cmHandle = useRef<CommentHandle | null>(null);
-  const readPane = useCallback(
-    (el: HTMLDivElement | null) => {
-      readRef.current = el;
-      setMapPane(el);
-      if (mode === 'read') setCmHost(el);
-    },
-    [mode],
-  );
+  const readPane = useCallback((el: HTMLDivElement | null) => {
+    readRef.current = el;
+    setMapPane(el);
+  }, []);
+  const editRef = useRef<HTMLDivElement | null>(null);
   const editPane = useCallback((el: HTMLDivElement | null) => {
+    editRef.current = el;
     setCmHost(el);
     setMapPane(el);
   }, []);
-  const showMap = !narrow && !(mode === 'edit' && editor === 'markdown');
+  const showMap = !narrow && mode !== 'source';
   // the comment column keeps clear of the bars (not of the pinned list, which has its own column)
   const barsRoom = showMap && headCount > 1 && !pinOutline ? 16 : 0;
-  const commentable = mode === 'read' || (mode === 'edit' && editor === 'text');
-  useLayoutEffect(() => setCmRoot(commentable ? (cmHost?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null) : null));
+  useLayoutEffect(() => setCmRoot(textOnly ? (cmHost?.querySelector<HTMLElement>('.rt') ?? null) : null));
   // "where you left off" follows the pane the minimap follows (not the Markdown source)
   const [loRoot, setLoRoot] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => setLoRoot(mapPane?.querySelector<HTMLElement>(mode === 'edit' ? '.rt' : '.note-md') ?? null));
@@ -150,14 +146,42 @@ export function NoteView({
     setMode(m);
     setUi(`note.mode.${item.id}`, m);
   };
+  // ⌘K "Split view" / "Close the preview": for the page in front, in the window in use
+  useEffect(() => {
+    const on = (e: Event) => {
+      const el = viewRef.current;
+      if (!active || !el?.getClientRects().length || !inFocusedWindow(el)) return;
+      e.preventDefault();
+      if ((e as CustomEvent<string>).detail === 'preview') changeMode(mode === 'split' ? 'source' : 'split');
+      else changeMode(mode === 'edit' ? 'split' : 'edit');
+    };
+    window.addEventListener(NOTE_VIEW_EVENT, on);
+    return () => window.removeEventListener(NOTE_VIEW_EVENT, on);
+  });
 
   const jump = (slug: string) => {
+    const rt = editRef.current?.querySelector<HTMLElement>('.rt');
+    if (rt) {
+      // the editor's headings carry no ids (its DOM is the saved text): same order as in the Markdown
+      const at = headingsOf(body).findIndex((h) => h.slug === slug);
+      const el = at < 0 ? undefined : [...rt.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].filter((h) => !h.closest('pre, .g-bar, [data-find-skip]'))[at];
+      if (!el) return false;
+      jumpTo(el);
+      // flash the heading and the text up to the next one, painted over the text instead of put into it
+      const r = document.createRange();
+      r.setStartBefore(el);
+      let last: Element = el;
+      while (last.nextElementSibling && !/^H[1-6]$/.test(last.nextElementSibling.tagName)) last = last.nextElementSibling;
+      r.setEndAfter(last);
+      flashRange(r);
+      return true;
+    }
     const el = readRef.current?.querySelector<HTMLElement>(`#h-${CSS.escape(slug)}`);
     if (!el) return false;
     jumpTo(el);
     return true;
   };
-  /** scroll to a heading; in Read also flash its section (the editor's DOM is the saved text, so no classes there) */
+  /** scroll to a heading; in the preview also flash its section (the editor's DOM is the saved text, so no classes there) */
   const jumpTo = (el: HTMLElement) => {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (el.isContentEditable || el.closest('[contenteditable="true"]')) return;
@@ -178,7 +202,7 @@ export function NoteView({
   // open at a section (card source)
   useEffect(() => {
     if (!anchor || /^p\d+$/.test(anchor)) return;
-    if (mode === 'edit') setMode('read');
+    if (mode === 'source') setMode('split');
     const t = window.setTimeout(() => jump(anchor), 80);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -222,32 +246,33 @@ export function NoteView({
     }
   };
 
+  const deckChips = linkedDecks.length > 0 && (
+    <div className="chips">
+      {linkedDecks.map((d) => (
+        <span key={d.id} className="chip">
+          <Icon name="cards" size={13} /> {d.title}
+        </span>
+      ))}
+    </div>
+  );
+
   return (
     <div ref={viewRef} data-ask-item={item.id} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${item.wide ? 'wide' : ''}`}>
       <div className="view-toolbar">
         <div className="tb-group seg">
-          {(['read', 'edit', 'split'] as Mode[]).map((m) => (
-            <button key={m} className={`tb-seg ${mode === m ? 'on' : ''}`} onClick={() => changeMode(m)}>
-              {m === 'read' ? 'Read' : m === 'edit' ? 'Edit' : 'Split'}
-            </button>
-          ))}
+          <button className={`tb-seg ${textOnly ? 'on' : ''}`} aria-pressed={textOnly} title="Edit the page as text" onClick={() => changeMode('edit')}>
+            Edit
+          </button>
+          <button className={`tb-seg ${textOnly ? '' : 'on'}`} aria-pressed={!textOnly} title="The page's Markdown with a preview beside it" onClick={() => changeMode('split')}>
+            Split
+          </button>
         </div>
-        {mode === 'edit' && (
-          <div className="tb-group seg small" title="Edit the page as text, or its Markdown source">
-            <button className={`tb-seg ${editor === 'text' ? 'on' : ''}`} onClick={() => setUi('note.editor', 'text')}>
-              Text
-            </button>
-            <button className={`tb-seg ${editor === 'markdown' ? 'on' : ''}`} onClick={() => setUi('note.editor', 'markdown')}>
-              Markdown
-            </button>
-          </div>
-        )}
         <ToolBar
           kind="note"
           items={[
             {
               id: 'sheet',
-              node: sourceShown && !textOnly && (
+              node: !textOnly && (
                 <button className={`tb-btn ${sheet ? 'on' : ''}`} title={`Markdown cheat sheet (hold ${MOD}/)`} aria-label="Markdown cheat sheet" onClick={() => setSheet(!sheet)}>
                   ?
                 </button>
@@ -288,17 +313,18 @@ export function NoteView({
       </div>
       <AskRow target={{ kind: 'item', id: item.id }} />
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
-        {mode === 'edit' && editor === 'text' && (
+        {textOnly && (
           <div className="note-read note-rich" ref={editPane}>
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
+              {deckChips}
             </div>
-            <RichEditor key={item.id} foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined })} />
+            <RichEditor key={item.id} followLinks foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined })} />
             <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} bars={barsRoom} />
           </div>
         )}
-        {((mode === 'edit' && editor === 'markdown') || mode === 'split') && (
+        {!textOnly && (
           <div className="note-edit">
             <textarea
               value={content}
@@ -322,32 +348,31 @@ export function NoteView({
                 if (!ta) textareaGone();
                 else taRef.current = ta;
               }} spellCheck placeholder={`Write in Markdown…  hold ${MOD}/ for the cheat sheet`} />
+            {mode === 'source' && (
+              <button className="note-preview-open" title="Show the preview beside the Markdown" onClick={() => changeMode('split')}>
+                <Icon name="columns" size={14} /> Preview
+              </button>
+            )}
           </div>
         )}
-        {sourceShown && (held || (sheet && !textOnly)) && <Cheatsheet text={textOnly} onClose={sheet ? () => setSheet(false) : undefined} />}
+        {(held || (sheet && !textOnly)) && <Cheatsheet text={textOnly} onClose={sheet ? () => setSheet(false) : undefined} />}
         {mode === 'split' && <div className="note-split" role="separator" aria-orientation="vertical" aria-label="Drag to resize" onPointerDown={dragSplit} onDoubleClick={() => (setSplit(0.5), setUi('note.split', '0.5'))} />}
-        {(mode === 'read' || mode === 'split') && (
+        {mode === 'split' && (
           <div
             className="note-read"
             ref={readPane}
           >
+            <button className="note-preview-x" title="Close the preview (only the Markdown stays)" aria-label="Close the preview" onClick={() => changeMode('source')}>
+              ×
+            </button>
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
-              {linkedDecks.length > 0 && (
-                <div className="chips">
-                  {linkedDecks.map((d) => (
-                    <span key={d.id} className="chip">
-                      <Icon name="cards" size={13} /> {d.title}
-                    </span>
-                  ))}
-                </div>
-              )}
+              {deckChips}
             </div>
             <ReadFolds id={item.id}>
               <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />
             </ReadFolds>
-            {mode === 'read' && <TextComments item={item} root={cmRoot} host={cmHost} handle={cmHandle} bars={barsRoom} />}
           </div>
         )}
         {showMap && <PageMinimap key={mode} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}

@@ -78,7 +78,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 | Feature | Files |
 |---|---|
-| Markdown note view (Read / Edit / Split) | `views/NoteView.tsx`, `lib/markdown.ts` (render), `lib/htmlToMarkdown.ts` (save back) |
+| Markdown note view (Edit / Split with a preview that closes) | `views/NoteView.tsx`, `lib/markdown.ts` (render), `lib/htmlToMarkdown.ts` (save back) |
 | Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts` (sub-points, to-do boxes), `lib/autocorrect.ts` (!= → ≠), `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
 | Gallery / pictures | `lib/gallery.ts`, `components/GalleryViewer.tsx`, `PictureMenu.tsx`, `lib/pictureData.ts` |
 | Line generator | `lib/lineGen.ts`, `components/LineGenDock.tsx` |

@@ -6,7 +6,7 @@
  */
 import type { Dataset } from '../types';
 
-/** the folds a page starts with: what this run remembers (switching Read / Edit), else only the locked sections */
+/** the folds a page starts with: what this run remembers (switching Edit / Split), else only the locked sections */
 export function startFolds(remembered: Set<string> | undefined, locks: readonly string[] | undefined): Set<string> {
   const out = new Set(remembered ?? []);
   for (const k of locks ?? []) out.add(k);

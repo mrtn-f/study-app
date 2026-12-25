@@ -211,7 +211,7 @@ const HL = typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight
 const painted = new Map<symbol, { all: Range[]; on: Range[] }>();
 /** the words of a comment shown from the history flash for a moment (also done ones and hidden comments) */
 let flashTimer = 0;
-function flashRange(r: Range) {
+export function flashRange(r: Range) {
   if (!HL) return;
   window.clearTimeout(flashTimer);
   CSS.highlights.set('mystudy-comment-flash', new Highlight(r));

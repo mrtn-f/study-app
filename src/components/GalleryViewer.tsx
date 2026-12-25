@@ -346,7 +346,7 @@ const styleOf = (css: string): React.CSSProperties =>
 export const galleryAspect = (g: Element | null) => (g?.classList.contains('g-s') ? 1 : 4 / 3);
 
 /**
- * Read-only galleries (a page in Read mode, previews): a click opens the picture large. Installed once; editable
+ * Read-only galleries (Split's preview, other previews): a click opens the picture large. Installed once; editable
  * galleries are handled by the editor itself (RichEditor), which can also change the cutout.
  */
 if (typeof document !== 'undefined')
@@ -370,7 +370,7 @@ export function openPictureViewer(img: HTMLImageElement) {
 }
 
 /**
- * A double click on a picture in a note or a document (text pictures in the editor and Read mode, opened image files,
+ * A double click on a picture in a note or a document (text pictures in the editor and Split's preview, opened image files,
  * free pictures, workspace cards) shows it large. Gallery pictures have their own handling; flashcards flip on click.
  */
 if (typeof document !== 'undefined')

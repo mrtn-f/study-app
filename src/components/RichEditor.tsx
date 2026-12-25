@@ -209,6 +209,7 @@ export function RichEditor({
   onChange,
   pages,
   onWiki,
+  followLinks,
   apiRef,
   placeholder,
   onImage,
@@ -247,6 +248,8 @@ export function RichEditor({
   /** page titles (with their headings) for "link to a page" */
   pages: { title: string; headings: string[] }[];
   onWiki?: (target: string) => void;
+  /** while just reading (the caret isn't in the text) a plain click follows a link; when editing ⌘ click does */
+  followLinks?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
@@ -2129,8 +2132,9 @@ export function RichEditor({
     const atom = el.closest('.math-atom') as HTMLElement | null;
     if (atom && ref.current?.contains(atom)) return openMath(atom.dataset.display === '1', atom);
     const a = el.closest('a') as HTMLAnchorElement | null;
-    if (a && (e.metaKey || e.ctrlKey)) {
+    if (a && (e.metaKey || e.ctrlKey || (followLinks && !wasEditing.current && window.getSelection()?.isCollapsed !== false))) {
       e.preventDefault();
+      if (!e.metaKey && !e.ctrlKey) ref.current?.blur(); // still reading: the next link opens with a plain click too
       if (a.classList.contains('wiki')) onWiki?.((a.dataset.wiki ?? '').split('|')[0]);
       else window.open(a.href, '_blank', 'noreferrer');
     }
@@ -2520,8 +2524,11 @@ export function RichEditor({
     return () => window.removeEventListener('pointerdown', down, true);
   }, []);
   const lastTouch = useRef(false);
+  /** the caret was in the text already when the pointer went down */
+  const wasEditing = useRef(false);
   const onPointerDown = (e: React.PointerEvent) => {
     lastTouch.current = e.pointerType === 'touch';
+    wasEditing.current = !!ref.current?.contains(document.activeElement);
     const el = e.target as HTMLElement;
     const root = ref.current;
     const clickedGallery = el.closest?.('.gallery.g-edit') as HTMLElement | null;

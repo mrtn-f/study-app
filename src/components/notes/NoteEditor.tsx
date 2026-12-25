@@ -1,5 +1,5 @@
 /*
- * The Notes editor: always editing (no Read / Markdown / Split modes). A slim format bar for the everyday things
+ * The Notes editor: always editing (no Split). A slim format bar for the everyday things
  * (headings, bold, italic, underline, strike, lists, to-dos, highlight), and an Insert button top right that opens big
  * tiles for the rest (code, math, inline math, picture in the text or free, drawing, table, quote, divider, link).
  * Pictures can be pasted or dropped, resized with their corner, or set free and moved anywhere; the drawing lies on

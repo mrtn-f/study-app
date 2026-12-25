@@ -21,7 +21,7 @@ import { notebookCmd } from './notebookBus';
 import { revealInNavigator, setStar } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
-import { hasEditor, runEditorCmd, toggleNoteWide } from './editorBus';
+import { hasEditor, runEditorCmd, switchNoteView, toggleNoteWide } from './editorBus';
 import { DEFAULT_LOGO, LOGOS, LOGO_KEY, logoById } from './logos';
 import { MAX_FAVORITES, NOTE_FAV, favKeyLabel, navKeyLabel, noteOfFav, parseFavorites } from './shortcuts';
 import { lineGenKeyLabel } from './lineGen';
@@ -1118,6 +1118,26 @@ export const ACTIONS: Action[] = [
     when: () => hasEditor(),
     run: () => {
       if (!toggleNoteWide()) toast('Click into a note or page first, then run it again');
+    },
+  },
+  {
+    id: 'note-split',
+    title: 'Split view: Markdown and preview',
+    hint: 'Switch the open Library page between Edit and Split (its Markdown with a preview beside it)',
+    icon: 'columns',
+    keywords: 'split edit markdown source preview side by side view mode',
+    run: () => {
+      if (!switchNoteView('split')) toast('Open a page from the Library first');
+    },
+  },
+  {
+    id: 'note-preview',
+    title: 'Close or show the preview in Split',
+    hint: 'Only the Markdown of the open Library page, or the preview beside it again',
+    icon: 'columns',
+    keywords: 'preview close hide show split markdown only source rendered',
+    run: () => {
+      if (!switchNoteView('preview')) toast('Open a page from the Library first');
     },
   },
   {

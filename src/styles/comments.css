@@ -13,7 +13,7 @@
 .pdf-body .pdf-scroll { position: relative; padding-right: calc(24px + var(--cm-room, 0px)); }
 .note-read, .ne-scroll, .pdf-scroll { transition: padding-right 0.28s cubic-bezier(0.3, 0.7, 0.2, 1); }
 /* the column is not part of the centred text column */
-.note-read > .cm-col, .mode-read .note-read > .cm-col, .note-rich > .cm-col { max-width: none; margin: 0; }
+.note-read > .cm-col, .note-rich > .cm-col { max-width: none; margin: 0; }
 
 /* the words a comment is on */
 ::highlight(mystudy-comment) { background-color: var(--cm-soft); text-decoration: underline 2px var(--cm); text-underline-offset: 3px; }

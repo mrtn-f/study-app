@@ -109,7 +109,11 @@ start page and the rest morphs the sidebar into the rail (View Transitions, `sho
 
 ## Editing pages
 
-NoteView Edit has **Text | Markdown** (`ui['note.editor']`, default Text). Text = `RichEditor.tsx` (contentEditable on
+A Library page has one switch, **Edit | Split** (`note.mode.<id>`; there is no Read view, pages open in Edit). Split = its
+Markdown beside a preview; the × in the preview's corner closes it (`source`: only the Markdown), the "Preview" button or
+Split brings it back (⌘K `note-split`, `note-preview` via `switchNoteView`). While just reading (no caret in the text) a plain
+click on a link in Edit follows it (`followLinks`), when editing ⌘ click does. A card's source heading is found by its place
+among the headings and flashed with a CSS highlight (`flashRange`). Edit = `RichEditor.tsx` (contentEditable on
 the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; selection menu with block type, B I U S,
 code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
 `[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
@@ -153,7 +157,7 @@ kept, data / web pictures stored); copying a selection or Share → Copy turns p
 is selected as a whole (⌘X / ⌘C / ⌫ act on it; ⌘C / ⌘X also write it as `image/png`); pressing on a picture and moving drags it
 (`onPointerDown` in RichEditor: ghost + drop caret; text ↔ gallery, reorder inside a gallery). **Picture menus** (`components/PictureMenu.tsx`, `PictureMenuHost` in App): right-click any `img.note-img` / `img.g-pic`
 (iPad: hold) → context menu (Open large / Edit cutout, Copy, Cut, Ask Claude, editor extras such as Notes' Set free, Delete;
-Read mode: only Open large / Copy / Ask Claude); a click on a text picture in an editor → icon bar above it (`showPictureBar`;
+Split's preview: only Open large / Copy / Ask Claude); a click on a text picture in an editor → icon bar above it (`showPictureBar`;
 NoteEditor passes `picBar={false}` and puts `PicButtons` into its own frame). Editors register `remove` / `open` /
 `extra` with `registerPicEditor`. Ask Claude about a picture: `AskOpen.image` → `pictureData` (lib/pictureData.ts) →
 `image` in `/api/claude/ask` (`askImages` in server/claude.ts). The document is `[data-ask-item]` or `[data-pic-item]`. Pictures from Mac apps
@@ -244,7 +248,7 @@ aside (`tbi-gap` + FLIP) and it lands at any spot in or beside the box; Esc canc
 
 `Item.comments` (`NoteComment`), pure helpers in `src/lib/comments.ts` (anchors, layout, add / patch / remove; shared
 with the connector's `comments` tool), UI in `src/components/Comments.tsx` + `src/styles/comments.css`. A note comment is
-anchored to its words (`quote` + `prefix`, matched ignoring whitespace, so read view / Text editor / Notes editor agree);
+anchored to its words (`quote` + `prefix`, matched ignoring whitespace, so the Text editor and the Notes editor agree);
 nothing is written into the Markdown. The words are underlined with the CSS Custom Highlight API (`::highlight(mystudy-comment)`).
 Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
 PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks sit in a column on the right of the scroller,
@@ -252,7 +256,7 @@ which gets `--cm-room` as extra right padding (PdfView fits pages to the width w
 with their words without overlapping (the active one exactly). Blocks that would overlap spread evenly around their words, so a crowd doesn't push
 the last ones far down; opening the column keeps the reading spot of a PDF. **Switch**: `ui['comments.show']` ('0' = hidden; per window, `lib/windowUi.ts`),
 the speech bubble (`CommentsToggle`) in NoteView's, PdfView's and the Notes page's top bar; resolved ones via
-`ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), floating `SelectionMenu` (read view: Comment, Copy), Comment button (PDF), ⌥⌘C (`isCommentKey`; ⌥⌘M also in a browser, the Mac app's Window menu takes it), ⌘K.
+`ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), floating `SelectionMenu` (Comment, Copy), Comment button (PDF), ⌥⌘C (`isCommentKey`; ⌥⌘M also in a browser, the Mac app's Window menu takes it), ⌘K.
 The checkbox top right of a block = always underline (default); off (`NoteComment.hoverOnly`) underlines only while the
 block is hovered / active (the checkbox itself only shows on hover). Marking done keeps the comment (`resolveComment`:
 `resolvedAt` / `reopenedAt`); the clock beside the speech bubble opens the **comment history sidebar** (`CommentSidebar`,
@@ -297,7 +301,7 @@ never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
 **Where you left off** (`components/LeftOff.tsx`, pure `src/lib/leftOff.ts`, tested in `tests/leftOff.test.ts`):
 `Item.leftOff` = the spot under the reading line (⅓ down the pane) when a document was closed, its tab left (`active`
 prop from WindowManager) or the app hidden; notes / pages keep the text block (index + first words, `findBlock`, so
-Read / Text editor / Notes editor agree), PDFs / notebooks the page, both + how far down it. Saved only after the reader
+Split's preview / Text editor / Notes editor agree), PDFs / notebooks the page, both + how far down it. Saved only after the reader
 moved (wheel, touch, keys, click), cleared when left within the first screen, never touches `updatedAt`. Drawn as a
 thin yellow line (opaque `--hl-yellow`, one `.lo-shine` glimmer) + bubble portalled into the scroll pane (`.lo-mark`; `.side` = bubble in the left margin when it fits, `.cut` = in a gap masked out of the line), a pill at the pane's edge (`.lo-pill`, portalled
 to `<body>`) jumps there until the line has been in sight; ⌘K "Jump to where you left off" (`jumpToLeftOff`: the
@@ -379,7 +383,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - **Windows are independent** (`src/lib/windowUi.ts`): the `ui` keys listed there (comments shown, history, Text / Markdown, PDF tools' place, button
   box open …) are kept per window (`Group.ui`). `useUi()` inside a window reads and writes them by itself; a change also becomes the device
   default while the other open windows are pinned to what they showed. ⌘K actions, folding and notebook keys act on the window used last (`inFocusedWindow`).
-- Views: `NoteView.tsx` (Read / Edit / Split, ⌘E highlight; "On this page" = `PageMinimap.tsx` (Read, Split and the Text editor; headings read from the page on screen): bars on the right, one per
+- Views: `NoteView.tsx` (Edit / Split, ⌘E highlight; "On this page" = `PageMinimap.tsx` (Edit and Split's preview; headings read from the page on screen): bars on the right, one per
   heading, shorter for smaller levels, the section in view lit, opening into the heading list on hover; the toolbar
   button / ⌘K pins the list open, `ui['note.outlinePin']`), `PdfView.tsx` (pdf.js, text layer, anchors `p12`,
   pinch zoom, LiquidText-style annotation: see "PDF annotation" below), `NotebookView.tsx` (kind `notebook`, `item.sheets`: paper templates, PDF
@@ -411,7 +415,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   Then Pinned, Temporary, Latest, and **collections** (= the Notes section's folders, with a colour) as fanned stacks
   (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
   opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
-- A note is always editing (`NoteEditor.tsx`, no Read / Markdown / Split): format bar (H1–H3, B I U S, lists, to-do,
+- A note is always editing (`NoteEditor.tsx`, no Split): format bar (H1–H3, B I U S, lists, to-do,
   highlight) + **Insert** top right (big tiles: code, math, inline math, picture, free picture, drawing, table, to-do,
   quote, divider, link). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
   as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
@@ -478,9 +482,9 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   stays in the text (`splitTitleLine(…, auto)` only hides a first heading that repeats a typed title). Backspace or ↑ at
   the very start of the text jumps into the title row (an empty first line goes with Backspace; a list item on the
   first line loses its bullet first).
-- Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView read mode): an arrow left of the page beside every
+- Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView's preview): an arrow left of the page beside every
   h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
-  into a folded section opens it. Fold state per note while it is open (kept across Read ↔ Edit); a reopened note starts
+  into a folded section opens it. Fold state per note while it is open (kept across Edit ↔ Split); a reopened note starts
   unfolded except **locked** sections: a padlock beside a folded heading (`.hf-lock`, shackle closes on hover / opens on
   hover when locked) saves it to `Item.foldLocks` (`src/lib/foldLocks.ts`, heading keys `H2:Text:0`), folded every time
   the note or Library page opens until unlocked. Actions "Fold / Unfold all sections", "Lock folded sections",
@@ -618,7 +622,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 
 `src/components/AskClaude.tsx` (+ `src/styles/ask.css`), pure helpers `src/lib/asks.ts` (tested in `tests/asks.test.ts`).
 `AskButton` = the small square button with the Ask Claude icon (`ClaudeMark`: rounded square open at the top right + two sparkles, currentColor, terracotta on hover): top right of a card (`CardView corner`, Review + Quiz), in the top bar of
-NoteView / PdfView / NoteEditor (Notes page only). The selection menus (RichEditor bubble `onAsk`, read view
+NoteView / PdfView / NoteEditor (Notes page only). The selection menus (RichEditor bubble `onAsk`,
 `SelectionMenu onAsk`, the PDF's selection pop) call `askAboutSelection()`, which finds the document by the
 `[data-ask-item]` root around the selection. `AskHost` (in App) is the prompt: question + checkbox (default off) that adds
 the card's lecture (`source.itemId` / the set's `sourceItemId`; a quiz's documents) or the selection's whole document;
@@ -667,9 +671,9 @@ on the start page, and ticks the one habit picked in Settings when today's revie
 
 ## Small fixes (pictures, line generator, backups, deletions, iOS)
 
-- **Double-click a picture** (text picture in a note or page, Read mode, an opened image file, a free picture, a workspace card, a notebook picture) shows it large (`openPictureViewer` in GalleryViewer.tsx).
+- **Double-click a picture** (text picture in a note or page, Split's preview, an opened image file, a free picture, a workspace card, a notebook picture) shows it large (`openPictureViewer` in GalleryViewer.tsx).
 - **Line generator undo / redo:** ⌘Z / ⇧⌘Z in an empty generator undoes / redoes the lines it added; with unsent text in it, the text's own undo.
 - **Backups → Another folder** opens the Mac's folder window (`POST /api/backup/pick`); the path can still be typed.
-- **Edit → Text** has no cheat sheet button (holding ⌘/ still shows it).
+- **Edit** has no cheat sheet button (holding ⌘/ still shows it).
 - **Deletions always ask first** (standing rule, CLAUDE.md).
 - **iPhone / iPad: swipe from the left edge** goes back: closes a dialog, then an open file → file list (iPhone), else the previous page (`native/swipeBack.ts`, `nav.back`).
