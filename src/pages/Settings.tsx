@@ -1,6 +1,6 @@
 /*
- * Settings, in categories (lib/settingsIndex.ts: menu + search): the design (layout: A Rail with start page A or B · C
- * Bold · Ribbed Glass) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
+ * Settings, in categories (lib/settingsIndex.ts: menu + search): the design (layout: A Rail · B Bold · C
+ * Ribbed Glass), the Home page (lib/home.ts) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
  * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the MyCalendar habit, backups.
  */
 import { LEFT_OFF_KEY, leftOffShown } from '../lib/leftOff';
@@ -377,7 +377,7 @@ function CalendarSettings() {
         {cal === null
           ? 'Looking for MyCalendar…'
           : cal.connected
-            ? 'Connected: today’s appointments show on the start page.'
+            ? 'Connected: today’s appointments show on Home.'
             : 'MyCalendar’s data file was not found on this Mac (set MYCALENDAR_DATA_FILE if it lives elsewhere).'}
       </p>
       <div className="set-row" data-sid="calendar-habit">
