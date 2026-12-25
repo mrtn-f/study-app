@@ -2,8 +2,8 @@
  * Flashcards: sets as piles of cards (pages/Flashcards.tsx) and a set with its cards laid out (DeckEditor in
  * components/Workshop.tsx). The cards are paper in every theme: the light ink colour of a dark theme, white in a light one.
  */
-.flashcards, .set-page, .deck-editor, .hm { --paper: #ffffff; --paper-line: #17171b26; --paper-edge: #ecebe7; --paper-ink: #1d1b18; --paper-soft: #6a645a; }
-[data-dark='true'] :is(.flashcards, .set-page, .deck-editor, .hm) { --paper: color-mix(in srgb, var(--text) 94%, #000); --paper-line: #00000045; --paper-edge: color-mix(in srgb, var(--text) 82%, #000); }
+.flashcards, .set-page, .deck-editor, .hm, .fx { --paper: #ffffff; --paper-line: #17171b26; --paper-edge: #ecebe7; --paper-ink: #1d1b18; --paper-soft: #6a645a; }
+[data-dark='true'] :is(.flashcards, .set-page, .deck-editor, .hm, .fx) { --paper: color-mix(in srgb, var(--text) 94%, #000); --paper-line: #00000045; --paper-edge: color-mix(in srgb, var(--text) 82%, #000); }
 .pile-top, .tile-face, [data-design='dusk'] .due-set {
   --text: var(--paper-ink); --muted: var(--paper-soft); --faint: #857f74; --line: #1d1b1826; --line-strong: #1d1b1840; --link: #2f4fd0; --code-bg: #1d1b1812; --btn-bg: #1d1b1812; --btn-ink: var(--paper-ink);
   color: var(--paper-ink); background: var(--paper);

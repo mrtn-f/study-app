@@ -356,7 +356,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   the explorer fills the rest of the page and scrolls inside its dashed outline.
 - **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
   shared with the connector's `library_organize`): one bar: breadcrumb (drop target), search in the middle, sort, view
-  and one + (page, notebook, folder, import) at the right; list / grid / large previews like the Bin (`ui['fx.view']`, `fx.sort`). One click
+  and one + (page, notebook, folder, import) at the right; list / icons / previews (`ui['fx.view']`, `fx.sort`; `FileShapes.tsx`, `styles/shapes.css`: folders in
+  their colour, sheets with the file's kind; in the previews first pages in their own shape and folders with up to three pages sticking out). One click
   opens a folder (⌘-click / right-click selects it), a double-click a file. The folder shown is component state, so
   leaving the Library returns it to the top. The file window has a faint dashed outline (accent while dragging onto it).
   Search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V, ⌘D duplicate ("… copy" names), drag

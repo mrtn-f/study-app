@@ -42,7 +42,7 @@ button.hm-row:hover { background: linear-gradient(90deg, transparent, var(--btn-
 .hm-sheet .pv { height: 100%; border-radius: inherit; }
 .hm-sheet .pv-pdf { top: 0; bottom: auto; }
 /* notes lie there as paper, like the PDFs beside them */
-.hm .pv.k-note { --text: var(--paper-ink); --muted: var(--paper-soft); --faint: #857f74; --line: #1d1b1826; --line-strong: #1d1b1840; --link: #2f4fd0; --code-bg: #1d1b1812; color: var(--paper-ink); background: var(--paper); }
+:is(.hm, .fx) .pv.k-note { --text: var(--paper-ink); --muted: var(--paper-soft); --faint: #857f74; --line: #1d1b1826; --line-strong: #1d1b1840; --link: #2f4fd0; --code-bg: #1d1b1812; color: var(--paper-ink); background: var(--paper); }
 
 /* ------------------------------------------------------------------ A · panels */
 .start.hm-panels { --sheet: clamp(210px, calc(var(--vh) - 566px), 460px); }

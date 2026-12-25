@@ -8,7 +8,8 @@
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
  *   are in is forgotten when you leave: the explorer always starts at the top.
  * - Favourites: the star on a file or folder lists it in the collapsible section above the others.
- * - Views like the Bin: list (Name / Kind / Modified / Size, click a column to sort), grid, large grid with previews
+ * - Views: list (Name / Kind / Modified / Size, click a column to sort), icons (folders and sheets), previews (first pages;
+ *   folders with their pages sticking out): FileShapes.tsx
  *   (`ui['fx.view']`, `ui['fx.sort']`; Favourites folded away: `ui['fx.favs']`).
  * - Select: click, ⌘-click adds, ⇧-click a range, ⌘A all, arrows move. Rename (F2 / double-click the name / menu),
  *   duplicate (⌘D), copy / cut / paste (⌘C / ⌘X / ⌘V), move (drag onto a folder or crumb, or "Move to…"; ⌥ while
@@ -40,8 +41,8 @@ import { markForReview, toReview } from '../lib/uniLinks';
 import { openImport } from './ImportDialog';
 import { confirmDialog } from './Confirm';
 import { toast } from './Toast';
-import { Md } from './CardView';
-import { ImgThumb, PdfThumb, ViewIcon, type BinView } from '../pages/Bin';
+import { DocumentShape, FolderShape, SheetShape } from './FileShapes';
+import { ViewIcon, type BinView } from '../pages/Bin';
 
 type Sort = 'name' | 'date' | 'kind' | 'size';
 interface Entry {
@@ -91,10 +92,7 @@ function entriesOf(d: Dataset, folderId: string | null, query: string, starred =
   const items = d.items.filter((i) => inLibrary(i) && (starred ? i.starred : q ? i.title.toLowerCase().includes(q) : i.folderId === folderId));
   const where = (id: string | null) => (q ? trail(d, id).map((f) => f.name).join(' / ') || 'Library' : undefined);
   return [
-    ...folders.map((f): Entry => {
-      const n = countInside(d, f.id);
-      return { key: keyOf('folder', f.id), kind: 'folder', id: f.id, name: f.name, folder: f, what: `Folder · ${n} inside`, date: f.createdAt, size: n, where: where(f.parentId) };
-    }),
+    ...folders.map((f): Entry => ({ key: keyOf('folder', f.id), kind: 'folder', id: f.id, name: f.name, folder: f, what: 'Folder', date: f.createdAt, size: countInside(d, f.id), where: where(f.parentId) })),
     ...items.map(
       (i): Entry => ({ key: keyOf('item', i.id), kind: 'item', id: i.id, name: i.title, item: i, what: itemDetail(i), date: i.updatedAt ?? i.createdAt, size: i.size ?? 0, where: where(i.folderId) }),
     ),
@@ -642,7 +640,7 @@ export function FileExplorer() {
             {list.map((en) => (
               <div key={en.key} className={cls(en, 'fx-row')} {...common(en)}>
                 <span className="fx-col c-name">
-                  {icon(en, 15)}
+                  {icon(en, 21)}
                   {nameOf(en)}
                   {en.where && <span className="fx-where">{en.where}</span>}
                 </span>
@@ -650,7 +648,7 @@ export function FileExplorer() {
                   <>
                     <span className="fx-col c-kind">{en.kind === 'folder' ? 'Folder' : en.what}</span>
                     <span className="fx-col c-date">{en.kind === 'folder' ? '—' : timeAgo(en.date)}</span>
-                    <span className="fx-col c-size">{en.kind === 'folder' ? `${en.size} inside` : sizeLabel(en.size)}</span>
+                    <span className="fx-col c-size">{en.kind === 'folder' ? '—' : sizeLabel(en.size)}</span>
                   </>
                 )}
                 {starButton(en)}
@@ -661,10 +659,12 @@ export function FileExplorer() {
           <div className={`fx-grid ${view}`}>
             {list.map((en) => (
               <div key={en.key} className={cls(en, 'fx-tile')} {...common(en)}>
-                {view === 'large' ? <div className="fx-thumb">{en.kind === 'folder' ? <FolderThumb d={data} f={en.folder!} /> : <ItemThumb i={en.item!} />}</div> : icon(en, 26)}
+                <div className="fx-thumb">
+                  {en.kind === 'folder' ? <FolderShape data={data} folder={en.folder!} pages={view === 'large'} /> : view === 'large' ? <DocumentShape item={en.item!} /> : <SheetShape item={en.item!} bold={bold} />}
+                </div>
                 <div className="fx-tile-text">
                   {nameOf(en)}
-                  <span className="fx-sub">{en.where ?? (en.kind === 'folder' ? en.what : `${en.what} · ${timeAgo(en.date)}`)}</span>
+                  {(en.where || en.kind === 'item') && <span className="fx-sub">{en.where ?? timeAgo(en.date)}</span>}
                 </div>
                 {starButton(en)}
               </div>
@@ -711,41 +711,5 @@ export function FileExplorer() {
         </Popover>
       )}
     </section>
-  );
-}
-
-/** large-grid previews */
-function ItemThumb({ i }: { i: Item }) {
-  if (i.kind === 'note') return <Md className="bt-note" src={(i.content ?? '').slice(0, 600)} />;
-  if (i.kind === 'image' && i.fileId) return <ImgThumb fileId={i.fileId} mime={i.mime} />;
-  if (i.kind === 'pdf' && i.fileId) return <PdfThumb fileId={i.fileId} />;
-  if (i.kind === 'notebook') {
-    const s = i.sheets?.[0];
-    return (
-      <span className="fx-nb" style={{ background: i.cover }}>
-        <span className={`nb-paper-mini fx-nb-page paper-${s?.bg ? 'blank' : (s?.template ?? 'lined')} ${s?.dark ? 'dark' : ''}`} />
-      </span>
-    );
-  }
-  return (
-    <span className="bt-file">
-      <Icon name={itemIcon(i.kind)} size={30} stroke={1.4} />
-    </span>
-  );
-}
-function FolderThumb({ d, f }: { d: Dataset; f: Folder }) {
-  const inside = [
-    ...d.folders.filter((x) => x.parentId === f.id && inLibrary(x)).map((x) => ({ k: 'folder', t: x.name })),
-    ...d.items.filter((x) => x.folderId === f.id && inLibrary(x)).map((x) => ({ k: itemIcon(x.kind), t: x.title })),
-  ];
-  return (
-    <div className="bt-folder">
-      {inside.slice(0, 5).map((x, n) => (
-        <span key={n}>
-          <Icon name={x.k} size={12} /> {x.t}
-        </span>
-      ))}
-      {!inside.length && <span className="muted">Empty folder</span>}
-    </div>
   );
 }
