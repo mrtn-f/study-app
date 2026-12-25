@@ -7,6 +7,8 @@
  */
 import type { Dataset, Design, StartStyle } from '../types';
 import { THEMES, themeOf, withDesign } from './themes';
+import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
+import { NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
@@ -162,9 +164,25 @@ const design = (id: Design, name: string, hint: string): Action => ({
   title: `Switch to design ${name}`,
   hint,
   icon: 'sparkle',
-  keywords: 'layout look appearance design style rail launcher ribbed glass sidebar black a b c',
+  keywords: 'layout look appearance design style rail bold launcher ribbed glass sidebar black a b c',
   when: (c) => c.data.settings.design !== id,
   run: (c) => c.update((d) => ({ ...d, settings: withDesign(d.settings, id) })),
+});
+
+/** an option in settings.ui that is on or off; `def` = on when it was never set, `vals` = what is stored for on / off */
+const uiSwitch = (id: string, title: string, hint: string, icon: string, keywords: string, key: string, def: boolean, said: [string, string], when?: Action['when'], vals: [string, string] = ['1', '0']): Action => ({
+  id,
+  title,
+  hint: hint || undefined,
+  icon,
+  keywords,
+  when,
+  run: (c) => {
+    const cur = c.data.settings.ui[key];
+    const on = !(def ? cur !== vals[1] : cur === vals[0]);
+    c.setUi(key, vals[on ? 0 : 1]);
+    toast(said[on ? 0 : 1]);
+  },
 });
 
 /** design A's start page; 'design-glass' keeps the id of the old design B so a ⌘1 … ⌘0 favourite still works */
@@ -1366,7 +1384,7 @@ export const ACTIONS: Action[] = [
   },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
   design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (1) or a sidebar (2)'),
-  design('launcher', 'B · Launcher', 'A top bar and a centred search on the start page'),
+  design('bold', 'B · Bold', 'Edge to edge, fat type, one sidebar that can collapse by itself'),
   design('ribbed', 'C · Ribbed Glass', 'One sidebar for pages, files, notes and card sets, on black'),
   {
     id: 'toggle-sidebar',
@@ -1376,6 +1394,28 @@ export const ACTIONS: Action[] = [
     keywords: 'sidebar navigation files collapse wide full focus',
     when: (c) => c.data.settings.design === 'ribbed' && !NATIVE,
     run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [SIDE_HIDDEN]: d.settings.ui[SIDE_HIDDEN] === '1' ? '0' : '1' } } })),
+  },
+  uiSwitch('bold-collapse', 'Auto collapse the sidebar on or off', 'Design B: slim until you point at it, or always open', 'sidebar', 'sidebar static hover minimize slim files', BOLD_COLLAPSE, true, ['The sidebar collapses by itself', 'The sidebar stays open'], (c) => c.data.settings.design === 'bold' && !NATIVE),
+  uiSwitch('bold-accents', 'Colour accents on or off', 'Design B: small touches of colour', 'sparkle', 'colour color accent subtle tint design b', BOLD_ACCENTS, false, ['Colour accents on', 'Colour accents off'], (c) => c.data.settings.design === 'bold'),
+  uiSwitch('bold-metal', 'Moving metal on or off', 'Design B: a metallic shimmer on buttons and selections', 'sparkle', 'metallic animation liquid shimmer effect design b', BOLD_METAL, false, ['Moving metal on', 'Moving metal off'], (c) => c.data.settings.design === 'bold'),
+  uiSwitch('notes-heads', 'Notes page: headlines only, or with text', 'What the boxes on the Notes page show', 'page', 'headlines preview body text big notes start page', NOTES_SHOW, false, ['Notes show their headlines', 'Notes show their text'], undefined, ['heads', 'text']),
+  uiSwitch('notes-quick-open', 'Notes page: keep the quick note open', 'Or let it fold when you leave it', 'page', 'new note box expand permanent notes start page', NOTES_QUICK_OPEN, false, ['The quick note stays open', 'The quick note folds again']),
+  uiSwitch('notes-show-temp', 'Notes page: show or hide temporary notes', 'They still go to the Bin on time', 'clock', 'temporary section notes start page', NOTES_TEMP, true, ['Temporary notes are shown', 'Temporary notes are hidden']),
+  uiSwitch('notes-pin-rows', 'Notes page: one or two rows of pinned notes', '', 'pin', 'pinned rows notes start page', NOTES_PIN_ROWS, false, ['Two rows of pinned notes', 'One row of pinned notes'], undefined, ['2', '1']),
+  uiSwitch('notes-latest-rows', 'Notes page: one or two rows of latest notes', '', 'page', 'latest rows notes start page', NOTES_LATEST_ROWS, true, ['Two rows of latest notes', 'One row of latest notes'], undefined, ['2', '1']),
+  uiSwitch('lib-recent-rows', 'Library: recent files in one or two rows', 'One row scrolls sideways', 'folder', 'recent rows library start page', RECENT_ROWS, true, ['Recent files in two rows', 'Recent files in one row'], undefined, ['two', 'one']),
+  {
+    id: 'lib-recent-view',
+    title: 'Library: recent files as cards, list or first pages',
+    hint: 'Steps through the three',
+    icon: 'folder',
+    keywords: 'recent view preview list cards library start page',
+    run: (c) => {
+      const order = ['cards', 'list', 'pages'] as const;
+      const next = order[(order.indexOf(recentView(c.data.settings.ui)) + 1) % 3];
+      c.setUi(RECENT_VIEW, next);
+      toast(next === 'pages' ? 'Recent files show their first page' : `Recent files as ${next === 'list' ? 'a list' : 'cards'}`);
+    },
   },
   startStyle('cards', 'start-cards', 'Start page 1: cards', 'Design A’s start page with Continue, Due and Today cards'),
   startStyle('sidebar', 'design-glass', 'Start page 2: sidebar of folders', 'Design A’s start page with its own sidebar and a drop zone'),

@@ -3,23 +3,26 @@
  * only the colours:
  *   dusk      A · Rail: rail on the left + rounded stage. Start page A (cards) or, with settings.startStyle 'sidebar',
  *             B: the start page has its own sidebar (no rail) that morphs into the rail on the other pages
- *   launcher  B (was C2): a top bar with the wordmark and links
+ *   bold      B · Bold: one sidebar for pages and files that can collapse by itself (components/BoldShell.tsx), edge to
+ *             edge, fat type; colour accents and moving metal are options (ui 'bold.accents', 'bold.metal')
  *   ribbed    C · Ribbed Glass: one sidebar for pages, files, notes and sets (components/SideShell.tsx)
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore } from './store';
 import { NavProvider, sectionOf, useNav, type Page } from './nav';
 import { Icon } from './components/Icon';
 import { StartA, StartB, StartC } from './pages/Start';
 import { StartD } from './pages/StartHome';
 import { SideShell } from './components/SideShell';
+import { BoldShell } from './components/BoldShell';
+import { BOLD_ACCENTS, BOLD_METAL } from './lib/bold';
 import { LibraryPage } from './pages/Library';
 import { PagesPage } from './pages/Pages';
 import { PractisePage } from './pages/Practise';
 import { Workshop } from './components/Workshop';
 import { SettingsPage } from './pages/Settings';
 import { BinPage } from './pages/Bin';
-import { SearchButton, SpotlightProvider, MOD, useSpotlight, useActionCtx } from './components/Search';
+import { SearchButton, SpotlightProvider, MOD, useActionCtx } from './components/Search';
 import { ConfirmHost } from './components/Confirm';
 import { AskHost } from './components/AskClaude';
 import { PictureMenuHost } from './components/PictureMenu';
@@ -40,7 +43,6 @@ import { NoteImportHost } from './components/notes/ImportNotes';
 import { queueFor } from './lib/derived';
 import { BundleExportHost } from './components/BundleExport';
 import { UniLinkHost, UniSync } from './components/ReviewStatus';
-import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
@@ -48,8 +50,9 @@ import type { Design, StartStyle } from './types';
 import { THEMES, applyTheme, themeOf, withDesign } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 import { FindBar } from './components/FindBar';
-// last, so design C's layout comes after the pages' own styles
+// last, so the layouts of designs B and C come after the pages' own styles
 import './styles/ribbed.css';
+import './styles/bold.css';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -100,6 +103,16 @@ function Shell() {
     document.documentElement.dataset.design = design;
     document.documentElement.dataset.start = startStyle;
   }, [design, startStyle]);
+  // design B's two options: colour accents, moving metal on buttons and selection marks
+  const accents = design === 'bold' ? (data.settings.ui[BOLD_ACCENTS] === '1' ? 'on' : 'off') : '';
+  const metal = design === 'bold' && data.settings.ui[BOLD_METAL] === '1';
+  useEffect(() => {
+    const d = document.documentElement.dataset;
+    if (accents) d.accents = accents;
+    else delete d.accents;
+    if (metal) d.metal = 'on';
+    else delete d.metal;
+  }, [accents, metal]);
   const firstTheme = useRef(true);
   useEffect(() => {
     applyTheme(theme, !firstTheme.current);
@@ -153,14 +166,7 @@ function Shell() {
   if (phone) return <PhoneShell rail={RAIL}>{page}</PhoneShell>;
   if (tablet) return <TabletShell rail={RAIL}>{page}</TabletShell>;
 
-  if (design === 'launcher')
-    return (
-      <div className={`shell launcher page-${nav.page}`}>
-        <LauncherBar />
-        <main className="stage">{page}</main>
-      </div>
-    );
-
+  if (design === 'bold') return <BoldShell>{page}</BoldShell>;
   if (design === 'ribbed') return <SideShell>{page}</SideShell>;
 
   const bare = startStyle === 'sidebar' && nav.page === 'start';
@@ -172,12 +178,12 @@ function Shell() {
   );
 }
 
-function PageView({ page, design, startStyle, preview }: { page: Page; design: Design; startStyle: StartStyle; preview?: boolean }) {
+function PageView({ page, design, startStyle }: { page: Page; design: Design; startStyle: StartStyle }) {
   return (
     <>
-      {page === 'start' && (design === 'launcher' ? <StartC preview={preview} /> : design === 'ribbed' ? <StartD /> : startStyle === 'sidebar' ? <StartB /> : <StartA />)}
+      {page === 'start' && (design === 'bold' ? <StartC /> : design === 'ribbed' ? <StartD /> : startStyle === 'sidebar' ? <StartB /> : <StartA />)}
       {page === 'library' && <LibraryPage />}
-      {page === 'pages' && <PagesPage preview={preview} />}
+      {page === 'pages' && <PagesPage />}
       {page === 'flashcards' && <PractisePage mode="flashcards" />}
       {page === 'quizzes' && <PractisePage mode="quizzes" />}
       {page === 'workshop' && <Workshop />}
@@ -226,114 +232,6 @@ function Rail() {
   );
 }
 
-function LauncherBar() {
-  const { data } = useStore();
-  const nav = useNav();
-  const cal = useCalendarToday();
-  const due = queueFor(data, '').length;
-  const links: [Page, string][] = [
-    ['library', 'Library'],
-    ['pages', 'Notes'],
-    ['flashcards', 'Flashcards'],
-    ['quizzes', 'Quizzes'],
-  ];
-  return (
-    <header className="lbar">
-      <Wordmark />
-      {nav.page !== 'start' && (
-        <nav className="lbar-links">
-          {links.map(([p, label]) => {
-            const on = sectionOf(nav.page) === p;
-            return (
-              <button key={p} className={on ? 'on' : ''} onClick={() => nav.go(p)}>
-                {label}
-                {p === 'flashcards' && due > 0 && <span className="lbar-badge">{due}</span>}
-              </button>
-            );
-          })}
-        </nav>
-      )}
-      <div className="lbar-right">
-        {nav.page !== 'start' && <LbarSearch />}
-        <span className="lbar-cal">
-          <span className={`dot ${cal?.connected ? 'on' : ''}`} />
-          {cal?.connected ? 'Connected to MyCalendar' : 'MyCalendar not connected'}
-        </span>
-        <button className={nav.page === 'settings' ? 'on' : ''} onClick={() => nav.go('settings')}>
-          Settings
-        </button>
-      </div>
-    </header>
-  );
-}
-
-function LbarSearch() {
-  const { open } = useSpotlight();
-  return (
-    <button className="lbar-search" onClick={open} title="Search notes, files and actions">
-      <Icon name="search" size={15} stroke={2} /> Search <kbd>{MOD}K</kbd>
-    </button>
-  );
-}
-
-/*
- * The launcher's wordmark switches between the search screen and the last other page. Pointing at it shows a
- * small live preview of the page it leads to, growing from the cursor towards the bottom right.
- */
-function Wordmark() {
-  const nav = useNav();
-  const { data } = useStore();
-  const target: Page = nav.page === 'start' ? nav.lastOther : 'start';
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const timer = useRef(0);
-  const go = () => {
-    window.clearTimeout(timer.current);
-    setAt(null);
-    nav.go(target);
-  };
-  const W = 440;
-  const scale = W / window.innerWidth;
-  const H = Math.round(window.innerHeight * scale);
-  const logo = useLogo();
-  const label: Record<Page, string> = { start: 'Search', library: 'Library', pages: 'Notes', flashcards: 'Flashcards', quizzes: 'Quizzes', workshop: 'Flashcards', settings: 'Settings', bin: 'Bin' };
-  return (
-    <div
-      className="wordmark-wrap"
-      onMouseEnter={(e) => {
-        const { clientX: x, clientY: y } = e;
-        timer.current = window.setTimeout(() => setAt({ x, y }), 280);
-      }}
-      onMouseLeave={() => {
-        window.clearTimeout(timer.current);
-        setAt(null);
-      }}
-    >
-      <button className="wordmark" onClick={go} aria-label={`mystudy — go to ${label[target]}`}>
-        {hasPicture(logo) && (
-          <span className="wordmark-logo">
-            <LogoMark />
-          </span>
-        )}
-        mystudy
-      </button>
-      {at && (
-        <div className="page-peek" role="link" tabIndex={-1} style={{ left: at.x - 6, top: at.y - 6, width: W, height: H + 34 }} onClick={go} aria-label={`Go to ${label[target]}`}>
-          <span className="pp-label">
-            {label[target]} <span>↵ click to switch</span>
-          </span>
-          <span className="pp-frame" style={{ height: H }} {...({ inert: '' } as object)}>
-            <span className={`pp-inner shell launcher page-${target}`} style={{ width: window.innerWidth, height: window.innerHeight, transform: `scale(${scale})` }}>
-              <main className="stage">
-                <PageView page={target} design={data.settings.design} startStyle={data.settings.startStyle ?? 'cards'} preview />
-              </main>
-            </span>
-          </span>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** demo mode (Settings → Demo mode): says so, and leads back to your data */
 function DemoModeBar() {
   const { setDemo } = useStore();
@@ -357,10 +255,10 @@ function DemoBar() {
   const opts: [string, string, Partial<typeof s>][] = [
     ['a', 'A1', { design: 'dusk', startStyle: 'cards' }],
     ['b', 'A2', { design: 'dusk', startStyle: 'sidebar' }],
-    ['c', 'B', { design: 'launcher' }],
+    ['c', 'B', { design: 'bold' }],
     ['d', 'C', { design: 'ribbed' }],
   ];
-  const on = s.design === 'ribbed' ? 'd' : s.design === 'launcher' ? 'c' : s.startStyle === 'sidebar' ? 'b' : 'a';
+  const on = s.design === 'ribbed' ? 'd' : s.design === 'bold' ? 'c' : s.startStyle === 'sidebar' ? 'b' : 'a';
   const reset = () => {
     try {
       localStorage.removeItem('mystudy-demo/data');

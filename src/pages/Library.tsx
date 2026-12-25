@@ -1,15 +1,13 @@
 /** Library: the file navigator on the left, the window manager (tabs, splits, floating windows) on the right */
 import { useState } from 'react';
-import { useStore } from '../store';
-import { useNav } from '../nav';
+import { useStore, useUi } from '../store';
 import { Navigator } from '../components/Navigator';
-import { WindowManager, ITEM_MIME } from '../components/WindowManager';
-import { Icon, itemIcon } from '../components/Icon';
-import { timeAgo } from '../lib/actions';
-import { createNotebook } from '../lib/notebook';
-import { itemDetail } from '../lib/derived';
+import { WindowManager } from '../components/WindowManager';
+import { Icon } from '../components/Icon';
 import { useOneSidebar } from '../lib/oneSidebar';
-import { inLibrary } from '../lib/spaces';
+import { BOLD_ACCENTS, BOLD_METAL } from '../lib/bold';
+import { LiquidButton } from '../components/Liquid';
+import { LibraryRecent } from '../components/LibraryRecent';
 import { openImport } from '../components/ImportDialog';
 import { NewFileMenu } from '../components/NewFileMenu';
 import { FileExplorer } from '../components/FileExplorer';
@@ -27,16 +25,11 @@ export function LibraryPage() {
 }
 
 function LibraryHome() {
-  const { data, update } = useStore();
-  const nav = useNav();
+  const { data } = useStore();
+  const { ui } = useUi();
+  const bold = data.settings.design === 'bold';
   const [over, setOver] = useState(false);
   const [newAt, setNewAt] = useState<DOMRect | null>(null);
-  const recent = data.items
-    .filter(inLibrary)
-    .slice()
-    .sort((a, b) => (b.lastOpenedAt ?? b.updatedAt) - (a.lastOpenedAt ?? a.updatedAt))
-    .slice(0, 12);
-
   return (
     <div
       className={`lib-home ${over ? 'over' : ''}`}
@@ -56,54 +49,27 @@ function LibraryHome() {
       }}
     >
       <div className="lib-hero">
-        <p className="eyebrow">LIBRARY</p>
-        <h1>Your library</h1>
-        <p className="muted">
-          Open files from the navigator — several at once. Drag a tab to the edge of a window to place it side by side, or float it as a window in the window.
-        </p>
-        <div className="cv-row">
-          <button className="btn primary" onClick={(e) => setNewAt(e.currentTarget.getBoundingClientRect())}>
-            <Icon name="plus" size={15} /> New file
-          </button>
-          <button className="btn" onClick={() => nav.openItem(createNotebook(update))} title="Handwritten notes on paper, PDF pages or images (Apple Pencil)">
-            <Icon name="notebook" size={15} /> New notebook
-          </button>
-          <button className="btn" onClick={() => openImport()}>
-            <Icon name="upload" size={15} /> Import files
-          </button>
-          <button className="btn" onClick={() => nav.openTab('review', '', { where: 'right' })}>
-            <Icon name="cards" size={15} /> Flashcards beside
+        <div>
+          {!bold && <p className="eyebrow">LIBRARY</p>}
+          <h1>{bold ? 'Library' : 'Your library'}</h1>
+        </div>
+        <div className="lib-acts">
+          {bold && ui[BOLD_METAL] === '1' ? (
+            <LiquidButton key={ui[BOLD_ACCENTS] ?? ''} onClick={(e) => setNewAt(e.currentTarget.getBoundingClientRect())} title="New page, notebook or PDF">
+              + New
+            </LiquidButton>
+          ) : (
+            <button className="btn primary" onClick={(e) => setNewAt(e.currentTarget.getBoundingClientRect())} title="New page, notebook or PDF">
+              <Icon name="plus" size={15} /> New
+            </button>
+          )}
+          <button className="btn" onClick={() => openImport()} title="Import files, or drop them anywhere here">
+            <Icon name="upload" size={15} /> Import
           </button>
           {newAt && <NewFileMenu at={newAt} folderId={null} onClose={() => setNewAt(null)} />}
         </div>
       </div>
-      {recent.length > 0 && (
-        <>
-          <p className="eyebrow">RECENT</p>
-          <div className="file-grid">
-            {recent.map((i) => (
-              <button
-                key={i.id}
-                className="file-tile"
-                draggable
-                onDragStart={(e) => e.dataTransfer.setData(ITEM_MIME, i.id)}
-                onClick={() => nav.openItem(i.id)}
-              >
-                <span className={`ft-icon k-${i.kind}`}>
-                  <Icon name={itemIcon(i.kind)} size={20} />
-                </span>
-                <b>{i.title}</b>
-                <span className="muted">
-                  {itemDetail(i)} · {timeAgo(i.lastOpenedAt ?? i.updatedAt)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <div className="drop-hint">
-        <Icon name="upload" size={18} /> Drop PDFs, images, Markdown or card files anywhere here
-      </div>
+      <LibraryRecent />
       <FileExplorer />
     </div>
   );

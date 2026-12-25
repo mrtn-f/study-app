@@ -362,9 +362,8 @@
   :root[data-native] .shell.phone h1 {
     font-size: 30px;
   }
-  /* the Glass start page's own sidebar and the launcher's top bar make no sense on a phone */
-  :root[data-native] .shell.phone .sb-side,
-  :root[data-native] .shell.phone .lbar {
+  /* the start page's own sidebar makes no sense on a phone */
+  :root[data-native] .shell.phone .sb-side {
     display: none;
   }
 }

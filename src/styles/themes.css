@@ -3,7 +3,7 @@
  * (designs.css) sets the layout, so every theme works in both designs. Set on <html> as data-theme="<id>" plus
  * data-dark="true|false" (and data-family / data-draft for the MyCalendar ones), by applyTheme() in lib/themes.ts.
  *
- *   dusk, glass, daylight, ribbed   MyStudy's own palettes (A's violet dusk, B's dark glass, C2's light launcher), every variable
+ *   dusk, glass, daylight, ribbed   MyStudy's own palettes (A's violet dusk, B's dark glass, a light one), every variable
  *                           written out.
  *   everything else         the colour themes of MyCalendar (calendar-app src/themes.css + themes-drafts.css, Dec 2026),
  *                           copied with their own variable names prefixed --c-… The "engine" block below maps those onto
@@ -19,6 +19,14 @@
   --liq-3: #b3a1f7;
   --liq-4: #ffc48a;
 }
+/* design B's "Moving metal" is silver, and takes the light's own colours when "Colour accents" is on (lib/bold.ts) */
+:root[data-metal='on'][data-accents='off'] {
+  --liq-1: #2a2a2d;
+  --liq-2: #85858b;
+  --liq-3: #dcd9d2;
+  --liq-4: #ffffff;
+}
+
 
 /* the box for folded buttons at the top right of a document (components/ToolBox.tsx): a tint that stands out from the
    bar. Dusk a little darker and bluer than its background, Original a deeper periwinkle, else a touch of the accent */

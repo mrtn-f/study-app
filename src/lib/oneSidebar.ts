@@ -1,5 +1,5 @@
 /*
- * Design C (Ribbed Glass) has one sidebar for the whole app (components/SideShell.tsx). This is what the pages and that
+ * Designs B (Bold) and C (Ribbed Glass) have one sidebar for the whole app (components/BoldShell.tsx, SideShell.tsx). This is what the pages and that
  * sidebar tell each other: whether it is there (then a page doesn't show its own file navigator), and which review /
  * quiz session is running (so it can be marked, started and ended from the sidebar).
  */

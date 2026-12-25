@@ -35,7 +35,7 @@ import { sortPinned } from '../lib/notes';
 
 
 
-/** `embedded`: only the tree, inside design C's one sidebar (SideShell.tsx) — that one has the search, New and hiding */
+/** `embedded`: only the tree, inside the one sidebar of designs B and C (BoldShell.tsx, SideShell.tsx) — that one has the search, New and hiding */
 export function Navigator({ space = 'library', embedded = false }: { space?: Space; embedded?: boolean }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
@@ -294,7 +294,7 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
         data-id={i.id}
         data-pin={pin ? i.id : undefined}
         className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''} ${isPages && sel.has(i.id) ? 'ns-on' : ''} ${isPages && depth ? 'in-coll' : ''} ${pin ? `pin-row ${pin.cls(i.id)}` : ''}`}
-        style={{ paddingLeft: 10 + depth * (isPages ? 26 : 16), ...(isPages && depth ? { '--guide': `${10 + (depth - 1) * 16 + 5}px` } : {}) } as CSSProperties}
+        style={{ '--d': depth, paddingLeft: 10 + depth * (isPages ? 26 : 16), ...(isPages && depth ? { '--guide': `${10 + (depth - 1) * 16 + 5}px` } : {}) } as CSSProperties}
         data-nid={isPages ? i.id : undefined}
         tabIndex={0}
         draggable
@@ -344,7 +344,7 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
       <div key={f.id}>
         <div
           className={`tr folder ${selFolder === f.id ? 'sel' : ''}`}
-          style={{ paddingLeft: 10 + depth * 16 }}
+          style={{ '--d': depth, paddingLeft: 10 + depth * 16 } as CSSProperties}
           tabIndex={0}
           draggable={renaming !== f.id}
           onDragStart={(e) => {

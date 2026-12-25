@@ -1,10 +1,10 @@
 /*
  * Slowly moving light, used in small places of design C (Ribbed Glass): the ring of the Review button on Home and the
- * progress bar of a review. A small WebGL shader; its four colours are the theme's --liq-1 … --liq-4. Without WebGL the
+ * progress bar of a review; in design B with "Moving metal" on, the open page in the sidebar and the New button. A small WebGL shader; its four colours are the theme's --liq-1 … --liq-4. Without WebGL the
  * CSS gradient behind the canvas stays (styles/ribbed.css). It stands still with "reduce motion", and pauses while it
  * is out of sight or the window is hidden.
  */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { themeOf } from '../lib/themes';
 
@@ -120,7 +120,7 @@ export function Liquid({ width, height, wide = 0, glow = false, className = '' }
 }
 
 /** a dark button with a thin ring of moving light */
-export function LiquidButton({ children, onClick, title }: { children: ReactNode; onClick: () => void; title?: string }) {
+export function LiquidButton({ children, onClick, title }: { children: ReactNode; onClick: (e: MouseEvent<HTMLButtonElement>) => void; title?: string }) {
   return (
     <button className="liq-btn" onClick={onClick} title={title}>
       <Liquid width={124} height={42} glow />

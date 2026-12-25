@@ -23,7 +23,7 @@ import { ContextMenu, type MenuItem } from './FolderPicker';
 import { openStudyOptions } from './StudyOptions';
 import { showCollection } from './notes/Collections';
 
-const PAGES: { page: Page; label: string; icon: string }[] = [
+export const PAGES: { page: Page; label: string; icon: string }[] = [
   { page: 'start', label: 'Home', icon: 'home' },
   { page: 'library', label: 'Library', icon: 'folder' },
   { page: 'pages', label: 'Notes', icon: 'page' },
@@ -31,7 +31,7 @@ const PAGES: { page: Page; label: string; icon: string }[] = [
   { page: 'quizzes', label: 'Quizzes', icon: 'quiz' },
 ];
 
-type Menu = { x: number; y: number; items: MenuItem[] } | null;
+export type Menu = { x: number; y: number; items: MenuItem[] } | null;
 
 export function SideShell({ children }: { children: ReactNode }) {
   const nav = useNav();
@@ -63,13 +63,7 @@ function Sidebar({ onHide }: { onHide: () => void }) {
   const quizzesDue = useMemo(() => data.quizSets.filter((z) => quizDue(data, z) <= Date.now()).length, [data]);
   const on = sectionOf(nav.page);
 
-  const go = (p: Page) => {
-    // a click on the page you are on leads back to its overview
-    if (p === 'pages') showCollection('');
-    if (p === 'flashcards') askSession('review', null);
-    if (p === 'quizzes') askSession('quiz', null);
-    nav.go(p);
-  };
+  const go = useGoPage();
   const newMenu = (e: MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     const item = (id: string, label: string, icon: string): MenuItem => ({
@@ -131,6 +125,17 @@ function Sidebar({ onHide }: { onHide: () => void }) {
   );
 }
 
+/** a page's button in the sidebar; a click on the page you are on leads back to its overview */
+export function useGoPage() {
+  const nav = useNav();
+  return (p: Page) => {
+    if (p === 'pages') showCollection('');
+    if (p === 'flashcards') askSession('review', null);
+    if (p === 'quizzes') askSession('quiz', null);
+    nav.go(p);
+  };
+}
+
 /** start a session on its page, also when that page is already open */
 export function useStartSession() {
   const nav = useNav();
@@ -162,10 +167,10 @@ function Section({ id, label, n, tools, children }: { id: string; label: string;
   );
 }
 
-const indent = (depth: number) => ({ paddingLeft: 10 + depth * 18 }) as CSSProperties;
+const indent = (depth: number) => ({ paddingLeft: 10 + depth * 18, '--d': depth }) as CSSProperties;
 
 /* ------------------------------------------------------------------ card sets */
-function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
+export function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const nav = useNav();
@@ -283,7 +288,7 @@ function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
 }
 
 /* ------------------------------------------------------------------ quizzes */
-function QuizTree() {
+export function QuizTree() {
   const { data } = useStore();
   const running = useRunning();
   const start = useStartSession();

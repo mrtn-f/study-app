@@ -1,6 +1,6 @@
 /*
  * Settings, in categories (lib/settingsIndex.ts: menu + search): the design (layout: A Rail with start page A or B · C
- * Launcher) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
+ * Bold · Ribbed Glass) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
  * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the MyCalendar habit, backups.
  */
 import { LEFT_OFF_KEY, leftOffShown } from '../lib/leftOff';
@@ -37,12 +37,14 @@ import { hasExamples, removeExamples } from '../lib/seed';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { Icon } from '../components/Icon';
+import { NotesPrefsRows } from '../components/notes/NotesPrefs';
+import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, searchSettings, sectionOf, takeSettingsTarget, type SettingsCat } from '../lib/settingsIndex';
 import { AUTO_EXCERPT, DOCK_OFF, PINCH_FOLD, THREADS } from '../lib/pdfBus';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
   { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards (1) or a sidebar of folders (2).' },
-  { id: 'launcher', letter: 'B', name: 'Launcher', desc: 'A top bar, one question, a search field and a drifting colour blob on the start page.' },
+  { id: 'bold', letter: 'B', name: 'Bold', desc: 'Edge to edge with fat type. One sidebar for the menu and your files that can collapse by itself. Colour accents and moving metal if you like.' },
   { id: 'ribbed', letter: 'C', name: 'Ribbed Glass', desc: 'One sidebar for pages, files, notes and card sets that you can hide, and your last pages as large previews. Comes with its black theme.' },
 ];
 
@@ -278,7 +280,7 @@ export function SettingsPage() {
   );
 }
 
-/** Settings → Appearance → Design: the layout (A Rail / B Launcher / C Ribbed Glass) and A's start page */
+/** Settings → Appearance → Design: the layout (A Rail / B Bold / C Ribbed Glass), B's options and A's start page */
 function DesignSettings() {
   const { data, update } = useStore();
   const set = (design: Design) => update((d) => ({ ...d, settings: withDesign(d.settings, design) }));
@@ -302,6 +304,7 @@ function DesignSettings() {
         ))}
       </div>
       <StartStyleRow />
+      <BoldRows />
     </section>
   );
 }
@@ -1075,6 +1078,13 @@ function NoteSettings() {
   return (
     <section className="set-group" data-sid="notes">
       <h2>Notes</h2>
+      <div className="set-row col" data-sid="notes-page">
+        <div>
+          <b>Notes start page</b>
+          <p className="muted">What it shows. The wheel at its top right has the same options.</p>
+        </div>
+        <NotesPrefsRows />
+      </div>
       <div className="set-row" data-sid="line-spacing">
         <div>
           <b>Line spacing</b>
@@ -1172,6 +1182,41 @@ function StartStyleRow() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** Settings → Design: design B's options (lib/bold.ts) */
+function BoldRows() {
+  const { data } = useStore();
+  const { ui, setUi } = useUi();
+  if (data.settings.design !== 'bold') return null;
+  const auto = autoCollapse(ui);
+  const accents = ui[BOLD_ACCENTS] === '1';
+  const metal = ui[BOLD_METAL] === '1';
+  return (
+    <>
+      <div className="set-row" data-sid="bold-collapse">
+        <div>
+          <b>Auto collapse the sidebar</b>
+          <p className="muted">{auto ? 'The sidebar is a slim bar that opens while you point at it.' : 'The sidebar stays open and the page sits beside it.'}</p>
+        </div>
+        <button className={`switch ${auto ? 'on' : ''}`} role="switch" aria-checked={auto} aria-label="Auto collapse the sidebar" onClick={() => setUi(BOLD_COLLAPSE, auto ? '0' : '1')} />
+      </div>
+      <div className="set-row" data-sid="bold-accents">
+        <div>
+          <b>Colour accents</b>
+          <p className="muted">Small touches of colour: folders and collections show theirs, and each kind of file gets a tint.</p>
+        </div>
+        <button className={`switch ${accents ? 'on' : ''}`} role="switch" aria-checked={accents} aria-label="Colour accents" onClick={() => setUi(BOLD_ACCENTS, accents ? '0' : '1')} />
+      </div>
+      <div className="set-row" data-sid="bold-metal">
+        <div>
+          <b>Moving metal</b>
+          <p className="muted">A slow metallic shimmer on the main buttons and on whatever is selected. In colour when colour accents are on.</p>
+        </div>
+        <button className={`switch ${metal ? 'on' : ''}`} role="switch" aria-checked={metal} aria-label="Moving metal" onClick={() => setUi(BOLD_METAL, metal ? '0' : '1')} />
+      </div>
+    </>
   );
 }
 

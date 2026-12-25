@@ -1,5 +1,5 @@
 /*
- * A document as it really looks, filling a tile (design C's Home): the PDF page you stopped on, the top of a note, a
+ * A document as it really looks, filling a tile (design C's Home, Recent in the Library): the PDF page you stopped on, the top of a note, a
  * notebook page with its handwriting, a picture. Notes and notebook pages are laid out at a fixed width and scaled, so
  * they look like small pages and not like small windows.
  */
@@ -27,21 +27,21 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-/** `onWide`: told once the page turned out to be wider than high (a slide), so Home can give it the wide place */
-export function PagePreview({ item, onWide }: { item: Item; onWide?: () => void }) {
+/** `first`: the first page instead of the one you stopped on. `onWide`: told once the page turned out to be wider than high (a slide), so Home can give it the wide place */
+export function PagePreview({ item, onWide, first }: { item: Item; onWide?: () => void; first?: boolean }) {
   const [ref, w] = useWidth();
   return (
     <div className={`pv k-${item.kind}`} ref={ref} aria-hidden="true">
-      {w > 0 && <Inside item={item} w={w} onWide={onWide} />}
+      {w > 0 && <Inside item={item} w={w} onWide={onWide} first={first} />}
     </div>
   );
 }
 
-function Inside({ item: i, w, onWide }: { item: Item; w: number; onWide?: () => void }) {
+function Inside({ item: i, w, onWide, first }: { item: Item; w: number; onWide?: () => void; first?: boolean }) {
   if (i.kind === 'note') return <NotePage item={i} w={w} />;
-  if (i.kind === 'pdf' && i.fileId) return previewSrc(i.fileId) ? <PdfPage fileId={i.fileId} page={i.page ?? 1} w={w} onWide={onWide} /> : <PdfThumb fileId={i.fileId} />;
+  if (i.kind === 'pdf' && i.fileId) return previewSrc(i.fileId) ? <PdfPage fileId={i.fileId} page={first ? 1 : (i.page ?? 1)} w={w} onWide={onWide} /> : <PdfThumb fileId={i.fileId} />;
   if (i.kind === 'image' && i.fileId) return <ImgThumb fileId={i.fileId} mime={i.mime} className="pv-img" />;
-  const sheet = i.kind === 'notebook' ? (i.sheets?.[(i.leftOff?.page ?? 1) - 1] ?? i.sheets?.[0]) : undefined;
+  const sheet = i.kind === 'notebook' ? ((first ? undefined : i.sheets?.[(i.leftOff?.page ?? 1) - 1]) ?? i.sheets?.[0]) : undefined;
   if (sheet) return <SheetPage sheet={sheet} w={w} />;
   return (
     <span className="pv-file">

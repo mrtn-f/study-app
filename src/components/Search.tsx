@@ -231,7 +231,7 @@ export function SpotlightProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
   const { data } = useStore();
   const nav = useNav();
-  const launcherStart = data.settings.design === 'launcher' && nav.page === 'start';
+  const launcherStart = data.settings.design === 'bold' && nav.page === 'start';
   const open = useCallback(() => {
     if (launcherStart) window.dispatchEvent(new Event('mystudy:focus-search'));
     else setShown(true);

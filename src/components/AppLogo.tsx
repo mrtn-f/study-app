@@ -67,7 +67,7 @@ export function LogoSettings() {
   return (
     <section className="set-group" id="app-logo" data-sid="app-logo">
       <h2>App logo</h2>
-      <p className="muted">Shown in the sidebar, beside the wordmark, on the browser tab and as the app's icon on your Mac (Dock and Finder) and on the iPad / iPhone home screen. At the top left of the app every μ logo is drawn in your theme’s colours; the pictures here, the browser tab and the app icon keep the original.</p>
+      <p className="muted">Shown in the sidebar, on the browser tab and as the app's icon on your Mac (Dock and Finder) and on the iPad / iPhone home screen. At the top left of the app every μ logo is drawn in your theme’s colours; the pictures here, the browser tab and the app icon keep the original.</p>
       {LOGO_GROUPS.map((g) => (
         <div key={g.id} className="logo-group">
           <p className="k">{g.label}</p>

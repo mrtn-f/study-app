@@ -40,13 +40,20 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
 ## Designs and themes (Settings → Design)
 
 **Design = layout only, theme = colours only**; every theme works in every design.
-`settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it) or `launcher`
-(**B** · Launcher, called C2 before Dec 2026: centred search, side tiles, Pick up / Up next, drifting colour blob `.sc-blob`). Design A has a start page toggle
+`settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it), `bold` (B, below) or `ribbed` (C, below). Design A has a start page toggle
 `settings.startStyle` = `cards` (start page **1**, default) | `sidebar` (start page **2**: own sidebar on the start page, no rail there; rail + file
-navigator elsewhere). Names shown to the user: designs **A / B**, start pages **1 / 2** (older notes say C2 for design B and B for start page 2). An old stored `design: 'glass'` (the very first design B) is read as A + `sidebar` + theme `glass`
+navigator elsewhere). Names shown to the user: designs **A / B / C**, start pages **1 / 2** (older notes say C2 for the old design B and B for start page 2). The old design B · Launcher (id `launcher`) is read as `bold`. An old stored `design: 'glass'` (the very first design B) is read as A + `sidebar` + theme `glass`
 (`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise). Set as `html[data-design]` / `html[data-start]`;
 layout variables and the start pages in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()`
 on them, tested), `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
+**Design B · Bold** (`settings.design = 'bold'`, Dec 2026, replaced B · Launcher; layout in `src/styles/bold.css`, comes with Espresso):
+one bar on the left holds menu and tree (`components/BoldShell.tsx`; the trees are design C's), the page goes edge to edge. The bar collapses to 76 px
+by itself (icons, due badges, folders as three letters: `shortName`) and opens over the page while pointed at or focused; the switch "Auto collapse" at its
+bottom keeps it open instead (`ui['bold.collapse']`). No file icons or kinds in its tree, file names stand further in than their folder (`--d` = depth).
+Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK) are printed in Archivo Black; the explorer is titled "Explorer" and shows only names.
+Options (Settings → Design, ⌘K, off by default): **Colour accents** (`ui['bold.accents']`, `html[data-accents]`: folder / collection dots and stacks, tinted kind words)
+and **Moving metal** (`ui['bold.metal']`, `html[data-metal]`: the open page's ring and "+ New" are `Liquid`, main buttons, ticks, switches and selected rows a CSS shimmer;
+silver, or the light's own colours with accents on; still with reduced motion). Home is the old centred page (`StartC`) until its redesign is picked.
 **Design C · Ribbed Glass** (`settings.design = 'ribbed'`, Dec 2026, from the "Ribbed Glass" draft; layout in `src/styles/ribbed.css`):
 one sidebar for everything (`components/SideShell.tsx`): Home, Library, Notes, Cards, Quizzes with due counts, below them a tree for the
 open page: files (Library, Home, Settings, Bin) and notes = `Navigator` with `embedded` (same drag, rename, menus; its find field is ⌘K
@@ -72,13 +79,13 @@ our variables, so bringing one over = copy its palette block + a `THEMES` entry 
 theme", "Start page 1 / 2", design switches. Demo build: the preview bar has A1 / A2 / B / C + a theme menu.
 **App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
 the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile, in the
-theme's colours); shown in the A rail, the start page 2 sidebar, beside the B wordmark, as the tab icon **and as the app icon**:
+theme's colours); shown in the A rail, the start page 2 sidebar, as the tab icon **and as the app icon**:
 Mac Dock + Finder (`electron/appIcon.ts` reads the logo from the data file at launch and on every change, PNGs in
 `build/app-icons/` shipped as extraResources), iPad / iPhone home screen (alternate icons `AppIcon-<id>.appiconset`,
 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS`, `src/native/appIcon.ts` → `AppIconBridge` in SceneDelegate.swift).
 The main icons (`build/icon.*`, `AppIcon`) are the default logo; the old ones are `build/icon*-classic.svg`. **After
 adding or changing a logo run `node scripts/app-icons.mjs`** (Playwright's Chromium) to make all icon pictures.
-At the top left (`LogoMark`: A rail, start page 2 sidebar, B wordmark) every μ logo is redrawn in the theme's logo tile colours
+At the top left (`LogoMark`: A rail, start page 2 sidebar) every μ logo is redrawn in the theme's logo tile colours
 `--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`, light colours →
 see-through ink, Night μ / μ flashcards cut out with masks); the picker, tab icon and app icons keep the originals. A new
 logo file needs an entry there too.
@@ -87,14 +94,13 @@ logo file needs an entry there too.
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
 A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
 note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
-Design B always opens on the search page; hovering the `mystudy` wordmark shows a live mini preview of the other page
-(search page ↔ last other page, `lastOther` in nav.tsx) growing from the cursor, a click switches. Start page 2: moving between the
+Start page 2: moving between the
 start page and the rest morphs the sidebar into the rail (View Transitions, `show()` in nav.tsx, names in features.css).
 
 ## Search + actions (⌘K)
 
-- One search for every design: `src/components/Search.tsx` (`SearchBox`: design B's start-page bar, and the ⌘K spotlight
-  in A and on B's other pages; Search buttons at the bottom of the rail / start page 2 sidebar / B top bar). Ranking + filters in
+- One search for every design: `src/components/Search.tsx` (`SearchBox`: the field on design B's Home, and the ⌘K spotlight
+  everywhere else; Search buttons in the rail, the start page 2 sidebar and the bars of B and C). Ranking + filters in
   `src/lib/search.ts`: All / Pages / Files / Sets / Actions, Tab / ⇧Tab cycle, ⌥1–5 pick one, `>` prefix = actions. The star on an action row
   makes it a favourite. Actions that act on the editor in use (inline math, math block, highlight) go through
   `src/lib/editorBus.ts`.
@@ -343,9 +349,12 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   crossing the edge breaks the surface only there (a dent + a short ripple, computed from time); a quick pass reverses
   before it finishes. No Bin button in the navigator (the Bin is in the rail / sidebar); the Library says "+ File".
   Deleting asks first (`confirmDialog`).
+- **Library start page** (`pages/Library.tsx`): title, "+ New" (page, notebook, folder, import; `NewFileMenu`) and Import; **Recent** (`LibraryRecent.tsx`,
+  prefs in `lib/homePrefs.ts`) as cards, list or first pages (`ui['lib.recentView']`), in one row sideways or two rows down (`ui['lib.recentRows']`);
+  the explorer fills the rest of the page and scrolls inside its dashed outline.
 - **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
-  shared with the connector's `library_organize`): breadcrumb (drop target) and new-item buttons on the first row, sort,
-  view and search on the row below, list / grid / large previews like the Bin (`ui['fx.view']`, `fx.sort`). One click
+  shared with the connector's `library_organize`): one bar: breadcrumb (drop target), search in the middle, sort, view
+  and one + (page, notebook, folder, import) at the right; list / grid / large previews like the Bin (`ui['fx.view']`, `fx.sort`). One click
   opens a folder (⌘-click / right-click selects it), a double-click a file. The folder shown is component state, so
   leaving the Library returns it to the top. The file window has a faint dashed outline (accent while dragging onto it).
   Search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V, ⌘D duplicate ("… copy" names), drag
@@ -408,6 +417,9 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
+- **Notes start page** (`pages/Pages.tsx`): only the title, a Select icon and a settings wheel (`notes/NotesPrefs.tsx`, also Settings → Notes): headlines only
+  (big) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
+  Dropping files or text anywhere on the page and ⌘V outside a field add notes (`notes/PageDrop.tsx`; files go through the import window).
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
 - **Several notes** (`notes/Selection.tsx`, one shared selection): ⌘-click / ⇧-click or the Select button on the Notes
