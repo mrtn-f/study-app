@@ -32,6 +32,12 @@ import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
 import { exportName, notebookPdf } from '../src/lib/nbExport';
 import { pdfWithWorkspace } from '../src/lib/pdfExport';
 import { itemsWith, packStudyFile, STUDY_EXT } from '../src/lib/studyFile';
+import { importFolder } from '../src/lib/explorer';
+import { syncUniTasks } from '../server/calendar';
+import { pullUni } from '../src/lib/uniLinks';
+import { addStudyFile, connectedTo, extrasFor, readStudyFile } from '../src/lib/studyFile';
+import { STUDY_IDS } from '../src/lib/studyIds';
+import { storePicture, storePictures } from './images';
 import { sidebarIds } from '../src/lib/sidebarNotes';
 import { onWhat } from '../src/lib/comments';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -40,7 +46,7 @@ import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
 import { sortPinned } from '../src/lib/notes';
 import { fetchCloudFile, syncStatus } from '../server/sync';
-import { binList, binMove, binRestore, commentsChange, libraryOrganize, notesBulk, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, quizDelete, quizRead, quizUpdate, supersetManage, TEMP_LABELS, type Out } from './tools';
+import { binList, binMove, binRestore, commentsChange, libFolder, libraryOrganize, notesBulk, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, placePictures, quizDelete, quizRead, quizUpdate, reviewNote, supersetManage, TEMP_LABELS, uniChange, type Out, type Picture } from './tools';
 
 /** what Claude should know about MyStudy before using the tools — keep in step with the app (see CLAUDE.md) */
 /** "· left off page 12 (middle), 2 h ago" (lib/leftOff.ts) */
@@ -201,25 +207,36 @@ sidebars and collections, panels, views) are per device: sync carries only conte
 In the app, ⌘F finds (and ⇧⌘H replaces) text in the open note, page or PDF; to change words across many notes from
 here, read and write the notes instead.
 
+Uni tasks and review status: a document can be "to review" (it then shows in Up next). It can also be linked to a uni task of
+MyCalendar, the user's calendar app: it is to review while the task is active there; "Reviewed" in the app checks the task off (with
+several files on one task, once all are reviewed), and checking the task off in MyCalendar clears the status. Use uni_tasks to list the
+open tasks, link documents (e.g. the slides and the note of a lecture to "Rework lecture 5") and set the status. When you import lecture material and an
+open uni task clearly belongs to it, offer to link it. Mark something reviewed only when the user says so.
+
+Pictures: place them in notes, PDF workspaces and notebooks with images_place, or write ![Header](/full/path.png) in the Markdown of
+a note, card or quiz question; pictures on this Mac are copied into the app and get a "file:<id>" source.
+
+Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a tool takes a Library folder (created by the import tools).
+
+Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
+in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
+
 Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
 the current data as a backup first.`;
 
 const server = new McpServer({ name: 'my-study', version: '0.3.0' }, { instructions: INSTRUCTIONS });
+/** what went wrong beside the result */
+const left = (p: string[]) => (p.length ? `\nNote: ${p.join('; ')}` : '');
 const text = (t: string) => ({ content: [{ type: 'text' as const, text: t }] });
 
-function folderByName(d: Dataset, name: string | undefined): { d: Dataset; id: string | null } {
-  if (!name?.trim()) return { d, id: null };
-  const f = d.folders.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
-  if (f) return { d, id: f.id };
-  const nf = { id: uid('f'), name: name.trim(), parentId: null, color: DECK_COLORS[d.folders.length % DECK_COLORS.length], createdAt: Date.now() };
-  return { d: { ...d, folders: [...d.folders, nf] }, id: nf.id };
-}
-
 /** create or replace a note by title; returns the item */
-function upsertNote(d: Dataset, title: string, markdown: string, folderId: string | null): { d: Dataset; item: Item } {
+function upsertNote(d: Dataset, title: string, markdown: string, folderId: string | null, pages = false): { d: Dataset; item: Item } {
   const now = Date.now();
-  const existing = d.items.find((i) => i.kind === 'note' && i.title.toLowerCase() === title.trim().toLowerCase());
+  // with a folder given, a note of the same name in another folder is a different one ("Lecture 1" of two courses)
+  const existing = d.items.find(
+    (i) => i.kind === 'note' && (i.space === 'pages') === pages && i.title.toLowerCase() === title.trim().toLowerCase() && (!folderId || !i.folderId || i.folderId === folderId),
+  );
   if (existing) {
     const item = { ...existing, content: markdown, updatedAt: now, folderId: existing.folderId ?? folderId };
     return { d: { ...d, items: d.items.map((i) => (i.id === item.id ? item : i)) }, item };
@@ -249,7 +266,7 @@ server.registerTool(
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
       const kept = (i.foldLocks ?? []).map((k) => k.replace(/^H\d:/, '').replace(/:\d+$/, ''));
       const cm = (i.comments ?? []).filter((c) => !c.resolved).length;
-      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${i.kind === 'pdf' && pdfCounts(i) ? ` · ${pdfCounts(i)}` : ''}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}${leftOffNote(i)}`);
+      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${i.kind === 'pdf' && pdfCounts(i) ? ` · ${pdfCounts(i)}` : ''}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}${reviewNote(i)}${leftOffNote(i)}`);
     }
     const starred = [...lib.filter((f) => f.starred).map((f) => `${fpath(f.id)} (folder, ${f.id})`), ...d.items.filter((i) => i.space !== 'pages' && i.starred).map((i) => `${i.title} (${i.id})`)];
     if (starred.length) lines.push('', '## Library favourites (starred)', ...starred.map((x) => `- ${x}`));
@@ -257,6 +274,7 @@ server.registerTool(
     const pages = d.items.filter((x) => x.space === 'pages' && !x.draft);
     const pinRank = new Map(sortPinned(pages).map((x, k) => [x.id, k + 1]));
     if (pages.length) lines.push('', '## Notes section (quick notes; several at once: notes_bulk)', ...pages.map((i) => `- ${i.title} (${i.id}) · collection ${folder(i.folderId)}${i.pinned ? ` · pinned #${pinRank.get(i.id)}` : ''}${i.expiresAt ? ' · temporary' : ''}${i.wide ? ' · full width' : ''}${leftOffNote(i)}${i.comments?.some((c) => !c.resolved) ? ` · ${i.comments.filter((c) => !c.resolved).length} open comment(s)` : ''}`));
+    lines.push('', `Open uni tasks in MyCalendar: ${d.uniTasks?.length ?? 0} (uni_tasks lists them and links documents to them).`);
     const opts = (o: string) => {
       const t = optionsSummary(d, o);
       return t ? ` · own review options: ${t}` : '';
@@ -345,7 +363,7 @@ server.registerTool(
         .optional()
         .describe('With anki_file: import nothing, but give the sounds in this package back to cards imported from it before MyStudy kept audio (matched by their text; only cards without any audio change)'),
       title: z.string().optional().describe('Set title (overrides "deck:" in the front matter)'),
-      folder: z.string().optional().describe('Library folder name (created if missing)'),
+      folder: z.string().optional().describe('Library folder: a path like "Uni / Masters / Algebra" (created if missing) or the name of an existing folder'),
       lecture: z
         .object({ title: z.string(), markdown: z.string().describe('The lecture note in Markdown; use ## headings for the sections the cards link to') })
         .optional()
@@ -358,6 +376,7 @@ server.registerTool(
   },
   async (a) => {
     let parsed: ParseResult;
+    const picProblems: string[] = [];
     if (a.anki_file) {
       const path = a.anki_file.trim().replace(/^~(?=$|\/)/, homedir());
       if (!existsSync(path)) return text(`No file at ${path}.`);
@@ -405,12 +424,18 @@ server.registerTool(
       }
       parsed = ankiToParsed(pkg, layouts, (n) => stored.get(n));
       if (!parsed.meta.deck) parsed.meta.deck = path.split('/').pop()!.replace(/\.(apkg|colpkg)$/i, '');
-    } else if (a.cards) parsed = a.format === 'csv' ? parseCardCsv(a.cards) : parseCardMarkdown(a.cards);
+    } else if (a.cards) {
+      const pics = await storePictures(a.cards);
+      picProblems.push(...pics.problems);
+      parsed = a.format === 'csv' ? parseCardCsv(pics.md) : parseCardMarkdown(pics.md);
+    }
     else return text('Pass the cards (Card Markdown or CSV) or an anki_file.');
     if (!parsed.cards.length) return text(`Nothing imported. Problems:\n${parsed.errors.map((e) => `- line ${e.line}: ${e.message}`).join('\n')}`);
     let summary = '';
+    const lecture = a.lecture ? await storePictures(a.lecture.markdown) : undefined;
+    if (lecture) picProblems.push(...lecture.problems);
     update((d0) => {
-      let { d, id: folderId } = folderByName(d0, a.folder ?? parsed.meta.folder);
+      let { d, id: folderId } = importFolder(d0, a.folder ?? parsed.meta.folder);
       let groupId: string | null = null;
       if (a.superset?.trim()) {
         const g = ensureGroupPath(d, a.superset);
@@ -419,7 +444,7 @@ server.registerTool(
       }
       let sourceItemId: string | undefined;
       if (a.lecture) {
-        const r = upsertNote(d, a.lecture.title, a.lecture.markdown, folderId);
+        const r = upsertNote(d, a.lecture.title, lecture!.md, folderId);
         d = r.d;
         sourceItemId = r.item.id;
       } else if (a.source_note) sourceItemId = findItem(d, a.source_note)?.id;
@@ -443,29 +468,30 @@ server.registerTool(
       };
     });
     const warn = parsed.errors.length ? `\nSkipped / problems:\n${parsed.errors.map((e) => `- line ${e.line}: ${e.message}`).join('\n')}` : '';
-    return text(summary + ' It shows up in the app within a few seconds.' + warn);
+    return text(summary + ' It shows up in the app within a few seconds.' + left(picProblems) + warn);
   },
 );
 
 server.registerTool(
   'notes_import_markdown',
   {
-    description: 'Create (or replace, by title) a note in MyStudy from Markdown — e.g. lecture notes. Use ## headings for sections; flashcards can link to them with @source [[Title#Heading]].',
+    description: 'Create (or replace, by title) a note in MyStudy from Markdown — e.g. lecture notes. Pictures on this Mac can be written as ![Header](/full/path.png); they are stored in the app. Use ## headings for sections; flashcards can link to them with @source [[Title#Heading]].',
     inputSchema: {
       title: z.string(),
       markdown: z.string(),
-      folder: z.string().optional().describe('Library folder name (created if missing); ignored for Pages'),
+      folder: z.string().optional().describe('Library folder: a path like "Uni / Masters / Algebra" (created if missing) or the name of an existing folder; ignored for Pages'),
       space: z.enum(['library', 'pages']).optional().describe('library (default) = course material; pages = a quick note in the Pages section'),
     },
   },
   async (a) => {
     let msg = '';
+    const pics = await storePictures(a.markdown);
     update((d0) => {
       const pagesSpace = a.space === 'pages';
-      const { d, id } = pagesSpace ? { d: d0, id: null } : folderByName(d0, a.folder);
-      const r = upsertNote(d, a.title, a.markdown, id);
+      const { d, id } = pagesSpace ? { d: d0, id: null } : importFolder(d0, a.folder);
+      const r = upsertNote(d, a.title, pics.md, id, pagesSpace);
       if (pagesSpace) r.d.items = r.d.items.map((i) => (i.id === r.item.id ? { ...i, space: 'pages' as const } : i));
-      msg = `Note "${r.item.title}" saved (${r.item.id}) with ${headingsOf(a.markdown).length} sections.`;
+      msg = `Note "${r.item.title}" saved (${r.item.id})${r.item.space === 'pages' ? '' : ` in ${folderPath(r.d, r.item.folderId).map((f) => f.name).join(' / ') || 'the Library top level'}`} with ${headingsOf(a.markdown).length} sections${pics.stored ? ` and ${pics.stored} stored pictures` : ''}.${left(pics.problems)}`;
       return r.d;
     });
     return text(msg);
@@ -521,6 +547,7 @@ server.registerTool(
   },
   async (a) => {
     let msg = '';
+    const pics = await storePictures(a.markdown);
     update((d0) => {
       let d = d0;
       let cid: string | null = null;
@@ -536,9 +563,9 @@ server.registerTool(
       const now = Date.now();
       const old = d.items.find((i) => i.space === 'pages' && i.title.toLowerCase() === a.title.trim().toLowerCase());
       const item: Item = old
-        ? { ...old, content: a.markdown, folderId: cid ?? old.folderId, pinned: a.pinned ?? old.pinned, wide: a.wide ?? old.wide, updatedAt: now }
-        : { id: uid('n'), kind: 'note', space: 'pages', title: a.title.trim(), folderId: cid, content: a.markdown, pinned: a.pinned || undefined, wide: a.wide || undefined, createdAt: now, updatedAt: now };
-      msg = `Note "${item.title}" ${old ? 'updated' : 'added'} in Notes${a.collection ? ` (collection ${a.collection.trim()})` : ''}.`;
+        ? { ...old, content: pics.md, folderId: cid ?? old.folderId, pinned: a.pinned ?? old.pinned, wide: a.wide ?? old.wide, updatedAt: now }
+        : { id: uid('n'), kind: 'note', space: 'pages', title: a.title.trim(), folderId: cid, content: pics.md, pinned: a.pinned || undefined, wide: a.wide || undefined, createdAt: now, updatedAt: now };
+      msg = `Note "${item.title}" ${old ? 'updated' : 'added'} in Notes${a.collection ? ` (collection ${a.collection.trim()})` : ''}.${left(pics.problems)}`;
       return { ...d, items: old ? d.items.map((i) => (i.id === item.id ? item : i)) : [...d.items, item] };
     });
     return text(msg);
@@ -755,16 +782,17 @@ server.registerTool(
       quiz: z.string().describe('The questions in MyStudy Card Markdown (see flashcards_format_guide); "deck:" in the front matter = quiz title'),
       title: z.string().optional(),
       documents: z.array(z.string()).optional().describe('Titles or ids of the notes / PDFs the quiz is about'),
-      folder: z.string().optional().describe('Library folder to file it under (default: the common folder of the documents)'),
+      folder: z.string().optional().describe('Library folder (path or name) to file it under (default: the common folder of the documents)'),
     },
   },
   async (a) => {
     let msg = '';
+    const pics = await storePictures(a.quiz);
     update((d) => {
       const sources = (a.documents ?? []).map((r) => findItem(d, r)).filter((i): i is Item => !!i);
       const missing = (a.documents ?? []).filter((r) => !findItem(d, r));
-      const folderId = a.folder ? (d.folders.find((f) => f.name.toLowerCase() === a.folder!.trim().toLowerCase() && f.space !== 'pages')?.id ?? undefined) : undefined;
-      const { quiz, errors } = quizFromMarkdown(d, a.quiz, { sources, title: a.title, folderId, origin: 'Claude connector' });
+      const folderId = a.folder ? libFolder(d, a.folder).hit?.id : undefined;
+      const { quiz, errors } = quizFromMarkdown(d, pics.md, { sources, title: a.title, folderId, origin: 'Claude connector' });
       if (!quiz.questions.length) {
         msg = `Nothing created — no questions found. Problems:\n${errors.map((e) => `- line ${e.line}: ${e.message}`).join('\n')}`;
         return d;
@@ -772,7 +800,8 @@ server.registerTool(
       msg =
         `Quiz "${quiz.title}" created with ${quiz.questions.length} questions, filed under ${folderPath(d, quiz.folderId).map((f) => f.name).join(' / ') || 'no folder'}.` +
         (missing.length ? ` Not found (not linked): ${missing.join(', ')}.` : '') +
-        (errors.length ? `\nSkipped:\n${errors.map((e) => `- line ${e.line}: ${e.message}`).join('\n')}` : '');
+        (errors.length ? `\nSkipped:\n${errors.map((e) => `- line ${e.line}: ${e.message}`).join('\n')}` : '') +
+        left(pics.problems);
       return { ...d, quizSets: [...d.quizSets, quiz] };
     });
     return text(msg);
@@ -804,13 +833,21 @@ server.registerTool(
       quiz: z.string().describe('Title or id'),
       rename: z.string().optional(),
       description: z.string().optional(),
-      folder: z.string().optional().describe('Library folder name or id; "" = no folder'),
+      folder: z.string().optional().describe('Library folder path, name or id; "" = no folder'),
       documents: z.array(z.string()).optional().describe('Titles or ids of the notes / PDFs it covers (replaces the list)'),
       add_questions: z.string().optional().describe('Card Markdown questions to append'),
       replace_questions: z.string().optional().describe('Card Markdown that replaces every question'),
     },
   },
-  async (a) => change((d) => quizUpdate(d, a)),
+  async (a) => {
+    const add = a.add_questions && (await storePictures(a.add_questions));
+    const all = a.replace_questions && (await storePictures(a.replace_questions));
+    const problems = [...(add ? add.problems : []), ...(all ? all.problems : [])];
+    return change((d) => {
+      const r = quizUpdate(d, { ...a, ...(add ? { add_questions: add.md } : {}), ...(all ? { replace_questions: all.md } : {}) });
+      return { ...r, msg: r.msg + left(problems) };
+    });
+  },
 );
 
 server.registerTool(
@@ -834,7 +871,7 @@ server.registerTool(
       sidebar: z.boolean().optional().describe('true = add it to the ⌘N sidebar (numbered notes beside the app), false = take it off'),
       collection: z.string().optional().describe('Collection name; "" = no collection'),
       temporary: z.string().optional().describe(`One of ${TEMP_LABELS.map((l) => `"${l}"`).join(', ')}, or "keep"`),
-      copy_to_library: z.string().optional().describe('Library folder name or id to copy it into ("" = Library top level); the copy is independent'),
+      copy_to_library: z.string().optional().describe('Library folder path, name or id to copy it into ("" = Library top level); the copy is independent'),
     },
   },
   async (a) => change((d) => pageOrganize(d, a)),
@@ -936,7 +973,6 @@ server.registerTool(
     const i = findItem(d, a.pdf);
     if (!i || i.kind !== 'pdf') return text(`No PDF called "${a.pdf}". Use study_overview to see the PDFs.`);
     const title = exportName(i.title.replace(/\.pdf$/i, ''));
-    const left = (p: string[]) => (p.length ? `\nNote: ${p.join('; ')}` : '');
     try {
       if (a.format === 'mystudy') {
         const { bytes, problems } = await packStudyFile(itemsWith(i, d.items), storedFile);
@@ -1022,6 +1058,135 @@ server.registerTool(
     },
   },
   async (a) => (a.action === 'read' ? text(pdfWorkspace(readData(), a).msg) : change((d) => pdfWorkspace(d, a))),
+);
+
+server.registerTool(
+  'images_place',
+  {
+    description:
+      'Place pictures in a document of MyStudy: in a note (below a heading or paragraph, or at the end; single or as a gallery), as picture cards on a PDF\'s workspace, or on a page of a notebook. Each picture is a full path on this Mac ("~" works), an https address or a data: URL (PNG, JPEG, GIF, WebP) and is copied into the app. When writing a whole note, ![Header](/full/path.png) in its Markdown does the same.',
+    inputSchema: {
+      document: z.string().describe('Title or id of the note, PDF or notebook'),
+      images: z
+        .array(z.object({ source: z.string().describe('Full path, https address or data: URL'), header: z.string().optional(), caption: z.string().optional() }))
+        .min(1)
+        .max(50),
+      after: z.string().optional().describe('Notes: the heading to put them below, or words of the paragraph to put them after (default: at the end)'),
+      gallery: z.enum(['s', 'm', 'l']).optional().describe('Notes: as a gallery with small / medium / large previews'),
+      width: z.number().min(40).max(2000).optional().describe('Notes: shown this many px wide (not in a gallery)'),
+      group: z.string().optional().describe('PDFs: name or id of the workspace group they join (made if missing)'),
+      page: z.number().int().min(1).optional().describe('Notebooks: the page (default 1)'),
+      x: z.number().min(0).max(1).optional().describe('Notebooks: left edge, 0–1 of the page width (default 0.1)'),
+      y: z.number().min(0).max(1).optional().describe('Notebooks: top edge, 0–1 of the page height (default 0.08)'),
+      w: z.number().min(0.05).max(1).optional().describe('Notebooks: width, 0–1 of the page width (default 0.5)'),
+    },
+  },
+  async ({ images, ...a }) => {
+    // look for the place first, so nothing is stored for a document that isn't there
+    const probe = placePictures(readData(), a, []);
+    if (!/^0 pictures/.test(probe.msg)) return text(probe.msg);
+    const pics: Picture[] = [];
+    const problems: string[] = [];
+    for (const i of images) {
+      try {
+        pics.push({ ...(await storePicture(i.source)), header: i.header, caption: i.caption });
+      } catch (e) {
+        problems.push(`${i.source.slice(0, 80)}: ${(e as Error).message}`);
+      }
+    }
+    if (!pics.length) return text(`No picture placed.${left(problems)}`);
+    return change((d) => {
+      const r = placePictures(d, a, pics);
+      return { ...r, msg: r.msg + left(problems) };
+    });
+  },
+);
+
+/** MyCalendar's uni tasks as they are now; what was reviewed here is checked off there */
+const withUni = (d: Dataset) => {
+  const r = syncUniTasks(d.items);
+  return { d: r ? pullUni(d, r.tasks) : d, ticked: r?.ticked ?? [], connected: !!r };
+};
+
+server.registerTool(
+  'uni_tasks',
+  {
+    description:
+      'Link documents to the uni tasks of MyCalendar and set their review status. "list" shows the open uni tasks and the documents to review; "link" / "unlink" connects documents with a task: they are "to review" while the task is active, and once all files of a task are reviewed it is checked off in MyCalendar; "mark_for_review" sets the status without a task; "mark_reviewed" clears it and checks the linked tasks off (only when the user says they reviewed it).',
+    inputSchema: {
+      action: z.enum(['list', 'link', 'unlink', 'mark_for_review', 'mark_reviewed']),
+      documents: z.array(z.string()).optional().describe('Titles or ids of notes, PDFs, notebooks or files'),
+      task: z.string().optional().describe('link / unlink: title or id of the uni task (see "list")'),
+      course: z.string().optional().describe('The course, when several tasks have the same title'),
+    },
+  },
+  async (a) => {
+    const now = withUni(readData());
+    if (a.action === 'list') return text(`${uniChange(now.d, a).msg}${now.connected ? '' : left(['MyCalendar was not found on this Mac, the list may be old'])}`);
+    return change((d) => {
+      const r = uniChange(withUni(d).d, a);
+      const after = withUni(r.d);
+      return { d: after.d, msg: `${r.msg}${after.ticked.length ? ` Checked off in MyCalendar: ${after.ticked.join(', ')}.` : ''}` };
+    });
+  },
+);
+
+server.registerTool(
+  'bundle_export',
+  {
+    description:
+      'Save documents together with the flashcard sets and quizzes made from them as one MyStudy file (.mystudy) on this Mac, like "Export as a bundle" in the app. Importing it (Library → Import, or bundle_import) restores everything with the links between them; review dates and results are left out. Writes to ~/Downloads unless "to" names a folder.',
+    inputSchema: {
+      documents: z.array(z.string()).min(1).describe('Titles or ids of Library documents'),
+      flashcards: z.boolean().optional().describe('Include the linked flashcard sets; default true'),
+      quizzes: z.boolean().optional().describe('Include the linked quizzes; default true'),
+      to: z.string().optional().describe('Folder to write into (default ~/Downloads); "~" works'),
+    },
+  },
+  async (a) => {
+    const d = readData();
+    const missing = a.documents.filter((r) => !findItem(d, r));
+    if (missing.length) return text(`Nothing exported. Not found: ${missing.join(', ')}.`);
+    const main = [...new Set(a.documents.map((r) => findItem(d, r)!))];
+    const items = [...new Set([...main, ...main.flatMap((i) => itemsWith(i, d.items))])];
+    const c = connectedTo(d, main.map((i) => i.id));
+    const decks = a.flashcards === false ? [] : c.decks;
+    const quizzes = a.quizzes === false ? [] : c.quizzes;
+    const { bytes, problems } = await packStudyFile(items, storedFile, extrasFor(d, items, { deckIds: decks.map((k) => k.id), quizIds: quizzes.map((z) => z.id) }));
+    const name = exportName(main[0].title.replace(/\.pdf$/i, '')) + (main.length > 1 ? ` and ${main.length - 1} more` : '');
+    return text(`Saved ${saveExport(a.to, name, STUDY_EXT, bytes)}: ${items.map((i) => i.title).join(', ')}${decks.length ? ` · sets: ${decks.map((k) => k.title).join(', ')}` : ''}${quizzes.length ? ` · quizzes: ${quizzes.map((z) => z.title).join(', ')}` : ''}.${left([...new Set(problems)])}`);
+  },
+);
+
+server.registerTool(
+  'bundle_import',
+  {
+    description: 'Import a MyStudy file (.mystudy) from this Mac: its documents, and for a bundle its folders, flashcard sets and quizzes, linked as they were. Everything is added as new, nothing is replaced.',
+    inputSchema: {
+      file: z.string().describe('Path of the .mystudy file; "~" works'),
+      folder: z.string().optional().describe('Library folder path to put it in (created if missing; default: top level)'),
+    },
+  },
+  async (a) => {
+    const path = a.file.trim().replace(/^~(?=$|\/)/, homedir());
+    if (!existsSync(path)) return text(`No file at ${path}.`);
+    try {
+      const bytes = new Uint8Array(readFileSync(path));
+      // checks it before a folder is made or anything is stored
+      await readStudyFile(bytes, (k) => uid(STUDY_IDS[k]), null);
+      const target = importFolder(readData(), a.folder);
+      const s = await readStudyFile(bytes, (k) => uid(STUDY_IDS[k]), target.id);
+      mkdirSync(FILES_DIR, { recursive: true });
+      for (const f of s.files) writeFileSync(join(FILES_DIR, f.id), await f.bytes());
+      const made = target.d.folders;
+      return change((d) => ({
+        d: addStudyFile({ ...d, folders: [...d.folders, ...made.filter((f) => !d.folders.some((x) => x.id === f.id))] }, s),
+        msg: `Imported ${s.items.map((i) => i.title).join(', ')}${s.extras.decks.length ? ` · sets: ${s.extras.decks.map((k) => k.title).join(', ')}` : ''}${s.extras.quizSets.length ? ` · quizzes: ${s.extras.quizSets.map((z) => z.title).join(', ')}` : ''}.`,
+      }));
+    } catch (e) {
+      return text(`Couldn't import it: ${(e as Error).message}`);
+    }
+  },
 );
 
 await server.connect(new StdioServerTransport());

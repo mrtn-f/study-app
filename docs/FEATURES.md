@@ -361,7 +361,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - **"+ File"** (`NewFileMenu.tsx`): Page / Notebook / Import a PDF / other files; opens at once, a page with its title
   selected (`focusPageTitle` in NoteView). Closing the tab of an untouched new file removes it (`isUntouchedNew`, in
   `close` of workspace.tsx). Clicking a tab reveals its file in the navigator (`revealInNavigator`); the ⋯ in a
-  window's tab bar is the document menu (`DocMenu.tsx`: show, rename, duplicate, move, export, review, close, delete).
+  window's tab bar is the document menu (`DocMenu.tsx`: show, rename, duplicate, move, export, review, uni task, bundle, close, delete); the share button beside it opens `notes/ShareMenu.tsx`.
 - **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
   subfolders (kept as folders) or only their direct files, destination picker; card files go to Flashcards → New cards → Import.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
@@ -628,6 +628,25 @@ reopens it (`AskOpen.thread`); an AI comment lists its follow-ups under the firs
 `askSummaryPrompt` in server/claude.ts; the demo answers with `sampleAnswer`; the device says "runs on your Mac".
 Card Markdown: `@ask` / `@answer` lines (`toCardMarkdown(…, {asks})`; set download asks first via `chooseDialog`; the
 deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContext`) / "… the selection".
+
+## Review status and uni tasks
+
+- A document is **to review** (`toReview` in `lib/uniLinks.ts`) when it is marked by hand (`reviewDue`) or linked to a uni task that is on
+  MyCalendar's active list (`Item.uniTasks`; passive, finished and deleted tasks don't count). It then shows in Up next. The chip in a
+  page's toolbar, or in the tab bar for other files, marks it reviewed; the toast has Undo.
+- Linking: `openUniLink(ids)` from the document menu, the explorer's right-click menu (several files too) and ⌘K.
+- Reviewing sets `done` + `pending: 'done'` on the links. `GET /api/calendar/uni` (`syncUniTasks`) writes pending changes into MyCalendar's
+  file (`pushUni`) and returns its tasks; the app takes them in with `pullUni` (`UniSync`: start, every minute, window focus, after a review). A task with
+  several files is ticked once all are reviewed. Ticking / reopening it in MyCalendar does the same to its files.
+- `Dataset.uniTasks` = the open tasks as the Mac last saw them, so the iPad / iPhone can link too; reviews made there reach
+  MyCalendar when they sync to the Mac (the server also pushes every minute while no window is open).
+
+## Bundles
+
+- `BundleExport.tsx`: documents (and whole folders) with the sets and quizzes that lead to them as one `.mystudy` file. From the share and
+  document menus, the explorer (right-click, or Export… in the selection bar) and ⌘K. Sets keep their superset path and start without
+  review dates; results, review marks and uni links stay out. Importing (`addStudyFile`) gives everything new ids and keeps the links.
+- A file with only documents stays format version 1, a bundle is version 2 (older app versions say so instead of dropping the cards).
 
 ## MyCalendar link
 

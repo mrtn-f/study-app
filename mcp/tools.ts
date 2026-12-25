@@ -1,7 +1,7 @@
 /*
  * Pure dataset changes behind the connector's tools for quizzes, the Notes section (Pages), the Bin, supersets and
  * Library files and folders (library_organize), comments beside notes and PDFs (comments) and the workspace of a PDF
- * (pdf_workspace).
+ * (pdf_workspace), pictures in documents (images_place) and MyCalendar's uni tasks (uni_tasks).
  * mcp/server.ts wires them to MCP tools; tests/connector.test.ts covers them. Each returns the new dataset (unchanged
  * when nothing could be done) and the message Claude gets back.
  */
@@ -13,12 +13,13 @@ import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
 import { decksInGroup, ensureGroupPath, groupPath, moveGroup, pathLabel, removeGroup, setActive } from '../src/lib/supersets';
 import { folderPath, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
 import { uid } from '../src/lib/ids';
+import { linkLabel, linkTask, markForReview, markReviewed, toReview, unlinkTask } from '../src/lib/uniLinks';
 import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
 import { setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
 import { addLink, boardOf, boardPatch, CARD_COLORS, endLabel, LINK_COLORS, marksInOrder, membersOf, workspaceMarkdown } from '../src/lib/pdfWorkspace';
 import { DECK_COLORS } from '../src/lib/palette';
 import { placePinned, sortPinned } from '../src/lib/notes';
-import { copyEntries, moveEntries, renameEntry, setStar, type Picked } from '../src/lib/explorer';
+import { copyEntries, ensureLibraryPath, findLibraryPath, moveEntries, renameEntry, setStar, type Picked } from '../src/lib/explorer';
 
 export interface Out {
   d: Dataset;
@@ -100,12 +101,7 @@ export function quizUpdate(d: Dataset, a: QuizChange): Out {
       next.folderId = null;
       done.push('filed under no folder');
     } else {
-      const f = pick(
-        d.folders.filter((x) => x.space !== 'pages'),
-        a.folder,
-        (x) => x.name,
-        'Library folder',
-      );
+      const f = libFolder(d, a.folder);
       if (f.hit) {
         next.folderId = f.hit.id;
         done.push(`filed under ${fpath(d, f.hit.id)}`);
@@ -259,12 +255,7 @@ export function pageOrganize(d0: Dataset, a: PageChange, now = Date.now()): Out 
   if (a.copy_to_library !== undefined) {
     let folderId: string | null = null;
     if (a.copy_to_library.trim()) {
-      const f = pick(
-        d.folders.filter((x) => x.space !== 'pages'),
-        a.copy_to_library,
-        (x) => x.name,
-        'Library folder',
-      );
+      const f = libFolder(d, a.copy_to_library);
       if (!f.hit) return { d: d0, msg: f.err! };
       folderId = f.hit.id;
     }
@@ -406,27 +397,11 @@ export interface LibraryChange {
 }
 
 /** a Library folder by id, exact path ("Uni / Algebra") or unique name */
-function libFolder(d: Dataset, ref: string): { hit?: Folder; err?: string } {
+export function libFolder(d: Dataset, ref: string): { hit?: Folder; err?: string } {
   const lib = d.folders.filter((f) => f.space !== 'pages');
-  const byPath = lib.find((f) => lc(fpath(d, f.id)) === lc(ref.replace(/\s*\/\s*/g, ' / ')));
+  const byPath = findLibraryPath(d, ref);
   if (byPath) return { hit: byPath };
   return pick(lib, ref, (f) => f.name, 'Library folder');
-}
-
-/** a Library folder path, created as needed; "" = top level */
-export function ensureLibraryPath(d: Dataset, path: string): { d: Dataset; id: string | null } {
-  let parent: string | null = null;
-  let out = d;
-  for (const name of path.split('/').map((x) => x.trim()).filter(Boolean)) {
-    const hit = out.folders.find((f) => f.space !== 'pages' && f.parentId === parent && lc(f.name) === lc(name));
-    if (hit) parent = hit.id;
-    else {
-      const f: Folder = { id: uid('f'), name, parentId: parent, color: DECK_COLORS[out.folders.length % DECK_COLORS.length], createdAt: Date.now() };
-      out = { ...out, folders: [...out.folders, f] };
-      parent = f.id;
-    }
-  }
-  return { d: out, id: parent };
 }
 
 export function libraryOrganize(d0: Dataset, a: LibraryChange): Out {
@@ -610,17 +585,191 @@ export function pdfWorkspace(d: Dataset, a: PdfWorkspaceChange): Out {
   if (!body) return { d, msg: 'Pass the card\'s text as "text".' };
   const to = a.to ? end(a.to) : null;
   if (a.to && !to) return bad('to', a.to);
-  // free cards go below everything; heights aren't known here, so leave plenty of room
-  const bottom = Math.max(0, ...b.excerpts.filter((e) => !e.group).map((e) => e.y + 160 + (e.ratio ? (e.w ?? 240) * e.ratio : 0)), ...b.groups.map((g) => g.y + 60 + 150 * membersOf(b.excerpts, g.id).length));
-  let groups = b.groups;
-  let gid: string | undefined;
-  if (a.group?.trim()) {
-    const known = groups.find((g) => g.id === a.group!.trim() || (g.title ?? '').toLowerCase() === a.group!.trim().toLowerCase());
-    gid = known?.id ?? uid('g');
-    if (!known) groups = [...groups, { id: gid, title: a.group.trim(), x: 24, y: Math.round(bottom + 24) }];
-  }
+  // free cards go below everything
+  const bottom = boardBottom(b);
+  const { groups, id: gid } = joinGroup(b.groups, a.group, bottom + 24);
   const c: Excerpt = { id: uid('x'), kind: 'note', text: body, color: CARD_COLORS[4], createdAt: Date.now(), x: gid ? 0 : 24, y: gid ? membersOf(b.excerpts, gid).length : Math.round(bottom + 24), ...(gid ? { group: gid } : {}) };
   let next = { excerpts: [...b.excerpts, c], groups, links: b.links };
   if (to) next = addLink(next, { id: uid('l'), a: { card: c.id }, b: to, color: LINK_COLORS[0], label: a.label?.trim() || undefined });
   return save(next, `Note card added to the workspace of "${hit.title}" (${c.id})${gid ? ` in the group "${groups.find((g) => g.id === gid)?.title ?? ''}"` : ''}${to ? `, linked to ${a.to}` : ''}.`);
+}
+
+/* ------------------------------------------------------------------------------------------------ pictures */
+
+/** a stored picture (mcp/images.ts) and how it is shown */
+export interface Picture {
+  fileId: string;
+  mime: string;
+  /** height / width */
+  ratio: number;
+  header?: string;
+  caption?: string;
+}
+export interface PicturePlace {
+  document: string;
+  /** notes: a heading (the pictures come right below it) or words of a paragraph (below that paragraph); none = at the end */
+  after?: string;
+  /** notes: as a gallery with this preview size */
+  gallery?: 's' | 'm' | 'l';
+  /** notes: shown this wide (px) */
+  width?: number;
+  /** PDFs: the workspace group they join */
+  group?: string;
+  /** notebooks: the page and the place on it (0–1 of the page) */
+  page?: number;
+  x?: number;
+  y?: number;
+  w?: number;
+}
+
+/** Markdown with `block` below a heading or the paragraph with these words; null = they aren't there */
+export function insertBelow(md: string, block: string, after?: string): string | null {
+  const lines = md.split('\n');
+  const join = (at: number) => [...lines.slice(0, at), ...(at && lines[at - 1].trim() ? [''] : []), block, ...(lines[at]?.trim() ? [''] : []), ...lines.slice(at)].join('\n');
+  if (!after?.trim()) return `${md.replace(/\s+$/, '')}${md.trim() ? '\n\n' : ''}${block}\n`;
+  const want = plain(after);
+  if (!want) return null;
+  // the end of every block: code fences and galleries stay whole, a paragraph or list ends at the empty line
+  const blocks: { from: number; to: number; heading: boolean }[] = [];
+  for (let i = 0; i < lines.length; ) {
+    const fence = /^\s*(```+|~~~+|:::+)/.exec(lines[i])?.[1];
+    let to = i + 1;
+    if (fence) {
+      while (to < lines.length && !lines[to].trim().startsWith(fence)) to++;
+      to = Math.min(lines.length, to + 1);
+    } else if (!lines[i].trim()) {
+      i++;
+      continue;
+    } else if (!/^#{1,6}\s/.test(lines[i])) while (to < lines.length && lines[to].trim() && !/^(#{1,6}\s|\s*(```|~~~|:::))/.test(lines[to])) to++;
+    blocks.push({ from: i, to, heading: /^#{1,6}\s/.test(lines[i]) });
+    i = to;
+  }
+  const textOf = (b: (typeof blocks)[number]) => plain(lines.slice(b.from, b.to).join('\n'));
+  const hit = blocks.find((b) => b.heading && textOf(b) === want) ?? blocks.find((b) => textOf(b).includes(want));
+  return hit ? join(hit.to) : null;
+}
+
+export function placePictures(d: Dataset, a: PicturePlace, pics: Picture[]): Out {
+  const { hit, err } = pick(
+    d.items.filter((i) => !i.draft && (i.kind === 'note' || i.kind === 'pdf' || i.kind === 'notebook')),
+    a.document,
+    (i) => i.title,
+    'note, PDF or notebook',
+  );
+  if (!hit) return { d, msg: err! };
+  const n = `${pics.length} picture${pics.length === 1 ? '' : 's'}`;
+  const save = (patch: Partial<Item>, msg: string): Out => ({ d: { ...d, items: d.items.map((i) => (i.id === hit.id ? { ...i, ...patch, updatedAt: Date.now() } : i)) }, msg });
+  const label = (s?: string) => (s ?? '').replace(/[[\]\n|]/g, ' ').trim();
+
+  if (hit.kind === 'note') {
+    const line = (p: Picture, width?: number) => `![${label(p.header)}${width ? `|${Math.round(width)}` : ''}](file:${p.fileId})`;
+    const cap = (p: Picture) => (p.caption ?? '').replace(/\s+/g, ' ').trim();
+    const block = a.gallery ? `::: gallery ${a.gallery}\n${pics.map((p) => `${line(p)}${cap(p) ? ` ${cap(p)}` : ''}`).join('\n')}\n:::` : pics.map((p) => `${line(p, a.width)}${cap(p) ? `\n\n*${cap(p).replace(/\*/g, '\\*')}*` : ''}`).join('\n\n');
+    const content = insertBelow(hit.content ?? '', block, a.after);
+    if (content === null) return { d, msg: `"${a.after}" isn't in "${hit.title}". Quote a heading or words exactly as they read (notes_read shows them).` };
+    return save({ content }, `${n} placed in "${hit.title}"${a.after ? ` below "${a.after}"` : ' at the end'}.`);
+  }
+  if (hit.kind === 'notebook') {
+    const sheets = hit.sheets ?? [];
+    const at = Math.round(a.page ?? 1);
+    const sheet = sheets[at - 1];
+    if (!sheet) return { d, msg: `"${hit.title}" has no page ${at} (it has ${sheets.length}).` };
+    const frac = (v: number | undefined, or: number) => Math.min(1, Math.max(0, v ?? or));
+    const w = Math.max(0.05, frac(a.w, 0.5));
+    let y = frac(a.y, 0.08);
+    // w is a share of the page's width and h of its height
+    const images = pics.map((p) => {
+      const h = (w * p.ratio) / sheet.ratio;
+      const img = { id: uid('im'), fileId: p.fileId, x: Math.min(frac(a.x, 0.1), 1 - w), y: Math.max(0, Math.min(y, 1 - h)), w, h };
+      y += h + 0.02;
+      return img;
+    });
+    return save({ sheets: sheets.map((s, i) => (i === at - 1 ? { ...s, images: [...(s.images ?? []), ...images] } : s)) }, `${n} placed on page ${at} of "${hit.title}".`);
+  }
+  const b = boardOf(hit);
+  let y = boardBottom(b) + 24;
+  const g = joinGroup(b.groups, a.group, y);
+  const cards = pics.map((p, i): Excerpt => {
+    const c: Excerpt = { id: uid('x'), kind: 'image', text: label(p.header), note: p.caption?.trim() || undefined, fileId: p.fileId, mime: p.mime, ratio: p.ratio, color: CARD_COLORS[4], createdAt: Date.now(), x: g.id ? 0 : 24, y: g.id ? membersOf(b.excerpts, g.id).length + i : Math.round(y), ...(g.id ? { group: g.id } : {}) };
+    y += 90 + 240 * p.ratio;
+    return c;
+  });
+  return save(boardPatch({ excerpts: [...b.excerpts, ...cards], groups: g.groups, links: b.links }), `${n} added to the workspace of "${hit.title}" (${cards.map((c) => c.id).join(', ')}).`);
+}
+
+/** below everything on a workspace: heights aren't known here, so there is plenty of room */
+function boardBottom(b: ReturnType<typeof boardOf>) {
+  return Math.max(0, ...b.excerpts.filter((e) => !e.group).map((e) => e.y + 160 + (e.ratio ? (e.w ?? 240) * e.ratio : 0)), ...b.groups.map((g) => g.y + 60 + 150 * membersOf(b.excerpts, g.id).length));
+}
+/** a workspace group by name or id, made at `y` when there is none */
+function joinGroup(groups: ReturnType<typeof boardOf>['groups'], ref: string | undefined, y: number) {
+  if (!ref?.trim()) return { groups, id: undefined };
+  const known = groups.find((g) => g.id === ref.trim() || lc(g.title ?? '') === lc(ref));
+  if (known) return { groups, id: known.id };
+  const id = uid('g');
+  return { groups: [...groups, { id, title: ref.trim(), x: 24, y: Math.round(y) }], id };
+}
+
+/* ------------------------------------------------------------------------------------------------ uni tasks */
+
+export interface UniChange {
+  action: 'list' | 'link' | 'unlink' | 'mark_for_review' | 'mark_reviewed';
+  documents?: string[];
+  /** link / unlink: the task's title or id */
+  task?: string;
+  /** the course, when several tasks share a title */
+  course?: string;
+}
+
+const taskLine = (t: { id: string; title: string; course?: string; kind?: string; date?: string; due?: string; passive?: boolean }) =>
+  `${t.title} (${t.id})${[t.course, t.kind, t.date && `from ${t.date}`, t.due && `due ${t.due}`, t.passive && 'passive'].filter(Boolean).map((x) => ` · ${x}`).join('')}`;
+/** "· to review · uni task …" for study_overview */
+export const reviewNote = (i: Item) => {
+  const links = (i.uniTasks ?? []).filter((l) => !l.gone);
+  return `${toReview(i) ? ' · to review' : ''}${links.length ? ` · uni task: ${links.map((l) => `${linkLabel(l)}${l.pending === 'done' ? ' (reviewed here, other files still open)' : l.done ? ' (done)' : ''}`).join(', ')}` : ''}`;
+};
+
+export function uniChange(d: Dataset, a: UniChange): Out {
+  if (a.action === 'list') {
+    const tasks = d.uniTasks ?? [];
+    const files = d.items.filter((i) => !i.draft && (toReview(i) || i.uniTasks?.length));
+    return {
+      d,
+      msg: [
+        `Open uni tasks in MyCalendar (${tasks.length}):`,
+        ...(tasks.length ? tasks.map((t) => `- ${taskLine(t)}${files.some((i) => i.uniTasks?.some((l) => l.id === t.id)) ? ` · linked: ${files.filter((i) => i.uniTasks?.some((l) => l.id === t.id)).map((i) => i.title).join(', ')}` : ''}`) : ['(none)']),
+        '',
+        `Documents to review or linked to a task (${files.length}):`,
+        ...(files.length ? files.map((i) => `- ${i.title} (${i.id})${reviewNote(i)}`) : ['(none)']),
+      ].join('\n'),
+    };
+  }
+  const docs: Item[] = [];
+  const errs: string[] = [];
+  for (const ref of a.documents ?? []) {
+    const { hit, err } = pick(d.items.filter((i) => !i.draft), ref, (i) => i.title, 'document');
+    if (hit) docs.push(hit);
+    else errs.push(err!);
+  }
+  if (errs.length) return { d, msg: `Nothing changed. ${errs.join(' ')}` };
+  if (!docs.length) return { d, msg: 'Pass the documents (titles or ids) in "documents".' };
+  const ids = docs.map((i) => i.id);
+  const names = docs.map((i) => `"${i.title}"`).join(', ');
+  if (a.action === 'mark_for_review') return { d: ids.reduce((x, id) => markForReview(x, id), d), msg: `${names} marked for review.` };
+  if (a.action === 'mark_reviewed') {
+    const open = docs.flatMap((i) => (i.uniTasks ?? []).filter((l) => !l.done && !l.gone));
+    const out = ids.reduce((x, id) => markReviewed(x, id), d);
+    const waiting = [...new Map(open.map((l) => [l.id, l])).values()].filter((l) => out.items.some((i) => i.uniTasks?.some((x) => x.id === l.id && !x.done && !x.gone)));
+    return { d: out, msg: `${names} marked as reviewed.${waiting.length ? ` Not checked off yet, other files are still to review: ${waiting.map(linkLabel).join(', ')}.` : ''}` };
+  }
+  if (!a.task?.trim()) return { d, msg: 'Pass the uni task (title or id) in "task"; action "list" shows them.' };
+  const pool = a.action === 'link' ? (d.uniTasks ?? []) : [...new Map(docs.flatMap((i) => i.uniTasks ?? []).map((l) => [l.id, l])).values()];
+  const { hit: t, err } = pick(pool.filter((x) => !a.course?.trim() || lc(x.course ?? '') === lc(a.course)), a.task, (x) => x.title, a.action === 'link' ? 'open uni task' : 'linked uni task');
+  if (!t) {
+    const twins = pool.filter((x) => lc(x.title) === lc(a.task!));
+    return { d, msg: `${twins.length > 1 ? `Several uni tasks are called "${a.task!.trim()}". Pass the id:\n${twins.map((x) => `- ${taskLine(x)}`).join('\n')}` : err!.replace('Use study_overview', 'Use action "list"')}` };
+  }
+  return a.action === 'link'
+    ? { d: linkTask(d, ids, t), msg: `${names} linked to the uni task ${taskLine(t)}. ${docs.length === 1 ? 'It is' : 'They are'} to review until it is done.` }
+    : { d: unlinkTask(d, ids, t.id), msg: `${names} no longer linked to ${linkLabel(t)}.` };
 }

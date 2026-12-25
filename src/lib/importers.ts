@@ -6,6 +6,7 @@
 import type { Card, CardOption, CardSource, Dataset, Deck, Item } from '../types';
 import { parseCardMarkdown, parseSourceRef, type ParseResult, type ParsedCard, type SetMeta } from './cardFormat';
 import { headingsOf, slugify, uid } from './ids';
+import { importFolder } from './explorer';
 import { ensureGroupPath } from './supersets';
 import { DECK_COLORS } from './palette';
 
@@ -249,13 +250,9 @@ export function importParsed(
   let folders = data.folders;
   let folderId = opts.folderId ?? null;
   if (folderId === null && parsed.meta.folder) {
-    const f = folders.find((x) => x.name.toLowerCase() === parsed.meta.folder!.toLowerCase());
-    if (f) folderId = f.id;
-    else {
-      const nf = { id: uid('f'), name: parsed.meta.folder, parentId: null, color: DECK_COLORS[folders.length % DECK_COLORS.length], createdAt: now };
-      folders = [...folders, nf];
-      folderId = nf.id;
-    }
+    const r = importFolder({ ...data, folders }, parsed.meta.folder);
+    folders = r.d.folders;
+    folderId = r.id;
   }
   const defaultItem = opts.sourceItemId
     ? data.items.find((i) => i.id === opts.sourceItemId)

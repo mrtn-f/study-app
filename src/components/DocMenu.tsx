@@ -11,7 +11,6 @@ import { useWorkspace } from '../workspace';
 import { binEntries, copyEntries, moveEntries, renameEntry, revealInNavigator, trail } from '../lib/explorer';
 import { restore } from '../lib/bin';
 import { downloadText, fileUrl } from '../lib/api';
-import { todayKey } from '../lib/ids';
 import { itemDetail } from '../lib/derived';
 import { timeAgo } from '../lib/actions';
 import { printMarkdown } from './notes/ShareMenu';
@@ -19,6 +18,9 @@ import { NB_RENDER_ALL } from '../lib/notebook';
 import { FolderList, Popover } from './FolderPicker';
 import { openNotebookExport } from './NotebookExport';
 import { openPdfExport } from './PdfExport';
+import { openBundleExport } from './BundleExport';
+import { openUniLink, toggleReview } from './ReviewStatus';
+import { toReview } from '../lib/uniLinks';
 import { openNoteExport } from './notes/ExportDialog';
 import { canShareFiles } from '../lib/notebookExport';
 import { NATIVE } from '../native/platform';
@@ -29,7 +31,7 @@ import { confirmDialog } from './Confirm';
 const fileName = (t: string) => (t.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Untitled').slice(0, 80);
 
 /** download a stored file under its title */
-function downloadFile(i: Item) {
+export function downloadFile(i: Item) {
   if (!i.fileId) return;
   const a = document.createElement('a');
   a.href = fileUrl(i.fileId, i.mime);
@@ -212,12 +214,10 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
           {(item.kind === 'pdf' || item.kind === 'image' || item.kind === 'file') && row('download', `Download ${item.kind === 'pdf' ? 'the PDF' : 'the file'}`, done(() => downloadFile(item)))}
           {item.kind === 'pdf' && item.fileId && row('download', 'Export with the workspace…', done(() => openPdfExport(item.id)))}
           {annotated(item) && row('marker', 'PDF with my annotations', done(() => void downloadAnnotatedPdf(item)))}
+          {row('layers', 'Bundle with its cards and quizzes…', done(() => openBundleExport({ items: [item.id], folders: [] })))}
           <p className="dm-k" />
-          {row(
-            'check',
-            item.reviewDue ? 'Unmark for review' : 'Mark for review (Up next)',
-            done(() => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, reviewDue: i.reviewDue ? undefined : todayKey() } : i)) }))),
-          )}
+          {row('check', toReview(item) ? 'Mark as reviewed' : 'Mark for review (Up next)', done(() => toggleReview(data, update, item)))}
+          {row('calendar', 'Link to a uni task…', done(() => openUniLink([item.id])))}
           {row('x', 'Close tab', done(() => w.close(tabId)))}
           {row('trash', 'Delete…', done(() => void del()), 'danger')}
         </div>

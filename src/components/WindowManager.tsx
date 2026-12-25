@@ -25,6 +25,8 @@ import { confirmDialog } from './Confirm';
 import { revealInNavigator } from '../lib/explorer';
 import { DocMenu } from './DocMenu';
 import { FileExplorer } from './FileExplorer';
+import { ShareMenu } from './notes/ShareMenu';
+import { ReviewChip } from './ReviewStatus';
 import { WindowUiCtx } from '../lib/windowUi';
 
 const TAB_MIME = 'application/x-mystudy-tab';
@@ -211,7 +213,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const [docAt, setDocAt] = useState<DOMRect | null>(null);
   const home = useContext(Home);
   const atHome = group.active === HOME;
+  const [shareAt, setShareAt] = useState<DOMRect | null>(null);
   const active = atHome ? undefined : (group.tabs.find((t) => t.id === group.active) ?? group.tabs[0]);
+  const doc = active?.kind === 'item' ? data.items.find((i) => i.id === active.ref) : undefined;
 
   const zoneAt = (e: DragEvent): Zone => {
     if (float) return 'center';
@@ -288,7 +292,14 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
           </button>
         </div>
         <div className="wm-actions" onPointerDown={(e) => e.stopPropagation()}>
-              {active?.kind === 'item' && data.items.some((i) => i.id === active.ref) && (
+              {/* a page has the chip in its own bar */}
+              {doc && doc.kind !== 'note' && <ReviewChip item={doc} small />}
+              {doc && (
+                <button data-pop-toggle className={`wm-act ${shareAt ? 'on' : ''}`} title="Share and export" aria-label="Share" aria-expanded={!!shareAt} onClick={(e) => setShareAt(shareAt ? null : e.currentTarget.getBoundingClientRect())}>
+                  <Icon name="upload" size={15} />
+                </button>
+              )}
+              {doc && (
                 <button data-pop-toggle className={`wm-act ${docAt ? 'on' : ''}`} title="More: rename, move, export, delete…" aria-label="Document menu" aria-expanded={!!docAt} onClick={(e) => setDocAt(docAt ? null : e.currentTarget.getBoundingClientRect())}>
                   <Icon name="more" size={17} stroke={5} />
                 </button>
@@ -326,9 +337,8 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
         {atHome && <div className="wm-content">{home}</div>}
         {zone && <div className={`wm-drop ${zone}`} />}
       </div>
-      {docAt && active?.kind === 'item' && data.items.find((i) => i.id === active.ref) && (
-        <DocMenu item={data.items.find((i) => i.id === active.ref)!} tabId={active.id} at={docAt} root={body.current} onClose={() => setDocAt(null)} />
-      )}
+      {docAt && doc && active && <DocMenu item={doc} tabId={active.id} at={docAt} root={body.current} onClose={() => setDocAt(null)} />}
+      {shareAt && doc && <ShareMenu item={doc} at={shareAt} page={null} onClose={() => setShareAt(null)} />}
     </div>
   );
 }

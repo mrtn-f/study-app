@@ -32,6 +32,9 @@ import { ITEM_MIME } from './WindowManager';
 import { ContextMenu, FolderList, Popover, type MenuItem } from './FolderPicker';
 import { openNotebookExport } from './NotebookExport';
 import { openPdfExport } from './PdfExport';
+import { openBundleExport } from './BundleExport';
+import { openUniLink, toggleReview } from './ReviewStatus';
+import { markForReview, toReview } from '../lib/uniLinks';
 import { openImport } from './ImportDialog';
 import { confirmDialog } from './Confirm';
 import { toast } from './Toast';
@@ -347,6 +350,13 @@ export function FileExplorer() {
     );
     if (n === 1 && en.kind === 'folder' && clipboard) items.push({ label: 'Paste into this folder', icon: 'download', run: () => paste(en.id) });
     if (n === 1 && en.kind === 'folder') items.push({ label: 'Import files into it', icon: 'upload', run: () => importHere(en.id) });
+    items.push({ label: n === 1 ? 'Export as a bundle…' : `Export ${n} as a bundle…`, icon: 'layers', run: () => openBundleExport(p) });
+    if (p.items.length && !p.folders.length) {
+      const files = data.items.filter((i) => p.items.includes(i.id));
+      if (n === 1) items.push({ label: toReview(files[0]) ? 'Mark as reviewed' : 'Mark for review', icon: 'check', run: () => toggleReview(data, update, files[0]) });
+      else items.push({ label: `Mark ${n} for review`, icon: 'check', run: () => update((d) => files.filter((i) => !toReview(i)).reduce((x, i) => markForReview(x, i.id), d)) });
+      items.push({ label: 'Link to a uni task…', icon: 'calendar', run: () => openUniLink(p.items) });
+    }
     items.push({ label: n === 1 ? 'Move to…' : `Move ${n} to…`, icon: 'folder', run: () => setMoving({ at, p }) });
     items.push({ label: n === 1 ? 'Delete' : `Delete ${n}`, icon: 'trash', danger: true, run: () => void askDelete(p) });
     setMenu({ x: e.clientX, y: e.clientY, items });
@@ -668,6 +678,9 @@ export function FileExplorer() {
           </button>
           <button className="btn small" onClick={() => doCopy(picked, folderId)}>
             <Icon name="copy" size={13} /> Duplicate
+          </button>
+          <button className="btn small" onClick={() => openBundleExport(picked)}>
+            <Icon name="download" size={13} /> Export…
           </button>
           <button className="btn small danger-text" onClick={() => void askDelete(picked)}>
             <Icon name="trash" size={13} /> Delete

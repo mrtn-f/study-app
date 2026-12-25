@@ -38,6 +38,8 @@ import { NoteSelectionHost } from './components/notes/Selection';
 import { NoteExportHost } from './components/notes/ExportDialog';
 import { NoteImportHost } from './components/notes/ImportNotes';
 import { queueFor } from './lib/derived';
+import { BundleExportHost } from './components/BundleExport';
+import { UniLinkHost, UniSync } from './components/ReviewStatus';
 import { useCalendarToday } from './lib/useCalendar';
 import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
@@ -60,6 +62,9 @@ export function App() {
         <ImportHost />
         <NotebookExportHost />
         <PdfExportHost />
+        <BundleExportHost />
+        <UniLinkHost />
+        <UniSync />
         <StudyOptionsHost />
         <CardExportHost />
         <QuickNoteHost />

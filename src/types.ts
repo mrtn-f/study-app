@@ -259,6 +259,8 @@ export interface Item {
   deletedComments?: NoteComment[];
   /** marked "review this" — shows in Up next */
   reviewDue?: string;
+  /** uni tasks in MyCalendar it belongs to: "to review" while one is active there (lib/uniLinks.ts) */
+  uniTasks?: UniLink[];
   tags?: string[];
   /** 'pages' = lives in the Pages section, not in the Library (lib/spaces.ts) */
   space?: 'pages';
@@ -284,6 +286,30 @@ export interface Item {
   leftOff?: LeftOff;
   /** questions asked Claude about this document (or words selected in it) and saved with the bookmark — lib/asks.ts */
   asks?: AskNote[];
+}
+
+/** an open uni task of MyCalendar */
+export interface UniTaskRef {
+  /** the task's id in MyCalendar */
+  id: string;
+  title: string;
+  course?: string;
+  kind?: string;
+  /** day and start of the lecture it came from */
+  date?: string;
+  start?: number;
+  due?: string;
+  /** parked under "Passive" in MyCalendar */
+  passive?: boolean;
+}
+/** a file's link to a uni task (lib/uniLinks.ts) */
+export interface UniLink extends UniTaskRef {
+  /** this file was reviewed / the task was ticked (epoch ms) */
+  done?: number;
+  /** changed here and not written to MyCalendar yet */
+  pending?: 'done' | 'open';
+  /** the task no longer exists in MyCalendar */
+  gone?: boolean;
 }
 
 /** one follow-up question to Claude and its answer (Markdown), kept under the first question of an AskNote / AI comment */
@@ -544,6 +570,8 @@ export interface Dataset {
   settings: Settings;
   /** deleted things, kept BIN_DAYS days (lib/bin.ts) */
   bin: BinEntry[];
+  /** MyCalendar's open uni tasks as the Mac last saw them, so every device can link files to them (lib/uniLinks.ts) */
+  uniTasks?: UniTaskRef[];
   /** cloud sync shared by all devices: cross-device sync on / off (set on the Mac, lib/storageModes.ts) */
   syncShared?: { crossDevice?: boolean; changedAt?: number; by?: string };
 }

@@ -9,7 +9,8 @@ import { join } from 'node:path';
  *   ~/Library/Application Support/MyStudy/secrets.json           Claude API key (never synced, never in git)
  * Override the data folder with MYSTUDY_DATA_DIR.
  *
- * MyCalendar's data file is read for "Today in MyCalendar" (and written only to tick the review habit you chose):
+ * MyCalendar's data file is read for "Today in MyCalendar" (and written only to tick the review habit you chose and the uni
+ * tasks linked to files you reviewed):
  *   ~/Library/Application Support/MyCalendar/data/calendar-data.json   (override MYCALENDAR_DATA_FILE)
  */
 export const APP_SUPPORT_DIR = join(homedir(), 'Library', 'Application Support', 'MyStudy');
