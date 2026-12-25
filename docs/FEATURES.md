@@ -567,7 +567,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`. `Deck.inactive` sets are left out of
   `''`, supersets and Up next; a superset is inactive when all its sets are (`groupAllInactive`).
 - **Cards page** (`pages/Flashcards.tsx`, `styles/piles.css`): one markup, a look per design. **Due now** on top: the active sets with cards due,
-  three in a row, most first, a click reviews one (A paper cards with the next question, B the number printed large (`bold.css`), C dark cards, the first with the ring of light
+  three in a row, most first, a click reviews one (A paper cards: name on top, next question below; B the number printed large with only the name beside it (`bold.css`); C dark cards with the question, the first with the ring of light
   (`ribbed.css`)); more than three: the knob (`useShelf('cards.due')`). Below one bar, then every active set in one grid, folder after folder (`pileRuns`, `tests/piles.test.ts`), as
   piles or a list (`ui['cards.view']`, `cardsView` in lib/homePrefs.ts; B starts with the list; ⌘K "Cards: piles or list"). **Inactive** is one folded row (`ui['cards.inactiveOpen']`).
   Click = the set's cards laid out; play on a pile / "n due" in a row = review. A set dropped on another joins its folder; on the active sets / the Inactive row it switches.

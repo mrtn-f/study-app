@@ -86,7 +86,12 @@
 .due-t > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .due-t b { font-size: 14.5px; font-weight: 700; }
 .due-t span { font-size: 13px; color: var(--muted); }
-[data-design='dusk'] .due-set { box-shadow: 0 10px 0 -5px var(--paper-edge), 0 24px 40px -24px #000; }
+/* A: the set's name on top, its next question below */
+[data-design='dusk'] .due-set { grid-template: 'title title' minmax(0, 1fr) 'face n' auto / minmax(0, 1fr) auto; box-shadow: 0 10px 0 -5px var(--paper-edge), 0 24px 40px -24px #000; }
+[data-design='dusk'] .due-t { align-self: start; }
+[data-design='dusk'] .due-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: 20px; line-height: 1.25; letter-spacing: -0.015em; }
+[data-design='dusk'] .due-t span { margin-top: 3px; }
+[data-design='dusk'] .due-set .due-face { align-self: center; font-size: 14.5px; line-height: 1.4; font-weight: 500; letter-spacing: 0; }
 .flashcards.narrow .due-grid { grid-template-columns: minmax(0, 1fr); }
 .flashcards.narrow .due-set { height: 132px; padding: 16px 18px; }
 .flashcards.narrow .due-face .md, .pile-top .md { font-size: inherit; line-height: inherit; }
