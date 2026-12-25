@@ -69,13 +69,20 @@ function sampleQuiz(docs0: { title: string; text: string }[], context: { name: s
 
 
 /* ---------------------------------------------------------------- fake API */
-const LS = 'mystudy-demo/data-v6'; // bump when the sample data gains features, so old previews reload it
+export const DEMO_DATA = 'mystudy-demo/data-v6';
+/** the build that made the stored data (its script has a hashed name): a newer preview loads its own sample data, keeping the settings */
+const LS_BUILD = 'mystudy-demo/build';
+const BUILD = import.meta.url.split('/').pop()!.split('?')[0];
+// tabs left open in an older preview point at documents that no longer exist
+if (DEMO && localStorage.getItem(LS_BUILD) !== BUILD) localStorage.removeItem('mystudy/workspace');
 let data: Dataset | null = null;
 function load(): Dataset {
   if (data) return data;
+  let kept: Dataset['settings'] | undefined;
   try {
-    const raw = localStorage.getItem(LS);
-    if (raw) {
+    const raw = localStorage.getItem(DEMO_DATA);
+    if (raw && localStorage.getItem(LS_BUILD) !== BUILD) kept = (JSON.parse(raw) as Dataset).settings;
+    else if (raw) {
       data = JSON.parse(raw) as Dataset;
       // blob URLs don't survive a reload: re-create the sample PDFs (in the Library and in the Bin)
       for (const i of [...data.items, ...(data.bin ?? []).flatMap((b) => b.items)])
@@ -87,7 +94,7 @@ function load(): Dataset {
   }
   const d = demoDataset();
   // a backup that is "due", so the reminder shows in the preview
-  data = { ...d, settings: { ...d.settings, theme: 'espresso', ui: { ...d.settings.ui, 'backup.since': String(Date.now() - 40 * 864e5) } }, rev: 1 };
+  data = { ...d, settings: kept ?? { ...d.settings, theme: 'espresso', ui: { ...d.settings.ui, 'backup.since': String(Date.now() - 40 * 864e5) } }, rev: 1 };
   return data;
 }
 
@@ -148,7 +155,8 @@ if (DEMO) {
       const rev = (load().rev ?? 1) + 1;
       data = { ...(body.data as Dataset), rev };
       try {
-        localStorage.setItem(LS, JSON.stringify(data));
+        localStorage.setItem(DEMO_DATA, JSON.stringify(data));
+        localStorage.setItem(LS_BUILD, BUILD);
       } catch {
         /* memory only */
       }
