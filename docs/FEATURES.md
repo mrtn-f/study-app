@@ -577,7 +577,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   doesn't catch neighbours (`aim`: slower switch while the pointer goes right), a full ring turns with the scroll wheel, arrows / ↵ / Esc work, fingers tap once to fan and again to
   show. Dragged sets and supersets open the rings and drop on any folder. Right-click = the usual menus; in Select a click picks. The button beside the name hides it (`ui['cards.wheel']`,
   ⌘K); in a narrow window, on Stats and on phones the button opens it above. While searching it steps aside.
-- **Automatic folders** (`folderTree` in lib/supersets.ts, tested; `ui['cards.autoFolders']`, on; page's settings wheel or ⌘K): the wheel starts at the highest superset whose sets are all
+- **Smart filter** (automatic folders: `folderTree` in lib/supersets.ts, tested; `ui['cards.autoFolders']`, on; pill beside the wheel's button while the wheel is there, or ⌘K). Off: every superset with sets on the shown side, from the top level down, also those that only hold another one. On: the wheel starts at the highest superset whose sets are all
   on the shown side; mixed ones are skipped and what is in them moves up, except a mixed one without supersets inside, which keeps its sets of this side.
 - **Getting around:** the bar names the open superset (full path in its tooltip), the arrow before it goes one up. `ui['cards.group']` narrows page, Review and Stats. "Find a set or a card" (`/`)
   matches set and superset names and, from two letters on, the text of the cards (`cardHits`; the pile then shows the card found), on both sides; ↵ opens the first. ⋯ beside the open

@@ -3,7 +3,7 @@
  * out it lies over them. Names are plain text, the way pointed at is filled, sets are small paper cards.
  */
 .pl-main { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 14px; }
-.pl-main.wheel { grid-template-columns: 206px minmax(0, 1fr); gap: 26px; }
+.pl-main.wheel { grid-template-columns: 206px minmax(0, 1fr); gap: 52px; }
 .pl-sets { min-width: 0; display: flex; flex-direction: column; gap: 22px; transition: opacity 0.2s, filter 0.2s; }
 .pl-sets > .pl-grid, .pl-sets > .pl-list { animation: plIn 0.28s ease-out; }
 .cw.fanned:not(.over) + .pl-sets { opacity: 0; pointer-events: none; }

@@ -248,7 +248,6 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     picked.length > 0 && { label: 'Clear the selection', icon: 'x', run: () => setPicked([]) },
     { label: 'Review options', icon: 'sliders', run: () => openStudyOptions(openId ? `g:${openId}` : 'root') },
     data.decks.length > 0 && { label: 'Export', icon: 'download', run: () => openCardExport(openId ? decksInGroup(data, openId).map((k) => k.id) : undefined) },
-    { label: auto ? 'Show every superset in the wheel' : 'Sort the wheel automatically', icon: 'layers', run: () => setUi(CARDS_AUTO, auto ? '0' : '1') },
     { label: 'Card format', icon: 'book', run: () => nav.openWorkshop({ panel: 'guide' }) },
   ];
   const deckItems = (k: Deck): (MenuItem | false)[] => [
@@ -434,6 +433,8 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       data={data}
       openId={openId}
       wheel={wheelFolders.length > 0 && !(wide && q) ? wheelOn : undefined}
+      smart={auto}
+      onSmart={() => setUi(CARDS_AUTO, auto ? '0' : '1')}
       onWheel={() => (wide ? setUi(CARDS_WHEEL, wheelOn ? '0' : '1') : setPopped(!popped))}
       onOpen={open}
       onMenu={(e, g) => show(atPointer(e), groupItems(g))}
@@ -596,7 +597,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
 /* ------------------------------------------------------------------ folders */
 
 /** what is shown: all sets or the open superset (its arrow goes one up); the button shows or hides the wheel */
-function FolderBar({ data, openId, wheel, onWheel, onOpen, onMenu, onMore, drop, dropOn, children }: { data: Dataset; openId: string; wheel?: boolean; onWheel: () => void; onMore?: (e: MouseEvent) => void; onOpen: (id: string) => void; onMenu: (e: MouseEvent, g: DeckGroup) => void; drop: DropProps; dropOn: string | null; children: ReactNode }) {
+function FolderBar({ data, openId, wheel, onWheel, smart, onSmart, onOpen, onMenu, onMore, drop, dropOn, children }: { data: Dataset; openId: string; wheel?: boolean; onWheel: () => void; smart: boolean; onSmart: () => void; onMore?: (e: MouseEvent) => void; onOpen: (id: string) => void; onMenu: (e: MouseEvent, g: DeckGroup) => void; drop: DropProps; dropOn: string | null; children: ReactNode }) {
   const path = groupPath(data, openId || null);
   const last = path[path.length - 1];
   const above = path[path.length - 2];
@@ -619,6 +620,12 @@ function FolderBar({ data, openId, wheel, onWheel, onOpen, onMenu, onMore, drop,
         {wheel !== undefined && (
           <button className={`pl-chip tree ${wheel ? 'on' : ''}`} onClick={onWheel} aria-pressed={wheel} aria-label="Folder wheel" title={wheel ? 'Hide the folder wheel' : 'Show the folder wheel'}>
             <Icon name="layers" size={16} />
+          </button>
+        )}
+        {wheel && (
+          <button className={`pl-smart ${smart ? 'on' : ''}`} role="switch" aria-checked={smart} onClick={onSmart} title={smart ? 'On: folders are grouped, the wheel starts where the sets are' : 'Off: every folder is shown, from the top level down'}>
+            Smart filter
+            <span className={`switch ${smart ? 'on' : ''}`} aria-hidden="true" />
           </button>
         )}
       </div>

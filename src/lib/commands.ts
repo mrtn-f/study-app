@@ -842,10 +842,10 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'cards-auto-folders',
-    title: 'Cards: automatic folders on or off',
-    hint: 'On: the wheel skips supersets that mix active and inactive sets',
+    title: 'Cards: smart filter on or off',
+    hint: 'On: folders in the wheel are grouped. Off: every folder from the top level down',
     icon: 'layers',
-    keywords: 'flashcards supersets sorting wheel automatic folders',
+    keywords: 'flashcards supersets sorting wheel automatic folders smart filter grouping',
     run: (c) => {
       c.setUi(CARDS_AUTO, cardsAuto(c.data.settings.ui) ? '0' : '1');
       c.nav.go('flashcards');
