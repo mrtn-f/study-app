@@ -18,7 +18,7 @@ describe('notebook export: paper', () => {
   it('dotted paper is dots, a PDF page has no paper marks, dark paper uses dark colours', () => {
     expect(paperMarks(sheet({ template: 'dotted' })).every((x) => x.kind === 'dot')).toBe(true);
     expect(paperMarks(sheet({ bg: { fileId: 'b', kind: 'pdf', page: 1 } }))).toEqual([]);
-    expect(paperMarks(sheet({ dark: true }))[0].color).toBe('#39415c');
+    expect(paperMarks(sheet({ dark: true }))[0].color).toBe('#404044');
     expect(paperMarks(sheet({ template: 'blank' }))).toEqual([]);
   });
 });

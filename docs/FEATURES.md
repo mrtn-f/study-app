@@ -510,6 +510,9 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   as it passes), `cards.hlSpeed` (chars/s). Rating buttons are milky glass (`.grade` in features.css).
   `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
 - SRS: SM-2 variant in `src/lib/srs.ts` (`schedule(…, options)`). Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
+  A flashcard day starts at **3 am** (`studyDay` in `lib/ids.ts`): cards counted in days are due from 3 am, daily limits and
+  "today only" reset then. Rating buttons show only once the card is turned. The pencil in the review header edits the
+  current card (`CardForm` from Workshop.tsx). iPhone / iPad: a tap below a basic card turns it.
 - **Review options** (no longer in Settings; Settings → Flashcards only points there): Flashcards → "Review options"
   (All sets = `settings.newPerDay` + `settings.study`) and the sliders button on every set / superset (`Deck.study`,
   `DeckGroup.study`), dialog `components/StudyOptions.tsx` (`openStudyOptions(owner)`, owner `'root'` / `'g:<id>'` / set
@@ -620,3 +623,12 @@ deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContex
 
 `server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`) for today's appointments and habits
 on the start page, and ticks the one habit picked in Settings when today's reviews are done. Nothing else is written.
+
+## Small fixes (pictures, line generator, backups, deletions, iOS)
+
+- **Double-click a picture** (text picture in a note or page, Read mode, an opened image file, a free picture, a workspace card, a notebook picture) shows it large (`openPictureViewer` in GalleryViewer.tsx).
+- **Line generator undo / redo:** ⌘Z / ⇧⌘Z in an empty generator undoes / redoes the lines it added; with unsent text in it, the text's own undo.
+- **Backups → Another folder** opens the Mac's folder window (`POST /api/backup/pick`); the path can still be typed.
+- **Edit → Text** has no cheat sheet button (holding ⌘/ still shows it).
+- **Deletions always ask first** (standing rule, CLAUDE.md).
+- **iPhone / iPad: swipe from the left edge** goes back: closes a dialog, then an open file → file list (iPhone), else the previous page (`native/swipeBack.ts`, `nav.back`).

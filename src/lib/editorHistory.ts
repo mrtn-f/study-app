@@ -192,6 +192,8 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
   };
 
   const onBefore = (e: Event) => {
+    // fields inside the page (line generator, gallery captions) keep their own undo
+    if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) return;
     const t = (e as InputEvent).inputType ?? '';
     if (t === 'historyUndo' || t === 'historyRedo') {
       e.preventDefault();

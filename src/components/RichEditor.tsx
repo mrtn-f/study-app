@@ -1128,12 +1128,29 @@ export function RichEditor({
     const input = e.target as HTMLInputElement;
     const gen = input.closest('.linegen') as HTMLElement;
     if (!input.classList?.contains('lg-input') || e.nativeEvent.isComposing) return;
+    const z = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && (z === 'z' || z === 'y')) {
+      // text still in the input: the input's own undo. Empty: undo / redo the lines it added to the page
+      if (input.value) return;
+      e.preventDefault();
+      const root = ref.current!;
+      const at = Array.from(root.querySelectorAll('.linegen')).indexOf(gen);
+      if (z === 'z' && !e.shiftKey) hist.current?.undo();
+      else hist.current?.redo();
+      // the page was rebuilt: back into the same generator, if it is still there
+      const all = root.querySelectorAll<HTMLElement>('.linegen');
+      all[Math.min(at, all.length - 1)]?.querySelector<HTMLInputElement>('.lg-input')?.focus({ preventScroll: true });
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       const text = input.value;
       if (!text.trim()) return;
-      appendLine(gen, renderMarkdown(text, { editable: true, inline: true }), text);
+      hist.current?.cut();
+      // the draft leaves the input before the line is added, so undo doesn't bring it back twice
       input.value = '';
+      input.removeAttribute('value');
+      appendLine(gen, renderMarkdown(text, { editable: true, inline: true }), text);
       save(true);
       gen.scrollIntoView({ block: 'nearest' });
       return;
@@ -1156,7 +1173,9 @@ export function RichEditor({
       const root = ref.current;
       if (n < 0 || !root) return;
       const act = activeEditorEl();
-      if (!(root.contains(document.activeElement) || act === root || (!act && document.querySelectorAll('.rt').length === 1))) return;
+      // focus anywhere in the notes sidebar (its header, the knobs, not only the text): that note's generators
+      const side = document.activeElement?.closest('.qn');
+      if (side ? !side.contains(root) : !(root.contains(document.activeElement) || act === root || (!act && document.querySelectorAll('.rt').length === 1))) return;
       e.preventDefault();
       const g = lineGensIn(root)[n];
       if (g) jumpToGen(g.el, 0.75);

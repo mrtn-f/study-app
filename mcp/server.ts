@@ -89,7 +89,8 @@ by topic = the Library folder of their documents, so link quizzes to their docum
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
 aside cards forgotten too often, timing) live on the Flashcards page in the app, for all sets and for each superset and
 set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are
-budgets shared by everything below the level that sets them. Use study_overview first to see the existing folders,
+budgets shared by everything below the level that sets them. A flashcard day starts at 3 am: cards due in days and the
+daily limits roll over then, not at midnight. Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace

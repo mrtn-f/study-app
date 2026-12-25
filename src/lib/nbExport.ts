@@ -29,7 +29,7 @@ export { inkPaths, type InkPath } from './inkRender';
 /* ------------------------------------------------------------------ paper */
 export const PAPER_COLORS = {
   light: { bg: '#fffefb', rule: '#c3cfe4', margin: '#f0a3a3', dot: '#9aa7c0', frame: '#9db0d6' },
-  dark: { bg: '#1d2030', rule: '#39415c', margin: '#8a4a58', dot: '#59627e', frame: '#56618a' },
+  dark: { bg: '#1e1e20', rule: '#404044', margin: '#8a4a58', dot: '#616166', frame: '#63636a' },
 };
 export type PaperMark = { kind: 'rect'; x: number; y: number; w: number; h: number; color: string } | { kind: 'dot'; x: number; y: number; r: number; color: string };
 

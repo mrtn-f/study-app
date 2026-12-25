@@ -3,8 +3,8 @@ import { emptyDataset, type Card, type Dataset, type Deck } from '../src/types';
 import { ensureGroupPath } from '../src/lib/supersets';
 import { newSrs } from '../src/lib/importers';
 import { askedSide, effectiveOptions, optionsSummary, resetOptions, resolveOption, sanitizeOptions, setOptions, studyQueue } from '../src/lib/studyOptions';
-import { schedule } from '../src/lib/srs';
-import { DAY, startOfDay } from '../src/lib/ids';
+import { isDue, schedule } from '../src/lib/srs';
+import { DAY, startOfDay, studyDayStart } from '../src/lib/ids';
 
 const NOW = new Date('2026-12-18T10:00:00').getTime();
 const deck = (id: string, groupId: string | null): Deck => ({ id, title: id, folderId: null, color: '#000', createdAt: 0, updatedAt: 0, groupId });
@@ -63,7 +63,7 @@ describe('review options', () => {
     expect(studyQueue(d, `g:${alg}`, NOW).filter((c) => c.deckId === 'a2')).toHaveLength(4);
     expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(5);
     // what was learned today counts
-    d = { ...d, reviews: [{ cardId: 'a2-0', deckId: 'a2', at: startOfDay(NOW) + 1000, grade: 3 }], cards: d.cards.map((c) => (c.id === 'a2-0' ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)) };
+    d = { ...d, reviews: [{ cardId: 'a2-0', deckId: 'a2', at: studyDayStart(NOW) + 1000, grade: 3 }], cards: d.cards.map((c) => (c.id === 'a2-0' ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)) };
     expect(studyQueue(d, `g:${alg}`, NOW).filter((c) => c.deckId === 'a2')).toHaveLength(3);
     // the root limit (settings.newPerDay) caps every set without a limit of its own
     d = setOptions(d, 'root', { newPerDay: 2 });
@@ -80,7 +80,7 @@ describe('review options', () => {
     const ids = new Set(learned.map((c) => c.id));
     d = {
       ...d,
-      reviews: learned.map((c, i) => ({ cardId: c.id, deckId: 't', at: startOfDay(NOW) + 1000 + i, grade: 3 as const })),
+      reviews: learned.map((c, i) => ({ cardId: c.id, deckId: 't', at: studyDayStart(NOW) + 1000 + i, grade: 3 as const })),
       cards: d.cards.map((c) => (ids.has(c.id) ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)),
     };
     expect(studyQueue(d, 't', NOW)).toHaveLength(0);
@@ -184,5 +184,22 @@ describe('daily limits for today only', () => {
     // reset clears today's change too
     e = resetOptions(e, 'a1');
     expect(e.decks.find((k) => k.id === 'a1')!.studyToday).toBeUndefined();
+  });
+});
+
+describe('flashcard days start at 3 am', () => {
+  const at = (s: string) => new Date(s).getTime();
+  it('a card done at 11 pm or 1 am is due again from 3 am of its day', () => {
+    for (const done of ['2026-12-18T23:00:00', '2026-12-19T01:00:00']) {
+      const srs = schedule(newSrs(), 3, at(done));
+      const card = { ...fresh('c', 't', 0), srs };
+      expect(isDue(card, at('2026-12-19T02:59:00'))).toBe(false);
+      expect(isDue(card, at('2026-12-19T03:00:00'))).toBe(true);
+    }
+  });
+  it('cards saved with the old 4 am time are due from 3 am too', () => {
+    const card = due('c', 't', at('2026-12-19T04:00:00'));
+    expect(isDue(card, at('2026-12-19T03:00:00'))).toBe(true);
+    expect(isDue(card, at('2026-12-19T02:00:00'))).toBe(false);
   });
 });
