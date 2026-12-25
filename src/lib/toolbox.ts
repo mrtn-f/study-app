@@ -16,16 +16,16 @@ export const TOOLBOX_MODE = 'toolbox.mode';
 export const TOOLBOX_OPEN = 'toolbox.open';
 export const toolboxKey = (kind: BarKind) => `toolbox.${kind}`;
 
-/** every button of a kind of document, and where it is until it is dragged: the box starts with what is used least */
+/** every button of a kind of document ('share' and 'more' come from components/DocButtons.tsx), and where it is until it is dragged: the box starts with what is used least */
 export const BAR_DEFAULTS: Record<BarKind, BarLayout> = {
   // Library pages (views/NoteView.tsx)
-  note: { out: ['sheet', 'ask', 'comments', 'review', 'outline'], box: ['history', 'wide', 'bin'] },
+  note: { out: ['sheet', 'ask', 'comments', 'review', 'outline', 'share', 'more'], box: ['history', 'wide', 'bin'] },
   // PDFs (views/PdfView.tsx)
-  pdf: { out: ['squeeze', 'zoom', 'page', 'ask', 'comments', 'workspace'], box: ['history', 'help'] },
+  pdf: { out: ['squeeze', 'zoom', 'page', 'ask', 'comments', 'workspace', 'share', 'more'], box: ['history', 'help'] },
   // Notes (components/notes/NoteEditor.tsx)
   page: { out: ['pin', 'share', 'ask', 'comments', 'insert'], box: ['temp', 'bin', 'history', 'wide'] },
   // notebooks (views/NotebookView.tsx)
-  notebook: { out: ['image', 'paper', 'add', 'pages'], box: [] },
+  notebook: { out: ['image', 'paper', 'add', 'pages', 'share', 'more'], box: [] },
 };
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);

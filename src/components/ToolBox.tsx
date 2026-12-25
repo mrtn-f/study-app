@@ -107,6 +107,8 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
     const t = e.target as HTMLElement;
     if (t.closest('input, textarea, select, .nb-pop')) return;
     const el = e.currentTarget as HTMLElement;
+    // a menu the button opened lies elsewhere on the page, but its presses arrive here too
+    if (!el.contains(t)) return;
     const b = bar.current!;
     const touch = e.pointerType === 'touch';
     const pid = e.pointerId;

@@ -1,6 +1,6 @@
 /* The document's buttons with the box that folds some away (components/ToolBox.tsx). Layout only; the tint is
    --tbox-bg / --tbox-line (themes.css). */
-.tbar { position: relative; display: flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; }
+.tbar { position: relative; display: flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .tbar.dragging { z-index: 60; }
 .tbi { flex: none; display: flex; align-items: center; gap: 4px; touch-action: manipulation; -webkit-touch-callout: none; }
 .tbi.gone { position: absolute; visibility: hidden; pointer-events: none; }
@@ -34,7 +34,6 @@
 /* fingers: bigger arrow and switch */
 :root[data-native] .tbox-arrow { width: 34px; height: 38px; }
 :root[data-native] .tbox-mode { width: 32px; height: 36px; }
-.shell.phone .tbar { flex-wrap: wrap; justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) {
   .tbox-fold, .tbox.floats > .tbox-fold, .tbox-arrow svg { transition: none; }
 }

@@ -128,7 +128,7 @@ or folder with everything inside (copies get a free name like "Notes copy"), lik
 star / unstar mark a file or folder as a favourite (listed in the explorer's Favourites section; study_overview lists them).
 notebook_export_pdf saves a handwritten notebook as a PDF file on this Mac (vector handwriting and paper, imported PDF
 pages embedded, typed text selectable); in the app the same export (also as PNG / JPEG page images in a zip, or through
-the share sheet on the iPad) is in the notebook's ⋯ menu → Export, the Library's right-click menu and ⌘K.
+the share sheet on the iPad) is in the notebook's menu (three lines, in its row of buttons) → Export…, the Library's right-click menu and ⌘K.
 Pinned notes have their own order (dragged in the app's sidebar Pinned section or on the Notes screen; shared by both,
 shown as "pinned #n" in study_overview); notes_organize pin_position sets it. It never moves a note between collections.
 In the app a collection opens from the Notes sidebar (one click) or its stack on the Notes screen; its notes show as big
@@ -145,7 +145,7 @@ looking at it and isn't stored. Cards can be copied, cut and pasted (also onto a
 and web addresses pasted or dropped onto it. pdf_export saves a PDF together with its workspace on this Mac: as a PDF with
 the cards beside each page (twice the paper, A4 becomes A3), on pages in between or at the end, with working jumps between
 cards and passages; or as a MyStudy file (.mystudy), which the app imports again exactly as it was. In the app the same
-window (+ on the workspace, the document's ⋯ menu, ⌘K "Export this PDF…") also makes a web page, images and Markdown.
+window (+ on the workspace, the document's menu (three lines) → Export…, ⌘K) also makes a web page, images and Markdown.
 
 Library pages open ready to edit (there is no separate read view); the "View" switch in the top bar turns on
 Split, the page's Markdown beside a preview, which its × closes so only the Markdown stays.

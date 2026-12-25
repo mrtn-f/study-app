@@ -29,6 +29,7 @@ import { pencilWasSeen, usePencilSeen, type InkOptions, type InkTool } from '../
 import { usePinchZoom } from '../lib/pinch';
 import { onPencil } from '../lib/pencil';
 import { ToolBar } from '../components/ToolBox';
+import { useDocButtons } from '../components/DocButtons';
 import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, HistoryToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
 import { AskButton, AskRow, ClaudeMark, askAboutSelection } from '../components/AskClaude';
 import { addComment, patchComment, shown, SHOW_KEY, RESOLVED_KEY, tidyQuote } from '../lib/comments';
@@ -127,6 +128,7 @@ const byPage = <T,>(list: T[], pageOf: (x: T) => number | undefined) => {
 export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anchor?: string; nonce?: number; active: boolean }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
+  const docButtons = useDocButtons();
   const nav = useNav();
   const [curId, setCurId] = useState(home.id);
   const docs = useMemo(() => [home, ...(home.wsDocs ?? []).map((id) => data.items.find((i) => i.id === id && i.kind === 'pdf')).filter((i): i is Item => !!i)], [home, data.items]);
@@ -1611,6 +1613,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
                 </button>
               ),
             },
+            ...docButtons,
           ]}
         />
       </div>

@@ -52,7 +52,11 @@ body:has(> .ns-bar) > .fp-pop { z-index: 8100; }
 .nx-row small { font-size: 12px; }
 .nx-toggle:hover { background: var(--btn-hover); }
 .nx-note { font-size: 12.5px; margin: 4px 10px; }
-@media (max-width: 560px) { .nx-formats { grid-template-columns: 1fr; } }
+.nx-formats.four { grid-template-columns: repeat(4, 1fr); }
+.nx-modal:has(.four) { width: min(660px, 100%); }
+.nx-modal .ul-list { margin-top: 14px; }
+.nx-row .seg { flex: none; }
+@media (max-width: 560px) { .nx-formats.four, .nx-formats { grid-template-columns: 1fr; } }
 
 /* ------------------------------------------------------------------ share menu */
 .sh-menu { padding: 4px 4px 2px; }

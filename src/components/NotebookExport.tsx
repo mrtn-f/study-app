@@ -2,8 +2,8 @@
  * Export a notebook (GoodNotes-style sheet): PDF or page images (PNG / JPEG, in a zip when there are several), all
  * pages or a range, image resolution, with or without the paper. A live preview shows the first exported page exactly
  * as it comes out. "Share…" hands the file to the share sheet (always on the iPad / iPhone), "Save" downloads it
- * (the Mac app asks where). Opened with openNotebookExport(itemId) from the ⋯ document menu, the file explorer's
- * right-click menu and ⌘K; mounted once in App (<NotebookExportHost />). Choices are remembered (ui['nb.export']).
+ * (the Mac app asks where). Opened with openNotebookExport(itemId) from openExport.ts (document menu, share, the file
+ * explorer's right-click menu) and ⌘K; mounted once in App (<NotebookExportHost />). Choices are remembered (ui['nb.export']).
  */
 import { useEffect, useState } from 'react';
 import { useStore, useUi } from '../store';
@@ -13,18 +13,21 @@ import type { ExportFormat } from '../lib/nbExport';
 import { canShareFiles, downloadBlob, exportNotebook, shareBlob } from '../lib/notebookExport';
 import { Icon } from './Icon';
 import { toast } from './Toast';
+import { printNotebook } from './DocMenu';
+import { useBundle } from './BundleExport';
 
 const EVENT = 'mystudy:nb-export';
-let handoff: { id: string; format?: 'pdf' | 'images'; share?: boolean } | null = null;
+type Kind = 'pdf' | 'images' | 'mystudy';
+let handoff: { id: string; format?: Kind; root?: HTMLElement | null } | null = null;
 
-/** open the export sheet for a notebook (format preselected when given) */
-export function openNotebookExport(id: string, opts: { format?: 'pdf' | 'images'; share?: boolean } = {}) {
+/** open the export sheet for a notebook (format preselected when given; `root` = its open window, for Print…) */
+export function openNotebookExport(id: string, opts: { format?: Kind; root?: HTMLElement | null } = {}) {
   handoff = { id, ...opts };
   window.dispatchEvent(new Event(EVENT));
 }
 
 interface Prefs {
-  kind: 'pdf' | 'images';
+  kind: Kind;
   img: 'png' | 'jpeg';
   scale: number;
   paper: boolean;
@@ -47,10 +50,10 @@ export function NotebookExportHost() {
     return () => window.removeEventListener(EVENT, on);
   }, []);
   if (!open) return null;
-  return <ExportSheet key={open.id} id={open.id} format={open.format} onClose={() => setOpen(null)} />;
+  return <ExportSheet key={open.id} id={open.id} format={open.format} root={open.root} onClose={() => setOpen(null)} />;
 }
 
-function ExportSheet({ id, format, onClose }: { id: string; format?: 'pdf' | 'images'; onClose: () => void }) {
+function ExportSheet({ id, format, root, onClose }: { id: string; format?: Kind; root?: HTMLElement | null; onClose: () => void }) {
   const { data } = useStore();
   const { ui, setUi } = useUi();
   const item = data.items.find((i) => i.id === id);
@@ -62,12 +65,14 @@ function ExportSheet({ id, format, onClose }: { id: string; format?: 'pdf' | 'im
     }
   })();
   const [p, setP] = useState<Prefs>({ ...saved, ...(format ? { kind: format } : {}) });
+  const mystudy = p.kind === 'mystudy';
+  const bundle = useBundle({ items: [id], folders: [] });
   const [range, setRange] = useState('');
   const [busy, setBusy] = useState<{ done: number; total: number; what: string } | null>(null);
   const total = item?.sheets?.length ?? 0;
   const pages = range.trim() ? parsePages(range, total) : [];
   const count = range.trim() ? pages.length : total;
-  const fmt: ExportFormat = p.kind === 'pdf' ? 'pdf' : p.img;
+  const fmt: ExportFormat = p.kind === 'images' ? p.img : 'pdf';
   const share = canShareFiles();
   const preview = usePreview(item, pages[0] ?? 1, !p.paper);
   const set = (patch: Partial<Prefs>) => setP((x) => ({ ...x, ...patch }));
@@ -81,10 +86,10 @@ function ExportSheet({ id, format, onClose }: { id: string; format?: 'pdf' | 'im
   if (!item || item.kind !== 'notebook') return null;
 
   const run = async (how: 'save' | 'share') => {
-    setUi('nb.export', JSON.stringify(p));
+    setUi('nb.export', JSON.stringify(mystudy ? { ...p, kind: saved.kind } : p));
     setBusy({ done: 0, total: 1, what: 'Preparing pages' });
     try {
-      const r = await exportNotebook(item, { format: fmt, pages, scale: p.scale, noPaper: !p.paper, onProgress: (done, t, what) => setBusy({ done, total: t, what }) });
+      const r = mystudy ? await bundle.pack() : await exportNotebook(item, { format: fmt, pages, scale: p.scale, noPaper: !p.paper, onProgress: (done, t, what) => setBusy({ done, total: t, what }) });
       if (how === 'share') {
         const sent = await shareBlob(r.blob, r.name);
         if (!sent) return setBusy(null);
@@ -123,6 +128,9 @@ function ExportSheet({ id, format, onClose }: { id: string; format?: 'pdf' | 'im
             <button className={`tb-seg ${p.kind === 'images' ? 'on' : ''}`} onClick={() => set({ kind: 'images' })}>
               <Icon name="image" size={13} /> Images
             </button>
+            <button className={`tb-seg ${mystudy ? 'on' : ''}`} onClick={() => set({ kind: 'mystudy' })} title="One file to import into MyStudy, with the cards and quizzes made from it">
+              <Icon name="layers" size={13} /> MyStudy
+            </button>
           </div>
           {p.kind === 'images' && (
             <>
@@ -144,6 +152,13 @@ function ExportSheet({ id, format, onClose }: { id: string; format?: 'pdf' | 'im
               </div>
             </>
           )}
+          {mystudy ? (
+            <>
+              <p className="nbx-sum muted">Import it into MyStudy and the notebook is as it is here, with its cards and quizzes.</p>
+              {bundle.options}
+            </>
+          ) : (
+            <>
           <p className="nbx-k">Pages</p>
           <div className="nbx-row">
             <div className="seg" role="group" aria-label="Pages">
@@ -161,6 +176,8 @@ function ExportSheet({ id, format, onClose }: { id: string; format?: 'pdf' | 'im
             </span>
           </label>
           <p className="nbx-sum muted">{range.trim() && !pages.length ? 'No pages in that range' : summary}</p>
+            </>
+          )}
           {busy && (
             <div className="nbx-bar" role="progressbar" aria-valuemin={0} aria-valuemax={busy.total} aria-valuenow={busy.done}>
               <i style={{ width: `${Math.round((busy.done / Math.max(1, busy.total)) * 100)}%` }} />
@@ -173,13 +190,18 @@ function ExportSheet({ id, format, onClose }: { id: string; format?: 'pdf' | 'im
             <button className="btn ghost" onClick={onClose} disabled={!!busy}>
               Cancel
             </button>
+            {root && !NATIVE && !mystudy && (
+              <button className="btn" disabled={!!busy} onClick={() => (onClose(), printNotebook(root, item.title))}>
+                <Icon name="print" size={14} /> Print…
+              </button>
+            )}
             {share && (
-              <button className={`btn ${NATIVE ? 'primary' : ''}`} disabled={!!busy || !count} onClick={() => void run('share')}>
+              <button className={`btn ${NATIVE ? 'primary' : ''}`} disabled={!!busy || (!count && !mystudy)} onClick={() => void run('share')}>
                 <Icon name="upload" size={14} /> Share…
               </button>
             )}
             {!NATIVE && (
-              <button className="btn primary" disabled={!!busy || !count} onClick={() => void run('save')}>
+              <button className="btn primary" disabled={!!busy || (!count && !mystudy)} onClick={() => void run('save')}>
                 <Icon name="download" size={14} /> {busy ? 'Exporting…' : 'Save'}
               </button>
             )}

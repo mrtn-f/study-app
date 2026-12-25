@@ -36,6 +36,7 @@ import { InkToolbar, fitInView } from '../components/notebook/InkToolbar';
 import { useInkPrefs, type NbTool } from '../components/notebook/inkPrefs';
 import { SelectionFrame, selEmpty, type LassoSel } from '../components/notebook/Selection';
 import { lassoBox, lassoStrokes, ruledLines, tidyWords, transformStroke, type Mat, type Pt } from '../lib/inkGeom';
+import { useDocButtons } from '../components/DocButtons';
 import { onPencil } from '../lib/pencil';
 import { NB_EVENT, type NbCommand } from '../lib/notebookBus';
 
@@ -52,6 +53,7 @@ const moveRect = <T extends { x: number; y: number; w: number; h?: number }>(o: 
 };
 
 export function NotebookView({ item, active }: { item: Item; active: boolean }) {
+  const docButtons = useDocButtons();
   const { data, update } = useStore();
   const sheets = item.sheets ?? [];
   const ink = useInkPrefs();
@@ -549,6 +551,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
             {Math.min(cur + 1, sheets.length)} / {sheets.length}
           </span>
             ) },
+            ...docButtons,
           ]}
         />
       </div>

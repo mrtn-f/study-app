@@ -1,8 +1,7 @@
 /*
  * The share button of a note: send it (system share sheet where the platform has one, WhatsApp, Mail, Message — round
  * buttons on top; PDFs, pictures and files go as files), then Copy, Export… (the export window: Markdown / PDF / text) and Move to Library as rows.
- * Library documents of every kind use the same menu (WindowManager.tsx) with the exports of their kind and the bundle
- * with their cards and quizzes (BundleExport.tsx).
+ * Library documents of every kind use the same menu (DocButtons.tsx); Export… opens the window of their kind (openExport.ts).
  */
 import { useEffect, useState } from 'react';
 import type { Item } from '../../types';
@@ -10,15 +9,11 @@ import { useStore } from '../../store';
 import { useNav } from '../../nav';
 import { FolderList, Popover } from '../FolderPicker';
 import { toast } from '../Toast';
-import { openNoteExport } from './ExportDialog';
 import { moveToLibrary, splitTitleLine } from '../../lib/notes';
 import { imageSrc, renderMarkdown } from '../../lib/markdown';
 import { htmlWithDataUrls, imageFiles } from '../../lib/clipboard';
 import { canShareFiles, fileBytes, shareBlob } from '../../lib/notebookExport';
-import { openNotebookExport } from '../NotebookExport';
-import { openPdfExport } from '../PdfExport';
-import { openBundleExport } from '../BundleExport';
-import { annotated, downloadAnnotatedPdf, downloadFile } from '../DocMenu';
+import { openExport } from '../openExport';
 import { Glyph } from './glyphs';
 
 /** the note as text for messages: title + its Markdown without pictures */
@@ -47,7 +42,7 @@ export function noteImageUrls(item: Item): string[] {
 }
 
 /** print the note page (its live DOM: text, free images, drawing) — the system dialog offers "Save as PDF" */
-export function printNote(page: HTMLElement | null, title: string, addTitle = false) {
+export function printNote(page: HTMLElement | null, title: string, addTitle = false, css = '') {
   if (!page) return;
   const w = window.open('', '_blank', 'width=900,height=1100');
   if (!w) return toast('The print window was blocked');
@@ -60,19 +55,11 @@ export function printNote(page: HTMLElement | null, title: string, addTitle = fa
   // the title row of the editor (lib/titleRow.ts) prints as the title, also when it only shows the ghost title
   clone.querySelectorAll('input.ne-title, .ne-title-row, .rt-code-lang').forEach((n) => n.replaceWith(Object.assign(document.createElement(n.classList.contains('rt-code-lang') ? 'span' : 'h1'), { className: n.classList.contains('rt-code-lang') ? '' : 'ne-print-title', textContent: n.classList.contains('rt-code-lang') ? '' : title })));
   w.document.write(`<!DOCTYPE html><html data-design="bold" data-theme="daylight" data-dark="false" data-cards="light"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title>${styles}
-<style>body{background:#fff;color:#15161c;margin:0;padding:32px}.ne-page{box-shadow:none!important;background:none!important;margin:0 auto}.nf-bar,.nf-size{display:none}.ne-print-title{font-size:30px;margin:0 0 12px}@media print{body{padding:0}}</style></head>
+<style>body{background:#fff;color:#15161c;margin:0;padding:32px}.ne-page{box-shadow:none!important;background:none!important;margin:0 auto}.nf-bar,.nf-size{display:none}.ne-print-title{font-size:30px;margin:0 0 12px}@media print{body{padding:0}}${css}</style></head>
 <body>${clone.outerHTML}</body></html>`);
   w.document.close();
   w.focus();
   window.setTimeout(() => w.print(), 400);
-}
-
-/** print a note that isn't open (from its Markdown) */
-export function printMarkdown(item: Item) {
-  const div = document.createElement('div');
-  div.className = 'ne-page md';
-  div.innerHTML = renderMarkdown(splitTitleLine(item.content ?? '', item.title, item.autoTitle).body);
-  printNote(div, item.title, !item.autoTitle);
 }
 
 export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at: DOMRect; page: HTMLElement | null; onClose: () => void; onMoved?: () => void }) {
@@ -133,17 +120,13 @@ export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at
     { id: 'mail', hide: !isText, label: 'Mail', glyph: 'mail', run: () => ((window.location.href = `mailto:?subject=${encodeURIComponent(item.title)}&body=${encodeURIComponent(text)}`), onClose()) },
     { id: 'sms', hide: !isText, label: 'Message', glyph: 'message', run: () => ((window.location.href = `sms:?&body=${encodeURIComponent(text)}`), onClose()) },
   ];
+  const exportHint = isText ? (item.space ? 'Markdown, PDF or plain text' : 'Markdown, PDF, plain text, with cards and quizzes') : item.kind === 'pdf' ? 'With your notes, the original, web page, images…' : item.kind === 'notebook' ? 'PDF, images, with cards and quizzes' : 'The original, or with cards and quizzes';
   type Row = { id: string; label: string; hint: string; glyph: string; run: () => void; show?: boolean };
   const then = (fn: () => void) => () => (onClose(), fn());
   const rows: Row[] = (
     [
       { id: 'copy', label: 'Copy', hint: 'Text and formatting, ready to paste', glyph: 'clipboard', show: isText, run: () => void copy() },
-      { id: 'export', label: 'Export…', hint: 'Markdown, PDF or plain text', glyph: 'export', show: isText, run: then(() => openNoteExport([item.id], page)) },
-      { id: 'pdf', label: 'Export…', hint: 'PDF with your workspace, web page, images, Markdown', glyph: 'export', show: item.kind === 'pdf' && stored, run: then(() => openPdfExport(item.id)) },
-      { id: 'marked', label: 'PDF with my annotations', hint: 'Ink, highlights and comments, for any PDF app', glyph: 'pdf', show: annotated(item), run: then(() => void downloadAnnotatedPdf(item)) },
-      { id: 'nb', label: 'Export…', hint: 'PDF or page images', glyph: 'export', show: item.kind === 'notebook', run: then(() => openNotebookExport(item.id)) },
-      { id: 'file', label: item.kind === 'pdf' ? 'Download the original' : 'Download', hint: item.title, glyph: 'export', show: stored, run: then(() => downloadFile(item)) },
-      { id: 'bundle', label: 'Bundle with cards and quizzes…', hint: 'One file that keeps the links between them', glyph: 'library', show: !item.space, run: then(() => openBundleExport({ items: [item.id], folders: [] })) },
+      { id: 'export', label: 'Export…', hint: exportHint, glyph: 'export', show: true, run: then(() => openExport(item, { page })) },
       { id: 'lib', label: 'Move to Library', hint: 'File it with your course material', glyph: 'library', show: item.space === 'pages', run: () => setStep('library') },
     ] as Row[]
   ).filter((r) => r.show);

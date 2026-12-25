@@ -12,7 +12,7 @@ import { NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
-import { openBundleExport } from '../components/BundleExport';
+import { openExport } from '../components/openExport';
 import { openUniLink, toggleReview } from '../components/ReviewStatus';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
@@ -468,13 +468,22 @@ export const ACTIONS: Action[] = [
     run: (c) => openPdfExport(focusedItem(c)!),
   },
   {
+    id: 'doc-export',
+    title: 'Export this document…',
+    hint: 'Every format of the open document and its settings: Markdown, PDF, text, images, the original, with cards and quizzes',
+    icon: 'download',
+    keywords: 'export save download markdown pdf copy text word print share bundle original comments',
+    when: (c) => !!focusedItem(c),
+    run: (c) => openExport(c.data.items.find((x) => x.id === focusedItem(c))!),
+  },
+  {
     id: 'doc-bundle',
     title: 'Export as a bundle with cards and quizzes',
     hint: 'This document and the sets and quizzes made from it, in one file that keeps their links',
     icon: 'layers',
     keywords: 'export bundle share save document flashcards quiz together mystudy linked package',
     when: (c) => !!focusedItem(c),
-    run: (c) => openBundleExport({ items: [focusedItem(c)!], folders: [] }),
+    run: (c) => openExport(c.data.items.find((x) => x.id === focusedItem(c))!, { bundle: true }),
   },
   {
     id: 'doc-uni-task',
@@ -1144,7 +1153,7 @@ export const ACTIONS: Action[] = [
     id: 'outline-pin',
     title: 'Keep "On this page" open',
     hint: 'Library pages show their headings as bars on the right that open on hover; this keeps the heading list open instead (run it again for the bars)',
-    icon: 'menu',
+    icon: 'outline',
     keywords: 'on this page outline headings table of contents toc minimap bars sections pin sidebar',
     run: (c) => c.setUi('note.outlinePin', c.data.settings.ui['note.outlinePin'] === '1' ? '0' : '1'),
   },

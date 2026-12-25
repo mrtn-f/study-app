@@ -1,7 +1,7 @@
 /*
- * Export a PDF with its workspace: file type (PDF, web page, images, Markdown, MyStudy's own file), where the workspace goes
+ * Export a PDF with its workspace: file type (PDF, with annotations, the original, web page, images, Markdown, MyStudy's own file with cards and quizzes), where the workspace goes
  * (beside each page on wider paper, after each page, at the end, left out), with or without the drawn links. The picture on
- * the left is a page of the real export. Opened with openPdfExport(itemId) from the ⋯ document menu, the workspace's + menu,
+ * the left is a page of the real export. Opened with openPdfExport(itemId) from openExport.ts (document menu, share), the workspace's + menu,
  * the file explorer's right-click menu and ⌘K; mounted once in App (<PdfExportHost />). Choices are remembered (ui['pdf.export']).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +13,8 @@ import { canShareFiles, downloadBlob, shareBlob } from '../lib/notebookExport';
 import type { WsLayout } from '../lib/pdfExport';
 import { Icon } from './Icon';
 import { toast } from './Toast';
+import { annotated } from './DocMenu';
+import { useBundle } from './BundleExport';
 
 const EVENT = 'mystudy:pdf-export';
 let handoff: { id: string; format?: DocFormat } | null = null;
@@ -39,10 +41,12 @@ export function PdfExportHost() {
 
 const FORMATS: [DocFormat, string, string, string][] = [
   ['pdf', 'pdf', 'PDF', 'Opens everywhere. Click a card, a passage or a link to jump to where it leads.'],
+  ['annotated', 'marker', 'Annotated PDF', 'The original with your ink, highlights and comments as annotations, which other PDF apps can show and edit.'],
+  ['original', 'download', 'Original', 'The PDF as you imported it.'],
   ['html', 'link', 'Web page', 'One file for any browser: pages and workspace side by side, with lines that follow while you scroll.'],
   ['images', 'image', 'Images', 'Every page as a PNG picture, in a zip.'],
   ['markdown', 'text', 'Markdown', 'The workspace as text: groups, excerpts with their pages, notes and links.'],
-  ['mystudy', 'layers', 'MyStudy', 'Import it into MyStudy and everything is exactly as it is here, ready to work on.'],
+  ['mystudy', 'layers', 'MyStudy', 'Import it into MyStudy and everything is exactly as it is here, with the cards and quizzes made from it.'],
 ];
 const LAYOUTS: [WsLayout, string, string][] = [
   ['beside', 'Beside each page', 'Wider paper: A4 becomes A3, with the cards next to the page they belong to'],
@@ -83,7 +87,7 @@ function ExportSheet({ item, format, onClose }: { item: Item; format?: DocFormat
   const links = item.wsLinks?.length ?? 0;
   const board = cards > 0 || !!item.wsInk?.length;
   const [c, setC] = useState<DocChoices>(() => {
-    const base: DocChoices = { format: 'pdf', layout: 'beside', lines: true, annotations: true, others: true, linked: true };
+    const base: DocChoices = { format: 'pdf', layout: 'beside', lines: true, annotations: true, others: true };
     try {
       Object.assign(base, JSON.parse(ui['pdf.export'] || '{}'));
     } catch {
@@ -91,12 +95,14 @@ function ExportSheet({ item, format, onClose }: { item: Item; format?: DocFormat
     }
     return { ...base, ...(format ? { format } : {}) };
   });
-  const now: DocChoices = board ? c : { ...c, layout: 'none', format: c.format === 'markdown' ? 'pdf' : c.format };
+  const has = (f: DocFormat) => (f === 'markdown' ? board : f === 'annotated' ? annotated(item) : true);
+  const now: DocChoices = { ...c, ...(board ? {} : { layout: 'none' }), format: has(c.format) ? c.format : 'pdf' };
+  const bundle = useBundle({ items: [item.id], folders: [] });
   const set = (p: Partial<DocChoices>) => setC((x) => ({ ...x, ...p }));
   const [busy, setBusy] = useState<{ done: number; total: number; what: string } | null>(null);
-  const [counts, setCounts] = useState({ others: 0, linked: 0 });
+  const [counts, setCounts] = useState({ others: 0 });
   useEffect(() => {
-    void import('../lib/documentExport').then((m) => setCounts({ others: m.otherPdfs(item, data.items).length, linked: m.linkedDocs(item, data.items).length }));
+    void import('../lib/documentExport').then((m) => setCounts({ others: m.otherPdfs(item, data.items).length }));
   }, [item, data.items]);
   const paged = now.format === 'pdf' || now.format === 'images';
   const preview = usePreview(item, data.items, now);
@@ -111,8 +117,10 @@ function ExportSheet({ item, format, onClose }: { item: Item; format?: DocFormat
     setUi('pdf.export', JSON.stringify(c));
     setBusy({ done: 0, total: 1, what: 'Preparing' });
     try {
-      const { exportDocument } = await import('../lib/documentExport');
-      const r = await exportDocument(item, data.items, now, (done, total, what) => setBusy({ done, total, what }));
+      const r =
+        now.format === 'mystudy'
+          ? await bundle.pack()
+          : await (await import('../lib/documentExport')).exportDocument(item, data.items, now, (done, total, what) => setBusy({ done, total, what }));
       if (how === 'share') {
         if (!(await shareBlob(r.blob, r.name))) return setBusy(null);
       } else {
@@ -144,7 +152,7 @@ function ExportSheet({ item, format, onClose }: { item: Item; format?: DocFormat
           {paged ? preview ? <img src={preview} alt="" /> : <span className="nbx-ph" /> : (
             <span className="pdfx-kind">
               <Icon name={FORMATS.find((f) => f[0] === now.format)![1]} size={34} stroke={1.5} />
-              <b>{{ html: '.html', markdown: '.md', mystudy: '.mystudy' }[now.format as 'html']}</b>
+              <b>{{ html: '.html', markdown: '.md', mystudy: '.mystudy', annotated: '.pdf', original: '.pdf' }[now.format as 'html']}</b>
             </span>
           )}
         </div>
@@ -152,7 +160,7 @@ function ExportSheet({ item, format, onClose }: { item: Item; format?: DocFormat
           <h2>Export “{item.title}”</h2>
           <p className="nbx-k">File type</p>
           <div className="pdfx-types" role="radiogroup" aria-label="File type">
-            {FORMATS.filter((f) => f[0] !== 'markdown' || board).map(([id, icon, label]) => (
+            {FORMATS.filter((f) => has(f[0])).map(([id, icon, label]) => (
               <button key={id} role="radio" aria-checked={now.format === id} className={now.format === id ? 'on' : ''} onClick={() => set({ format: id })}>
                 <Icon name={icon} size={15} /> {label}
               </button>
@@ -177,7 +185,7 @@ function ExportSheet({ item, format, onClose }: { item: Item; format?: DocFormat
           {(paged || now.format === 'html') && now.layout !== 'none' && check(now.lines, (v) => set({ lines: v }), 'Draw the links', now.lines ? 'Lines between cards and passages, as in the app' : links ? 'Small tags instead; they can still be clicked' : 'No lines; cards still lead to their passages')}
           {(paged || now.format === 'html') && check(now.annotations, (v) => set({ annotations: v }), 'Highlights, ink and comments', now.annotations ? 'On the pages, as you made them' : 'The pages stay clean')}
           {counts.others > 0 && (paged || now.format === 'html') && now.layout !== 'none' && check(now.others, (v) => set({ others: v }), `The ${counts.others === 1 ? 'other PDF' : `${counts.others} other PDFs`} on this workspace`, 'So links into it work too')}
-          {counts.linked > 0 && now.format === 'mystudy' && check(now.linked, (v) => set({ linked: v }), `The ${s(counts.linked, 'document')} its cards lead to`, 'Otherwise those cards can’t open anything after importing')}
+          {now.format === 'mystudy' && bundle.options}
           {busy && (
             <div className="nbx-bar" role="progressbar" aria-valuemin={0} aria-valuemax={busy.total} aria-valuenow={busy.done}>
               <i style={{ width: `${Math.round((busy.done / Math.max(1, busy.total)) * 100)}%` }} />

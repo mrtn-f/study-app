@@ -18,6 +18,7 @@ import { clearActiveEditor, NOTE_VIEW_EVENT, NOTE_WIDE_EVENT, setActiveEditor } 
 import { storeImage } from '../lib/notes';
 import { PageMinimap } from '../components/PageMinimap';
 import { ToolBar } from '../components/ToolBox';
+import { useDocButtons } from '../components/DocButtons';
 import { CommentSidebar, CommentsToggle, HistoryToggle, flashRange, TextComments, type CommentHandle } from '../components/Comments';
 import { ReviewChip } from '../components/ReviewStatus';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
@@ -64,6 +65,7 @@ export function NoteView({
 }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
+  const docButtons = useDocButtons();
   const [mode, setMode] = useState<Mode>(() => savedMode(ui[`note.mode.${item.id}`]));
   const readRef = useRef<HTMLDivElement | null>(null);
   // "On this page": bars on the right that open on hover, or (pinned) the heading list always open
@@ -307,10 +309,11 @@ export function NoteView({
                   aria-pressed={pinOutline}
                   onClick={() => setUi('note.outlinePin', pinOutline ? '0' : '1')}
                 >
-                  <Icon name="menu" size={16} />
+                  <Icon name="outline" size={16} />
                 </button>
               ),
             },
+            ...docButtons,
           ]}
         />
       </div>
