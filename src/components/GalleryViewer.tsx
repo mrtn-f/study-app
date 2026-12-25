@@ -7,6 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { showPictureBar } from './PictureMenu';
 import { cropStyle, FREE_MAX, normCrop, Z_MAX, type GalleryCrop, type GalleryPic } from '../lib/gallery';
 
 export interface ViewerOpts {
@@ -361,6 +362,26 @@ if (typeof document !== 'undefined')
     }));
     e.preventDefault();
     openGalleryViewer({ pics, index: Math.max(0, figs.indexOf(img.closest('figure')!)), aspect: galleryAspect(g) });
+  });
+
+/** one picture, large */
+export function openPictureViewer(img: HTMLImageElement) {
+  openGalleryViewer({ pics: [{ src: img.currentSrc || img.src, head: '', cap: '' }], index: 0, aspect: 4 / 3 });
+}
+
+/**
+ * A double click on a picture in a note or a document (text pictures in the editor and Read mode, opened image files,
+ * free pictures, workspace cards) shows it large. Gallery pictures have their own handling; flashcards flip on click.
+ */
+if (typeof document !== 'undefined')
+  document.addEventListener('dblclick', (e) => {
+    const img = (e.target as HTMLElement | null)?.closest?.('img') as HTMLImageElement | null;
+    if (!img || img.classList.contains('g-pic') || img.closest('.cv-front, button')) return;
+    if (!img.matches('img.note-img, .md img, .image-view img, .nf img, .wc-pic img')) return;
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    showPictureBar(null);
+    openPictureViewer(img);
   });
 
 /**

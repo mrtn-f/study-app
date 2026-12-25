@@ -26,6 +26,7 @@ import { toast } from '../components/Toast';
 import { pendingImport } from '../components/Workshop';
 import { audioMode } from './sounds';
 import { restoreSoundsFromFile } from './ankiAudio';
+import { openCardStats } from '../pages/Flashcards';
 import { openCreateQuiz, pendingCreate, pendingSession, REVIEW_SIDE } from '../pages/Practise';
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
@@ -135,6 +136,9 @@ export interface Action {
 
 export { pickFiles };
 
+/** ⌘K → the review on screen edits its current card (components/Review.tsx) */
+export const EDIT_CARD_EVENT = 'mystudy:edit-card';
+
 /** library files go to the Library, card files to the Workshop's import */
 export async function importAny(c: Pick<ActionCtx, 'update' | 'nav'>, files: File[]) {
   const cards = files.filter((f) => isCardFile(f.name));
@@ -212,6 +216,7 @@ const themeActions: Action[] = THEMES.map((t) => ({
 }));
 
 export const ACTIONS: Action[] = [
+  { id: 'review-edit-card', title: 'Edit the card in review', hint: 'While a flashcard review is open', icon: 'edit', keywords: 'flashcard edit current card fix typo', run: () => void window.dispatchEvent(new CustomEvent(EDIT_CARD_EVENT)) },
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
   { id: 'sidebar-add', title: 'Add a note to the sidebar', hint: 'Search any note to keep in the ⌘N sidebar (numbered, switch with a click)', icon: 'pin', keywords: 'sidebar side window quick note pin add keep switch numbered', run: () => pickSidebarNote() },
   { id: 'sidebar-pin-this', title: 'Pin this note to the sidebar', hint: 'The note you have open joins the ⌘N sidebar', icon: 'pin', keywords: 'sidebar side window quick note pin add keep', when: (c) => !!openNoteId(c), run: (c) => pinToSidebar(openNoteId(c)) },
@@ -679,6 +684,17 @@ export const ACTIONS: Action[] = [
     keywords: 'review side window panel collapse fold lecture notes source',
     when: (c) => c.nav.page === 'flashcards' || c.nav.page === 'quizzes',
     run: (c) => c.setUi(REVIEW_SIDE, c.data.settings.ui[REVIEW_SIDE] === '0' ? '1' : '0'),
+  },
+  {
+    id: 'card-stats',
+    title: 'Flashcard stats',
+    hint: 'What you remember, activity, what is coming up',
+    icon: 'chart',
+    keywords: 'statistics performance progress streak retention heatmap forecast chart hardest cards',
+    run: (c) => {
+      c.nav.go('flashcards');
+      openCardStats();
+    },
   },
   {
     id: 'all-sets',

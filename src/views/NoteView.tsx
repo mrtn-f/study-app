@@ -94,6 +94,8 @@ export function NoteView({
   const setBody = (md: string) => setContent(hasTitleLine ? `${titleLine![0]}\n${md}` : md);
   // editing (Text, Markdown or Split): hold ⌘/ for the cheat sheet, or pin it open with "?"
   const sourceShown = mode !== 'read';
+  // Edit as text (not Markdown): no cheat sheet button, the Markdown syntax isn't what is being written
+  const textOnly = mode === 'edit' && editor === 'text';
   const held = useHeldCheatsheet(sourceShown);
   const [sheet, setSheet] = useState(false);
   // Split: drag the line between source and page (share of the source, 0.2–0.8)
@@ -239,7 +241,7 @@ export function NoteView({
           </div>
         )}
         <div className="tb-group">
-          {sourceShown && (
+          {sourceShown && !textOnly && (
             <button className={`tb-btn ${sheet ? 'on' : ''}`} title={`Markdown cheat sheet (hold ${MOD}/)`} aria-label="Markdown cheat sheet" onClick={() => setSheet(!sheet)}>
               ?
             </button>
@@ -320,7 +322,7 @@ export function NoteView({
               }} spellCheck placeholder={`Write in Markdown…  hold ${MOD}/ for the cheat sheet`} />
           </div>
         )}
-        {sourceShown && (held || sheet) && <Cheatsheet text={mode === 'edit' && editor === 'text'} onClose={sheet ? () => setSheet(false) : undefined} />}
+        {sourceShown && (held || (sheet && !textOnly)) && <Cheatsheet text={textOnly} onClose={sheet ? () => setSheet(false) : undefined} />}
         {mode === 'split' && <div className="note-split" role="separator" aria-orientation="vertical" aria-label="Drag to resize" onPointerDown={dragSplit} onDoubleClick={() => (setSplit(0.5), setUi('note.split', '0.5'))} />}
         {(mode === 'read' || mode === 'split') && (
           <div

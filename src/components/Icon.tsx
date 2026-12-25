@@ -4,6 +4,7 @@ const PATHS: Record<string, string> = {
   folder: 'M3 6h7l2 2h9v11H3z',
   page: 'M6 3h9l4 4v14H6z M9 12h7 M9 16h5',
   cards: 'M3 6h14v14H3z M7 3h12a2 2 0 0 1 2 2v12',
+  chart: 'M4 20V11 M10 20V4 M16 20v-6 M21 20H3',
   quiz: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7 M12 17h.01',
   settings:
     'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9 7 7 M17 17l2.1 2.1 M4.9 19.1 7 17 M17 7l2.1-2.1',

@@ -33,7 +33,8 @@ They mention where the user left off reading (the app's highlighted "You left of
 | `flashcards_format_guide` | The Card Markdown reference incl. the language rule. Claude reads it before writing cards or quiz questions. |
 | `flashcards_import_set` | Imports a set written in Card Markdown (or CSV). Optional `lecture`: a note imported too, with every `[[#Section]]` link pointing into it. `superset`: a path like `Uni / Semester 3 / Algorithms` (created if missing); `inactive`. `anki_file`: an Anki package (.apkg / .colpkg, any Anki version, pictures and sounds included) on the Mac instead of `cards`; `anki_preview: true` lists its note types, fields and sample cards without importing; `anki_layout` picks the fields for the front / back per note type; `restore_audio: true` imports nothing and gives the package's sounds back to cards imported from it before MyStudy kept audio (matched by text, only cards without audio change). |
 | `flashcards_review_options` | Shows or changes the review options of all sets, a superset or a set (the app's Flashcards → Review options): new cards / reviews per day (budgets shared by everything below the level that sets them), order of new cards and reviews, new cards before / after / mixed, which side of question cards is asked, card types, setting aside cards forgotten too often, timing (Again / Hard minutes, first intervals, interval strength, longest interval). Unset options are inherited; `null` makes one inherit again, `reset` clears a level. `study_overview` lists each set's and superset's own options. |
-| `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged onto a superset; inactive sets lie greyed at the end of their superset.) |
+| `flashcards_stats` | How reviewing goes, for all sets or one `superset` (the app's Flashcards → Stats): remembered, streak, stages, reviews coming up, time of day, weakest sets, hardest cards. Read-only. |
+| `flashcards_organize` | Moves a set into a superset (or to the top level), makes it active / inactive, renames it. (In the app, sets and whole supersets are dragged onto a superset; inactive sets have their own section below the active ones.) |
 | `quiz_create` | Creates a quiz from Card Markdown, linked to the notes / PDFs it covers and filed under their folder. |
 | `notes_import_markdown` | Imports a Markdown note into a Library folder, or into the Notes section (`space: "pages"`). |
 | `notes_write_note` | Writes a note into the Notes section (quick notes), optionally into a collection (made if missing), pinned, and full width (`wide`). A ` ```linegen ` fence (` ```linegen todo ` / `ul` / `ol`) is a line generator in the app (under a list or between its items); the instructions tell Claude to keep these and add one only when asked. |
@@ -62,7 +63,11 @@ the Bin or deleting an entry for good is only possible in the app. The pure logi
 **Keep the connector in step with the app:** whenever the app gets a feature, update `INSTRUCTIONS`, the overview and
 the tools here (and this table) in the same change — not only for flashcard features.
 
-Example prompts: *"Move my Spanish sets into Languages / Spanish and make last semester's supersets inactive."* ·
+Gap cards: Claude lists the fair ways to write an answer (`{{20,000/twenty thousand}}`) and knows which differences the
+checking modes already allow (`gapModes` in `flashcards_review_options`).
+
+Example prompts: *"Go through my gap cards and add other spellings that should count."* · *"Which cards do I keep
+forgetting? Rewrite them."* · *"Move my Spanish sets into Languages / Spanish and make last semester's supersets inactive."* ·
 *"Add five harder questions to my Cells quiz."* · *"Pin my shopping list and make the other quick notes temporary for a
 week."* · *"Here are my lecture slides on photosynthesis. Write a lecture note and a flashcard set linked to it
 and import both into MyStudy, folder Biology, superset Uni / Winter term / Biology."* · *"Make a 15-question quiz on

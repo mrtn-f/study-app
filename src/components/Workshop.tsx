@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Card, CardSource, CardType, Dataset, Deck } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
-import { cardAnswer, cardFace, parseCardMarkdown, toCardMarkdown, type ParseResult } from '../lib/cardFormat';
+import { cardAnswer, cardFace, GAP_MODES, parseCardMarkdown, setGapAnswers, splitGaps, toCardMarkdown, type Gap, type ParseResult } from '../lib/cardFormat';
 import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS } from '../lib/importers';
 import { deleteDeck } from '../lib/actions';
 import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiLayouts, type AnkiPackage } from '../lib/anki';
@@ -28,7 +28,9 @@ import { CardView, Md } from './CardView';
 import { Icon } from './Icon';
 import { ContextMenu, type MenuItem } from './FolderPicker';
 import { openStudyOptions } from './StudyOptions';
+import { resolveOption } from '../lib/studyOptions';
 import { openCardExport } from './CardExport';
+import { confirmDialog } from './Confirm';
 import { requestSettings } from '../lib/settingsIndex';
 import '../styles/piles.css';
 
@@ -138,6 +140,9 @@ export function Workshop() {
 /** "New set" inside a folder on the Flashcards page: where the set goes */
 export const newSetIn = { v: '' };
 
+/** the card a set opens with in its form (Flashcards → Stats → Hardest cards) */
+export const editCardIn = { v: '' };
+
 /** a set that was just made: its editor opens with the form for the next card */
 let justMade = '';
 
@@ -160,13 +165,15 @@ export function DeckEditor({
   const nav = useNav();
   const deck = data.decks.find((d) => d.id === deckId);
   const cards = useMemo(() => data.cards.filter((c) => c.deckId === deckId).sort((a, b) => a.createdAt - b.createdAt), [data.cards, deckId]);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(() => editCardIn.v || null);
   const [adding, setAdding] = useState(() => justMade === deckId);
   const [round, setRound] = useState(0); // a fresh form after each added card
   const [details, setDetails] = useState(false);
   const [dropOn, setDropOn] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   useEffect(() => {
+    if (editCardIn.v) document.querySelector('.tile-form')?.scrollIntoView({ block: 'center' });
+    editCardIn.v = '';
     justMade = '';
   }, []);
   const [mdMode, setMdMode] = useState(false);
@@ -190,7 +197,8 @@ export function DeckEditor({
     put(to.id);
     toast(`Moved to “${to.title}”`, { label: 'Undo', run: () => put(deckId) });
   };
-  const deleteCard = (c: Card) => {
+  const deleteCard = async (c: Card) => {
+    if (!(await confirmDialog({ title: 'Delete this card?', body: plainText(c.front).slice(0, 120), ok: 'Delete', danger: true }))) return;
     update((d) => ({ ...d, cards: d.cards.filter((x) => x.id !== c.id) }));
     toast('Card deleted', { label: 'Undo', run: () => update((d) => (d.cards.some((x) => x.id === c.id) ? d : { ...d, cards: [...d.cards, c] })) });
   };
@@ -213,7 +221,7 @@ export function DeckEditor({
       { label: 'Edit', icon: 'edit', run: () => setEditing(c.id) },
       !!c.source?.itemId && { label: 'Show in notes', icon: 'link', run: () => openSource(c.source!) },
       others.length > 0 && { label: 'Move to…', icon: 'cards', run: () => show(at, others.slice(0, 14).map(({ k }) => ({ label: k.title, run: () => moveCard(c.id, k) }))) },
-      { label: 'Delete', icon: 'trash', danger: true, run: () => deleteCard(c) },
+      { label: 'Delete', icon: 'trash', danger: true, run: () => void deleteCard(c) },
     ]);
   };
   const more = (e: React.MouseEvent) =>
@@ -229,10 +237,12 @@ export function DeckEditor({
         label: 'Delete set',
         icon: 'trash',
         danger: true,
-        run: () => {
-          deleteDeck(update, deck.id, deck.title);
-          if (!embedded) nav.go('flashcards');
-        },
+        run: () =>
+          void confirmDialog({ title: `Delete “${deck.title}”?`, body: 'The set and its cards go to the Bin for 14 days.', ok: 'Delete', danger: true }).then((ok) => {
+            if (!ok) return;
+            deleteDeck(update, deck.id, deck.title);
+            if (!embedded) nav.go('flashcards');
+          }),
       },
     ]);
 
@@ -457,7 +467,9 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
   // saved Claude questions are shown too (@ask / @answer), so they can be edited or deleted here
   const [text, setText] = useState(() => deckMarkdown(data, deck, { asks: true }));
   const parsed = useMemo(() => parseCardMarkdown(text), [text]);
-  const save = () => {
+  const save = async () => {
+    const gone = data.cards.filter((c) => c.deckId === deck.id).length - parsed.cards.length;
+    if (gone > 0 && !(await confirmDialog({ title: `Delete ${gone} card${gone === 1 ? '' : 's'}?`, body: 'The text holds fewer cards than the set. The missing ones are deleted.', ok: 'Delete and save', danger: true }))) return;
     update((d) => {
       const old = d.cards.filter((c) => c.deckId === deck.id);
       const { cards } = importParsed(d, parsed, { intoDeckId: deck.id });
@@ -482,7 +494,7 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
     <div className="md-editor">
       <MarkdownWithPreview text={text} setText={setText} parsed={parsed} />
       <div className="cv-row">
-        <button className="btn primary" onClick={save} disabled={!parsed.cards.length}>
+        <button className="btn primary" onClick={() => void save()} disabled={!parsed.cards.length}>
           Save {parsed.cards.length} cards
         </button>
         <button className="btn ghost" onClick={onDone}>
@@ -495,7 +507,54 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
 
 /* ------------------------------------------------------------------ single card form */
 
-function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDone: (saved?: boolean) => void; onAdd?: (c: Card) => void }) {
+/** the other answers each gap accepts, as chips under the text (they are the "a/b" in {{a/b}}) */
+function GapVariations({ front, onChange, deckId }: { front: string; onChange: (front: string) => void; deckId: string }) {
+  const { data } = useStore();
+  const [typed, setTyped] = useState<Record<number, string>>({});
+  const gaps = splitGaps(front).filter((p): p is Gap => typeof p !== 'string' && p.answers.length > 0);
+  if (!gaps.length) return null;
+  const modes = resolveOption(data, deckId, 'gapModes').value;
+  const add = (i: number) => {
+    const v = (typed[i] ?? '').trim();
+    if (v && !gaps[i].answers.includes(v)) onChange(setGapAnswers(front, i, [...gaps[i].answers, v]));
+    setTyped({ ...typed, [i]: '' });
+  };
+  return (
+    <div className="gap-vars">
+      <span className="cf-label">Also accept</span>
+      {gaps.map((g, i) => (
+        <div key={i} className="gv-row">
+          <b>{g.answers[0]}</b>
+          {g.answers.slice(1).map((a, j) => (
+            <button key={a + j} type="button" className="gv-chip" title="Remove" aria-label={`Remove ${a}`} onClick={() => onChange(setGapAnswers(front, i, g.answers.filter((_, k) => k !== j + 1)))}>
+              {a} <Icon name="x" size={11} />
+            </button>
+          ))}
+          <input
+            value={typed[i] ?? ''}
+            placeholder="Another answer, then ↵"
+            aria-label={`Another answer for ${g.answers[0]}`}
+            onChange={(e) => setTyped({ ...typed, [i]: e.target.value })}
+            onBlur={() => add(i)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.metaKey) return;
+              e.preventDefault();
+              add(i);
+            }}
+          />
+        </div>
+      ))}
+      <p className="gv-note">
+        {modes.length ? `Doesn’t matter: ${GAP_MODES.filter((m) => modes.includes(m.id)).map((m) => m.label.toLowerCase()).join(', ')}.` : 'Only the exact answer counts.'}{' '}
+        <button type="button" className="so-link" onClick={() => openStudyOptions(deckId)}>
+          Change
+        </button>
+      </p>
+    </div>
+  );
+}
+
+export function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDone: (saved?: boolean) => void; onAdd?: (c: Card) => void }) {
   const { data, update } = useStore();
   const [type, setType] = useState<CardType>(card?.type ?? 'basic');
   const [front, setFront] = useState(card?.front ?? '');
@@ -561,6 +620,7 @@ function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDo
           {type === 'gap' ? 'Text with {{gaps}}' : type === 'tf' ? 'Statement' : 'Question'}
           <textarea rows={type === 'gap' ? 4 : 2} value={front} onChange={(e) => setFront(e.target.value)} placeholder={type === 'gap' ? 'The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ}}.' : 'Use ==highlight==, $math$ …'} />
         </label>
+        {type === 'gap' && <GapVariations front={front} onChange={setFront} deckId={deck.id} />}
         {type === 'basic' && (
           <label>
             Answer

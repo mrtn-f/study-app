@@ -144,45 +144,41 @@ export function groupAllInactive(d: Dataset, groupId: string): boolean {
 
 /* ------------------------------------------------------------------ the Flashcards page */
 /*
- * Every folder lies open on the page: a section per top-level superset (or just the open one), in it a run per superset
- * below that holds sets, named by its path inside the section. Inactive sets come last in their run.
+ * Every folder lies open on the page: the sets of all supersets (or of the open one) follow each other superset by
+ * superset, each run named by its path. Active and inactive sets are two sections (pages/Flashcards.tsx).
  */
 
-/** the sets lying directly in one superset; `path` = its way down from the section ([] = the section itself) */
+/** the sets lying directly in one superset; `path` = its way down from what is open ([] = the open one itself, or none) */
 export type PileRun = { group: DeckGroup | null; path: string[]; decks: Deck[] };
-export type PileSection = { group: DeckGroup | null; runs: PileRun[] };
 
 /** `q` keeps the sets whose own name or the name of a superset above them matches */
-export function pileSections(d: Dataset, openId: string, q = ''): PileSection[] {
+export function pileRuns(d: Dataset, openId: string, inactive: boolean, q = ''): PileRun[] {
   const needle = q.trim().toLowerCase();
   const known = new Set(d.deckGroups.map((g) => g.id));
   const hit = (t: string) => t.toLowerCase().includes(needle);
   const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, undefined, { numeric: true });
   const setsOf = (id: string | null, all: boolean) =>
-    d.decks
-      .filter((k) => (id ? k.groupId === id : !k.groupId || !known.has(k.groupId)) && (all || hit(k.title)))
-      .sort((a, b) => Number(!!a.inactive) - Number(!!b.inactive) || byTitle(a, b));
-  const kids = (id: string) => d.deckGroups.filter((g) => g.parentId === id).sort(byTitle);
-  const section = (g: DeckGroup): PileSection => {
-    const runs: PileRun[] = [];
-    const seen = new Set<string>();
-    const walk = (x: DeckGroup, path: string[], above: boolean) => {
-      if (seen.has(x.id)) return;
-      seen.add(x.id);
-      const all = above || !needle || hit(x.title);
-      const decks = setsOf(x.id, all);
-      const inner = kids(x.id);
-      // a superset with nothing in it still shows (as a place to drop sets), one with only supersets inside is just a path
-      if (decks.length || (!needle && !inner.length)) runs.push({ group: x, path, decks });
-      for (const k of inner) walk(k, [...path, k.title], all);
-    };
-    walk(g, [], !!needle && groupPath(d, g.parentId).some((p) => hit(p.title)));
-    return { group: g, runs };
+    d.decks.filter((k) => !!k.inactive === inactive && (id ? k.groupId === id : !k.groupId || !known.has(k.groupId)) && (all || hit(k.title))).sort(byTitle);
+  const runs: PileRun[] = [];
+  const seen = new Set<string>();
+  const walk = (g: DeckGroup, path: string[], above: boolean) => {
+    if (seen.has(g.id)) return;
+    seen.add(g.id);
+    const all = above || !needle || hit(g.title);
+    const decks = setsOf(g.id, all);
+    const inner = d.deckGroups.filter((x) => x.parentId === g.id).sort(byTitle);
+    // a superset with nothing in it still shows among the active ones, as a place to drop sets
+    const bare = !needle && !inactive && !inner.length && g.id !== openId && !d.decks.some((k) => k.groupId === g.id);
+    if (decks.length || bare) runs.push({ group: g, path, decks });
+    for (const x of inner) walk(x, [...path, x.title], all);
   };
   const open = openId ? d.deckGroups.find((g) => g.id === openId) : undefined;
-  if (open) return [section(open)].filter((s) => !needle || s.runs.length);
-  const out = d.deckGroups.filter((g) => !g.parentId || !known.has(g.parentId)).sort(byTitle).map(section);
+  if (open) {
+    walk(open, [], !!needle && groupPath(d, open.parentId).some((p) => hit(p.title)));
+    return runs;
+  }
+  for (const g of d.deckGroups.filter((x) => !x.parentId || !known.has(x.parentId)).sort(byTitle)) walk(g, [g.title], false);
   const loose = setsOf(null, !needle);
-  if (loose.length) out.push({ group: null, runs: [{ group: null, path: [], decks: loose }] });
-  return out.filter((s) => !needle || s.runs.length);
+  if (loose.length) runs.push({ group: null, path: [], decks: loose });
+  return runs;
 }

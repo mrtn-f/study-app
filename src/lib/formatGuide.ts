@@ -28,7 +28,11 @@ A: answer text                        (without an "A:" line, all lines under the
 The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ(t)}}.
     {{answer}}           one blank
     {{answer|hint}}      blank with a hint shown inside it
-    {{colour/color}}     several accepted answers
+    {{colour/color}}     several accepted answers; the first one is shown as the solution
+    {{20,000/twenty thousand}}   list every fair way to write it: spelled-out numbers, abbreviations, synonyms
+    {{km\\/h}}            "\\/" is a slash that belongs to the answer
+    Capital letters, accents, punctuation and thousands separators (20,000 = 20000) don't matter unless the user
+    turned that off in the review options (gapModes), so don't list those.
 
 ## TF: statement                      true / false
 = false
@@ -62,6 +66,7 @@ $x^2$ inline math, $$\\int_0^1 f(x)\\,dx$$ display math (KaTeX / LaTeX)
 - Don't highlight inside MC options, TF statements or gaps (it would give the answer away); highlight in answers and explanations.
 - MC: 3–4 options, plausible distractors from the same topic, at least one [x].
 - Keep each card about one fact. Prefer GAP for definitions, MC for "which of these", Q for explanations.
+- Give a gap its accepted variations with "/" whenever a right answer can be written in more than one way.
 
 ## CSV alternative (one card per row, header required)
 type,front,back,options,explanation,source,hint,tags

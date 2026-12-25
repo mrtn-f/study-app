@@ -17,6 +17,7 @@
  *           PDF in the Library, all or a range like "1-3, 5") as pages you write on.
  *   Undo / redo (⌘Z / ⇧⌘Z) for everything.
  */
+import { openPictureViewer } from '../components/GalleryViewer';
 import { LeftOff } from '../components/LeftOff';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import type { InkStroke, Item, PaperTemplate, PlacedImage, Sheet, SheetText } from '../types';
@@ -806,6 +807,10 @@ function SheetView({
               data-obj={m.id}
               className={`nb-obj nb-img ${on ? 'on' : ''} ${picked ? 'lpicked' : ''}`}
               style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${p.w * 100}%`, height: `${p.h * 100}%` }}
+              onDoubleClick={(e) => {
+                const img = e.currentTarget.querySelector('img');
+                if (img) openPictureViewer(img);
+              }}
               onPointerDown={(e) => {
                 if (tool !== 'hand') return;
                 onSel({ sheet: sheet.id, kind: 'image', id: m.id });
