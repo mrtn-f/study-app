@@ -109,9 +109,9 @@ start page and the rest morphs the sidebar into the rail (View Transitions, `sho
 
 ## Editing pages
 
-A Library page has one switch, **Edit | Split** (`note.mode.<id>`; there is no Read view, pages open in Edit). Split = its
-Markdown beside a preview; the × in the preview's corner closes it (`source`: only the Markdown), the "Preview" button or
-Split brings it back (⌘K `note-split`, `note-preview` via `switchNoteView`). While just reading (no caret in the text) a plain
+A Library page has one pill switch, **View** (`.note-view-switch`; off = Edit, on = Split, `note.mode.<id>`; there is no Read view, pages open in Edit). Split = its
+Markdown beside a preview; the × in the preview's corner closes it (`source`: only the Markdown), the "Preview" button
+brings it back (⌘K `note-split`, `note-preview` via `switchNoteView`). While just reading (no caret in the text) a plain
 click on a link in Edit follows it (`followLinks`), when editing ⌘ click does. A card's source heading is found by its place
 among the headings and flashed with a CSS highlight (`flashRange`). Edit = `RichEditor.tsx` (contentEditable on
 the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; selection menu with block type, B I U S,

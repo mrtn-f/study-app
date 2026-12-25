@@ -271,6 +271,12 @@
 .note-split::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 36px; border-radius: 4px; background: var(--line-strong); transform: translate(-50%, -50%); opacity: 0; transition: opacity 0.15s; }
 .note-split:hover::before, .note-split:active::before { width: 3px; background: var(--accent); }
 .note-split:hover::after { opacity: 1; }
+/* the Edit ↔ Split switch in a page's top bar, the size of the one in design B's bar */
+.note-view-switch { display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 8px; border-radius: 10px; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
+.note-view-switch:hover, .note-view-switch[aria-checked='true'] { color: var(--text); }
+.note-view-switch .switch { width: 36px; height: 21px; }
+.note-view-switch .switch::after { width: 15px; height: 15px; }
+.note-view-switch .switch.on::after { transform: translateX(15px); }
 /* Split: close the preview (stays in its top right corner while it scrolls) / bring it back */
 .note-preview-x { position: sticky; top: -8px; z-index: 3; float: right; margin: -8px -10px 0 8px; width: 28px; height: 28px; border-radius: 9px; font-size: 18px; line-height: 1; color: var(--muted); }
 .note-preview-x:hover { background: var(--btn-bg); color: var(--text); }
