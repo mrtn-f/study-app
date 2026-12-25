@@ -4,6 +4,7 @@
  * src/store.tsx), which keeps it in memory only — never saved, synced or seen by the Claude connector — and by the
  * browser preview build (`npm run build:demo`, src/demo.ts). Files uploaded while demo mode is on stay in memory too.
  */
+import { ensureGroupPath } from './supersets';
 import { seedDataset } from './seed';
 import { parseCardMarkdown } from './cardFormat';
 import { importParsed } from './importers';
@@ -251,6 +252,17 @@ A: la manzana
 A: el pan
 `;
 
+/** small sets that give the folder wheel something to fan out: superset path, set, [question, answer] */
+const MORE_SETS: [string, string, [string, string][]][] = [
+  ['Languages / Chinese / HSK 1', 'Measure words', [['one book', '一本书'], ['two cups of tea', '两杯茶'], ['three people', '三个人']]],
+  ['Languages / Chinese / HSK 1', 'Everyday characters', [['人', 'person'], ['水', 'water'], ['火', 'fire'], ['山', 'mountain']]],
+  ['Languages / Chinese / HSK 2', 'Particles', [['了', 'a finished action'], ['过', 'an experience']]],
+  ['Languages / Chinese', 'Radicals', [['氵', 'water'], ['木', 'tree'], ['口', 'mouth']]],
+  ['General / Geography', 'Capitals', [['Portugal', 'Lisbon'], ['Kenya', 'Nairobi'], ['Peru', 'Lima'], ['Vietnam', 'Hanoi']]],
+  ['General / Geography', 'Rivers', [['Budapest', 'the Danube'], ['Cologne', 'the Rhine']]],
+  ['General / Music theory', 'Intervals', [['C to G', 'a perfect fifth'], ['C to E', 'a major third']]],
+];
+
 const DEMO_QUIZ = `---
 deck: Eigenvalues · lecture 4
 ---
@@ -403,7 +415,14 @@ export function demoDataset(): Dataset {
   ];
   base.items = base.items.map((i) => (i.id === pdf.id ? { ...i, uniTasks: [uniTasks[0]] } : i));
   const past = demoHistory(now, { es, bio: bioG, la: laG });
-  return { ...base, uniTasks, deckGroups, quizSets, quizzes, bin, decks: [...decks, ...past.decks], cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards, ...past.cards], reviews: past.reviews };
+  const out: Dataset = { ...base, uniTasks, deckGroups, quizSets, quizzes, bin, decks: [...decks, ...past.decks], cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards, ...past.cards], reviews: past.reviews };
+  return MORE_SETS.reduce((d, [path, title, qa]) => {
+    const at = ensureGroupPath(d, path);
+    const more = importParsed(at.d, parseCardMarkdown(`---\ndeck: ${title}\n---\n\n${qa.map(([f, b]) => `## Q: ${f}\nA: ${b}\n`).join('\n')}`), { groupId: at.id!, origin: 'Workshop' });
+    // caught up: only what was due before stays due
+    const cards = more.cards.map((c) => ({ ...c, seenAt: now - 5 * 864e5, srs: { due: now + 6 * 864e5, interval: 11, ease: 2.5, reps: 3, lapses: 0, last: now - 5 * 864e5 } }));
+    return { ...at.d, decks: [...at.d.decks, more.deck], cards: [...at.d.cards, ...cards] };
+  }, out);
 }
 
 /* ------------------------------------------------------------------ a note with pictures (inline + a gallery) */

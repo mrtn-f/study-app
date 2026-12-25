@@ -11,6 +11,7 @@ import { useStore, useUi } from '../store';
 import { sectionOf, useNav, type Page } from '../nav';
 import { ACTIONS } from '../lib/commands';
 import { deckStats, queueFor } from '../lib/derived';
+import { CARDS_SIDE } from '../lib/homePrefs';
 import { dueLabel, openAttempt, quizDue } from '../lib/quizzes';
 import { decksInGroup, setActive } from '../lib/supersets';
 import { navKeyLabel } from '../lib/shortcuts';
@@ -239,7 +240,7 @@ export function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
     const key = off ? `x:${g.id}` : g.id;
     const shut = folded.has(key);
     const n = decksInGroup(data, g.id).reduce((sum, k) => sum + (mine(k, side) ? due.get(k.id)! : 0), 0);
-    const on = !off && !editing && !running && ui['cards.group'] === g.id;
+    const on = !editing && !running && ui['cards.group'] === g.id && off === (ui[CARDS_SIDE] === 'off');
     return (
       <div key={key}>
         <div className={`os-row ${on ? 'on' : ''}`} style={indent(depth)}>
@@ -251,6 +252,7 @@ export function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
             title={`Open “${g.title}”`}
             onClick={() => {
               setUi('cards.group', g.id);
+              setUi(CARDS_SIDE, off ? 'off' : '');
               askSession('review', null);
               nav.go('flashcards');
             }}

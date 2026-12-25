@@ -196,3 +196,37 @@ export function pileRuns(d: Dataset, openId: string, inactive: boolean, q = '', 
   if (loose.length) runs.push({ group: null, path: [], decks: loose });
   return runs;
 }
+
+/* ------------------------------------------------------------------ the folder wheel (components/CardWheel.tsx) */
+export type FolderNode = { group: DeckGroup; folders: FolderNode[]; decks: Deck[] };
+
+/**
+ * The folders of the active or the inactive sets, as the wheel shows them. With `auto` a superset is only there when it
+ * says something about this side: the highest one whose sets are all on it, with everything inside; else a mixed one
+ * without supersets inside, holding just its sets of this side. Mixed ones above are skipped and what is in them moves up
+ * (sets lying directly in those are `loose`). Without `auto` every superset that has sets of this side is there.
+ * Empty supersets count as active, as places to drop sets.
+ */
+export function folderTree(d: Dataset, inactive: boolean, auto: boolean): { folders: FolderNode[]; loose: Deck[] } {
+  const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, undefined, { numeric: true });
+  const known = new Set(d.deckGroups.map((g) => g.id));
+  const inner = (id: string) => d.deckGroups.filter((g) => g.parentId === id).sort(byTitle);
+  const mine = (k: Deck) => !!k.inactive === inactive;
+  const setsOf = (id: string) => d.decks.filter((k) => k.groupId === id && mine(k)).sort(byTitle);
+  const here = (g: DeckGroup) => {
+    const all = decksInGroup(d, g.id);
+    return all.length ? all.some(mine) : !inactive;
+  };
+  const node = (g: DeckGroup): FolderNode => ({ group: g, folders: inner(g.id).filter(here).map(node), decks: setsOf(g.id) });
+  const folders: FolderNode[] = [];
+  const loose = d.decks.filter((k) => mine(k) && (!k.groupId || !known.has(k.groupId)));
+  const walk = (g: DeckGroup) => {
+    if (!here(g)) return;
+    const below = inner(g.id);
+    if (!auto || !below.length || decksInGroup(d, g.id).every(mine)) return void folders.push(node(g));
+    loose.push(...setsOf(g.id));
+    below.forEach(walk);
+  };
+  d.deckGroups.filter((g) => !g.parentId || !known.has(g.parentId)).forEach(walk);
+  return { folders: folders.sort((a, b) => byTitle(a.group, b.group)), loose: loose.sort(byTitle) };
+}
