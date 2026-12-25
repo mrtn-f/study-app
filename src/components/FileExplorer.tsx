@@ -8,7 +8,7 @@
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
  *   are in is forgotten when you leave: the explorer always starts at the top.
  * - Favourites: the star on a file or folder lists it in the collapsible section above the others.
- * - Views: list (Name / Kind / Modified / Size, click a column to sort), icons (folders and sheets), previews (first pages;
+ * - Views: list (Name / Kind / Modified, click a column to sort; size only in the sort menu), icons (folders and sheets), previews (first pages;
  *   folders with their pages sticking out): FileShapes.tsx
  *   (`ui['fx.view']`, `ui['fx.sort']`; Favourites folded away: `ui['fx.favs']`).
  * - Select: click, ⌘-click adds, ⇧-click a range, ⌘A all, arrows move. Rename (F2 / double-click the name / menu),
@@ -81,7 +81,6 @@ const pickedOf = (keys: Iterable<string>): Picked => {
   for (const k of keys) (k.startsWith('f:') ? p.folders : p.items).push(k.slice(2));
   return p;
 };
-const sizeLabel = (n: number) => (!n ? '—' : n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
 const count = (p: Picked) => p.items.length + p.folders.length;
 const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
 
@@ -630,7 +629,7 @@ export function FileExplorer() {
         ) : view === 'list' ? (
           <div className="fx-list">
             <div className="fx-row fx-th" role="presentation">
-              {SORTS.filter((s) => !bold || s.id === 'name').map((s) => (
+              {SORTS.filter((s) => (bold ? s.id === 'name' : s.id !== 'size')).map((s) => (
                 <button key={s.id} className={`fx-col c-${s.id} ${sort === s.id ? 'on' : ''}`} onClick={(e) => (e.stopPropagation(), setUi('fx.sort', s.id))}>
                   {s.label}
                 </button>
@@ -648,7 +647,6 @@ export function FileExplorer() {
                   <>
                     <span className="fx-col c-kind">{en.kind === 'folder' ? 'Folder' : en.what}</span>
                     <span className="fx-col c-date">{en.kind === 'folder' ? '—' : timeAgo(en.date)}</span>
-                    <span className="fx-col c-size">{en.kind === 'folder' ? '—' : sizeLabel(en.size)}</span>
                   </>
                 )}
                 {starButton(en)}
