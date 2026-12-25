@@ -400,7 +400,7 @@
   flex-direction: column;
 }
 .shell.phone .wm-split > .wm-divider,
-.shell.phone .wm-actions .wm-act:not([aria-label='Close window']) {
+.shell.phone .wm-actions .wm-act:not([aria-label='Close window'], [aria-label='Share']) {
   display: none;
 }
 .shell.phone .wm-float {

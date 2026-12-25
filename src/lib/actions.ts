@@ -1,6 +1,7 @@
 /** dataset changes used from several places (start page, library, workshop) */
 import type { Dataset, Item, ItemKind } from '../types';
 import { uid } from './ids';
+import { STUDY_IDS } from './studyIds';
 import { uploadFile } from './api';
 import { parseAnyCardText } from './importers';
 import type { ParseResult } from './cardFormat';
@@ -55,11 +56,11 @@ export async function importLibraryFiles(update: Update, files: File[], folderId
   const items: Item[] = [];
   for (const f of files) {
     if (isStudyFile(f.name)) {
-      const { readStudyFile } = await import('./studyFile');
-      const s = await readStudyFile(await f.arrayBuffer(), (k) => uid(k === 'item' ? 'i' : 'b'), folderId, now);
+      const { addStudyFile, readStudyFile } = await import('./studyFile');
+      const s = await readStudyFile(await f.arrayBuffer(), (k) => uid(STUDY_IDS[k]), folderId, now);
       const mimes = new Map(s.items.flatMap((i) => [[i.fileId, i.mime], ...(i.excerpts ?? []).map((e) => [e.fileId, e.mime])] as [string | undefined, string | undefined][]));
       for (const x of s.files) await uploadFile(x.id, new Blob([(await x.bytes()) as BlobPart], { type: mimes.get(x.id) }));
-      items.push(...s.items);
+      update((d) => addStudyFile(d, s));
       ids.push(s.items[0].id);
       continue;
     }
@@ -75,7 +76,7 @@ export async function importLibraryFiles(update: Update, files: File[], folderId
     }
     ids.push(id);
   }
-  update((d) => ({ ...d, items: [...d.items, ...items] }));
+  if (items.length) update((d) => ({ ...d, items: [...d.items, ...items] }));
   return ids;
 }
 

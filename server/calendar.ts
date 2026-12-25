@@ -1,9 +1,11 @@
 /*
  * MyCalendar link: today's appointments and habits from MyCalendar's data file (same Mac), and ticking the habit the
- * user picked in Settings → MyCalendar when today's flashcard reviews are done. Only that one habit is ever written
- * (rev bumped like MyCalendar's own connector does, so the open MyCalendar app reloads).
+ * user picked in Settings → MyCalendar when today's flashcard reviews are done. Only that habit and the
+ * uni tasks linked to reviewed files (src/lib/uniLinks.ts) are ever written (rev bumped like MyCalendar's own connector does, so the open MyCalendar app reloads).
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import type { Item } from '../src/types';
+import { pushUni, uniStates, type CalUni, type UniState } from '../src/lib/uniLinks';
 import { CALENDAR_FILE } from './paths';
 
 interface Recurrence {
@@ -63,7 +65,7 @@ export interface CalendarToday {
 const DAY = 86_400_000;
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-function readCalendar(): { raw: Record<string, unknown>; user: { events?: CalEvent[]; habits?: Habit[] } } | null {
+function readCalendar(): { raw: Record<string, unknown> & { rev?: number }; user: { events?: CalEvent[]; habits?: Habit[]; uni?: CalUni } } | null {
   if (!existsSync(CALENDAR_FILE)) return null;
   try {
     const raw = JSON.parse(readFileSync(CALENDAR_FILE, 'utf8'));
@@ -130,9 +132,25 @@ export function tickHabit(habitId: string, now = new Date()): boolean {
   const need = Math.max(1, h.perDay || 1);
   if ((h.log?.[today] ?? 0) >= need) return true;
   h.log = { ...(h.log ?? {}), [today]: need };
-  const raw = cal.raw as { rev?: number };
+  writeCalendar(cal.raw);
+  return true;
+}
+
+function writeCalendar(raw: { rev?: number }) {
   raw.rev = Number(raw.rev ?? 0) + 1;
   writeFileSync(CALENDAR_FILE + '.tmp', JSON.stringify(raw, null, 1));
   renameSync(CALENDAR_FILE + '.tmp', CALENDAR_FILE);
-  return true;
+}
+
+/** tick / reopen the uni tasks whose files were reviewed (or un-reviewed) here, then every uni task as it is now;
+ *  null = MyCalendar isn't on this Mac */
+export function syncUniTasks(items: Item[]): { tasks: UniState[]; ticked: string[] } | null {
+  const cal = readCalendar();
+  if (!cal) return null;
+  const r = pushUni(items, cal.user.uni ?? {});
+  if (r) {
+    cal.user.uni = r.uni;
+    writeCalendar(cal.raw);
+  }
+  return { tasks: uniStates(cal.user.uni ?? {}), ticked: r?.ticked ?? [] };
 }

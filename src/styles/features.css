@@ -1225,6 +1225,20 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .workshop .guide-pre { max-width: 860px; max-height: none; }
 @media (max-width: 760px) { .ws-src { grid-template-columns: 1fr; } }
 
+/* linking files to uni tasks, bundle export (ReviewStatus.tsx, BundleExport.tsx) */
+.ul-modal { width: min(480px, calc(100vw - 32px)); display: flex; flex-direction: column; max-height: min(680px, calc(100vh - 48px)); }
+.ul-modal > .muted { margin: 4px 0 12px; font-size: 13px; line-height: 1.45; }
+.ul-list { overflow-y: auto; min-height: 0; margin: 4px -8px 0; padding: 0 8px; }
+.ul-list section + section, .ul-list .nbx-check + .fp-k { margin-top: 14px; }
+.ul-list .nbx-check { margin-top: 8px; }
+.ul-row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 8px; margin: 0 -8px; border-radius: 10px; font-size: 13.5px; cursor: pointer; }
+.ul-row:hover { background: var(--btn-bg); }
+.ul-row input { accent-color: var(--accent); flex: none; }
+.ul-row b { font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ul-row span { margin-left: auto; flex: none; font-size: 12px; color: var(--muted); }
+.ul-none { font-size: 13px; color: var(--muted); padding: 10px 0; }
+.wm-actions .tb-chip { height: 26px; }
+.ul-list .fp-k { padding-left: 0; margin-left: 0; }
 /* sub-points: 1. → a. → i. ; the focus ring of a to-do box (Tab goes from box to box, Enter ticks) */
 .rt ol ol, .md ol ol { list-style-type: lower-alpha; }
 .rt ol ol ol, .md ol ol ol { list-style-type: lower-roman; }
