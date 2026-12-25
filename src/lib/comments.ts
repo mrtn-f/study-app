@@ -7,7 +7,7 @@
  * read view, the Text editor and the Notes editor (which put different whitespace between blocks) all find the same
  * spot. A comment on a PDF remembers its page and the text rectangles (page coordinates 0..1), like an excerpt.
  *
- * Whether comments are shown is one switch for every document at once: `ui['comments.show']` ('0' = hidden).
+ * Whether comments are shown is a switch per window: `ui['comments.show']` ('0' = hidden), see lib/windowUi.ts.
  */
 import type { Item, NoteComment } from '../types';
 
@@ -91,52 +91,64 @@ export function findQuote(text: string, c: Pick<NoteComment, 'quote' | 'prefix'>
 }
 
 /**
- * Lays comment blocks out in the margin: each as close to its text as it can be without overlapping the others. The
- * active one sits exactly beside its text; blocks above it move up and blocks below move down to make room.
+ * Lays comment blocks out in the margin without overlaps, each as close to its text as it can be: a crowd spreads
+ * evenly around its words, up and down (stacking them only downwards put every further comment lower below its text).
+ * The active one sits exactly beside its text; blocks above it move up and blocks below move down to make room. When
+ * the ones above don't all fit under the top of the page, those next to it go below it instead of pushing it down.
  * `want` = top of its text (px), `h` = the block's height. Returns the tops, in the order given.
  */
 export function layoutBlocks(blocks: { id: string; want: number; h: number }[], active: string | string[] | null, gap = 10): Record<string, number> {
-  let order = blocks.map((b, i) => ({ ...b, i })).sort((a, b) => a.want - b.want || a.i - b.i);
+  const order = blocks.map((b, i) => ({ ...b, i })).sort((a, b) => a.want - b.want || a.i - b.i);
+  type B = (typeof order)[number];
+  const top: Record<string, number> = {};
+  /** blocks in order between two limits, each cluster around the middle of what its blocks want */
+  const spread = (list: B[], from: number, to = Infinity) => {
+    const cl: { bs: B[]; size: number; sum: number; y: number }[] = [];
+    const place = (c: { size: number; sum: number; bs: B[] }) => Math.max(from, Math.min(c.sum / c.bs.length, to - c.size));
+    for (const b of list) {
+      let c = { bs: [b], size: b.h, sum: b.want, y: 0 };
+      c.y = place(c);
+      for (let p = cl[cl.length - 1]; p && p.y + p.size + gap > c.y; p = cl[cl.length - 1]) {
+        cl.pop();
+        const off = p.size + gap;
+        c = { bs: [...p.bs, ...c.bs], size: off + c.size, sum: p.sum + c.sum - off * c.bs.length, y: 0 };
+        c.y = place(c);
+      }
+      cl.push(c);
+    }
+    for (const c of cl) {
+      let y = c.y;
+      for (const b of c.bs) {
+        top[b.id] = y;
+        y += b.h + gap;
+      }
+    }
+  };
   // several active ones (comments on the same words): the first sits level with its words, the others right below it
   const group = Array.isArray(active) ? active : active ? [active] : [];
-  const activeId = group[0] ?? null;
-  if (group.length > 1) {
-    const rest = order.filter((b) => !group.slice(1).includes(b.id));
-    const at = rest.findIndex((b) => b.id === activeId);
-    const members = group.slice(1).map((id) => order.find((b) => b.id === id)).filter((b): b is (typeof order)[number] => !!b);
-    if (at >= 0) order = [...rest.slice(0, at + 1), ...members, ...rest.slice(at + 1)];
-  }
-  const top: Record<string, number> = {};
-  const k = order.findIndex((b) => b.id === activeId);
+  const k = order.findIndex((b) => b.id === group[0]);
   if (k < 0) {
-    let y = -Infinity;
-    for (const b of order) {
-      top[b.id] = Math.max(b.want, y);
-      y = top[b.id] + b.h + gap;
-    }
-    return clampTop(order, top, gap);
+    spread(order, 0);
+    return top;
   }
-  top[order[k].id] = order[k].want;
-  let y = order[k].want + order[k].h + gap;
-  for (let i = k + 1; i < order.length; i++) {
-    top[order[i].id] = Math.max(order[i].want, y);
-    y = top[order[i].id] + order[i].h + gap;
+  const main = order[k];
+  top[main.id] = Math.max(0, main.want);
+  let y = top[main.id] + main.h + gap;
+  for (const id of group.slice(1)) {
+    const b = order.find((x) => x.id === id);
+    if (!b || b === main) continue;
+    top[b.id] = y;
+    y += b.h + gap;
   }
-  let limit = order[k].want - gap;
-  for (let i = k - 1; i >= 0; i--) {
-    top[order[i].id] = Math.min(order[i].want, limit - order[i].h);
-    limit = top[order[i].id] - gap;
-  }
-  return clampTop(order, top, gap);
-}
-/** nothing above the top of the page: push blocks down again from there */
-function clampTop(o: { id: string; h: number }[], t: Record<string, number>, g: number) {
-  let y = 0;
-  for (const b of o) {
-    if (t[b.id] < y) t[b.id] = y;
-    y = t[b.id] + b.h + g;
-  }
-  return t;
+  const above = order.slice(0, k).filter((b) => !group.includes(b.id));
+  const below = order.slice(k + 1).filter((b) => !group.includes(b.id));
+  const limit = top[main.id] - gap;
+  let used = 0;
+  let fits = 0;
+  while (fits < above.length && used + above[fits].h <= limit) used += above[fits++].h + gap;
+  spread(above.slice(0, fits), 0, limit);
+  spread([...above.slice(fits), ...below], y);
+  return top;
 }
 
 /**

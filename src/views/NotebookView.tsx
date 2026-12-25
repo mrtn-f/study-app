@@ -28,6 +28,8 @@ import { imageSize, loadPdf, NB_RENDER_ALL, newSheet, paperOf, parsePages, pdfSh
 import { PaperPicker, usePapers } from '../components/PaperPicker';
 import { usePinchZoom, zoomAtCentre } from '../lib/pinch';
 import { Icon } from '../components/Icon';
+import { ToolBar } from '../components/ToolBox';
+import { inFocusedWindow } from '../lib/windowUi';
 import { InkSurface, type InkOptions, type InkTool } from '../components/InkSurface';
 import { toast } from '../components/Toast';
 import { InkToolbar, fitInView } from '../components/notebook/InkToolbar';
@@ -73,6 +75,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   const [libPick, setLibPick] = useState(false);
   const [signal, setSignal] = useState<{ pop: 'colors' | 'pen'; n: number } | null>(null);
   const [hasClip, setHasClip] = useState(!!clip);
+  const viewBox = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const scrollPane = useCallback((el: HTMLDivElement | null) => {
@@ -284,8 +287,9 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   handlers.current = { pencilAct, paste, zoomTo, setTool };
   useEffect(() => {
     if (!active) return;
-    const off = onPencil((e) => handlers.current.pencilAct(e.action));
+    const off = onPencil((e) => inFocusedWindow(viewBox.current) && handlers.current.pencilAct(e.action));
     const cmd = (e: Event) => {
+      if (!inFocusedWindow(viewBox.current)) return;
       const c = (e as CustomEvent<NbCommand>).detail;
       const h = handlers.current;
       if (c.cmd === 'tool') h.setTool(c.tool);
@@ -314,7 +318,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   useEffect(() => {
     if (!active) return;
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,[contenteditable]')) return;
+      if ((e.target as HTMLElement).closest('input,textarea,[contenteditable]') || !inFocusedWindow(viewBox.current)) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (mod && k === 'z') {
@@ -443,6 +447,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
 
   return (
     <div
+      ref={viewBox}
       className={`nb-view nbt-${tool}`}
       onPointerDown={(e) => {
         const t = e.target as HTMLElement;
@@ -471,7 +476,10 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
             signal={signal}
           />
         </div>
-        <div className="tb-group">
+        <ToolBar
+          kind="notebook"
+          items={[
+            { id: 'image', node: (
           <div className="nb-menu-wrap">
             <button
               className="btn small nb-icon-btn"
@@ -499,6 +507,8 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
               </div>
             )}
           </div>
+            ) },
+            { id: 'paper', node: (
           <div className="nb-menu-wrap">
             <button
               className="btn small nb-icon-btn"
@@ -528,13 +538,19 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
               </div>
             )}
           </div>
+            ) },
+            { id: 'add', node: (
           <button className="btn small primary" onClick={() => (setMenu(null), insertAfter(Math.min(cur, sheets.length - 1), [sheetOf(pp.paper, pp.papers)]))} title="Add a page after this one on the default paper">
             <Icon name="plus" size={14} /> Page
           </button>
+            ) },
+            { id: 'pages', node: (
           <span className="tb-text">
             {Math.min(cur + 1, sheets.length)} / {sheets.length}
           </span>
-        </div>
+            ) },
+          ]}
+        />
       </div>
 
       <div className="nb-scroll" ref={scrollPane} onScroll={onScroll} onPointerDown={handPan}>

@@ -1,0 +1,40 @@
+/* The document's buttons with the box that folds some away (components/ToolBox.tsx). Layout only; the tint is
+   --tbox-bg / --tbox-line (themes.css). */
+.tbar { position: relative; display: flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; }
+.tbar.dragging { z-index: 60; }
+.tbi { flex: none; display: flex; align-items: center; gap: 4px; touch-action: manipulation; -webkit-touch-callout: none; }
+.tbi.gone { position: absolute; visibility: hidden; pointer-events: none; }
+.tbi-gap { flex: none; align-self: stretch; min-height: 28px; border-radius: 9px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.tbi-ghost { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; border-radius: 10px; background: var(--panel-solid); box-shadow: 0 10px 24px -8px #0009, 0 0 0 1px var(--line-strong); }
+.tb-dragging, .tb-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+
+.tbox { flex: none; display: flex; align-items: center; border-radius: 11px; background: var(--tbox-bg); box-shadow: inset 0 0 0 1px var(--tbox-line); transition: box-shadow 0.18s; }
+.tbox-fold { display: grid; grid-template-columns: 0fr; opacity: 0; transition: grid-template-columns 0.22s cubic-bezier(0.3, 0.8, 0.3, 1), opacity 0.16s; }
+.tbox.open > .tbox-fold { grid-template-columns: 1fr; opacity: 1; }
+.tbox-row { min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 4px; padding: 2px 0 2px 0; }
+.tbox.open .tbox-row { padding-left: 4px; }
+/* menus that hang below a button in the box */
+.tbox.settled .tbox-row { overflow: visible; }
+.tbox-hint { flex: none; padding: 0 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tbox-mode { flex: none; width: 22px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); opacity: 0.75; }
+.tbox-mode:hover { opacity: 1; color: var(--text); background: var(--btn-bg); }
+.tbox-arrow { flex: none; width: 26px; height: 32px; border-radius: 11px; display: grid; place-items: center; color: var(--muted); }
+.tbox-arrow:hover { color: var(--text); }
+.tbox-arrow svg { transition: transform 0.22s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.tbox.open > .tbox-arrow svg { transform: rotate(180deg); }
+/* hover mode: over its neighbours, so opening it never pushes the bar into a second row (and away from the pointer) */
+.tbox.floats { position: relative; }
+.tbox.floats > .tbox-fold { position: absolute; z-index: 30; right: 100%; top: 0; bottom: 0; width: max-content; max-width: 0; border-radius: 11px 0 0 11px; background: linear-gradient(var(--tbox-bg), var(--tbox-bg)), var(--panel-solid); transition: max-width 0.24s cubic-bezier(0.3, 0.8, 0.3, 1), opacity 0.16s; grid-template-columns: auto; }
+.tbox.floats.open > .tbox-fold { max-width: 460px; box-shadow: -10px 0 18px -12px #0007; }
+.tbox.floats.open { border-radius: 0 11px 11px 0; box-shadow: none; }
+/* while a button is dragged: a dashed line around everything in the box */
+.tbox.target { box-shadow: none; outline: 1.5px dashed color-mix(in srgb, var(--text) 55%, transparent); outline-offset: 2px; }
+.tbox.target .tbox-row { min-width: 40px; min-height: 32px; }
+
+/* fingers: bigger arrow and switch */
+:root[data-native] .tbox-arrow { width: 34px; height: 38px; }
+:root[data-native] .tbox-mode { width: 32px; height: 36px; }
+.shell.phone .tbar { flex-wrap: wrap; justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) {
+  .tbox-fold, .tbox.floats > .tbox-fold, .tbox-arrow svg { transition: none; }
+}

@@ -61,16 +61,53 @@ function nearestAt(root: Node, path: number[]): Node {
   }
   return n;
 }
-/** the element that scrolls the editor (its pane, else the page) */
-function scrollPaneOf(el: HTMLElement): HTMLElement | null {
+/**
+ * Turn `root`'s blocks into `html`, touching only the blocks that differ. Replacing everything (innerHTML) made every
+ * picture load again: the page was short for a moment and the pane jumped up. Returns the blocks put in; when blocks
+ * were only taken out, the one now standing there.
+ */
+export function patchHtml(root: HTMLElement, html: string): Node[] {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const next = Array.from(tpl.content.childNodes);
+  const cur = Array.from(root.childNodes);
+  const key = (n: Node) => (n.nodeType === 1 ? (n as HTMLElement).outerHTML : `${n.nodeType}:${n.textContent}`);
+  const a = cur.map(key);
+  const b = next.map(key);
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  const gone = cur.slice(i, cur.length - j);
+  const fresh = next.slice(i, next.length - j);
+  if (!gone.length && !fresh.length) return [];
+  // pictures already loaded move into the new blocks
+  const old = gone.flatMap((n) => (n.nodeType === 1 ? [...((n as HTMLElement).matches('img') ? [n as HTMLImageElement] : []), ...Array.from((n as HTMLElement).querySelectorAll('img'))] : []));
+  for (const n of fresh) {
+    if (n.nodeType !== 1) continue;
+    for (const img of Array.from((n as HTMLElement).querySelectorAll('img'))) {
+      const at = old.findIndex((o) => o.outerHTML === img.outerHTML);
+      if (at >= 0) img.replaceWith(...old.splice(at, 1));
+    }
+  }
+  const before = cur[cur.length - j] ?? null;
+  for (const n of fresh) root.insertBefore(n, before);
+  gone.forEach((n) => n.parentNode === root && root.removeChild(n));
+  if (fresh.length) return fresh;
+  const there = before ?? root.lastChild;
+  return there ? [there] : [];
+}
+
+/** the element that scrolls the editor (its pane, else the page); `short`: also one that has nothing to scroll yet */
+export function scrollPaneOf(el: HTMLElement, short = false): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
     const o = getComputedStyle(p).overflowY;
-    if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+    if ((o === 'auto' || o === 'scroll') && (short || p.scrollHeight > p.clientHeight)) return p;
   }
   return (document.scrollingElement as HTMLElement | null) ?? null;
 }
 /** scroll the pane just enough to show the caret (nothing when it is in sight) */
-function revealCaret(pane: HTMLElement) {
+export function revealCaret(pane: HTMLElement) {
   const s = window.getSelection();
   if (!s?.rangeCount) return;
   const r = s.getRangeAt(0).cloneRange();
@@ -86,6 +123,22 @@ function revealCaret(pane: HTMLElement) {
   const pad = 40;
   if (rect.top < box.top + pad) pane.scrollTop -= box.top + pad - rect.top;
   else if (rect.bottom > box.bottom - pad) pane.scrollTop += rect.bottom - (box.bottom - pad);
+}
+/**
+ * After an undo: the caret when it is in what changed; else the changed part itself, unless some of it is in sight
+ * (the caret remembered with a step can be anywhere, e.g. still at the top when a gallery was changed).
+ */
+function revealChange(pane: HTMLElement, changed: Node[]) {
+  const s = window.getSelection();
+  const at = s?.anchorNode ?? null;
+  if (!changed.length || changed.some((n) => n.contains(at))) return revealCaret(pane);
+  const box = pane === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : pane.getBoundingClientRect();
+  const els = changed.filter((n): n is HTMLElement => n.nodeType === 1);
+  if (!els.length) return;
+  const top = els[0].getBoundingClientRect().top;
+  const bottom = els[els.length - 1].getBoundingClientRect().bottom;
+  if (bottom > box.top + 10 && top < box.bottom - 10) return;
+  pane.scrollTop += top < box.top ? Math.max(top, bottom - (box.bottom - box.top) / 2) - box.top - 40 : top - box.top - (box.bottom - box.top) / 2;
 }
 const maxOffset = (n: Node) => (n.nodeType === 3 ? (n.textContent ?? '').length : n.childNodes.length);
 
@@ -175,7 +228,7 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
     // restored caret is out of sight does it scroll, as little as needed
     const pane = scrollPaneOf(root);
     const top = pane?.scrollTop ?? 0;
-    root.innerHTML = s.html;
+    const changed = patchHtml(root, s.html);
     obs.takeRecords();
     const sel = window.getSelection();
     if (s.sel && sel) {
@@ -198,7 +251,7 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
     if (pane) {
       pane.scrollTop = top;
       try {
-        revealCaret(pane);
+        revealChange(pane, changed);
       } catch {
         /* no layout (tests) */
       }

@@ -109,8 +109,9 @@ code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / �
 `[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
 non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
 **Undo** (⌘Z / ⇧⌘Z / ⌘Y, Edit menu, ⌘K) is our own: `src/lib/editorHistory.ts` watches the editor with a MutationObserver,
-so DOM-built lists, to-dos and math undo too (typing in a row is one step); a restore keeps the pane's scroll and only
-scrolls to the caret when it is out of sight. Dragging a line generator or a picture near the pane's top / bottom edge
+so DOM-built lists, to-dos and math undo too (typing in a row is one step); a restore replaces only the blocks that differ
+(`patchHtml`, pictures stay loaded) and scrolls only when the change is out of sight (`revealChange`). Editor code focuses with
+`preventScroll`, else a click on a picture jumps to the old caret. Dragging a line generator or a picture near the pane's top / bottom edge
 scrolls it (`src/lib/edgeScroll.ts`). Typed text is escaped where Markdown would
 read it as syntax (`escapeText` / `escapeLineStart` in htmlToMarkdown: `\$`, `\\`, `\*`, `1\.` …); `titleFrom` / `snippet`
 unescape. Settings → Notes → Line spacing (`ui['notes.lineSpacing']`, `html[data-line-spacing]`, default tight: Enter
@@ -130,7 +131,14 @@ Selection menu: the highlight button makes yellow at once and keeps the new high
 opens the colours; the arrow button lists the page's headings and moves the selection to the end of that section
 (`moveToSection`, delete + insertHTML so ⌘Z undoes it; a list item it empties goes too, `dropEmptyItem`; ⌘K "Move selection to a section"); it lands above line
 generators at the section end, and a section ending in a list gets the lines as items of that kind (`lineItems`). A click in the empty space
-below a code block / math block / table / divider / quote adds a text line there (`clickBelow`). `Item.wide` = full
+below a code block / math block / table / divider / quote / gallery / line generator adds a text line there (`clickBelow`,
+`belowPage` for the pane under a short page).
+**Lists**: Tab / ⇧Tab make and undo sub-points (`indentItems` / `outdentItems` in editorLists.ts, `listKeys` in RichEditor), Enter on an
+empty sub-point goes up a level; saved indented by the marker's width. **To-do boxes** (`boxKeys`): with a box focused Tab / ⇧Tab / ↓ / ↑ go
+to the next / previous box, Enter or Space ticks it, Esc / → goes back into its text; clicking a box focuses it.
+**Automatic corrections** (`src/lib/autocorrect.ts`, `ui['notes.autocorrect']`, on by default, ⌘K, Settings → Notes): `!=` ≠, `<=` ≤,
+`>=` ≥, `~=` ≈, `+-` ±, `->` →, `=>` ⇒, `<->` ↔, `<=>` ⇔, `<- ` ← after a space or at the start of a line, not in code; Esc right after
+(or ⌘Z) brings back what was typed. `Item.wide` = full
 width page (NoteEditor button, NoteView ↔, ⌘K "Full width page" via `toggleNoteWide` in editorBus).
 Highlights: every change goes through `execCommand('insertHTML')` with a trailing zero-width space,
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
@@ -217,6 +225,15 @@ Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend i
   also become cards, lines to passages, pinch to squeeze. `--total-scale-factor` on `.pdf-page` sizes pdf.js' text layer (needed for
   selection to match the page).
 
+## Button box (top right of notes, pages, PDFs, notebooks)
+
+`components/ToolBox.tsx` (`ToolBar`) renders a document's buttons and a tinted box with an arrow; `src/lib/toolbox.ts` (pure) knows every
+button per kind (`BAR_DEFAULTS`; a new top-bar button needs its id there), the saved order (`ui['toolbox.<kind>']`), the mode
+(`ui['toolbox.mode']`: lock = the arrow opens / closes it, `hover` = opens under the pointer, floating over its neighbours) and open
+(`ui['toolbox.open']`, per window). Dragging a button (touch: hold 0.28 s) opens the box with a dashed outline; the others slide
+aside (`tbi-gap` + FLIP) and it lands at any spot in or beside the box; Esc cancels. Tint: `--tbox-bg` / `--tbox-line` in themes.css.
+⌘K: open / close, hover / lock, put the buttons back.
+
 ## Comments (notes, pages, PDFs)
 
 `Item.comments` (`NoteComment`), pure helpers in `src/lib/comments.ts` (anchors, layout, add / patch / remove; shared
@@ -226,7 +243,8 @@ nothing is written into the Markdown. The words are underlined with the CSS Cust
 Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
 PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks sit in a column on the right of the scroller,
 which gets `--cm-room` as extra right padding (PdfView fits pages to the width without it); `layoutBlocks` keeps them level
-with their words without overlapping (the active one exactly). **One switch for all**: `ui['comments.show']` ('0' = hidden),
+with their words without overlapping (the active one exactly). Blocks that would overlap spread evenly around their words, so a crowd doesn't push
+the last ones far down; opening the column keeps the reading spot of a PDF. **Switch**: `ui['comments.show']` ('0' = hidden; per window, `lib/windowUi.ts`),
 the speech bubble (`CommentsToggle`) in NoteView's, PdfView's and the Notes page's top bar; resolved ones via
 `ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), floating `SelectionMenu` (read view: Comment, Copy), Comment button (PDF), ⌥⌘C (`isCommentKey`; ⌥⌘M also in a browser, the Mac app's Window menu takes it), ⌘K.
 The checkbox top right of a block = always underline (default); off (`NoteComment.hoverOnly`) underlines only while the
@@ -339,6 +357,9 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
   are notes, PDFs, review / quiz sessions or decks. Drag a tab (or a library item) onto a group's edges to split, onto
   its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.
+- **Windows are independent** (`src/lib/windowUi.ts`): the `ui` keys listed there (comments shown, history, Text / Markdown, PDF tools' place, button
+  box open …) are kept per window (`Group.ui`). `useUi()` inside a window reads and writes them by itself; a change also becomes the device
+  default while the other open windows are pinned to what they showed. ⌘K actions, folding and notebook keys act on the window used last (`inFocusedWindow`).
 - Views: `NoteView.tsx` (Read / Edit / Split, ⌘E highlight; "On this page" = `PageMinimap.tsx` (Read, Split and the Text editor; headings read from the page on screen): bars on the right, one per
   heading, shorter for smaller levels, the section in view lit, opening into the heading list on hover; the toolbar
   button / ⌘K pins the list open, `ui['note.outlinePin']`), `PdfView.tsx` (pdf.js, text layer, anchors `p12`,
@@ -352,7 +373,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   paper via `paperMarks` (keep in step with ink.css), embedded PDF pages, Helvetica text), page images rendered from that
   PDF with pdf.js (`src/lib/notebookExport.ts`, zip with jszip), saved or shared (`src/native/share.ts` on the device).
   Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
-- Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, coalesced
+- Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, the page held still during any Pencil stroke incl. the eraser: `lib/penGuard.ts`, coalesced
   points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
   (pure; perfect-freehand outlines per `InkStroke.pen`, the ballpoint's input calmed by `steadyPts`, taps as a round `dotOutline`, shapes / highlighter as lines) — screen and notebook export both
   use it, so change looks only there. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
@@ -541,7 +562,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   set in the strip at the bottom moves the card (undo in the toast). ⋯ holds details, edit as text, options, export, delete.
 - **Beside a review** (`SessionView` in pages/Practise.tsx): the lecture ("Show in notes"; design C also the next cards) folds to
   a slim button (`ui['review.side']` = '0', ⌘K "Hide or show the column beside the card") and stays folded until it is opened or
-  a source is asked for. A lecture with comments has the comment switch in its head (`ui['comments.show']`, all documents);
+  a source is asked for. A lecture with comments has the comment switch in its head (`ui['comments.show']`);
   off hides them completely here (elsewhere small boxes stay), on in a slim column shows them as small boxes.
 - Card Markdown front matter `superset: Uni / Semester 3 / Algorithms` files an imported set (created if missing).
 

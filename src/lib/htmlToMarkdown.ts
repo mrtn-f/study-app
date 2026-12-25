@@ -106,7 +106,7 @@ function inlineNode(n: Node): string {
 const BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote', 'pre', 'hr', 'table', 'figure']);
 const isBlock = (n: Node) => n.nodeType === 1 && (BLOCK.has((n as HTMLElement).tagName.toLowerCase()) || (n as HTMLElement).classList.contains('math-block'));
 
-function list(el: HTMLElement, depth: number): string[] {
+function list(el: HTMLElement, pad = ''): string[] {
   const ordered = el.tagName.toLowerCase() === 'ol';
   const lines: string[] = [];
   let n = Number(el.getAttribute('start') ?? 1);
@@ -115,11 +115,12 @@ function list(el: HTMLElement, depth: number): string[] {
     const box = li.querySelector(':scope > input[type=checkbox], :scope > p > input[type=checkbox]') as HTMLInputElement | null;
     const marker = ordered ? `${n++}. ` : '- ';
     const task = box ? `[${box.checked || box.hasAttribute('checked') ? 'x' : ' '}] ` : '';
-    const pad = '  '.repeat(depth);
+    // a nested list starts under its item's text (after "- " or "12. "), else Markdown reads it as a list of its own
+    const inner = pad + ' '.repeat(marker.length);
     const textParts: string[] = [];
     const nested: string[] = [];
     li.childNodes.forEach((c) => {
-      if (c.nodeType === 1 && /^(ul|ol)$/i.test((c as HTMLElement).tagName)) nested.push(...list(c as HTMLElement, depth + 1));
+      if (c.nodeType === 1 && /^(ul|ol)$/i.test((c as HTMLElement).tagName)) nested.push(...list(c as HTMLElement, inner));
       else if (c.nodeType === 1 && (c as HTMLElement).tagName.toLowerCase() === 'p') textParts.push(inline(c));
       else textParts.push(inlineNode(c));
     });
@@ -175,7 +176,7 @@ function block(el: HTMLElement): string {
   if (el.classList.contains('linegen')) return lineGenMd(el.dataset.kind, el.querySelector<HTMLInputElement>('input.lg-input')?.value ?? '');
   if (el.classList.contains('math-atom') || el.classList.contains('math-block')) return `$$\n${el.dataset.tex ?? ''}\n$$`;
   if (/^h[1-6]$/.test(tag)) return `${'#'.repeat(Number(tag[1]))} ${inline(el).replace(/\n/g, ' ').trim()}`;
-  if (tag === 'ul' || tag === 'ol') return list(el, 0).join('\n');
+  if (tag === 'ul' || tag === 'ol') return list(el).join('\n');
   if (tag === 'hr') return '---';
   if (tag === 'pre') {
     const code = el.querySelector('code');

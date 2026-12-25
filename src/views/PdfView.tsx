@@ -28,7 +28,8 @@ import { Icon } from '../components/Icon';
 import { pencilWasSeen, usePencilSeen, type InkOptions, type InkTool } from '../components/InkSurface';
 import { usePinchZoom } from '../lib/pinch';
 import { onPencil } from '../lib/pencil';
-import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
+import { ToolBar } from '../components/ToolBox';
+import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, HistoryToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
 import { AskButton, AskRow, ClaudeMark, askAboutSelection } from '../components/AskClaude';
 import { addComment, patchComment, shown, SHOW_KEY, RESOLVED_KEY, tidyQuote } from '../lib/comments';
 import { findMatches, registerFindProvider, type ProviderMatch } from '../lib/find';
@@ -234,7 +235,18 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     const later = () => {
       window.clearTimeout(t);
       // a tab in the background (display: none) measures 0: keep the pages as they are, so its scroll position stays
-      t = window.setTimeout(() => el.clientWidth > 0 && setWidth(avail()), 140);
+      t = window.setTimeout(resize, 140);
+    };
+    // pages of another width are also shorter or taller: what is being read stays where it is on screen (the first
+    // comment makes room for its column, and on page 20 the page used to move away from under it)
+    const resize = () => {
+      if (el.clientWidth <= 0) return;
+      const eye = el.getBoundingClientRect().top + el.clientHeight / 3;
+      const g = placeAt(el, eye);
+      flushSync(() => setWidth(avail()));
+      const n = Math.floor(g);
+      const now = spotY(el, n + 1, g - n);
+      if (now !== null && Math.abs(now - eye) > 1) el.scrollTop += now - eye;
     };
     const ro = new ResizeObserver(later);
     ro.observe(el);
@@ -1541,40 +1553,66 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
             </>
           )}
         </div>
-        <div className="tb-group">
-          {!dock && squeezeBtn}
-          <button className="tb-btn" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>
-            <Icon name="zoomOut" size={16} />
-          </button>
-          <span className="tb-text">{Math.round(zoom * 100)}%</span>
-          <button className="tb-btn" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, +(z + 0.15).toFixed(2)))}>
-            <Icon name="zoomIn" size={16} />
-          </button>
-          <span className="tb-text">
-            <input
-              className="page-input"
-              inputMode="numeric"
-              value={page}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (n >= 1 && n <= sizes.length) {
-                  setPage(n);
-                  scrollToPage(n);
-                }
-              }}
-            />{' '}
-            / {sizes.length || '…'}
-          </span>
-          <AskButton target={{ kind: 'item', id: cur.id }} page={page} label="Ask Claude about this PDF" />
-          <CommentsToggle item={cur} />
-          <button className={`tb-btn pdf-help ${help ? 'on' : ''}`} title="What you can do here, in short clips" aria-label="What you can do here" onClick={() => setHelp(true)}>
-            <Icon name="help" size={16} />
-          </button>
-          <button className={`tb-btn ws-toggle ${wsOpen ? 'on' : ''}`} title="Workspace: excerpts, notes and links beside the PDF" aria-label="Workspace" onClick={() => setWsOpen((o) => !o)}>
-            <Icon name="columns" size={16} />
-            {excerpts.length > 0 && <span className="ws-count">{excerpts.length}</span>}
-          </button>
-        </div>
+        <ToolBar
+          kind="pdf"
+          items={[
+            { id: 'squeeze', node: !dock && squeezeBtn },
+            {
+              id: 'zoom',
+              node: (
+                <>
+                  <button className="tb-btn" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>
+                    <Icon name="zoomOut" size={16} />
+                  </button>
+                  <span className="tb-text">{Math.round(zoom * 100)}%</span>
+                  <button className="tb-btn" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, +(z + 0.15).toFixed(2)))}>
+                    <Icon name="zoomIn" size={16} />
+                  </button>
+                </>
+              ),
+            },
+            {
+              id: 'page',
+              node: (
+                <span className="tb-text">
+                  <input
+                    className="page-input"
+                    inputMode="numeric"
+                    value={page}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (n >= 1 && n <= sizes.length) {
+                        setPage(n);
+                        scrollToPage(n);
+                      }
+                    }}
+                  />{' '}
+                  / {sizes.length || '…'}
+                </span>
+              ),
+            },
+            { id: 'ask', node: <AskButton target={{ kind: 'item', id: cur.id }} page={page} label="Ask Claude about this PDF" /> },
+            { id: 'comments', node: <CommentsToggle item={cur} /> },
+            { id: 'history', node: <HistoryToggle /> },
+            {
+              id: 'help',
+              node: (
+                <button className={`tb-btn pdf-help ${help ? 'on' : ''}`} title="What you can do here, in short clips" aria-label="What you can do here" onClick={() => setHelp(true)}>
+                  <Icon name="help" size={16} />
+                </button>
+              ),
+            },
+            {
+              id: 'workspace',
+              node: (
+                <button className={`tb-btn ws-toggle ${wsOpen ? 'on' : ''}`} title="Workspace: excerpts, notes and links beside the PDF" aria-label="Workspace" onClick={() => setWsOpen((o) => !o)}>
+                  <Icon name="columns" size={16} />
+                  {excerpts.length > 0 && <span className="ws-count">{excerpts.length}</span>}
+                </button>
+              ),
+            },
+          ]}
+        />
       </div>
       <AskRow target={{ kind: 'item', id: cur.id }} />
       <div className={`pdf-body ${narrow ? 'narrow' : ''} ${dock ? 'has-dock' : ''}`} ref={bodyEl}>

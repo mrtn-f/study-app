@@ -9,6 +9,7 @@
  * reload goes back to your data. Your data keeps loading and saving underneath; `settings` (design, ui flags …) are
  * shared, so changing a setting in demo mode changes it for real.
  */
+import { perWindow, windowUi, WindowUiCtx } from './lib/windowUi';
 import { confirmDefault, migratePictureAsks } from './lib/comments';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { emptyDataset, type Dataset } from './types';
@@ -220,13 +221,19 @@ export function useStore() {
   return s;
 }
 
-/** settings.ui flag helpers */
+/** settings.ui flag helpers; inside a Library window its own values win (lib/windowUi.ts) */
 export function useUi() {
   const { data, update } = useStore();
-  const ui = data.settings.ui;
+  const win = useContext(WindowUiCtx);
+  const own = win?.ui;
+  const ui = useMemo(() => windowUi(data.settings.ui, own), [data.settings.ui, own]);
+  const winSet = win?.set;
   const setUi = useCallback(
-    (key: string, value: string) => update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [key]: value } } })),
-    [update],
+    (key: string, value: string) => {
+      if (winSet && perWindow(key)) winSet(key, value);
+      else update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [key]: value } } }));
+    },
+    [update, winSet],
   );
   return { ui, setUi };
 }

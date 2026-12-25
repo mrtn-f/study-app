@@ -125,7 +125,7 @@
 
 /* an open note: one 52 px header, the format bar floats at the bottom */
 .shell.ribbed .page-pane { position: relative; background: none; }
-.shell.ribbed .page-pane-top { flex: none; height: 52px; padding-top: 0; padding-right: 420px; border-bottom: 1px solid var(--line); justify-content: flex-start; }
+.shell.ribbed .page-pane-top { flex: none; height: 52px; padding-top: 0; padding-right: 490px; border-bottom: 1px solid var(--line); justify-content: flex-start; }
 .shell.ribbed .page-pane .ne-v-page > .ne-bar { display: contents; }
 .shell.ribbed .page-pane .ne-v-page .ne-right { position: absolute; top: 0; right: 12px; height: 52px; }
 .shell.ribbed .page-pane .ne-v-page .ne-fmt {

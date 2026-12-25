@@ -12,6 +12,9 @@ import { Toggle } from '../components/notebook/InkToolbar';
 import { paperLabel } from '../lib/notebook';
 import type { Design, StartStyle } from '../types';
 import { THEMES, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
+import { AUTOCORRECT_KEY, autocorrectOn } from '../lib/autocorrect';
+import { TOOLBOX_MODE } from '../lib/toolbox';
+import { useWorkspace } from '../workspace';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
 import { useCalendarToday } from '../lib/useCalendar';
@@ -1067,6 +1070,8 @@ function NoteSettings() {
   const { ui, setUi } = useUi();
   const spacing = ui['notes.lineSpacing'] === 'roomy' ? 'roomy' : 'tight';
   const leftOff = leftOffShown(ui);
+  const corrects = autocorrectOn(ui);
+  const boxHover = ui[TOOLBOX_MODE] === 'hover';
   return (
     <section className="set-group" data-sid="notes">
       <h2>Notes</h2>
@@ -1083,6 +1088,39 @@ function NoteSettings() {
           {(['tight', 'roomy'] as const).map((v) => (
             <button key={v} role="radio" aria-checked={spacing === v} className={spacing === v ? 'on' : ''} onClick={() => setUi('notes.lineSpacing', v)}>
               {v === 'tight' ? 'Tight' : 'Roomy'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row" data-sid="autocorrect">
+        <div>
+          <b>Automatic corrections</b>
+          <p className="muted">
+            {corrects
+              ? 'While you type in notes and documents, != becomes ≠, -> becomes →, and so do <=, >=, ~=, +-, =>, <-> and <-. Esc right after takes it back. Only at the start of a word, never in code.'
+              : 'What you type stays exactly as you type it.'}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Automatic corrections">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={corrects === v} className={corrects === v ? 'on' : ''} onClick={() => setUi(AUTOCORRECT_KEY, v ? '1' : '0')}>
+              {v ? 'On' : 'Off'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row" data-sid="toolbox">
+        <div>
+          <b>Button box</b>
+          <p className="muted">
+            The tinted box at the top right of a document. Drag buttons into it to fold them away.{' '}
+            {boxHover ? 'It opens while you point at it.' : 'It stays open or closed until you click its arrow.'}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Button box">
+          {([false, true] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={boxHover === v} className={boxHover === v ? 'on' : ''} onClick={() => setUi(TOOLBOX_MODE, v ? 'hover' : 'lock')}>
+              {v ? 'Hover' : 'Locked'}
             </button>
           ))}
         </div>
@@ -1207,6 +1245,7 @@ function PdfSettings() {
 function CommentSettings() {
   const { ui, setUi } = useUi();
   const on = ui['comments.confirmResolve'] === '1';
+  const { followUi } = useWorkspace();
   const shownAll = ui['comments.show'] !== '0';
   const gone = ui['comments.showDeleted'] !== '0';
   return (
@@ -1228,11 +1267,11 @@ function CommentSettings() {
       <div className="set-row" data-sid="comments-show">
         <div>
           <b>Show comments</b>
-          <p className="muted">Beside notes, pages and PDFs. Same as the speech bubble in a document’s top bar.</p>
+          <p className="muted">Beside notes, pages and PDFs. The speech bubble in a document’s top bar does the same, in a split view only for that window.</p>
         </div>
         <div className="seg-pick" role="radiogroup" aria-label="Show comments">
           {([true, false] as const).map((v) => (
-            <button key={String(v)} role="radio" aria-checked={shownAll === v} className={shownAll === v ? 'on' : ''} onClick={() => setUi('comments.show', v ? '1' : '0')}>
+            <button key={String(v)} role="radio" aria-checked={shownAll === v} className={shownAll === v ? 'on' : ''} onClick={() => (setUi('comments.show', v ? '1' : '0'), followUi('comments.show'))}>
               {v ? 'Shown' : 'Hidden'}
             </button>
           ))}

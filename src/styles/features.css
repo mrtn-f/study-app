@@ -1224,3 +1224,8 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .workshop .ip-form { padding: 0; background: none; box-shadow: none; }
 .workshop .guide-pre { max-width: 860px; max-height: none; }
 @media (max-width: 760px) { .ws-src { grid-template-columns: 1fr; } }
+
+/* sub-points: 1. → a. → i. ; the focus ring of a to-do box (Tab goes from box to box, Enter ticks) */
+.rt ol ol, .md ol ol { list-style-type: lower-alpha; }
+.rt ol ol ol, .md ol ol ol { list-style-type: lower-roman; }
+.rt input[type='checkbox']:focus { outline: 2px solid var(--accent); outline-offset: 2px; }

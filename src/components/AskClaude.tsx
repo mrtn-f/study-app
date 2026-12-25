@@ -18,7 +18,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import type { AskNote, Card, Dataset, Item, NoteComment, QuizQuestion } from '../types';
 import { addComment, patchComment, SHOW_KEY as COMMENTS_SHOW } from '../lib/comments';
-import { useStore } from '../store';
+import { useStore, useUi } from '../store';
 import { api } from '../lib/api';
 import { uid } from '../lib/ids';
 import { imageSrc, renderMarkdown } from '../lib/markdown';
@@ -249,6 +249,7 @@ const words = (c: Ctx, withExtra: boolean, summary: boolean, follow = false) =>
 
 export function AskHost() {
   const { data, update } = useStore();
+  const { ui, setUi } = useUi();
   const [o, setO] = useState<AskOpen | null>(null);
   const [q, setQ] = useState('');
   const [withExtra, setWithExtra] = useState(false);
@@ -371,9 +372,10 @@ export function AskHost() {
               ai,
               createdAt: Date.now(),
             });
-        // comments hidden → show them, so the new one is seen
-        return next.settings.ui[COMMENTS_SHOW] === '0' ? { ...next, settings: { ...next.settings, ui: { ...next.settings.ui, [COMMENTS_SHOW]: '1' } } } : next;
+        return next;
       });
+      // comments hidden → show them, so the new one is seen
+      if (ui[COMMENTS_SHOW] === '0') setUi(COMMENTS_SHOW, '1');
       return;
     }
     const t = o.target;
