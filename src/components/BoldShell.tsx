@@ -15,6 +15,7 @@ import { inLibrary, inPages } from '../lib/spaces';
 import { OneSidebar } from '../lib/oneSidebar';
 import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL, shortName } from '../lib/bold';
 import { Icon } from './Icon';
+import { useOpenOnReveal } from '../lib/reveal';
 import { Liquid } from './Liquid';
 import { Navigator } from './Navigator';
 import { MOD, useSpotlight } from './Search';
@@ -83,6 +84,7 @@ function Bar() {
     }, 160);
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useOpenOnReveal(bar, enter, leave);
 
   return (
     <div className={`bs ${open ? 'open' : ''} ${auto ? 'auto' : ''}`}>

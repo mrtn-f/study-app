@@ -244,13 +244,23 @@ const roomFor = (w: number) => (w >= 980 ? 300 : w >= 640 ? 240 : w >= 420 ? 200
  * between it and the "On this page" bars (`bars` px kept clear at the scroller's right edge). Otherwise, in order: the
  * text moves left as far as needed, then it gets narrower down to `minText`, then the comments get narrower.
  * Full-width pages and the collapsed icon column (`!canShrink`) keep the column at the right edge, clear of the bars.
+ * Hidden comments (icons, `like` = the room the shown ones take) leave the text exactly where it is beside shown ones; only
+ * a text that had to get much narrower for them (under 640 px) grows again, to the right (up to `softMax`), its left edge stays.
  * Returns `shift` (column's distance from the right edge beyond 16 px), `pad` (extra text padding beyond the column's
  * room, may be negative) and the column's `room`.
  */
-export function fitBesideBars(o: { width: number; room: number; bars: number; textMax: number; canShrink: boolean; minText?: number }) {
+export function fitBesideBars(o: { width: number; room: number; bars: number; textMax: number; canShrink: boolean; minText?: number; like?: number; softMax?: number }): { shift: number; pad: number; room: number } {
   const { width, room, bars, textMax, canShrink } = o;
   const minText = o.minText ?? 480;
   if (!room || width <= 0) return { shift: 0, pad: 0, room };
+  if (textMax && !canShrink && o.like) {
+    const on = fitBesideBars({ ...o, room: o.like, canShrink: true, like: undefined });
+    let P = 40 + on.room + on.pad;
+    const tw = width - 40 - P;
+    // a little narrower than usual is no reason to wrap every line anew
+    if (tw < Math.min(textMax, 640)) P = Math.min(P, width - 40 - Math.max(tw, Math.min(o.softMax ?? textMax, width - 80 - room - bars)));
+    return { shift: bars, pad: P - 40 - room, room };
+  }
   if (!textMax || !canShrink) {
     if (!bars) return { shift: 0, pad: 0, room };
     const avail = width - 80 - room;
@@ -414,10 +424,14 @@ export function TextComments({
   const mini = !on || (beside && !room);
   const visible = (room > 0 || (beside && hostW >= 240)) && list.length > 0;
   // beside the "On this page" bars: move the column left, then the text, then narrow the column (fitBesideBars)
-  const wide = !!host?.closest('.note-view.wide');
-  const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : 760, canShrink: !mini, minText: beside ? 300 : undefined });
+  const wide = !!host?.closest('.note-view.wide, .ne-wide');
+  const slim = !!host?.closest('.note-view.narrow');
+  // a Notes page counts its own padding, a narrow note has less beside it: how wide the text gets without its left edge moving
+  const page = root?.closest('.ne-page');
+  const softMax = page ? (parseFloat(getComputedStyle(page).maxWidth) || 780) - 80 : slim ? 740 : 760;
+  const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : 760, canShrink: !mini, minText: beside ? 300 : undefined, like: mini && !beside ? room : undefined, softMax });
   // fitBesideBars counts with 40 px beside the text, a narrow note has 20
-  const space = Math.max(0, fit.room + fit.pad) + (!mini && host?.closest('.note-view.narrow') ? 20 : 0);
+  const space = Math.max(0, fit.room + fit.pad) + (slim && (!mini || (!beside && !wide)) ? 20 : 0);
   // the room on the right: CSS variables on the scroller (React doesn't own them, so they stay)
   useLayoutEffect(() => {
     if (!host) return;
@@ -1218,7 +1232,8 @@ export function PageComments({
   const tight = room > 0 && room < 240;
   const mini = !on || (tight && !active && !fresh);
   const visible = room > 0 && list.length > 0;
-  const space = mini || tight ? MINI_ROOM : room;
+  // hidden: the pages keep their place as far as they were at their full width (1100 + 48, PdfView.tsx); else they grow
+  const space = tight ? MINI_ROOM : mini ? Math.max(MINI_ROOM, Math.min(room, (host?.clientWidth ?? 0) - 1148)) : room;
   useLayoutEffect(() => {
     if (!host) return;
     host.style.setProperty('--cm-room', visible ? `${space}px` : '0px');

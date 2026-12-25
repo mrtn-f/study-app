@@ -13,6 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { useOpenOnReveal } from '../lib/reveal';
 
 const SLIM = 17;
 const FULL = 248;
@@ -149,6 +150,8 @@ export function LiquidNav({ children, hold }: { children: ReactNode; hold: boole
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useOpenOnReveal(host, open, close);
 
   // closing waits while something inside holds it open (renaming); once released, close if the pointer is gone
   useEffect(() => {

@@ -64,6 +64,12 @@ export interface ExportOptions {
   together: boolean;
   /** add the comments (open and done, with times) at the end of each note */
   comments?: boolean;
+  /** Markdown with pictures: in an images folder beside the file (.zip) instead of inside it */
+  picsFolder?: boolean;
+  /** PDF: paper, orientation and text size */
+  paper?: 'A4' | 'A5' | 'Letter';
+  landscape?: boolean;
+  textSize?: 'small' | 'normal' | 'large';
 }
 export const EXPORT_DEFAULTS: ExportOptions = { format: 'md', title: true, images: true, together: false, comments: false };
 

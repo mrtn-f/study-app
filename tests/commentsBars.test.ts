@@ -40,4 +40,15 @@ describe('comments beside the text and the "On this page" bars', () => {
     expect(fitBesideBars({ width: 1400, room: 52, bars: 16, textMax: 760, canShrink: false }).shift).toBe(16);
     expect(fitBesideBars({ width: 1400, room: 52, bars: 0, textMax: 760, canShrink: false })).toEqual({ shift: 0, pad: 0, room: 52 });
   });
+  it('leaves the text where it is when the comments are hidden; only a text narrowed for them grows, to the right', () => {
+    for (const width of [820, 1000, 1150, 1400, 1900])
+      for (const bars of [0, 16]) {
+        const room = width >= 980 ? 300 : 240;
+        const on = place(width, fitBesideBars({ width, room, bars, textMax: 760, canShrink: true }));
+        const off = place(width, fitBesideBars({ width, room: 52, bars, textMax: 760, canShrink: false, like: room }));
+        expect(off.textLeft).toBeCloseTo(on.textLeft, 0);
+        expect(off.textRight).toBeGreaterThanOrEqual(on.textRight - 1);
+        expect(off.textRight).toBeLessThanOrEqual(width - 40 - 52 - bars + 40);
+      }
+  });
 });

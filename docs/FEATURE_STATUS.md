@@ -76,6 +76,6 @@ up in **Up next** on the start page as "Review “title”", tagged *Today* (and
 by that date, next to the flashcard sets that have cards due. Clicking it there opens the page. Clicking the button
 again (it then says **To review**) marks it as reviewed and removes the mark.
 
-A document linked to a uni task (⋯ → **Link to a uni task…**) is to review by itself while that task is active in MyCalendar, and
+A document linked to a uni task (document menu, three lines → **Link to a uni task…**) is to review by itself while that task is active in MyCalendar, and
 marking it reviewed checks the task off there. Only tasks that already exist can be linked: MyCalendar makes a rule's tasks when they are due.
 On the iPad / iPhone the check-off waits until the Mac has synced.
