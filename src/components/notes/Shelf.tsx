@@ -168,9 +168,9 @@ export function ShelfHead({ children, on, onChange, label, show = true }: { chil
  * The entries under a heading. Off: only as many as fit in `rows` rows of the grid (the grid's own column count is
  * measured; without `rows` all of them), `tail` (e.g. "New collection") always keeps its place at the end. On: all of
  * them in a box `scrollRows` rows high (two by default) that scrolls vertically. Switching pours the cards in / folds
- * the box back.
+ * the box back. `strip`: while off, one row that scrolls sideways instead of only what fits.
  */
-export function ShelfBox({ on, className, rows, scrollRows = 2, tail, children, box }: { on: boolean; className: string; rows?: number; scrollRows?: number; tail?: ReactNode; children: ReactNode; box?: HTMLAttributes<HTMLDivElement> }) {
+export function ShelfBox({ on, className, rows, scrollRows = 2, tail, children, box, strip }: { on: boolean; className: string; rows?: number; strip?: boolean; scrollRows?: number; tail?: ReactNode; children: ReactNode; box?: HTMLAttributes<HTMLDivElement> }) {
   const ref = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(4);
   const [rowH, setRowH] = useState(0);
@@ -188,6 +188,7 @@ export function ShelfBox({ on, className, rows, scrollRows = 2, tail, children, 
     const el = ref.current;
     if (!el) return;
     const measure = () => {
+      if (el.classList.contains('strip')) return;
       const cs = getComputedStyle(el);
       const n = cs.gridTemplateColumns.split(' ').filter(Boolean).length;
       if (n && n !== cols) setCols(n);
@@ -203,12 +204,13 @@ export function ShelfBox({ on, className, rows, scrollRows = 2, tail, children, 
   });
   const all = Children.toArray(children);
   const room = rows === undefined ? all.length : cols * rows - (tail ? 1 : 0);
-  const shown = on ? all : all.slice(0, Math.max(0, room));
+  const row = strip && !on;
+  const shown = on ? all : all.slice(0, row ? 24 : Math.max(0, room));
   return (
     <div
       {...box}
       ref={ref}
-      className={`${className} ${on ? 'shelf' : ''} ${anim}`}
+      className={`${className} ${on ? 'shelf' : ''} ${row ? 'strip' : ''} ${anim}`}
       style={on && rowH ? ({ maxHeight: rowH * scrollRows - gap + 8 } as CSSProperties) : undefined}
     >
       {shown}

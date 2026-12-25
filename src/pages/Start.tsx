@@ -2,7 +2,7 @@
  * The start pages of designs A and B (Settings → Design); design C's is pages/StartHome.tsx and shares useStart():
  *   A  Dusk      MyCalendar style: greeting, Start something new, Continue, Today in MyCalendar, Library, Flashcards
  *   B  Glass     sidebar with folders, a "Start something" drop zone, Continue; Today + Flashcards on the right
- *   C  Launcher  one question, a search / create field, side tiles, Pick up where you left off + Up next (drifting blob)
+ *   B  (for now) one question, a search / create field, side tiles, Pick up where you left off + Up next (drifting blob)
  */
 import { LogoMark, hasPicture, useLogo } from '../components/AppLogo';
 import { useRef, useState, type ReactNode } from 'react';
@@ -442,9 +442,9 @@ export function StartB() {
   );
 }
 
-/* ================================================================== B · Launcher (was C2) */
+/* ================================================================== B: one question and a search field */
 
-export function StartC({ preview }: { preview?: boolean } = {}) {
+export function StartC() {
   const s = useStart();
   const { data, nav } = s;
   const tile = (icon: string, title: string, sub: string, onClick: () => void, badge?: ReactNode) => (
@@ -470,7 +470,7 @@ export function StartC({ preview }: { preview?: boolean } = {}) {
           <br />
           learning today?
         </h1>
-        <SearchBox variant="launcher" autoFocus={!preview} />
+        <SearchBox variant="launcher" autoFocus />
         <p className="sc-links">
           or <button onClick={() => s.pick('.pdf')}>import a PDF</button>·<button onClick={() => nav.openWorkshop({ panel: 'new' })}>start a flashcard deck</button>·
           <button onClick={() => nav.openWorkshop({ panel: 'tailor' })}>make cards from a file</button>

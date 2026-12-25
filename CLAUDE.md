@@ -25,7 +25,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
   `src/lib/formatGuide.ts` + `docs/CARD_FORMAT.md`.
 - **Every new setting** gets an entry in `src/lib/settingsIndex.ts` (rows carry `data-sid`, tested).
 - New file references in the dataset → `fileIdsOf` in `src/lib/files.ts` (file GC + both sync engines rely on it).
-- Design = layout only (`designs.css`, `ribbed.css`, no colours); switch it with `withDesign()` (`lib/themes.ts`), theme = colours only (`themes.css`); colour tweaks use `[data-dark]` /
+- Design = layout only (`designs.css`, `bold.css`, `ribbed.css`, no colours); switch it with `withDesign()` (`lib/themes.ts`), theme = colours only (`themes.css`); colour tweaks use `[data-dark]` /
   `[data-theme]`, never `[data-design]`.
 - `settings.ui` (`useUi(key, default)`) is per device, never synced (sync a key via `SHARED_UI` in `lib/deviceState.ts`).
 - Shared code checks `NATIVE` (`src/native/platform.ts`) only where it must; iOS-only code lives in `src/native/`.
@@ -56,9 +56,10 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 | Feature | Files |
 |---|---|
-| Start pages (A1 / A2 / B launcher) | `src/pages/Start.tsx`, `src/styles/designs.css` |
+| Start pages (A1 / A2 / B for now) | `src/pages/Start.tsx`, `src/styles/designs.css` |
+| Design B · Bold (one bar that collapses, fat type, accents / metal) | `components/BoldShell.tsx`, `lib/bold.ts`, `components/KindWord.tsx`, `Liquid.tsx`, `styles/bold.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `pages/StartHome.tsx`, `components/PagePreview.tsx`, `components/Liquid.tsx`, `styles/ribbed.css` |
-| Library (navigator + windows) | `src/pages/Library.tsx`, `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
+| Library (navigator + windows) | `src/pages/Library.tsx`, `components/LibraryRecent.tsx`, `lib/homePrefs.ts` (Recent + Notes page prefs), `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
 | Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/windowUi.ts` (what each window keeps for itself) |
 | Button box top right of documents (fold, drag buttons) | `components/ToolBox.tsx`, `lib/toolbox.ts` (every top-bar button id), `styles/toolbox.css` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
@@ -100,7 +101,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 `NoteEditor.tsx` (always-editing note, Insert menu), `QuickNote.tsx` (⌘N side window + sidebar notes, `lib/sidebarNotes.ts`),
 `Collections.tsx` (fanned stacks, "All n" window), `Shelf.tsx` (section knob), `NoteMenu.tsx`, `Selection.tsx` (multi-select),
 `ExportDialog.tsx` + `lib/noteBatch.ts`, `ImportNotes.tsx`, `ShareMenu.tsx` (also the share button of Library documents), `PinDrag.tsx` (pinned order), `NoteCanvas.tsx`
-(free pictures + drawing), `FormatIsland.tsx`, `OverlayScroll.tsx`, `glyphs.tsx`.
+(free pictures + drawing), `NotesPrefs.tsx` (settings wheel), `PageDrop.tsx` (drop + paste anywhere), `FormatIsland.tsx`, `OverlayScroll.tsx`, `glyphs.tsx`.
 
 ## Flashcards, quizzes, Claude
 

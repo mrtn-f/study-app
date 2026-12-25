@@ -17,7 +17,7 @@
 body:has(> .ns-bar) > .fp-pop { z-index: 8100; }
 
 /* the round tick on cards while selecting */
-.ns-mark { position: absolute; top: 9px; left: 9px; z-index: 3; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: transparent;
+.ns-mark { position: absolute; top: 12px; right: 12px; z-index: 3; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: transparent;
   background: var(--panel-solid); box-shadow: 0 0 0 1.5px var(--line-strong), 0 2px 6px -2px #0006; pointer-events: none; animation: nsMark 0.22s cubic-bezier(0.2, 1.4, 0.35, 1); }
 @keyframes nsMark { from { scale: 0.4; opacity: 0; } }
 .ns-mark.on { background: var(--accent); color: #fff; box-shadow: 0 0 0 2px var(--panel-solid), 0 2px 8px -2px #0008; }
@@ -25,10 +25,9 @@ body:has(> .ns-bar) > .fp-pop { z-index: 8100; }
 .ph-card.ns-on, .nl-item.ns-on .cl-tile.grid, .nl-item.ns-on .cl-row { box-shadow: 0 0 0 2px var(--accent), var(--panel-shadow); }
 .nl-item.ns-on .cl-thumb { box-shadow: 0 0 0 2px var(--accent), 0 10px 24px -18px #000a; }
 .nl-item.ns-on.tile.grid .cl-tile { box-shadow: 0 0 0 2px var(--accent); }
-.nl-item.row .ns-mark { top: 50%; translate: 0 -50%; left: -26px; }
+.nl-item.row .ns-mark { top: 50%; translate: 0 -50%; right: auto; left: -26px; }
 .cl-list.list:has(.ns-mark) { padding-left: 30px; }
-.ns-picking .ph-card b { padding-left: 22px; }
-.nl-item.tile .ns-mark { left: auto; right: 9px; }
+.ns-picking .ph-card b { padding-right: 26px; }
 .ph-temp-row.ns-on { box-shadow: 0 0 0 2px var(--accent); }
 .tr.file.ns-on, .tr.file.ns-on:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
 .ns-toggle.on { background: var(--btn-hover); }

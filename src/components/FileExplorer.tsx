@@ -2,6 +2,8 @@
  * The Library's file explorer (Finder-style), below Recent on the Library start page (and on its own in a split view's
  * new window). Pure changes in lib/explorer.ts.
  *
+ * - One bar: path, search (centred), sort, view, + (new folder / page / notebook, import). Below it a dashed box that
+ *   reaches to the end of the page and scrolls inside. Design B shows names only, with fat words for the file's kind.
  * - Browse: breadcrumb (every crumb is a drop target), ⌘↑ / the back arrow goes up, one click opens a folder,
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
  *   are in is forgotten when you leave: the explorer always starts at the top.
@@ -28,6 +30,7 @@ import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
 import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setStar, trail, type Picked } from '../lib/explorer';
 import { Icon, itemIcon } from './Icon';
+import { KindWord } from './KindWord';
 import { ITEM_MIME } from './WindowManager';
 import { ContextMenu, FolderList, Popover, type MenuItem } from './FolderPicker';
 import { openNotebookExport } from './NotebookExport';
@@ -114,6 +117,9 @@ export function FileExplorer() {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const nav = useNav();
+  // design B: only names, and fat words instead of icons
+  const bold = data.settings.design === 'bold';
+  const top = bold ? 'Explorer' : 'Library';
   const box = useRef<HTMLDivElement>(null);
   const view = (VIEWS.some((v) => v.id === ui['fx.view']) ? ui['fx.view'] : 'list') as BinView;
   const sort = (SORTS.some((s) => s.id === ui['fx.sort']) ? ui['fx.sort'] : 'name') as Sort;
@@ -361,15 +367,17 @@ export function FileExplorer() {
     items.push({ label: n === 1 ? 'Delete' : `Delete ${n}`, icon: 'trash', danger: true, run: () => void askDelete(p) });
     setMenu({ x: e.clientX, y: e.clientY, items });
   };
+  /** the + button and the right-click menu */
+  const addItems = (): MenuItem[] => [
+    { label: 'New folder', icon: 'folderPlus', run: newFolder },
+    { label: 'New page', icon: 'page', run: newPage },
+    { label: 'New notebook', icon: 'notebook', run: newNotebook },
+    { label: 'Import files here', icon: 'upload', run: () => importHere() },
+  ];
   const backMenu = (e: RMouseEvent) => {
     e.preventDefault();
     setSel(new Set());
-    const items: MenuItem[] = [
-      { label: 'New folder', icon: 'folderPlus', run: newFolder },
-      { label: 'New page', icon: 'page', run: newPage },
-      { label: 'New notebook', icon: 'notebook', run: newNotebook },
-      { label: 'Import files here', icon: 'upload', run: () => importHere() },
-    ];
+    const items = addItems();
     if (clipboard) items.push({ label: `Paste ${things(count(clipboard.p))}`, icon: 'download', run: () => paste() });
     if (list.length) items.push({ label: 'Select all', icon: 'check', run: () => setSel(new Set(list.map((x) => x.key))) });
     setMenu({ x: e.clientX, y: e.clientY, items });
@@ -490,7 +498,9 @@ export function FileExplorer() {
   const cls = (en: Entry, base: string) =>
     `${base} ${sel.has(en.key) ? 'sel' : ''} ${target === en.key ? 'drop' : ''} ${clipboard?.mode === 'cut' && (en.kind === 'folder' ? clipboard.p.folders : clipboard.p.items).includes(en.id) ? 'cut' : ''}`;
   const icon = (en: Entry, size: number) =>
-    en.kind === 'folder' ? (
+    bold && en.kind === 'item' ? (
+      <KindWord kind={en.item!.kind} />
+    ) : en.kind === 'folder' ? (
       <span className="fx-ico folder" style={{ color: en.folder!.color }}>
         <Icon name="folder" size={size} />
       </span>
@@ -509,8 +519,7 @@ export function FileExplorer() {
       onDrop={(e) => dropInto(e, folderId)}
     >
       <div className="fx-head">
-        <p className="eyebrow">FILES</p>
-        <div className="fx-bar">
+        <div className="fx-path">
           <button className="tb-btn" disabled={!folderId} onClick={() => go(crumbs[crumbs.length - 2]?.id ?? null)} title="Up one folder (⌘↑)" aria-label="Up one folder">
             <Icon name="chevronLeft" size={15} stroke={2.2} />
           </button>
@@ -522,7 +531,7 @@ export function FileExplorer() {
                 <span key={key} className="fx-crumb-wrap">
                   {n > 0 && <Icon name="chevronRight" size={11} stroke={2.2} />}
                   <button
-                    className={`fx-crumb ${last ? 'on' : ''} ${target === key ? 'drop' : ''}`}
+                    className={`fx-crumb ${f ? '' : 'top'} ${last ? 'on' : ''} ${target === key ? 'drop' : ''}`}
                     onClick={() => go(f?.id ?? null)}
                     onDragOver={(e) => dragOver(e, key)}
                     onDragLeave={() => target === key && setTarget(null)}
@@ -534,29 +543,19 @@ export function FileExplorer() {
                         <span className="dot" style={{ background: f.color }} /> {f.name}
                       </>
                     ) : (
-                      'Library'
+                      top
                     )}
                   </button>
                 </span>
               );
             })}
           </nav>
-          <div className="fx-new">
-            <button className="tb-btn" onClick={newFolder} title="New folder" aria-label="New folder">
-              <Icon name="folderPlus" size={15} />
-            </button>
-            <button className="tb-btn" onClick={newPage} title="New page here" aria-label="New page">
-              <Icon name="page" size={15} />
-            </button>
-            <button className="tb-btn" onClick={newNotebook} title="New notebook here" aria-label="New notebook">
-              <Icon name="notebook" size={15} />
-            </button>
-            <button className="tb-btn" onClick={() => importHere()} title="Import files into this folder" aria-label="Import files here">
-              <Icon name="upload" size={15} />
-            </button>
-          </div>
         </div>
-        <div className="fx-bar fx-tools">
+        <label className="fx-search">
+          <Icon name="search" size={13} stroke={2.2} />
+          <input placeholder="Search all files" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
+        </label>
+        <div className="fx-tools">
           <select className="fx-sort" value={sort} onChange={(e) => setUi('fx.sort', e.target.value)} aria-label="Sort by">
             {SORTS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -571,10 +570,18 @@ export function FileExplorer() {
               </button>
             ))}
           </div>
-          <label className="fx-search">
-            <Icon name="search" size={13} stroke={2.2} />
-            <input placeholder="Search all files" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
-          </label>
+          <button
+            className="fx-add"
+            title={`Add to ${crumbs.length ? crumbs[crumbs.length - 1].name : 'the Library'}`}
+            aria-label="New folder, page or notebook, or import files"
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu({ x: r.right - 200, y: r.bottom + 6, items: addItems() });
+            }}
+          >
+            <Icon name="plus" size={16} stroke={2.4} />
+          </button>
         </div>
       </div>
 
@@ -628,12 +635,12 @@ export function FileExplorer() {
         {!list.length ? (
           <div className="fx-empty">
             <Icon name={q ? 'search' : 'folder'} size={28} stroke={1.4} />
-            <p>{q ? `Nothing in the Library matches “${q}”.` : folderId ? 'This folder is empty. Drop files here or use the buttons above.' : 'No files yet. Drop files here or import them.'}</p>
+            <p>{q ? `Nothing in the Library matches “${q}”.` : folderId ? 'This folder is empty. Drop files here or use the + above.' : 'No files yet. Drop files here or import them.'}</p>
           </div>
         ) : view === 'list' ? (
           <div className="fx-list">
             <div className="fx-row fx-th" role="presentation">
-              {SORTS.map((s) => (
+              {SORTS.filter((s) => !bold || s.id === 'name').map((s) => (
                 <button key={s.id} className={`fx-col c-${s.id} ${sort === s.id ? 'on' : ''}`} onClick={(e) => (e.stopPropagation(), setUi('fx.sort', s.id))}>
                   {s.label}
                 </button>
@@ -647,9 +654,13 @@ export function FileExplorer() {
                   {nameOf(en)}
                   {en.where && <span className="fx-where">{en.where}</span>}
                 </span>
-                <span className="fx-col c-kind">{en.kind === 'folder' ? 'Folder' : en.what}</span>
-                <span className="fx-col c-date">{en.kind === 'folder' ? '—' : timeAgo(en.date)}</span>
-                <span className="fx-col c-size">{en.kind === 'folder' ? `${en.size} inside` : sizeLabel(en.size)}</span>
+                {!bold && (
+                  <>
+                    <span className="fx-col c-kind">{en.kind === 'folder' ? 'Folder' : en.what}</span>
+                    <span className="fx-col c-date">{en.kind === 'folder' ? '—' : timeAgo(en.date)}</span>
+                    <span className="fx-col c-size">{en.kind === 'folder' ? `${en.size} inside` : sizeLabel(en.size)}</span>
+                  </>
+                )}
                 {starButton(en)}
               </div>
             ))}

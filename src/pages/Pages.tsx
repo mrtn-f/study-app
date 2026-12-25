@@ -37,7 +37,9 @@ import { ShelfBox, ShelfHead, ShelfKnob, useShelf } from '../components/notes/Sh
 import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
 import { pickNote, SelectButton, SelectMark, useNoteSelection } from '../components/notes/Selection';
-import { openNoteImport } from '../components/notes/ImportNotes';
+import { usePageDrop } from '../components/notes/PageDrop';
+import { NotesPrefsRows } from '../components/notes/NotesPrefs';
+import { notesPrefs } from '../lib/homePrefs';
 import { usePhone } from '../native/PhoneShell';
 import { PhoneNotes } from '../native/PhoneNotes';
 import '../styles/notes.css';
@@ -268,8 +270,10 @@ function NotesHome({ preview }: { preview?: boolean }) {
     return () => window.removeEventListener(COLLECTION_EVENT, go);
   }, []);
   const homeRef = useRef<HTMLDivElement>(null);
+  const [prefsAt, setPrefsAt] = useState<DOMRect | null>(null);
   const { ui, setUi } = useUi();
   const cvView = viewOf(ui['notes.cvView']);
+  const prefs = notesPrefs(ui);
   // right-click (or ⋯ on hover) on any note here
   const nm = useNoteMenu((id) => nav.openPage(id));
   const sel = useNoteSelection();
@@ -279,6 +283,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
     if (coll && !cur) setColl(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coll, cur]);
+  const pageDrop = usePageDrop(homeRef, cur?.id ?? null, !preview);
   const notes = data.items.filter(listed);
   const shown = (cur ? notesIn(data, cur.id) : notes.slice().sort((a, b) => b.updatedAt - a.updatedAt)).filter(listed);
   const [shelfPinned, setShelfPinned] = useShelf('pinned');
@@ -295,7 +300,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
   const stacks = (
     <>
       <ShelfHead on={shelfColls} onChange={setShelfColls} label="Collections">
-        {cur ? 'INSIDE' : 'COLLECTIONS'}
+        {cur ? 'Inside' : 'Collections'}
       </ShelfHead>
       <ShelfBox on={shelfColls} className="cs-grid" rows={1} tail={!preview && <NewCollection parentId={cur?.id ?? null} />}>
         {subColls.map((c, i) => (
@@ -307,36 +312,33 @@ function NotesHome({ preview }: { preview?: boolean }) {
 
   return (
     <div
-      className={`lib-home pages-home ${sel.active ? 'ns-picking' : ''}`}
+      className={`lib-home pages-home ${sel.active ? 'ns-picking' : ''} ${prefs.heads ? 'heads' : ''}`}
       ref={homeRef}
-      onDragOver={(e) => !preview && e.dataTransfer.types.includes('Files') && e.preventDefault()}
-      onDrop={(e) => {
-        // files dropped onto the Notes screen are imported as notes (into the open collection)
-        if (preview || !e.dataTransfer.files.length || (e.target as HTMLElement).closest('.ph-fresh')) return;
-        e.preventDefault();
-        openNoteImport({ collectionId: cur?.id ?? null, files: Array.from(e.dataTransfer.files) });
-      }}
+      {...pageDrop.props}
     >
+      {pageDrop.sheet}
       <OverlayScroll target={homeRef} bar={false} />
       {cur ? <CollectionHead c={cur} count={shown.length} onBack={() => setColl(cur.parentId)} /> : (
         <div className="ph-head">
-          <div>
-            <p className="eyebrow">NOTES</p>
-            <h1>Notes</h1>
-            <p className="muted">Notes for anything. Everything saves as you type. {MOD}N makes a new one from anywhere.</p>
-          </div>
+          <h1>Notes</h1>
           {!preview && (
             <div className="ph-head-acts">
-              <button className="btn ghost small" onClick={() => openNoteImport()} title="Import Markdown, text or HTML files as notes">
-                <Icon name="upload" size={13} /> Import
+              {notes.length > 0 && <SelectButton icon order={[...pinned, ...latest].map((n) => n.id)} />}
+              <button className="ph-round" data-pop-toggle onClick={(e) => setPrefsAt(prefsAt ? null : e.currentTarget.getBoundingClientRect())} aria-expanded={!!prefsAt} aria-label="What this page shows" title="What this page shows">
+                <Icon name="settings" size={17} />
               </button>
-              {notes.length > 0 && <SelectButton order={[...pinned, ...latest].map((n) => n.id)} />}
+              {prefsAt && (
+                <Popover at={prefsAt} onClose={() => setPrefsAt(null)} width={320}>
+                  <p className="np-k">Notes page</p>
+                  <NotesPrefsRows />
+                </Popover>
+              )}
             </div>
           )}
         </div>
       )}
 
-      {!preview && <FreshNote collectionId={cur?.id ?? null} />}
+      {!preview && <FreshNote collectionId={cur?.id ?? null} keep={prefs.quickOpen} />}
 
       {cur ? (
         <>
@@ -369,9 +371,9 @@ function NotesHome({ preview }: { preview?: boolean }) {
           {pinned.length > 0 && (
             <>
               <ShelfHead on={shelfPinned} onChange={setShelfPinned} label="Pinned">
-                <Icon name="pin" size={12} /> PINNED
+                <Icon name="pin" size={12} /> Pinned
               </ShelfHead>
-              <ShelfBox on={shelfPinned} className="ph-grid ph-pins" rows={1} box={pinDrag.box}>
+              <ShelfBox on={shelfPinned} className="ph-grid ph-pins" rows={prefs.pinRows} strip={prefs.pinRows === 1} box={pinDrag.box}>
                 {pinned.map((p, i) => (
                   <NoteCard key={p.id} i={i} p={p} order={pinned} pin={pinDrag} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
                 ))}
@@ -379,10 +381,10 @@ function NotesHome({ preview }: { preview?: boolean }) {
             </>
           )}
 
-          {temp.length > 0 && (
+          {prefs.temp && temp.length > 0 && (
             <>
               <p className="eyebrow">
-                <Icon name="clock" size={12} /> TEMPORARY
+                <Icon name="clock" size={12} /> Temporary
               </p>
               <div className="ph-temp">
                 {temp.map((p) => (
@@ -406,9 +408,9 @@ function NotesHome({ preview }: { preview?: boolean }) {
           {latest.length > 0 && (
             <>
               <ShelfHead on={shelfLatest} onChange={setShelfLatest} label="Latest">
-                LATEST
+                Latest
               </ShelfHead>
-              <ShelfBox on={shelfLatest} className="ph-grid" rows={2}>
+              <ShelfBox on={shelfLatest} className="ph-grid" rows={prefs.latestRows} strip={prefs.latestRows === 1}>
                 {latest.map((p, i) => (
                   <NoteCard key={p.id} i={i} p={p} order={latest} onOpen={() => nav.openPage(p.id)} onMenu={(e) => nm.menuFor(e, p)} />
                 ))}
@@ -555,9 +557,9 @@ function enterOpensBox(): boolean {
 /**
  * "New note" on the Notes screen. Clicking it flows the box open to a writing area; it becomes a real note at the
  * first keystroke and keeps being edited here ("Open" shows it full size). Deleting everything uncreates the note;
- * clicking away while it is empty flows the box back to its small size.
+ * clicking away while it is empty flows the box back to its small size (`keep`: to a half-open one).
  */
-function FreshNote({ collectionId }: { collectionId: string | null }) {
+function FreshNote({ collectionId, keep }: { collectionId: string | null; keep?: boolean }) {
   const { data, update } = useStore();
   const nav = useNav();
   const [id, setId] = useState('');
@@ -639,7 +641,7 @@ function FreshNote({ collectionId }: { collectionId: string | null }) {
   return (
     <div
       ref={boxRef}
-      className={`ph-fresh fn ${isOpen ? 'open' : `shut ${opened.current ? 'was' : ''}`} ${item ? 'live' : ''}`}
+      className={`ph-fresh fn ${isOpen ? 'open' : `shut ${opened.current ? 'was' : ''}`} ${item ? 'live' : ''} ${keep ? 'keep' : ''}`}
       onFocus={() => setOpen(true)}
       onBlur={onBlur}
       onKeyDown={(e) => {

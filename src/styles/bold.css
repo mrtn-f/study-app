@@ -1,0 +1,148 @@
+/*
+ * Design B · Bold (html[data-design='bold']): layout only, like designs.css. The menu and the file tree are one bar on
+ * the left that can collapse by itself (components/BoldShell.tsx), the page goes edge to edge, headlines and the words
+ * for a file's kind are printed fat (Archivo Black). Two options (lib/bold.ts): html[data-accents] = small touches of
+ * colour, html[data-metal] = slowly moving metal on main buttons and on what is selected. Only theme variables here.
+ */
+
+:root[data-design='bold'] {
+  --font: 'Outfit', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --fat: 'Archivo Black', 'Arial Black', 'Outfit', system-ui, sans-serif;
+  --stage-radius: 0;
+  --card-radius: 16px;
+  --btn-radius: 12px;
+  --h1-size: 40px;
+  --h1-weight: 400;
+  --note-title-size: 38px;
+  --lib-gap: 0;
+  --lib-pad: 0;
+  --win-radius: 0;
+}
+
+/* ------------------------------------------------------------------ frame + bar */
+.shell.bold { padding: 0; gap: 0; position: relative; }
+.shell.bold .stage { box-shadow: none; }
+.bs { position: relative; z-index: 45; flex: none; width: 284px; min-height: 0; transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bs.auto { width: 76px; }
+.bs-bar.os { position: absolute; inset: 0 auto 0 0; box-sizing: border-box; width: 284px; padding: 14px 12px 12px; overflow: hidden; transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.26s; background: var(--nav-bg); }
+.bs.auto .bs-bar { width: 76px; }
+.bs.auto.open .bs-bar { width: 284px; box-shadow: 30px 0 60px -10px rgb(0 0 0 / 0.55); }
+.bs-row { position: relative; flex: none; display: flex; align-items: center; width: 100%; height: 42px; border-radius: 12px; overflow: hidden; text-align: left; color: var(--nav-ink); white-space: nowrap; }
+.bs-row:hover { background: var(--btn-bg); color: var(--text); }
+.bs-i { position: relative; width: 52px; flex: none; display: grid; place-items: center; }
+.bs-t { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14.5px; font-weight: 500; transition: opacity 0.16s; }
+.bs-n { position: relative; flex: none; padding-right: 14px; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.7; }
+.bs:not(.open) :is(.bs-t, .bs-auto .switch) { opacity: 0; }
+.bs:not(.open) .bs-n { position: absolute; left: 29px; top: 5px; min-width: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--badge-bg); color: var(--badge-ink); font-size: 10.5px; line-height: 16px; text-align: center; opacity: 1; }
+.bs:not(.open) .bs-page.on .bs-n { box-shadow: 0 0 0 1.5px var(--badge-ink); }
+.bs-search { background: var(--btn-bg); margin-bottom: 12px; }
+.bs-pages { flex: none; display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.bs-page { height: 46px; }
+.bs-page .bs-t { font-family: var(--fat); font-size: 18px; font-weight: 400; letter-spacing: -0.02em; }
+.bs-page.on, .bs-page.on:hover { background: var(--badge-bg); color: var(--badge-ink); }
+.bs-mid { position: relative; flex: 1; min-height: 0; margin: 8px 0; }
+.bs-short { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; transition: opacity 0.16s; }
+.bs-short span { flex: none; height: 38px; width: 52px; display: grid; place-items: center; font-family: var(--fat); font-size: 13.5px; }
+.bs.open .bs-short { opacity: 0; }
+.bs-tree { position: absolute; inset: 0; width: 260px; display: flex; flex-direction: column; opacity: 0; transition: opacity 0.16s; }
+.bs.open .bs-tree { opacity: 1; }
+.bs-low { height: 38px; }
+.bs-low.on, .bs-low.on:hover { background: var(--btn-hover); color: var(--text); }
+.bs-low:has(+ .bs-auto) { margin-bottom: 6px; }
+.bs-auto { color: var(--muted); }
+.bs-auto .switch { width: 36px; height: 21px; margin-right: 12px; }
+.bs-auto .switch::after { width: 15px; height: 15px; }
+.bs-auto .switch.on::after { transform: translateX(15px); }
+
+/* the tree: no icons or kinds, file names stand further in than the folder they are in */
+.bs :is(.os-tree, .nav-tree) { padding: 0 0 12px; }
+.bs .tr.file > svg { display: none; }
+.bs .tr.folder { padding-left: calc(12px + 16px * var(--d, 0)) !important; }
+.bs .tr.file { padding-left: calc(12px + 26px * min(var(--d, 0), 1) + 16px * var(--d, 0)) !important; color: var(--nav-ink); }
+.bs .os-tree > .os-row > svg, .bs .os-tree button.os-row > svg { display: none; }
+.bs .os-tree button.os-row { padding-left: calc(12px + 26px * min(var(--d, 0), 1) + 16px * var(--d, 0)) !important; }
+.bs .tr.on, .bs .tr.on:hover { color: var(--text); }
+.bs .k { padding-left: 12px; }
+.bs .tr.folder .tr-label { font-weight: 600; }
+.bs .pages-nav .tr.file.in-coll::before { display: none; }
+
+/* ------------------------------------------------------------------ pages */
+.shell.bold :is(.lib-home, .pages-home) { padding: 34px 40px 22px; border-radius: 0; }
+.shell.bold .pages-home { padding-bottom: 40px; }
+.shell.bold .wm-content > .lib-home { padding: 34px 40px 22px !important; }
+.shell.bold .page-head { padding: 34px 40px 18px; }
+.shell.bold .page-body { padding: 6px 40px 40px; }
+.shell.bold .page-head .eyebrow { display: none; }
+.shell.bold .settings-wrap { padding-left: 40px; }
+.shell.bold :is(.page-head, .lib-hero, .ph-head:not(.cv-head)) h1 { font-family: var(--fat); font-weight: 400; font-size: clamp(38px, 4vw, 56px); line-height: 1; letter-spacing: -0.045em; }
+.shell.bold :is(.lr-head, .pages-home) .eyebrow { margin: 0; font-family: var(--fat); font-size: 19px; font-weight: 400; letter-spacing: -0.02em; text-transform: none; color: var(--text); }
+.shell.bold .pages-home .eyebrow { margin-bottom: 10px; }
+.shell.bold .pages-home .eyebrow > svg { display: none; }
+.shell.bold .fx-crumb.top { font-family: var(--fat); font-size: 19px; letter-spacing: -0.02em; color: var(--text); }
+.shell.bold .wm-tabs { height: 52px; padding: 0 12px; }
+.shell.bold .wm-split.row > .wm-divider { width: 9px; margin: 0 -4px; }
+.shell.bold .wm-split.col > .wm-divider { height: 9px; margin: -4px 0; }
+.shell.bold .wm-split.row > .wm-pane + .wm-divider + .wm-pane { border-left: 1px solid var(--line); }
+.shell.bold .wm-split.col > .wm-pane + .wm-divider + .wm-pane { border-top: 1px solid var(--line); }
+.shell.bold .wm-float { --win-radius: 14px; }
+.shell.bold .heads :is(.ph-card b, .cs-top b) { font-family: var(--fat); font-weight: 400; font-size: 22px; }
+
+.shell.bold .fx-row { grid-template-columns: minmax(0, 1fr) 34px; }
+
+.shell.bold .wm-tree > .wm-group, .shell.bold .wm-tree > .wm-group.focused { box-shadow: none; }
+/* Home is still the old centred page: its light stays behind the words */
+.shell.bold .sc-blob { opacity: 0.35; }
+
+/* a file's kind as a fat word */
+.kword { flex: none; font-family: var(--fat); font-size: 26px; line-height: 1; letter-spacing: -0.045em; color: var(--text); }
+.file-tile .kword { margin-bottom: auto; }
+.lr-row .kword { width: 108px; font-size: 15px; letter-spacing: -0.03em; }
+.fx-row .kword { width: 108px; font-size: 15px; letter-spacing: -0.03em; }
+.fx-tile .kword { font-size: 17px; }
+
+/* ------------------------------------------------------------------ colour accents (off = greys only) */
+:root[data-accents='off'] .shell.bold :is(.tr, .fx-crumb, .ph-meta, .cl-meta, .os-row) .dot { display: none; }
+:root[data-accents='off'] .shell.bold .fx-ico.folder { color: var(--muted) !important; }
+:root[data-accents='off'] .shell.bold .cstack { --cc: var(--muted) !important; }
+:root[data-accents='on'] .kword.k-pdf { color: color-mix(in srgb, #ff6a5a 72%, var(--text)); }
+:root[data-accents='on'] .kword.k-note { color: color-mix(in srgb, #7f9cff 72%, var(--text)); }
+:root[data-accents='on'] .kword.k-notebook { color: color-mix(in srgb, #4fc4a4 72%, var(--text)); }
+:root[data-accents='on'] .kword.k-image { color: color-mix(in srgb, #f0b04a 72%, var(--text)); }
+
+/* ------------------------------------------------------------------ moving metal: rings take the light's colours, filled things are steel with a hint of it */
+:root[data-metal='on'] { --m-1: color-mix(in srgb, var(--liq-3) 22%, #a3a3a8); --m-2: color-mix(in srgb, var(--liq-3) 22%, #cfcdc8); }
+:root[data-metal='on'] .bs-page.on { background: none; color: var(--text); }
+:root[data-metal='on'] .bs-page.on::after { content: ''; position: absolute; inset: 2px; border-radius: 10px; background: var(--stage-solid); }
+:root[data-metal='on'] .bs-page.on > :is(.bs-i, .bs-t, .bs-n) { z-index: 1; }
+:root[data-metal='on'] .shell.bold .liq-btn { width: 108px; height: 40px; border-radius: 12px; }
+:root[data-metal='on'] .shell.bold .liq-core { border-radius: 10px; }
+:root[data-metal='on'] .shell.bold :is(.btn.primary:not(.danger), .fx-add, .ns-mark.on, .switch.on, .shelf-knob.on .sk-knob) {
+  background: linear-gradient(100deg, var(--m-1), #f7f6f2 22%, var(--m-2) 38%, var(--m-1) 55%, #f7f6f2 74%, var(--m-1)) 0 0 / 260% 100%;
+  color: #17171a;
+  animation: boldMetal 9s linear infinite alternate;
+}
+:root[data-metal='on'] .shell.bold .switch.on::after { background: #17171a; }
+:root[data-metal='on'] .shell.bold :is(.fx-row.sel, .fx-tile.sel, .ph-card.ns-on, .fx-row.on) { position: relative; box-shadow: none; }
+:root[data-metal='on'] .shell.bold :is(.fx-row.sel, .fx-tile.sel, .ph-card.ns-on)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(100deg, var(--liq-2), var(--liq-4) 22%, var(--liq-3) 38%, var(--liq-2) 55%, var(--liq-4) 74%, var(--liq-2)) 0 0 / 260% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: boldMetal 9s linear infinite alternate;
+}
+@keyframes boldMetal { to { background-position: 100% 0; } }
+
+@media (max-width: 900px) {
+  .shell.bold :is(.lib-home, .pages-home, .page-head, .page-body) { padding-left: 22px; padding-right: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bs, .bs-bar, .bs-t, .bs-tree, .bs-short { transition: none !important; }
+  :root[data-metal='on'] .shell.bold *, :root[data-metal='on'] .shell.bold *::after { animation: none !important; }
+}

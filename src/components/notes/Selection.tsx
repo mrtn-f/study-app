@@ -88,11 +88,20 @@ export function SelectMark({ on, style }: { on: boolean; style?: CSSProperties }
   );
 }
 
-/** "Select" / "Done" beside a list of notes */
-export function SelectButton({ order }: { order: string[] }) {
+/** "Select" / "Done" beside a list of notes (`icon`: only a small icon button, on the Notes start page) */
+export function SelectButton({ order, icon }: { order: string[]; icon?: boolean }) {
   const sel = useNoteSelection();
+  const title = sel.active ? 'Stop selecting (Esc)' : 'Select several notes (or ⌘-click / ⇧-click them)';
+  if (icon)
+    return (
+      <button className={`ph-round ${sel.active ? 'on' : ''}`} onClick={() => toggleSelectMode(order)} aria-pressed={sel.active} aria-label="Select notes" title={title}>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20 12v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h8M9 11l3 3 8-8" />
+        </svg>
+      </button>
+    );
   return (
-    <button className={`btn ghost small ns-toggle ${sel.active ? 'on' : ''}`} onClick={() => toggleSelectMode(order)} title={sel.active ? 'Stop selecting (Esc)' : 'Select several notes (or ⌘-click / ⇧-click them)'}>
+    <button className={`btn ghost small ns-toggle ${sel.active ? 'on' : ''}`} onClick={() => toggleSelectMode(order)} title={title}>
       <Icon name={sel.active ? 'x' : 'check'} size={13} /> {sel.active ? 'Done' : 'Select'}
     </button>
   );

@@ -50,15 +50,16 @@ export function settingsFrom(base: Settings, s: Partial<Settings> | undefined): 
     out.design = 'dusk';
     out.startStyle = out.startStyle ?? 'sidebar';
     out.theme = out.theme ?? 'glass';
-  } else if (design !== 'dusk' && design !== 'launcher' && design !== 'ribbed') out.design = 'dusk';
+  } else if (design === 'launcher') out.design = 'bold'; // the old B, replaced Dec 2026
+  else if (design !== 'dusk' && design !== 'bold' && design !== 'ribbed') out.design = 'dusk';
   return out;
 }
 
 export const themeById = (id: string | undefined): ThemeDef | undefined => THEMES.find((t) => t.id === id);
 
-/** each design's own look when no theme was picked: A → Dusk, B → Daylight, C → Ribbed Glass */
+/** each design's own look when no theme was picked: A → Dusk, B → Espresso, C → Ribbed Glass */
 export function defaultTheme(design: Design): string {
-  return design === 'launcher' ? 'daylight' : design === 'ribbed' ? 'ribbed' : 'dusk';
+  return design === 'bold' ? 'espresso' : design === 'ribbed' ? 'ribbed' : 'dusk';
 }
 
 /** ui key: the theme picked before design C brought its own */

@@ -3,7 +3,7 @@
  * html[data-theme]), so every theme works in every design.
  *   dusk      A · Rail: a rail on the left + a rounded stage. Its start page is A (cards) or B (a sidebar of folders,
  *             settings.startStyle = 'sidebar', html[data-start]). The id stays 'dusk' so older app versions still read it.
- *   launcher  C2: a light top bar, centred search on the start page.
+ *   bold      B · Bold: styles/bold.css. ribbed: C, styles/ribbed.css.
  * Hard-coded colours don't belong here: use the theme variables (--text, --accent, --panel …) or color-mix() on them.
  */
 
@@ -20,19 +20,6 @@
   --lib-gap: 12px;
   --lib-pad: 14px;
   --win-radius: 20px;
-}
-
-:root[data-design='launcher'] {
-  --font: 'Inter Tight', system-ui, sans-serif;
-  --stage-radius: 0;
-  --card-radius: 20px;
-  --btn-radius: 999px;
-  --h1-size: 40px;
-  --h1-weight: 400;
-  --note-title-size: 36px;
-  --lib-gap: 14px;
-  --lib-pad: 0 20px 20px;
-  --win-radius: 18px;
 }
 
 /* ================================================================== A · Dusk start */
@@ -518,101 +505,7 @@
   }
 }
 
-/* ================================================================== C · Launcher */
-.shell.launcher {
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
-  /* the top bar and the page share one surface: the theme's stage */
-  background: var(--stage-bg);
-  background-color: var(--stage-solid);
-}
-.shell.launcher .stage {
-  border-radius: 0;
-  background: transparent;
-}
-.lbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  padding: 28px 56px 18px;
-  font-size: 13.5px;
-  position: relative;
-  z-index: 3;
-}
-.shell.launcher:not(.page-start) .lbar {
-  padding: 18px 28px 14px;
-}
-.wordmark {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-}
-.lbar-links {
-  display: flex;
-  gap: 4px;
-}
-.lbar-links button {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.lbar-links button:hover {
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-}
-.lbar-links button.on {
-  color: var(--text);
-  background: var(--seg-on);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
-}
-.lbar-badge {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--badge-ink);
-  background: var(--badge-bg);
-  border-radius: 999px;
-  padding: 0 7px;
-}
-.lbar-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  color: var(--muted);
-}
-.lbar-right button {
-  color: var(--text);
-}
-.lbar-right button.on {
-  font-weight: 600;
-}
-.lbar-cal {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.lbar-cal .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--line-strong);
-}
-.lbar-cal .dot.on {
-  background: var(--good);
-}
-.shell.launcher .page-head {
-  padding: 18px 56px 16px;
-}
-.shell.launcher .page-body {
-  padding: 6px 56px 40px;
-}
-
+/* ================================================================== B: one question, a search field, a colour blob */
 .start-c {
   position: relative;
   overflow-x: hidden;
@@ -955,9 +848,6 @@
 }
 
 /* small per-design touches (layout) */
-:root[data-design='launcher'] .library {
-  padding-top: 0;
-}
 :root[data-design='dusk'] .wm-group,
 :root[data-design='dusk'] .wm-float .wm-group {
   backdrop-filter: blur(20px);

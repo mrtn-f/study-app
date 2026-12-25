@@ -10,7 +10,7 @@
 }
 
 .page { --page-x: 36px; }
-.shell.launcher .page { --page-x: 56px; }
+.shell.bold .page { --page-x: 56px; }
 .shell.ribbed .page { --page-x: 40px; }
 
 /* ------------------------------------------------------------------ the folder bar */

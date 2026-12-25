@@ -5,8 +5,8 @@
  */
 
 /** layout only (colours are the theme): 'dusk' = A · Rail (rail + stage; the id stays for older app versions),
- *  'launcher' = B (was C2), 'ribbed' = C · Ribbed Glass (one sidebar for everything). The very old 'glass' is read as 'dusk' with the sidebar start page and the Glass theme (normalise in store.tsx). */
-export type Design = 'dusk' | 'launcher' | 'ribbed';
+ *  'bold' = B · Bold (one sidebar that can collapse by itself, fat type; it replaced the launcher, old id 'launcher'), 'ribbed' = C · Ribbed Glass (one sidebar for everything). The very old 'glass' is read as 'dusk' with the sidebar start page and the Glass theme (normalise in store.tsx). */
+export type Design = 'dusk' | 'bold' | 'ribbed';
 /** design A's start page: A's cards (default) or B's sidebar of folders */
 export type StartStyle = 'cards' | 'sidebar';
 

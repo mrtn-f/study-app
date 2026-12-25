@@ -58,13 +58,17 @@ export interface SettingEntry {
 }
 
 export const SETTINGS: SettingEntry[] = [
-  { id: 'design-pick', section: 'design', label: 'Design', hint: 'A · Rail, B · Launcher or C · Ribbed Glass', keywords: 'layout rail launcher ribbed glass sidebar look appearance' },
+  { id: 'design-pick', section: 'design', label: 'Design', hint: 'A · Rail, B · Bold or C · Ribbed Glass', keywords: 'layout rail bold launcher ribbed glass sidebar look appearance' },
   { id: 'start-page', section: 'design', label: 'Start page', hint: 'Design A: 1 cards or 2 sidebar', keywords: 'home cards sidebar start style 1 2' },
+  { id: 'bold-collapse', section: 'design', label: 'Auto collapse the sidebar', hint: 'Design B: slim until you point at it, or always open', keywords: 'sidebar static hover minimize slim bold' },
+  { id: 'bold-accents', section: 'design', label: 'Colour accents', hint: 'Design B: small touches of colour for folders, collections and files', keywords: 'colour color accent subtle bold tint dots' },
+  { id: 'bold-metal', section: 'design', label: 'Moving metal', hint: 'Design B: a metallic shimmer on buttons and selections', keywords: 'metallic animation liquid shimmer bold button selection effect' },
   { id: 'theme-pick', section: 'theme', label: 'Colour theme', hint: 'Dusk, Glass, Daylight and MyCalendar’s themes', keywords: 'colour color dark light mode palette look' },
   { id: 'logo-pick', section: 'app-logo', label: 'App logo', hint: 'μ logos or the classic book', keywords: 'icon mu μ mew favicon brand dock home screen app icon' },
   { id: 'left-off', section: 'notes', label: 'Where you left off', hint: 'A line and bubble where you stopped reading a document', keywords: 'left off last position resume reading marker bookmark line bubble jump pdf page' },
   { id: 'autocorrect', section: 'notes', label: 'Automatic corrections', hint: '!= becomes ≠ while you type, Esc takes it back', keywords: 'autocorrect auto correct replace symbols arrow not equal typing math' },
   { id: 'toolbox', section: 'notes', label: 'Button box', hint: 'The box for folded buttons at the top right of a document: hover or locked', keywords: 'toolbar buttons collapse expand arrow hover lock dynamic drag box top right' },
+  { id: 'notes-page', section: 'notes', label: 'Notes start page', hint: 'Headlines or text, quick note open, temporary notes, rows', keywords: 'headlines preview body text pinned latest rows temporary quick note wheel home' },
   { id: 'line-spacing', section: 'notes', label: 'Line spacing', hint: 'Tight or roomy lines in notes', keywords: 'enter paragraph gap spacing editor text' },
   { id: 'comments-confirm', section: 'comments', label: 'Ask before marking a comment done', keywords: 'resolve confirm done tick comments' },
   { id: 'comments-deleted', section: 'comments', label: 'Deleted comments in the history', keywords: 'deleted removed restore comment history' },

@@ -8,8 +8,6 @@ export type Page = 'start' | 'library' | 'pages' | 'flashcards' | 'quizzes' | 'w
 
 interface Nav {
   page: Page;
-  /** the last page that wasn't Start (the launcher's wordmark switches between the two) */
-  lastOther: Page;
   go: (p: Page) => void;
   /** the page shown before this one (the iOS edge swipe); false when there is none */
   back: () => boolean;
@@ -39,18 +37,13 @@ export const sectionOf = (p: Page): Page => (p === 'workshop' ? 'flashcards' : p
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const { update, data } = useStore();
-  // the launcher design always opens on its search screen; the others come back to the page you were on
-  const [page, setPage] = useState<Page>(() => (data.settings.design === 'launcher' ? 'start' : storedPage() ?? 'start'));
+  const [page, setPage] = useState<Page>(() => storedPage() ?? 'start');
   const [pageId, setPageId] = useState(() => sessionStorage.getItem('mystudy/pageId') ?? '');
   const [pageAnchor, setPageAnchor] = useState<{ anchor: string; nonce: number } | undefined>();
   const dataRef = useRef(data);
   dataRef.current = data;
   const [workshop, setWorkshop] = useState<Nav['workshop']>({ deckId: '', panel: 'sets' });
   const { open } = useWorkspace();
-  const [lastOther, setLastOther] = useState<Page>(() => {
-    const p = storedPage();
-    return p && p !== 'start' ? p : 'library';
-  });
   const pageRef = useRef(page);
   pageRef.current = page;
   const sidebarRef = useRef(false);
@@ -68,7 +61,6 @@ export function NavProvider({ children }: { children: ReactNode }) {
     const apply = () => {
       also?.();
       setPage(p);
-      if (p !== 'start') setLastOther(p);
     };
     const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
     const morph =
@@ -95,7 +87,6 @@ export function NavProvider({ children }: { children: ReactNode }) {
     setPageAnchor(undefined);
     setWorkshop(to.workshop);
     setPage(to.page);
-    if (to.page !== 'start') setLastOther(to.page);
     return true;
   }, []);
 
@@ -144,7 +135,6 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       page,
-      lastOther,
       go,
       back,
       pageId,
@@ -155,7 +145,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
       workshop,
       openWorkshop,
     }),
-    [page, lastOther, go, back, pageId, openPage, pageAnchor, openTab, openItem, workshop, openWorkshop],
+    [page, go, back, pageId, openPage, pageAnchor, openTab, openItem, workshop, openWorkshop],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

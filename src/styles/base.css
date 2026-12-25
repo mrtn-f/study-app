@@ -611,8 +611,7 @@ body.resizing * {
   background: var(--accent-soft);
 }
 .lib-hero {
-  max-width: 640px;
-  margin-bottom: 30px;
+  margin-bottom: 26px;
 }
 .lib-hero h1 {
   margin: 0 0 8px;
@@ -1755,7 +1754,7 @@ body.resizing * {
   gap: 14px;
   padding-left: 36px;
 }
-.shell.launcher .settings-wrap {
+.shell.bold .settings-wrap {
   padding-left: 56px;
 }
 .set-nav {
@@ -2076,39 +2075,33 @@ body.resizing * {
   border-radius: 6px;
   background: var(--primary-bg);
 }
-.mini-launcher {
+.mini-bold {
   background: var(--stage-bg);
   background-color: var(--stage-solid);
 }
-.mini-launcher i:nth-child(1) {
-  position: absolute;
-  width: 60px;
-  height: 60px;
-  left: 50%;
-  top: 6px;
-  margin-left: -30px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, var(--blob-a), var(--blob-b) 45%, transparent 70%);
-  filter: blur(6px);
-}
-.mini-launcher i:nth-child(2) {
-  position: absolute;
-  left: 30%;
-  right: 30%;
-  top: 40px;
-  height: 12px;
-  border-radius: 9px;
-  background: var(--input-bg);
-  box-shadow: 0 0 0 1px var(--line);
-}
-.mini-launcher i:nth-child(3) {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 12px;
-  height: 14px;
-  border-top: 1px solid var(--line);
+.mini-bold i:nth-child(1) {
+  width: 20px;
+  margin: -8px 0 -8px -8px;
   border-radius: 0;
+  background: var(--rail-bg, var(--nav-bg));
+  box-shadow: 1px 0 0 var(--line);
+}
+.mini-bold i:nth-child(2) {
+  width: 62%;
+  height: 15px;
+  margin: 4px 0 0 6px;
+  border-radius: 2px;
+  background: var(--text);
+}
+.mini-bold i:nth-child(3) {
+  position: absolute;
+  left: 32px;
+  right: 12px;
+  bottom: 12px;
+  height: 34px;
+  border-radius: 7px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 @media (max-width: 1000px) {

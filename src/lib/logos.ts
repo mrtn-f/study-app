@@ -1,7 +1,7 @@
 /*
  * App logo (Settings → App logo, ui['app.logo']): the μ logos approved for myStudy / mewStudy, or 'classic' (the book
  * tile the app had before, in the theme's colours); Calm μ is the default. Pictures are SVGs in src/assets/logos/.
- * Shown in the rail (A), the start page 2 sidebar, beside the wordmark (B) and as the browser tab's icon
+ * Shown in the rail (A), the start page 2 sidebar and as the browser tab's icon
  * (`AppLogo.tsx`), and as the app's own icon: the Mac's Dock / Finder icon (electron/appIcon.ts, PNGs in
  * build/app-icons/) and the iPad / iPhone home screen icon (alternate icons `AppIcon-<id>` in the iOS asset
  * catalog, src/native/appIcon.ts). After changing or adding an SVG run `node scripts/app-icons.mjs`.
