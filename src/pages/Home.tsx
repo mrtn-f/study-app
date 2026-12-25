@@ -14,6 +14,7 @@ import { useActionCtx } from '../components/Search';
 import { PagePreview, WhenSeen } from '../components/PagePreview';
 import { Liquid, MainButton } from '../components/Liquid';
 import { KindWord } from '../components/KindWord';
+import { isNote } from '../lib/notes';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { openImport } from '../components/ImportDialog';
 import { Icon, itemIcon } from '../components/Icon';
@@ -189,7 +190,7 @@ function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
         );
         return (
           <button key={i.id} className="hm-page" onClick={() => nav.openItem(i.id)} title={i.title}>
-            {style === 'number' ? <KindWord kind={i.kind} /> : sheet}
+            {style === 'number' ? <KindWord kind={i.kind} inNotes={isNote(i)} /> : sheet}
             <b>{i.title}</b>
             <span className="hm-m">{metaOf(i)}</span>
             {style === 'number' && sheet}
