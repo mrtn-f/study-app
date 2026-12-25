@@ -182,10 +182,6 @@
   animation-duration: 0.42s;
   animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-/* the tab bar / sidebar replaces the Glass start page's own sidebar */
-.shell.tablet .sb-side {
-  display: none;
-}
 
 /* ------------------------------------------------------------------ iPhone: frame + floating tab bar */
 .shell.phone {
@@ -354,17 +350,12 @@
 /* ------------------------------------------------------------------ iPhone: pages */
 @media (max-width: 760px) {
   :root[data-native] .shell.phone .page-head,
-  :root[data-native] .shell.phone .start-a,
   :root[data-native] .shell.phone .lib-hero {
     padding-left: 18px;
     padding-right: 18px;
   }
   :root[data-native] .shell.phone h1 {
     font-size: 30px;
-  }
-  /* the start page's own sidebar makes no sense on a phone */
-  :root[data-native] .shell.phone .sb-side {
-    display: none;
   }
 }
 

@@ -59,7 +59,7 @@ export interface SettingEntry {
 
 export const SETTINGS: SettingEntry[] = [
   { id: 'design-pick', section: 'design', label: 'Design', hint: 'A · Rail, B · Bold or C · Ribbed Glass', keywords: 'layout rail bold launcher ribbed glass sidebar look appearance' },
-  { id: 'start-page', section: 'design', label: 'Start page', hint: 'Design A: 1 cards or 2 sidebar', keywords: 'home cards sidebar start style 1 2' },
+  { id: 'start-page', section: 'design', label: 'Home', hint: 'Panels, Big number or Day line, in every design', keywords: 'start page home layout cards due today notes timeline preview' },
   { id: 'bold-collapse', section: 'design', label: 'Auto collapse the sidebar', hint: 'Design B: slim until you point at it, or always open', keywords: 'sidebar static hover minimize slim bold' },
   { id: 'bold-accents', section: 'design', label: 'Colour accents', hint: 'Design B: small touches of colour for folders, collections and files', keywords: 'colour color accent subtle bold tint dots' },
   { id: 'bold-metal', section: 'design', label: 'Moving metal', hint: 'Design B: a metallic shimmer on buttons and selections', keywords: 'metallic animation liquid shimmer bold button selection effect' },

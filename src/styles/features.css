@@ -10,7 +10,6 @@
 .sr-filters button.on kbd { opacity: 0.85; }
 .sr-tip { margin-left: auto; font-size: 11.5px; color: var(--faint); padding-right: 6px; }
 .sr-list { display: flex; flex-direction: column; padding: 6px; max-height: min(52vh, 460px); overflow-y: auto; }
-.sr-list.v-launcher { max-height: min(46vh, 400px); }
 .sr-group { margin: 8px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
 .sr-list button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 9px 10px; border-radius: 11px; font-size: 14px; }
 .sr-list button.on { background: var(--accent-soft); }
@@ -22,10 +21,6 @@
 .sr-list kbd { flex: none; }
 .sr-enter { flex: none; font-size: 13px; color: var(--faint); }
 .sr-empty { margin: 14px 12px; color: var(--muted); font-size: 13.5px; }
-
-/* launcher field: the results panel hangs under it */
-.sc-search .sc-k { flex: none; font-size: 11px; padding: 3px 7px; border-radius: 7px; background: var(--kbd-bg); color: var(--muted); }
-.start-c .sc-results { padding: 0; top: 72px; left: 0; right: 0; text-align: left; }
 
 /* spotlight overlay (⌘K) */
 .spotlight { position: fixed; inset: 0; z-index: 8000; background: #0a081466; backdrop-filter: blur(3px); display: flex; justify-content: center; align-items: flex-start; padding: 14vh 16px 16px;
@@ -39,22 +34,9 @@
 .sp-field kbd { font-size: 11px; }
 
 /* sidebar buttons that open it */
-.rb.rb-search kbd, .sb-search kbd { display: none; }
+.rb.rb-search kbd { display: none; }
 .rb.rb-search span { display: block; }
-.sb-side .sb-search { display: flex; align-items: center; gap: 10px; }
-.sb-side .sb-search kbd { display: inline-block; margin-left: auto; font-size: 10.5px; }
-.sb-side .cnt, .nav-bin .cnt { margin-left: auto; font-size: 11.5px; color: var(--faint); }
-
-/* ------------------------------------------------------------------ centred start page (design B for now) */
-.start-c { flex: 1; min-height: 0; overflow-y: auto; align-content: center; padding: 24px 56px 56px; max-width: 1480px; width: 100%; margin: 0 auto; row-gap: 0; }
-.start-c .sc-center { padding-top: 0; align-self: center; z-index: 4; }
-.start-c .sc-side.left, .start-c .sc-side.right { padding-top: 0; align-self: center; }
-.start-c .sc-bottom { margin-top: clamp(36px, 7vh, 72px); }
-.start-c .sc-blob { position: absolute; left: 50%; top: 50%; width: 520px; height: 520px; margin: -270px 0 0 -260px; z-index: -1; }
-@media (max-width: 1240px) {
-  .start-c { padding: 24px 32px 48px; }
-  .start-c .sc-side.left, .start-c .sc-side.right { padding-top: 32px; align-self: start; }
-}
+.nav-bin .cnt { margin-left: auto; font-size: 11.5px; color: var(--faint); }
 
 /* ------------------------------------------------------------------ navigator: hover mode + footer */
 .nav-hover { position: relative; flex: none; width: 17px; z-index: 30; filter: drop-shadow(0 18px 40px #0007); }
@@ -168,15 +150,6 @@
 .rt-math-acts { display: flex; justify-content: flex-end; gap: 6px; }
 .tb-group.seg.small .tb-seg { font-size: 12px; padding: 0 9px; }
 
-/* ------------------------------------------------------------------ design B: the start sidebar morphs into the app sidebar */
-:root[data-start='sidebar'] .sb-side { view-transition-name: b-sidebar; }
-:root[data-start='sidebar'] .shell.start-sidebar .rail { view-transition-name: b-sidebar; }
-:root[data-start='sidebar'] .shell.start-sidebar .navigator:not(.overlay), :root[data-start='sidebar'] .nav-hover { view-transition-name: b-navigator; }
-::view-transition-group(b-sidebar) { animation-duration: 0.42s; animation-timing-function: cubic-bezier(0.3, 0.8, 0.2, 1); }
-::view-transition-old(b-sidebar), ::view-transition-new(b-sidebar) { height: 100%; width: 100%; object-fit: none; object-position: left top; }
-::view-transition-new(b-navigator) { animation: bNavIn 0.42s cubic-bezier(0.3, 0.8, 0.2, 1) both; }
-::view-transition-old(b-navigator) { animation: bNavIn 0.3s reverse both; }
-@keyframes bNavIn { from { opacity: 0; transform: translateX(-60px); } }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.3s; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 

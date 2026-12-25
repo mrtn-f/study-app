@@ -8,6 +8,7 @@
  * Inactive sets are left out of '' and of supersets (unless every set in the superset is inactive); a selected or
  * single inactive set is studied as asked. Pure functions.
  */
+import { cardAnswer, cardFace } from './cardFormat';
 import type { Dataset, Deck, DeckGroup } from '../types';
 import { uid } from './ids';
 import { DECK_COLORS } from './palette';
@@ -151,14 +152,27 @@ export function groupAllInactive(d: Dataset, groupId: string): boolean {
 /** the sets lying directly in one superset; `path` = its way down from what is open ([] = the open one itself, or none) */
 export type PileRun = { group: DeckGroup | null; path: string[]; decks: Deck[] };
 
-/** `q` keeps the sets whose own name or the name of a superset above them matches */
-export function pileRuns(d: Dataset, openId: string, inactive: boolean, q = ''): PileRun[] {
+/** the sets with a card that says `q` (either side), and the first such card's question */
+export function cardHits(d: Dataset, q: string): Map<string, string> {
+  const needle = q.trim().toLowerCase();
+  const hits = new Map<string, string>();
+  if (needle.length < 2) return hits;
+  for (const c of d.cards) {
+    if (hits.has(c.deckId)) continue;
+    const face = cardFace(c);
+    if (face.toLowerCase().includes(needle) || cardAnswer(c).toLowerCase().includes(needle)) hits.set(c.deckId, face);
+  }
+  return hits;
+}
+
+/** `q` keeps the sets whose own name or the name of a superset above them matches, and those in `also` (cardHits) */
+export function pileRuns(d: Dataset, openId: string, inactive: boolean, q = '', also?: Map<string, string>): PileRun[] {
   const needle = q.trim().toLowerCase();
   const known = new Set(d.deckGroups.map((g) => g.id));
   const hit = (t: string) => t.toLowerCase().includes(needle);
   const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, undefined, { numeric: true });
   const setsOf = (id: string | null, all: boolean) =>
-    d.decks.filter((k) => !!k.inactive === inactive && (id ? k.groupId === id : !k.groupId || !known.has(k.groupId)) && (all || hit(k.title))).sort(byTitle);
+    d.decks.filter((k) => !!k.inactive === inactive && (id ? k.groupId === id : !k.groupId || !known.has(k.groupId)) && (all || hit(k.title) || !!also?.has(k.id))).sort(byTitle);
   const runs: PileRun[] = [];
   const seen = new Set<string>();
   const walk = (g: DeckGroup, path: string[], above: boolean) => {

@@ -1,14 +1,15 @@
 /*
- * The Flashcards start page: every set is a pile of cards. On top the sets that are due (a click reviews one), then
- * Active and Inactive, each two rows or, with the knob, a two-row box that scrolls (the shelf of the Notes screen,
- * components/notes/Shelf.tsx). All folders (supersets, lib/supersets.ts) lie open: the sets follow each other folder by
- * folder and the first of each carries the folder's path. To get somewhere fast:
- *   - the folder bar: the way to the open folder and the folders inside it (ui 'cards.group' narrows the page to one)
- *   - its tree button: every folder at once, any depth in one click
- *   - the search: narrows the piles while typing (also "/"), ↵ opens the first
- * Folder names, the bar and the tree take dropped sets and folders; dropping on Active / Inactive switches them.
+ * The Cards page. On top the sets that are due (a click reviews one), three in a row; the knob opens the rest. Below them
+ * one bar (the open folder, the search, piles / list, +) and every active set in one grid, folder after folder (supersets,
+ * lib/supersets.ts), each with its folder under the name. Inactive sets wait behind one folded row. To get somewhere fast:
+ *   - design A: the folder bar (ui 'cards.group' narrows the page to one); B and C: "All sets › folder", their sidebar has
+ *     the folders
+ *   - the tree button: every folder at once, any depth in one click
+ *   - the search: names, folders and what the cards say (also "/"), ↵ opens the first
+ * Folder names, the bar and the tree take dropped sets and folders; dropping on the sets / on Inactive switches them.
  * A pile opens with its cards laid out (DeckEditor in components/Workshop.tsx), its play button starts the review.
- * "Select" picks sets and whole folders for "Review" (ui 'cards.pick'). Stats: components/CardStats.tsx.
+ * Select picks sets and whole folders for "Review" (ui 'cards.pick'). Stats: components/CardStats.tsx.
+ * One markup for all designs; the looks are in styles/piles.css (shared, A), bold.css (B) and ribbed.css (C).
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import type { Dataset, Deck, DeckGroup } from '../types';
@@ -29,6 +30,7 @@ import {
   removeGroup,
   setActive,
   wouldLoop,
+  cardHits,
   type PileRun,
 } from '../lib/supersets';
 import type { Session } from '../lib/oneSidebar';
@@ -40,6 +42,8 @@ import { Md } from '../components/CardView';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { confirmDialog } from '../components/Confirm';
+import { MainButton } from '../components/Liquid';
+import { CARDS_VIEW, cardsView, type CardsView } from '../lib/homePrefs';
 import { ContextMenu, Popover, type MenuItem } from '../components/FolderPicker';
 import { openCardExport } from '../components/CardExport';
 import { openStudyOptions } from '../components/StudyOptions';
@@ -93,8 +97,8 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const [allActive, setAllActive] = useShelf('cards.active');
-  const [allInactive, setAllInactive] = useShelf('cards.inactive');
+  const view = cardsView(data.settings);
+  const inactiveOpen = ui['cards.inactiveOpen'] === '1';
   const [allDue, setAllDue] = useShelf('cards.due');
   const [stats, setStats] = useState(pendingStats.v);
   useEffect(() => {
@@ -118,8 +122,9 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   // what "Review" studies: the selection, else the open folder, else every active set
   const scope = picked.length ? 'sel' : openId ? `g:${openId}` : '';
   const due = queueFor(data, scope).length;
-  const active = useMemo(() => pileRuns(data, openId, false, q), [data, openId, q]);
-  const inactive = useMemo(() => pileRuns(data, openId, true, q), [data, openId, q]);
+  const hits = useMemo(() => cardHits(data, q), [data, q]);
+  const active = useMemo(() => pileRuns(data, openId, false, q, hits), [data, openId, q, hits]);
+  const inactive = useMemo(() => pileRuns(data, openId, true, q, hits), [data, openId, q, hits]);
   /** per set: how many are due and the card on top (the next one to review) */
   const tops = useMemo(() => {
     const first = new Map<string, { face: string; total: number }>();
@@ -142,8 +147,15 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     .filter((k) => tops.get(k.id)!.due > 0)
     .sort((a, b) => tops.get(b.id)!.due - tops.get(a.id)!.due);
 
-  // more than two rows of them (one column on phones)
-  const manyDue = dueSets.length > (window.matchMedia('(max-width: 760px)').matches ? 2 : 4);
+  const manyDue = dueSets.length > 3;
+  // too narrow for three due sets side by side: they stand below each other
+  const page = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 720));
+    ro.observe(page.current!);
+    return () => ro.disconnect();
+  }, []);
 
   // "/" jumps into the search
   useEffect(() => {
@@ -222,7 +234,6 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     { label: 'Superset', icon: 'folderPlus', run: () => addGroup(openId || null) },
   ];
   const moreItems: (MenuItem | false)[] = [
-    { label: picking ? 'Done selecting' : 'Select sets', icon: 'check', run: () => setPicking(!picking) },
     picked.length > 0 && { label: 'Clear the selection', icon: 'x', run: () => setPicked([]) },
     { label: 'Review options', icon: 'sliders', run: () => openStudyOptions(openId ? `g:${openId}` : 'root') },
     data.decks.length > 0 && { label: 'Export', icon: 'download', run: () => openCardExport(openId ? decksInGroup(data, openId).map((k) => k.id) : undefined) },
@@ -279,11 +290,16 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   };
 
   /* ---------------------------------------------------------------- pieces */
-  const pile = (k: Deck) => (
-    <Pile
+  const folderOf = (k: Deck) => data.deckGroups.find((g) => g.id === k.groupId)?.title ?? '';
+  const one = (k: Deck) => (
+    <SetItem
       key={k.id}
+      view={view}
       deck={k}
+      folder={folderOf(k)}
+      path={pathLabel(data, k.groupId)}
       {...tops.get(k.id)!}
+      {...(hits.has(k.id) ? { face: hits.get(k.id)!, hit: true } : {})}
       picking={picking}
       picked={pickedSet.has(k.id)}
       onClick={() => (picking ? togglePick([k.id]) : nav.openWorkshop({ panel: 'sets', deckId: k.id }))}
@@ -297,89 +313,105 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   };
   const groupIds = (g: DeckGroup) => decksInGroup(data, g.id).map((k) => k.id);
 
-  /** the piles of a section, folder by folder; the first of each folder carries its path */
+  /** the sets of a section, folder by folder; a set (or an empty folder) takes dropped sets into its folder */
   const cells = (runs: PileRun[], off: boolean) =>
-    runs.flatMap((r, at) => {
-      const g = r.group;
-      const label = g && r.path.length ? (
-        <button
-          className="pl-path"
-          draggable={!picking}
-          onDragStart={(e) => startDrag(e, { kind: 'group', id: g.id })}
-          onContextMenu={(e) => show(atPointer(e), groupItems(g))}
-          onClick={() => (picking ? togglePick(groupIds(g)) : open(g.id))}
-          title={r.path.join(' › ')}
-        >
-          {picking && pickBox(groupIds(g))}
-          <span className="pl-dot" style={{ background: g.color }} />
-          <span>{r.path.join(' › ')}</span>
-        </button>
-      ) : at ? (
-        // after a folder's sets a pile without a label would read as one of them
-        <span className="pl-path plain">{g ? g.title : 'No superset'}</span>
-      ) : null;
-      const over = `${g?.id ?? 'root'}${off ? '-off' : '-on'}`;
-      const cell = (key: string, first: boolean, child: ReactNode) => (
-        <div key={key} className={`pl-cell ${dropOn === over ? 'drop' : ''}`} {...drop(g?.id ?? null, off)}>
-          <div className="pl-cap">{first && label}</div>
+    runs.flatMap((r) => {
+      const over = `${r.group?.id ?? 'root'}${off ? '-off' : '-on'}`;
+      const cell = (key: string, child: ReactNode) => (
+        <div key={key} className={`pl-cell ${dropOn === over ? 'drop' : ''}`} {...drop(r.group?.id ?? null, off)}>
           {child}
         </div>
       );
-      if (!r.decks.length) return [cell(g!.id, true, <p className="pile-none">Empty. Drop a set here.</p>)];
-      return r.decks.map((k, i) => cell(k.id, i === 0, pile(k)));
+      const g = r.group;
+      if (!r.decks.length && g)
+        return [
+          cell(
+            g.id,
+            <button className="pl-empty" onClick={() => open(g.id)} onContextMenu={(e) => show(atPointer(e), groupItems(g))} title={r.path.join(' › ')}>
+              <span className="pile-none">Drop a set here</span>
+              <b>
+                <span className="pl-dot" style={{ background: g.color }} />
+                {g.title}
+              </b>
+              <span className="pile-sum">Empty</span>
+            </button>,
+          ),
+        ];
+      return r.decks.map((k) => cell(k.id, one(k)));
     });
   const count = (runs: PileRun[]) => runs.reduce((n, r) => n + r.decks.length, 0);
-
-  const section = (off: boolean, runs: PileRun[], on: boolean, setOn: (on: boolean) => void) => {
-    const n = count(runs);
-    if (!runs.length && (q || off)) return null;
-    const key = off ? 'inactive' : 'active';
-    return (
-      <section className={`pl-sec ${dropOn === key ? 'drop' : ''}`} {...drop(undefined, off)} aria-label={off ? 'Inactive sets' : 'Active sets'}>
-        <div className="pl-head">
-          <h2>{off ? 'Inactive' : 'Active'}</h2>
-          <span className="pl-sum">{n} set{n === 1 ? '' : 's'}</span>
-          <span className="flex1" />
-          {n > 0 && !q && <ShelfKnob on={on} onChange={setOn} label={off ? 'Inactive sets' : 'Active sets'} />}
-        </div>
-        <ShelfBox
-          on={on && !q}
-          className="pl-grid"
-          rows={q ? undefined : 2}
-          tail={
-            !off && !q && !picking ? (
-              <div className="pl-cell">
-                <div className="pl-cap" />
-                <button className="pile-new" onClick={() => addSet(openId)}>
-                  <Icon name="plus" size={17} /> New set
-                </button>
-              </div>
-            ) : undefined
-          }
-        >
-          {cells(runs, off)}
-        </ShelfBox>
-      </section>
-    );
-  };
+  const box = view === 'list' ? 'pl-list' : 'pl-grid';
 
   const dueCard = (k: Deck) => (
     <button key={k.id} className={`due-set ${pickedSet.has(k.id) ? 'picked' : ''}`} style={{ ['--deck' as string]: k.color } as CSSProperties} onClick={() => (picking ? togglePick([k.id]) : review(k.id))} onContextMenu={(e) => show(atPointer(e), deckItems(k))} title={picking ? undefined : `Review ${tops.get(k.id)!.due}`}>
       <span className="due-n">{tops.get(k.id)!.due}</span>
+      <span className="due-face">
+        <Md inline src={tops.get(k.id)!.face} />
+      </span>
       <span className="due-t">
         <b>{k.title}</b>
-        <span>{pathLabel(data, k.groupId) || 'No superset'}</span>
+        <span>{folderOf(k)}</span>
       </span>
-      <Icon name="play" size={14} />
     </button>
   );
 
+  const reviewLabel = due ? `Review ${due}${picked.length ? ' selected' : ''}` : picked.length ? 'Selection caught up' : 'All caught up';
   const empty = !data.decks.length && !data.deckGroups.length;
   const firstHit = [...active, ...inactive].find((r) => r.decks.length)?.decks[0];
 
+  const bar = (
+    <FolderBar
+      data={data}
+      chips={data.settings.design === 'dusk'}
+      openId={openId}
+      pickBox={picking && !stats ? (g) => pickBox(groupIds(g)) : undefined}
+      onPick={(g) => togglePick(groupIds(g))}
+      onOpen={open}
+      onMenu={(e, g) => show(atPointer(e), groupItems(g))}
+      onMore={current && ((e) => show(under(e), groupItems(current)))}
+      drop={drop}
+      dropOn={dropOn}
+    >
+      {!stats && (
+        <>
+          <label className={`pl-find ${q ? 'on' : ''}`}>
+            <Icon name="search" size={15} />
+            <input
+              ref={searchRef}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Find a set or a card"
+              aria-label="Find a set, a superset or a card"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') (setQ(''), e.currentTarget.blur());
+                if (e.key === 'Enter' && q && firstHit) picking ? togglePick([firstHit.id]) : nav.openWorkshop({ panel: 'sets', deckId: firstHit.id });
+              }}
+            />
+            {!q && !coarse() && <kbd>/</kbd>}
+          </label>
+          <div className="pl-tools">
+            <div className="seg" role="group" aria-label="Show sets as">
+              {(['piles', 'list'] as CardsView[]).map((v) => (
+                <button key={v} className={`tb-seg ${view === v ? 'on' : ''}`} aria-pressed={view === v} aria-label={v === 'piles' ? 'Piles' : 'List'} title={v === 'piles' ? 'Piles' : 'List'} onClick={() => transition(() => setUi(CARDS_VIEW, v))}>
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={v === 'piles' ? 'M3.8 4.5h8.4a1.8 1.8 0 0 1 1.8 1.8v5.4a1.8 1.8 0 0 1-1.8 1.8H3.8A1.8 1.8 0 0 1 2 11.7V6.3a1.8 1.8 0 0 1 1.8-1.8z M4 2h8' : 'M2.5 4h11M2.5 8h11M2.5 12h11'} />
+                  </svg>
+                </button>
+              ))}
+            </div>
+            <button className="fx-add" onClick={(e) => show(under(e), [newItems[0], newItems[3]])} aria-haspopup="menu" aria-label="Add a set or a superset" title="Add a set or a superset">
+              <Icon name="plus" size={17} stroke={2.4} />
+            </button>
+          </div>
+        </>
+      )}
+    </FolderBar>
+  );
+
   return (
     <div
-      className="page practise flashcards"
+      ref={page}
+      className={`page practise flashcards ${narrow ? 'narrow' : ''}`}
       onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={(e) => {
         if (!e.dataTransfer.files.length) return;
@@ -397,51 +429,30 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
             <h1>Stats</h1>
           </div>
         ) : (
-          <h1>Flashcards</h1>
+          <h1>Cards</h1>
         )}
         <div className="cv-row">
-          <button className="btn primary big" disabled={!due} onClick={() => review(scope)} title={due ? `About ${reviewMinutes(due)} min` : undefined}>
-            <Icon name="play" size={15} /> {due ? `Review ${due}${picked.length ? ' selected' : ''}` : picked.length ? 'Selection caught up' : 'All caught up'}
+          {!empty && (
+            <MainButton disabled={!due} width={58 + reviewLabel.length * 8.6} onClick={() => review(scope)} title={due ? `About ${reviewMinutes(due)} min` : undefined}>
+              <Icon name="play" size={15} /> {reviewLabel}
+            </MainButton>
+          )}
+          <button className="btn" onClick={(e) => show(under(e), newItems)} aria-haspopup="menu">
+            <Icon name="plus" size={15} /> New
           </button>
-          {(picking || picked.length > 0) && (
-            <button className={`btn ${picking ? 'on' : ''}`} onClick={() => setPicking(!picking)} title="Pick the sets “Review” should study">
-              <Icon name="check" size={15} /> {picking ? 'Done selecting' : `Selection (${picked.length})`}
+          {!stats && (
+            <button className="ph-round" onClick={() => setStats(true)} aria-label="Stats" title="Stats">
+              <Icon name="chart" size={17} />
             </button>
           )}
-          {!stats && (
-            <>
-              <button className="btn" onClick={(e) => show(under(e), newItems)} aria-haspopup="menu">
-                <Icon name="plus" size={15} /> New
-              </button>
-              <button className="btn" onClick={() => setStats(true)}>
-                <Icon name="chart" size={15} /> Stats
-              </button>
-            </>
-          )}
-          <button className="icon-btn head-more" onClick={(e) => show(under(e), moreItems)} aria-haspopup="menu" aria-label="More" title="More">
-            <Icon name="more" size={19} stroke={2.4} />
+          <button className={`ph-round ${picking || picked.length ? 'on' : ''}`} aria-pressed={picking} onClick={() => setPicking(!picking)} aria-label={picking ? 'Done selecting' : 'Select sets'} title={picking ? 'Done selecting' : 'Pick the sets “Review” should study'}>
+            <Icon name={picking ? 'check' : 'boxDash'} size={17} />
+          </button>
+          <button className="ph-round" onClick={(e) => show(under(e), moreItems)} aria-haspopup="menu" aria-label="Review options, export and more" title="Review options, export and more">
+            <Icon name="settings" size={17} />
           </button>
         </div>
       </header>
-      {!empty && (
-        <FolderBar data={data} openId={openId} pickBox={picking && !stats ? (g) => pickBox(groupIds(g)) : undefined} onPick={(g) => togglePick(groupIds(g))} onOpen={open} onMenu={(e, g) => show(atPointer(e), groupItems(g))} drop={drop} dropOn={dropOn}>
-          {!stats && (<label className={`pl-find ${q ? 'on' : ''}`}>
-            <Icon name="search" size={15} />
-            <input
-              ref={searchRef}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Find a set"
-              aria-label="Find a set or superset"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') (setQ(''), e.currentTarget.blur());
-                if (e.key === 'Enter' && q && firstHit) picking ? togglePick([firstHit.id]) : nav.openWorkshop({ panel: 'sets', deckId: firstHit.id });
-              }}
-            />
-            {!q && !coarse() && <kbd>/</kbd>}
-          </label>)}
-        </FolderBar>
-      )}
       <div
         className="page-body pl-body"
         key={openId}
@@ -457,6 +468,8 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
             </button>
           </div>
         ) : stats ? (
+          <>
+          {bar}
           <CardStats
             data={data}
             groupId={openId}
@@ -466,37 +479,40 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
               nav.openWorkshop({ panel: 'sets', deckId });
             }}
           />
+          </>
         ) : (
           <>
             {picking && <p className="pl-hint">Click sets or supersets. “Review” then studies only these.</p>}
-            {current &&
-              (naming === current.id ? (
-                <GroupName key={current.id} group={current} onDone={() => setNaming(null)} />
-              ) : (
-                <div className="pl-head pl-open" onContextMenu={(e) => show(atPointer(e), groupItems(current))}>
-                  <span className="pl-dot" style={{ background: current.color }} />
-                  <h2>{current.title}</h2>
-                  <button className="pl-round quiet" onClick={(e) => show(under(e), groupItems(current))} aria-haspopup="menu" aria-label={`More for ${current.title}`} title="More">
-                    <Icon name="more" size={16} stroke={2.4} />
-                  </button>
-                </div>
-              ))}
-            {dueSets.length > 0 && (
-              <section className="pl-sec" aria-label="Sets due now">
+            {dueSets.length > 0 && !q && (
+              <section className="pl-due" aria-label="Sets due now">
                 <div className="pl-head">
                   <h2>Due now</h2>
-                  <span className="pl-sum">{dueSets.length} set{dueSets.length === 1 ? '' : 's'}</span>
                   <span className="flex1" />
-                  {!q && manyDue && <ShelfKnob on={allDue} onChange={setAllDue} label="Sets due now" />}
+                  {manyDue && <ShelfKnob on={allDue} onChange={setAllDue} label="Sets due now" />}
                 </div>
-                <ShelfBox on={allDue && !q && manyDue} className="due-grid" rows={q ? undefined : 2} scrollRows={3}>
+                <ShelfBox on={allDue && manyDue} className="due-grid" rows={narrow ? 3 : 1} scrollRows={narrow ? 3 : 2}>
                   {dueSets.map(dueCard)}
                 </ShelfBox>
               </section>
             )}
-            {section(false, active, allActive, setAllActive)}
-            {section(true, inactive, allInactive, setAllInactive)}
-            {q && !active.length && !inactive.length && <p className="pl-none">No set matches “{q.trim()}”.</p>}
+            {bar}
+            {current && naming === current.id && <GroupName key={current.id} group={current} onDone={() => setNaming(null)} />}
+            {active.length > 0 && (
+              <section className={`pl-sec ${dropOn === 'active' ? 'drop' : ''}`} {...drop(undefined, false)} aria-label="Active sets">
+                <div className={box}>{cells(active, false)}</div>
+              </section>
+            )}
+            {!active.length && !q && <p className="pl-none">{inactive.length ? 'No active sets here.' : 'No sets here yet.'}</p>}
+            {inactive.length > 0 && (
+              <section className={`pl-sec ${dropOn === 'inactive' ? 'drop' : ''}`} {...drop(undefined, true)} aria-label="Inactive sets">
+                <button className={`pl-fold ${inactiveOpen || q ? 'open' : ''}`} aria-expanded={inactiveOpen || !!q} onClick={() => setUi('cards.inactiveOpen', inactiveOpen ? '' : '1')}>
+                  <Icon name="chevronRight" size={14} stroke={2.4} />
+                  <b>Inactive</b> {count(inactive)} set{count(inactive) === 1 ? '' : 's'}
+                </button>
+                {(inactiveOpen || q) && <div className={box}>{cells(inactive, true)}</div>}
+              </section>
+            )}
+            {q && !active.length && !inactive.length && <p className="pl-none">No set or card matches “{q.trim()}”.</p>}
           </>
         )}
       </div>
@@ -506,25 +522,24 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
 
 /* ------------------------------------------------------------------ folders */
 
-/** where you are and where you can go: all › the folders above › the folders inside, and every folder in the tree */
-function FolderBar({ data, openId, pickBox, onPick, onOpen, onMenu, drop, dropOn, children }: { data: Dataset; openId: string; pickBox?: (g: DeckGroup) => ReactNode; onPick: (g: DeckGroup) => void; onOpen: (id: string) => void; onMenu: (e: MouseEvent, g: DeckGroup) => void; drop: DropProps; dropOn: string | null; children: ReactNode }) {
+/** where you are and where you can go: all › the folders above › (`chips`, design A) the folders inside, and every folder in the tree */
+function FolderBar({ data, chips: asChips, openId, pickBox, onPick, onOpen, onMenu, onMore, drop, dropOn, children }: { data: Dataset; chips: boolean; onMore?: (e: MouseEvent) => void; openId: string; pickBox?: (g: DeckGroup) => ReactNode; onPick: (g: DeckGroup) => void; onOpen: (id: string) => void; onMenu: (e: MouseEvent, g: DeckGroup) => void; drop: DropProps; dropOn: string | null; children: ReactNode }) {
   const [tree, setTree] = useState<DOMRect | null>(null);
   const path = groupPath(data, openId || null);
   const inside = data.deckGroups.filter((g) => (g.parentId ?? '') === openId).sort((a, b) => a.title.localeCompare(b.title));
   // at the end of a branch its neighbours are offered instead, so the next folder is still one click away
   const last = path[path.length - 1];
-  const chips = inside.length || !last ? inside : data.deckGroups.filter((g) => (g.parentId ?? '') === (last.parentId ?? '')).sort((a, b) => a.title.localeCompare(b.title));
-  const steps = inside.length ? path : path.slice(0, -1);
+  const chips = !asChips ? [] : inside.length || !last ? inside : data.deckGroups.filter((g) => (g.parentId ?? '') === (last.parentId ?? '')).sort((a, b) => a.title.localeCompare(b.title));
+  const steps = !asChips || inside.length ? path : path.slice(0, -1);
   const cls = (id: string, on: boolean) => `pl-chip ${on ? 'on' : ''} ${dropOn === (id || 'root') ? 'drop' : ''}`;
   return (
-    <nav className="pl-bar" aria-label="Supersets">
-      {data.deckGroups.length > 0 && (
+    <nav className={`pl-bar ${asChips ? '' : 'crumbs'}`} aria-label="Supersets">
         <div className="pl-way">
-          <button className="pl-chip tree" data-pop-toggle onClick={(e) => setTree(tree ? null : e.currentTarget.getBoundingClientRect())} aria-expanded={!!tree} aria-label="All supersets" title="All supersets">
+          {data.deckGroups.length > 0 && <button className="pl-chip tree" data-pop-toggle onClick={(e) => setTree(tree ? null : e.currentTarget.getBoundingClientRect())} aria-expanded={!!tree} aria-label="All supersets" title="All supersets">
             <Icon name="layers" size={16} />
-          </button>
+          </button>}
           <button className={cls('', !openId)} aria-current={!openId ? 'page' : undefined} onClick={() => onOpen('')} {...drop(null)}>
-            All
+            {asChips ? 'All' : 'All sets'}
           </button>
           {steps.map((g) => (
             <span key={g.id} className="pl-step">
@@ -546,9 +561,12 @@ function FolderBar({ data, openId, pickBox, onPick, onOpen, onMenu, drop, dropOn
               </button>
             );
           })}
+          {onMore && (
+            <button className="pl-chip tree" onClick={onMore} aria-haspopup="menu" aria-label={`More for ${last?.title}`} title={`${last?.title}: rename, colour, …`}>
+              <Icon name="more" size={16} stroke={2.4} />
+            </button>
+          )}
         </div>
-      )}
-      <span className="flex1" />
       {children}
       {tree && (
         <Popover at={tree} onClose={() => setTree(null)} width={300} sheet="Supersets">
@@ -566,7 +584,9 @@ function FolderBar({ data, openId, pickBox, onPick, onOpen, onMenu, drop, dropOn
                   depth={depth}
                   n={groupAllInactive(data, g.id) ? 0 : groupStats(data, g.id).due}
                   on={g.id === openId}
-                  onOpen={() => (setTree(null), onOpen(g.id))}
+                  box={pickBox?.(g)}
+                  onOpen={() => (pickBox ? onPick(g) : (setTree(null), onOpen(g.id)))}
+                  onMenu={(e) => (setTree(null), onMenu(e, g))}
                   drop={drop(g.id)}
                   hot={dropOn === g.id}
                 />
@@ -595,10 +615,10 @@ function TreeRows({ data, parent, depth, render }: { data: Dataset; parent: stri
   );
 }
 
-function TreeRow({ label, color, depth, n, on, onOpen, drop, hot }: { label: string; color?: string; depth: number; n?: number; on: boolean; onOpen: () => void; drop: object; hot: boolean }) {
+function TreeRow({ label, color, depth, n, on, box, onOpen, onMenu, drop, hot }: { label: string; box?: ReactNode; onMenu?: (e: MouseEvent) => void; color?: string; depth: number; n?: number; on: boolean; onOpen: () => void; drop: object; hot: boolean }) {
   return (
-    <button className={`${on ? 'on' : ''} ${hot ? 'drop' : ''}`} style={{ paddingLeft: 12 + depth * 18 }} onClick={onOpen} {...drop}>
-      {color ? <span className="pl-dot" style={{ background: color }} /> : <Icon name="layers" size={14} />}
+    <button className={`${on ? 'on' : ''} ${hot ? 'drop' : ''}`} style={{ paddingLeft: 12 + depth * 18 }} onClick={onOpen} onContextMenu={onMenu} {...drop}>
+      {box ?? (color ? <span className="pl-dot" style={{ background: color }} /> : <Icon name="layers" size={14} />)}
       <span>{label}</span>
       {!!n && <span className="pl-n">{n}</span>}
     </button>
@@ -632,57 +652,93 @@ function GroupName({ group, onDone }: { group: DeckGroup; onDone: () => void }) 
 
 /* ------------------------------------------------------------------ a set */
 
-/** more cards make a thicker pile, up to five edges */
-const edges = (n: number) => (n < 2 ? 0 : Math.min(5, n < 5 ? n - 1 : 4 + Math.floor(n / 30)));
-
-function Pile({
+/** a set as a pile of its cards (more cards = a thicker pile) or as a row */
+function SetItem({
+  view,
   deck,
+  folder,
+  path,
   due,
   total,
   face,
+  hit,
   picking,
   picked,
   onClick,
   onPlay,
   onMenu,
 }: {
+  view: CardsView;
   deck: Deck;
+  folder: string;
+  path: string;
   due: number;
   total: number;
   face: string;
+  /** the search found this card */
+  hit?: boolean;
   picking: boolean;
   picked: boolean;
   onClick: () => void;
   onPlay: () => void;
   onMenu: (e: MouseEvent) => void;
 }) {
-  const n = edges(total);
+  const n = total < 2 ? 0 : total < 5 ? 1 : 2;
+  const cards = `${total} card${total === 1 ? '' : 's'}`;
+  const off = !!deck.inactive;
+  const row = view === 'list';
+  const box = (picking || picked) && <span className={`pick-box ${picked ? 'on' : ''}`}>{picked ? '✓' : ''}</span>;
+  const dot = <span className="pl-dot" style={{ background: deck.color }} />;
   return (
     <div
-      className={`pile ${deck.inactive ? 'off' : ''} ${picked ? 'picked' : ''} ${total ? '' : 'bare'}`}
-      style={{ ['--deck' as string]: deck.color, ['--n' as string]: n, viewTransitionName: `fcd-${deck.id}` } as CSSProperties}
+      className={`${row ? 'set-line' : 'pile'} ${off ? 'off' : ''} ${picked ? 'picked' : ''} ${total ? '' : 'bare'}`}
+      style={{ ['--deck' as string]: deck.color, viewTransitionName: `fcd-${deck.id}` } as CSSProperties}
       draggable={!picking}
       onDragStart={(e) => startDrag(e, { kind: 'deck', id: deck.id })}
       onContextMenu={onMenu}
     >
-      <button className="pile-open" onClick={onClick} aria-pressed={picking ? picked : undefined}>
-        <span className="pile-cards" aria-hidden>
-          {due > 0 && !deck.inactive && <span className="pile-due">{due}</span>}
-          {Array.from({ length: n }, (_, i) => (
-            <span key={i} className="pile-edge" style={{ ['--k' as string]: n - i, ['--dx' as string]: `${((n - i) % 3) * ((n - i) % 2 ? -1.5 : 1.5)}px` } as CSSProperties} />
-          ))}
-          <span className="pile-top">{face ? <Md inline src={face} /> : 'No cards yet'}</span>
-          {(picking || picked) && <span className={`pick-box ${picked ? 'on' : ''}`}>{picked ? '✓' : ''}</span>}
-        </span>
-        <b>{deck.title}</b>
-        <span className="pile-sum">
-          {total} card{total === 1 ? '' : 's'}
-          {deck.inactive ? ', inactive' : due > 0 ? <span className="sr-only">, {due} due</span> : ''}
-        </span>
-      </button>
-      {due > 0 && !picking && (
-        <button className="pile-play" onClick={onPlay} aria-label={`Review ${deck.title}`} title={`Review ${due}`}>
-          <Icon name="play" size={14} />
+      {row ? (
+        <button className="sr-open" onClick={onClick} aria-pressed={picking ? picked : undefined}>
+          {box}
+          <span className="sr-total" aria-hidden>
+            {total}
+          </span>
+          {dot}
+          <b>{deck.title}</b>
+          <span className="sr-folder" title={path}>
+            {folder}
+          </span>
+          {hit && (
+            <span className="sr-hit">
+              <Md inline src={face} />
+            </span>
+          )}
+          <span className="sr-cards">{cards}</span>
+        </button>
+      ) : (
+        <button className="pile-open" onClick={onClick} aria-pressed={picking ? picked : undefined}>
+          <span className="pile-cards" aria-hidden>
+            {Array.from({ length: n }, (_, i) => (
+              <span key={i} className="pile-edge" style={{ ['--k' as string]: n - i } as CSSProperties} />
+            ))}
+            <span className="pile-top">{face ? <Md inline src={face} /> : 'No cards yet'}</span>
+            {due > 0 && !off && <span className="pile-due">{due}</span>}
+            {box}
+          </span>
+          <b>
+            {dot}
+            <span>{deck.title}</span>
+          </b>
+          <span className="pile-sum" title={path}>
+            {folder && `${folder} · `}
+            {cards}
+            {due > 0 && !off && <span className="sr-only">, {due} due</span>}
+          </span>
+        </button>
+      )}
+      {due > 0 && !off && !picking && (
+        <button className={row ? 'sr-play' : 'pile-play'} onClick={onPlay} aria-label={`Review ${deck.title}`} title={`Review ${due}`}>
+          {row ? `${due} due` : <Icon name="play" size={14} />}
         </button>
       )}
     </div>

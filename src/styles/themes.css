@@ -66,7 +66,6 @@
 
 :root,
 :root[data-theme='dusk'] {
-  --blob-opacity: 0.55;
   --bg: #4b4968;
   --stage-bg: radial-gradient(60% 9% at 50% 96%, #ffc8a0a6 0%, #ffb08a40 45%, #ffb08a00 75%), radial-gradient(70% 40% at 50% 0%, #7d7ba066 0%, #7d7ba000 70%),
     linear-gradient(180deg, #6a6888 0%, #5c5a7a 55%, #4f4d6c 100%);
@@ -138,12 +137,9 @@
   --hl-purple: #c3a8ff99;
   --shimmer: #ffffffd9;
   --flash: #ffd2a633;
-  --blob-a: #ffc8a0;
-  --blob-b: #8f8cc0;
 }
 
 :root[data-theme='glass'] {
-  --blob-opacity: 0.5;
   --bg: #08080c;
   --stage-bg: radial-gradient(90% 50% at 50% -8%, #4a2c9459 0%, #4a2c9400 70%), radial-gradient(60% 40% at 100% 100%, #2a1d5233 0%, #2a1d5200 70%),
     linear-gradient(180deg, #17151f 0%, #121118 55%, #0e0d13 100%);
@@ -216,15 +212,12 @@
   --hl-purple: #a78bfa70;
   --shimmer: #ffffffa6;
   --flash: #c4b5fd26;
-  --blob-a: #6d4fd8;
-  --blob-b: #2d2160;
   --tile-grad: linear-gradient(150deg, #c4b5fd, #7c5cf0);
 }
 
 /* Ribbed Glass: near black, white buttons, no accent colour of its own. The marker is a real opaque yellow with dark
    letters. The only colour in the interface is the light behind the Review ring and the progress bar (--liq-…). */
 :root[data-theme='ribbed'] {
-  --blob-opacity: 0.5;
   --bg: #0b0b0c;
   --stage-bg: #0b0b0c;
   --stage-solid: #131315;
@@ -296,8 +289,6 @@
   --hl-purple: #cdb8ff;
   --shimmer: #ffffffa6;
   --flash: #ffffff26;
-  --blob-a: #4f7fe8;
-  --blob-b: #b7a5ef;
   --tile-grad: linear-gradient(150deg, #2a2a2e, #1c1c1f);
   --mark-ink: #17150c;
 }
@@ -391,8 +382,6 @@
   --logo-bg: #3d4bd8;
   --logo-ink: #ffffff;
   --logo-shadow: 0 8px 20px -10px #3d4bd8aa;
-  --blob-a: #b9e6f2;
-  --blob-b: #c9c3fb;
 }
 
 /* ================================================================== MyCalendar themes: engine
@@ -460,11 +449,8 @@
   --card-line: color-mix(in srgb, var(--c-ink) 12%, transparent);
   --card-shadow: 0 0 0 1px var(--c-card-edge), 0 40px 70px -34px var(--c-shadow-tint);
   --flash: var(--accent-soft);
-  --blob-a: var(--c-glow-a);
-  --blob-b: var(--c-glow-b);
 }
 :root:where([data-family='cal'][data-dark='true']) {
-  --blob-opacity: 0.4;
   --good: #6ee7b7;
   --good-soft: #6ee7b71f;
   --bad: #fb7185;

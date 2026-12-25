@@ -1,9 +1,9 @@
 /*
- * A document as it really looks, filling a tile (design C's Home, Recent in the Library): the PDF page you stopped on, the top of a note, a
+ * A document as it really looks, filling a tile (Home, Recent in the Library): the PDF page you stopped on, the top of a note, a
  * notebook page with its handwriting, a picture. Notes and notebook pages are laid out at a fixed width and scaled, so
  * they look like small pages and not like small windows.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Item, Sheet } from '../types';
 import { previewSrc } from '../lib/api';
 import { loadPdf } from '../lib/notebook';
@@ -27,19 +27,19 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-/** `first`: the first page instead of the one you stopped on. `onWide`: told once the page turned out to be wider than high (a slide), so Home can give it the wide place */
-export function PagePreview({ item, onWide, first }: { item: Item; onWide?: () => void; first?: boolean }) {
+/** `first`: the first page instead of the one you stopped on. `onRatio`: told a PDF page's width / height once it is known, so Home can give it a tile of that shape */
+export function PagePreview({ item, onRatio, first }: { item: Item; onRatio?: (ratio: number) => void; first?: boolean }) {
   const [ref, w] = useWidth();
   return (
     <div className={`pv k-${item.kind}`} ref={ref} aria-hidden="true">
-      {w > 0 && <Inside item={item} w={w} onWide={onWide} first={first} />}
+      {w > 0 && <Inside item={item} w={w} onRatio={onRatio} first={first} />}
     </div>
   );
 }
 
-function Inside({ item: i, w, onWide, first }: { item: Item; w: number; onWide?: () => void; first?: boolean }) {
+function Inside({ item: i, w, onRatio, first }: { item: Item; w: number; onRatio?: (ratio: number) => void; first?: boolean }) {
   if (i.kind === 'note') return <NotePage item={i} w={w} />;
-  if (i.kind === 'pdf' && i.fileId) return previewSrc(i.fileId) ? <PdfPage fileId={i.fileId} page={first ? 1 : (i.page ?? 1)} w={w} onWide={onWide} /> : <PdfThumb fileId={i.fileId} />;
+  if (i.kind === 'pdf' && i.fileId) return previewSrc(i.fileId) ? <PdfPage fileId={i.fileId} page={first ? 1 : (i.page ?? 1)} w={w} onRatio={onRatio} /> : <PdfThumb fileId={i.fileId} />;
   if (i.kind === 'image' && i.fileId) return <ImgThumb fileId={i.fileId} mime={i.mime} className="pv-img" />;
   const sheet = i.kind === 'notebook' ? ((first ? undefined : i.sheets?.[(i.leftOff?.page ?? 1) - 1]) ?? i.sheets?.[0]) : undefined;
   if (sheet) return <SheetPage sheet={sheet} w={w} />;
@@ -63,7 +63,7 @@ function NotePage({ item, w }: { item: Item; w: number }) {
   );
 }
 
-function PdfPage({ fileId, page, w, onWide }: { fileId: string; page: number; w: number; onWide?: () => void }) {
+function PdfPage({ fileId, page, w, onRatio }: { fileId: string; page: number; w: number; onRatio?: (ratio: number) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'wait' | 'ok' | 'fail'>('wait');
   // higher than the tile: its top shows; lower: it stands on the title below
@@ -78,7 +78,7 @@ function PdfPage({ fileId, page, w, onWide }: { fileId: string; page: number; w:
       const el = ref.current;
       if (!live || !el) return;
       const vp = p.getViewport({ scale: (wide / p.getViewport({ scale: 1 }).width) * Math.min(2, window.devicePixelRatio || 1) });
-      if (vp.width > vp.height) onWide?.();
+      onRatio?.(vp.width / vp.height);
       setTall((vp.height / vp.width) * w >= (el.parentElement?.clientHeight ?? 0));
       el.width = vp.width;
       el.height = vp.height;
@@ -118,5 +118,22 @@ function SheetPage({ sheet: s, w }: { sheet: Sheet; w: number }) {
         ))}
       </svg>
     </div>
+  );
+}
+
+/** pages are only drawn once they come near the visible part */
+export function WhenSeen({ children, className, style }: { children: ReactNode; className: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (!ref.current || seen) return;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setSeen(true), { rootMargin: '200px' });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [seen]);
+  return (
+    <span className={className} style={style} ref={ref}>
+      {seen && children}
+    </span>
   );
 }

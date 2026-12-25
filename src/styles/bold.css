@@ -92,8 +92,6 @@
 .shell.bold .fx-row { grid-template-columns: minmax(0, 1fr) 34px; }
 
 .shell.bold .wm-tree > .wm-group, .shell.bold .wm-tree > .wm-group.focused { box-shadow: none; }
-/* Home is still the old centred page: its light stays behind the words */
-.shell.bold .sc-blob { opacity: 0.35; }
 
 /* a file's kind as a fat word */
 .kword { flex: none; font-family: var(--fat); font-size: 26px; line-height: 1; letter-spacing: -0.045em; color: var(--text); }
@@ -101,6 +99,25 @@
 .lr-row .kword { width: 108px; font-size: 15px; letter-spacing: -0.03em; }
 .fx-row .kword { width: 108px; font-size: 15px; letter-spacing: -0.03em; }
 .fx-tile .kword { font-size: 17px; }
+
+/* ------------------------------------------------------------------ Cards: the number due, printed large; rows start with the number of cards */
+.shell.bold .flashcards { --fat-w: 400; }
+.shell.bold .due-grid { gap: 14px; }
+.shell.bold .due-set { grid-template: 'n face' minmax(0, 1fr) 'n title' auto / auto minmax(0, 1fr); gap: 8px 22px; height: 192px; padding: 22px; border-radius: 16px; background: var(--panel); box-shadow: var(--panel-shadow); }
+.shell.bold .due-n { height: auto; min-width: 0; padding: 0 8px 0 0; border-radius: 0; background: none; color: var(--text); font-family: var(--fat); font-size: clamp(92px, 10.4vw, 150px); font-weight: 400; line-height: 0.76; letter-spacing: -0.07em; font-variant-numeric: lining-nums; }
+.shell.bold .due-face { font-size: 15px; line-height: 1.35; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.shell.bold .due-t { align-self: end; }
+.shell.bold .due-t b { font-family: var(--fat); font-size: 18px; line-height: 1.15; font-weight: 400; letter-spacing: -0.03em; white-space: normal; }
+.shell.bold .due-t span { margin-top: 5px; }
+.shell.bold .narrow .due-set { height: 128px; }
+.shell.bold .narrow .due-face { visibility: hidden; }
+.shell.bold .narrow .due-t { grid-row: 1 / -1; align-self: center; }
+.shell.bold .narrow .due-n { font-size: 84px; }
+.shell.bold .sr-total { display: block; flex: none; width: 52px; font-family: var(--fat); font-size: 22px; letter-spacing: -0.03em; font-variant-numeric: lining-nums; }
+.shell.bold :is(.sr-cards, .set-line .pl-dot) { display: none; }
+:root[data-accents='on'] .shell.bold .due-n { color: color-mix(in srgb, var(--deck) 55%, var(--text)); }
+:root[data-accents='off'] .shell.bold .flashcards .pl-dot { display: none; }
+:root[data-accents='off'] .shell.bold .pile-due { background: var(--paper-ink); color: var(--paper); }
 
 /* ------------------------------------------------------------------ colour accents (off = greys only) */
 :root[data-accents='off'] .shell.bold :is(.tr, .fx-crumb, .ph-meta, .cl-meta, .os-row) .dot { display: none; }

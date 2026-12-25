@@ -7,8 +7,6 @@
 /** layout only (colours are the theme): 'dusk' = A · Rail (rail + stage; the id stays for older app versions),
  *  'bold' = B · Bold (one sidebar that can collapse by itself, fat type; it replaced the launcher, old id 'launcher'), 'ribbed' = C · Ribbed Glass (one sidebar for everything). The very old 'glass' is read as 'dusk' with the sidebar start page and the Glass theme (normalise in store.tsx). */
 export type Design = 'dusk' | 'bold' | 'ribbed';
-/** design A's start page: A's cards (default) or B's sidebar of folders */
-export type StartStyle = 'cards' | 'sidebar';
 
 export interface Folder {
   id: string;
@@ -524,8 +522,6 @@ export interface Settings {
   design: Design;
   /** colour theme id (src/lib/themes.ts); unset = the design's own (A → Dusk, B → Daylight, C → Ribbed Glass) */
   theme?: string;
-  /** design A's start page */
-  startStyle?: StartStyle;
   /** small UI state (navigator open, …): stays on this device, never synced (src/lib/deviceState.ts) */
   ui: Record<string, string>;
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */

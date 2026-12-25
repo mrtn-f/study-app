@@ -1,8 +1,6 @@
 /*
- * Search UI: <SearchBox> (the field + filter chips + results, used by the launcher start page) and <Spotlight> (the
- * ⌘K overlay, every design). Filters: Tab / ⇧Tab cycle, ⌥1–5 pick one,
+ * Search UI: <SearchBox> (the field + filter chips + results) inside the ⌘K spotlight, in every design. Filters: Tab / ⇧Tab cycle, ⌥1–5 pick one,
  * (⌘1 … ⌘0 run favourite actions everywhere: the star on an action row adds it, lib/shortcuts.ts), "> " searches actions only.
- * ⌘K anywhere: on the launcher start page it focuses the big field, everywhere else it opens the spotlight.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore, useUi } from '../store';
@@ -34,7 +32,7 @@ export function useActionCtx(): ActionCtx {
   return { data: seen, update, nav, ws, setUi, demo, setDemo };
 }
 
-export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' | 'spotlight'; onDone?: () => void; autoFocus?: boolean }) {
+function SearchBox({ onDone }: { onDone: () => void }) {
   const ctx = useActionCtx();
   const { data, nav } = ctx;
   const [q, setQ] = useState('');
@@ -43,17 +41,10 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const actions = useMemo(() => ACTIONS.filter((a) => !a.when || a.when(ctx)), [ctx]);
-  const hits = useMemo(() => searchAll(data, actions, q, filter, variant === 'launcher' ? 8 : 14), [data, actions, q, filter, variant]);
+  const hits = useMemo(() => searchAll(data, actions, q, filter, 14), [data, actions, q, filter]);
   const canCreate = q.trim() && !q.trim().startsWith('>') && (filter === 'all' || filter === 'pages');
   const total = hits.length + (canCreate ? 1 : 0);
-  const open = variant === 'spotlight' || !!q.trim() || filter !== 'all';
 
-  useEffect(() => {
-    if (variant !== 'launcher') return;
-    const focus = () => input.current?.focus();
-    window.addEventListener('mystudy:focus-search', focus);
-    return () => window.removeEventListener('mystudy:focus-search', focus);
-  }, [variant]);
   useEffect(() => {
     setSel(0);
   }, [q, filter]);
@@ -117,7 +108,7 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
 
   let lastGroup = '';
   const results = (
-    <div className={`sr-list v-${variant}`} ref={list} role="listbox">
+    <div className="sr-list" ref={list} role="listbox">
       {hits.map((h, n) => {
         // empty field: opened pages + files are one "Recent" group
         const g = !q.trim() && (h.group === 'pages' || h.group === 'files') ? 'recent' : h.group;
@@ -183,41 +174,15 @@ export function SearchBox({ variant, onDone, autoFocus }: { variant: 'launcher' 
     </div>
   );
 
-  if (variant === 'spotlight')
-    return (
-      <div className="spotlight-box">
-        <label className="sp-field">
-          <Icon name="search" size={19} stroke={2} />
-          <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Search pages, files, sets and actions" aria-label="Search" />
-          <kbd>esc</kbd>
-        </label>
-        {chips}
-        {results}
-      </div>
-    );
-
   return (
-    <div className="sc-search-wrap">
-      <label className="sc-search">
-        <Icon name="search" size={18} stroke={2} />
-        <input
-          ref={input}
-          autoFocus={autoFocus}
-          placeholder="Search, or name a new page"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={onKey}
-          aria-label="Search"
-        />
-        <kbd className="sc-k">{MOD}K</kbd>
-        <button onClick={() => nav.openPage(createNote(ctx.update, { title: q.trim() || undefined, space: 'pages' }))}>Create note</button>
+    <div className="spotlight-box">
+      <label className="sp-field">
+        <Icon name="search" size={19} stroke={2} />
+        <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Search pages, files, sets and actions" aria-label="Search" />
+        <kbd>esc</kbd>
       </label>
-      {open && (
-        <div className="sc-results">
-          {chips}
-          {results}
-        </div>
-      )}
+      {chips}
+      {results}
     </div>
   );
 }
@@ -229,13 +194,8 @@ export const useSpotlight = () => useContext(SpotCtx);
 
 export function SpotlightProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
-  const { data } = useStore();
   const nav = useNav();
-  const launcherStart = data.settings.design === 'bold' && nav.page === 'start';
-  const open = useCallback(() => {
-    if (launcherStart) window.dispatchEvent(new Event('mystudy:focus-search'));
-    else setShown(true);
-  }, [launcherStart]);
+  const open = useCallback(() => setShown(true), []);
   const toggle = useCallback(() => (shown ? setShown(false) : open()), [shown, open]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -256,7 +216,7 @@ export function SpotlightProvider({ children }: { children: ReactNode }) {
       {children}
       {shown && (
         <div className="spotlight" onMouseDown={(e) => e.target === e.currentTarget && setShown(false)}>
-          <SearchBox variant="spotlight" onDone={() => setShown(false)} />
+          <SearchBox onDone={() => setShown(false)} />
         </div>
       )}
     </SpotCtx.Provider>

@@ -33,3 +33,8 @@ export const notesPrefs = (ui: Ui): NotesPrefs => ({
   pinRows: ui[NOTES_PIN_ROWS] === '2' ? 2 : 1,
   latestRows: ui[NOTES_LATEST_ROWS] === '1' ? 1 : 2,
 });
+
+/** Cards page: the sets as piles or as a list; design B starts with the list */
+export const CARDS_VIEW = 'cards.view';
+export type CardsView = 'piles' | 'list';
+export const cardsView = (s: { design: string; ui: Record<string, string> }): CardsView => (s.ui[CARDS_VIEW] === 'piles' || s.ui[CARDS_VIEW] === 'list' ? s.ui[CARDS_VIEW] : s.design === 'bold' ? 'list' : 'piles');

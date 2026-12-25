@@ -1,0 +1,129 @@
+/*
+ * Home (pages/Home.tsx): three layouts, each usable in every design. Only theme variables here; the headlines take the
+ * design's own face (--fat in design B). Sizes follow the page's own width (container hm), so the small previews in
+ * Settings look exactly like the page. --vh stands for the window's height; the previews set their own.
+ */
+.start.hm { --vh: 100vh; --hf: var(--fat, var(--font)); --hw: 800; --sheet: 340px; container: hm / inline-size; overflow-x: hidden; }
+:root[data-design='bold'] .hm { --hw: 400; }
+.hm-in { min-height: 100%; box-sizing: border-box; padding: 34px 38px; display: flex; flex-direction: column; }
+.hm-in > * { flex: none; }
+.hm :is(h1, h2) { margin: 0; font-family: var(--hf); font-weight: var(--hw); color: var(--text); }
+.hm h2 { font-size: 20px; font-weight: min(700, var(--hw)); line-height: 1.15; letter-spacing: -0.02em; }
+.hm-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; }
+.hm-head h1 { font-size: clamp(34px, 4.6cqw, 56px); line-height: 1; letter-spacing: -0.04em; }
+.hm-k { margin: 30px 0 12px !important; }
+.hm-m { font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+.hm-link { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.hm-link:hover { color: var(--text); }
+.hm-none { margin: 0; padding: 13px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+
+/* ------------------------------------------------------------------ rows */
+.hm-row { width: 100%; height: 46px; padding: 0; display: flex; align-items: center; gap: 13px; border-top: 1px solid var(--line); text-align: left; color: var(--text); }
+button.hm-row:hover { background: linear-gradient(90deg, transparent, var(--btn-bg) 8% 92%, transparent); }
+:is(.hm-row, .hm-page):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.hm-row > svg { flex: none; color: var(--muted); }
+.hm-row .dot { width: 9px; height: 9px; margin: 0 4px; border-radius: 3px; flex: none; }
+.hm-t { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-row .hm-m { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.hm-n { flex: none; min-width: 26px; text-align: right; font-family: var(--hf); font-size: 15.5px; font-weight: min(700, var(--hw)); font-variant-numeric: tabular-nums; }
+.hm section > header { display: flex; align-items: center; gap: 12px; height: 42px; margin-bottom: 10px; }
+.hm section > header h2 { white-space: nowrap; }
+.hm-begin { max-width: 720px; padding-top: 34px; }
+.hm-begin h2 { margin-bottom: 14px; }
+
+/* ------------------------------------------------------------------ the last pages: one row that scrolls sideways */
+.hm-pages { display: flex; gap: 26px; margin: 0 -38px 0 -6px; padding: 5px 80px 0 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, black calc(100% - 100px), transparent calc(100% - 20px)); mask-image: linear-gradient(to right, black calc(100% - 100px), transparent calc(100% - 20px)); }
+.hm-pages::-webkit-scrollbar { display: none; }
+.hm-page { flex: none; display: flex; flex-direction: column; text-align: left; border-radius: 8px; }
+.hm-page b { width: 0; min-width: 100%; margin-top: 12px; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-page .hm-m { margin-top: 3px; font-size: 13px; }
+.hm-sheet { position: relative; flex: none; display: block; height: var(--sheet); width: calc(var(--sheet) * clamp(0.6, var(--r), 1.78)); min-width: 150px; border-radius: 9px; overflow: hidden; transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hm-page:hover .hm-sheet { transform: translateY(-4px); }
+.hm-sheet .pv { height: 100%; border-radius: inherit; }
+.hm-sheet .pv-pdf { top: 0; bottom: auto; }
+/* notes lie there as paper, like the PDFs beside them */
+.hm .pv.k-note { --text: var(--paper-ink); --muted: var(--paper-soft); --faint: #857f74; --line: #1d1b1826; --line-strong: #1d1b1840; --link: #2f4fd0; --code-bg: #1d1b1812; color: var(--paper-ink); background: var(--paper); }
+
+/* ------------------------------------------------------------------ A · panels */
+.start.hm-panels { --sheet: clamp(210px, calc(var(--vh) - 566px), 460px); }
+.hm-trio { margin-top: auto; padding-top: 34px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.hm-trio > section { min-width: 0; padding: 18px 22px 10px; border-radius: var(--card-radius); background: var(--panel); box-shadow: var(--panel-shadow); }
+
+/* ------------------------------------------------------------------ B · big number */
+.start.hm-number { --sheet: clamp(190px, calc(var(--vh) - 668px), 340px); }
+.hm-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 50px; margin-top: 50px; }
+.hm-big { display: flex; align-items: flex-end; gap: 28px; }
+.hm-num { font-family: var(--hf); font-weight: var(--hw); font-size: 264px; line-height: 0.76; letter-spacing: -0.07em; margin-left: -10px; padding-right: 0.06em; font-variant-numeric: lining-nums; }
+.hm-num.d3 { font-size: 200px; }
+.hm-num.d4 { font-size: 150px; }
+.hm-big h2 { font-size: 36px; line-height: 1; letter-spacing: -0.04em; white-space: nowrap; }
+.hm-big > div > p { margin: 10px 0 20px; font-size: 15px; }
+.hm-big .hm-none { padding: 0; border: 0; }
+.hm-day { flex: 1; min-width: 0; max-width: 560px; }
+.hm-day > h2 { margin-bottom: 14px; }
+.hm-day:not(.hm-next) .hm-row { height: 58px; }
+.hm-time { flex: none; min-width: 78px; font-family: var(--hf); font-weight: var(--hw); font-size: 20px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.hm-number .hm-k { margin-top: auto !important; padding-top: 38px; }
+.hm-pages.cards { gap: 14px; }
+.hm-pages.cards .hm-page { min-width: 208px; padding: 18px; border-radius: 16px; background: var(--panel); box-shadow: var(--panel-shadow); }
+.hm-pages.cards .kword { font-size: 27px; font-family: var(--hf); font-weight: var(--hw); }
+.hm-pages.cards .hm-sheet { margin-top: 16px; border-radius: 7px; }
+
+/* ------------------------------------------------------------------ C · day line */
+.start.hm-timeline { --sheet: clamp(210px, calc(var(--vh) - 590px), 440px); }
+.hm-line-box { margin: 24px 0 34px; overflow-x: auto; scrollbar-width: none; }
+.hm-line { position: relative; height: 62px; }
+.hm-line::before { content: ''; position: absolute; left: 0; right: 0; top: 51px; height: 1px; background: var(--line-strong); }
+.hm-mark { position: absolute; top: 0; height: 56px; }
+.hm-mark :is(b, span) { display: block; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-mark b { font-size: 14px; font-weight: 600; }
+.hm-mark span { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.hm-mark i { position: absolute; left: 0; top: 50px; height: 3px; width: calc(100% * var(--span)); border-radius: 2px; background: color-mix(in srgb, var(--text) 55%, transparent); }
+.hm-free { position: absolute; left: 0; top: 18px; font-size: 14px; color: var(--muted); }
+.hm-now { position: absolute; top: 0; }
+.hm-now > span { position: absolute; top: 20px; transform: translateX(-50%); font-size: 13px; color: var(--text); }
+.hm-now > i { position: absolute; top: 45px; left: -6px; width: 12px; height: 12px; border-radius: 50%; overflow: hidden; background: linear-gradient(120deg, var(--liq-2, var(--accent)), var(--liq-3, var(--accent))); }
+.hm-allday { margin: 6px 0 0; }
+.hm-lists { margin-top: auto; padding-top: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px 56px; }
+.hm-lists section { min-width: 0; }
+
+/* ------------------------------------------------------------------ narrower */
+@container hm (max-width: 980px) {
+  .hm-trio { grid-template-columns: 1fr 1fr; }
+  .hm-trio > section:last-child { grid-column: 1 / -1; }
+  .hm-num { font-size: 190px; }
+  .hm-num:is(.d3, .d4) { font-size: 130px; }
+  .hm-lists { gap: 24px 32px; }
+}
+@container hm (max-width: 820px) {
+  .hm-top { flex-direction: column; align-items: stretch; gap: 30px; margin-top: 34px; }
+  .hm-day { max-width: none; }
+}
+@container hm (max-width: 640px) {
+  .hm-in { padding: 20px 18px 30px; }
+  .hm-trio, .hm-lists { grid-template-columns: minmax(0, 1fr); padding-top: 26px; }
+  .hm-pages { --sheet: 220px; gap: 16px; margin-right: -18px; }
+  .hm-num { font-size: 150px; }
+  .hm-num:is(.d3, .d4) { font-size: 100px; }
+  .hm-big { gap: 18px; }
+  .hm-big h2 { font-size: 27px; }
+  .hm-line { min-width: 720px; }
+  .hm-row { height: 48px; }
+}
+@container hm (max-width: 420px) { .hm-head { flex-wrap: wrap; } }
+
+/* ------------------------------------------------------------------ Settings → Design → Home */
+.set-block { margin-top: 26px; }
+.home-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 12px; }
+.home-opt { position: relative; min-width: 0; padding: 10px 10px 14px; display: flex; flex-direction: column; gap: 4px; border-radius: 18px; background: var(--btn-bg); }
+.home-opt.on { box-shadow: 0 0 0 2px var(--accent); }
+.home-opt:hover { background: var(--btn-hover); }
+.home-opt > button { position: absolute; inset: 0; border-radius: inherit; }
+.home-opt > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.home-opt > b { margin: 8px 6px 0; font-size: 15px; font-weight: 600; }
+.home-opt > .muted { margin: 0 6px; font-size: 13px; line-height: 1.4; }
+.hm-mini { position: relative; display: block; width: 100%; aspect-ratio: 1280 / 860; overflow: hidden; border-radius: 11px; background: var(--stage-solid); box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+.hm-mini-in { position: absolute; left: 0; top: 0; height: 860px; display: flex; transform-origin: 0 0; }
+.hm-mini .start.hm { --vh: 860px; overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) { .hm-sheet, .hm-page:hover .hm-sheet { transition: none; transform: none; } }

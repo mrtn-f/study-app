@@ -1,6 +1,5 @@
 /** which page is shown, and shortcuts that open things in the Library workspace */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import { useWorkspace, type TabKind, type Where } from './workspace';
 import { useStore } from './store';
 
@@ -46,15 +45,13 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const { open } = useWorkspace();
   const pageRef = useRef(page);
   pageRef.current = page;
-  const sidebarRef = useRef(false);
-  sidebarRef.current = data.settings.design === 'dusk' && data.settings.startStyle === 'sidebar';
 
   /** where we came from, newest last (for `back`) */
   const trail = useRef<{ page: Page; pageId: string; workshop: Nav['workshop'] }[]>([]);
   const here = useRef({ pageId, workshop });
   here.current = { pageId, workshop };
 
-  /** switch page. Design A with the sidebar start page (B) morphs its start-page sidebar into the app's sidebar (View Transitions, where supported) */
+  /** switch page */
   const show = useCallback((p: Page, also?: () => void) => {
     sessionStorage.setItem('mystudy/page', p);
     const from = { page: pageRef.current, ...here.current };
@@ -62,17 +59,9 @@ export function NavProvider({ children }: { children: ReactNode }) {
       also?.();
       setPage(p);
     };
-    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-    const morph =
-      sidebarRef.current &&
-      pageRef.current !== p &&
-      (pageRef.current === 'start') !== (p === 'start') &&
-      typeof doc.startViewTransition === 'function' &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const last = trail.current[trail.current.length - 1];
     if (!last || last.page !== from.page || last.pageId !== from.pageId || last.workshop !== from.workshop) trail.current = [...trail.current.slice(-30), from];
-    if (morph) doc.startViewTransition!(() => flushSync(apply));
-    else apply();
+    apply();
   }, []);
 
   const back = useCallback(() => {

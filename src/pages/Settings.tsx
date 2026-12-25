@@ -1,6 +1,6 @@
 /*
- * Settings, in categories (lib/settingsIndex.ts: menu + search): the design (layout: A Rail with start page A or B · C
- * Bold · Ribbed Glass) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
+ * Settings, in categories (lib/settingsIndex.ts: menu + search): the design (layout: A Rail · B Bold · C
+ * Ribbed Glass), the Home page (lib/home.ts) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
  * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the MyCalendar habit, backups.
  */
 import { LEFT_OFF_KEY, leftOffShown } from '../lib/leftOff';
@@ -10,7 +10,9 @@ import { PaperPicker, usePapers } from '../components/PaperPicker';
 import { useInkPrefs } from '../components/notebook/inkPrefs';
 import { Toggle } from '../components/notebook/InkToolbar';
 import { paperLabel } from '../lib/notebook';
-import type { Design, StartStyle } from '../types';
+import type { Design } from '../types';
+import { HOMES, homeStyle, withHome } from '../lib/home';
+import { HomePreview } from './Home';
 import { THEMES, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
 import { AUTOCORRECT_KEY, autocorrectOn } from '../lib/autocorrect';
 import { TOOLBOX_MODE } from '../lib/toolbox';
@@ -43,9 +45,9 @@ import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, se
 import { AUTO_EXCERPT, DOCK_OFF, PINCH_FOLD, THREADS } from '../lib/pdfBus';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
-  { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage. The start page shows cards (1) or a sidebar of folders (2).' },
+  { id: 'dusk', letter: 'A', name: 'Rail', desc: 'A rail on the left and a rounded stage.' },
   { id: 'bold', letter: 'B', name: 'Bold', desc: 'Edge to edge with fat type. One sidebar for the menu and your files that can collapse by itself. Colour accents and moving metal if you like.' },
-  { id: 'ribbed', letter: 'C', name: 'Ribbed Glass', desc: 'One sidebar for pages, files, notes and card sets that you can hide, and your last pages as large previews. Comes with its black theme.' },
+  { id: 'ribbed', letter: 'C', name: 'Ribbed Glass', desc: 'One sidebar for pages, files, notes and card sets that you can hide, and small touches of moving light. Comes with its black theme.' },
 ];
 
 type Info = { dataDir: string; mcp: string; node: string; mcpBuilt: boolean } | null;
@@ -280,7 +282,7 @@ export function SettingsPage() {
   );
 }
 
-/** Settings → Appearance → Design: the layout (A Rail / B Bold / C Ribbed Glass), B's options and A's start page */
+/** Settings → Appearance → Design: the layout (A Rail / B Bold / C Ribbed Glass), Home and B's options */
 function DesignSettings() {
   const { data, update } = useStore();
   const set = (design: Design) => update((d) => ({ ...d, settings: withDesign(d.settings, design) }));
@@ -303,7 +305,7 @@ function DesignSettings() {
           </button>
         ))}
       </div>
-      <StartStyleRow />
+      <HomeRow />
       <BoldRows />
     </section>
   );
@@ -375,7 +377,7 @@ function CalendarSettings() {
         {cal === null
           ? 'Looking for MyCalendar…'
           : cal.connected
-            ? 'Connected: today’s appointments show on the start page.'
+            ? 'Connected: today’s appointments show on Home.'
             : 'MyCalendar’s data file was not found on this Mac (set MYCALENDAR_DATA_FILE if it lives elsewhere).'}
       </p>
       <div className="set-row" data-sid="calendar-habit">
@@ -1156,29 +1158,24 @@ function NoteSettings() {
   );
 }
 
-/** Settings → Design: design A's start page, A's cards (default) or B's sidebar of folders */
-function StartStyleRow() {
+/** Settings → Design: which Home (lib/home.ts), each shown as it really looks with your own things and theme */
+function HomeRow() {
   const { data, update } = useStore();
-  const a = data.settings.design === 'dusk';
-  const style = data.settings.startStyle ?? 'cards';
-  const pick = (v: StartStyle) => update((d) => ({ ...d, settings: { ...d.settings, startStyle: v } }));
+  const now = homeStyle(data.settings);
   return (
-    <div className={`set-row ${a ? '' : 'is-off'}`} data-sid="start-page">
-      <div>
-        <b>Start page</b>
-        <p className="muted">
-          {!a
-            ? 'Only in design A: B and C have their own start page.'
-            : style === 'cards'
-              ? '1: Continue, Due today and Today’s appointments as cards, with the rail beside them.'
-              : '2: its own sidebar of folders and a drop zone; the sidebar turns into the rail on the other pages.'}
-        </p>
-      </div>
-      <div className="seg-pick" role="radiogroup" aria-label="Start page">
-        {(['cards', 'sidebar'] as const).map((v) => (
-          <button key={v} role="radio" disabled={!a} aria-checked={style === v} className={style === v ? 'on' : ''} onClick={() => pick(v)}>
-            {v === 'cards' ? '1 · Cards' : '2 · Sidebar'}
-          </button>
+    <div className="set-block" data-sid="start-page">
+      <b>Home</b>
+      <p className="muted">Works in every design. Until you pick another one, Home follows the design.</p>
+      <div className="home-picker" role="radiogroup" aria-label="Home">
+        {HOMES.map((h) => (
+          <div key={h.id} className={`home-opt ${now === h.id ? 'on' : ''}`}>
+            <HomePreview style={h.id} />
+            <b>
+              {h.letter} · {h.name}
+            </b>
+            <span className="muted">{h.desc}</span>
+            <button role="radio" aria-checked={now === h.id} aria-label={`${h.name}. ${h.desc}`} onClick={() => update((d) => ({ ...d, settings: withHome(d.settings, h.id) }))} />
+          </div>
         ))}
       </div>
     </div>
