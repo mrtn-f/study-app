@@ -21,6 +21,7 @@ They name the editor's automatic corrections, sub-points with Tab, to-do keys an
 documents, so Claude can explain them. They also say how notes are written: signs the app's Text editor would otherwise read as Markdown are saved escaped
 (`\$5`, `\*`, `\\`, `1\. not a list`), so Claude writes a literal dollar sign as `\$` (an unescaped `$…$` is math), and
 a note without a typed title is named after its first line (`todo: …` when that is a to-do).
+They say that Library pages open in Edit and have one Edit / Split switch (Markdown beside a preview that can be closed).
 They mention locked folded sections (the padlock beside a folded heading keeps it folded whenever the note / page
 opens, `Item.foldLocks`): `study_overview` lists them as "kept folded", and Claude keeps those headings when it
 rewrites a note.

@@ -8,7 +8,7 @@
  */
 import { createContext } from 'react';
 
-const KEYS = new Set(['comments.show', 'comments.side', 'comments.resolved', 'note.outlinePin', 'note.editor', 'note.split', 'pdf.dock', 'pdf.wsSize', 'toolbox.open']);
+const KEYS = new Set(['comments.show', 'comments.side', 'comments.resolved', 'note.outlinePin', 'note.split', 'pdf.dock', 'pdf.wsSize', 'toolbox.open']);
 export const perWindow = (key: string) => KEYS.has(key);
 
 export interface WindowUi {

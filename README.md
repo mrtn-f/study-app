@@ -16,7 +16,7 @@ npm run app:release   # on the Mac: build MyStudy.app and install it into /Appli
 - **New card sets** (Flashcards → New): write, import (Card Markdown, CSV, Anki), or let Claude make them from an old deck or notes (**Deck Tailor**).
 - **Claude connector**: `docs/CONNECTOR.md`. **Card format**: `docs/CARD_FORMAT.md`.
 - **Search everything** with ⌘K: pages, files, sets and every action the app offers (Tab switches the filter).
-- **Edit pages as text** (Notion-style menus on selection and `/`) or as Markdown (hold ⌘/ for a cheatsheet), with a draggable split and syntax-coloured code blocks.
+- **Edit pages as text** (Notion-style menus on selection and `/`) or in Split as Markdown (hold ⌘/ for a cheatsheet) beside a preview you can resize or close, and syntax-coloured code blocks.
 - **Bin** keeps deleted things for 14 days. **Monthly backup** reminder to a folder or an external drive.
 - **Cloud sync** through your own Azure Function (`npm run azure:deploy`, off until you turn it on in Settings → Sync).
 - Shows today's MyCalendar appointments and ticks a review habit there; files linked to a uni task check it off when reviewed.

@@ -27,6 +27,10 @@ export function runEditorCmd(cmd: EditorCmd): boolean {
 export const activeEditorEl = (): HTMLElement | null => (current?.el.isConnected ? current.el : null);
 /** "Full width" for the note / page the last used editor belongs to (NoteEditor and NoteView listen for it) */
 export const NOTE_WIDE_EVENT = 'mystudy:note-wide';
+/** the open Library page: 'split' switches Edit ↔ Split, 'preview' closes / shows the preview beside the Markdown */
+export const NOTE_VIEW_EVENT = 'mystudy:note-view';
+/** false when no Library page is open (NoteView marks the event as handled) */
+export const switchNoteView = (what: 'split' | 'preview') => !window.dispatchEvent(new CustomEvent(NOTE_VIEW_EVENT, { detail: what, cancelable: true }));
 export function toggleNoteWide(): boolean {
   const el = activeEditorEl();
   if (!el) return false;

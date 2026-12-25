@@ -147,6 +147,9 @@ the cards beside each page (twice the paper, A4 becomes A3), on pages in between
 cards and passages; or as a MyStudy file (.mystudy), which the app imports again exactly as it was. In the app the same
 window (+ on the workspace, the document's ⋯ menu, ⌘K "Export this PDF…") also makes a web page, images and Markdown.
 
+Library pages open ready to edit (there is no separate read view); one switch in the top bar changes between Edit and
+Split, the page's Markdown beside a preview, which its × closes so only the Markdown stays.
+
 Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
 on (the speech bubble in the top bar shows or hides them, in a split view for that window only: hidden ones stay as small comment icons that open on hover; done ones are hidden beside the text but stay in each
 document's comment history with their times; a checkbox on each block chooses whether its words are always underlined

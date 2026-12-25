@@ -93,7 +93,7 @@ export function Quiz({
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea')) return;
+      if ((e.target as HTMLElement).closest('input,textarea,[contenteditable]')) return;
       if (outcome && outcome !== 'revealed' && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         next();

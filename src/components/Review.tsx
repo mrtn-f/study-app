@@ -118,7 +118,7 @@ export function Review({
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (editing || (e.target as HTMLElement).closest('input,textarea,select')) return;
+      if (editing || (e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
       if (outcome && ['1', '2', '3', '4'].includes(e.key)) {
         e.preventDefault();
         rate(Number(e.key) as Grade);
