@@ -1,5 +1,5 @@
 /*
- * A page (Markdown note): one switch between Edit (the page as text you edit directly) and Split (its Markdown beside a
+ * A page (Markdown note): one switch ("View") between Edit (the page as text you edit directly) and Split (its Markdown beside a
  * preview, which can be closed: 'source'), an outline of its headings, [[links]] to other pages, math and ==highlights==.
  * Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
@@ -259,14 +259,17 @@ export function NoteView({
   return (
     <div ref={viewRef} data-ask-item={item.id} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${item.wide ? 'wide' : ''}`}>
       <div className="view-toolbar">
-        <div className="tb-group seg">
-          <button className={`tb-seg ${textOnly ? 'on' : ''}`} aria-pressed={textOnly} title="Edit the page as text" onClick={() => changeMode('edit')}>
-            Edit
-          </button>
-          <button className={`tb-seg ${textOnly ? '' : 'on'}`} aria-pressed={!textOnly} title="The page's Markdown with a preview beside it" onClick={() => changeMode('split')}>
-            Split
-          </button>
-        </div>
+        <button
+          className="note-view-switch"
+          role="switch"
+          aria-checked={!textOnly}
+          aria-label="Split view"
+          title={textOnly ? "Split: show the page's Markdown with a preview beside it" : 'Back to editing the page as text'}
+          onClick={() => changeMode(textOnly ? 'split' : 'edit')}
+        >
+          <span>View</span>
+          <span className={`switch ${textOnly ? '' : 'on'}`} aria-hidden="true" />
+        </button>
         <ToolBar
           kind="note"
           items={[
