@@ -261,6 +261,24 @@ const MORE_SETS: [string, string, [string, string][]][] = [
   ['General / Geography', 'Capitals', [['Portugal', 'Lisbon'], ['Kenya', 'Nairobi'], ['Peru', 'Lima'], ['Vietnam', 'Hanoi']]],
   ['General / Geography', 'Rivers', [['Budapest', 'the Danube'], ['Cologne', 'the Rhine']]],
   ['General / Music theory', 'Intervals', [['C to G', 'a perfect fifth'], ['C to E', 'a major third']]],
+  // deep: more rings than fit beside each other
+  ['General / Geography / Europe / Western Europe / France / Regions', 'Wine regions of France', [['Médoc', 'Bordeaux'], ['Chablis', 'Burgundy']]],
+  ['General / Geography / Europe / Western Europe / France / Regions', 'Départements in the south', [['13', 'Bouches-du-Rhône'], ['06', 'Alpes-Maritimes']]],
+  ['General / Geography / Europe / Western Europe / France', 'French cities', [['Capital of Brittany', 'Rennes']]],
+  ['General / Geography / Europe / Western Europe', 'Languages of Western Europe', [['Luxembourg', 'Luxembourgish, French, German']]],
+  ['General / Geography / Europe', 'European mountain ranges', [['Spain and France', 'the Pyrenees']]],
+  // full: a ring that has to turn
+  ...['Family', 'Food', 'Weather', 'Colours', 'Numbers', 'Time', 'Body', 'Clothes', 'Transport', 'School', 'Work', 'Animals', 'House', 'Hobbies', 'Shopping', 'Directions'].map((t): [string, string, [string, string][]] => ['Languages / Chinese / HSK 3', `HSK 3: ${t}`, [[`${t} words`, 'see the word list']]]),
+  // more at the top
+  ['Programming / Python', 'Python basics', [['A list', '[1, 2, 3]'], ['A dict', "{'a': 1}"]]],
+  ['Programming / Python', 'Comprehensions', [['Squares below 10', '[n * n for n in range(10)]']]],
+  ['Programming / Algorithms', 'Sorting', [['Merge sort, worst case', 'O(n log n)']]],
+  ['Programming / Algorithms', 'Graphs', [['Shortest path, no negative edges', 'Dijkstra']]],
+  ['Medicine / Anatomy', 'Bones of the hand', [['How many carpal bones?', '8']]],
+  ['Medicine / Anatomy', 'Muscles', [['Bends the elbow', 'biceps brachii']]],
+  ['History', 'Roman emperors', [['The first one', 'Augustus']]],
+  ['Law / Contract law', 'Formation of a contract', [['Two things it takes', 'offer and acceptance']]],
+  ['Driving licence', 'Road signs', [['Octagon', 'Stop']]],
 ];
 
 const DEMO_QUIZ = `---

@@ -23,7 +23,7 @@
 .flashcards > .page-head .btn { white-space: nowrap; }
 
 /* ------------------------------------------------------------------ the bar over the sets: folders, search, piles / list, + */
-.pl-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 340px) minmax(0, 1fr); align-items: center; gap: 12px; min-height: 40px; margin: 10px 0 -8px; }
+.pl-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 340px) minmax(max-content, 1fr); align-items: center; gap: 12px; min-height: 40px; margin: 10px 0 -8px; }
 .pl-body > * { flex: none; }
 .pl-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .pl-side .tb-seg { padding: 0 11px !important; font-size: 14px; }
@@ -89,7 +89,7 @@
 /* ------------------------------------------------------------------ the sets: a grid of piles, or rows */
 .pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--w), 1fr)); gap: 24px 23px; padding-top: 6px; }
 .due-grid.shelf { overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scroll-snap-type: y proximity; margin: 0 -10px 0 -6px; padding-left: 6px; padding-right: 10px; }
-.pl-cell { min-width: 0; border-radius: 16px; transition: background 0.18s; }
+.pl-cell { scroll-margin: 84px 0; min-width: 0; border-radius: 16px; transition: background 0.18s; }
 .pl-cell.drop { background: var(--accent-soft); }
 .pl-empty { width: 100%; display: block; text-align: left; }
 .pile-none { height: var(--h); margin-bottom: 23px; display: grid; place-items: center; border-radius: 14px; border: 1.5px dashed var(--line-strong, var(--line)); color: var(--muted); font-size: 14px; }

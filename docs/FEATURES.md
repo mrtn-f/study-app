@@ -573,7 +573,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   (`ui['cards.side']` = 'off'; an open superset with sets on one side only shows that one). Due now always holds every due set, so nothing moves when a superset is opened.
   Click = the set's cards laid out; play on a pile / "n due" in a row = review. A set dropped on another joins its folder; dropped on Active / Inactive it switches.
 - **Folder wheel** (`components/CardWheel.tsx`, `styles/wheel.css`): the supersets on a ring at the page's left edge, sticky beside the sets. Pointing at one fans out what is inside
-  on the next ring, over the dimmed sets, down to the sets themselves; a click shows a superset's sets beside the wheel, a click on a set opens it, the hub is all sets. Moving outwards
+  on the next ring, over the sets, down to the sets themselves; a click shows a superset's sets beside the wheel, a click on a set opens its superset, scrolls to the set and lights it up (`find` in Flashcards.tsx; the next click opens it), the hub is all sets. The rest of the page darkens meanwhile. Rings are wider than names; deep ones slide the wheel left, and it is never taller than what is left of the window. Moving outwards
   doesn't catch neighbours (`aim`: slower switch while the pointer goes right), a full ring turns with the scroll wheel, arrows / ↵ / Esc work, fingers tap once to fan and again to
   show. Dragged sets and supersets open the rings and drop on any folder. Right-click = the usual menus; in Select a click picks. The button beside the name hides it (`ui['cards.wheel']`,
   ⌘K); in a narrow window, on Stats and on phones the button opens it above. While searching it steps aside.

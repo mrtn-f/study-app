@@ -1,7 +1,7 @@
 /*
  * The folder wheel of the Cards page: the supersets stand on a ring at the page's left edge. Pointing at one fans out
  * what is inside on the next ring, over the sets, so any depth is one movement away; a click shows its sets beside the
- * wheel, a click on a set opens it. Nothing else on the page moves.
+ * wheel, a click on a set goes to where it lies. Nothing else on the page moves.
  *   - moving outwards never catches the neighbours on the way (`aim`), a full ring turns with the scroll wheel
  *   - a dragged set or superset opens the rings too and can be dropped on any folder
  *   - fingers: the first tap fans out, the second one on the same folder shows its sets
@@ -18,7 +18,6 @@ type Entry = { id: string; group?: FolderNode; deck?: Deck };
 const REST = 262;
 /** the rings: their centre lies left of the page, this far from the first one */
 const RADIUS = 410;
-const NODE = 176;
 
 const inside = (n: FolderNode): Entry[] => [...n.folders.map((g) => ({ id: g.group.id, group: g })), ...n.decks.map((k) => ({ id: k.id, deck: k }))];
 function wayTo(folders: FolderNode[], id: string | null): FolderNode[] {
@@ -31,6 +30,18 @@ function wayTo(folders: FolderNode[], id: string | null): FolderNode[] {
   return [];
 }
 const fullest = (folders: FolderNode[]): number => Math.max(folders.length, ...folders.map((f) => Math.max(f.folders.length + f.decks.length, fullest(f.folders))));
+/** how wide a name is at its boldest; `fonts`: the page's and design B's fat one */
+let pen: CanvasRenderingContext2D | null | undefined;
+const textWidth = (text: string, fonts: string[]) => {
+  if (pen === undefined) pen = document.createElement('canvas').getContext('2d');
+  return Math.max(
+    ...fonts.map((f) => {
+      if (!pen) return text.length * 9;
+      pen.font = `600 15px ${f}`;
+      return pen.measureText(text).width;
+    }),
+  );
+};
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export function CardWheel({
@@ -65,42 +76,65 @@ export function CardWheel({
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const [size, setSize] = useState({ w: 900, edge: 36 });
+  const [size, setSize] = useState({ w: 900, edge: 36, room: 452 });
   /** the folder pointed at: everything on the way to it is fanned out */
   const [at, setAt] = useState<string | null>(null);
   const [turn, setTurn] = useState<Record<string, number>>({});
   const timer = useRef<number>();
-  const aim = useRef({ want: '', x: 0, y: 0, mute: '', touch: false });
+  const fonts = useRef(['sans-serif']);
+  const aim = useRef({ want: '', x: 0, y: 0, mute: '', touch: false, calm: 0 });
 
-  // the room: from the page's edge to the end of the sets
+  // the room: from the page's edge to the end of the sets, down to the end of the window
   useEffect(() => {
     const el = host.current!;
     const box = el.parentElement!;
+    const css = getComputedStyle(el);
+    fonts.current = [css.fontFamily, css.getPropertyValue('--fat').trim()].filter(Boolean);
     const measure = () => {
       const body = el.closest('.pl-body')!;
-      const edge = Math.round(el.getBoundingClientRect().left - body.getBoundingClientRect().left);
-      setSize({ w: box.clientWidth + edge, edge });
+      const at = el.getBoundingClientRect();
+      const page = body.getBoundingClientRect();
+      const next = { w: box.clientWidth + Math.round(at.left - page.left), edge: Math.round(at.left - page.left), room: Math.round(page.bottom - at.top) - 10 };
+      setSize((s) => (s.w === next.w && s.edge === next.edge && s.room === next.room ? s : next));
     };
     const ro = new ResizeObserver(measure);
     ro.observe(box);
     measure();
-    return () => ro.disconnect();
+    // scrolled up there is more room below; settled once the page stands still
+    const body = el.closest('.pl-body')!;
+    ro.observe(body);
+    let t = 0;
+    const scrolled = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(measure, 140);
+    };
+    body.addEventListener('scroll', scrolled, { passive: true });
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(t);
+      body.removeEventListener('scroll', scrolled);
+    };
   }, [wide]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const way = wayTo(folders, at);
   const fanned = way.length > 0;
-  const H = clamp(fullest(folders) * 42 + 24, 300, 452);
+  const H = clamp(Math.min(fullest(folders) * 42 + 24, size.room), 280, 560);
   const W = size.w;
-  const step = clamp((W - 160) / 5, 150, 215);
   /** where a ring passes at this height; the first one is 96 px from the edge in the middle */
-  const x = (ring: number, y: number) => 96 - RADIUS + Math.sqrt((RADIUS + ring * step) ** 2 - (y - H / 2) ** 2);
+  const x = (ring: number, y: number) => 96 - RADIUS + Math.sqrt((RADIUS + out[ring]) ** 2 - (y - H / 2) ** 2);
 
   /* ------------------------------------------------ where everything stands */
   type Spot = Entry & { x: number; y: number; ring: number; from?: FolderNode };
   const spots: Spot[] = [];
   const overs: Record<string, number> = {};
   const rings: { id: string; list: Entry[]; from?: FolderNode }[] = [{ id: '', list: folders.map((g) => ({ id: g.group.id, group: g })) }, ...way.map((f) => ({ id: f.group.id, list: inside(f), from: f }))];
+  // each ring stands clear of the longest name on the one before, so names never touch; what doesn't fit slides out at the left
+  const room = rings.map(({ list }, ring) => {
+    const need = Math.max(0, ...list.map((e) => textWidth(e.group?.group.title ?? e.deck!.title, fonts.current) + (e.group ? 58 : 24) + (dueOf({ group: e.group?.group, deck: e.deck }) ? 34 : 0)));
+    return Math.round(clamp(need, 140, ring ? 290 : 176));
+  });
+  const out = room.reduce<number[]>((o, w) => [...o, o[o.length - 1] + w + 34], [0]);
   rings.forEach(({ id, list, from }, ring) => {
     if (!list.length) return;
     const gap = clamp((H - 12) / list.length, 34, 46);
@@ -114,8 +148,10 @@ export function CardWheel({
       spots.push({ ...e, x: x(ring, clamp(y, 0, H)), y, ring, from });
     });
   });
-  const reach = Math.max(0, ...spots.map((s) => s.x)) + NODE;
-  const shift = Math.max(0, reach + 8 - W);
+  const reach = Math.max(0, ...spots.map((s) => s.x + room[s.ring]));
+  const shift = Math.max(0, reach + 20 - W);
+  // the rings slid under a resting pointer: what it now happens to be on needs a moment longer
+  useEffect(() => void (aim.current.calm = performance.now() + 500), [shift]);
 
   // the lines run from the end of a folder's name to what is inside; names are as wide as their text
   useLayoutEffect(() => {
@@ -146,6 +182,7 @@ export function CardWheel({
     const a = aim.current;
     const dx = cx - a.x;
     const dy = cy - a.y;
+    if (!dx && !dy) return;
     a.x = cx;
     a.y = cy;
     const el = target.closest<HTMLElement>('.cw-node');
@@ -164,10 +201,10 @@ export function CardWheel({
     a.mute = '';
     const g = way.find((f) => f.group.id === id);
     if (el.classList.contains('set') || at === id || (g && dx >= 0)) return stop();
-    const out = dx > Math.abs(dy) * 0.5;
-    if (a.want === id && (out || (!dx && !dy))) return;
+    const outwards = dx > Math.abs(dy) * 0.5;
+    if (a.want === id && outwards) return;
     a.want = id;
-    wait(!fanned ? 130 : out ? 190 : 45, () => {
+    wait(performance.now() < a.calm ? 280 : !fanned ? 130 : outwards ? 190 : 45, () => {
       a.want = '';
       setAt(id);
     });
@@ -179,6 +216,7 @@ export function CardWheel({
   const choose = (s: Spot) => {
     if (s.deck) {
       onSet(s.deck);
+      if (!pickBox) fold();
       return;
     }
     if (aim.current.touch && at !== s.id && inside(s.group!).length) return setAt(s.id);
@@ -265,7 +303,7 @@ export function CardWheel({
     <div ref={host} className={`cw ${wide ? '' : 'over'} ${fanned ? 'fanned' : ''}`} style={{ height: H }}>
       <div
         ref={stage}
-        className="cw-stage"
+        className={`cw-stage ${Object.keys(overs).length ? 'turns' : ''}`}
         style={{ left: -size.edge, width: fanned || !wide ? W : REST }}
         role="group"
         aria-label="Supersets"
@@ -288,7 +326,7 @@ export function CardWheel({
         <svg ref={svg} className="cw-svg" aria-hidden="true">
           <g className="cw-slide" style={{ transform: `translateX(${-shift}px)` }}>
             {rings.map((_, ring) => (
-              <path key={ring} className="cw-ring" d={`M${x(ring, 0) - 10} 0A${RADIUS + ring * step} ${RADIUS + ring * step} 0 0 1 ${x(ring, H) - 10} ${H}`} />
+              <path key={ring} className="cw-ring" d={`M${x(ring, 0) - 10} 0A${RADIUS + out[ring]} ${RADIUS + out[ring]} 0 0 1 ${x(ring, H) - 10} ${H}`} />
             ))}
             {spots
               .filter((s) => s.from)
@@ -317,10 +355,10 @@ export function CardWheel({
               data-key={`${s.ring}:${s.id}`}
               data-id={s.id}
               className={cls.filter(Boolean).join(' ')}
-              style={{ ['--c' as string]: g?.color ?? s.deck!.color, ['--from' as string]: f ? `translate(${f.x - shift + 60}px, ${f.y - h / 2}px)` : `translate(${s.x - shift - 24}px, ${s.y - h / 2}px)`, height: h, transform: `translate(${s.x - shift}px, ${s.y - h / 2}px)` } as CSSProperties}
+              style={{ ['--c' as string]: g?.color ?? s.deck!.color, ['--from' as string]: f ? `translate(${f.x - shift + 60}px, ${f.y - h / 2}px)` : `translate(${s.x - shift - 24}px, ${s.y - h / 2}px)`, height: h, maxWidth: room[s.ring], transform: `translate(${s.x - shift}px, ${s.y - h / 2}px)` } as CSSProperties}
               aria-current={g && g.id === openId ? 'page' : undefined}
               aria-expanded={g ? on : undefined}
-              title={g ? undefined : `Open “${s.deck!.title}”`}
+              title={g ? g.title : s.deck!.title}
               onClick={() => choose(s)}
               onContextMenu={(e) => (g ? onGroupMenu(e, g) : onSetMenu(e, s.deck!))}
               {...(g ? drop(g.id) : {})}

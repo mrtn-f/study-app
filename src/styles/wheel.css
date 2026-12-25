@@ -6,10 +6,17 @@
 .pl-main.wheel { grid-template-columns: 206px minmax(0, 1fr); gap: 26px; }
 .pl-sets { min-width: 0; display: flex; flex-direction: column; gap: 22px; transition: opacity 0.2s, filter 0.2s; }
 .pl-sets > .pl-grid, .pl-sets > .pl-list { animation: plIn 0.28s ease-out; }
-.cw.fanned:not(.over) + .pl-sets { opacity: 0.06; pointer-events: none; }
+.cw.fanned:not(.over) + .pl-sets { opacity: 0; pointer-events: none; }
+.cw.fanned.over + .pl-sets { opacity: 0.12; }
+/* fanned out, the rest of the page steps back into the dark */
+.flashcards { transition: background 0.22s; }
+.flashcards :is(.page-head, .pl-due, .pl-bar, .pl-hint) { transition: opacity 0.22s; }
+.flashcards:has(.cw.fanned) { background: rgb(0 0 0 / 0.42); }
+.flashcards:has(.cw.fanned) :is(.page-head, .pl-due, .pl-bar, .pl-hint) { opacity: 0.16; }
 .cw { position: relative; min-width: 0; }
 .pl-main.wheel > .cw { position: sticky; top: 8px; z-index: 6; }
 .cw-stage { position: absolute; top: 0; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.cw-stage.turns { mask-image: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent); }
 .cw-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cw-svg path { fill: none; }
 .cw-ring { stroke: var(--line); }
@@ -23,7 +30,7 @@
 .cw-hub > span { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
 .cw-hub small { font-size: 13px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.cw-node { position: absolute; left: 0; top: 0; max-width: 176px; display: flex; align-items: center; gap: 9px; padding: 0 11px; border-radius: 11px; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--text); animation: cwOut 0.32s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1), background 0.15s, opacity 0.2s; }
+.cw-node { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 9px; padding: 0 11px; border-radius: 11px; font-size: 15px; font-weight: 500; white-space: nowrap; color: var(--text); animation: cwOut 0.32s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1), background 0.15s, opacity 0.2s; }
 .cw-node:hover { background: var(--btn-bg); }
 .cw-node.here { background: var(--btn-bg); font-weight: 600; }
 .cw-node.on { background: color-mix(in srgb, var(--text) 16%, var(--stage-solid)); font-weight: 600; }

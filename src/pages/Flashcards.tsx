@@ -3,7 +3,8 @@
  * one bar (where you are, the search, active / inactive, piles / list, +), then the folder wheel (components/CardWheel.tsx)
  * at the page's edge and beside it the sets in one grid, folder after folder (supersets, lib/supersets.ts). To get
  * somewhere fast:
- *   - the wheel: point at a superset and what is inside fans out, any depth in one movement; a click shows its sets
+ *   - the wheel: point at a superset and what is inside fans out, any depth in one movement; a click shows its sets,
+ *     a click on a set shows it where it lies
  *     (ui 'cards.group' narrows the sets, Review and Stats to one). In a narrow window its button opens it above the sets
  *   - the search: names, folders and what the cards say (also "/"), ↵ opens the first, on both sides
  * The wheel takes dropped sets and supersets; dropping on Active / Inactive switches them.
@@ -367,6 +368,31 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
 
   const reviewLabel = due ? `Review ${due}${picked.length ? ' selected' : ''}` : picked.length ? 'Selection caught up' : 'All caught up';
   const empty = !data.decks.length && !data.deckGroups.length;
+  // a set clicked on the wheel: its folder opens, the page goes to it and it lights up; the next click opens it as usual
+  const [found, setFound] = useState<{ id: string } | null>(null);
+  const find = (k: Deck) => {
+    setStats(false);
+    setPopped(false);
+    open(data.deckGroups.some((g) => g.id === k.groupId) ? k.groupId! : '');
+    setUi(CARDS_SIDE, k.inactive ? 'off' : '');
+    setFound({ id: k.id });
+  };
+  useEffect(() => {
+    const el = found && page.current?.querySelector<HTMLElement>(`[data-deck="${CSS.escape(found.id)}"]`);
+    if (!el) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.closest('.pl-cell')?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    const ring = (w: number, a: number) => `0 0 0 ${w / 2}px var(--stage-solid, var(--panel-solid)), 0 0 0 ${w}px color-mix(in srgb, var(--accent) ${a}%, transparent)`;
+    const row = el.classList.contains('set-line');
+    (row ? el : el.querySelector('.pile-top')!).animate(
+      row
+        ? { background: ['transparent', 'color-mix(in srgb, var(--accent) 24%, transparent)', 'color-mix(in srgb, var(--accent) 24%, transparent)', 'transparent'], borderRadius: ['10px', '10px'] }
+        : { boxShadow: [ring(0, 0), ring(7, 100), ring(7, 100), ring(16, 0)], ...(calm ? {} : { transform: ['none', 'translateY(-7px)', 'none', 'none'] }) },
+      { duration: 1500, delay: 180, easing: 'ease-out' },
+    );
+  }, [found]);
+
   // beside the sets when there is room, else its button opens it above them
   const [popped, setPopped] = useState(false);
   const wide = !narrow && !stats;
@@ -385,7 +411,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
         open(id);
         setPopped(false);
       }}
-      onSet={(k) => (picking && !stats ? togglePick([k.id]) : nav.openWorkshop({ panel: 'sets', deckId: k.id }))}
+      onSet={(k) => (picking && !stats ? togglePick([k.id]) : find(k))}
       onGroupMenu={(e, g) => show(atPointer(e), groupItems(g))}
       onSetMenu={(e, k) => show(atPointer(e), deckItems(k))}
       drop={drop}
@@ -668,6 +694,7 @@ function SetItem({
   return (
     <div
       className={`${row ? 'set-line' : 'pile'} ${off ? 'off' : ''} ${picked ? 'picked' : ''} ${total ? '' : 'bare'}`}
+      data-deck={deck.id}
       style={{ ['--deck' as string]: deck.color, viewTransitionName: `fcd-${deck.id}` } as CSSProperties}
       draggable={!picking}
       onDragStart={(e) => startDrag(e, { kind: 'deck', id: deck.id })}
