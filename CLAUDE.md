@@ -58,7 +58,8 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Start pages (A1 / A2 / B launcher) | `src/pages/Start.tsx`, `src/styles/designs.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `pages/StartHome.tsx`, `components/PagePreview.tsx`, `components/Liquid.tsx`, `styles/ribbed.css` |
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
-| Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx` |
+| Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/windowUi.ts` (what each window keeps for itself) |
+| Button box top right of documents (fold, drag buttons) | `components/ToolBox.tsx`, `lib/toolbox.ts` (every top-bar button id), `styles/toolbox.css` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
 | Flashcards start page (piles, folder bar, tree, search) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css`; Active / Inactive rows = `components/notes/Shelf.tsx` |
 | Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
@@ -76,7 +77,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Feature | Files |
 |---|---|
 | Markdown note view (Read / Edit / Split) | `views/NoteView.tsx`, `lib/markdown.ts` (render), `lib/htmlToMarkdown.ts` (save back) |
-| Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts`, `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
+| Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts` (sub-points, to-do boxes), `lib/autocorrect.ts` (!= → ≠), `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
 | Gallery / pictures | `lib/gallery.ts`, `components/GalleryViewer.tsx`, `PictureMenu.tsx`, `lib/pictureData.ts` |
 | Line generator | `lib/lineGen.ts`, `components/LineGenDock.tsx` |
 | Heading folds + locks | `components/HeadingFolds.tsx`, `lib/foldLocks.ts` |
@@ -90,7 +91,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | PDF export with workspace, `.mystudy` files | `components/PdfExport.tsx` (window), `lib/documentExport.ts` (all formats), `lib/pdfExport.ts` (PDF, also connector), `lib/pdfBoard.ts` (cards on paper, pure), `lib/pdfFrame.ts` (turned / wider pages), `lib/pdfHtml.ts` (web page), `lib/studyFile.ts` (own format, import in `lib/actions.ts`) |
 | Notebooks (ink pages) | `views/NotebookView.tsx`, `lib/notebook.ts`, `lib/papers.ts`, `components/PaperPicker.tsx`, `components/notebook/*`, `lib/notebookBus.ts` |
 | Notebook export | `components/NotebookExport.tsx`, `lib/nbExport.ts` (PDF, also connector), `lib/notebookExport.ts` (images / zip) |
-| Ink | `components/InkSurface.tsx`, `lib/inkRender.ts` (stroke look — change looks only here), `lib/inkGeom.ts`, `lib/pinch.ts`, `lib/pencil.ts` |
+| Ink | `components/InkSurface.tsx`, `lib/inkRender.ts` (stroke look — change looks only here), `lib/inkGeom.ts`, `lib/pinch.ts`, `lib/penGuard.ts` (no scrolling under the Pencil), `lib/pencil.ts` |
 
 ## Notes space (`src/components/notes/`)
 

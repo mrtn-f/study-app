@@ -12,6 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { uid } from './lib/ids';
 import { useStore } from './store';
 import { isUntouchedNew } from './lib/explorer';
+import { windowUiAfter, withoutUi } from './lib/windowUi';
 
 export type TabKind = 'item' | 'review' | 'quiz' | 'deck' | 'home' | 'files';
 /** `Group.active` while the group shows the Library start page over its tabs */
@@ -34,6 +35,8 @@ export interface Group {
   id: string;
   tabs: Tab[];
   active: string;
+  /** this window's own interface choices (lib/windowUi.ts) */
+  ui?: Record<string, string>;
 }
 
 export interface Split {
@@ -72,7 +75,8 @@ const LS_DEMO = 'mystudy/workspace-demo';
 
 /* ------------------------------------------------------------------ pure tree helpers */
 
-const newGroup = (tabs: Tab[]): Group => ({ type: 'group', id: uid('g'), tabs, active: tabs[0]?.id ?? '' });
+/** `like`: the window it comes from; the new one starts with the same interface choices */
+const newGroup = (tabs: Tab[], like?: Group): Group => ({ type: 'group', id: uid('g'), tabs, active: tabs[0]?.id ?? '', ...(like?.ui ? { ui: like.ui } : {}) });
 
 function mapNode(n: Node, fn: (g: Group) => Node | null): Node | null {
   if (n.type === 'group') return fn(n);
@@ -94,7 +98,7 @@ export function groupsOf(n: Node | null, out: Group[] = []): Group[] {
   return out;
 }
 
-function allGroups(s: WorkspaceState): Group[] {
+export function allGroups(s: WorkspaceState): Group[] {
   return [...groupsOf(s.root), ...s.floats.map((f) => f.group)];
 }
 
@@ -175,6 +179,10 @@ interface WorkspaceApi {
   closeAll: () => void;
   /** update a tab's anchor (e.g. the pdf page) without re-opening */
   setAnchor: (tabId: string, anchor: string) => void;
+  /** an interface choice made in one window (lib/windowUi.ts) */
+  setWindowUi: (groupId: string, key: string, value: string) => void;
+  /** every window follows the device setting again (Settings changed it) */
+  followUi: (key: string) => void;
 }
 
 const Ctx = createContext<WorkspaceApi | null>(null);
@@ -190,7 +198,9 @@ function load(key = LS): WorkspaceState {
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { demo, update } = useStore();
+  const { demo, update, data } = useStore();
+  const uiRef = useRef(data.settings.ui);
+  uiRef.current = data.settings.ui;
   const key = demo ? LS_DEMO : LS;
   const [ws, setWs] = useState<WorkspaceState>(() => {
     if (demo) localStorage.removeItem(LS_DEMO);
@@ -260,7 +270,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           const s2 = withGroup(s, other.id, (g) => ({ ...g, tabs: [...g.tabs, tab], active: tab.id }));
           return { ...s2, focus: other.id };
         }
-        const g = newGroup([tab]);
+        const g = newGroup([tab], focus);
         const s2 = splitAt(s, focus.id, where === 'right' ? 'right' : 'bottom', g);
         return { ...s2, focus: g.id };
       }
@@ -274,7 +284,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const tab: Tab = { ...t, id: uid('t'), nonce: Date.now() };
       if (!allGroups(s).some((g) => g.id === groupId)) return s;
       if (zone === 'center') return { ...withGroup(s, groupId, (g) => ({ ...g, tabs: [...g.tabs, tab], active: tab.id })), focus: groupId };
-      const g = newGroup([tab]);
+      const g = newGroup([tab], allGroups(s).find((x) => x.id === groupId));
       return { ...splitAt(s, groupId, zone, g), focus: g.id };
     });
   }, []);
@@ -311,7 +321,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (hit.group.id === targetGroupId && hit.group.tabs.length === 1) return s;
       const s2 = removeTab(s, tabId);
       if (!allGroups(s2).some((g) => g.id === targetGroupId)) return s;
-      const g = newGroup([hit.tab]);
+      const g = newGroup([hit.tab], hit.group);
       return { ...splitAt(s2, targetGroupId, zone, g), focus: g.id };
     });
   }, []);
@@ -321,7 +331,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const hit = findTab(s, tabId);
       if (!hit) return s;
       const s2 = removeTab(s, tabId);
-      const g = newGroup([hit.tab]);
+      const g = newGroup([hit.tab], hit.group);
       if (!s2.root) return { ...s2, root: g, focus: g.id };
       const dir = zone === 'left' || zone === 'right' ? 'row' : 'col';
       const first = zone === 'left' || zone === 'top';
@@ -338,7 +348,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const hit = findTab(s, tabId);
       if (!hit) return s;
       const s2 = removeTab(s, tabId);
-      const g = newGroup([hit.tab]);
+      const g = newGroup([hit.tab], hit.group);
       const z = Math.max(10, ...s2.floats.map((f) => f.z)) + 1;
       const n = s2.floats.length;
       return { ...s2, floats: [...s2.floats, { id: uid('w'), group: g, x: 120 + n * 28, y: 70 + n * 28, w: 480, h: 560, z }], focus: g.id };
@@ -379,8 +389,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const splitGroup = useCallback((groupId: string, dir: 'right' | 'down') => {
     setWs((s) => {
-      if (!allGroups(s).some((g) => g.id === groupId)) return s;
-      const g = newGroup([{ id: uid('t'), kind: 'files', ref: '' }]);
+      const from = allGroups(s).find((g) => g.id === groupId);
+      if (!from) return s;
+      // the new half keeps what was switched in the window it was split from (lib/windowUi.ts)
+      const g = newGroup([{ id: uid('t'), kind: 'files', ref: '' }], from);
       // splitting a floating window docks the new half beside the tree
       if (!groupsOf(s.root).some((x) => x.id === groupId) && s.root)
         return { ...s, root: { type: 'split', id: uid('s'), dir: dir === 'right' ? 'row' : 'col', ratio: 0.5, a: s.root, b: g }, focus: g.id };
@@ -416,9 +428,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const setWindowUi = useCallback(
+    (groupId: string, key: string, value: string) => {
+      const before = uiRef.current[key] ?? '';
+      update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [key]: value } } }));
+      setWs((s) => {
+        const all = allGroups(s);
+        return all.reduce((x, g) => withGroup(x, g.id, (y) => ({ ...y, ui: windowUiAfter(y.ui, key, value, before, y.id === groupId, all.length) })), s);
+      });
+    },
+    [update],
+  );
+  const followUi = useCallback((key: string) => setWs((s) => allGroups(s).reduce((x, g) => withGroup(x, g.id, (y) => ({ ...y, ui: withoutUi(y.ui, key) })), s)), []);
+
   const value = useMemo(
-    () => ({ ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor }),
-    [ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor],
+    () => ({ ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi }),
+    [ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

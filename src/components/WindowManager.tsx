@@ -7,7 +7,7 @@
  *   - tab bar: the home button (Library start page, tabs stay) left of the tabs, "+" (new tab) after them
  *   - floating windows: drag by the tab bar, resize from the corner
  */
-import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { groupsOf, HOME, useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -25,6 +25,7 @@ import { confirmDialog } from './Confirm';
 import { revealInNavigator } from '../lib/explorer';
 import { DocMenu } from './DocMenu';
 import { FileExplorer } from './FileExplorer';
+import { WindowUiCtx } from '../lib/windowUi';
 
 const TAB_MIME = 'application/x-mystudy-tab';
 export const ITEM_MIME = 'application/x-mystudy-item';
@@ -204,6 +205,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const [zone, setZone] = useState<Zone | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const focused = w.ws.focus === group.id;
+  // what is switched in this window stays in this window (lib/windowUi.ts)
+  const { setWindowUi } = w;
+  const own = useMemo(() => ({ ui: group.ui, set: (k: string, v: string) => setWindowUi(group.id, k, v) }), [group.ui, group.id, setWindowUi]);
   const [docAt, setDocAt] = useState<DOMRect | null>(null);
   const home = useContext(Home);
   const atHome = group.active === HOME;
@@ -314,7 +318,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
       <div className="wm-body" ref={body} onDragOver={over} onDragLeave={() => setZone(null)} onDrop={drop}>
         {group.tabs.map((t) => (
           <div key={t.id} className="wm-content" hidden={t.id !== active?.id}>
-            <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+            <WindowUiCtx.Provider value={own}>
+              <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+            </WindowUiCtx.Provider>
           </div>
         ))}
         {atHome && <div className="wm-content">{home}</div>}

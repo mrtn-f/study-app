@@ -40,7 +40,7 @@ function anchorAt(root: HTMLElement, x: number, y: number) {
   return best;
 }
 
-/** set by InkSurface while the Pencil (or a drawing pointer) draws or drags a shape: touches then neither pinch nor tap */
+/** true while the Pencil (or a drawing pointer) works on a page, see lib/penGuard.ts: touches then neither pinch nor tap */
 export const inkBusy = { pen: false };
 
 /** set the zoom and keep `anchor` under the client point (x, y) — synchronously, before the next paint */

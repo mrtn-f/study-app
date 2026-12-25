@@ -35,6 +35,7 @@ const PATHS: Record<string, string> = {
   pen: 'M4 20l4-1L19 8l-3-3L5 16z',
   marker: 'M9 15l-4 5h6l2-2 M9 15l7-11 4 3-7 11z',
   eraser: 'M8 20h12 M5 15l9-9 5 5-8 8H8z',
+  cursor: 'M5 4l5.5 15 2.2-6.3L19 10.5z',
   hand: 'M8 13V5a1.5 1.5 0 0 1 3 0v6 M11 11V4a1.5 1.5 0 0 1 3 0v7 M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.5-1.5L8 13',
   check: 'M5 12l5 5 9-10',
   pin: 'M9 4h6 M10 4v6l-3 4h10l-3-4V4 M12 14v7',

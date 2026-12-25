@@ -7,8 +7,10 @@
   pointer-events: all;
   cursor: cell;
 }
-.tool-eraser .ink-layer .stroke:hover {
-  opacity: 1;
+/* the page takes the touch, not a stroke: one that is rubbed out mid-touch would take its touchmoves with it, and the
+   page would scroll */
+.tool-eraser .ink-surface .stroke {
+  pointer-events: none;
 }
 
 /* ------------------------------------------------------------------ notebooks */
@@ -543,7 +545,7 @@
   left: 0;
   right: auto;
 }
-.nb-toolbar > .tb-group:last-child > .nb-menu-wrap > .nb-pop {
+.nb-toolbar .tbar .nb-menu-wrap > .nb-pop {
   left: auto;
   right: 0;
 }
@@ -1366,7 +1368,7 @@
 .nb-toolbar .btn.small {
   padding: 0 9px;
 }
-.nb-toolbar > .tb-group:last-child .tb-text {
+.nb-toolbar .tbar .tb-text {
   padding: 0 2px;
 }
 /* laser pointer: three modes side by side */
