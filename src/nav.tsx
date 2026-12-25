@@ -11,6 +11,8 @@ interface Nav {
   /** the last page that wasn't Start (the launcher's wordmark switches between the two) */
   lastOther: Page;
   go: (p: Page) => void;
+  /** the page shown before this one (the iOS edge swipe); false when there is none */
+  back: () => boolean;
   /** Pages: the open page ('' = the Pages screen) */
   pageId: string;
   openPage: (id: string, anchor?: string) => void;
@@ -54,9 +56,15 @@ export function NavProvider({ children }: { children: ReactNode }) {
   const sidebarRef = useRef(false);
   sidebarRef.current = data.settings.design === 'dusk' && data.settings.startStyle === 'sidebar';
 
+  /** where we came from, newest last (for `back`) */
+  const trail = useRef<{ page: Page; pageId: string; workshop: Nav['workshop'] }[]>([]);
+  const here = useRef({ pageId, workshop });
+  here.current = { pageId, workshop };
+
   /** switch page. Design A with the sidebar start page (B) morphs its start-page sidebar into the app's sidebar (View Transitions, where supported) */
   const show = useCallback((p: Page, also?: () => void) => {
     sessionStorage.setItem('mystudy/page', p);
+    const from = { page: pageRef.current, ...here.current };
     const apply = () => {
       also?.();
       setPage(p);
@@ -69,8 +77,26 @@ export function NavProvider({ children }: { children: ReactNode }) {
       (pageRef.current === 'start') !== (p === 'start') &&
       typeof doc.startViewTransition === 'function' &&
       !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const last = trail.current[trail.current.length - 1];
+    if (!last || last.page !== from.page || last.pageId !== from.pageId || last.workshop !== from.workshop) trail.current = [...trail.current.slice(-30), from];
     if (morph) doc.startViewTransition!(() => flushSync(apply));
     else apply();
+  }, []);
+
+  const back = useCallback(() => {
+    const now = { page: pageRef.current, ...here.current };
+    let to = trail.current.pop();
+    // entries that lead to where we already are (the same page tapped again) are skipped
+    while (to && to.page === now.page && (to.page !== 'pages' || to.pageId === now.pageId) && (to.page !== 'workshop' || to.workshop === now.workshop)) to = trail.current.pop();
+    if (!to) return false;
+    sessionStorage.setItem('mystudy/page', to.page);
+    sessionStorage.setItem('mystudy/pageId', to.pageId);
+    setPageId(to.pageId);
+    setPageAnchor(undefined);
+    setWorkshop(to.workshop);
+    setPage(to.page);
+    if (to.page !== 'start') setLastOther(to.page);
+    return true;
   }, []);
 
   const openPage = useCallback(
@@ -120,6 +146,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
       page,
       lastOther,
       go,
+      back,
       pageId,
       openPage,
       pageAnchor,
@@ -128,7 +155,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
       workshop,
       openWorkshop,
     }),
-    [page, lastOther, go, pageId, openPage, pageAnchor, openTab, openItem, workshop, openWorkshop],
+    [page, lastOther, go, back, pageId, openPage, pageAnchor, openTab, openItem, workshop, openWorkshop],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

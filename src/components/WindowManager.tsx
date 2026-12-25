@@ -6,7 +6,7 @@
  *   - window buttons: split right, split down, float (window in window), dock a floating window back
  *   - floating windows: drag by the tab bar, resize from the corner
  */
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { groupsOf, useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -20,10 +20,12 @@ import { Quiz } from './Quiz';
 import { DeckEditor } from './Workshop';
 import { fileUrl, useFileUrl } from '../lib/api';
 import { deleteItem } from '../lib/actions';
+import { confirmDialog } from './Confirm';
 import { revealInNavigator } from '../lib/explorer';
 import { DocMenu } from './DocMenu';
 import { ShareMenu } from './notes/ShareMenu';
 import { ReviewChip } from './ReviewStatus';
+import { WindowUiCtx } from '../lib/windowUi';
 
 const TAB_MIME = 'application/x-mystudy-tab';
 export const ITEM_MIME = 'application/x-mystudy-item';
@@ -194,6 +196,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const [zone, setZone] = useState<Zone | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const focused = w.ws.focus === group.id;
+  // what is switched in this window stays in this window (lib/windowUi.ts)
+  const { setWindowUi } = w;
+  const own = useMemo(() => ({ ui: group.ui, set: (k: string, v: string) => setWindowUi(group.id, k, v) }), [group.ui, group.id, setWindowUi]);
   const [docAt, setDocAt] = useState<DOMRect | null>(null);
   const [shareAt, setShareAt] = useState<DOMRect | null>(null);
   const active = group.tabs.find((t) => t.id === group.active) ?? group.tabs[0];
@@ -309,7 +314,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
       <div className="wm-body" ref={body} onDragOver={over} onDragLeave={() => setZone(null)} onDrop={drop}>
         {group.tabs.map((t) => (
           <div key={t.id} className="wm-content" hidden={t.id !== active?.id}>
-            <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+            <WindowUiCtx.Provider value={own}>
+              <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+            </WindowUiCtx.Provider>
           </div>
         ))}
         {zone && <div className={`wm-drop ${zone}`} />}
@@ -397,7 +404,9 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
         narrow={narrow}
         active={active}
         extra={
-          <button className="tb-btn" title="Move to the Bin" aria-label="Delete page" onClick={() => deleteItem(update, item.id, item.title)}>
+          <button className="tb-btn" title="Move to the Bin" aria-label="Delete page" onClick={async () => {
+            if (await confirmDialog({ title: `Delete “${item.title}”?`, body: 'It moves to the Bin, where it stays for 14 days.', ok: 'Delete', danger: true })) deleteItem(update, item.id, item.title);
+          }}>
             <Icon name="trash" size={15} />
           </button>
         }

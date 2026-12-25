@@ -18,6 +18,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 ## Rules (always)
 
+- **Every deletion asks first** (`confirmDialog` / `confirmNote`): files, folders, flashcards, supersets and whatever else a new feature lets the user delete, even when it goes to the Bin or has Undo.
 - **Every user-facing feature = an action** in `src/lib/commands.ts` (`ACTIONS`) so ⌘K can run it.
 - **Every feature change updates the `my-study` connector** in the same change: `INSTRUCTIONS`, `study_overview`, tools in
   `mcp/server.ts` (pure changes in `mcp/tools.ts`), table in `docs/CONNECTOR.md`; format changes also
@@ -49,7 +50,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
 | Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
 | Electron | `electron/main.ts`, `electron/appIcon.ts` |
-| iOS native | `src/native/` (`boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
+| iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
 
 ## Pages and shell
 
@@ -58,7 +59,8 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Start pages (A1 / A2 / B launcher) | `src/pages/Start.tsx`, `src/styles/designs.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `pages/StartHome.tsx`, `components/PagePreview.tsx`, `components/Liquid.tsx`, `styles/ribbed.css` |
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
-| Tabs / splits / floating windows | `src/workspace.tsx`, `components/WindowManager.tsx` |
+| Tabs / splits / floating windows | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/windowUi.ts` (what each window keeps for itself) |
+| Button box top right of documents (fold, drag buttons) | `components/ToolBox.tsx`, `lib/toolbox.ts` (every top-bar button id), `styles/toolbox.css` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
 | Flashcards start page (piles, folder bar, tree, search) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css`; Active / Inactive rows = `components/notes/Shelf.tsx` |
 | Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
@@ -76,7 +78,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Feature | Files |
 |---|---|
 | Markdown note view (Read / Edit / Split) | `views/NoteView.tsx`, `lib/markdown.ts` (render), `lib/htmlToMarkdown.ts` (save back) |
-| Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts`, `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
+| Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts` (sub-points, to-do boxes), `lib/autocorrect.ts` (!= → ≠), `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
 | Gallery / pictures | `lib/gallery.ts`, `components/GalleryViewer.tsx`, `PictureMenu.tsx`, `lib/pictureData.ts` |
 | Line generator | `lib/lineGen.ts`, `components/LineGenDock.tsx` |
 | Heading folds + locks | `components/HeadingFolds.tsx`, `lib/foldLocks.ts` |
@@ -91,7 +93,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Bundles (documents + their sets and quizzes in one `.mystudy`) | `components/BundleExport.tsx`, `lib/studyFile.ts` (`connectedTo`, `extrasFor`, `addStudyFile`), `lib/studyIds.ts` |
 | Notebooks (ink pages) | `views/NotebookView.tsx`, `lib/notebook.ts`, `lib/papers.ts`, `components/PaperPicker.tsx`, `components/notebook/*`, `lib/notebookBus.ts` |
 | Notebook export | `components/NotebookExport.tsx`, `lib/nbExport.ts` (PDF, also connector), `lib/notebookExport.ts` (images / zip) |
-| Ink | `components/InkSurface.tsx`, `lib/inkRender.ts` (stroke look — change looks only here), `lib/inkGeom.ts`, `lib/pinch.ts`, `lib/pencil.ts` |
+| Ink | `components/InkSurface.tsx`, `lib/inkRender.ts` (stroke look — change looks only here), `lib/inkGeom.ts`, `lib/pinch.ts`, `lib/penGuard.ts` (no scrolling under the Pencil), `lib/pencil.ts` |
 
 ## Notes space (`src/components/notes/`)
 
@@ -108,7 +110,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Anki import / export | `lib/anki.ts`, `lib/apkg.ts`, `mcp/anki.ts`, `components/AnkiLayout.tsx`, `CardExport.tsx`, `lib/ankiAudio.ts` |
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
 | Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
-| SRS + review options | `lib/srs.ts`, `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
+| SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
 | Highlight sweep | `components/HighlightSweep.tsx` |
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |

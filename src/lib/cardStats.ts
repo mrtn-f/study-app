@@ -7,7 +7,7 @@
  */
 import type { Card, Dataset, Deck } from '../types';
 import { queueFor } from './derived';
-import { startOfDay } from './ids';
+import { startOfDay, studyDay } from './ids';
 import { isNew } from './srs';
 import { decksInGroup } from './supersets';
 
@@ -28,7 +28,7 @@ const add = (r: Recall, ok: boolean) => {
 };
 
 export interface DayStat extends Recall {
-  /** local midnight */
+  /** local midnight of the flashcard day (starts 3 am) */
   day: number;
   /** answers given, repeats included */
   answers: number;
@@ -74,7 +74,7 @@ export function cardStats(d: Dataset, groupId = '', now = Date.now(), span = { w
   const ids = new Set(decks.map((k) => k.id));
   const cards = d.cards.filter((c) => ids.has(c.deckId));
   const deckOf = new Map(cards.map((c) => [c.id, c.deckId]));
-  const t0 = startOfDay(now);
+  const t0 = studyDay(now);
   // a moved card counts where it is now; answers to deleted cards still count for the set they were in
   const log = d.reviews.filter((r) => ids.has(deckOf.get(r.cardId) ?? r.deckId)).sort((a, b) => a.at - b.at);
 
@@ -90,7 +90,7 @@ export function cardStats(d: Dataset, groupId = '', now = Date.now(), span = { w
   const d60 = dayPlus(t0, -59);
   const d90 = dayPlus(t0, -89);
   for (const r of log) {
-    const day = startOfDay(r.at);
+    const day = studyDay(r.at);
     let s = byDay.get(day);
     if (!s) byDay.set(day, (s = { day, answers: 0, ...none() }));
     s.answers++;
@@ -135,7 +135,7 @@ export function cardStats(d: Dataset, groupId = '', now = Date.now(), span = { w
   const ahead = Array.from({ length: span.ahead }, (_, i) => ({ day: dayPlus(t0, i), cards: 0 }));
   for (const c of cards) {
     if (isNew(c) || !active.has(c.deckId)) continue;
-    const day = Math.max(t0, startOfDay(c.srs.due));
+    const day = Math.max(t0, studyDay(c.srs.due));
     const slot = ahead.find((a) => a.day === day);
     if (slot) slot.cards++;
   }

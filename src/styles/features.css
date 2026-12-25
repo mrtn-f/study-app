@@ -1239,3 +1239,7 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .ul-none { font-size: 13px; color: var(--muted); padding: 10px 0; }
 .wm-actions .tb-chip { height: 26px; }
 .ul-list .fp-k { padding-left: 0; margin-left: 0; }
+/* sub-points: 1. → a. → i. ; the focus ring of a to-do box (Tab goes from box to box, Enter ticks) */
+.rt ol ol, .md ol ol { list-style-type: lower-alpha; }
+.rt ol ol ol, .md ol ol ol { list-style-type: lower-roman; }
+.rt input[type='checkbox']:focus { outline: 2px solid var(--accent); outline-offset: 2px; }

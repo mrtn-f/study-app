@@ -8,7 +8,7 @@
  * - A note is always in edit mode (components/notes/NoteEditor); "Share" moves it to the Library, copies, exports or
  *   sends it. ⌘P anywhere makes a quick note (components/notes/QuickNote).
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
@@ -24,6 +24,7 @@ import { useOneSidebar } from '../lib/oneSidebar';
 import { headingsOf, uid } from '../lib/ids';
 import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, sortPinned, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
 import { jumpToTitle, NoteEditor } from '../components/notes/NoteEditor';
+import type { BarItem } from '../components/ToolBox';
 import { ShareMenu } from '../components/notes/ShareMenu';
 import { COLLECTION_EVENT, CollectionStack, NoteTiles, ViewSwitch, viewOf } from '../components/notes/Collections';
 import { useNoteMenu } from '../components/notes/NoteMenu';
@@ -101,6 +102,7 @@ function PageEditor({ item }: { item: Item }) {
     }
     update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, folderId: id } : i)) }));
   };
+  const acts = usePageActions(item, () => nav.openPage(''));
   const back = sessionStorage.getItem(SS) ? data.folders.find((f) => f.id === sessionStorage.getItem(SS)) : undefined;
   return (
     <div className="wm-group page-pane">
@@ -117,7 +119,8 @@ function PageEditor({ item }: { item: Item }) {
           <Icon name="check" size={12} /> Saved {timeAgo(item.updatedAt)}
         </span>
       </div>
-      <NoteEditor key={item.id} item={item} actions={<PageActions item={item} onGone={() => nav.openPage('')} />} />
+      <NoteEditor key={item.id} item={item} actions={acts.items} />
+      {acts.menus}
       {pick && <CollectionPicker at={pick} value={item.folderId} onClose={() => setPick(null)} onPick={(id, name) => void moveTo(id, name)} />}
     </div>
   );
@@ -153,7 +156,8 @@ function CollectionPicker({ at, value, onPick, onClose }: { at: DOMRect; value: 
   );
 }
 
-export function PageActions({ item, onGone }: { item: Item; onGone?: () => void }) {
+/** the open note's own buttons, one by one (they can be dragged, components/ToolBox.tsx), and their menus */
+function usePageActions(item: Item, onGone: () => void): { items: BarItem[]; menus: ReactNode } {
   const { update } = useStore();
   const [menu, setMenu] = useState<{ kind: 'temp' | 'share'; at: DOMRect } | null>(null);
   const set = (patch: Partial<Item>) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, ...patch } : i)) }));
@@ -163,35 +167,57 @@ export function PageActions({ item, onGone }: { item: Item; onGone?: () => void 
     const ok = await confirmNote({ title: 'Make this note temporary?', text: `“${item.title}” moves to the Bin by itself after ${label}. You can keep it again until then.`, yes: 'Make temporary' });
     if (ok) set({ expiresAt: Date.now() + ms });
   };
-  return (
+  const items: BarItem[] = [
+    {
+      id: 'pin',
+      node: (
+        <button className={`tb-btn ${item.pinned ? 'on' : ''}`} title={item.pinned ? 'Unpin' : 'Pin to the top of Notes'} aria-label="Pin" onClick={() => set({ pinned: !item.pinned })}>
+          <Icon name="pin" size={15} />
+        </button>
+      ),
+    },
+    {
+      id: 'temp',
+      node: (
+        <button
+          className={`tb-btn ${item.expiresAt ? 'on temp' : ''}`}
+          title={item.expiresAt ? `Temporary: goes to the Bin ${leftLabel(item.expiresAt)}` : 'Make it a temporary note'}
+          aria-label="Temporary"
+          onClick={(e) => setMenu({ kind: 'temp', at: e.currentTarget.getBoundingClientRect() })}
+        >
+          <Icon name="clock" size={15} />
+        </button>
+      ),
+    },
+    {
+      id: 'share',
+      node: (
+        <button className="tb-btn" title="Share: move to the Library, copy, export, send" aria-label="Share" onClick={(e) => setMenu({ kind: 'share', at: e.currentTarget.getBoundingClientRect() })}>
+          <Icon name="upload" size={15} />
+        </button>
+      ),
+    },
+    {
+      id: 'bin',
+      node: (
+        <button
+          className="tb-btn"
+          title="Move to the Bin"
+          aria-label="Delete note"
+          onClick={async () => {
+            if (isEmptyNote(item)) return (update((d) => uncreate(d, item.id)), onGone());
+            if (!(await confirmNote({ title: `Delete “${item.title}”?`, text: 'It goes to the Bin for 14 days.', yes: 'Delete', danger: true }))) return;
+            deleteItem(update, item.id, item.title);
+            onGone();
+          }}
+        >
+          <Icon name="trash" size={15} />
+        </button>
+      ),
+    },
+  ];
+  const menus = (
     <>
-      <button className={`tb-btn ${item.pinned ? 'on' : ''}`} title={item.pinned ? 'Unpin' : 'Pin to the top of Notes'} aria-label="Pin" onClick={() => set({ pinned: !item.pinned })}>
-        <Icon name="pin" size={15} />
-      </button>
-      <button
-        className={`tb-btn ${item.expiresAt ? 'on temp' : ''}`}
-        title={item.expiresAt ? `Temporary: goes to the Bin ${leftLabel(item.expiresAt)}` : 'Make it a temporary note'}
-        aria-label="Temporary"
-        onClick={(e) => setMenu({ kind: 'temp', at: e.currentTarget.getBoundingClientRect() })}
-      >
-        <Icon name="clock" size={15} />
-      </button>
-      <button className="tb-btn" title="Share: move to the Library, copy, export, send" aria-label="Share" onClick={(e) => setMenu({ kind: 'share', at: e.currentTarget.getBoundingClientRect() })}>
-        <Icon name="upload" size={15} />
-      </button>
-      <button
-        className="tb-btn"
-        title="Move to the Bin"
-        aria-label="Delete note"
-        onClick={async () => {
-          if (isEmptyNote(item)) return (update((d) => uncreate(d, item.id)), onGone?.());
-          if (!(await confirmNote({ title: `Delete “${item.title}”?`, text: 'It goes to the Bin for 14 days.', yes: 'Delete', danger: true }))) return;
-          deleteItem(update, item.id, item.title);
-          onGone?.();
-        }}
-      >
-        <Icon name="trash" size={15} />
-      </button>
       {menu?.kind === 'temp' && (
         <Popover at={menu.at} onClose={() => setMenu(null)} width={250}>
           <div className="ctx-menu">
@@ -223,6 +249,7 @@ export function PageActions({ item, onGone }: { item: Item; onGone?: () => void 
       {menu?.kind === 'share' && <ShareMenu item={item} at={menu.at} page={document.querySelector<HTMLElement>('.ne-page')} onClose={() => setMenu(null)} onMoved={onGone} />}
     </>
   );
+  return { items, menus };
 }
 
 /* --------------------------------------------------------------------------------------------- the Notes screen */

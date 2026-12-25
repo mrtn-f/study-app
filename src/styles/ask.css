@@ -59,6 +59,7 @@
 }
 /* in a top bar: same height as its buttons */
 .tb-group .ask-btn,
+.tbar .ask-btn,
 .ne-right .ask-btn {
   width: 30px;
   height: 30px;
@@ -66,6 +67,7 @@
   box-shadow: none;
 }
 .tb-group .ask-btn:hover,
+.tbar .ask-btn:hover,
 .ne-right .ask-btn:hover {
   background: var(--btn-hover);
 }

@@ -172,6 +172,7 @@ if (DEMO) {
       await new Promise((r) => setTimeout(r, 2500));
       return reply({ markdown: sampleQuiz(body?.docs ?? [], body?.context ?? []) });
     }
+    if (path === '/api/backup/pick') return reply({ path: '/Volumes/USB Stick/Uni' });
     if (path === '/api/backup/list') {
       const at = Date.now() - 12 * 864e5;
       const name = `MyStudy Backup ${new Date(at).toISOString().slice(0, 10)} 18-30`;

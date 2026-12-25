@@ -63,6 +63,8 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'theme-pick', section: 'theme', label: 'Colour theme', hint: 'Dusk, Glass, Daylight and MyCalendar’s themes', keywords: 'colour color dark light mode palette look' },
   { id: 'logo-pick', section: 'app-logo', label: 'App logo', hint: 'μ logos or the classic book', keywords: 'icon mu μ mew favicon brand dock home screen app icon' },
   { id: 'left-off', section: 'notes', label: 'Where you left off', hint: 'A line and bubble where you stopped reading a document', keywords: 'left off last position resume reading marker bookmark line bubble jump pdf page' },
+  { id: 'autocorrect', section: 'notes', label: 'Automatic corrections', hint: '!= becomes ≠ while you type, Esc takes it back', keywords: 'autocorrect auto correct replace symbols arrow not equal typing math' },
+  { id: 'toolbox', section: 'notes', label: 'Button box', hint: 'The box for folded buttons at the top right of a document: hover or locked', keywords: 'toolbar buttons collapse expand arrow hover lock dynamic drag box top right' },
   { id: 'line-spacing', section: 'notes', label: 'Line spacing', hint: 'Tight or roomy lines in notes', keywords: 'enter paragraph gap spacing editor text' },
   { id: 'comments-confirm', section: 'comments', label: 'Ask before marking a comment done', keywords: 'resolve confirm done tick comments' },
   { id: 'comments-deleted', section: 'comments', label: 'Deleted comments in the history', keywords: 'deleted removed restore comment history' },

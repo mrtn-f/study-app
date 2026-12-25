@@ -1,13 +1,13 @@
 /*
  * iPad / iPhone: holding a finger on something opens its right-click menu (navigator rows, cards …). iOS never sends
  * `contextmenu`, so after 0.5 s without moving we dispatch one at the finger; the click that follows the lift is
- * swallowed so the row doesn't also open. Text fields, editable text, PDF text and drawing surfaces keep iOS's own
+ * swallowed so the row doesn't also open. Text fields, editable text, PDF text, drawing surfaces and the document buttons (held to drag them, ToolBox.tsx) keep iOS's own
  * long-press (selection, loupe).
  * When a menu opens, the thing that was held lifts like on iOS: a copy of it scales up over a blurred, dimmed page and
  * the menu moves next to it (`lift`); both go when the menu closes.
  */
 const HOLD = 500;
-const SKIP = 'input, textarea, select, [contenteditable], .textLayer, .ink-layer, .nb-sheet, .ws-card, .pdf-page';
+const SKIP = 'input, textarea, select, [contenteditable], .textLayer, .ink-layer, .nb-sheet, .ws-card, .pdf-page, .tbi';
 
 export function installLongPress() {
   let timer = 0;

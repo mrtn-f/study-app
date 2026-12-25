@@ -18,7 +18,7 @@
 import type { Card, Dataset, Deck, DeckGroup, StudyOptions, TodayLimits } from '../types';
 import { DEFAULT_GAP_MODES, GAP_MODES } from './cardFormat';
 import { schedule, type Grade, isDue, isNew } from './srs';
-import { startOfDay } from './ids';
+import { studyDay, studyDayStart } from './ids';
 import { decksInScope, groupPath } from './supersets';
 
 export type { StudyOptions };
@@ -100,7 +100,7 @@ export const scopeOwner = (scope: string): OptionsOwner => (!scope || scope === 
 export type LimitKey = 'newPerDay' | 'reviewsPerDay';
 
 /** the local day number a time falls on (the same day count the queue uses) */
-export const dayOf = (now = Date.now()) => Math.floor(startOfDay(now) / 86_400_000);
+export const dayOf = (now = Date.now()) => Math.floor(studyDay(now) / 86_400_000);
 
 /** a level's limits changed for today only (none when they were set for another day) */
 export function todayLimits(d: Dataset, owner: OptionsOwner, now = Date.now()): Omit<TodayLimits, 'day'> {
@@ -290,8 +290,8 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
   const decks = decksInScope(d, scope);
   if (!decks.length) return [];
   const deckById = new Map(d.decks.map((k) => [k.id, k]));
-  const t0 = startOfDay(now);
-  const day = Math.floor(t0 / 86_400_000);
+  const t0 = studyDayStart(now);
+  const day = dayOf(now);
 
   // what was already studied today, per budget level
   const firstAt = new Map<string, number>();
@@ -396,7 +396,7 @@ export function scheduleCard(d: Dataset, card: Card, grade: Grade, now = Date.no
 export function askedSide(d: Dataset, card: Card, now = Date.now()): Card {
   if (card.type !== 'basic' || !card.back?.trim()) return card;
   const dir = resolveOption(d, card.deckId, 'direction').value;
-  const flip = dir === 'back' || (dir === 'both' && rand(card.id, Math.floor(startOfDay(now) / 86_400_000)) < 0.5);
+  const flip = dir === 'back' || (dir === 'both' && rand(card.id, dayOf(now)) < 0.5);
   return flip ? { ...card, front: card.back, back: card.front } : card;
 }
 

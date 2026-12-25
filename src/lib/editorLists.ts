@@ -8,6 +8,7 @@
  * - `toggleList(root, range, kind)`: every line the selection touches (or the caret's line; lines kept with <br> in one
  *   paragraph, as pasted text has them, count one by one) becomes a bulleted,
  *   numbered or to-do item, keeping its text; when all of them already are that kind, they become paragraphs again.
+ * - `indentItems` / `outdentItems` (Tab / ⇧Tab): sub-points; `nextBox`: Tab from one to-do box to the next.
  *   To-do items are `<li><input type="checkbox">&nbsp;text</li>`, as renderMarkdown makes them.
  */
 
@@ -52,6 +53,13 @@ export function unnest(root: HTMLElement): boolean {
       const blank = (el: Element) => !el.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !el.querySelector('img, input, .math-atom, .gallery, .linegen');
       if (host !== top && blank(host)) host.remove();
       if (blank(top)) top.remove();
+      changed = true;
+    }
+    // a list straight inside a list (the browser's own indent): under the item before it
+    for (const l of Array.from(root.querySelectorAll<HTMLElement>(':is(ul, ol) > :is(ul, ol)'))) {
+      const up = l.previousElementSibling;
+      if (up?.tagName === 'LI') up.append(l);
+      else l.replaceWith(...Array.from(l.childNodes));
       changed = true;
     }
     // loose inline content straight in the editor → <p>
@@ -241,6 +249,7 @@ export function splitBreaks(root: HTMLElement, r: Range): void {
 /** make the selected lines a list of this kind, or plain paragraphs again when they already are one */
 export function toggleList(root: HTMLElement, r: Range, kind: ListKind): void {
   unnest(root);
+  if (toggleNested(root, r, kind)) return;
   const sel0 = window.getSelection();
   const hadSel = !!sel0?.rangeCount && root.contains(sel0.anchorNode);
   splitBreaks(root, r);
@@ -321,4 +330,125 @@ export function toggleList(root: HTMLElement, r: Range, kind: ListKind): void {
     s.removeAllRanges();
     s.addRange(end);
   }
+}
+
+/* ---------------------------------------------------------------- Tab / ⇧Tab: sub-points */
+
+const parentItem = (li: Element): HTMLElement | null => (li.parentElement?.parentElement?.tagName === 'LI' ? li.parentElement.parentElement : null);
+/** the last list inside an item */
+const subList = (li: Element): HTMLElement | null => (Array.from(li.children).filter((c) => isList(c)).pop() as HTMLElement | undefined) ?? null;
+
+/** the items whose own line a range touches (the caret's item), without the sub-points of items that are in it too */
+export function itemsIn(root: HTMLElement, r: Range): HTMLElement[] {
+  const li = (n: Node) => {
+    const el = (n.nodeType === 1 ? (n as Element) : n.parentElement)?.closest('li') as HTMLElement | null;
+    return el && root.contains(el) ? el : null;
+  };
+  if (r.collapsed) return [li(r.startContainer)].filter((x): x is HTMLElement => !!x);
+  const own = (el: HTMLElement) => {
+    const line = document.createRange();
+    line.selectNodeContents(el);
+    const sub = Array.from(el.children).find((c) => isList(c));
+    if (sub) line.setEndBefore(sub);
+    // a range that only ends at the item's very start doesn't take it
+    return r.compareBoundaryPoints(Range.END_TO_START, line) < 0 && r.compareBoundaryPoints(Range.START_TO_END, line) >= 0;
+  };
+  const hit = (Array.from(root.querySelectorAll('li')) as HTMLElement[]).filter(own);
+  return hit.filter((el) => !hit.some((o) => o !== el && o.contains(el)));
+}
+
+/** Tab: the touched items become sub-points of the item above them (the first item of a list has none: it stays) */
+export function indentItems(root: HTMLElement, r: Range): boolean {
+  const items = itemsIn(root, r);
+  let done = false;
+  keepSelection(root, () => {
+    for (const li of items) {
+      const up = li.previousElementSibling;
+      if (up?.tagName !== 'LI') continue;
+      let sub = subList(up);
+      if (!sub) {
+        sub = document.createElement(li.parentElement!.tagName.toLowerCase());
+        up.append(sub);
+      }
+      sub.append(li);
+      done = true;
+    }
+  });
+  return done;
+}
+
+/** ⇧Tab: the touched items go one level up, behind the item they were under; at the top level they become plain text */
+export function outdentItems(root: HTMLElement, r: Range): boolean {
+  const items = itemsIn(root, r);
+  if (!items.length) return false;
+  keepSelection(root, () => {
+    // neighbours move together
+    const groups: HTMLElement[][] = [];
+    for (const li of items) {
+      const g = groups[groups.length - 1];
+      if (g && g[g.length - 1].nextElementSibling === li) g.push(li);
+      else groups.push([li]);
+    }
+    for (const g of groups) {
+      const host = parentItem(g[0]);
+      if (!host) {
+        if (g[0].parentElement?.parentElement === root) itemsToParagraphs(g);
+        continue;
+      }
+      const list = g[0].parentElement!;
+      const last = g[g.length - 1];
+      // the points after them stay below: they become sub-points of the last one
+      const rest: Element[] = [];
+      for (let n = last.nextElementSibling; n; n = n.nextElementSibling) rest.push(n);
+      if (rest.length) {
+        let sub = subList(last);
+        if (!sub) {
+          sub = document.createElement(list.tagName.toLowerCase());
+          last.append(sub);
+        }
+        sub.append(...rest);
+      }
+      host.after(...g);
+      if (!list.children.length) list.remove();
+    }
+  });
+  return true;
+}
+
+/** the list kind of sub-points, changed in place (toggleList works on whole top-level lines); false: not in sub-points */
+function toggleNested(root: HTMLElement, r: Range, kind: ListKind): boolean {
+  const items = itemsIn(root, r);
+  if (!items.length || !items.every(parentItem)) return false;
+  if (items.every((li) => kindOf(li) === kind)) return outdentItems(root, r);
+  keepSelection(root, () => {
+    const tag = kind === 'ol' ? 'OL' : 'UL';
+    for (const li of items) {
+      const box = boxOf(li);
+      if (box && kind !== 'todo') {
+        const next = box.nextSibling;
+        box.remove();
+        if (next?.nodeType === 3) (next as Text).data = (next as Text).data.replace(/^[\u00a0 ]/, '');
+        if (!li.firstChild || isList(li.firstChild)) li.prepend(document.createElement('br'));
+      } else if (!box && kind === 'todo') {
+        if (li.firstChild?.nodeName === 'BR') li.firstChild.remove();
+        const b = document.createElement('input');
+        b.type = 'checkbox';
+        li.prepend(b, document.createTextNode('\u00a0'));
+      }
+      const list = li.parentElement!;
+      if (list.tagName !== tag) {
+        const l = document.createElement(tag.toLowerCase());
+        l.append(...Array.from(list.childNodes));
+        list.replaceWith(l);
+      }
+    }
+  });
+  return true;
+}
+
+/** the to-do box after (or before) one, round to the first; hidden ones (folded sections) are left out */
+export function nextBox(root: HTMLElement, box: HTMLInputElement, back = false, shown: (b: HTMLElement) => boolean = (b) => !!b.offsetParent): HTMLInputElement | null {
+  const all = Array.from(root.querySelectorAll<HTMLInputElement>('li input[type=checkbox]')).filter((b) => b === box || shown(b));
+  const i = all.indexOf(box);
+  return i < 0 || all.length < 2 ? null : all[(i + (back ? -1 : 1) + all.length) % all.length];
 }
