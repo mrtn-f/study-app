@@ -134,7 +134,7 @@ export function CardWheel({
     const need = Math.max(0, ...list.map((e) => textWidth(e.group?.group.title ?? e.deck!.title, fonts.current) + (e.group ? 58 : 24) + (dueOf({ group: e.group?.group, deck: e.deck }) ? 34 : 0)));
     return Math.round(clamp(need, 140, ring ? 290 : 176));
   });
-  const out = room.reduce<number[]>((o, w) => [...o, o[o.length - 1] + w + 34], [0]);
+  const out = room.reduce<number[]>((o, w) => [...o, o[o.length - 1] + w + 46], [0]);
   rings.forEach(({ id, list, from }, ring) => {
     if (!list.length) return;
     const gap = clamp((H - 12) / list.length, 34, 46);
@@ -153,15 +153,16 @@ export function CardWheel({
   // the rings slid under a resting pointer: what it now happens to be on needs a moment longer
   useEffect(() => void (aim.current.calm = performance.now() + 500), [shift]);
 
-  // the lines run from the end of a folder's name to what is inside; names are as wide as their text
+  // the lines run from the end of a folder's name, clear of the names around it, to what is inside in sight
   useLayoutEffect(() => {
     const names = stage.current!.querySelectorAll<HTMLElement>('.cw-node');
     const width = new Map([...names].map((n) => [n.dataset.key!, n.offsetWidth]));
     svg.current!.querySelectorAll<SVGPathElement>('.cw-line').forEach((l) => {
-      const [x1, y1, x2, y2] = l.dataset.at!.split(' ').map(Number);
+      const [x1, y1, x2, y2, clear] = l.dataset.at!.split(' ').map(Number);
       const a = x1 + (width.get(l.dataset.from!) ?? 120) - 3;
-      const m = (a + x2) / 2;
-      l.setAttribute('d', `M${a} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
+      const b = Math.min(x2 - 20, Math.max(a, clear));
+      const m = (b + x2) / 2;
+      l.setAttribute('d', `M${a} ${y1}H${b}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
     });
   });
 
@@ -329,10 +330,10 @@ export function CardWheel({
               <path key={ring} className="cw-ring" d={`M${x(ring, 0) - 10} 0A${RADIUS + out[ring]} ${RADIUS + out[ring]} 0 0 1 ${x(ring, H) - 10} ${H}`} />
             ))}
             {spots
-              .filter((s) => s.from)
+              .filter((s) => s.from && s.y > 0 && s.y < H)
               .map((s) => {
                 const f = spots.find((q) => q.id === s.from!.group.id && q.ring === s.ring - 1)!;
-                return <path key={`${s.ring}:${s.id}`} className={`cw-line ${way.includes(s.group!) ? 'hot' : ''}`} style={{ ['--c' as string]: s.group?.group.color } as CSSProperties} data-from={`${f.ring}:${f.id}`} data-at={`${f.x} ${f.y} ${s.x} ${s.y}`} />;
+                return <path key={`${s.ring}:${s.id}`} className={`cw-line ${way.includes(s.group!) ? 'hot' : ''}`} style={{ ['--c' as string]: s.group?.group.color } as CSSProperties} data-from={`${f.ring}:${f.id}`} data-at={`${f.x} ${f.y} ${s.x} ${s.y} ${x(f.ring, H / 2) + room[f.ring]}`} />;
               })}
           </g>
         </svg>

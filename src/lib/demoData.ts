@@ -281,6 +281,15 @@ const MORE_SETS: [string, string, [string, string][]][] = [
   ['Driving licence', 'Road signs', [['Octagon', 'Stop']]],
 ];
 
+/** many sets with one placeholder card (every fourth is empty), to see how the pages cope: superset path, how many sets, inactive */
+const SCALE_SETS: [string, number, boolean?][] = [
+  ...Array.from({ length: 12 }, (_, i): [string, number] => [`Scale test / Topic ${i + 1}`, 8]),
+  ['Scale test / 40 sets in one folder', 40],
+  ['Scale test / Deep / Level 2 / Level 3 / Level 4 / Level 5 / Level 6 / Level 7', 3],
+  ['Scale test / A folder with quite a long name to see where it is cut off', 4],
+  ...Array.from({ length: 6 }, (_, i): [string, number, boolean] => [`Scale test, inactive / Term ${i + 1}`, 10, true]),
+];
+
 const DEMO_QUIZ = `---
 deck: Eigenvalues · lecture 4
 ---
@@ -434,13 +443,19 @@ export function demoDataset(): Dataset {
   base.items = base.items.map((i) => (i.id === pdf.id ? { ...i, uniTasks: [uniTasks[0]] } : i));
   const past = demoHistory(now, { es, bio: bioG, la: laG });
   const out: Dataset = { ...base, uniTasks, deckGroups, quizSets, quizzes, bin, decks: [...decks, ...past.decks], cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards, ...past.cards], reviews: past.reviews };
-  return MORE_SETS.reduce((d, [path, title, qa]) => {
+  // caught up: only what was due before stays due
+  const later = { seenAt: now - 5 * 864e5, srs: { due: now + 6 * 864e5, interval: 11, ease: 2.5, reps: 3, lapses: 0, last: now - 5 * 864e5 } };
+  const add = (d: Dataset, path: string, title: string, qa: [string, string][], inactive?: boolean): Dataset => {
     const at = ensureGroupPath(d, path);
     const more = importParsed(at.d, parseCardMarkdown(`---\ndeck: ${title}\n---\n\n${qa.map(([f, b]) => `## Q: ${f}\nA: ${b}\n`).join('\n')}`), { groupId: at.id!, origin: 'Workshop' });
-    // caught up: only what was due before stays due
-    const cards = more.cards.map((c) => ({ ...c, seenAt: now - 5 * 864e5, srs: { due: now + 6 * 864e5, interval: 11, ease: 2.5, reps: 3, lapses: 0, last: now - 5 * 864e5 } }));
-    return { ...at.d, decks: [...at.d.decks, more.deck], cards: [...at.d.cards, ...cards] };
-  }, out);
+    return { ...at.d, decks: [...at.d.decks, { ...more.deck, inactive }], cards: [...at.d.cards, ...more.cards.map((c) => ({ ...c, ...later }))] };
+  };
+  const full = MORE_SETS.reduce((d, [path, title, qa]) => add(d, path, title, qa), out);
+  return SCALE_SETS.reduce((d, [path, n, inactive]) => {
+    const name = path.split(' / ').pop()!;
+    for (let i = 1; i <= n; i++) d = add(d, path, name.length < 10 ? `${name}, set ${i}` : `Set ${i}`, i % 4 ? [['Placeholder', 'Placeholder']] : [], inactive);
+    return d;
+  }, full);
 }
 
 /* ------------------------------------------------------------------ a note with pictures (inline + a gallery) */
