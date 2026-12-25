@@ -51,7 +51,7 @@ last pages, cards due + up next). `ui['home.style']` ('' = the design's own), pi
 one bar on the left holds menu and tree (`components/BoldShell.tsx`; the trees are design C's), the page goes edge to edge. The bar collapses to 76 px
 by itself (icons, due badges, folders as three letters: `shortName`) and opens over the page while pointed at or focused; the switch "Auto collapse" at its
 bottom keeps it open instead (`ui['bold.collapse']`). The tree reaches the bar's edge, so its scroll bar runs along it. No file icons or kinds in its tree, file names stand further in than their folder (`--d` = depth).
-Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK) are printed in Archivo Black; the explorer is titled "Explorer" and shows only names.
+Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK; on Home NOTE for one from the Notes space) are printed in Archivo Black; the explorer is titled "Explorer" and shows only names.
 Options (Settings → Design, ⌘K, off by default): **Colour accents** (`ui['bold.accents']`, `html[data-accents]`: folder / collection dots and stacks, tinted kind words)
 and **Moving metal** (`ui['bold.metal']`, `html[data-metal]`: the open page's ring and "+ New" are `Liquid`, main buttons, ticks, switches and selected rows a CSS shimmer;
 silver, or the light's own colours with accents on; still with reduced motion).
@@ -356,7 +356,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   the explorer fills the rest of the page and scrolls inside its dashed outline.
 - **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
   shared with the connector's `library_organize`): one bar: breadcrumb (drop target), search in the middle, sort, view
-  and one + (page, notebook, folder, import) at the right; list / grid / large previews like the Bin (`ui['fx.view']`, `fx.sort`). One click
+  and one + (page, notebook, folder, import) at the right; list / icons / previews (`ui['fx.view']`, `fx.sort`; `FileShapes.tsx`, `styles/shapes.css`: folders in
+  their colour, sheets with the file's kind; in the previews first pages in their own shape and folders with up to three pages sticking out). One click
   opens a folder (⌘-click / right-click selects it), a double-click a file. The folder shown is component state, so
   leaving the Library returns it to the top. The file window has a faint dashed outline (accent while dragging onto it).
   Search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V, ⌘D duplicate ("… copy" names), drag

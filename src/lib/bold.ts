@@ -12,8 +12,8 @@ export const BOLD_METAL = 'bold.metal';
 
 export const autoCollapse = (ui: Record<string, string>) => ui[BOLD_COLLAPSE] !== '0';
 
-/** PDF, FILE (a page), NOTEBOOK, IMAGE … */
-export const kindWord = (k: ItemKind): string => (k === 'note' ? 'FILE' : k.toUpperCase());
+/** PDF, FILE (a Library page), NOTE (from the Notes space), NOTEBOOK, IMAGE … */
+export const kindWord = (k: ItemKind, inNotes = false): string => (k !== 'note' ? k.toUpperCase() : inNotes ? 'NOTE' : 'FILE');
 
 /** a folder in the slim bar: its first three letters or numbers */
 export const shortName = (name: string): string =>

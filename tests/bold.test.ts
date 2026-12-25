@@ -11,6 +11,7 @@ describe('design B · Bold', () => {
   });
   it('names a file by its kind and collapses unless switched off', () => {
     expect([kindWord('pdf'), kindWord('note'), kindWord('notebook')]).toEqual(['PDF', 'FILE', 'NOTEBOOK']);
+    expect([kindWord('note', true), kindWord('pdf', true)]).toEqual(['NOTE', 'PDF']);
     expect(autoCollapse({})).toBe(true);
     expect(autoCollapse({ 'bold.collapse': '0' })).toBe(false);
   });

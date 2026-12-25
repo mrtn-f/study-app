@@ -97,7 +97,9 @@
 .kword { flex: none; font-family: var(--fat); font-size: 26px; line-height: 1; letter-spacing: -0.045em; color: var(--text); }
 .file-tile .kword { margin-bottom: auto; }
 .lr-row .kword { width: 108px; font-size: 15px; letter-spacing: -0.03em; }
-.fx-row .kword { width: 108px; font-size: 15px; letter-spacing: -0.03em; }
+.fx-row .kword, .shell.bold .fx-row .c-name > .fx-ico { width: 116px; }
+.shell.bold .fx-row .c-name > .fx-ico { justify-content: start; }
+.fx-row .kword { font-size: 17px; letter-spacing: -0.03em; }
 .fx-tile .kword { font-size: 17px; }
 
 /* ------------------------------------------------------------------ Cards: the number due, printed large; rows start with the number of cards */
@@ -122,6 +124,7 @@
 /* ------------------------------------------------------------------ colour accents (off = greys only) */
 :root[data-accents='off'] .shell.bold :is(.tr, .fx-crumb, .ph-meta, .cl-meta, .os-row) .dot { display: none; }
 :root[data-accents='off'] .shell.bold .fx-ico.folder { color: var(--muted) !important; }
+:root[data-accents='off'] .shell.bold .fd { --fc: color-mix(in srgb, var(--text) 42%, var(--stage-solid)) !important; }
 :root[data-accents='off'] .shell.bold .cstack { --cc: var(--muted) !important; }
 :root[data-accents='on'] .kword.k-pdf { color: color-mix(in srgb, #ff6a5a 72%, var(--text)); }
 :root[data-accents='on'] .kword.k-note { color: color-mix(in srgb, #7f9cff 72%, var(--text)); }
