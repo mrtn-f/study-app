@@ -89,7 +89,7 @@ Organising: put new sets where they belong — pass "superset" (a path like "Uni
 if missing) to flashcards_import_set, or move sets later with flashcards_organize. Sets the user is not studying right
 now can be made inactive (they stay out of "Review all"). The app's Flashcards page lists the sets that are due now on top,
 then the Active or the Inactive sets as piles with a wheel of the supersets beside them (pointing at one fans out what is
-inside; supersets mixing active and inactive sets are skipped there), so keep superset names short; a click on a set lays out its cards for editing. Its Stats button shows how reviewing
+inside; supersets mixing active and inactive sets are skipped there unless the page's Smart filter is off), so keep superset names short; a click on a set lays out its cards for editing. Its Stats button shows how reviewing
 goes; flashcards_stats gives you the same numbers (remembered, streak, stages, weakest sets, hardest cards): use it to
 answer "how am I doing?" and to decide which cards to rewrite or quiz on. Quizzes are shown
 by topic = the Library folder of their documents, so link quizzes to their documents.
