@@ -42,7 +42,7 @@ import { NoteImportHost } from './components/notes/ImportNotes';
 import { queueFor } from './lib/derived';
 import { BundleExportHost } from './components/BundleExport';
 import { UniLinkHost, UniSync } from './components/ReviewStatus';
-import { DEMO } from './demo';
+import { DEMO, DEMO_DATA } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design } from './types';
@@ -255,7 +255,7 @@ function DemoBar() {
   ];
   const reset = () => {
     try {
-      localStorage.removeItem('mystudy-demo/data');
+      localStorage.removeItem(DEMO_DATA);
       localStorage.removeItem('mystudy/workspace');
       sessionStorage.removeItem('mystudy/page');
     } catch {

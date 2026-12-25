@@ -43,7 +43,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Local API (Vite middleware + Mac app) | `server/api.ts`, `server/store.ts` (file I/O, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
 | Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/ids.ts` |
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
-| Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts`, `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
+| Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts` (`SCALE_SETS` = 203 placeholder sets), `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
 | Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts`, `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |
 | Bin | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx` |
@@ -64,7 +64,8 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Share button + document menu of Library documents, Export… (one window per kind) | `components/DocButtons.tsx`, `DocMenu.tsx`, `notes/ShareMenu.tsx`, `openExport.ts`, `lib/reveal.ts` (Show in navigator) |
 | Button box top right of documents (fold, drag buttons) | `components/ToolBox.tsx`, `lib/toolbox.ts` (every top-bar button id), `styles/toolbox.css` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
-| Cards page (due now, piles / list, folder bar, tree, search; look per design in `bold.css`, `ribbed.css`) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css` |
+| Cards page (due now, piles / list, active / inactive, search; look per design in `bold.css`, `ribbed.css`) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css` |
+| Folder wheel on the Cards page (supersets fan out on hover, automatic folders) | `components/CardWheel.tsx`, `folderTree` in `lib/supersets.ts`, `styles/wheel.css` |
 | Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
 | Quizzes page, review / quiz sessions (column beside the card) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx`, `CardView.tsx` |
 | Settings | `src/pages/Settings.tsx`, `src/lib/settingsIndex.ts`; open with `openSettings(c, id)` (commands.ts) |
@@ -73,7 +74,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Themes / designs | `lib/themes.ts` (`THEMES`, `applyTheme`, `settingsFrom`), `lib/palette.ts`, `styles/themes.css`, `styles/designs.css` |
 | Logos / app icon | `lib/logos.ts`, `lib/tintedLogos.ts`, `components/AppLogo.tsx`, `src/assets/logos/`, `build/app-icons/` |
 | Toasts, confirm, icons | `components/Toast.tsx`, `Confirm.tsx` (`confirmDialog`), `notes/Confirm.tsx` (`confirmNote`), `Icon.tsx` |
-| Styles | `styles/base.css`, `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css`, `piles.css` |
+| Styles | `styles/base.css`, `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css`, `piles.css`, `wheel.css` |
 
 ## Documents
 

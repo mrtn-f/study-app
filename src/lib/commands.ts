@@ -9,7 +9,7 @@ import type { Dataset, Design } from '../types';
 import { HOMES, homeStyle, withHome } from './home';
 import { THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
-import { CARDS_VIEW, cardsView, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
+import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
@@ -815,6 +815,39 @@ export const ACTIONS: Action[] = [
     keywords: 'flashcards sets view layout rows grid',
     run: (c) => {
       c.setUi(CARDS_VIEW, cardsView(c.data.settings) === 'list' ? 'piles' : 'list');
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'cards-side',
+    title: 'Cards: active or inactive sets',
+    hint: 'Switch between the sets you study and the ones put aside',
+    icon: 'eye',
+    keywords: 'flashcards sets archive old hidden show',
+    run: (c) => {
+      c.setUi(CARDS_SIDE, c.data.settings.ui[CARDS_SIDE] === 'off' ? '' : 'off');
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'cards-wheel',
+    title: 'Cards: show or hide the folder wheel',
+    hint: 'Point at a superset and what is inside fans out',
+    icon: 'layers',
+    keywords: 'flashcards supersets folders tree navigation explorer',
+    run: (c) => {
+      c.setUi(CARDS_WHEEL, cardsWheel(c.data.settings.ui) ? '0' : '1');
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'cards-auto-folders',
+    title: 'Cards: automatic folders on or off',
+    hint: 'On: the wheel skips supersets that mix active and inactive sets',
+    icon: 'layers',
+    keywords: 'flashcards supersets sorting wheel automatic folders',
+    run: (c) => {
+      c.setUi(CARDS_AUTO, cardsAuto(c.data.settings.ui) ? '0' : '1');
       c.nav.go('flashcards');
     },
   },

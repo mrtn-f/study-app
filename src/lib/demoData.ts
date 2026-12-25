@@ -4,6 +4,7 @@
  * src/store.tsx), which keeps it in memory only — never saved, synced or seen by the Claude connector — and by the
  * browser preview build (`npm run build:demo`, src/demo.ts). Files uploaded while demo mode is on stay in memory too.
  */
+import { ensureGroupPath } from './supersets';
 import { seedDataset } from './seed';
 import { parseCardMarkdown } from './cardFormat';
 import { importParsed } from './importers';
@@ -251,6 +252,44 @@ A: la manzana
 A: el pan
 `;
 
+/** small sets that give the folder wheel something to fan out: superset path, set, [question, answer] */
+const MORE_SETS: [string, string, [string, string][]][] = [
+  ['Languages / Chinese / HSK 1', 'Measure words', [['one book', '一本书'], ['two cups of tea', '两杯茶'], ['three people', '三个人']]],
+  ['Languages / Chinese / HSK 1', 'Everyday characters', [['人', 'person'], ['水', 'water'], ['火', 'fire'], ['山', 'mountain']]],
+  ['Languages / Chinese / HSK 2', 'Particles', [['了', 'a finished action'], ['过', 'an experience']]],
+  ['Languages / Chinese', 'Radicals', [['氵', 'water'], ['木', 'tree'], ['口', 'mouth']]],
+  ['General / Geography', 'Capitals', [['Portugal', 'Lisbon'], ['Kenya', 'Nairobi'], ['Peru', 'Lima'], ['Vietnam', 'Hanoi']]],
+  ['General / Geography', 'Rivers', [['Budapest', 'the Danube'], ['Cologne', 'the Rhine']]],
+  ['General / Music theory', 'Intervals', [['C to G', 'a perfect fifth'], ['C to E', 'a major third']]],
+  // deep: more rings than fit beside each other
+  ['General / Geography / Europe / Western Europe / France / Regions', 'Wine regions of France', [['Médoc', 'Bordeaux'], ['Chablis', 'Burgundy']]],
+  ['General / Geography / Europe / Western Europe / France / Regions', 'Départements in the south', [['13', 'Bouches-du-Rhône'], ['06', 'Alpes-Maritimes']]],
+  ['General / Geography / Europe / Western Europe / France', 'French cities', [['Capital of Brittany', 'Rennes']]],
+  ['General / Geography / Europe / Western Europe', 'Languages of Western Europe', [['Luxembourg', 'Luxembourgish, French, German']]],
+  ['General / Geography / Europe', 'European mountain ranges', [['Spain and France', 'the Pyrenees']]],
+  // full: a ring that has to turn
+  ...['Family', 'Food', 'Weather', 'Colours', 'Numbers', 'Time', 'Body', 'Clothes', 'Transport', 'School', 'Work', 'Animals', 'House', 'Hobbies', 'Shopping', 'Directions'].map((t): [string, string, [string, string][]] => ['Languages / Chinese / HSK 3', `HSK 3: ${t}`, [[`${t} words`, 'see the word list']]]),
+  // more at the top
+  ['Programming / Python', 'Python basics', [['A list', '[1, 2, 3]'], ['A dict', "{'a': 1}"]]],
+  ['Programming / Python', 'Comprehensions', [['Squares below 10', '[n * n for n in range(10)]']]],
+  ['Programming / Algorithms', 'Sorting', [['Merge sort, worst case', 'O(n log n)']]],
+  ['Programming / Algorithms', 'Graphs', [['Shortest path, no negative edges', 'Dijkstra']]],
+  ['Medicine / Anatomy', 'Bones of the hand', [['How many carpal bones?', '8']]],
+  ['Medicine / Anatomy', 'Muscles', [['Bends the elbow', 'biceps brachii']]],
+  ['History', 'Roman emperors', [['The first one', 'Augustus']]],
+  ['Law / Contract law', 'Formation of a contract', [['Two things it takes', 'offer and acceptance']]],
+  ['Driving licence', 'Road signs', [['Octagon', 'Stop']]],
+];
+
+/** many sets with one placeholder card (every fourth is empty), to see how the pages cope: superset path, how many sets, inactive */
+const SCALE_SETS: [string, number, boolean?][] = [
+  ...Array.from({ length: 12 }, (_, i): [string, number] => [`Scale test / Topic ${i + 1}`, 8]),
+  ['Scale test / 40 sets in one folder', 40],
+  ['Scale test / Deep / Level 2 / Level 3 / Level 4 / Level 5 / Level 6 / Level 7', 3],
+  ['Scale test / A folder with quite a long name to see where it is cut off', 4],
+  ...Array.from({ length: 6 }, (_, i): [string, number, boolean] => [`Scale test, inactive / Term ${i + 1}`, 10, true]),
+];
+
 const DEMO_QUIZ = `---
 deck: Eigenvalues · lecture 4
 ---
@@ -403,7 +442,20 @@ export function demoDataset(): Dataset {
   ];
   base.items = base.items.map((i) => (i.id === pdf.id ? { ...i, uniTasks: [uniTasks[0]] } : i));
   const past = demoHistory(now, { es, bio: bioG, la: laG });
-  return { ...base, uniTasks, deckGroups, quizSets, quizzes, bin, decks: [...decks, ...past.decks], cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards, ...past.cards], reviews: past.reviews };
+  const out: Dataset = { ...base, uniTasks, deckGroups, quizSets, quizzes, bin, decks: [...decks, ...past.decks], cards: [...base.cards, ...learned, ...verbs.cards, ...food.cards, ...past.cards], reviews: past.reviews };
+  // caught up: only what was due before stays due
+  const later = { seenAt: now - 5 * 864e5, srs: { due: now + 6 * 864e5, interval: 11, ease: 2.5, reps: 3, lapses: 0, last: now - 5 * 864e5 } };
+  const add = (d: Dataset, path: string, title: string, qa: [string, string][], inactive?: boolean): Dataset => {
+    const at = ensureGroupPath(d, path);
+    const more = importParsed(at.d, parseCardMarkdown(`---\ndeck: ${title}\n---\n\n${qa.map(([f, b]) => `## Q: ${f}\nA: ${b}\n`).join('\n')}`), { groupId: at.id!, origin: 'Workshop' });
+    return { ...at.d, decks: [...at.d.decks, { ...more.deck, inactive }], cards: [...at.d.cards, ...more.cards.map((c) => ({ ...c, ...later }))] };
+  };
+  const full = MORE_SETS.reduce((d, [path, title, qa]) => add(d, path, title, qa), out);
+  return SCALE_SETS.reduce((d, [path, n, inactive]) => {
+    const name = path.split(' / ').pop()!;
+    for (let i = 1; i <= n; i++) d = add(d, path, name.length < 10 ? `${name}, set ${i}` : `Set ${i}`, i % 4 ? [['Placeholder', 'Placeholder']] : [], inactive);
+    return d;
+  }, full);
 }
 
 /* ------------------------------------------------------------------ a note with pictures (inline + a gallery) */

@@ -567,15 +567,22 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`. `Deck.inactive` sets are left out of
   `''`, supersets and Up next; a superset is inactive when all its sets are (`groupAllInactive`).
 - **Cards page** (`pages/Flashcards.tsx`, `styles/piles.css`): one markup, a look per design. **Due now** on top: the active sets with cards due,
-  three in a row, most first, a click reviews one (A paper cards with the next question, B the number printed large (`bold.css`), C dark cards, the first with the ring of light
+  three in a row, most first, a click reviews one (A paper cards: name on top, next question below; B the number printed large with only the name beside it (`bold.css`); C dark cards with the question, the first with the ring of light
   (`ribbed.css`)); more than three: the knob (`useShelf('cards.due')`). Below one bar, then every active set in one grid, folder after folder (`pileRuns`, `tests/piles.test.ts`), as
-  piles or a list (`ui['cards.view']`, `cardsView` in lib/homePrefs.ts; B starts with the list; ⌘K "Cards: piles or list"). **Inactive** is one folded row (`ui['cards.inactiveOpen']`).
-  Click = the set's cards laid out; play on a pile / "n due" in a row = review. A set dropped on another joins its folder; on the active sets / the Inactive row it switches.
-- **Getting around:** A shows folder chips (All › the way to the open superset › the supersets inside, or its neighbours at the end of a branch), B and C "All sets › superset" (their
-  sidebar has the folders); the tree button lists every superset. `ui['cards.group']` narrows page, Review and Stats. "Find a set or a card" (`/`) matches set and superset names and,
-  from two letters on, the text of the cards (`cardHits`; the pile then shows the card found); ↵ opens the first. Bar and tree take dropped sets / supersets. ⋯ beside the open
+  piles or a list (`ui['cards.view']`, `cardsView` in lib/homePrefs.ts; B starts with the list; ⌘K "Cards: piles or list"). **Active / Inactive** in the bar switches the side
+  (`ui['cards.side']` = 'off'; an open superset with sets on one side only shows that one). Due now always holds every due set, so nothing moves when a superset is opened.
+  Click = the set's cards laid out; play on a pile / "n due" in a row = review. A set dropped on another joins its folder; dropped on Active / Inactive it switches.
+- **Folder wheel** (`components/CardWheel.tsx`, `styles/wheel.css`): the supersets on a ring at the page's left edge, sticky beside the sets. Pointing at one fans out what is inside
+  on the next ring, over the sets, down to the sets themselves; a click shows a superset's sets beside the wheel, a click on a set opens its superset, scrolls to the set and lights it up (`find` in Flashcards.tsx; the next click opens it), the hub is all sets. The rest of the page darkens meanwhile. Rings are wider than names; deep ones slide the wheel left, and it is never taller than what is left of the window. Moving outwards
+  doesn't catch neighbours (`aim`: slower switch while the pointer goes right), a full ring turns with the scroll wheel, arrows / ↵ / Esc work, fingers tap once to fan and again to
+  show. Dragged sets and supersets open the rings and drop on any folder. Right-click = the usual menus; in Select a click picks. The button beside the name hides it (`ui['cards.wheel']`,
+  ⌘K); in a narrow window, on Stats and on phones the button opens it above. While searching it steps aside.
+- **Automatic folders** (`folderTree` in lib/supersets.ts, tested; `ui['cards.autoFolders']`, on; page's settings wheel or ⌘K): the wheel starts at the highest superset whose sets are all
+  on the shown side; mixed ones are skipped and what is in them moves up, except a mixed one without supersets inside, which keeps its sets of this side.
+- **Getting around:** the bar names the open superset (full path in its tooltip), the arrow before it goes one up. `ui['cards.group']` narrows page, Review and Stats. "Find a set or a card" (`/`)
+  matches set and superset names and, from two letters on, the text of the cards (`cardHits`; the pile then shows the card found), on both sides; ↵ opens the first. ⋯ beside the open
   superset: name and colour, options, remove. White + = a set or a superset; "+ New" also imports and asks Claude.
-- Select (icon): a click picks sets, or folders in the bar and the tree; Review then studies the selection. The wheel holds review options, export, card format.
+- Select (icon): a click picks sets, or folders on the wheel; Review then studies the selection. The wheel holds review options, export, card format.
 - **Stats** (button, ⌘K "Flashcard stats"; `CardStats.tsx`, `lib/cardStats.ts`, tested): for all sets or the open superset;
   remembered (first answer of a day to a card seen before, last 30 days against the 30 before), streak, learned (interval of
   3 weeks or more), stages, 26-week activity, recall per week and by time of day (needs 5 answers), reviews due in 14
