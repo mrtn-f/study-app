@@ -40,12 +40,13 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
 ## Designs and themes (Settings → Design)
 
 **Design = layout only, theme = colours only**; every theme works in every design.
-`settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it), `bold` (B, below) or `ribbed` (C, below). Design A has a start page toggle
-`settings.startStyle` = `cards` (start page **1**, default) | `sidebar` (start page **2**: own sidebar on the start page, no rail there; rail + file
-navigator elsewhere). Names shown to the user: designs **A / B / C**, start pages **1 / 2** (older notes say C2 for the old design B and B for start page 2). The old design B · Launcher (id `launcher`) is read as `bold`. An old stored `design: 'glass'` (the very first design B) is read as A + `sidebar` + theme `glass`
-(`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise). Set as `html[data-design]` / `html[data-start]`;
-layout variables and the start pages in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()`
-on them, tested), `src/pages/Start.tsx`. Shell per design in `src/App.tsx`.
+`settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it), `bold` (B, below) or `ribbed` (C, below). Shown to the user as **A / B / C**. Old values: `launcher` is read as `bold`, `glass` (the very first
+design B) as A + theme `glass`, `startStyle` (the old start pages 1 / 2) is dropped (`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise).
+Set as `html[data-design]`; layout variables in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()` on them, tested). Shell per design in `src/App.tsx`.
+**Home** (`pages/Home.tsx`, `lib/home.ts` pure + tested, `styles/home.css`): three pages, each usable in every design: **Panels** (A: the last pages large, then cards due,
+pinned notes or else the latest, up next), **Big number** (B: cards due printed large beside today's appointments, the last pages as cards) and **Day line** (C: today as a line, the
+last pages, cards due + up next). `ui['home.style']` ('' = the design's own), picked in Settings → Design → Home with live previews (`HomePreview` = the real page scaled down) or ⌘K
+"Home: …". Pages are `components/PagePreview.tsx` (the PDF page you stopped on, note text, notebook page with ink). Without MyCalendar B shows Up next instead of today and C leaves the line out.
 **Design B · Bold** (`settings.design = 'bold'`, Dec 2026, replaced B · Launcher; layout in `src/styles/bold.css`, comes with Espresso):
 one bar on the left holds menu and tree (`components/BoldShell.tsx`; the trees are design C's), the page goes edge to edge. The bar collapses to 76 px
 by itself (icons, due badges, folders as three letters: `shortName`) and opens over the page while pointed at or focused; the switch "Auto collapse" at its
@@ -53,7 +54,7 @@ bottom keeps it open instead (`ui['bold.collapse']`). The tree reaches the bar's
 Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK) are printed in Archivo Black; the explorer is titled "Explorer" and shows only names.
 Options (Settings → Design, ⌘K, off by default): **Colour accents** (`ui['bold.accents']`, `html[data-accents]`: folder / collection dots and stacks, tinted kind words)
 and **Moving metal** (`ui['bold.metal']`, `html[data-metal]`: the open page's ring and "+ New" are `Liquid`, main buttons, ticks, switches and selected rows a CSS shimmer;
-silver, or the light's own colours with accents on; still with reduced motion). Home is the old centred page (`StartC`) until its redesign is picked.
+silver, or the light's own colours with accents on; still with reduced motion).
 **Design C · Ribbed Glass** (`settings.design = 'ribbed'`, Dec 2026, from the "Ribbed Glass" draft; layout in `src/styles/ribbed.css`):
 one sidebar for everything (`components/SideShell.tsx`): Home, Library, Notes, Cards, Quizzes with due counts, below them a tree for the
 open page: files (Library, Home, Settings, Bin) and notes = `Navigator` with `embedded` (same drag, rename, menus; its find field is ⌘K
@@ -61,11 +62,9 @@ here), card sets (click = study, right-click = edit, options, active / inactive;
 keep the superset folders, each showing only its own sets), or the quizzes. The headings Active / Inactive and Ready / Later fold their section
 (`ui['cnav.shut.*']`, `ui['qnav.shut.*']`). Clicking the open page's row leads back to its overview. `ui['side.hidden']` hides it (sidebar button, ⌘K "Hide or
 show the sidebar"). Pages ask `useOneSidebar()` (`lib/oneSidebar.ts`) and then leave their own navigator out; the running session is
-shared there too (`useRunning`, `askSession`). **Home** (`pages/StartHome.tsx`): the last three documents as real pages
-(`components/PagePreview.tsx`: the PDF page you stopped on, note text, notebook page with ink; a page wider than high gets the wide place), cards due with
-sets, "Pick up again" (open quizzes, marked for review, due quizzes, older files). **Review**: one header line, card, ratings below, and a
+shared there too (`useRunning`, `askSession`). **Review**: one header line, card, ratings below, and a
 column on the right (from 1180 px): next cards before the answer, the source passage after it. **Moving light**
-(`components/Liquid.tsx`, WebGL, theme colours `--liq-1 … 4`) only in Home's Review ring and the review's progress bar; still with
+(`components/Liquid.tsx`, WebGL, theme colours `--liq-1 … 4`) only in the ring of the main button (`MainButton`: Home, Cards) and the review's progress bar; still with
 reduced motion, CSS gradient without WebGL. Picking C also puts its theme on (`withDesign`, the earlier theme comes back when you leave C with it still
 on). iPad / iPhone keep their own frames and get Home, the review and the colours.
 **Themes** (`settings.theme`, `THEMES` in `src/lib/themes.ts`, colours in `src/styles/themes.css`; unset = the design's own:
@@ -76,16 +75,16 @@ prefixed `--c-…`, and one "engine" block (`html[data-family='cal']`, `:where()
 our variables, so bringing one over = copy its palette block + a `THEMES` entry (`tests/themes.test.ts` checks both).
 `applyTheme` sets `data-theme`, `data-dark` (light type on the page), `data-cards` (dark flash cards), `data-family`,
 `data-draft`. Use `[data-dark]` / `[data-theme]` for colour tweaks, never `[data-design]`. ⌘K: "Theme: …", "Next colour
-theme", "Start page 1 / 2", design switches. Demo build: the preview bar has A1 / A2 / B / C + a theme menu.
+theme", "Home: …", design switches. Demo build: the preview bar has A / B / C + a theme menu.
 **App logo** (Settings → App logo, `ui['app.logo']`, `src/lib/logos.ts` + SVGs in `src/assets/logos/`, `components/AppLogo.tsx`):
 the approved μ logos (myStudy / mewStudy; **Calm μ `mu-calm` is the default**) or `classic` (the old book tile, in the
-theme's colours); shown in the A rail, the start page 2 sidebar, as the tab icon **and as the app icon**:
+theme's colours); shown in the A rail, as the tab icon **and as the app icon**:
 Mac Dock + Finder (`electron/appIcon.ts` reads the logo from the data file at launch and on every change, PNGs in
 `build/app-icons/` shipped as extraResources), iPad / iPhone home screen (alternate icons `AppIcon-<id>.appiconset`,
 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS`, `src/native/appIcon.ts` → `AppIconBridge` in SceneDelegate.swift).
 The main icons (`build/icon.*`, `AppIcon`) are the default logo; the old ones are `build/icon*-classic.svg`. **After
 adding or changing a logo run `node scripts/app-icons.mjs`** (Playwright's Chromium) to make all icon pictures.
-At the top left (`LogoMark`: A rail, start page 2 sidebar) every μ logo is redrawn in the theme's logo tile colours
+At the top left (`LogoMark`: A rail) every μ logo is redrawn in the theme's logo tile colours
 `--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`, light colours →
 see-through ink, Night μ / μ flashcards cut out with masks); the picker, tab icon and app icons keep the originals. A new
 logo file needs an entry there too.
@@ -94,13 +93,12 @@ logo file needs an entry there too.
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
 A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
 note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
-Start page 2: moving between the
-start page and the rest morphs the sidebar into the rail (View Transitions, `show()` in nav.tsx, names in features.css).
+
 
 ## Search + actions (⌘K)
 
 - One search for every design: `src/components/Search.tsx` (`SearchBox`: the field on design B's Home, and the ⌘K spotlight
-  everywhere else; Search buttons in the rail, the start page 2 sidebar and the bars of B and C). Ranking + filters in
+  everywhere else; Search buttons in the rail and the bars of B and C). Ranking + filters in
   `src/lib/search.ts`: All / Pages / Files / Sets / Actions, Tab / ⇧Tab cycle, ⌥1–5 pick one, `>` prefix = actions. The star on an action row
   makes it a favourite. Actions that act on the editor in use (inline math, math block, highlight) go through
   `src/lib/editorBus.ts`.
@@ -562,18 +560,16 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   can be studied: review **scopes** are `''` (all active sets), `'sel'` (the quick selection, `ui['cards.pick']`),
   `'g:<id>'` (a superset and everything below it) or a set id — `queueFor(d, scope)`. `Deck.inactive` sets are left out of
   `''`, supersets and Up next; a superset is inactive when all its sets are (`groupAllInactive`).
-- **Start page** (`pages/Flashcards.tsx`, `styles/piles.css`): each set is a pile (thicker with more cards, the next due card
-  on top, a coloured tab with the due count). **Due now** on top: the active sets with cards due, most first, a click
-  reviews one. Then **Active** and **Inactive**, each two rows, or with the knob a two-row box that scrolls (`ShelfBox` of the
-  Notes screen, `useShelf('cards.active' | 'cards.inactive' | 'cards.due')`). In both the sets follow each other folder by
-  folder (`pileRuns`, `tests/piles.test.ts`), the first of a folder carries its path. Dropping a set on a section switches
-  it, on a pile also moves it into that folder. Searching shows all rows. Click a pile = its cards laid out, its play button
-  (hover) = review.
-- **Getting around:** the folder bar (All › the way to the open superset › the supersets inside, or its neighbours at the end
-  of a branch; `ui['cards.group']` narrows page, Review and Stats), its tree button (every superset at once), "Find a set"
-  (`/`, narrows the piles by set or superset name, ↵ opens the first). Path labels open their superset. Bar and tree take
-  dropped sets / supersets. Name and colour are edited in the heading of the open superset (⋯ → Name and colour).
-- "Select sets" (⋯): a click picks piles, paths or folders in the bar; Review then studies the selection.
+- **Cards page** (`pages/Flashcards.tsx`, `styles/piles.css`): one markup, a look per design. **Due now** on top: the active sets with cards due,
+  three in a row, most first, a click reviews one (A paper cards with the next question, B the number printed large (`bold.css`), C dark cards, the first with the ring of light
+  (`ribbed.css`)); more than three: the knob (`useShelf('cards.due')`). Below one bar, then every active set in one grid, folder after folder (`pileRuns`, `tests/piles.test.ts`), as
+  piles or a list (`ui['cards.view']`, `cardsView` in lib/homePrefs.ts; B starts with the list; ⌘K "Cards: piles or list"). **Inactive** is one folded row (`ui['cards.inactiveOpen']`).
+  Click = the set's cards laid out; play on a pile / "n due" in a row = review. A set dropped on another joins its folder; on the active sets / the Inactive row it switches.
+- **Getting around:** A shows folder chips (All › the way to the open superset › the supersets inside, or its neighbours at the end of a branch), B and C "All sets › superset" (their
+  sidebar has the folders); the tree button lists every superset. `ui['cards.group']` narrows page, Review and Stats. "Find a set or a card" (`/`) matches set and superset names and,
+  from two letters on, the text of the cards (`cardHits`; the pile then shows the card found); ↵ opens the first. Bar and tree take dropped sets / supersets. ⋯ beside the open
+  superset: name and colour, options, remove. White + = a set or a superset; "+ New" also imports and asks Claude.
+- Select (icon): a click picks sets, or folders in the bar and the tree; Review then studies the selection. The wheel holds review options, export, card format.
 - **Stats** (button, ⌘K "Flashcard stats"; `CardStats.tsx`, `lib/cardStats.ts`, tested): for all sets or the open superset;
   remembered (first answer of a day to a card seen before, last 30 days against the 30 before), streak, learned (interval of
   3 weeks or more), stages, 26-week activity, recall per week and by time of day (needs 5 answers), reviews due in 14

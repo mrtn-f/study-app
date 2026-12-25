@@ -46,7 +46,7 @@ const HISTORY_KEY = 'mystudy/find-history';
 /** toolbars at the top of a view: the bar opens below them */
 const TOOLBARS = '.view-toolbar, .ne-bar, .qn-head, .nb-objbar';
 /** focus / clicks here don't pick what ⌘F searches (the bar itself, the ⌘K search, dialogs) */
-const SKIP_FROM = '.findbar, .spotlight, .spotlight-box, .sc-search-wrap, [role="dialog"]';
+const SKIP_FROM = '.findbar, .spotlight, .spotlight-box, [role="dialog"]';
 
 // ---------- outside API (⌘K actions) ----------
 

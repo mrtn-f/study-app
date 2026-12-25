@@ -42,16 +42,17 @@ export const THEMES: ThemeDef[] = [
   { id: 'ember', name: 'Ember', dark: true, darkCards: true, cal: true, draft: true, preview: ['#b7d3c8', '#24282c', '#ffb347', '#ff6b5e'], blurb: 'Charcoal panels, glowing amber' },
 ];
 
-/** settings with defaults; the old design B ('glass') becomes design A with B's start page and the Glass theme */
+/** settings with defaults; the very first design B ('glass') becomes design A with the Glass theme */
 export function settingsFrom(base: Settings, s: Partial<Settings> | undefined): Settings {
   const out: Settings = { ...base, ...(s ?? {}), ui: { ...(s?.ui ?? {}) } };
   const design = out.design as string;
   if (design === 'glass') {
     out.design = 'dusk';
-    out.startStyle = out.startStyle ?? 'sidebar';
     out.theme = out.theme ?? 'glass';
   } else if (design === 'launcher') out.design = 'bold'; // the old B, replaced Dec 2026
   else if (design !== 'dusk' && design !== 'bold' && design !== 'ribbed') out.design = 'dusk';
+  // design A's two old start pages: Home is ui 'home.style' now (lib/home.ts)
+  delete (out as { startStyle?: string }).startStyle;
   return out;
 }
 

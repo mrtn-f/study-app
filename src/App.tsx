@@ -1,18 +1,17 @@
 /*
  * The app shell. The design (settings.design, layout only) picks the frame; the theme (settings.theme, lib/themes.ts)
  * only the colours:
- *   dusk      A · Rail: rail on the left + rounded stage. Start page A (cards) or, with settings.startStyle 'sidebar',
- *             B: the start page has its own sidebar (no rail) that morphs into the rail on the other pages
+ *   dusk      A · Rail: rail on the left + rounded stage
  *   bold      B · Bold: one sidebar for pages and files that can collapse by itself (components/BoldShell.tsx), edge to
  *             edge, fat type; colour accents and moving metal are options (ui 'bold.accents', 'bold.metal')
  *   ribbed    C · Ribbed Glass: one sidebar for pages, files, notes and sets (components/SideShell.tsx)
+ * Home (pages/Home.tsx) has three layouts of its own that work in every design.
  */
 import { useEffect, useRef } from 'react';
 import { useStore } from './store';
 import { NavProvider, sectionOf, useNav, type Page } from './nav';
 import { Icon } from './components/Icon';
-import { StartA, StartB, StartC } from './pages/Start';
-import { StartD } from './pages/StartHome';
+import { HomePage } from './pages/Home';
 import { SideShell } from './components/SideShell';
 import { BoldShell } from './components/BoldShell';
 import { BOLD_ACCENTS, BOLD_METAL } from './lib/bold';
@@ -46,7 +45,7 @@ import { UniLinkHost, UniSync } from './components/ReviewStatus';
 import { DEMO } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
-import type { Design, StartStyle } from './types';
+import type { Design } from './types';
 import { THEMES, applyTheme, themeOf, withDesign } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 import { FindBar } from './components/FindBar';
@@ -86,7 +85,7 @@ export function App() {
 }
 
 export const RAIL: { page: Page; label: string; icon: string }[] = [
-  { page: 'start', label: 'Start', icon: 'home' },
+  { page: 'start', label: 'Home', icon: 'home' },
   { page: 'library', label: 'Library', icon: 'folder' },
   { page: 'pages', label: 'Notes', icon: 'page' },
   { page: 'flashcards', label: 'Cards', icon: 'cards' },
@@ -97,12 +96,10 @@ function Shell() {
   const { data } = useStore();
   const nav = useNav();
   const design = data.settings.design;
-  const startStyle: StartStyle = design === 'dusk' ? (data.settings.startStyle ?? 'cards') : 'cards';
   const theme = themeOf(data.settings).id;
   useEffect(() => {
     document.documentElement.dataset.design = design;
-    document.documentElement.dataset.start = startStyle;
-  }, [design, startStyle]);
+  }, [design]);
   // design B's two options: colour accents, moving metal on buttons and selection marks
   const accents = design === 'bold' ? (data.settings.ui[BOLD_ACCENTS] === '1' ? 'on' : 'off') : '';
   const metal = design === 'bold' && data.settings.ui[BOLD_METAL] === '1';
@@ -160,7 +157,7 @@ function Shell() {
     return () => window.removeEventListener('keydown', key);
   }, [nav]);
 
-  const page = <PageView page={nav.page} design={design} startStyle={startStyle} />;
+  const page = <PageView page={nav.page} />;
   const phone = usePhone();
   const tablet = useTablet();
   if (phone) return <PhoneShell rail={RAIL}>{page}</PhoneShell>;
@@ -169,19 +166,18 @@ function Shell() {
   if (design === 'bold') return <BoldShell>{page}</BoldShell>;
   if (design === 'ribbed') return <SideShell>{page}</SideShell>;
 
-  const bare = startStyle === 'sidebar' && nav.page === 'start';
   return (
-    <div className={`shell ${design} start-${startStyle} page-${nav.page}`}>
-      {!bare && <Rail />}
+    <div className={`shell ${design} page-${nav.page}`}>
+      <Rail />
       <main className="stage">{page}</main>
     </div>
   );
 }
 
-function PageView({ page, design, startStyle }: { page: Page; design: Design; startStyle: StartStyle }) {
+function PageView({ page }: { page: Page }) {
   return (
     <>
-      {page === 'start' && (design === 'bold' ? <StartC /> : design === 'ribbed' ? <StartD /> : startStyle === 'sidebar' ? <StartB /> : <StartA />)}
+      {page === 'start' && <HomePage />}
       {page === 'library' && <LibraryPage />}
       {page === 'pages' && <PagesPage />}
       {page === 'flashcards' && <PractisePage mode="flashcards" />}
@@ -252,13 +248,11 @@ function DemoModeBar() {
 function DemoBar() {
   const { data, update } = useStore();
   const s = data.settings;
-  const opts: [string, string, Partial<typeof s>][] = [
-    ['a', 'A1', { design: 'dusk', startStyle: 'cards' }],
-    ['b', 'A2', { design: 'dusk', startStyle: 'sidebar' }],
-    ['c', 'B', { design: 'bold' }],
-    ['d', 'C', { design: 'ribbed' }],
+  const opts: [Design, string][] = [
+    ['dusk', 'A'],
+    ['bold', 'B'],
+    ['ribbed', 'C'],
   ];
-  const on = s.design === 'ribbed' ? 'd' : s.design === 'bold' ? 'c' : s.startStyle === 'sidebar' ? 'b' : 'a';
   const reset = () => {
     try {
       localStorage.removeItem('mystudy-demo/data');
@@ -272,8 +266,8 @@ function DemoBar() {
   return (
     <div className="demo-bar" role="toolbar" aria-label="Preview">
       <span>Preview · sample data</span>
-      {opts.map(([id, label, patch]) => (
-        <button key={id} className={on === id ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: { ...withDesign(d.settings, patch.design!), ...patch } }))}>
+      {opts.map(([id, label]) => (
+        <button key={id} className={s.design === id ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: withDesign(d.settings, id) }))}>
           {label}
         </button>
       ))}

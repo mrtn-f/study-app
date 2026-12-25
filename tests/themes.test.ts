@@ -71,10 +71,10 @@ describe('design C · Ribbed Glass', () => {
 });
 
 describe('settings migration', () => {
-  it('turns the old design B into design A + start page B + the Glass theme', () => {
+  it('turns the old design B into design A + the Glass theme', () => {
     const s = settingsFrom(base, { design: 'glass' } as unknown as Partial<Settings>);
     expect(s.design).toBe('dusk');
-    expect(s.startStyle).toBe('sidebar');
+    expect('startStyle' in s).toBe(false);
     expect(s.theme).toBe('glass');
   });
 

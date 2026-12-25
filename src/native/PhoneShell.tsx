@@ -88,7 +88,7 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
       <main className="stage">{children}</main>
       <div className={`phone-dock ${mini ? 'mini' : ''}`}>
       <nav className="phone-tabs" aria-label="Sections">
-        {tab('start', 'Start', 'home')}
+        {tab('start', 'Home', 'home')}
         {tabs.map((r) => tab(r.page, r.label, r.icon))}
         <button className={`pt ${moreOn || more ? 'on' : ''}`} onClick={() => setMore((m) => !m)} aria-expanded={more}>
           <Icon name="menu" size={22} stroke={2} />

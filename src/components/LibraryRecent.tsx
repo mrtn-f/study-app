@@ -3,7 +3,6 @@
  * (ui 'lib.recentView'). Cards and previews lie in one row that scrolls sideways or in two rows that scroll down
  * (ui 'lib.recentRows').
  */
-import { useEffect, useRef, useState } from 'react';
 import type { Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
@@ -13,7 +12,7 @@ import { timeAgo } from '../lib/actions';
 import { RECENT_ROWS, RECENT_VIEW, recentRows, recentView, type RecentView } from '../lib/homePrefs';
 import { Icon, itemIcon } from './Icon';
 import { KindWord } from './KindWord';
-import { PagePreview } from './PagePreview';
+import { PagePreview, WhenSeen } from './PagePreview';
 import { ITEM_MIME } from './WindowManager';
 
 const SHOWN = 24;
@@ -109,7 +108,7 @@ export function LibraryRecent() {
             </button>
           ) : (
             <button key={i.id} className="lr-page" {...common(i)}>
-              <WhenSeen>
+              <WhenSeen className="lr-sheet">
                 <PagePreview item={i} first />
               </WhenSeen>
               <b>{i.title}</b>
@@ -119,22 +118,5 @@ export function LibraryRecent() {
         )}
       </div>
     </section>
-  );
-}
-
-/** pages are only drawn once they come near the visible part */
-function WhenSeen({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    if (!ref.current || seen) return;
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setSeen(true), { rootMargin: '200px' });
-    io.observe(ref.current);
-    return () => io.disconnect();
-  }, [seen]);
-  return (
-    <span className="lr-sheet" ref={ref}>
-      {seen && children}
-    </span>
   );
 }

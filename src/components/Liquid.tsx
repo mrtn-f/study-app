@@ -1,5 +1,5 @@
 /*
- * Slowly moving light, used in small places of design C (Ribbed Glass): the ring of the Review button on Home and the
+ * Slowly moving light, used in small places of design C (Ribbed Glass): the ring of the Review button (Home, Cards) and the
  * progress bar of a review; in design B with "Moving metal" on, the open page in the sidebar and the New button. A small WebGL shader; its four colours are the theme's --liq-1 … --liq-4. Without WebGL the
  * CSS gradient behind the canvas stays (styles/ribbed.css). It stands still with "reduce motion", and pauses while it
  * is out of sight or the window is hidden.
@@ -7,6 +7,7 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { themeOf } from '../lib/themes';
+import { BOLD_ACCENTS, BOLD_METAL } from '../lib/bold';
 
 const FRAG = `precision highp float; uniform vec2 r; uniform float t,wide; uniform vec3 c1,c2,c3,c4;
 float h(vec2 p){ p+=1.; p.y+=.55*sin(p.x*1.25+t*.21)+.22*sin(p.x*2.7-t*.17); p.x+=.5*sin(p.y*1.5-t*.13)+.2*sin(p.y*3.3+t*.19);
@@ -119,12 +120,29 @@ export function Liquid({ width, height, wide = 0, glow = false, className = '' }
   return <span ref={host} className={`liq-host ${className}`} aria-hidden="true" />;
 }
 
-/** a dark button with a thin ring of moving light */
-export function LiquidButton({ children, onClick, title }: { children: ReactNode; onClick: (e: MouseEvent<HTMLButtonElement>) => void; title?: string }) {
+/** a dark button with a thin ring of moving light. `still`: only the gradient, no canvas (previews) */
+export function LiquidButton({ children, onClick, title, width, still, disabled }: { children: ReactNode; onClick: (e: MouseEvent<HTMLButtonElement>) => void; title?: string; width?: number; still?: boolean; disabled?: boolean }) {
   return (
-    <button className="liq-btn" onClick={onClick} title={title}>
-      <Liquid width={124} height={42} glow />
+    <button className="liq-btn" onClick={onClick} title={title} disabled={disabled} style={width ? { width } : undefined}>
+      {still ? <span className="liq-host" aria-hidden="true" /> : <Liquid width={width ?? 124} height={42} glow />}
       <span className="liq-core">{children}</span>
+    </button>
+  );
+}
+
+/** the page's main button: the ring of light in design C and with design B's moving metal, else the theme's primary button */
+export function MainButton({ children, onClick, title, disabled, width = 124, still }: { children: ReactNode; onClick: (e: MouseEvent<HTMLButtonElement>) => void; title?: string; disabled?: boolean; width?: number; still?: boolean }) {
+  const { data } = useStore();
+  const { design, ui } = data.settings;
+  if (!disabled && (design === 'ribbed' || (design === 'bold' && ui[BOLD_METAL] === '1')))
+    return (
+      <LiquidButton key={`${ui[BOLD_ACCENTS] ?? ''}${width}`} width={width} onClick={onClick} title={title} still={still}>
+        <span className="liq-in">{children}</span>
+      </LiquidButton>
+    );
+  return (
+    <button className="btn primary" disabled={disabled} onClick={onClick} title={title}>
+      {children}
     </button>
   );
 }

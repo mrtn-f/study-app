@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Deck } from '../src/types';
-import { ensureGroupPath, groupAllInactive, pileRuns, setActive } from '../src/lib/supersets';
+import { ensureGroupPath, cardHits, groupAllInactive, pileRuns, setActive } from '../src/lib/supersets';
 
 const deck = (id: string, groupId: string | null, inactive = false): Deck => ({ id, title: id, folderId: null, color: '#000', createdAt: 0, updatedAt: 0, groupId, inactive });
 
@@ -44,6 +44,15 @@ describe('the sets on the Flashcards page', () => {
     expect(lines(d, '', false, 'semester 3')).toEqual(['Uni › Semester 3 = s3', 'Uni › Semester 3 › Algorithms = l2 l10']);
     expect(lines(d, alg, true, 'uni')).toEqual([' = old']);
     expect(lines(d, '', false, 'nothing')).toEqual([]);
+  });
+  it('finds sets by what their cards say, on either side', () => {
+    const { d } = sample();
+    const card = (id: string, deckId: string, front: string, back: string) => ({ id, deckId, type: 'basic', front, back }) as unknown as Dataset['cards'][number];
+    const with2 = { ...d, cards: [card('c1', 'l10', 'What is a heap?', 'A tree'), card('c2', 's3', 'Sorting', 'Uses a HEAP')] };
+    const hits = cardHits(with2, 'heap');
+    expect([...hits]).toEqual([['l10', 'What is a heap?'], ['s3', 'Sorting']]);
+    expect(pileRuns(with2, '', false, 'heap', hits).flatMap((r) => r.decks.map((k) => k.id))).toEqual(['s3', 'l10']);
+    expect(cardHits(with2, 'h').size).toBe(0);
   });
   it('counts a superset as inactive when all its sets are', () => {
     const { d, analysis, uni, empty } = sample();

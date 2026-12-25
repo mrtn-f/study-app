@@ -14,7 +14,7 @@ export const MAX_FAVORITES = 10;
 
 /** page shortcuts: `code` is KeyboardEvent.code (⌥ changes e.key on a Mac) */
 export const NAV_KEYS: { page: Page; code: string; alt: boolean; label: string }[] = [
-  { page: 'start', code: 'KeyS', alt: true, label: 'Start' },
+  { page: 'start', code: 'KeyS', alt: true, label: 'Home' },
   { page: 'library', code: 'KeyL', alt: true, label: 'Library' },
   { page: 'pages', code: 'KeyN', alt: true, label: 'Notes' },
   { page: 'flashcards', code: 'KeyF', alt: true, label: 'Flashcards' },

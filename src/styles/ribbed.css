@@ -1,7 +1,7 @@
 /*
  * Design C · Ribbed Glass (html[data-design='ribbed']): layout only, like designs.css. One sidebar for the whole app
  * (components/SideShell.tsx), pages edge to edge with thin lines between them, Home with large page previews
- * (pages/StartHome.tsx), a review with a column beside the card. Its colours are the theme 'ribbed' in themes.css; every
+ * (pages/Home.tsx), a review with a column beside the card. Its colours are the theme 'ribbed' in themes.css; every
  * other theme works too, so use only theme variables here.
  */
 
@@ -92,9 +92,9 @@
 /* hidden: the pages take the whole window. The button that brings the sidebar back sits in a slim strip above the
    heading, so heading and content keep one left edge; rows of tabs and an open note's header move beside it */
 .os-show { position: absolute; left: 10px; top: 8px; z-index: 40; }
-.shell.ribbed.side-off .start-d { padding-top: 64px; }
+.shell.ribbed.side-off .hm-in { padding: 58px clamp(38px, 4vw, 88px) 34px; }
 .shell.ribbed.side-off :is(.page-head, .pages-home, .lib-home) { padding-top: 58px; }
-.shell.ribbed.side-off :is(.start-d, .page-head, .page-body, .pages-home, .lib-home) { padding-left: clamp(40px, 4vw, 88px); padding-right: clamp(40px, 4vw, 88px); }
+.shell.ribbed.side-off :is(.page-head, .page-body, .pages-home, .lib-home) { padding-left: clamp(40px, 4vw, 88px); padding-right: clamp(40px, 4vw, 88px); }
 .shell.ribbed.side-off .settings-wrap { padding-left: clamp(40px, 4vw, 88px); gap: 40px; }
 .shell.ribbed.side-off .settings-body > * { max-width: 1180px; }
 .shell.ribbed.side-off .wm-tree > .wm-group > .wm-tabs,
@@ -141,27 +141,11 @@
 .shell.ribbed .ne-page { max-width: 712px; }
 .shell.ribbed .ne-wide .ne-page { max-width: none; }
 
-/* ------------------------------------------------------------------ Home */
-.start-d { padding: 34px 40px 36px; display: flex; flex-direction: column; gap: 44px; }
-.start-d > * { flex: none; }
-.sd-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 44px; }
-.sd-head h1 { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: -0.025em; }
-.sd-cal { margin: 0; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 14.5px; color: var(--muted); }
-.sd-cal svg { flex: none; }
-.sd-cal span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sd-pages { display: grid; grid-template-columns: 2.5fr 1fr 1fr; gap: 26px; }
-.sd-pages.n1 { grid-template-columns: minmax(0, 760px); }
-.sd-pages.n2 { grid-template-columns: 2fr 1fr; }
-.sd-page { min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; border-radius: 6px; }
-.sd-page b { margin-top: 11px; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sd-page > span { font-size: 13.5px; color: var(--muted); }
-.sd-page:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
-.pv { position: relative; height: clamp(240px, 37vh, 460px); overflow: hidden; border-radius: 5px; background: var(--panel); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.sd-page:hover .pv { transform: translateY(-3px); }
+/* ------------------------------------------------------------------ a document's page (components/PagePreview.tsx) */
+.pv { position: relative; overflow: hidden; border-radius: 5px; background: var(--panel); }
 .pv-paper { position: absolute; left: 0; top: 0; min-height: 1400px; padding: 40px 44px; transform-origin: 0 0; box-sizing: border-box; pointer-events: none; }
 .pv-pdf { position: absolute; left: 0; top: 0; width: 100%; height: auto; background: #fff; }
 .pv.k-pdf { background: none; }
-.sd-page .pv-pdf { top: auto; bottom: 0; max-height: none; border-radius: 5px; }
 .pv-pdf.tall { top: 0; bottom: auto; }
 .pv-pdf.wait { opacity: 0; }
 .pv .bt-pdf { width: 100%; }
@@ -171,30 +155,36 @@
 .pv-obj { position: absolute; overflow: hidden; }
 .pv-text { line-height: 1.35; white-space: pre-wrap; }
 
-.sd-lists { display: grid; grid-template-columns: 2.5fr 1fr 1fr; gap: 28px 26px; align-items: start; }
-.sd-lists section:nth-child(2) { grid-column: span 2; }
-.sd-lists section, .sd-begin { min-width: 0; }
-.sd-lists section > header { height: 54px; display: flex; align-items: center; gap: 12px; }
-.sd-lists h2, .sd-begin h2 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
-.sd-lists header .liq-btn { margin-left: auto; }
-.sd-begin h2 { margin-bottom: 14px; }
-.sd-begin { max-width: 720px; }
-.sd-row { width: 100%; min-height: 48px; padding: 0 2px; display: flex; align-items: center; gap: 14px; text-align: left; font-size: 15px; color: var(--text); border-top: 1px solid var(--line); }
-.sd-row:hover { background: linear-gradient(90deg, transparent, var(--btn-bg) 8% 92%, transparent); }
-.sd-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
-.sd-row > svg { flex: none; color: var(--muted); }
-.sd-row .dot { width: 9px; height: 9px; margin: 0 4px; border-radius: 3px; flex: none; }
-.sd-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sd-m { font-size: 14px; color: var(--muted); white-space: nowrap; }
-.sd-where { width: 130px; overflow: hidden; text-overflow: ellipsis; }
-.sd-n { width: 26px; text-align: right; font-variant-numeric: tabular-nums; }
-.sd-more { color: var(--muted); font-size: 14px; }
+
+/* ------------------------------------------------------------------ Cards: dark cards; the fullest set is wider and wears the ring of light */
+.shell.ribbed .due-set { border-radius: 18px; background: var(--panel); }
+.shell.ribbed .flashcards:not(.narrow) .due-grid { grid-template-columns: 1.25fr 1fr 1fr; }
+.shell.ribbed .due-t { flex-direction: row; align-items: center; gap: 9px; }
+.shell.ribbed .due-t::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--deck); }
+.shell.ribbed .due-t > span { display: none; }
+.shell.ribbed .due-n { min-width: 0; padding: 0; background: none; color: var(--text); font-size: 21px; }
+.shell.ribbed .due-set:first-child:not(.picked)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(100deg, var(--liq-2), var(--liq-3) 30%, var(--liq-4) 50%, var(--liq-3) 70%, var(--liq-2)) 0 0 / 260% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: ribLight 14s linear infinite alternate;
+}
+@keyframes ribLight { to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .shell.ribbed .due-set::after { animation: none; } }
 
 /* moving light (components/Liquid.tsx); the gradient is what shows without WebGL */
 .liq-host, .liq { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; display: block; }
 .liq-host { background: linear-gradient(90deg, var(--liq-2), var(--liq-3) 50%, var(--liq-4)); }
 .liq-glow { position: absolute; inset: -4px -6px; width: calc(100% + 12px); height: calc(100% + 8px); filter: blur(14px); opacity: 0.45; pointer-events: none; }
 .liq-btn { position: relative; isolation: isolate; flex: none; width: 124px; height: 42px; border-radius: 21px; }
+.liq-in { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .liq-core { position: absolute; inset: 2px; border-radius: 19px; display: grid; place-items: center; background: var(--stage-solid); color: var(--text); font-size: 15px; font-weight: 600; transition: background 0.15s; }
 .liq-btn:hover .liq-core { background: color-mix(in srgb, var(--stage-solid) 88%, var(--text)); }
 .liq-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -241,26 +231,11 @@
 }
 @media (max-width: 1000px) {
   .os { width: 212px; }
-  .start-d { padding: 26px 24px 30px; gap: 32px; }
-  .sd-pages, .sd-pages.n2 { grid-template-columns: 1.6fr 1fr; }
-  .sd-page:nth-child(3) { display: none; }
-  .sd-lists { grid-template-columns: minmax(0, 1fr); }
-  .sd-lists section:nth-child(2) { grid-column: auto; }
 }
 @media (max-width: 760px) {
-  .start-d { padding: 18px 16px 30px; }
-  .sd-head { flex-direction: column; align-items: flex-start; gap: 6px; }
-  .sd-pages, .sd-pages.n2 { grid-template-columns: 1fr 1fr; gap: 14px; }
-  .sd-pages .sd-page:first-child { grid-column: 1 / -1; }
-  .sd-page:nth-child(3) { display: flex; }
-  .pv { height: 230px; }
-  .sd-where { display: none; }
   :root[data-design='ribbed'] .session .review:not(.embedded) { padding: 8px 14px 14px; }
   :root[data-design='ribbed'] .session .card-view { padding: 24px 22px; }
   :root[data-design='ribbed'] .session .cv-front { font-size: 23px; }
   :root[data-design='ribbed'] .session .grade { padding: 6px 10px; flex-direction: column; justify-content: center; gap: 0; }
   :root[data-design='ribbed'] .session .grade kbd { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pv, .sd-page:hover .pv { transition: none; transform: none; }
 }

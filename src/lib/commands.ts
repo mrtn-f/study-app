@@ -1,14 +1,15 @@
 /*
- * Everything the app can DO, as searchable actions — shown in the launcher search (design B) and the ⌘K spotlight
+ * Everything the app can DO, as searchable actions — shown in the ⌘K spotlight
  * (all designs) under the "Actions" filter.
  *
  * ⚠ When you add a feature, add its actions here (title in the words a user would type, keywords for other words they
  * might use). The search picks them up automatically; `when` hides an action that doesn't apply right now.
  */
-import type { Dataset, Design, StartStyle } from '../types';
+import type { Dataset, Design } from '../types';
+import { HOMES, homeStyle, withHome } from './home';
 import { THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
-import { NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
+import { CARDS_VIEW, cardsView, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
@@ -185,16 +186,17 @@ const uiSwitch = (id: string, title: string, hint: string, icon: string, keyword
   },
 });
 
-/** design A's start page; 'design-glass' keeps the id of the old design B so a ⌘1 … ⌘0 favourite still works */
-const startStyle = (style: StartStyle, id: string, title: string, hint: string): Action => ({
-  id,
-  title,
-  hint,
-  icon: 'sparkle',
-  keywords: 'start page home layout design a 1 2 cards sidebar folders glass',
-  when: (c) => c.data.settings.design !== 'dusk' || (c.data.settings.startStyle ?? 'cards') !== style,
-  run: (c) => c.update((d) => ({ ...d, settings: { ...withDesign(d.settings, 'dusk'), startStyle: style } })),
-});
+/** the three Home pages (lib/home.ts); 'start-cards' and 'design-glass' keep old ids so ⌘1 … ⌘0 favourites still work */
+const HOME_IDS = { panels: 'start-cards', number: 'design-glass', timeline: 'home-timeline' } as const;
+const homeActions: Action[] = HOMES.map((h) => ({
+  id: HOME_IDS[h.id],
+  title: `Home ${h.letter}: ${h.name}`,
+  hint: h.desc,
+  icon: 'home',
+  keywords: 'home start page layout design cards due today notes a b c',
+  when: (c) => homeStyle(c.data.settings) !== h.id,
+  run: (c) => c.update((d) => ({ ...d, settings: withHome(d.settings, h.id) })),
+}));
 
 /** open Settings at a category, section or setting (lib/settingsIndex.ts ids); 'search' focuses the settings search */
 export function openSettings(c: Pick<ActionCtx, 'nav'>, target: string) {
@@ -794,6 +796,17 @@ export const ACTIONS: Action[] = [
     run: (c) => {
       c.nav.go('flashcards');
       openCardStats();
+    },
+  },
+  {
+    id: 'cards-view',
+    title: 'Cards: piles or list',
+    hint: 'Switch how the Cards page shows your sets',
+    icon: 'cards',
+    keywords: 'flashcards sets view layout rows grid',
+    run: (c) => {
+      c.setUi(CARDS_VIEW, cardsView(c.data.settings) === 'list' ? 'piles' : 'list');
+      c.nav.go('flashcards');
     },
   },
   {
@@ -1403,7 +1416,7 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'close-tabs', title: 'Close all tabs', icon: 'x', keywords: 'windows clear', when: (c) => !!c.ws.ws.root || c.ws.ws.floats.length > 0, run: (c) => c.ws.closeAll() },
-  design('dusk', 'A · Rail', 'A rail on the left, the start page with cards (1) or a sidebar (2)'),
+  design('dusk', 'A · Rail', 'A rail on the left and a rounded page'),
   design('bold', 'B · Bold', 'Edge to edge, fat type, one sidebar that can collapse by itself'),
   design('ribbed', 'C · Ribbed Glass', 'One sidebar for pages, files, notes and card sets, on black'),
   {
@@ -1437,8 +1450,7 @@ export const ACTIONS: Action[] = [
       toast(next === 'pages' ? 'Recent files show their first page' : `Recent files as ${next === 'list' ? 'a list' : 'cards'}`);
     },
   },
-  startStyle('cards', 'start-cards', 'Start page 1: cards', 'Design A’s start page with Continue, Due and Today cards'),
-  startStyle('sidebar', 'design-glass', 'Start page 2: sidebar of folders', 'Design A’s start page with its own sidebar and a drop zone'),
+  ...homeActions,
   {
     id: 'theme-next',
     title: 'Next colour theme',
