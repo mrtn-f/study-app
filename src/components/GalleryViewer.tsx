@@ -342,6 +342,10 @@ const styleOf = (css: string): React.CSSProperties =>
       }),
   );
 
+/** the gallery picture a click is on: the picture, or the filler beside it inside its tile ("Past the edges") */
+export const galleryPicAt = (el: Element | null | undefined) =>
+  (el?.closest?.('img.g-pic') ?? el?.closest?.('.gallery .g-frame')?.querySelector('img.g-pic') ?? null) as HTMLImageElement | null;
+
 /** the tile shape of a gallery element (matches .g-frame in features.css) */
 export const galleryAspect = (g: Element | null) => (g?.classList.contains('g-s') ? 1 : 4 / 3);
 
@@ -351,7 +355,7 @@ export const galleryAspect = (g: Element | null) => (g?.classList.contains('g-s'
  */
 if (typeof document !== 'undefined')
   document.addEventListener('click', (e) => {
-    const img = (e.target as HTMLElement | null)?.closest?.('img.g-pic') as HTMLImageElement | null;
+    const img = galleryPicAt(e.target as HTMLElement | null);
     const g = img?.closest('.gallery');
     if (!img || !g || g.classList.contains('g-edit') || g.closest('[contenteditable="true"]')) return;
     const figs = Array.from(g.querySelectorAll('figure.g-item'));

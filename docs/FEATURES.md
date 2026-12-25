@@ -677,3 +677,4 @@ on the start page, and ticks the one habit picked in Settings when today's revie
 - **Edit** has no cheat sheet button (holding ⌘/ still shows it).
 - **Deletions always ask first** (standing rule, CLAUDE.md).
 - **iPhone / iPad: swipe from the left edge** goes back: closes a dialog, then an open file → file list (iPhone), else the previous page (`native/swipeBack.ts`, `nav.back`).
+- **Gallery tiles:** the filler beside a picture ("Past the edges") takes the same click, double click and right click as the picture (`galleryPicAt`).

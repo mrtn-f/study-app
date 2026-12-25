@@ -847,8 +847,9 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 
 /* ---------------------------------------------------------------- gallery pictures large (GalleryViewer.tsx)
    click = the picture full size, double click (editor) = its tile cutout as a dashed rectangle to move / zoom */
+.gallery .g-frame { cursor: zoom-in; }
 .gallery .g-pic { cursor: zoom-in; }
-.gallery.g-edit .g-pic { cursor: pointer; }
+.gallery.g-edit .g-frame, .gallery.g-edit .g-pic { cursor: pointer; }
 .gv { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0b0a10e6; backdrop-filter: blur(6px); color: #fff; outline: none; animation: gvIn 0.18s ease-out; }
 @keyframes gvIn { from { opacity: 0; } }
 .gv-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 92vw; cursor: zoom-out; }

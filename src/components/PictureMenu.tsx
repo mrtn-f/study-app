@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { ContextMenu, type MenuItem } from './FolderPicker';
 import { Icon } from './Icon';
+import { galleryPicAt } from './GalleryViewer';
 import { toast } from './Toast';
 import { ClaudeMark, openAsk } from './AskClaude';
 import { CommentGlyph, picAnchor, pictureCommenter } from './Comments';
@@ -217,7 +218,7 @@ export function PictureMenuHost() {
   useEffect(() => {
     setBar = setBarImg;
     const ctx = (e: MouseEvent) => {
-      const img = e.target;
+      const img = galleryPicAt(e.target as Element) ?? e.target;
       if (e.defaultPrevented || !isPicture(img)) return;
       e.preventDefault();
       remember(img);

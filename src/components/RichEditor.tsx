@@ -29,7 +29,7 @@ import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
-import { galleryAspect, openGalleryViewer } from './GalleryViewer';
+import { galleryAspect, galleryPicAt, openGalleryViewer } from './GalleryViewer';
 import { registerPicEditor, showPictureBar } from './PictureMenu';
 import { readRichClipboard, richClipboardAvailable } from '../lib/api';
 import { dataUrlBlob, fetchBlob, htmlHasImages, imageFiles, imageFilesOf, inlineLoadedImages, isListHtml, pastedHtmlToMarkdown } from '../lib/clipboard';
@@ -2117,7 +2117,7 @@ export function RichEditor({
       }
       return;
     }
-    const gp = el.closest('img.g-pic') as HTMLImageElement | null;
+    const gp = galleryPicAt(el);
     if (gp && gp.closest('.gallery.g-edit') && ref.current?.contains(gp)) return picClick(gp, e.detail);
     if (galleryClick(el)) return;
     if (picBar && el instanceof HTMLImageElement && el.classList.contains('note-img') && ref.current?.contains(el) && Date.now() - dragEnd.current > 300) {
