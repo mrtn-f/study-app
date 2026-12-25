@@ -248,7 +248,7 @@ aside (`tbi-gap` + FLIP) and it lands at any spot in or beside the box; Esc canc
 with the connector's `comments` tool), UI in `src/components/Comments.tsx` + `src/styles/comments.css`. A note comment is
 anchored to its words (`quote` + `prefix`, matched ignoring whitespace, so the Text editor and the Notes editor agree);
 nothing is written into the Markdown. The words are underlined with the CSS Custom Highlight API (`::highlight(mystudy-comment)`).
-Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
+Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Switching comments off leaves the text's left edge where it was with them on (pages, notes, PDFs); only a text that had become narrower than 640 px for them grows again, to the right. Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
 PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks sit in a column on the right of the scroller,
 which gets `--cm-room` as extra right padding (PdfView fits pages to the width without it); `layoutBlocks` keeps them level
 with their words without overlapping (the active one exactly). Blocks that would overlap spread evenly around their words, so a crowd doesn't push
@@ -273,7 +273,7 @@ generator dock folds to its narrow form while the history is open or a comment c
 history" is Hide (`ui['comments.showDeleted']` = '0'; still kept). Connector: `comments` list shows them, `restore`.
 **Export**: the notes export window has a "Comments" switch (`ExportOptions.comments`: `commentsMarkdown` / `commentsText`
 at the end; PDF: words marked + numbered, list at the end, `printComments`); Library pages with comments get "Markdown or
-PDF… (with comments)" in the ⋯ menu; PDFs get "PDF with my annotations" (`src/lib/pdfComments.ts`, pdf-lib: ink drawn
+PDF… (with comments)" in the export window; PDFs get "Annotated PDF" (`src/lib/pdfComments.ts`, pdf-lib: ink drawn
 in, highlights and comments, on every passage, as real annotations).
 **Comments on pictures** (`NoteComment.pic` = the picture's own source via `picKey` in lib/comments.ts, 'h:<hash>' for long
 data: URLs; `picN` = which of the pictures with that source; `quote` = its header / alt or "Picture"): picture menus →
@@ -371,8 +371,13 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   ⌘K: "Library start page", "New tab in the Library".
 - **"+ File"** (`NewFileMenu.tsx`): Page / Notebook / Import a PDF / other files; opens at once, a page with its title
   selected (`focusPageTitle` in NoteView). Closing the tab of an untouched new file removes it (`isUntouchedNew`, in
-  `close` of workspace.tsx). Clicking a tab reveals its file in the navigator (`revealInNavigator`); the ⋯ in a
-  window's tab bar is the document menu (`DocMenu.tsx`: show, rename, duplicate, move, export, review, uni task, bundle, close, delete); the share button beside it opens `notes/ShareMenu.tsx`.
+  `close` of workspace.tsx). Clicking a tab reveals its file in the navigator (`revealInNavigator`); the share
+  button (`notes/ShareMenu.tsx`) and the document menu (three lines, `DocMenu.tsx`: show in the navigator, rename, duplicate, move, Export…, review, uni task,
+  close, delete) sit in the document's own row of buttons (`DocButtons.tsx`, toolbox ids `share` / `more`; pictures and files get a row just for them, `DocBar`).
+  "Show in navigator" opens a collapsed or hidden sidebar; one that opens on hover opens and stays until the pointer was in it or a press elsewhere (`lib/reveal.ts`).
+  **Export… is one entry** everywhere (`openExport.ts`): the window of the document's kind holds every format and its settings. Page = `notes/ExportDialog.tsx` (Markdown
+  with pictures in the file / in a folder / none, PDF with paper, direction and text size, plain text, comments, "Copy as Markdown"), PDF = `PdfExport.tsx` (also Annotated PDF and Original),
+  notebook = `NotebookExport.tsx` (also Print…), picture / file = `BundleExport.tsx` (Original file); all have MyStudy = the bundle with cards and quizzes (`useBundle`).
 - **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
   subfolders (kept as folders) or only their direct files, destination picker; card files go to Flashcards → New cards → Import.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
@@ -389,7 +394,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   `lined`, `dark:lined` (`Sheet.dark`), `custom:<id>` (`settings.notebook.papers`, an image / PDF page as `Sheet.bg`
   with `bg.paper`); `settings.notebook.paper` is the default for new notebooks and "+ Page" (which no longer asks).
   Paper menu in the notebook toolbar, each page's ⋯, Settings → Notebooks (`PaperPicker.tsx`).
-  **Export** (`NotebookExport.tsx`, `openNotebookExport(id)`; ⋯ menu, explorer right-click, ⌘K): PDF built from the data
+  **Export** (`NotebookExport.tsx`, `openNotebookExport(id)`; document menu → Export…, explorer right-click, ⌘K): PDF built from the data
   with pdf-lib (`src/lib/nbExport.ts`, pure, also the connector's `notebook_export_pdf`: vector ink via `inkPaths` +
   paper via `paperMarks` (keep in step with ink.css), embedded PDF pages, Helvetica text), page images rendered from that
   PDF with pdf.js (`src/lib/notebookExport.ts`, zip with jszip), saved or shared (`src/native/share.ts` on the device).

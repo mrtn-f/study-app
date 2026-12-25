@@ -10,9 +10,10 @@ import { loadPdf } from './notebook';
 import { canvasBytes, fileBytes, pdfImages, rasterPdf, toPng, type ExportResult } from './notebookExport';
 import type { PdfExportSources, WsLayout } from './pdfExport';
 import { boardOf, workspaceMarkdown } from './pdfWorkspace';
-import { itemsWith, packStudyFile, STUDY_EXT } from './studyFile';
+import { itemsWith } from './studyFile';
 
-export type DocFormat = 'pdf' | 'html' | 'images' | 'markdown' | 'mystudy';
+/** 'mystudy' is packed by the bundle part of the window (components/BundleExport.tsx) */
+export type DocFormat = 'pdf' | 'annotated' | 'original' | 'html' | 'images' | 'markdown' | 'mystudy';
 export interface DocChoices {
   format: DocFormat;
   layout: WsLayout;
@@ -20,8 +21,6 @@ export interface DocChoices {
   annotations: boolean;
   /** the other PDFs on the workspace too */
   others: boolean;
-  /** MyStudy file: the documents cards lead to */
-  linked: boolean;
 }
 type Progress = (done: number, total: number, what: string) => void;
 
@@ -79,8 +78,19 @@ async function svgPng(b: Uint8Array): Promise<Uint8Array | null> {
 
 /** the other PDFs on the workspace (tabs, and those excerpts or links lead to) */
 export const otherPdfs = (home: Item, all: Item[]) => itemsWith(home, all, false).filter((i) => i.id !== home.id && i.kind === 'pdf' && i.fileId);
-/** the documents its cards lead to */
-export const linkedDocs = (home: Item, all: Item[]) => itemsWith(home, all).filter((i) => i.id !== home.id && !otherPdfs(home, all).includes(i));
+
+/** a stored file as it was imported */
+export async function original(i: Item): Promise<Blob> {
+  const b = i.fileId ? await fileBytes(i.fileId) : null;
+  if (!b) throw new Error('the file is missing');
+  return new Blob([b as BlobPart], { type: i.mime ?? (i.kind === 'pdf' ? 'application/pdf' : 'application/octet-stream') });
+}
+/** the original PDF with ink, highlights and comments as PDF annotations, which other PDF apps can edit */
+export async function annotatedPdf(i: Item): Promise<ExportResult> {
+  const { pdfWithComments } = await import('./pdfComments');
+  const out = await pdfWithComments(await (await original(i)).arrayBuffer(), i.comments ?? [], { marks: i.marks, ink: i.ink });
+  return { blob: new Blob([out as BlobPart], { type: 'application/pdf' }), name: `${exportName(i.title.replace(/\.pdf$/i, ''))} (annotated).pdf`, problems: [] };
+}
 
 export async function buildPdf(home: Item, all: Item[], c: DocChoices, onProgress?: Progress) {
   const { pdfWithWorkspace } = await import('./pdfExport');
@@ -94,12 +104,8 @@ export async function buildPdf(home: Item, all: Item[], c: DocChoices, onProgres
 export async function exportDocument(home: Item, all: Item[], c: DocChoices, onProgress?: Progress): Promise<ExportResult> {
   const title = exportName(home.title.replace(/\.pdf$/i, ''));
   const name = (id: string) => all.find((i) => i.id === id)?.title;
-  if (c.format === 'mystudy') {
-    const items = itemsWith(home, all, c.linked);
-    onProgress?.(0, 1, 'Packing');
-    const { bytes, problems } = await packStudyFile(items, fileBytes);
-    return { blob: new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), name: `${title}${STUDY_EXT}`, problems };
-  }
+  if (c.format === 'annotated') return annotatedPdf(home);
+  if (c.format === 'original') return { blob: await original(home), name: `${title}.pdf`, problems: [] };
   if (c.format === 'markdown') return markdownFile(home, title, name);
   if (c.format === 'html') return htmlFile(home, all, c, title, name, onProgress);
   const { bytes, problems } = await buildPdf(home, all, c, onProgress);

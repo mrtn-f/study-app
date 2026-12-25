@@ -5,7 +5,7 @@
  * It can be hidden (ui 'side.hidden'); a button at the top left of the page brings it back. The iPad and iPhone keep
  * their own frames (native/TabletShell, PhoneShell).
  */
-import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { Deck, DeckGroup } from '../types';
 import { useStore, useUi } from '../store';
 import { sectionOf, useNav, type Page } from '../nav';
@@ -17,6 +17,7 @@ import { navKeyLabel } from '../lib/shortcuts';
 import { askSession, OneSidebar, SIDE_HIDDEN, useRunning, type Session } from '../lib/oneSidebar';
 import { pendingSession } from '../pages/Practise';
 import { Icon } from './Icon';
+import { REVEAL_EVENT, revealInNavigator } from '../lib/explorer';
 import { Navigator } from './Navigator';
 import { MOD, useActionCtx, useSpotlight } from './Search';
 import { ContextMenu, type MenuItem } from './FolderPicker';
@@ -37,6 +38,18 @@ export function SideShell({ children }: { children: ReactNode }) {
   const nav = useNav();
   const { ui, setUi } = useUi();
   const hidden = ui[SIDE_HIDDEN] === '1';
+  // "Show in navigator" brings the hidden sidebar back; its file tree then hears the same event
+  useEffect(() => {
+    if (!hidden) return;
+    const on = (e: Event) => {
+      const { id, open } = (e as CustomEvent<{ id: string; open: boolean }>).detail;
+      if (!open) return;
+      setUi(SIDE_HIDDEN, '0');
+      window.setTimeout(() => revealInNavigator(id, true), 60);
+    };
+    window.addEventListener(REVEAL_EVENT, on);
+    return () => window.removeEventListener(REVEAL_EVENT, on);
+  });
   return (
     <OneSidebar.Provider value={true}>
       <div className={`shell ribbed page-${nav.page} ${hidden ? 'side-off' : ''}`}>

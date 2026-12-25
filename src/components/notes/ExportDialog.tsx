@@ -2,7 +2,8 @@
  * Export one note or several (right-click a note → Export…, the share menu, the selection bar, ⌘K "Export notes"):
  * a small window with the format — Markdown, PDF or plain text — and its options: title on top, pictures, and for
  * several notes one file each (a .zip, folders = collections, pictures in images/) or all in one file.
- * The choices are remembered (`ui['notes.export']`). PDF goes through the print window ("Save as PDF").
+ * A Library page (openExport.ts) also has the MyStudy file with its cards and quizzes; Markdown and text can be copied
+ * instead of saved. The choices are remembered (`ui['notes.export']`). PDF goes through the print window ("Save as PDF").
  * Open it with `openNoteExport(ids, page?)` — `page` = the open note's page, printed as it is (free pictures, drawing).
  */
 import { useEffect, useState } from 'react';
@@ -12,27 +13,32 @@ import { useStore, useUi } from '../../store';
 import { fileUrl } from '../../lib/api';
 import { renderMarkdown } from '../../lib/markdown';
 import { isNote, splitTitleLine } from '../../lib/notes';
-import { EXPORT_DEFAULTS, exportFiles, imageIdsOf, relinkImages, upTo, type ExportFormat, type ExportOptions } from '../../lib/noteBatch';
+import { EXPORT_DEFAULTS, exportFiles, imageIdsOf, relinkImages, safeName, upTo, type ExportFormat, type ExportOptions } from '../../lib/noteBatch';
 import { Icon } from '../Icon';
 import { toast } from '../Toast';
 import { printNote } from './ShareMenu';
+import { useBundle } from '../BundleExport';
+import { downloadBlob } from '../../lib/notebookExport';
 import { Glyph } from './glyphs';
 import { commentBody, findQuote, indexParts, onWhat } from '../../lib/comments';
 import '../../styles/comments.css';
 
 const EVENT = 'mystudy:note-export';
-let handoff: { ids: string[]; page: HTMLElement | null; format?: ExportFormat } = { ids: [], page: null };
+/** 'mystudy' = the bundle with the cards and quizzes made from a Library page (BundleExport.tsx) */
+type Format = ExportFormat | 'mystudy';
+let handoff: { ids: string[]; page: HTMLElement | null; format?: Format } = { ids: [], page: null };
 
 /** show the export window for these notes (optionally with a format picked) */
-export function openNoteExport(ids: string[], page: HTMLElement | null = null, format?: ExportFormat) {
+export function openNoteExport(ids: string[], page: HTMLElement | null = null, format?: Format) {
   handoff = { ids, page, format };
   window.dispatchEvent(new Event(EVENT));
 }
 
-const FORMATS: { id: ExportFormat; label: string; ext: string; glyph: string; hint: string }[] = [
+const FORMATS: { id: Format; label: string; ext: string; glyph: string; hint: string }[] = [
   { id: 'md', label: 'Markdown', ext: '.md', glyph: 'export', hint: 'Keeps headings, lists, to-dos and math. Opens in any editor.' },
   { id: 'pdf', label: 'PDF', ext: '.pdf', glyph: 'pdf', hint: 'Looks like the page. Choose “Save as PDF” in the print window.' },
   { id: 'txt', label: 'Plain text', ext: '.txt', glyph: 'clipboard', hint: 'Just the words, no formatting.' },
+  { id: 'mystudy', label: 'MyStudy', ext: '.mystudy', glyph: 'library', hint: 'With its cards and quizzes, to import into MyStudy.' },
 ];
 
 function readOpts(raw: string | undefined): ExportOptions {
@@ -54,15 +60,20 @@ export function NoteExportHost() {
   return <ExportDialog ids={req.ids} page={req.page} format={req.format} onClose={() => setReq(null)} />;
 }
 
-function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTMLElement | null; format?: ExportFormat; onClose: () => void }) {
+function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTMLElement | null; format?: Format; onClose: () => void }) {
   const { data } = useStore();
   const { ui, setUi } = useUi();
-  const [o, setO] = useState(() => ({ ...readOpts(ui['notes.export']), ...(format ? { format } : {}) }));
+  const [o, setO] = useState(() => ({ ...readOpts(ui['notes.export']), ...(format && format !== 'mystudy' ? { format } : {}) }));
+  const [bundled, setBundled] = useState(format === 'mystudy');
+  const bundle = useBundle({ items: ids, folders: [] });
   const [busy, setBusy] = useState(false);
   const notes = ids.map((id) => data.items.find((i) => i.id === id && (isNote(i) || i.kind === 'note'))).filter((i): i is Item => !!i);
   const many = notes.length > 1;
   const pics = notes.some((n) => imageIdsOf(n.content ?? '').length);
   const cms = notes.reduce((k, n) => k + (n.comments?.length ?? 0), 0);
+  const library = notes.length > 0 && notes.every((n) => !n.space);
+  const mystudy = bundled && library;
+  const fmt: Format = mystudy ? 'mystudy' : o.format;
   const set = (patch: Partial<ExportOptions>) => setO((x) => ({ ...x, ...patch }));
 
   useEffect(() => {
@@ -78,7 +89,11 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
     setUi('notes.export', JSON.stringify(o));
     setBusy(true);
     try {
-      await exportNotes(notes, data.folders, o, page);
+      if (mystudy) {
+        const { blob, name, problems } = await bundle.pack();
+        downloadBlob(blob, name);
+        toast(problems.length ? `Exported, but ${[...new Set(problems)].join('; ')}` : `Exported “${name}”`);
+      } else await exportNotes(notes, data.folders, o, page);
       onClose();
     } catch (err) {
       toast(`Export failed: ${(err as Error).message}`);
@@ -86,7 +101,28 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
       setBusy(false);
     }
   };
-  const zip = many && !o.together && o.format !== 'pdf';
+  const copy = () =>
+    void navigator.clipboard
+      ?.writeText(exportFiles(notes, data.folders, { ...o, together: true })[0].text)
+      .then(() => (setUi('notes.export', JSON.stringify(o)), toast(o.format === 'md' ? 'Copied as Markdown' : 'Copied'), onClose()))
+      .catch(() => toast('Copying isn’t allowed here'));
+  const folder = o.format === 'md' && pics && o.images && !!o.picsFolder;
+  const zip = !mystudy && ((many && !o.together && o.format !== 'pdf') || folder);
+  const pick = <T extends string>(label: string, hint: string, value: T, options: [T, string][], change: (v: T) => void) => (
+    <div className="nx-row">
+      <span>
+        <b>{label}</b>
+        <small className="muted">{hint}</small>
+      </span>
+      <div className="seg" role="radiogroup" aria-label={label}>
+        {options.map(([v, l]) => (
+          <button key={v} className={`tb-seg ${v === value ? 'on' : ''}`} role="radio" aria-checked={v === value} onClick={() => change(v)}>
+            {l}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   const what = many ? `${notes.length} notes` : `“${notes[0].title}”`;
 
   return createPortal(
@@ -94,9 +130,9 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
       <div className="modal nx-modal" role="dialog" aria-label={`Export ${what}`}>
         <h2>Export {what}</h2>
         <p className="muted nx-sub">{many ? notes.map((n) => n.title).slice(0, 4).join(' · ') + (notes.length > 4 ? ` and ${notes.length - 4} more` : '') : 'Choose a format and what goes in.'}</p>
-        <div className="nx-formats" role="radiogroup" aria-label="Format">
-          {FORMATS.map((f) => (
-            <button key={f.id} role="radio" aria-checked={o.format === f.id} className={`nx-format ${o.format === f.id ? 'on' : ''}`} onClick={() => set({ format: f.id })}>
+        <div className={`nx-formats ${library ? 'four' : ''}`} role="radiogroup" aria-label="Format">
+          {FORMATS.filter((f) => f.id !== 'mystudy' || library).map((f) => (
+            <button key={f.id} role="radio" aria-checked={fmt === f.id} className={`nx-format ${fmt === f.id ? 'on' : ''}`} onClick={() => (setBundled(f.id === 'mystudy'), f.id !== 'mystudy' && set({ format: f.id }))}>
               <Glyph name={f.glyph} size={26} />
               <b>
                 {f.label} <small>{f.ext}</small>
@@ -105,9 +141,28 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
             </button>
           ))}
         </div>
+        {mystudy ? (
+          bundle.options
+        ) : (
         <div className="nx-opts">
           <Toggle on={o.title} onChange={(v) => set({ title: v })} label="Title on top" hint={o.format === 'md' ? 'As a “# Title” heading' : 'The note’s name above the text'} />
-          {o.format === 'md' && pics && <Toggle on={o.images} onChange={(v) => set({ images: v })} label="Pictures" hint={zip ? 'In an images folder inside the .zip' : 'Put inside the file, so it works anywhere'} />}
+          {o.format === 'md' &&
+            pics &&
+            (many && !o.together ? (
+              <Toggle on={o.images} onChange={(v) => set({ images: v })} label="Pictures" hint="In an images folder inside the .zip" />
+            ) : (
+              pick(
+                'Pictures',
+                !o.images ? 'Only the text' : o.picsFolder ? 'In an images folder beside the text, as a .zip' : 'Put inside the file, so it works anywhere',
+                !o.images ? 'none' : o.picsFolder ? 'folder' : 'in',
+                [
+                  ['in', 'In the file'],
+                  ['folder', 'Folder'],
+                  ['none', 'None'],
+                ],
+                (v) => set({ images: v !== 'none', picsFolder: v === 'folder' }),
+              )
+            ))}
           {cms > 0 && (
             <Toggle
               on={!!o.comments}
@@ -115,6 +170,13 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
               label={`Comments (${cms})`}
               hint={o.format === 'pdf' ? 'Beside the words they are on, done ones greyed, all listed at the end with times' : 'Listed at the end with the words they are on and their times, done ones too'}
             />
+          )}
+          {o.format === 'pdf' && (
+            <>
+              {pick('Paper', 'You can still change it in the print window', o.paper ?? 'A4', [['A4', 'A4'], ['A5', 'A5'], ['Letter', 'Letter']], (v) => set({ paper: v }))}
+              {pick('Direction', o.landscape ? 'Wide pages' : 'Tall pages', o.landscape ? 'l' : 'p', [['p', 'Portrait'], ['l', 'Landscape']], (v) => set({ landscape: v === 'l' }))}
+              {pick('Text size', 'Everything on the page grows or shrinks with it', o.textSize ?? 'normal', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], (v) => set({ textSize: v }))}
+            </>
           )}
           {many && o.format !== 'pdf' && (
             <div className="nx-row">
@@ -134,12 +196,18 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
           )}
           {many && o.format === 'pdf' && <p className="muted nx-note">All {notes.length} notes go into one PDF, each starting on a new page.</p>}
         </div>
+        )}
         <div className="modal-acts">
           <button className="btn ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
+          {!mystudy && o.format !== 'pdf' && (
+            <button className="btn" onClick={copy} disabled={busy}>
+              <Icon name="copy" size={14} /> {o.format === 'md' ? 'Copy as Markdown' : 'Copy text'}
+            </button>
+          )}
           <button className="btn primary" autoFocus onClick={() => void run()} disabled={busy}>
-            <Icon name="download" size={14} /> {busy ? 'Exporting…' : o.format === 'pdf' ? 'Print / Save as PDF' : zip ? 'Export .zip' : 'Export'}
+            <Icon name="download" size={14} /> {busy ? 'Exporting…' : fmt === 'pdf' ? 'Print / Save as PDF' : zip ? 'Export .zip' : 'Export'}
           </button>
         </div>
       </div>
@@ -188,7 +256,7 @@ const dataUrl = (b: Blob) =>
   });
 
 export async function exportNotes(notes: Item[], folders: Parameters<typeof exportFiles>[1], o: ExportOptions, page: HTMLElement | null = null) {
-  if (o.format === 'pdf') return printNotes(notes, o.title, page, !!o.comments);
+  if (o.format === 'pdf') return printNotes(notes, o.title, page, !!o.comments, printCss(o));
   const files = exportFiles(notes, folders, o);
   const withPics = o.format === 'md' && o.images;
   const ids = withPics ? [...new Set(files.flatMap((f) => imageIdsOf(f.text)))] : [];
@@ -198,7 +266,7 @@ export async function exportNotes(notes: Item[], folders: Parameters<typeof expo
     if (b) blobs.set(id, b);
   }
   const mime = o.format === 'txt' ? 'text/plain' : 'text/markdown';
-  if (files.length === 1) {
+  if (files.length === 1 && !(blobs.size && o.picsFolder)) {
     let text = files[0].text;
     if (blobs.size) {
       const urls = new Map<string, string>();
@@ -212,8 +280,9 @@ export async function exportNotes(notes: Item[], folders: Parameters<typeof expo
   const zip = new JSZip();
   for (const f of files) zip.file(f.path, blobs.size ? relinkImages(f.text, (id) => (blobs.has(id) ? `${upTo(f.path)}images/${id}.${extOf(blobs.get(id)!.type)}` : undefined)) : f.text);
   for (const [id, b] of blobs) zip.file(`images/${id}.${extOf(b.type)}`, b);
-  download(`Notes ${new Date().toISOString().slice(0, 10)}.zip`, await zip.generateAsync({ type: 'blob' }));
-  toast(`Exported ${notes.length} notes`);
+  const one = notes.length === 1 ? safeName(notes[0].title) : '';
+  download(`${one || `Notes ${new Date().toISOString().slice(0, 10)}`}.zip`, await zip.generateAsync({ type: 'blob' }));
+  toast(one ? `Exported “${one}”` : `Exported ${notes.length} notes`);
 }
 
 /** one print window: the open note as it is on screen, or the notes rendered from Markdown, each on its own page */
@@ -267,11 +336,15 @@ function printComments(div: HTMLElement, n: Item) {
   div.append(sec);
 }
 
-function printNotes(notes: Item[], title: boolean, page: HTMLElement | null, comments = false) {
+/** paper, direction and text size for the print window */
+export const printCss = (o: Pick<ExportOptions, 'paper' | 'landscape' | 'textSize'>) =>
+  `@page{size:${o.paper ?? 'A4'} ${o.landscape ? 'landscape' : 'portrait'}}` + (o.textSize && o.textSize !== 'normal' ? `.ne-page{zoom:${o.textSize === 'small' ? 0.85 : 1.2}}` : '');
+
+function printNotes(notes: Item[], title: boolean, page: HTMLElement | null, comments = false, css = '') {
   if (notes.length === 1 && page && !comments) {
     const clone = page.cloneNode(true) as HTMLElement;
     if (!title) clone.querySelectorAll('input.ne-title').forEach((n) => n.remove());
-    return printNote(clone, notes[0].title);
+    return printNote(clone, notes[0].title, false, css);
   }
   const wrap = document.createElement('div');
   wrap.className = 'nx-print';
@@ -284,5 +357,5 @@ function printNotes(notes: Item[], title: boolean, page: HTMLElement | null, com
     if (comments && n.comments?.length) printComments(div, n);
     wrap.append(div);
   });
-  printNote(wrap, notes.length === 1 ? notes[0].title : `Notes (${notes.length})`);
+  printNote(wrap, notes.length === 1 ? notes[0].title : `Notes (${notes.length})`, false, css);
 }

@@ -33,8 +33,7 @@ import { Icon, itemIcon } from './Icon';
 import { KindWord } from './KindWord';
 import { ITEM_MIME } from './WindowManager';
 import { ContextMenu, FolderList, Popover, type MenuItem } from './FolderPicker';
-import { openNotebookExport } from './NotebookExport';
-import { openPdfExport } from './PdfExport';
+import { openExport } from './openExport';
 import { openBundleExport } from './BundleExport';
 import { openUniLink, toggleReview } from './ReviewStatus';
 import { markForReview, toReview } from '../lib/uniLinks';
@@ -340,14 +339,6 @@ export function FileExplorer() {
       if (en.kind === 'item') items.push({ label: 'Open beside', icon: 'splitRight', run: () => open(en, 'right') });
       items.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(en.key) });
       items.push({ label: (en.folder ?? en.item)!.starred ? 'Remove from favourites' : 'Add to favourites', icon: 'star', run: () => star(en) });
-      if (en.item?.kind === 'notebook') {
-        const id = en.item.id;
-        items.push({ label: 'Export as PDF…', icon: 'pdf', run: () => openNotebookExport(id, { format: 'pdf' }) }, { label: 'Export as images…', icon: 'image', run: () => openNotebookExport(id, { format: 'images' }) });
-      }
-      if (en.item?.kind === 'pdf' && en.item.fileId) {
-        const id = en.item.id;
-        items.push({ label: 'Export…', icon: 'download', run: () => openPdfExport(id) });
-      }
     }
     items.push(
       { label: n === 1 ? 'Duplicate' : `Duplicate ${n}`, icon: 'copy', run: () => doCopy(p, folderId) },
@@ -356,7 +347,8 @@ export function FileExplorer() {
     );
     if (n === 1 && en.kind === 'folder' && clipboard) items.push({ label: 'Paste into this folder', icon: 'download', run: () => paste(en.id) });
     if (n === 1 && en.kind === 'folder') items.push({ label: 'Import files into it', icon: 'upload', run: () => importHere(en.id) });
-    items.push({ label: n === 1 ? 'Export as a bundle…' : `Export ${n} as a bundle…`, icon: 'layers', run: () => openBundleExport(p) });
+    if (n === 1 && en.item) items.push({ label: 'Export…', icon: 'download', run: () => openExport(en.item!) });
+    else items.push({ label: n === 1 ? 'Export as a bundle…' : `Export ${n} as a bundle…`, icon: 'layers', run: () => openBundleExport(p) });
     if (p.items.length && !p.folders.length) {
       const files = data.items.filter((i) => p.items.includes(i.id));
       if (n === 1) items.push({ label: toReview(files[0]) ? 'Mark as reviewed' : 'Mark for review', icon: 'check', run: () => toggleReview(data, update, files[0]) });

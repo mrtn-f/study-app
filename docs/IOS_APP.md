@@ -49,7 +49,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   app comes to the front.
 - **Without sync** the iPad / iPhone app works on its own (data only on that device). Settings → Backups → "Back up now"
   opens the share sheet with the data file.
-- **Exporting notebooks** (⋯ → PDF… / Images…, ⌘K) ends in the share sheet too (`src/native/share.ts`: written to the
+- **Exporting notebooks** (document menu → Export…, ⌘K) ends in the share sheet too (`src/native/share.ts`: written to the
   app's cache, handed to Share, removed two minutes later).
 
 ## Features on the iPad / iPhone

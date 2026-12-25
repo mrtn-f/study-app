@@ -48,6 +48,7 @@ const PATHS: Record<string, string> = {
   columns: 'M3 4h18v16H3z M9 4v16 M15 4v16',
   sidebar: 'M3 5h18v14H3z M9 5v14',
   menu: 'M4 7h16 M4 12h16 M4 17h16',
+  outline: 'M4 4h9 M6.5 4v14.5H11 M6.5 11.5H11 M14 11.5h6 M14 18.5h6',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
   wand: 'M5 19L17 7 M15 5l4 4 M8 4v2 M4 8h2 M18 14v2 M14 18h2',
   undo: 'M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3',
