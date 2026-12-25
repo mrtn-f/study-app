@@ -727,8 +727,7 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fav-pick > .btn { align-self: flex-start; }
 
 /* ------------------------------------------------------------------ Library file explorer (FileExplorer.tsx) */
-.fx { margin-top: 30px; border-radius: 18px; padding: 2px; outline: 2px dashed transparent; outline-offset: 4px; transition: outline-color 0.15s; }
-.fx.drop { outline-color: var(--accent); }
+.fx { margin-top: 30px; container-type: inline-size; }
 .fx-head .eyebrow { margin-bottom: 8px; }
 .fx-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .fx-crumbs { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 160px; overflow: hidden; color: var(--muted); }
@@ -741,13 +740,29 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fx-search input { width: 150px; border: 0; background: none; outline: none; color: var(--text); font: inherit; font-size: 13px; }
 .fx-new { display: flex; gap: 2px; }
 .fx-sort { height: 32px; border-radius: 10px; border: 0; padding: 0 8px; background: var(--btn-bg); color: var(--text); font: inherit; font-size: 13px; }
-.fx-body { outline: none; min-height: 140px; border-radius: 14px; padding-bottom: 6px; }
-.fx-body:focus-visible { box-shadow: 0 0 0 2px var(--accent-soft, var(--line)); }
+/* the file window: a faint dashed outline says "drop files here", clearer while something is dragged over it */
+.fx-body { min-height: 140px; border-radius: 18px; padding: 8px; border: 1.5px dashed var(--line); transition: border-color 0.15s, background-color 0.15s; }
+.fx-body, .fx-body:focus, .fx-body:focus-visible { outline: none; }
+.fx-body.drop { border-color: var(--accent); background: var(--accent-soft, transparent); }
+.fx-tools { justify-content: flex-end; }
+.fx-favs { margin-bottom: 14px; }
+.fx-favs-head { display: flex; align-items: center; gap: 7px; padding: 4px 2px; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.fx-fav { flex-direction: row !important; align-items: center; padding: 10px 40px 10px 12px !important; cursor: pointer !important; }
+.fx-grid.grid .fx-fav .fx-ico { width: 28px; height: 28px; border-radius: 9px; }
+.fx-tile { position: relative; }
+.fx-star { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); opacity: 0; transition: opacity 0.12s; }
+.fx-star:hover { background: var(--btn-bg); color: var(--text); }
+.fx-star.on { opacity: 1; color: #e9a23b; }
+.fx-star.on svg { fill: currentColor; }
+.fx-row:hover .fx-star, .fx-tile:hover .fx-star, .fx-star:focus-visible { opacity: 1; }
+@media (hover: none) { .fx-star { opacity: 0.55; } .fx-star.on { opacity: 1; } }
+.fx-tile > .fx-star { position: absolute; top: 6px; right: 6px; z-index: 1; }
+.fx-fav > .fx-star { top: 50%; transform: translateY(-50%); }
 .fx-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 0; color: var(--muted); text-align: center; }
 .fx-empty p { margin: 0; font-size: 13.5px; }
 /* list */
 .fx-list { display: flex; flex-direction: column; border-radius: 14px; background: var(--panel); box-shadow: var(--panel-shadow); overflow: hidden; }
-.fx-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px 110px 90px; align-items: center; gap: 10px; padding: 0 14px; min-height: 38px; font-size: 13.5px; cursor: default; user-select: none; border-top: 1px solid var(--line); }
+.fx-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px 110px 90px 26px; align-items: center; gap: 10px; padding: 0 14px; min-height: 38px; font-size: 13.5px; cursor: default; user-select: none; border-top: 1px solid var(--line); }
 .fx-row:first-child { border-top: 0; }
 .fx-th { min-height: 32px; font-size: 11.5px; color: var(--muted); }
 .fx-th .fx-col { text-align: left; font-weight: 600; letter-spacing: 0.02em; color: inherit; padding: 0; }
@@ -787,9 +802,20 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fx-selbar > span { font-weight: 600; margin-right: 4px; }
 .btn.danger-text { color: #d6453d; }
 @media (max-width: 760px) {
-  .fx-row { grid-template-columns: minmax(0, 1fr) 90px; }
+  .fx-row { grid-template-columns: minmax(0, 1fr) 90px 26px; }
   .fx-row .c-kind, .fx-row .c-size, .fx-th .c-kind, .fx-th .c-size { display: none; }
 }
+/* the explorer in one half of a split view */
+@container (max-width: 620px) {
+  .fx-row { grid-template-columns: minmax(0, 1fr) 90px 26px; }
+  .fx-row .c-kind, .fx-row .c-size, .fx-th .c-kind, .fx-th .c-size { display: none; }
+}
+/* the start page or the file chooser inside a window (below its tab bar) */
+.wm-content > .lib-home { padding: 26px 26px 30px !important; border-radius: 0; }
+.lib-picker > .fx { margin-top: 0; }
+.wm-home.on { color: var(--text); background: var(--btn-bg); }
+.wm-home { flex: none; }
+.wm-new { flex: none; }
 
 /* "+ File" chooser (NewFileMenu.tsx) */
 .nf-menu { display: flex; flex-direction: column; gap: 2px; }

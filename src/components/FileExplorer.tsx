@@ -1,10 +1,13 @@
 /*
- * The Library's file explorer (Finder-style), below Recent on the Library start page. Pure changes in lib/explorer.ts.
+ * The Library's file explorer (Finder-style), below Recent on the Library start page (and on its own in a split view's
+ * new window). Pure changes in lib/explorer.ts.
  *
- * - Browse: breadcrumb (every crumb is a drop target), ⌘↑ / the back arrow goes up, double-click (a tap on the iPad)
- *   opens a folder or a file. A search finds files and folders anywhere in the Library.
+ * - Browse: breadcrumb (every crumb is a drop target), ⌘↑ / the back arrow goes up, one click opens a folder,
+ *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
+ *   are in is forgotten when you leave: the explorer always starts at the top.
+ * - Favourites: the star on a file or folder lists it in the collapsible section above the others.
  * - Views like the Bin: list (Name / Kind / Modified / Size, click a column to sort), grid, large grid with previews
- *   (`ui['fx.view']`, `ui['fx.sort']`, the folder shown in `ui['fx.folder']`).
+ *   (`ui['fx.view']`, `ui['fx.sort']`; Favourites folded away: `ui['fx.favs']`).
  * - Select: click, ⌘-click adds, ⇧-click a range, ⌘A all, arrows move. Rename (F2 / double-click the name / menu),
  *   duplicate (⌘D), copy / cut / paste (⌘C / ⌘X / ⌘V), move (drag onto a folder or crumb, or "Move to…"; ⌥ while
  *   dropping copies), delete (⌫, asks first, to the Bin with Undo), new folder / page / notebook / import.
@@ -23,7 +26,7 @@ import { restore } from '../lib/bin';
 import { itemDetail } from '../lib/derived';
 import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
-import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, trail, type Picked } from '../lib/explorer';
+import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setStar, trail, type Picked } from '../lib/explorer';
 import { Icon, itemIcon } from './Icon';
 import { ITEM_MIME } from './WindowManager';
 import { ContextMenu, FolderList, Popover, type MenuItem } from './FolderPicker';
@@ -79,10 +82,11 @@ const sizeLabel = (n: number) => (!n ? '—' : n < 1024 ? `${n} B` : n < 1024 **
 const count = (p: Picked) => p.items.length + p.folders.length;
 const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
 
-function entriesOf(d: Dataset, folderId: string | null, query: string): Entry[] {
+/** what a folder holds, or what a search finds; `starred`: the favourites from anywhere instead */
+function entriesOf(d: Dataset, folderId: string | null, query: string, starred = false): Entry[] {
   const q = query.trim().toLowerCase();
-  const folders = d.folders.filter((f) => inLibrary(f) && (q ? f.name.toLowerCase().includes(q) : f.parentId === folderId));
-  const items = d.items.filter((i) => inLibrary(i) && (q ? i.title.toLowerCase().includes(q) : i.folderId === folderId));
+  const folders = d.folders.filter((f) => inLibrary(f) && (starred ? f.starred : q ? f.name.toLowerCase().includes(q) : f.parentId === folderId));
+  const items = d.items.filter((i) => inLibrary(i) && (starred ? i.starred : q ? i.title.toLowerCase().includes(q) : i.folderId === folderId));
   const where = (id: string | null) => (q ? trail(d, id).map((f) => f.name).join(' / ') || 'Library' : undefined);
   return [
     ...folders.map((f): Entry => {
@@ -113,10 +117,12 @@ export function FileExplorer() {
   const box = useRef<HTMLDivElement>(null);
   const view = (VIEWS.some((v) => v.id === ui['fx.view']) ? ui['fx.view'] : 'list') as BinView;
   const sort = (SORTS.some((s) => s.id === ui['fx.sort']) ? ui['fx.sort'] : 'name') as Sort;
-  const saved = ui['fx.folder'] || null;
-  const folderId = saved && data.folders.some((f) => f.id === saved && inLibrary(f)) ? saved : null;
+  const [at, setAt] = useState<string | null>(null);
+  const folderId = at && data.folders.some((f) => f.id === at && inLibrary(f)) ? at : null;
+  /** the last click opened a folder: a second click of the same double-click must not act on what is now under it */
+  const wentIn = useRef(false);
   const go = (id: string | null) => {
-    setUi('fx.folder', id ?? '');
+    setAt(id);
     setSel(new Set());
     setQ('');
   };
@@ -134,6 +140,8 @@ export function FileExplorer() {
   const byKey = useMemo(() => new Map(list.map((e) => [e.key, e])), [list]);
   const selected = list.filter((e) => sel.has(e.key));
   const picked = pickedOf(selected.map((e) => e.key));
+  const favs = useMemo(() => sortEntries(entriesOf(data, null, '', true), sort), [data, sort]);
+  const favsShut = ui['fx.favs'] === 'shut';
 
   // a selection of things that are gone (deleted, moved by sync) is dropped
   useEffect(() => {
@@ -222,6 +230,33 @@ export function FileExplorer() {
     } else doCopy(p, to);
   };
 
+  const star = (en: Entry) => update((d) => setStar(d, en.kind, en.id, !(en.folder ?? en.item)!.starred));
+  const starButton = (en: Entry) => {
+    const on = !!(en.folder ?? en.item)!.starred;
+    const label = on ? `Remove “${en.name}” from the favourites` : `Add “${en.name}” to the favourites`;
+    return (
+      <button
+        className={`fx-star ${on ? 'on' : ''}`}
+        aria-label={label}
+        aria-pressed={on}
+        title={label}
+        onClick={(e) => (e.stopPropagation(), star(en))}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <Icon name="star" size={14} />
+      </button>
+    );
+  };
+  const favMenu = (e: RMouseEvent, en: Entry) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const items: MenuItem[] = [{ label: 'Open', icon: en.kind === 'folder' ? 'folder' : itemIcon(en.item!.kind), run: () => open(en) }];
+    if (en.kind === 'item') items.push({ label: 'Open beside', icon: 'splitRight', run: () => open(en, 'right') });
+    items.push({ label: 'Remove from favourites', icon: 'star', run: () => star(en) });
+    setMenu({ x: e.clientX, y: e.clientY, items });
+  };
+
   /* ------------------------------------------------------------------ selection */
   const click = (e: RMouseEvent, en: Entry) => {
     e.stopPropagation();
@@ -241,8 +276,10 @@ export function FileExplorer() {
       setAnchor(en.key);
       return;
     }
-    // touch screens: one tap opens (there is no double-click)
-    if (NATIVE && sel.size <= 1) return open(en);
+    if (e.detail > 1 && wentIn.current) return;
+    wentIn.current = en.kind === 'folder';
+    // a folder opens with one click; on touch screens (no double-click) a file does too
+    if (en.kind === 'folder' || (NATIVE && sel.size <= 1)) return open(en);
     selectOnly([en.key]);
   };
   const columns = () => {
@@ -296,6 +333,7 @@ export function FileExplorer() {
       items.push({ label: 'Open', icon: en.kind === 'folder' ? 'folder' : itemIcon(en.item!.kind), run: () => open(en) });
       if (en.kind === 'item') items.push({ label: 'Open beside', icon: 'splitRight', run: () => open(en, 'right') });
       items.push({ label: 'Rename', icon: 'edit', run: () => setRenaming(en.key) });
+      items.push({ label: (en.folder ?? en.item)!.starred ? 'Remove from favourites' : 'Add to favourites', icon: 'star', run: () => star(en) });
       if (en.item?.kind === 'notebook') {
         const id = en.item.id;
         items.push({ label: 'Export as PDF…', icon: 'pdf', run: () => openNotebookExport(id, { format: 'pdf' }) }, { label: 'Export as images…', icon: 'image', run: () => openNotebookExport(id, { format: 'images' }) });
@@ -437,7 +475,7 @@ export function FileExplorer() {
     'aria-selected': sel.has(en.key),
     role: 'option',
     onClick: (e: RMouseEvent) => click(e, en),
-    onDoubleClick: () => !renaming && open(en),
+    onDoubleClick: () => !renaming && en.kind === 'item' && !wentIn.current && open(en),
     onContextMenu: (e: RMouseEvent) => entryMenu(e, en),
     onDragStart: (e: DragEvent) => dragStart(e, en),
     onDragEnd: () => setTarget(null),
@@ -464,7 +502,7 @@ export function FileExplorer() {
 
   return (
     <section
-      className={`fx ${target === 'here' ? 'drop' : ''}`}
+      className="fx"
       aria-label="Files"
       onDragOver={(e) => dragOver(e, 'here')}
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setTarget(null)}
@@ -503,10 +541,6 @@ export function FileExplorer() {
               );
             })}
           </nav>
-          <label className="fx-search">
-            <Icon name="search" size={13} stroke={2.2} />
-            <input placeholder="Search all files" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
-          </label>
           <div className="fx-new">
             <button className="tb-btn" onClick={newFolder} title="New folder" aria-label="New folder">
               <Icon name="folderPlus" size={15} />
@@ -521,6 +555,8 @@ export function FileExplorer() {
               <Icon name="upload" size={15} />
             </button>
           </div>
+        </div>
+        <div className="fx-bar fx-tools">
           <select className="fx-sort" value={sort} onChange={(e) => setUi('fx.sort', e.target.value)} aria-label="Sort by">
             {SORTS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -535,12 +571,52 @@ export function FileExplorer() {
               </button>
             ))}
           </div>
+          <label className="fx-search">
+            <Icon name="search" size={13} stroke={2.2} />
+            <input placeholder="Search all files" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
+          </label>
         </div>
       </div>
 
+      {!q && favs.length > 0 && (
+        <div className="fx-favs">
+          <button className="fx-favs-head" onClick={() => setUi('fx.favs', favsShut ? '' : 'shut')} aria-expanded={!favsShut}>
+            <span className={`tr-caret ${favsShut ? '' : 'open'}`}>
+              <Icon name="chevronRight" size={11} stroke={2.4} />
+            </span>
+            Favourites <span className="muted">{favs.length}</span>
+          </button>
+          {!favsShut && (
+            <div className="fx-grid grid">
+              {favs.map((en) => (
+                <div
+                  key={en.key}
+                  className="fx-tile fx-fav"
+                  role="button"
+                  tabIndex={0}
+                  draggable
+                  onDragStart={(e) => e.dataTransfer.setData(en.kind === 'folder' ? FOLDER_MIME : ITEM_MIME, en.id)}
+                  onClick={() => open(en)}
+                  onKeyDown={(e) => e.key === 'Enter' && open(en)}
+                  onContextMenu={(e) => favMenu(e, en)}
+                >
+                  {icon(en, 18)}
+                  <div className="fx-tile-text">
+                    <span className="fx-name" title={en.name}>
+                      {en.name}
+                    </span>
+                  </div>
+                  {starButton(en)}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div
         ref={box}
-        className={`fx-body ${view}`}
+        className={`fx-body ${view} ${target === 'here' ? 'drop' : ''}`}
         tabIndex={0}
         role="listbox"
         aria-multiselectable="true"
@@ -562,6 +638,7 @@ export function FileExplorer() {
                   {s.label}
                 </button>
               ))}
+              <span />
             </div>
             {list.map((en) => (
               <div key={en.key} className={cls(en, 'fx-row')} {...common(en)}>
@@ -573,6 +650,7 @@ export function FileExplorer() {
                 <span className="fx-col c-kind">{en.kind === 'folder' ? 'Folder' : en.what}</span>
                 <span className="fx-col c-date">{en.kind === 'folder' ? '—' : timeAgo(en.date)}</span>
                 <span className="fx-col c-size">{en.kind === 'folder' ? `${en.size} inside` : sizeLabel(en.size)}</span>
+                {starButton(en)}
               </div>
             ))}
           </div>
@@ -585,6 +663,7 @@ export function FileExplorer() {
                   {nameOf(en)}
                   <span className="fx-sub">{en.where ?? (en.kind === 'folder' ? en.what : `${en.what} · ${timeAgo(en.date)}`)}</span>
                 </div>
+                {starButton(en)}
               </div>
             ))}
           </div>

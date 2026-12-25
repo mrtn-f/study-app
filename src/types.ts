@@ -19,6 +19,8 @@ export interface Folder {
   createdAt: number;
   /** 'pages' = a collection of the Notes section (its own file system, separate from the Library; lib/notes.ts) */
   space?: 'pages';
+  /** Library favourite: listed in the file explorer's Favourites section */
+  starred?: boolean;
 }
 
 /** Notes: an image placed freely on a note (not in the text flow); x / y / w in CSS px of the note page */
@@ -226,6 +228,8 @@ export interface Item {
   createdAt: number;
   updatedAt: number;
   lastOpenedAt?: number;
+  /** Library favourite: listed in the file explorer's Favourites section */
+  starred?: boolean;
   /** note: markdown text */
   content?: string;
   /** pdf / image / file: id of the binary in files/ */

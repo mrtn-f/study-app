@@ -86,12 +86,12 @@ export function copyEntries(d: Dataset, p: Picked, to: string | null, now = Date
   const ids = nothing();
   const taken = namesIn(d, to);
   const copyItem = (src: Item, folderId: string | null, title = src.title): Item => {
-    const c: Item = { ...structuredClone(src), id: uid('i'), title, folderId, createdAt: now, updatedAt: now, lastOpenedAt: undefined, reviewDue: undefined, uniTasks: undefined };
+    const c: Item = { ...structuredClone(src), id: uid('i'), title, folderId, createdAt: now, updatedAt: now, lastOpenedAt: undefined, reviewDue: undefined, uniTasks: undefined, starred: undefined };
     newItems.push(c);
     return c;
   };
   const copyFolder = (src: Folder, parentId: string | null, name = src.name): Folder => {
-    const f: Folder = { ...src, id: uid('f'), name, parentId, createdAt: now };
+    const f: Folder = { ...src, id: uid('f'), name, parentId, createdAt: now, starred: undefined };
     newFolders.push(f);
     for (const sub of d.folders.filter((x) => x.parentId === src.id && inLibrary(x))) copyFolder(sub, f.id);
     for (const i of d.items.filter((x) => x.folderId === src.id && inLibrary(x))) copyItem(i, f.id);
@@ -122,6 +122,14 @@ export function renameEntry(d: Dataset, kind: 'item' | 'folder', id: string, nam
   if (!v) return d;
   if (kind === 'folder') return { ...d, folders: d.folders.map((f) => (f.id === id ? { ...f, name: v } : f)) };
   return { ...d, items: d.items.map((i) => (i.id === id ? { ...i, title: v, autoTitle: undefined, updatedAt: now } : i)) };
+}
+
+/** star / unstar a Library file or folder (its favourites) */
+export function setStar(d: Dataset, kind: 'item' | 'folder', id: string, on: boolean): Dataset {
+  const set = <T extends Item | Folder>(x: T): T => (x.id === id && inLibrary(x) && !!x.starred !== on ? { ...x, starred: on || undefined } : x);
+  const list: (Item | Folder)[] = kind === 'folder' ? d.folders : d.items;
+  if (!list.some((x) => x.id === id && inLibrary(x) && !!x.starred !== on)) return d;
+  return kind === 'folder' ? { ...d, folders: d.folders.map(set) } : { ...d, items: d.items.map(set) };
 }
 
 /** move several things to the Bin at once (one entry each); things inside a binned folder go with it */

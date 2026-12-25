@@ -59,7 +59,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Start pages (A1 / A2 / B launcher) | `src/pages/Start.tsx`, `src/styles/designs.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `pages/StartHome.tsx`, `components/PagePreview.tsx`, `components/Liquid.tsx`, `styles/ribbed.css` |
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
-| Tabs / splits / floating windows | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/windowUi.ts` (what each window keeps for itself) |
+| Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/windowUi.ts` (what each window keeps for itself) |
 | Button box top right of documents (fold, drag buttons) | `components/ToolBox.tsx`, `lib/toolbox.ts` (every top-bar button id), `styles/toolbox.css` |
 | Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
 | Flashcards start page (piles, folder bar, tree, search) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css`; Active / Inactive rows = `components/notes/Shelf.tsx` |

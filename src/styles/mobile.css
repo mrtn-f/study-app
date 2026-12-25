@@ -382,13 +382,13 @@
 .shell.phone .navigator.slim {
   display: none;
 }
-.shell.phone .library:has(.lib-home) .library-main {
+.shell.phone .library:has(.wm-tree > .lib-home) .library-main {
   display: none;
 }
-.shell.phone .library:not(:has(.lib-home)) .navigator {
+.shell.phone .library:not(:has(.wm-tree > .lib-home)) .navigator {
   display: none;
 }
-.shell.phone.show-files .library:not(:has(.lib-home)) .navigator {
+.shell.phone.show-files .library:not(:has(.wm-tree > .lib-home)) .navigator {
   display: flex;
   position: absolute;
   inset: 8px;

@@ -580,11 +580,14 @@ body.resizing * {
   place-items: center;
   border-radius: 6px;
 }
-.tr:hover .tr-x {
-  display: grid;
-}
-.tr:hover .tr-count {
-  display: none;
+/* only with a real pointer: on iOS a row that changes on hover swallows the first tap */
+@media (hover: hover) {
+  .tr:hover .tr-x {
+    display: grid;
+  }
+  .tr:hover .tr-count {
+    display: none;
+  }
 }
 .tr-x:hover {
   color: var(--bad);

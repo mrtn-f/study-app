@@ -2,7 +2,10 @@
  * Window manager state for the Library workspace.
  *   root    a tree of splits (row = side by side, col = above each other) whose leaves are tab groups
  *   floats  tab groups in free-floating windows above the tree ("window in window")
- * A tab shows one thing: a library item (note / pdf / image), a flashcard review, a quiz or a card set.
+ * A tab shows one thing: a library item (note / pdf / image), a flashcard review, a quiz, a card set, the Library's
+ * start page ('home', a new tab) or its file explorer ('files', the new half of a split view). Opening something while
+ * one of the last two is in front takes its place. A group can also show the start page with no tab in front
+ * (active = HOME, the home button): its tabs stay.
  * Saved per device in localStorage, so a reload brings the same layout back.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -11,7 +14,10 @@ import { useStore } from './store';
 import { isUntouchedNew } from './lib/explorer';
 import { windowUiAfter, withoutUi } from './lib/windowUi';
 
-export type TabKind = 'item' | 'review' | 'quiz' | 'deck';
+export type TabKind = 'item' | 'review' | 'quiz' | 'deck' | 'home' | 'files';
+/** `Group.active` while the group shows the Library start page over its tabs */
+export const HOME = 'home';
+const isChooser = (t: Tab) => t.kind === 'home' || t.kind === 'files';
 
 export interface Tab {
   id: string;
@@ -110,7 +116,7 @@ function withGroup(s: WorkspaceState, groupId: string, fn: (g: Group) => Group |
     if (g.id !== groupId) return g;
     const r = fn(g);
     if (!r || r.tabs.length === 0) return null;
-    return r.tabs.some((t) => t.id === r.active) ? r : { ...r, active: r.tabs[r.tabs.length - 1].id };
+    return r.active === HOME || r.tabs.some((t) => t.id === r.active) ? r : { ...r, active: r.tabs[r.tabs.length - 1].id };
   };
   const root = s.root ? mapNode(s.root, fix) : null;
   const floats = s.floats.flatMap((f) => {
@@ -164,7 +170,12 @@ interface WorkspaceApi {
   updateFloat: (floatId: string, patch: Partial<Pick<Float, 'x' | 'y' | 'w' | 'h'>>) => void;
   raiseFloat: (floatId: string) => void;
   setRatio: (splitId: string, ratio: number) => void;
-  splitTab: (tabId: string, dir: 'right' | 'down') => void;
+  /** split a group: the new half shows the file explorer, to choose what goes there */
+  splitGroup: (groupId: string, dir: 'right' | 'down') => void;
+  /** a new tab with the Library start page (in this group, else the focused one) */
+  newTab: (groupId?: string) => void;
+  /** show the Library start page in a group (else the focused one), keeping its tabs */
+  showHome: (groupId?: string) => void;
   closeAll: () => void;
   /** update a tab's anchor (e.g. the pdf page) without re-opening */
   setAnchor: (tabId: string, anchor: string) => void;
@@ -212,6 +223,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const open = useCallback((t: Omit<Tab, 'id'>, where: Where = 'focus') => {
     setWs((s) => {
       const tab: Tab = { ...t, id: uid('t'), nonce: Date.now() };
+      // a new tab or a split's file chooser is in front: what is opened takes its place
+      if (where === 'focus' && !isChooser(tab)) {
+        const g = allGroups(s).find((x) => x.id === s.focus);
+        const front = g?.tabs.find((x) => x.id === g.active);
+        if (g && front && isChooser(front)) {
+          const ex = g.tabs.find((x) => sameTarget(x, t));
+          const s2 = withGroup(s, g.id, (gg) => ({
+            ...gg,
+            active: ex?.id ?? tab.id,
+            tabs: ex ? gg.tabs.filter((x) => x.id !== front.id) : gg.tabs.map((x) => (x.id === front.id ? tab : x)),
+          }));
+          return { ...s2, focus: g.id };
+        }
+      }
       // already open → show it (and pass the new anchor)
       if (where === 'focus' || where === 'right') {
         for (const g of allGroups(s)) {
@@ -362,21 +387,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setWs((s) => (s.root ? { ...s, root: walk(s.root) } : s));
   }, []);
 
-  const splitTab = useCallback((tabId: string, dir: 'right' | 'down') => {
+  const splitGroup = useCallback((groupId: string, dir: 'right' | 'down') => {
     setWs((s) => {
-      const hit = findTab(s, tabId);
-      if (!hit) return s;
-      const inTree = groupsOf(s.root).some((g) => g.id === hit.group.id);
-      // splitting the only tab of a group: open a copy beside it, so both halves show something
-      const tab = hit.group.tabs.length === 1 ? { ...hit.tab, id: uid('t') } : hit.tab;
-      const s2 = hit.group.tabs.length === 1 ? s : removeTab(s, tabId);
-      const g = newGroup([tab], hit.group);
-      if (!inTree) {
-        // inside a floating window: dock the copy beside the tree
-        if (!s2.root) return { ...s2, root: g, focus: g.id };
-        return { ...s2, root: { type: 'split', id: uid('s'), dir: dir === 'right' ? 'row' : 'col', ratio: 0.5, a: s2.root, b: g }, focus: g.id };
+      const from = allGroups(s).find((g) => g.id === groupId);
+      if (!from) return s;
+      // the new half keeps what was switched in the window it was split from (lib/windowUi.ts)
+      const g = newGroup([{ id: uid('t'), kind: 'files', ref: '' }], from);
+      // splitting a floating window docks the new half beside the tree
+      if (!groupsOf(s.root).some((x) => x.id === groupId) && s.root)
+        return { ...s, root: { type: 'split', id: uid('s'), dir: dir === 'right' ? 'row' : 'col', ratio: 0.5, a: s.root, b: g }, focus: g.id };
+      return { ...splitAt(s, groupId, dir === 'right' ? 'right' : 'bottom', g), focus: g.id };
+    });
+  }, []);
+
+  const newTab = useCallback((groupId?: string) => {
+    setWs((s) => {
+      const tab: Tab = { id: uid('t'), kind: 'home', ref: '' };
+      const g = allGroups(s).find((x) => x.id === (groupId ?? s.focus)) ?? allGroups(s)[0];
+      if (!g) {
+        const made = newGroup([tab]);
+        return { ...s, root: made, focus: made.id };
       }
-      return { ...splitAt(s2, hit.group.id, dir === 'right' ? 'right' : 'bottom', g), focus: g.id };
+      return { ...withGroup(s, g.id, (gg) => ({ ...gg, tabs: [...gg.tabs, tab], active: tab.id })), focus: g.id };
+    });
+  }, []);
+
+  const showHome = useCallback((groupId?: string) => {
+    setWs((s) => {
+      const g = allGroups(s).find((x) => x.id === (groupId ?? s.focus)) ?? allGroups(s)[0];
+      return g ? { ...withGroup(s, g.id, (gg) => ({ ...gg, active: HOME })), focus: g.id } : s;
     });
   }, []);
 
@@ -403,8 +442,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const followUi = useCallback((key: string) => setWs((s) => allGroups(s).reduce((x, g) => withGroup(x, g.id, (y) => ({ ...y, ui: withoutUi(y.ui, key) })), s)), []);
 
   const value = useMemo(
-    () => ({ ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitTab, closeAll, setAnchor, setWindowUi, followUi }),
-    [ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitTab, closeAll, setAnchor, setWindowUi, followUi],
+    () => ({ ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi }),
+    [ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -47,6 +47,14 @@ export function withDevice<T extends object>(cloud: T, device: object | null | u
   return { ...c, settings: s } as T;
 }
 
+/** `settings.ui` keys that differ between two versions of this device's flags */
+export const changedUi = (a: Record<string, string>, b: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(b).filter(([k, v]) => a[k] !== v));
+
+/** a reloaded doc with the flags that were changed here but not saved yet put back (an open folder stays open) */
+export const keepUi = <T extends { settings: { ui: Record<string, string> } }>(doc: T, unsaved: Record<string, string>): T =>
+  Object.keys(unsaved).length ? { ...doc, settings: { ...doc.settings, ui: { ...doc.settings.ui, ...unsaved } } } : doc;
+
 /** the two copies hold the same content (rev and interface state ignored) */
 export function sameContent(a: object, b: object): boolean {
   return JSON.stringify({ ...cloudCopy(a), rev: 0 }) === JSON.stringify({ ...cloudCopy(b), rev: 0 });
