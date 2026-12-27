@@ -118,6 +118,9 @@ export function syncStatus() {
   };
 }
 
+/** the sync backend's address ('' = not connected): it also serves the page around YouTube's player (lib/videoPlayer.ts) */
+export const cloudUrl = () => conf?.url ?? '';
+
 export async function saveConf(patch: Partial<Conf> & { takeRemote?: boolean }) {
   const { takeRemote, ...rest } = patch;
   const cur = conf ?? { url: '', token: '', enabled: false };

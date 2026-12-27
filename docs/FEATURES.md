@@ -180,6 +180,20 @@ outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
+**Videos** (`lib/video.ts`, `lib/videoPlayer.ts`, `components/VideoLayer.tsx`): a video is one line written like a picture,
+`![Title](YouTube / Vimeo link)`; only the link is saved, the video streams from there. Add: paste the link on an empty line (also in
+Split's Markdown), `/video`, Insert → Video in Notes, ⌘K. The block shows the preview picture; a click opens the player. **Players float
+in a layer** beside the text (`.vid-layer`), never in the editor's DOM (= the saved text) or the preview (redrawn while typing), so typing
+and undo don't stop them; they are matched to their block by video + order and pause when folded away or in a back tab. Outside documents
+(flashcards) `videoClick` plays in place. Titles come from YouTube's / Vimeo's oEmbed; Vimeo's picture is kept as `"poster=…"`.
+**Timestamps** are plain links with a time (`[1:30](https://youtu.be/ID?t=90)`, clips `file:ID#t=90`): "+ Timestamp" below the video,
+⌥⌘T or ⌘K, at the caret; a click jumps in the page's player (⌘ click, or no such video on the page: opens YouTube). **Own clips:** pick,
+drop or paste, at most `MAX_CLIP_MB` (25; also on the PDF workspace), stored like pictures with a frame as their picture. Removing asks;
+Backspace beside a video never deletes it. Exports show picture + link; Markdown / text exports write clips as their name.
+**YouTube's error 153:** the page around the player must send a Referer. The Mac app (http://127.0.0.1) does; capacitor:// can't, so
+in the iOS app the frame loads `/api/player` of the sync backend, which passes the player's messages on (needs `npm run azure:deploy` once and
+a connected device; otherwise the block says so and offers "Open in YouTube"). No overlay on the player and ≥ 200 px high: YouTube's rules.
+
 ## PDF annotation (LiquidText-style)
 
 `views/PdfView.tsx` + `components/pdf/*`, pure logic `lib/pdfWorkspace.ts`, all styles in `styles/pdf.css` (theme variables only).

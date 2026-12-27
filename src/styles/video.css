@@ -1,0 +1,45 @@
+/* ---------------------------------------------------------------- video blocks (lib/video.ts, components/VideoLayer.tsx) */
+.vid-block { max-width: 760px; margin: 14px 0; user-select: none; }
+.vid-block.tall { max-width: 300px; }
+/* the player on it has to be at least 200 px high (YouTube's rule), also on a phone */
+.vid-frame { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border-radius: 12px; overflow: hidden; background: #15141a; cursor: pointer; }
+.vid-block.tall .vid-frame { aspect-ratio: 9 / 16; }
+.md .vid-frame > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; margin: 0; border-radius: 0; object-fit: cover; }
+.md .vid-frame.clip > img { object-fit: contain; }
+.vid-frame > iframe, .vid-frame > video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.vid-play { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; background: #000a; transition: transform 0.15s, background 0.15s; }
+.vid-play::after { content: ''; position: absolute; left: 24px; top: 19px; border-left: 18px solid #fff; border-top: 11px solid transparent; border-bottom: 11px solid transparent; }
+.vid-frame:hover .vid-play { transform: scale(1.06); background: #000d; }
+.vid-from { position: absolute; left: 10px; bottom: 10px; padding: 2px 8px; border-radius: 7px; background: #000b; color: #fff; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vid-bar { display: flex; align-items: center; gap: 4px; min-height: 30px; margin-top: 6px; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.vid-title { flex: 1; min-width: 0; margin-right: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vid-bar button, .md .vid-bar a { flex: none; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.vid-bar button:hover, .md .vid-bar a:hover { background: var(--btn-bg); color: var(--text); }
+@media (max-width: 560px) {
+  .vid-bar { flex-wrap: wrap; }
+  .vid-title { flex-basis: 100%; margin: 0 0 2px; }
+  .vid-bar button, .md .vid-bar a { padding: 7px 9px; }
+}
+
+/* the players float over the blocks */
+.vid-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; }
+.note-rich .vid-layer { margin: 0; max-width: none; }
+.vid-player { position: absolute; border-radius: 12px; overflow: hidden; background: #000; }
+.vid-player > iframe, .vid-player > video { display: block; width: 100%; height: 100%; border: 0; }
+.vid-fail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; min-height: 120px; padding: 16px; text-align: center; background: #15141a; color: #fff; font-size: 14px; line-height: 1.45; }
+.vid-fail p { margin: 0; max-width: 40ch; }
+.vid-fail a { padding: 8px 14px; border-radius: 9px; background: #fff; color: #15141a; font-weight: 600; text-decoration: none; }
+.vid-solo > iframe { display: block; }
+@media print { .vid-layer, .vid-play { display: none; } }
+
+/* timestamps */
+.md a.vid-time { padding: 1px 7px 1px 5px; border-radius: 7px; background: var(--accent-soft); font-size: 0.92em; font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.md a.vid-time::before { content: '▸'; margin-right: 3px; font-size: 0.9em; }
+
+/* add / edit */
+.vid-pop { width: 340px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.vid-pop label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.vid-pop input[aria-invalid='true'] { box-shadow: 0 0 0 1.5px var(--danger, #e5484d); }
+.vid-pop .rt-hint { margin: 0; padding: 0; }
+.vid-pop-row { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.vid-pop-row .btn { height: 34px; padding: 0 11px; font-size: 13px; }

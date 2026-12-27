@@ -331,7 +331,7 @@ export function asUrl(s: string): string {
   }
 }
 /** the id of a YouTube video in an address */
-export const youtubeId = (url: string): string | null => /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(url)?.[1] ?? null;
+export { youtubeId } from './video';
 export const hostOf = (url: string) => {
   try {
     return new URL(url).hostname.replace(/^www\./, '');

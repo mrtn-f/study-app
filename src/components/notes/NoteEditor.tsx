@@ -45,7 +45,7 @@ function pickImage(): Promise<File | null> {
 export function jumpToTitle(e: React.KeyboardEvent, api: RichApi | null, title: HTMLInputElement | null): boolean {
   if ((e.key !== 'Backspace' && e.key !== 'ArrowUp') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !title) return false;
   // a gallery's header / caption field
-  if ((e.target as HTMLElement).closest?.('.gallery')) return false;
+  if ((e.target as HTMLElement).closest?.('.gallery, .vid-pop')) return false;
   const root = api?.root;
   const sel = window.getSelection();
   if (!root || !sel?.rangeCount || !sel.isCollapsed || !root.contains(sel.anchorNode)) return false;
@@ -293,6 +293,7 @@ export function NoteEditor({
     { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
     { id: 'img', label: 'Picture', glyph: 'image', hint: 'In the text', run: () => void pickImage().then((f) => f && inlineImage(f)) },
     { id: 'gallery', label: 'Gallery', glyph: 'gallery', hint: 'Picture grid', run: () => api.current?.run('gallery') },
+    { id: 'video', label: 'Video', glyph: 'video', hint: 'YouTube, Vimeo, clip', run: () => api.current?.run('video') },
     { id: 'float', label: 'Free picture', glyph: 'float', hint: 'Move it anywhere', run: () => void pickImage().then((f) => f && addFloat(f)) },
     { id: 'draw', label: 'Drawing', glyph: 'draw', hint: 'Pen & marker', run: () => setDrawing(true) },
     {

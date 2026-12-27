@@ -13,6 +13,7 @@ import { commentsMarkdown, commentsText } from './comments';
 import type { Dataset, Folder, Item } from '../types';
 import { binOf } from './bin';
 import { uid } from './ids';
+import { videosAsLinks } from './video';
 
 // kept free of lib/notes.ts (it pulls in the file API and the Markdown renderer), so the connector can use this file
 /** = lib/notes.ts COLLECTION_COLORS */
@@ -80,6 +81,7 @@ const IMG_RE = /!\[([^\]]*)\]\(([^)\s]+)\)\n?/g;
 /** the note as Markdown: the title as "# Title" (when wanted and not already the first line), then the text */
 export function noteMarkdown(n: Item, o: Pick<ExportOptions, 'title' | 'images'> = { title: true, images: true }): string {
   let body = bodyOf(n);
+  body = videosAsLinks(body);
   if (!o.images) body = body.replace(IMG_RE, '');
   body = body.replace(/^\n+/, '').replace(/\s+$/, '');
   // a title that was never typed is the first line of the text already
@@ -89,7 +91,7 @@ export function noteMarkdown(n: Item, o: Pick<ExportOptions, 'title' | 'images'>
 
 /** the note as plain text: no Markdown marks, no pictures */
 export function notePlainText(n: Item, o: Pick<ExportOptions, 'title'> = { title: true }): string {
-  const body = bodyOf(n)
+  const body = videosAsLinks(bodyOf(n))
     .replace(IMG_RE, '')
     .replace(/&nbsp;/g, '')
     .replace(/^(\s*)[-*+]\s+\[([ xX])\]\s+/gm, (_m, s: string, x: string) => `${s}${x.trim() ? '☑' : '☐'} `)

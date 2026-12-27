@@ -984,6 +984,27 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'video',
+    title: 'Insert a video',
+    hint: 'A YouTube or Vimeo link, or a short clip of your own (or paste the link on an empty line)',
+    icon: 'play',
+    keywords: 'video youtube vimeo movie film clip lecture recording embed player link insert block',
+    run: () => {
+      if (!runEditorCmd('video')) toast('Click into a page you are editing first, then run it again');
+    },
+  },
+  {
+    id: 'video-time',
+    title: 'Add a timestamp of the video',
+    hint: `A link to the moment the video is at, in the text (${isMacPlatform ? '⌥⌘T' : 'Ctrl+Alt+T'})`,
+    icon: 'clock',
+    keywords: 'video timestamp time moment mark jump youtube vimeo clip note lecture',
+    when: () => !!document.querySelector('.vid-block'),
+    run: () => {
+      if (!runEditorCmd('video-time')) toast('Click into the page with the video first, then run it again');
+    },
+  },
+  {
     id: 'gallery',
     title: 'Insert a gallery',
     hint: 'A grid of pictures with headers and captions (or type /gallery)',
