@@ -31,7 +31,7 @@ interface Props {
   corner?: ReactNode;
   /** small line above the question instead of the kind of card */
   kicker?: string;
-  /** where the explanation goes instead of below the answer (a quiz shows it beside the card) */
+  /** where the explanation goes instead of inside the card (a quiz shows it below); the card then keeps its size when answered */
   aside?: HTMLElement | null;
 }
 
@@ -82,6 +82,8 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
   useHighlightSweep(rootRef, `${card.id}:${done ?? ''}`, !compact && !showAnswer);
 
   const finish = (o: Outcome) => {
+    // the Check buttons and the hint go away once answered: the card must not shrink
+    if (aside && rootRef.current) rootRef.current.style.minHeight = `${rootRef.current.offsetHeight}px`;
     setDone(o);
     onAnswered?.(o);
   };
@@ -208,7 +210,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
           </button>
         )}
       </div>
-      {hint && card.hint && !done && <Md className="cv-hint" src={card.hint} />}
+      {hint && card.hint && (!done || aside) && <Md className="cv-hint" src={card.hint} />}
 
       {card.type === 'gap' ? (
         <GapText card={card} animate={animate} done={done} onCheck={(ok) => finish(ok ? 'right' : 'wrong')} onReveal={() => finish('revealed')} onWiki={onWiki} />

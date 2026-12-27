@@ -105,7 +105,8 @@ export function CardWheel<G extends WheelItem, K extends WheelItem>({
     const css = getComputedStyle(el);
     fonts.current = [css.fontFamily, css.getPropertyValue('--fat').trim()].filter(Boolean);
     const measure = () => {
-      const body = el.closest('.pl-body')!;
+      const body = el.closest('.pl-body');
+      if (!body) return; // the page is just being left
       const at = el.getBoundingClientRect();
       const page = body.getBoundingClientRect();
       const next = { w: box.clientWidth + Math.round(at.left - page.left), edge: Math.round(at.left - page.left), room: Math.round(page.bottom - at.top) - 10 };
@@ -204,7 +205,7 @@ export function CardWheel<G extends WheelItem, K extends WheelItem>({
     if (!el) {
       a.mute = '';
       // far outside the fan it folds up; between two names it waits
-      const away = fanned && cx - stage.current!.getBoundingClientRect().left > reach - shift + 60;
+      const away = fanned && !!stage.current && cx - stage.current.getBoundingClientRect().left > reach - shift + 60;
       if (away && a.want !== '-') {
         a.want = '-';
         wait(260, fold);

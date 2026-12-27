@@ -4,7 +4,7 @@
  * Progress is saved as a QuizResult, so an unfinished quiz shows in "Continue" on the start page.
  * `deckId` 'qz:<id>' runs a QuizSet instead (a quiz Claude made from documents): all its questions, shuffled;
  * 'mix:<id>,<id>' mixes questions of several (lib/quizPage.ts). Right / wrong is kept per question (`marks`): the strip at
- * the bottom shows it and leads back to an answered question, the explanation stands beside the card when there is room.
+ * the bottom shows it and leads back to an answered question. Answering never moves the card: the explanation comes out below.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Card, CardSource, QuizResult } from '../types';
@@ -108,6 +108,14 @@ export function Quiz({
     return from ? { kind: 'quiz', quizId: from, id } : { kind: 'card', id };
   };
   useEffect(() => setOutcome(null), [quiz.answered, quiz.id]);
+  // no room below the card (a small window): slide up just far enough to read the explanation
+  useEffect(() => {
+    const stage = aside?.parentElement;
+    if (!stage || !aside) return;
+    if (!outcome) return void (stage.scrollTop = 0);
+    const by = aside.getBoundingClientRect().bottom - stage.getBoundingClientRect().bottom + 12;
+    if (by > 0) stage.scrollBy({ top: by, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [outcome, aside]);
 
   const next = (selfRight?: boolean) => {
     const right = outcome === 'right' || selfRight === true;
@@ -201,7 +209,6 @@ export function Quiz({
     );
   }
 
-  const done = look !== null || !!outcome;
   return (
     <div className={`review quiz ${embedded ? 'embedded' : ''}`}>
       <div className="review-top">
@@ -217,7 +224,7 @@ export function Quiz({
           </button>
         )}
       </div>
-      <div className={`review-stage quiz-stage ${done ? 'src' : ''}`}>
+      <div className="review-stage quiz-stage">
         {card && (
           <AskAround target={askTarget(card.id)}>
             <CardView
