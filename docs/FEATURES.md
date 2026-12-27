@@ -622,7 +622,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - Mix (`'mix:<id>,<id>'`, `mixQuestions`): 10–20 questions in turns, wrong ones first. A mix and "Repeat the wrong ones" are
   practice: no result is saved.
 - Taking a quiz: right / wrong is kept per question (`QuizResult.marks`; older attempts don't have it, their boxes stay faint). The
-  strip at the bottom leads back to answered questions, the explanation stands beside the card when there is room (`CardView aside`).
+  strip at the bottom leads back to answered questions, answering never moves or resizes the card: the explanation slides out below it (`CardView aside`; only when a small window has no room there, the stage scrolls just far enough).
 - Right-click on a quiz: beside notes, its documents, delete (asks first). **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
   `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
   in the background; running / failed jobs show in the grid and on the shelf. The demo build answers with a sample quiz.

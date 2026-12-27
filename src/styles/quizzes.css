@@ -124,19 +124,22 @@
 .review.quiz .review-deck { min-width: 0; }
 .review.quiz .review-deck > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review.quiz .review-left { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.quiz-stage { padding-top: 0; display: grid !important; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: safe center; gap: 18px; }
+/* the card stands a little above the middle and never moves or changes size when it is answered: the result comes out from
+   under it into the free space below. The stage scrolls by itself, so the strip stays at the bottom too. */
+.review.quiz:not(.embedded):has(.quiz-stage) { height: 100%; min-height: 0; }
+.review.quiz .quiz-stage.quiz-stage { flex: 1 1 0 !important; min-height: 0; overflow: hidden auto; scrollbar-width: none; margin: 0 -36px; padding: clamp(10px, calc((100vh - 620px) * 0.3), 96px) 36px 24px !important; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; align-items: start; gap: 0; }
 .quiz-stage > * { width: 100%; }
 .quiz-stage > :not(.ask-wrap) { max-width: 760px; }
+:root .review.quiz .quiz-stage .card-view { position: relative; z-index: 1; min-height: 0; max-width: 760px; }
 .quiz-why:empty { display: none; }
-.quiz-why { --card-ink: var(--text); --card-muted: color-mix(in srgb, var(--text) 78%, transparent); animation: quizWhy 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes quizWhy { from { opacity: 0; transform: translateX(-26px); } }
+.quiz-why { --card-ink: var(--text); --card-muted: color-mix(in srgb, var(--text) 78%, transparent); padding: 22px 34px 0; }
+.quiz-why > * { animation: quizWhy 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.quiz-why > * + * { animation-delay: 0.09s; }
+@keyframes quizWhy { from { opacity: 0; transform: translateY(-30px); } }
 .quiz-why .cv-feedback { margin: 0; padding: 0; background: none; box-shadow: none; border: 0; font-size: 17px; line-height: 1.55; }
 .quiz-why .cv-feedback b { font-size: 17px; }
 .quiz-why .cv-source { margin-top: 14px; }
-@container (min-width: 1000px) {
-  .quiz-stage.src { grid-template-columns: minmax(0, 700px) minmax(240px, 320px); justify-content: center; align-items: center; gap: 34px; }
-  .quiz-stage.src:has(> .ask-wrap) { grid-template-columns: minmax(0, 1fr); }
-}
+@container (max-width: 700px) { .quiz-why { padding: 18px 20px 0; } }
 .quiz-dock { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; max-width: 1060px; margin: 0 auto; }
 .qz-strip { flex: 1; min-width: 0; display: flex; gap: 6px; margin-right: 12px; }
 .qz-strip button { flex: 1 1 0; min-width: 0; max-width: 90px; height: 32px; display: grid; align-items: center; }
@@ -191,4 +194,4 @@
   .qz-foot span:last-child { display: none; }
 }
 @media (hover: none) { .qs-hint { display: none; } }
-@media (prefers-reduced-motion: reduce) { .qz-card, .qz-roll > div, .qs-tile, .qs-fill, .qs-fill svg, .quiz-why, .qs-mix { animation: none !important; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .qz-card, .qz-roll > div, .qs-tile, .qs-fill, .qs-fill svg, .quiz-why > *, .qs-mix { animation: none !important; transition: none; } }
