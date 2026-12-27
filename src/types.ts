@@ -516,6 +516,8 @@ export interface QuizResult {
   /** answered so far — an unfinished quiz shows in Continue */
   answered: number;
   cardIds: string[];
+  /** one letter per answered question in the order of `cardIds`: 1 right, 0 wrong, - unknown; missing in older attempts */
+  marks?: string;
 }
 
 export interface Settings {

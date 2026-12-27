@@ -9,7 +9,7 @@ import type { Dataset, Design } from '../types';
 import { HOMES, homeStyle, withHome } from './home';
 import { THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
-import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
+import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
@@ -758,6 +758,17 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'quiz', title: 'Start a quiz', icon: 'quiz', keywords: 'test exam', run: (c) => c.nav.go('quizzes') },
+  {
+    id: 'quiz-view',
+    title: 'Quizzes: wheel or lectures',
+    hint: 'Switches the Quizzes page between the folder wheel and the lecture shelf',
+    icon: 'layers',
+    keywords: 'quiz view wheel shelf lectures mix switch layout',
+    run: (c) => {
+      c.update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [QUIZ_VIEW]: quizView(d.settings.ui) === 'wheel' ? 'shelf' : 'wheel' } } }));
+      c.nav.go('quizzes');
+    },
+  },
   {
     id: 'create-quiz',
     title: 'Create a quiz',

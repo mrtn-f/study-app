@@ -10,9 +10,9 @@
 .cw.fanned.over + .pl-sets { opacity: 0.12; }
 /* fanned out, the rest of the page steps back into the dark */
 .flashcards { transition: background 0.22s; }
-.flashcards :is(.page-head, .pl-due, .pl-bar, .pl-hint) { transition: opacity 0.22s; }
+.flashcards :is(.page-head, .pl-due, .pl-bar, .pl-hint, .qz-top, .results) { transition: opacity 0.22s; }
 .flashcards:has(.cw.fanned) { background: rgb(0 0 0 / 0.42); }
-.flashcards:has(.cw.fanned) :is(.page-head, .pl-due, .pl-bar, .pl-hint) { opacity: 0.16; }
+.flashcards:has(.cw.fanned) :is(.page-head, .pl-due, .pl-bar, .pl-hint, .qz-top, .results) { opacity: 0.16; }
 .cw { position: relative; min-width: 0; }
 .pl-main.wheel > .cw { position: sticky; top: 8px; z-index: 6; }
 .cw-stage { position: absolute; top: 0; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; }
@@ -42,6 +42,7 @@
 .cw-node.set { padding: 0 10px; border-radius: 9px; background: var(--paper); color: var(--paper-ink); font-size: 14.5px; box-shadow: inset 0 0 0 1px var(--paper-line); }
 .cw-node.set:hover { background: color-mix(in srgb, var(--paper) 88%, var(--accent)); }
 .cw-n { flex: none; min-width: 20px; padding: 0 6px; border-radius: 10px; background: color-mix(in srgb, var(--c) 80%, #fff); color: #151515; font-size: 12.5px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.cw-n.word { min-width: 0; margin-left: 2px; padding: 0; background: none !important; color: color-mix(in srgb, currentColor 68%, transparent); font-weight: 500; }
 .cw-node .pick-box { width: 20px; height: 20px; }
 @keyframes cwOut { from { opacity: 0; transform: var(--from); } }
 @keyframes cwFade { from { opacity: 0; } }

@@ -10,6 +10,7 @@ import { parseCardMarkdown } from './cardFormat';
 import { importParsed } from './importers';
 import { todayKey, uid } from './ids';
 import { quizFromMarkdown } from './quizzes';
+import { demoQuizzes } from './demoQuizzes';
 import type { Dataset, Item } from '../types';
 import { demoHistory } from './demoHistory';
 import { demoNotebook } from './demoNotebook';
@@ -432,7 +433,7 @@ export function demoDataset(): Dataset {
   const quiz = quizFromMarkdown(withGroups, DEMO_QUIZ, { sources: lecture ? [lecture, pdf] : [pdf], origin: 'Claude' }).quiz;
   const quiz2 = quizFromMarkdown(withGroups, DEMO_QUIZ_BIO, { sources: [note], origin: 'Claude' }).quiz;
   const quizSets = [{ ...quiz, createdAt: now - 3 * 864e5 }, { ...quiz2, createdAt: now - 36e5 }];
-  const quizzes = [{ id: uid('q'), deckId: '', quizId: quiz.id, at: now - 2 * 864e5, total: quiz.questions.length, correct: quiz.questions.length - 1, answered: quiz.questions.length, cardIds: quiz.questions.map((q) => q.id) }];
+  const quizzes = [{ id: uid('q'), deckId: '', quizId: quiz.id, at: now - 2 * 864e5, total: quiz.questions.length, correct: quiz.questions.length - 1, answered: quiz.questions.length, cardIds: quiz.questions.map((q) => q.id), marks: '1101' }];
   // MyCalendar's open uni tasks; the slides belong to one of them, so they are "to review"
   const lectureDay = (ago: number) => ({ date: todayKey(new Date(now - ago * 864e5)), start: now - ago * 864e5 });
   const uniTasks = [
@@ -450,7 +451,7 @@ export function demoDataset(): Dataset {
     const more = importParsed(at.d, parseCardMarkdown(`---\ndeck: ${title}\n---\n\n${qa.map(([f, b]) => `## Q: ${f}\nA: ${b}\n`).join('\n')}`), { groupId: at.id!, origin: 'Workshop' });
     return { ...at.d, decks: [...at.d.decks, { ...more.deck, inactive }], cards: [...at.d.cards, ...more.cards.map((c) => ({ ...c, ...later }))] };
   };
-  const full = MORE_SETS.reduce((d, [path, title, qa]) => add(d, path, title, qa), out);
+  const full = MORE_SETS.reduce((d, [path, title, qa]) => add(d, path, title, qa), demoQuizzes(out, la.id, now));
   return SCALE_SETS.reduce((d, [path, n, inactive]) => {
     const name = path.split(' / ').pop()!;
     for (let i = 1; i <= n; i++) d = add(d, path, name.length < 10 ? `${name}, set ${i}` : `Set ${i}`, i % 4 ? [['Placeholder', 'Placeholder']] : [], inactive);
