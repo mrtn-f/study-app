@@ -13,7 +13,7 @@ import { paperLabel } from '../lib/notebook';
 import type { Design } from '../types';
 import { HOMES, homeStyle, withHome } from '../lib/home';
 import { HomePreview } from './Home';
-import { THEMES, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
+import { SOFT, THEMES, softOn, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
 import { AUTOCORRECT_KEY, autocorrectOn } from '../lib/autocorrect';
 import { TOOLBOX_MODE } from '../lib/toolbox';
 import { useWorkspace } from '../workspace';
@@ -1220,11 +1220,24 @@ function BoldRows() {
 /** Settings → Design → Theme: every colour theme as a swatch tile (lib/themes.ts) */
 function ThemePicker() {
   const { data, update } = useStore();
+  const { ui, setUi } = useUi();
   const on = themeOf(data.settings).id;
+  const alt = SOFT[on];
+  const soft = softOn(on, ui);
+  const altRow = alt && (
+    <>
+      <div>
+        <b>{alt.label}</b>
+        <p className="muted">{alt.hint}</p>
+      </div>
+      <button className={`switch ${soft ? 'on' : ''}`} role="switch" aria-checked={soft} aria-label={alt.label} onClick={() => setUi(alt.key, soft ? '' : '1')} />
+    </>
+  );
   const pick = (id: string) => update((d) => ({ ...d, settings: { ...d.settings, theme: id } }));
   const groups: [string, ThemeDef[]][] = [
-    ['MyStudy', THEMES.filter((t) => !t.cal)],
-    ['From MyCalendar', THEMES.filter((t) => t.cal)],
+    ['Dark', THEMES.filter((t) => t.dark === true)],
+    ['Light', THEMES.filter((t) => t.dark === false)],
+    ['Like the device', THEMES.filter((t) => t.dark === 'auto')],
   ];
   return (
     <div className="theme-picker" data-sid="theme-pick">
@@ -1242,6 +1255,8 @@ function ThemePicker() {
           </div>
         </div>
       ))}
+      {on === 'moonglass' && <div className="set-row" data-sid="moon-soft">{altRow}</div>}
+      {on === 'pine' && <div className="set-row" data-sid="pine-light">{altRow}</div>}
     </div>
   );
 }

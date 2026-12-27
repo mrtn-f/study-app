@@ -41,7 +41,7 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
 
 **Design = layout only, theme = colours only**; every theme works in every design.
 `settings.design` = `dusk` (A · Rail: rail + stage; the id stays `dusk` so older app versions still read it), `bold` (B, below) or `ribbed` (C, below). Shown to the user as **A / B / C**. Old values: `launcher` is read as `bold`, `glass` (the very first
-design B) as A + theme `glass`, `startStyle` (the old start pages 1 / 2) is dropped (`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise).
+design B) as A + theme `glass` (Amethyst), `startStyle` (the old start pages 1 / 2) is dropped (`settingsFrom` in `src/lib/themes.ts`, used by the store's normalise).
 Set as `html[data-design]`; layout variables in `src/styles/designs.css` (no colours there: use theme variables or `color-mix()` on them, tested). Shell per design in `src/App.tsx`.
 **Home** (`pages/Home.tsx`, `lib/home.ts` pure + tested, `styles/home.css`): three pages, each usable in every design: **Panels** (A: the last pages large, then cards due,
 pinned notes or else the latest, up next), **Big number** (B: cards due printed large beside today's appointments, the last pages as cards) and **Day line** (C: today as a line, the
@@ -68,11 +68,12 @@ column on the right (from 1180 px): next cards before the answer, the source pas
 reduced motion, CSS gradient without WebGL. Picking C also puts its theme on (`withDesign`, the earlier theme comes back when you leave C with it still
 on). iPad / iPhone keep their own frames and get Home, the review and the colours.
 **Themes** (`settings.theme`, `THEMES` in `src/lib/themes.ts`, colours in `src/styles/themes.css`; unset = the design's own:
-A → Dusk, B → Daylight, C → Ribbed Glass): MyStudy's own Dusk / Glass / Daylight / Ribbed Glass (every variable written out) plus all of MyCalendar's
-themes from its current code (Original, Minimal (light / dark follows the device), Moon Garden, Nebula, Sol Studio, Iris,
-Halo, Studio Grey, Lilac, Espresso, Sage, Ember; its Dusk and Glass are ours). Those keep MyCalendar's variable names
-prefixed `--c-…`, and one "engine" block (`html[data-family='cal']`, `:where()` so a theme can override) maps them onto
-our variables, so bringing one over = copy its palette block + a `THEMES` entry (`tests/themes.test.ts` checks both).
+A → Dusk, B → Espresso, C → Ribbed Glass). Dark: Moon Garden Night, Eclipse, Prism, Midnight, Pine, Bordeaux, Dusk, Amethyst (id `glass`), Ember, Ember Slate, Iris,
+Ribbed Glass, Espresso, Moon Garden; light: Daylight, Sol Studio, Studio Grey, Lilac, Sage; Minimal follows the device. Reworked Dec 2026 after Apple's rules (type 4.5 : 1, a higher
+surface is lighter on dark, accent only on what can be pressed, document previews a little darker on dark pages). Moon Garden's switch **low contrast** (`ui['theme.moonSoft']`,
+`data-soft`, shown under the picker while it is on, ⌘K) brings its first, lighter palette back; Pine's switch **light green** (`ui['theme.pineLight']`) gives it a pale accent (`SOFT` in themes.ts). Nebula, Halo and Original were taken out (`RETIRED`: what a device that still has them gets).
+Themes marked `cal` are palettes from MyCalendar with its variable names prefixed `--c-…`; one "engine" block (`html[data-family='cal']`, `:where()` so a theme can override) maps
+them onto our variables. New theme = a block in themes.css + a `THEMES` entry (`tests/themes.test.ts` checks both). Prism's rainbow icons use the gradient `#irid` in main.tsx.
 `applyTheme` sets `data-theme`, `data-dark` (light type on the page), `data-cards` (dark flash cards), `data-family`,
 `data-draft`. Use `[data-dark]` / `[data-theme]` for colour tweaks, never `[data-design]`. ⌘K: "Theme: …", "Next colour
 theme", "Home: …", design switches. Demo build: the preview bar has A / B / C + a theme menu.
@@ -636,7 +637,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - Mix (`'mix:<id>,<id>'`, `mixQuestions`): 10–20 questions in turns, wrong ones first. A mix and "Repeat the wrong ones" are
   practice: no result is saved.
 - Taking a quiz: right / wrong is kept per question (`QuizResult.marks`; older attempts don't have it, their boxes stay faint). The
-  strip at the bottom leads back to answered questions, answering never moves or resizes the card: the explanation slides out below it (`CardView aside`; only when a small window has no room there, the stage scrolls just far enough).
+  strip at the bottom leads back to answered questions, answering never moves or resizes the card: the result and explanation slide out below it, centred (`CardView aside`; only when a small window has no room there, the stage scrolls just far enough).
 - Right-click on a quiz: beside notes, its documents, delete (asks first). **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
   `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
   in the background; running / failed jobs show in the grid and on the shelf. The demo build answers with a sample quiz.
