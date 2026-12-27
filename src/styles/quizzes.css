@@ -1,0 +1,179 @@
+/*
+ * The Quizzes page (pages/Quizzes.tsx) and taking a quiz (components/Quiz.tsx). The page shares its bar, grid, paper colours
+ * and wheel with the Cards page (piles.css, wheel.css), the folders their shape with the Library (shapes.css).
+ * Marks: filled = right, open with a stroke = wrong, faint = not answered. No colours, so they read in every theme.
+ */
+.qz-marks { display: flex; gap: 4px; }
+.qz-marks i { flex: 1 1 0; max-width: 22px; height: 9px; border-radius: 3px; background: currentColor; }
+.qz-marks .w { background: linear-gradient(currentColor, currentColor) center / 56% 1.6px no-repeat; box-shadow: inset 0 0 0 1.5px currentColor; }
+.qz-marks .n { opacity: 0.2; }
+.result-row .qz-marks { flex: 0 0 110px; color: var(--muted); }
+.result-row .qz-marks i { height: 8px; }
+
+.qz-views .tb-seg { padding: 0 13px; font-size: 14.5px; }
+.quizzes .page-head .seg { flex: none; }
+
+/* ------------------------------------------------------------------ the row on top */
+.qz-top { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0 22px; margin-bottom: 8px; transition: opacity 0.22s; }
+.qz-top > section { min-width: 0; grid-column: span var(--s, 1); }
+.qz-top-h { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 8px; }
+.qz-top-h h2 { margin: 0; font-family: var(--fat, inherit); font-size: 18px; font-weight: min(650, var(--fat-w, 650)); letter-spacing: -0.02em; white-space: nowrap; }
+.qz-turn { display: inline-flex; align-items: center; gap: 1px; margin-right: -6px; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qz-turn .icon-btn { width: 28px; height: 28px; color: inherit; }
+.qz-turn .icon-btn:hover { color: var(--text); }
+.qz-pair { display: grid; grid-template-columns: repeat(var(--s), minmax(0, 1fr)); gap: 22px; }
+.qz-card, .qz-paper { --text: var(--paper-ink); --muted: var(--paper-soft); background: var(--paper); color: var(--paper-ink); box-shadow: inset 0 0 0 1px var(--paper-line); }
+.qz-card { position: relative; z-index: 2; display: flex; flex-direction: column; width: 100%; height: 164px; padding: 17px 19px 16px; border-radius: 18px; text-align: left; transition: transform 0.22s cubic-bezier(0.25, 0.9, 0.3, 1); }
+.qz-card:hover { transform: translateY(-3px); }
+.qz-card:focus-visible, .qz-sheet:focus-visible .qz-paper, .qs-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.qz-card b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 19px; line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.qz-why { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 14px; line-height: 1.35; flex: none; }
+.qz-card .qz-marks { margin-top: auto; }
+.qz-card .qz-marks i { max-width: none; height: 11px; border-radius: 4px; }
+.qz-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.qz-foot span:first-child { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+/* a stack: the edges of up to two more sheets below the front one */
+.qz-stack { position: relative; padding-bottom: 13px; }
+.qz-stack::before, .qz-stack::after { content: ''; position: absolute; left: 7px; right: 7px; bottom: 6px; height: 40px; border-radius: 17px; background: var(--paper-edge); box-shadow: inset 0 0 0 1px var(--paper-line); z-index: 1; }
+.qz-stack::after { left: 15px; right: 15px; bottom: 0; z-index: 0; opacity: 0.6; }
+.qz-stack.n1::before, .qz-stack.n1::after, .qz-stack.n2::after { display: none; }
+.qz-stack.fwd .qz-card { animation: qzFwd 0.3s cubic-bezier(0.25, 0.9, 0.3, 1); }
+.qz-stack.back .qz-card { animation: qzBack 0.3s cubic-bezier(0.25, 0.9, 0.3, 1); }
+@keyframes qzFwd { from { opacity: 0; transform: translateY(12px) scale(0.95); } }
+@keyframes qzBack { from { opacity: 0; transform: translateY(-20px) rotate(-1.5deg); } }
+
+/* ------------------------------------------------------------------ the open folder: folders, then quizzes as sheets */
+.quizzes .pl-bar { grid-template-columns: minmax(0, 1fr) minmax(110px, 300px); }
+.quizzes .pl-bar > span:last-child { display: none; }
+.quizzes .pl-grid.qz-grid { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 26px 24px; align-items: start; }
+.qz-sheet, .qz-folder { display: block; width: 100%; min-width: 0; text-align: left; }
+.qz-paper { display: grid; align-content: start; gap: 8px; height: 134px; padding: 16px 16px; border-radius: 14px; overflow: hidden; transition: transform 0.22s cubic-bezier(0.25, 0.9, 0.3, 1); }
+.qz-sheet:hover .qz-paper { transform: translateY(-3px); }
+.qz-line { display: flex; align-items: center; gap: 8px; height: 9px; }
+.qz-line i { flex: none; width: 9px; height: 9px; border-radius: 3px; background: currentColor; }
+.qz-line u { height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 22%, transparent); }
+.qz-line.w i { background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
+.qz-line.w u { background: color-mix(in srgb, currentColor 52%, transparent); }
+.qz-line.n i { opacity: 0.24; }
+.qz-sheet > b, .qz-folder > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 10px; font-size: 15px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+.qz-sheet > small, .qz-folder > small { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.qz-fold { display: grid; place-items: end center; height: 134px; }
+.qz-fold .fd.big { width: min(100%, 164px); }
+.qz-fold .fd-page { background: none; box-shadow: none; }
+.qz-fold .fd-page .qz-paper { height: 100%; gap: 5px; padding: 9px 8px; border-radius: 5px; box-shadow: 0 1px 5px rgb(0 0 0 / 0.3); }
+.qz-fold .qz-line { gap: 4px; height: 5px; }
+.qz-fold .qz-line i { width: 5px; height: 5px; border-radius: 1.5px; }
+.qz-fold .qz-line.w i { box-shadow: inset 0 0 0 1px currentColor; }
+.qz-fold .qz-line u { height: 3px; }
+.qz-sheet.job .qz-paper { align-content: center; justify-items: start; background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong, var(--line)); --muted: inherit; color: var(--paper-soft); }
+.qz-sheet.job:hover .qz-paper { transform: none; }
+.qz-sheet.job .qz-shimmer { width: 100%; margin: 0; }
+.qz-err { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 13.5px; line-height: 1.35; }
+
+/* ------------------------------------------------------------------ the lecture shelf */
+.shelf-view { display: flex; flex-direction: column; }
+.qs-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 22px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.qs-row:first-child { border-top: 0; }
+.qs-name h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.qs-name small { display: block; margin-top: 3px; font-size: 13.5px; color: var(--muted); }
+.qs-tiles { display: flex; gap: 11px; overflow-x: auto; padding: 5px 26px 5px 3px; scrollbar-width: none; user-select: none; -webkit-user-select: none; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.qs-tile { position: relative; flex: 0 0 136px; height: 122px; padding: 12px 13px 11px; border-radius: 15px; overflow: hidden; display: flex; flex-direction: column; text-align: left; background: var(--qs-bg); transition: transform 0.18s, box-shadow 0.15s; }
+.qs-row, .qs-mix { --qs-bg: color-mix(in srgb, var(--text) 7%, var(--stage-solid, var(--panel-solid))); }
+.qs-tile:hover:not(:disabled) { transform: translateY(-3px); }
+.qs-tile > * { position: relative; }
+.qs-tile b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 14.5px; line-height: 1.22; font-weight: 600; overflow-wrap: anywhere; }
+.qs-tile strong { margin-top: auto; font-family: var(--fat, inherit); font-size: 20px; line-height: 1.1; font-weight: min(650, var(--fat-w, 650)); letter-spacing: -0.02em; }
+.qs-tile small { font-size: 13px; line-height: 1.35; color: color-mix(in srgb, var(--text) 74%, transparent); white-space: nowrap; }
+.qs-tile small.now { color: var(--text); font-weight: 600; }
+.qs-tile > .qs-fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--h) - 4px); background: var(--liq); --liq: color-mix(in srgb, var(--c) 30%, var(--qs-bg)); animation: shRise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.qs-fill svg { position: absolute; left: 0; bottom: calc(100% - 1px); width: 272px; height: 7px; fill: var(--liq); animation: shWave 9s linear infinite; }
+@keyframes shRise { from { height: 0; } }
+@keyframes shWave { to { transform: translateX(-136px); } }
+.qs-tile.none { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong, var(--line)); color: var(--muted); }
+.qs-tile.none:hover { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--muted); }
+.qs-tile.none small, .qs-tile.none b { color: inherit; font-weight: 500; }
+.qs-tile.busy { background: linear-gradient(100deg, var(--qs-bg) 40%, color-mix(in srgb, var(--text) 14%, var(--stage-solid)) 50%, var(--qs-bg) 60%) 0 0 / 300% 100%; animation: shBusy 1.5s linear infinite; }
+@keyframes shBusy { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.qs-tile.sel::after { content: ''; position: absolute; inset: 0; border-radius: 15px; box-shadow: inset 0 0 0 3px var(--text); }
+.shelf-view > .more-line { align-self: flex-start; margin-top: 8px; }
+.qs-hint { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+.qs-mix { position: sticky; bottom: 12px; z-index: 5; align-self: center; display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 8px 8px 8px 20px; border-radius: 18px; background: color-mix(in srgb, var(--text) 13%, var(--stage-solid, var(--panel-solid))); box-shadow: 0 18px 40px -14px rgb(0 0 0 / 0.7); font-weight: 500; animation: plIn 0.2s ease-out; }
+.qs-mix > span { margin-right: 8px; }
+.qs-job { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 10px 0; color: var(--muted); }
+.qs-job b { color: var(--text); font-weight: 600; }
+:root[data-accents='off'] .shell.bold .qs-row { --c: var(--text) !important; }
+:root[data-accents='off'] .shell.bold .qs-fill { --liq: color-mix(in srgb, var(--c) 16%, var(--qs-bg)); }
+
+/* ------------------------------------------------------------------ taking a quiz */
+.review.quiz { container-type: inline-size; }
+.review.quiz .review-deck { min-width: 0; }
+.review.quiz .review-deck > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review.quiz .review-left { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quiz-stage { padding-top: 0; display: grid !important; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: safe center; gap: 18px; }
+.quiz-stage > * { width: 100%; }
+.quiz-stage > :not(.ask-wrap) { max-width: 760px; }
+.quiz-why:empty { display: none; }
+.quiz-why { --card-ink: var(--text); --card-muted: color-mix(in srgb, var(--text) 78%, transparent); animation: quizWhy 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes quizWhy { from { opacity: 0; transform: translateX(-26px); } }
+.quiz-why .cv-feedback { margin: 0; padding: 0; background: none; box-shadow: none; border: 0; font-size: 17px; line-height: 1.55; }
+.quiz-why .cv-feedback b { font-size: 17px; }
+.quiz-why .cv-source { margin-top: 14px; }
+@container (min-width: 1000px) {
+  .quiz-stage.src { grid-template-columns: minmax(0, 700px) minmax(240px, 320px); justify-content: center; align-items: center; gap: 34px; }
+  .quiz-stage.src:has(> .ask-wrap) { grid-template-columns: minmax(0, 1fr); }
+}
+.quiz-dock { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; max-width: 1060px; margin: 0 auto; }
+.qz-strip { flex: 1; min-width: 0; display: flex; gap: 6px; margin-right: 12px; }
+.qz-strip button { flex: 1 1 0; min-width: 0; max-width: 90px; height: 32px; display: grid; align-items: center; }
+.qz-strip button:disabled { cursor: default; }
+.qz-strip i { display: block; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--text) 16%, transparent); transition: background 0.2s; }
+.qz-strip .r i { background: var(--text); }
+.qz-strip .w i { background: linear-gradient(var(--text), var(--text)) center / 46% 2px no-repeat; box-shadow: inset 0 0 0 2px var(--text); }
+.qz-strip .now i { outline: 2px solid var(--muted); outline-offset: 2px; }
+.qz-strip button:focus-visible { outline: 2px solid var(--accent); border-radius: 8px; }
+.quiz-dock .grade { flex: none; min-height: 46px; justify-content: center; min-width: 150px; }
+:root[data-design='ribbed'] .session .quiz-dock .grade { padding: 0 20px; justify-content: center; min-width: 150px; }
+@container (max-width: 700px) {
+  .quiz-dock { flex-wrap: wrap; }
+  .qz-strip { flex: 1 1 100%; gap: 4px; margin: 0; }
+  .quiz-dock .grade { flex: 1; }
+}
+
+/* the result */
+.quiz-result { width: 100%; max-width: 860px; margin: auto; padding: 24px 0; }
+.qr-top { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px 28px; }
+.qr-top strong { font-family: var(--fat, inherit); font-size: clamp(76px, 15cqw, 148px); line-height: 0.84; font-weight: min(750, var(--fat-w, 750)); letter-spacing: -0.055em; font-variant-numeric: lining-nums; }
+.qr-top p { flex: 1 1 220px; margin: 0; font-size: 17px; line-height: 1.45; color: var(--muted); }
+.qr-top p b { display: block; margin-bottom: 2px; font-size: 21px; line-height: 1.25; font-weight: 600; letter-spacing: -0.015em; color: var(--text); }
+.qz-marks.big { gap: 8px; margin: 30px 0 26px; }
+.qz-marks.big i { max-width: none; height: 18px; border-radius: 6px; }
+.qz-marks.big .w { background-size: 38% 2.5px; box-shadow: inset 0 0 0 2.5px currentColor; }
+.qr-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.quiz-result .quiz-wrong { margin: 0; }
+/* the wrong ones as sheets: the question, its right answer and why */
+:root .quiz-result .card-view.compact { min-height: 0 !important; max-width: none !important; padding: 15px 18px !important; gap: 7px; border-radius: 15px; background: var(--card-bg); color: var(--card-ink); box-shadow: var(--card-shadow); }
+:root .quiz-result .card-view .cv-front, :root .quiz-result .card-view .cv-front .md { font-size: 16px !important; line-height: 1.4 !important; letter-spacing: 0 !important; font-weight: 600; }
+.quiz-result .cv-option.dim, .quiz-result .cv-key, .quiz-result .cv-feedback > b { display: none; }
+.quiz-result .cv-options { gap: 3px; }
+.quiz-result .cv-option { padding: 0 !important; background: none !important; box-shadow: none !important; font-size: 15.5px !important; font-weight: 500; justify-content: flex-start !important; }
+.quiz-result .card-view.compact .cv-feedback { padding: 0; background: none; }
+.quiz-result .card-view.compact :is(.cv-feedback, .cv-feedback .md) { font-size: 15px; }
+.quiz-result .card-view.compact .cv-source { color: var(--card-ink); }
+
+/* ------------------------------------------------------------------ small windows, phones */
+.quizzes.narrow .qz-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.quizzes.narrow .qz-top > section:first-child:has(.qz-pair) { grid-column: 1 / -1; }
+.quizzes.narrow .qz-pair { gap: 16px; }
+.quizzes.narrow .qz-card { height: 156px; padding: 14px 15px; }
+.quizzes.narrow .qz-card b { font-size: 16.5px; }
+.quizzes.narrow .pl-bar { grid-template-columns: minmax(0, 1fr) minmax(110px, 200px); }
+.quizzes.narrow .pl-find { grid-column: auto; grid-row: auto; }
+.quizzes.narrow .qs-row { grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; }
+.quizzes.narrow .qs-name { display: flex; align-items: baseline; gap: 12px; }
+@media (max-width: 760px) {
+  .quizzes .pl-grid.qz-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; }
+  .qz-foot span:last-child { display: none; }
+  .qz-turn { font-size: 0; }
+}
+@media (hover: none) { .qs-hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { .qz-card, .qs-tile, .qs-fill, .qs-fill svg, .quiz-why, .qs-mix { animation: none !important; transition: none; } }

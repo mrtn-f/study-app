@@ -31,6 +31,8 @@ interface Props {
   corner?: ReactNode;
   /** small line above the question instead of the kind of card */
   kicker?: string;
+  /** where the explanation goes instead of below the answer (a quiz shows it beside the card) */
+  aside?: HTMLElement | null;
 }
 
 export function Md({ src, className, animate, onWiki, inline }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean }) {
@@ -65,7 +67,7 @@ export function sourceLabel(s: CardSource) {
   return [s.title, where].filter(Boolean).join(' › ') || 'Source';
 }
 
-export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, compact, corner, kicker }: Props) {
+export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, compact, corner, kicker, aside }: Props) {
   const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : null);
   const [picked, setPicked] = useState<number[]>([]);
   const [hint, setHint] = useState(false);
@@ -163,6 +165,26 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
 
   const label = { basic: 'Question', mc: multi ? 'Choose all that apply' : 'Multiple choice', gap: 'Fill the gaps', tf: 'True or false?' }[card.type];
 
+  const after = (
+    <>
+      {done && (card.type !== 'basic' || card.explanation) && (
+        <div className={`cv-feedback ${done}`}>
+          {card.type !== 'basic' && <b>{done === 'right' ? 'Correct!' : done === 'wrong' ? 'Not quite.' : 'Answer'}</b>}
+          {card.type !== 'basic' && card.back && <Md src={card.back} animate={animate} onWiki={onWiki} />}
+          {card.explanation && <Md className="cv-expl" src={card.explanation} animate={animate} onWiki={onWiki} />}
+        </div>
+      )}
+
+      {done && card.source && (card.source.itemId || card.source.title) && (
+        <button className="cv-source" onClick={() => onSource?.(card.source!)} disabled={!card.source.itemId || !onSource}>
+          <Icon name="link" size={15} />
+          <span>
+            {card.source.itemId ? 'Show in notes' : 'Links to'}: <i>{sourceLabel(card.source)}</i>
+          </span>
+        </button>
+      )}
+    </>
+  );
   return (
     <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''} ${corner ? 'has-corner' : ''}`}>
       {corner && <div className="cv-corner">{corner}</div>}
@@ -259,22 +281,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
         </div>
       )}
 
-      {done && (card.type !== 'basic' || card.explanation) && (
-        <div className={`cv-feedback ${done}`}>
-          {card.type !== 'basic' && <b>{done === 'right' ? 'Correct!' : done === 'wrong' ? 'Not quite.' : 'Answer'}</b>}
-          {card.type !== 'basic' && card.back && <Md src={card.back} animate={animate} onWiki={onWiki} />}
-          {card.explanation && <Md className="cv-expl" src={card.explanation} animate={animate} onWiki={onWiki} />}
-        </div>
-      )}
-
-      {done && card.source && (card.source.itemId || card.source.title) && (
-        <button className="cv-source" onClick={() => onSource?.(card.source!)} disabled={!card.source.itemId || !onSource}>
-          <Icon name="link" size={15} />
-          <span>
-            {card.source.itemId ? 'Show in notes' : 'Links to'}: <i>{sourceLabel(card.source)}</i>
-          </span>
-        </button>
-      )}
+      {aside ? createPortal(after, aside) : after}
     </div>
   );
 }

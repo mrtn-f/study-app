@@ -11,7 +11,8 @@ import { binOf, daysLeft, restoreOf } from '../src/lib/bin';
 import { toCardMarkdown } from '../src/lib/cardFormat';
 import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
 import { decksInGroup, ensureGroupPath, groupPath, moveGroup, pathLabel, removeGroup, setActive } from '../src/lib/supersets';
-import { folderPath, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
+import { questionMarks } from '../src/lib/quizPage';
+import { folderPath, lastAttempt, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
 import { uid } from '../src/lib/ids';
 import { linkLabel, linkTask, markForReview, markReviewed, toReview, unlinkTask } from '../src/lib/uniLinks';
 import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
@@ -51,6 +52,8 @@ export function quizRead(d: Dataset, ref: string, now = Date.now()): string {
   const docs = z.sourceItemIds.map((id) => d.items.find((i) => i.id === id)?.title).filter(Boolean) as string[];
   const md = toCardMarkdown({ deck: z.title, description: z.description, folder: fpath(d, z.folderId) || undefined }, z.questions, (id) => d.items.find((i) => i.id === id)?.title, { asks: true });
   const attempts = d.quizzes.filter((q) => q.quizId === z.id && q.total > 0).sort((a, b) => b.at - a.at);
+  const last = lastAttempt(d, z.id);
+  const wrong = last ? z.questions.filter((_, i) => questionMarks(z, last)[i] === '0') : [];
   const info = [
     `Quiz "${z.title}" (${z.id}) · ${z.questions.length} questions · filed under ${fpath(d, z.folderId) || 'no folder'}`,
     docs.length ? `Documents: ${docs.join(', ')}` : 'Documents: none linked',
@@ -61,6 +64,7 @@ export function quizRead(d: Dataset, ref: string, now = Date.now()): string {
           .map((q) => `${new Date(q.at).toISOString().slice(0, 10)} ${q.answered >= q.total ? `${q.correct}/${q.total}` : `unfinished ${q.answered}/${q.total}`}`)
           .join(' · ')}`
       : 'Not taken yet.',
+    ...(wrong.length ? [`Wrong last time: ${wrong.map((q) => q.front.split('\n')[0]).join(' · ')}`] : []),
   ];
   return `${info.join('\n')}\n\n${md}`;
 }

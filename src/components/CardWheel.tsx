@@ -1,26 +1,35 @@
 /*
- * The folder wheel of the Cards page: the supersets stand on a ring at the page's left edge. Pointing at one fans out
+ * The folder wheel of the Cards and the Quizzes page: the supersets (or Library folders with quizzes) stand on a ring at the page's left edge. Pointing at one fans out
  * what is inside on the next ring, over the sets, so any depth is one movement away; a click shows its sets beside the
  * wheel, a click on a set goes to where it lies. Nothing else on the page moves.
  *   - moving outwards never catches the neighbours on the way (`aim`), a full ring turns with the scroll wheel
  *   - a dragged set or superset opens the rings too and can be dropped on any folder
  *   - fingers: the first tap fans out, the second one on the same folder shows its sets
  *   - keys: arrows along the rings, ↵ shows, Esc folds the wheel up
- * What is on it comes from `folderTree` (lib/supersets.ts). Looks: styles/wheel.css.
+ * What is on it comes from `folderTree` (lib/supersets.ts) or `quizTree` (lib/quizPage.ts). Looks: styles/wheel.css.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
-import type { Deck, DeckGroup } from '../types';
-import type { FolderNode } from '../lib/supersets';
 import { Icon } from './Icon';
 import '../styles/wheel.css';
 
-type Entry = { id: string; group?: FolderNode; deck?: Deck };
+/** what stands on the rings: folders (`group`) and what lies in them (`decks`: card sets, quizzes) */
+export interface WheelItem {
+  id: string;
+  title: string;
+  color: string;
+}
+export interface WheelNode<G extends WheelItem = WheelItem, K extends WheelItem = WheelItem> {
+  group: G;
+  folders: WheelNode<G, K>[];
+  decks: K[];
+}
+type Entry<G extends WheelItem, K extends WheelItem> = { id: string; group?: WheelNode<G, K>; deck?: K };
 const REST = 262;
 /** the rings: their centre lies left of the page, this far from the first one */
 const RADIUS = 410;
 
-const inside = (n: FolderNode): Entry[] => [...n.folders.map((g) => ({ id: g.group.id, group: g })), ...n.decks.map((k) => ({ id: k.id, deck: k }))];
-function wayTo(folders: FolderNode[], id: string | null): FolderNode[] {
+const inside = <G extends WheelItem, K extends WheelItem>(n: WheelNode<G, K>): Entry<G, K>[] => [...n.folders.map((g) => ({ id: g.group.id, group: g })), ...n.decks.map((k) => ({ id: k.id, deck: k }))];
+function wayTo<G extends WheelItem, K extends WheelItem>(folders: WheelNode<G, K>[], id: string | null): WheelNode<G, K>[] {
   if (!id) return [];
   for (const f of folders) {
     if (f.group.id === id) return [f];
@@ -29,7 +38,7 @@ function wayTo(folders: FolderNode[], id: string | null): FolderNode[] {
   }
   return [];
 }
-const fullest = (folders: FolderNode[]): number => Math.max(folders.length, ...folders.map((f) => Math.max(f.folders.length + f.decks.length, fullest(f.folders))));
+const fullest = (folders: WheelNode[]): number => Math.max(folders.length, ...folders.map((f) => Math.max(f.folders.length + f.decks.length, fullest(f.folders))));
 /** how wide a name is at its boldest; `fonts`: the page's and design B's fat one */
 let pen: CanvasRenderingContext2D | null | undefined;
 const textWidth = (text: string, fonts: string[]) => {
@@ -44,7 +53,7 @@ const textWidth = (text: string, fonts: string[]) => {
 };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-export function CardWheel({
+export function CardWheel<G extends WheelItem, K extends WheelItem>({
   folders,
   openId,
   total,
@@ -57,21 +66,26 @@ export function CardWheel({
   onSetMenu,
   drop,
   dropOn,
+  label = 'Supersets',
+  allLabel = 'All sets',
 }: {
-  folders: FolderNode[];
+  folders: WheelNode<G, K>[];
   openId: string;
   /** cards due on the whole side */
   total: number;
   /** stands beside the sets (else above them, over the full width) */
   wide: boolean;
-  dueOf: (e: { group?: DeckGroup; deck?: Deck }) => number;
-  pickBox?: (e: { group?: DeckGroup; deck?: Deck }) => ReactNode;
+  /** the small number beside a name (0 = none), or a word such as a score */
+  dueOf: (e: { group?: G; deck?: K }) => number | string;
+  pickBox?: (e: { group?: G; deck?: K }) => ReactNode;
   onOpen: (id: string) => void;
-  onSet: (k: Deck) => void;
-  onGroupMenu: (e: MouseEvent, g: DeckGroup) => void;
-  onSetMenu: (e: MouseEvent, k: Deck) => void;
-  drop: (id: string | null) => { onDragOver: (e: DragEvent) => void; onDragLeave: (e: DragEvent) => void; onDrop: (e: DragEvent) => void };
-  dropOn: string | null;
+  onSet: (k: K) => void;
+  onGroupMenu: (e: MouseEvent, g: G) => void;
+  onSetMenu: (e: MouseEvent, k: K) => void;
+  drop?: (id: string | null) => { onDragOver: (e: DragEvent) => void; onDragLeave: (e: DragEvent) => void; onDrop: (e: DragEvent) => void };
+  dropOn?: string | null;
+  label?: string;
+  allLabel?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -125,13 +139,13 @@ export function CardWheel({
   const x = (ring: number, y: number) => 96 - RADIUS + Math.sqrt((RADIUS + out[ring]) ** 2 - (y - H / 2) ** 2);
 
   /* ------------------------------------------------ where everything stands */
-  type Spot = Entry & { x: number; y: number; ring: number; from?: FolderNode };
+  type Spot = Entry<G, K> & { x: number; y: number; ring: number; from?: WheelNode<G, K> };
   const spots: Spot[] = [];
   const overs: Record<string, number> = {};
-  const rings: { id: string; list: Entry[]; from?: FolderNode }[] = [{ id: '', list: folders.map((g) => ({ id: g.group.id, group: g })) }, ...way.map((f) => ({ id: f.group.id, list: inside(f), from: f }))];
+  const rings: { id: string; list: Entry<G, K>[]; from?: WheelNode<G, K> }[] = [{ id: '', list: folders.map((g) => ({ id: g.group.id, group: g })) }, ...way.map((f) => ({ id: f.group.id, list: inside(f), from: f }))];
   // each ring stands clear of the longest name on the one before, so names never touch; what doesn't fit slides out at the left
   const room = rings.map(({ list }, ring) => {
-    const need = Math.max(0, ...list.map((e) => textWidth(e.group?.group.title ?? e.deck!.title, fonts.current) + (e.group ? 58 : 24) + (dueOf({ group: e.group?.group, deck: e.deck }) ? 34 : 0)));
+    const need = Math.max(0, ...list.map((e) => textWidth(e.group?.group.title ?? e.deck!.title, fonts.current) + (e.group ? 58 : 24) + (dueOf({ group: e.group?.group, deck: e.deck }) ? 40 : 0)));
     return Math.round(clamp(need, 140, ring ? 290 : 176));
   });
   const out = room.reduce<number[]>((o, w) => [...o, o[o.length - 1] + w + 46], [0]);
@@ -307,7 +321,7 @@ export function CardWheel({
         className={`cw-stage ${Object.keys(overs).length ? 'turns' : ''}`}
         style={{ left: -size.edge, width: fanned || !wide ? W : REST }}
         role="group"
-        aria-label="Supersets"
+        aria-label={label}
         onPointerDownCapture={(e) => (aim.current.touch = e.pointerType === 'touch')}
         onPointerMove={onMove}
         onPointerLeave={(e) => {
@@ -337,7 +351,7 @@ export function CardWheel({
               })}
           </g>
         </svg>
-        <button className={`cw-hub ${openId ? '' : 'on'} ${dropOn === 'root' ? 'drop' : ''}`} style={{ top: H / 2 - 74, transform: `translateX(${-shift}px)` }} aria-label="All sets" title="All sets" onClick={() => (onOpen(''), fold())} {...drop(null)}>
+        <button className={`cw-hub ${openId ? '' : 'on'} ${dropOn === 'root' ? 'drop' : ''}`} style={{ top: H / 2 - 74, transform: `translateX(${-shift}px)` }} aria-label={allLabel} title={allLabel} onClick={() => (onOpen(''), fold())} {...drop?.(null)}>
           <span>
             All
             {total > 0 && <small>{total}</small>}
@@ -362,11 +376,11 @@ export function CardWheel({
               title={g ? g.title : s.deck!.title}
               onClick={() => choose(s)}
               onContextMenu={(e) => (g ? onGroupMenu(e, g) : onSetMenu(e, s.deck!))}
-              {...(g ? drop(g.id) : {})}
+              {...(g ? drop?.(g.id) : {})}
             >
               {pickBox?.({ group: g, deck: s.deck }) ?? (g && <span className="pl-dot" style={{ background: g.color }} />)}
               <span className="cw-name">{g?.title ?? s.deck!.title}</span>
-              {n > 0 && <span className="cw-n">{n}</span>}
+              {!!n && <span className={`cw-n ${typeof n === 'string' ? 'word' : ''}`}>{n}</span>}
               {g && s.id === last && <Icon name="chevronRight" size={13} stroke={2.4} />}
             </button>
           );

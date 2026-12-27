@@ -92,7 +92,11 @@ then the Active or the Inactive sets as piles with a wheel of the supersets besi
 inside; supersets mixing active and inactive sets are skipped there unless the page's Smart filter is off), so keep superset names short; a click on a set lays out its cards for editing. Its Stats button shows how reviewing
 goes; flashcards_stats gives you the same numbers (remembered, streak, stages, weakest sets, hardest cards): use it to
 answer "how am I doing?" and to decide which cards to rewrite or quiz on. Quizzes are shown
-by topic = the Library folder of their documents, so link quizzes to their documents.
+by topic = the Library folder of their documents, so link quizzes to their documents. The Quizzes page has two views: Wheel
+(recommended, due next and unfinished quizzes on top, below them the folders) and Lectures (every document in lecture order,
+filled up to the last score; dragging across several mixes them). Its recommendation is the quiz of the next lecture, read from
+names such as "Lecture 5", so keep the lecture number in quiz or document titles. quiz_read lists the questions that were
+wrong last time.
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
 aside cards forgotten too often, timing) live on the Flashcards page in the app, for all sets and for each superset and
 set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are

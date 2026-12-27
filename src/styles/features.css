@@ -446,28 +446,7 @@
 
 /* ------------------------------------------------------------------ quizzes */
 /* Quizzes: one quiz to take next, then one list (pages/Practise.tsx QuizzesHome) */
-.qz-next { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 26px 28px; margin-bottom: 30px; border-radius: var(--card-radius); background: var(--panel); box-shadow: var(--panel-shadow); }
-.qz-next h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; }
-.qz-next p { margin: 0; color: var(--muted); }
-.qz-next-acts { flex: none; display: flex; align-items: center; gap: 10px; }
-.qz-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px -4px; }
-.qz-chips button { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px; border-radius: 10px; color: var(--muted); font-size: 14px; }
-.qz-chips button:hover { background: var(--btn-bg); color: var(--text); }
-.qz-chips button.on { background: var(--btn-bg); color: var(--text); font-weight: 500; }
-.qz-chips .dot { width: 8px; height: 8px; border-radius: 2.5px; flex: none; }
-.qz-row { position: relative; display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
-.qz-list > .qz-row:last-child { border-bottom: 1px solid var(--line); }
-.qz-open { flex: 1; min-width: 0; min-height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) 110px 150px 90px; align-items: center; gap: 16px; padding: 0 8px; border-radius: 10px; text-align: left; font-size: 14px; color: var(--muted); }
-button.qz-open:hover { background: var(--btn-bg); }
-.qz-open b { font-size: 15.5px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qz-when { text-align: right; }
-.qz-when.now { color: var(--accent); font-weight: 600; }
-.qz-row > .icon-btn { opacity: 0; }
-.qz-row:hover > .icon-btn, .qz-row > .icon-btn:focus-visible { opacity: 1; }
-@media (hover: none) { .qz-row > .icon-btn { opacity: 1; } }
-.qz-row.job .qz-open { grid-template-columns: minmax(0, 1fr) auto; }
-.qz-row.job.error .qz-state { color: var(--bad); }
-.qz-row .qz-shimmer { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; height: 2px; }
+.qz-shimmer { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; height: 2px; }
 @media (max-width: 760px) {
   .qz-next { flex-direction: column; align-items: stretch; gap: 16px; padding: 20px; }
   .qz-open { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 4px; }

@@ -45,3 +45,10 @@ export const CARDS_WHEEL = 'cards.wheel';
 export const CARDS_AUTO = 'cards.autoFolders';
 export const cardsWheel = (ui: Ui) => ui[CARDS_WHEEL] !== '0';
 export const cardsAuto = (ui: Ui) => ui[CARDS_AUTO] !== '0';
+
+/** Quizzes page: the wheel (default) or the lecture shelf, the open folder, and the folder wheel */
+export const QUIZ_VIEW = 'quiz.view';
+export const QUIZ_FOLDER = 'quiz.folder';
+export const QUIZ_WHEEL = 'quiz.wheel';
+export type QuizView = 'wheel' | 'shelf';
+export const quizView = (ui: Ui): QuizView => (ui[QUIZ_VIEW] === 'shelf' ? 'shelf' : 'wheel');

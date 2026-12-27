@@ -608,15 +608,29 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - `QuizSet` (`data.quizSets`): questions in Card Markdown (parsed by `quizFromMarkdown` in `src/lib/quizzes.ts`,
   pure), `sourceItemIds`, `folderId` (common Library folder of its documents → section on the Quizzes page).
   Attempts are `QuizResult`s with `quizId`; the `Quiz` component runs a QuizSet when given `'qz:<id>'`.
-- Quizzes page: the quiz to take next on top (started, else due: `quizDue`: never taken → now, then 1 / 3 / 7 / 14 days by score),
-  below it one list of the others, narrowed by folder chips; right-click or ⋯ on a row for its documents, beside notes, delete. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
+- Quizzes page (`pages/Quizzes.tsx`, what it shows is worked out in `lib/quizPage.ts`), two views switched in the page head
+  (ui `quiz.view`, ⌘K "Quizzes: wheel or lectures"):
+  - **Wheel** (default). Top row `quizRow`: two recommendations (the first quiz not taken yet after the one finished last, in
+    lecture order within its folder; the weakest score under 80 %; the same for other folders; new ones), **Due next** (taken
+    before, `quizDue` order) and **Unfinished** (last opened first); both are stacks, the arrows turn them. No quiz is in front twice.
+    Below: `CardWheel` with the Library folders that hold quizzes (`quizTree`, a folder that only holds one other folder is skipped)
+    and the open folder (ui `quiz.folder`): folders, then quizzes as sheets with one line per question. A click on a quiz, also on
+    the wheel, starts it; a folder's menu mixes its quizzes. The wheel's button hides it (ui `quiz.wheel`).
+  - **Lectures** (`shelfRows`): a row per folder in lecture order (`lectureNo` reads "Lecture 5", "VL 3", "02 …"). A tile is filled
+    up to the last score; a document without its own quiz is outlined and a click lets Claude write one. Dragging across quizzes
+    (or "Add to a mix" in their menu) picks them for a mix.
+- Mix (`'mix:<id>,<id>'`, `mixQuestions`): 10–20 questions in turns, wrong ones first. A mix and "Repeat the wrong ones" are
+  practice: no result is saved.
+- Taking a quiz: right / wrong is kept per question (`QuizResult.marks`; older attempts don't have it, their boxes stay faint). The
+  strip at the bottom leads back to answered questions, the explanation stands beside the card when there is room (`CardView aside`).
+- Right-click on a quiz: beside notes, its documents, delete (asks first). **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
   `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
-  in the background; running / failed jobs show in the list. The demo build answers with a sample quiz.
+  in the background; running / failed jobs show in the grid and on the shelf. The demo build answers with a sample quiz.
 - Create quiz: a search over Library folders + documents (an arrow on a result opens `LibraryPicker`, a small file
   explorer, at that folder / the file's folder; Browse… opens it at the root) and a **context** drop zone (images → sent
   as images: API image blocks, or temp files the CLI may `Read`; PDFs / text → text; pasted text) used as example
   questions or as the quiz material (a quiz can be made from context alone). Language, title, wishes and this drop zone fold
-  behind one line; dropping something opens it. Folder chips = Library folders (`ui['quiz.folder']`). Past results fold out at the end: click → retake.
+  behind one line; dropping something opens it. Past results fold out at the end: click → retake.
 
 ## Claude
 

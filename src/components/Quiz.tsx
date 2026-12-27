@@ -2,18 +2,23 @@
  * Quiz from a card set: up to 10 random cards, scored. Basic cards become multiple choice with the answers of other
  * cards of the set as distractors (when the set has enough of them); otherwise they are self-checked.
  * Progress is saved as a QuizResult, so an unfinished quiz shows in "Continue" on the start page.
- * `deckId` 'qz:<id>' runs a QuizSet instead (a quiz Claude made from documents): all its questions, shuffled.
+ * `deckId` 'qz:<id>' runs a QuizSet instead (a quiz Claude made from documents): all its questions, shuffled;
+ * 'mix:<id>,<id>' mixes questions of several (lib/quizPage.ts). Right / wrong is kept per question (`marks`): the strip at
+ * the bottom shows it and leads back to an answered question, the explanation stands beside the card when there is room.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Card, CardSource, QuizResult } from '../types';
 import { useStore } from '../store';
 import { uid } from '../lib/ids';
+import { dueLabel, quizDue } from '../lib/quizzes';
+import { attemptMarks, mixIds, mixQuestions, scoreOf } from '../lib/quizPage';
 import { newSrs } from '../lib/importers';
 import { plainText } from '../lib/markdown';
 import { CardView, type Outcome } from './CardView';
 import { AskAround, AskButton } from './AskClaude';
 import type { AskTarget } from '../lib/asks';
 import { Icon } from './Icon';
+import '../styles/quizzes.css';
 
 function toQuizCard(c: Card, pool: Card[]): Card {
   if (c.type !== 'basic' || !c.back) return c;
@@ -42,8 +47,13 @@ export function Quiz({
   const quizId = deckId.startsWith('qz:') ? deckId.slice(3) : undefined;
   const set = quizId ? data.quizSets.find((z) => z.id === quizId) : undefined;
   const deck = quizId ? undefined : data.decks.find((d) => d.id === deckId);
+  const mix = mixIds(deckId);
+  const mixed = mix.length > 0;
   const pool = useMemo<Card[]>(
-    () => (quizId ? (set?.questions ?? []).map((q) => ({ ...q, deckId: '', srs: newSrs(), createdAt: 0 }) as Card) : data.cards.filter((c) => c.deckId === deckId)),
+    () =>
+      quizId || mixed
+        ? (mixed ? data.quizSets.filter((z) => mix.includes(z.id)).flatMap((z) => z.questions) : (set?.questions ?? [])).map((q) => ({ ...q, deckId: '', srs: newSrs(), createdAt: 0 }) as Card)
+        : data.cards.filter((c) => c.deckId === deckId),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data.cards, deckId, set?.updatedAt],
   );
@@ -51,50 +61,67 @@ export function Quiz({
 
   // resume an unfinished quiz of this set, else start a new one
   const [quiz, setQuiz] = useState<QuizResult>(() => {
-    const open = data.quizzes.filter((q) => mine(q) && q.answered < q.total).sort((a, b) => b.at - a.at)[0];
+    const open = mixed ? undefined : data.quizzes.filter((q) => mine(q) && q.answered < q.total).sort((a, b) => b.at - a.at)[0];
     if (open && open.cardIds.every((id) => pool.some((c) => c.id === id))) return open;
     return fresh();
   });
+  // a mix and "Repeat the wrong ones" are practice: no result is kept, so they don't move when a quiz comes back
+  const [practice, setPractice] = useState(mixed);
+  function attempt(ids: string[]): QuizResult {
+    return { id: uid('q'), deckId: quizId || mixed ? '' : deckId, quizId, at: Date.now(), total: ids.length, correct: 0, answered: 0, cardIds: ids, marks: '' };
+  }
   function fresh(): QuizResult {
-    const ids = [...pool]
-      .sort(() => Math.random() - 0.5)
-      .slice(0, quizId ? pool.length : 10)
-      .map((c) => c.id);
-    return { id: uid('q'), deckId: quizId ? '' : deckId, quizId, at: Date.now(), total: ids.length, correct: 0, answered: 0, cardIds: ids };
+    if (mixed) return attempt(mixQuestions(data, mix).map((q) => q.id));
+    return attempt(
+      [...pool]
+        .sort(() => Math.random() - 0.5)
+        .slice(0, quizId ? pool.length : 10)
+        .map((c) => c.id),
+    );
   }
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [wrong, setWrong] = useState<string[]>([]);
+  /** an answered question looked at again */
+  const [look, setLook] = useState<number | null>(null);
+  const [aside, setAside] = useState<HTMLElement | null>(null);
 
   const quizCards = useMemo(() => {
     const m = new Map<string, Card>();
     for (const id of quiz.cardIds) {
       const c = pool.find((x) => x.id === id);
-      if (c) m.set(id, quizId ? c : toQuizCard(c, pool));
+      if (c) m.set(id, quizId || mixed ? c : toQuizCard(c, pool));
     }
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quiz.id]);
 
-  const save = (q: QuizResult) => {
+  const save = (q: QuizResult, kept = !practice) => {
     setQuiz(q);
-    update((d) => ({ ...d, quizzes: [...d.quizzes.filter((x) => x.id !== q.id), q].slice(-200) }));
+    if (kept) update((d) => ({ ...d, quizzes: [...d.quizzes.filter((x) => x.id !== q.id), q].slice(-200) }));
   };
 
-  const card = quizCards.get(quiz.cardIds[quiz.answered]);
+  const marks = attemptMarks(quiz);
+  const wrong = quiz.cardIds.filter((_, i) => marks[i] === '0');
+  const card = quizCards.get(quiz.cardIds[look ?? quiz.answered]);
   // a quiz Claude made keeps saved questions on its question, a quick quiz from a set on the card itself
-  const askTarget = (id: string): AskTarget => (quizId ? { kind: 'quiz', quizId, id } : { kind: 'card', id });
+  const askTarget = (id: string): AskTarget => {
+    const from = quizId ?? (mixed ? data.quizSets.find((z) => mix.includes(z.id) && z.questions.some((q) => q.id === id))?.id : undefined);
+    return from ? { kind: 'quiz', quizId: from, id } : { kind: 'card', id };
+  };
   useEffect(() => setOutcome(null), [quiz.answered, quiz.id]);
 
   const next = (selfRight?: boolean) => {
     const right = outcome === 'right' || selfRight === true;
-    if (!right && card) setWrong((w) => [...w, card.id]);
-    save({ ...quiz, answered: quiz.answered + 1, correct: quiz.correct + (right ? 1 : 0), at: Date.now() });
+    save({ ...quiz, answered: quiz.answered + 1, correct: quiz.correct + (right ? 1 : 0), marks: marks + (right ? '1' : '0'), at: Date.now() });
   };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,[contenteditable]')) return;
-      if (outcome && outcome !== 'revealed' && (e.key === 'Enter' || e.key === ' ')) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (look !== null) {
+        e.preventDefault();
+        setLook(null);
+      } else if (outcome && outcome !== 'revealed') {
         e.preventDefault();
         next();
       }
@@ -107,45 +134,64 @@ export function Quiz({
     return (
       <div className={`review empty ${embedded ? 'embedded' : ''}`}>
         <div className="review-done">
-          <h2>{quizId ? (set ? 'This quiz has no questions' : 'This quiz was deleted') : 'This set has no cards yet'}</h2>
+          <h2>{mixed ? 'These quizzes have no questions' : quizId ? (set ? 'This quiz has no questions' : 'This quiz was deleted') : 'This set has no cards yet'}</h2>
           {onClose && <button className="btn" onClick={onClose}>Back</button>}
         </div>
       </div>
     );
 
+  const title = mixed
+    ? `Mix of ${mix.map((id) => data.quizSets.find((z) => z.id === id)?.title).filter(Boolean).join(', ')}`
+    : set
+      ? set.title
+      : `${deck?.title} · quiz`;
+
   if (quiz.answered >= quiz.total) {
-    const pct = Math.round((quiz.correct / Math.max(1, quiz.total)) * 100);
+    const pct = scoreOf(quiz);
+    const back = set && !practice ? dueLabel(quizDue(data, set)) : '';
+    const why = back ? (back === 'Due now' ? 'It is due again now.' : `Comes back ${back.startsWith('In') || back.startsWith('To') ? back.toLowerCase() : `on ${back}`}.`) : practice ? 'Practice, so no score was saved.' : '';
     return (
-      <div className={`review ${embedded ? 'embedded' : ''}`}>
-        <div className="review-done">
-          <div className="score-ring" style={{ ['--p' as string]: pct }}>
-            <b>{pct}%</b>
+      <div className={`review quiz ${embedded ? 'embedded' : ''}`}>
+        <div className="quiz-result">
+          <div className="qr-top">
+            <strong>{pct}%</strong>
+            <p>
+              <b>{title}</b>
+              {quiz.correct} of {quiz.total} right. {why}
+            </p>
           </div>
-          <h2>
-            {quiz.correct} of {quiz.total} right
-          </h2>
-          <p>{pct >= 90 ? 'Excellent!' : pct >= 70 ? 'Good work.' : pct >= 50 ? 'Getting there.' : 'Worth another round.'}</p>
+          <Marks marks={marks} n={quiz.total} className="big" />
           {wrong.length > 0 && (
             <div className="quiz-wrong">
-              <p className="eyebrow">TO LOOK AT AGAIN</p>
               {wrong.map((id) => {
                 const c = quizCards.get(id);
                 return c ? <CardView key={id} card={c} showAnswer compact onSource={onSource} onWiki={onWiki} /> : null;
               })}
             </div>
           )}
-          <div className="cv-row">
+          <div className="qr-acts">
+            {wrong.length > 0 && (
+              <button
+                className="btn primary"
+                onClick={() => {
+                  setPractice(true);
+                  save(attempt(wrong), false);
+                }}
+              >
+                Repeat the {wrong.length === 1 ? 'wrong one' : `${wrong.length} wrong ones`}
+              </button>
+            )}
             <button
-              className="btn primary"
+              className="btn"
               onClick={() => {
-                setWrong([]);
-                save(fresh());
+                setPractice(mixed);
+                save(fresh(), !mixed);
               }}
             >
-              {quizId ? 'Take it again' : 'New quiz'}
+              {quizId ? 'Take it again' : mixed ? 'New mix' : 'New quiz'}
             </button>
             {onClose && (
-              <button className="btn" onClick={onClose}>
+              <button className={`btn ${wrong.length ? '' : 'primary'}`} onClick={onClose}>
                 Done
               </button>
             )}
@@ -155,40 +201,61 @@ export function Quiz({
     );
   }
 
+  const done = look !== null || !!outcome;
   return (
     <div className={`review quiz ${embedded ? 'embedded' : ''}`}>
       <div className="review-top">
         <span className="review-deck">
-          <Icon name="quiz" size={15} /> {set ? set.title : `${deck?.title} · quiz`}
+          <Icon name="quiz" size={15} /> <span>{practice && !mixed ? `${title}, the wrong ones` : title}</span>
         </span>
         <span className="review-left">
-          {quiz.answered + 1} / {quiz.total}
+          {(look ?? quiz.answered) + 1} of {quiz.total}
         </span>
         {onClose && (
-          <button className="icon-btn" onClick={onClose} aria-label="Close quiz">
+          <button className="icon-btn" onClick={onClose} aria-label={practice ? 'Close' : 'Close, continue later'} title={practice ? 'Close' : 'Close, continue later'}>
             <Icon name="x" size={16} />
           </button>
         )}
       </div>
-      <div className="review-bar">
-        <span style={{ width: `${(quiz.answered / quiz.total) * 100}%` }} />
-      </div>
-      <div className="review-stage">
+      <div className={`review-stage quiz-stage ${done ? 'src' : ''}`}>
         {card && (
           <AskAround target={askTarget(card.id)}>
             <CardView
-              key={card.id + quiz.id}
+              key={card.id + quiz.id + (look !== null)}
               card={card}
-              onAnswered={setOutcome}
+              showAnswer={look !== null}
+              onAnswered={look === null ? setOutcome : undefined}
               onSource={onSource}
               onWiki={onWiki}
+              aside={aside}
               corner={<AskButton target={askTarget(card.id)} card={card} label="Ask Claude about this question" />}
             />
           </AskAround>
         )}
+        <aside ref={setAside} className="quiz-why" aria-live="polite" />
       </div>
-      <div className={`grade-row ${outcome ? 'show' : ''}`}>
-        {outcome === 'revealed' ? (
+      <div className="quiz-dock">
+        <div className="qz-strip">
+          {quiz.cardIds.map((id, i) => {
+            const m = i < quiz.answered ? marks[i] : i === quiz.answered && outcome && outcome !== 'revealed' ? (outcome === 'right' ? '1' : '0') : '-';
+            return (
+              <button
+                key={id}
+                className={`${MARK[m]} ${i === (look ?? quiz.answered) ? 'now' : ''}`}
+                disabled={i > quiz.answered}
+                aria-label={`Question ${i + 1}${m === '1' ? ', right' : m === '0' ? ', wrong' : ''}`}
+                onClick={() => setLook(i < quiz.answered ? i : null)}
+              >
+                <i />
+              </button>
+            );
+          })}
+        </div>
+        {look !== null ? (
+          <button className="grade good suggested" onClick={() => setLook(null)}>
+            <b>Back to question {quiz.answered + 1}</b>
+          </button>
+        ) : outcome === 'revealed' ? (
           <>
             <button className="grade again" onClick={() => next(false)}>
               <b>I didn't know</b>
@@ -200,10 +267,22 @@ export function Quiz({
         ) : (
           <button className="grade good suggested" disabled={!outcome} onClick={() => next()}>
             <b>{quiz.answered + 1 === quiz.total ? 'See result' : 'Next question'}</b>
-            <kbd>↵</kbd>
           </button>
         )}
       </div>
     </div>
+  );
+}
+
+const MARK: Record<string, string> = { '1': 'r', '0': 'w', '-': 'n' };
+
+/** one box per question: filled = right, open with a stroke = wrong, faint = not answered (or not known, in older attempts) */
+export function Marks({ marks, n = marks.length, className = '' }: { marks: string; n?: number; className?: string }) {
+  return (
+    <span className={`qz-marks ${className}`} aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => (
+        <i key={i} className={MARK[marks[i] ?? '-']} />
+      ))}
+    </span>
   );
 }

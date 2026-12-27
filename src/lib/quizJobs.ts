@@ -106,6 +106,8 @@ export interface QuizJob {
   id: string;
   title: string;
   folderId: string | null;
+  /** the documents it is about */
+  itemIds: string[];
   state: 'running' | 'error';
   error?: string;
   startedAt: number;
@@ -141,6 +143,7 @@ export async function createQuiz(
       req.title ||
       (items.length === 1 ? `${items[0].title.replace(/\.pdf$/i, '')} quiz` : items.length ? `Quiz on ${items.length} documents` : 'Quiz from your context'),
     folderId,
+    itemIds: items.map((i) => i.id),
     state: 'running',
     startedAt: Date.now(),
   };

@@ -1,22 +1,19 @@
 /*
- * The Quizzes page, and the review / quiz session itself. A card's "Show in notes" opens the lecture note
+ * The review / quiz session itself. A card's "Show in notes" opens the lecture note
  * beside the card (on this page), so the session keeps going.
- * The Flashcards start page is pages/Flashcards.tsx.
- *
- * Quizzes: quizzes Claude made from documents (lib/quizzes.ts): one to take next on top, below it one list of all of
- * them (started, due, later), narrowed by the Library folder of their documents; past results fold out at the end.
+ * The start pages are pages/Flashcards.tsx and pages/Quizzes.tsx; here is also the window that creates a quiz.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
-import type { CardSource, Dataset, Item, QuizSet } from '../types';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import type { CardSource, Dataset, Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
-import { docsInFolder, dueLabel, folderPath, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
-import { createQuiz, quizJobs, readContextFile, type QuizContext, type QuizJob } from '../lib/quizJobs';
+import { docsInFolder, folderPath } from '../lib/quizzes';
+import { createQuiz, readContextFile, type QuizContext } from '../lib/quizJobs';
 import { SESSION_EVENT, setRunning, type Session } from '../lib/oneSidebar';
-import { transition } from '../lib/transition';
 import { api, type ClaudeStatus } from '../lib/api';
 import { DEMO } from '../demo';
 import { FlashcardsHome } from './Flashcards';
+import { QuizzesHome } from './Quizzes';
 import { CommentGlyph, useCommentsShown } from '../components/Comments';
 import { Review, type ReviewStep } from '../components/Review';
 import { Md } from '../components/CardView';
@@ -27,9 +24,6 @@ import { toast } from '../components/Toast';
 import { NoteView } from '../views/NoteView';
 import { PdfView } from '../views/PdfViewLazy';
 import { resolveWiki, sourceAnchor } from '../components/WindowManager';
-import { timeAgo } from '../lib/actions';
-import { ContextMenu, type MenuItem } from '../components/FolderPicker';
-import { confirmDialog } from '../components/Confirm';
 
 /** set before switching to this page to start a session at once ("Start review" on the start page).
  *  deckId = a review scope ('' / 'sel' / 'g:<superset>' / set id) or, for quizzes, a set id or 'qz:<quiz id>' */
@@ -184,244 +178,8 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
 /* ================================================================== quizzes */
 
 /** opens the Create quiz window from anywhere (search action) */
-const CREATE_EVENT = 'mystudy:create-quiz';
+export const CREATE_EVENT = 'mystudy:create-quiz';
 export const openCreateQuiz = () => window.dispatchEvent(new Event(CREATE_EVENT));
-
-function useQuizJobs(): QuizJob[] {
-  return useSyncExternalStore(quizJobs.subscribe, quizJobs.list);
-}
-
-function QuizzesHome({ start }: { start: (s: Session) => void }) {
-  const { data, update } = useStore();
-  const nav = useNav();
-  const jobs = useQuizJobs();
-  const [creating, setCreating] = useState(false);
-  useEffect(() => {
-    const show = () => setCreating(true);
-    window.addEventListener(CREATE_EVENT, show);
-    if (pendingCreate.v) {
-      pendingCreate.v = false;
-      setCreating(true);
-    }
-    return () => window.removeEventListener(CREATE_EVENT, show);
-  }, []);
-  const now = Date.now();
-  const run = (z: QuizSet) => start({ kind: 'quiz', deckId: `qz:${z.id}` });
-
-  // topics = Library folders of the documents; one narrows the list (ui 'quiz.folder')
-  const validFolder = (z: { folderId: string | null }) => (z.folderId && data.folders.some((f) => f.id === z.folderId) ? z.folderId : null);
-  const topicId = data.settings.ui['quiz.folder'] && data.folders.some((f) => f.id === data.settings.ui['quiz.folder']) ? data.settings.ui['quiz.folder'] : null;
-  const openTopic = (id: string | null) =>
-    transition(() => update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, 'quiz.folder': id ?? '' } } })));
-  const topicPath = folderPath(data, topicId);
-  const under = (fid: string | null, top: string) => folderPath(data, fid).some((f) => f.id === top);
-  const topics = data.folders
-    .filter((f) => f.space !== 'pages' && f.parentId === topicId)
-    .map((f) => ({ f, n: data.quizSets.filter((z) => under(validFolder(z), f.id)).length + jobs.filter((j) => under(j.folderId, f.id)).length }))
-    .filter((t) => t.n)
-    .sort((a, b) => a.f.name.localeCompare(b.f.name));
-  // one list, everything below the topic: started first, then by when it is due
-  const list = data.quizSets
-    .filter((z) => !topicId || under(validFolder(z), topicId))
-    .map((z) => ({ z, at: quizDue(data, z), open: openAttempt(data, z.id) }))
-    .sort((a, b) => Number(!!b.open) - Number(!!a.open) || a.at - b.at || b.z.createdAt - a.z.createdAt);
-  const shownJobs = jobs.filter((j) => !topicId || under(j.folderId, topicId));
-  const next = list[0] && (list[0].open || list[0].at <= now) ? list[0] : undefined;
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [showResults, setShowResults] = useState(false);
-  const [retake, setRetake] = useState<{ title: string; deckId: string } | null>(null);
-
-  const remove = (z: QuizSet) => {
-    void confirmDialog({ title: `Delete the quiz “${z.title}”?`, body: 'Its results are deleted too.', ok: 'Delete', danger: true }).then(
-      (ok) =>
-        ok &&
-        update((d) => ({
-          ...d,
-          quizSets: d.quizSets.filter((x) => x.id !== z.id),
-          quizzes: d.quizzes.filter((q) => q.quizId !== z.id),
-        })),
-    );
-  };
-  const results = data.quizzes
-    .filter((q) => q.answered >= q.total && q.total > 0)
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 6);
-  const resultTitle = (q: (typeof results)[number]) =>
-    q.quizId
-      ? (data.quizSets.find((z) => z.id === q.quizId)?.title ?? 'Deleted quiz')
-      : `${data.decks.find((d) => d.id === q.deckId)?.title ?? 'Deleted set'} · from cards`;
-
-  const quizMenu = (e: React.MouseEvent, z: QuizSet) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const r = e.currentTarget.getBoundingClientRect();
-    const docs = z.sourceItemIds.map((id) => data.items.find((i) => i.id === id)).filter((i): i is Item => !!i);
-    setMenu({
-      ...(e.type === 'contextmenu' ? { x: e.clientX, y: e.clientY } : { x: r.right - 200, y: r.bottom + 6 }),
-      items: [
-        { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('quiz', `qz:${z.id}`, { where: 'right' }) },
-        ...docs.slice(0, 5).map((i) => ({ label: `Open “${i.title}”`, icon: i.kind === 'pdf' ? 'pdf' : 'page', run: () => nav.openItem(i.id) })),
-        { label: 'Delete', icon: 'trash', danger: true, run: () => remove(z) },
-      ],
-    });
-  };
-  const state = (z: QuizSet, open: (typeof list)[number]['open']) => {
-    if (open) return `${open.answered} of ${open.total} answered`;
-    const last = lastAttempt(data, z.id);
-    return last ? `${Math.round((last.correct / last.total) * 100)}% last time` : 'New';
-  };
-  const row = ({ z, at, open }: (typeof list)[number]) => (
-    <div key={z.id} className="qz-row" onContextMenu={(e) => quizMenu(e, z)}>
-      <button className="qz-open" onClick={() => run(z)}>
-        <b>{z.title}</b>
-        <span className="qz-count">
-          {z.questions.length} question{z.questions.length === 1 ? '' : 's'}
-        </span>
-        <span className="qz-state">{state(z, open)}</span>
-        <span className={`qz-when ${open || at <= now ? 'now' : ''}`}>{open ? 'Continue' : at <= now ? 'Due' : dueLabel(at, now)}</span>
-      </button>
-      <button className="icon-btn" aria-label={`More for ${z.title}`} title="More" onClick={(e) => quizMenu(e, z)}>
-        <Icon name="more" size={17} stroke={2.4} />
-      </button>
-    </div>
-  );
-  const jobRow = (j: QuizJob) => (
-    <div key={j.id} className={`qz-row job ${j.state}`}>
-      <span className="qz-open">
-        <b>{j.title}</b>
-        <span className="qz-state">{j.state === 'running' ? 'Claude is writing it, you can keep working' : j.error}</span>
-      </span>
-      {j.state === 'error' && (
-        <button className="btn small" onClick={() => quizJobs.dismiss(j.id)}>
-          Dismiss
-        </button>
-      )}
-      {j.state === 'running' && <span className="qz-shimmer" />}
-    </div>
-  );
-
-  return (
-    <div className="page practise quizzes">
-      <header className="page-head">
-        <div>
-          <h1>Quizzes</h1>
-        </div>
-        {data.quizSets.length + jobs.length > 0 && (
-          <button className="btn" onClick={() => setCreating(true)}>
-            <Icon name="plus" size={15} /> New quiz
-          </button>
-        )}
-      </header>
-      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
-      <div className="page-body">
-        {!data.quizSets.length && !jobs.length ? (
-          <div className="empty-hero">
-            <Icon name="quiz" size={36} />
-            <h2>No quizzes yet</h2>
-            <p>Pick notes, PDFs or a whole folder, and Claude writes a quiz on them.</p>
-            <button className="btn primary" onClick={() => setCreating(true)}>
-              <Icon name="sparkle" size={14} /> Create quiz
-            </button>
-          </div>
-        ) : (
-          <>
-            {next && (
-              <section className="qz-next">
-                <div>
-                  <h2>{next.z.title}</h2>
-                  <p>
-                    {next.z.questions.length} question{next.z.questions.length === 1 ? '' : 's'}, {state(next.z, next.open).replace('New', 'not taken yet')}
-                  </p>
-                </div>
-                <span className="qz-next-acts">
-                  <button className="icon-btn" aria-label={`More for ${next.z.title}`} title="More" onClick={(e) => quizMenu(e, next.z)}>
-                    <Icon name="more" size={18} stroke={2.4} />
-                  </button>
-                  <button className="btn primary big" onClick={() => run(next.z)}>
-                    <Icon name="play" size={15} /> {next.open ? 'Continue' : 'Start'}
-                  </button>
-                </span>
-              </section>
-            )}
-            {(topicId || topics.length > 1) && (
-              <nav className="qz-chips" aria-label="Folders">
-                <button className={topicId ? '' : 'on'} onClick={() => openTopic(null)}>
-                  All
-                </button>
-                {topicPath.map((f) => (
-                  <button key={f.id} className="on" onClick={() => openTopic(f.id)}>
-                    {f.name}
-                  </button>
-                ))}
-                {topics.map((t) => (
-                  <button key={t.f.id} onClick={() => openTopic(t.f.id)}>
-                    <span className="dot" style={{ background: t.f.color }} /> {t.f.name}
-                  </button>
-                ))}
-              </nav>
-            )}
-            <section className="qz-list">
-              {shownJobs.map(jobRow)}
-              {list.filter((x) => x !== next).map(row)}
-              {!list.length && !shownJobs.length && <p className="muted">No quizzes in this folder.</p>}
-            </section>
-          </>
-        )}
-        {results.length > 0 && (
-          <section className="results">
-            <button className="more-line" aria-expanded={showResults} onClick={() => setShowResults(!showResults)}>
-              <Icon name="chevronRight" size={13} stroke={2.2} /> Past results
-            </button>
-            {showResults && results.map((q) => {
-              const exists = q.quizId ? data.quizSets.some((z) => z.id === q.quizId) : data.decks.some((d) => d.id === q.deckId);
-              return (
-                <button
-                  key={q.id}
-                  className="result-row"
-                  disabled={!exists}
-                  title={exists ? 'Take this quiz again' : 'This quiz was deleted'}
-                  onClick={() => setRetake({ title: resultTitle(q), deckId: q.quizId ? `qz:${q.quizId}` : q.deckId })}
-                >
-                  <b>{resultTitle(q)}</b>
-                  <span className="muted">{timeAgo(q.at)}</span>
-                  <span className="score">
-                    {q.correct}/{q.total}
-                  </span>
-                  {exists && <Icon name="undo" size={14} />}
-                </button>
-              );
-            })}
-          </section>
-        )}
-      </div>
-      {creating && <CreateQuizDialog onClose={() => setCreating(false)} />}
-      {retake && (
-        <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && setRetake(null)}>
-          <div className="modal qz-retake" role="dialog" aria-label="Retake quiz">
-            <h2>Take “{retake.title}” again?</h2>
-            <p className="muted small">You start a fresh attempt; your earlier results stay in the list.</p>
-            <div className="modal-acts">
-              <button className="btn" onClick={() => setRetake(null)}>
-                Cancel
-              </button>
-              <button
-                className="btn primary"
-                autoFocus
-                onClick={() => {
-                  const r = retake;
-                  setRetake(null);
-                  start({ kind: 'quiz', deckId: r.deckId });
-                }}
-              >
-                <Icon name="play" size={14} /> Retake
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /** set before switching to Quizzes to open the Create quiz window there */
 export const pendingCreate = { v: false };
@@ -430,7 +188,7 @@ export const pendingCreate = { v: false };
 
 type LibFolder = Dataset['folders'][number];
 
-function CreateQuizDialog({ onClose }: { onClose: () => void }) {
+export function CreateQuizDialog({ onClose }: { onClose: () => void }) {
   const { data, update } = useStore();
   const [items, setItems] = useState<Set<string>>(new Set());
   const [folders, setFolders] = useState<Set<string>>(new Set());
