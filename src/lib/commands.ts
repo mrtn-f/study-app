@@ -110,6 +110,22 @@ const focusedItem = (c: ActionCtx): string | undefined => {
   return [ws.root, ...ws.floats.map((f) => f.group)].map(find).find(Boolean);
 };
 
+/** the tab in front of the focused window and where "one to the left / right" is, if it can move there */
+const frontTab = (c: ActionCtx, dir: -1 | 1): { tabId: string; groupId: string; index: number } | undefined => {
+  const { ws } = c.ws;
+  const all: WsNode[] = [ws.root, ...ws.floats.map((f) => f.group)].filter(Boolean) as WsNode[];
+  while (all.length) {
+    const n = all.pop()!;
+    if (n.type !== 'group') all.push(n.a, n.b);
+    else if (n.id === ws.focus) {
+      const i = n.tabs.findIndex((t) => t.id === n.active);
+      if (i < 0 || !n.tabs[i + dir]) return undefined;
+      return { tabId: n.active, groupId: n.id, index: dir < 0 ? i - 1 : i + 2 };
+    }
+  }
+  return undefined;
+};
+
 /** the notebook to export: the one in the focused window, else the one used last */
 const exportTarget = (c: ActionCtx): string | undefined => {
   const f = focusedItem(c);
@@ -650,6 +666,18 @@ export const ACTIONS: Action[] = [
       c.ws.showHome();
     },
   },
+  ...([-1, 1] as const).map((dir): Action => ({
+    id: dir < 0 ? 'tab-move-left' : 'tab-move-right',
+    title: dir < 0 ? 'Move tab left' : 'Move tab right',
+    hint: 'Reorders the tabs of the focused Library window (or drag a tab along the tab bar)',
+    icon: dir < 0 ? 'chevronLeft' : 'chevronRight',
+    keywords: 'reorder sort tabs order',
+    when: (c) => c.nav.page === 'library' && !!frontTab(c, dir),
+    run: (c) => {
+      const t = frontTab(c, dir);
+      if (t) c.ws.placeTab(t.tabId, t.groupId, t.index);
+    },
+  })),
   {
     id: 'library-new-tab',
     title: 'New tab in the Library',
