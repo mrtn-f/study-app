@@ -132,7 +132,10 @@
 .quiz-stage > :not(.ask-wrap) { max-width: 760px; }
 :root .review.quiz .quiz-stage .card-view { position: relative; z-index: 1; min-height: 0; max-width: 760px; }
 .quiz-why:empty { display: none; }
-.quiz-why { --card-ink: var(--text); --card-muted: color-mix(in srgb, var(--text) 78%, transparent); padding: 22px 34px 0; }
+.quiz-why { --card-ink: var(--text); --card-muted: color-mix(in srgb, var(--text) 78%, transparent); padding: 22px 34px 0; text-align: center; }
+.quiz-why :is(.cv-feedback, .cv-source) { justify-content: center; }
+.quiz-why .cv-feedback, .quiz-why .cv-feedback .md { max-width: 62ch; margin-inline: auto !important; text-wrap: pretty; }
+.quiz-why :is(ul, ol, pre, table) { width: fit-content; max-width: 100%; margin-inline: auto; text-align: left; }
 .quiz-why > * { animation: quizWhy 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 .quiz-why > * + * { animation-delay: 0.09s; }
 @keyframes quizWhy { from { opacity: 0; transform: translateY(-30px); } }
