@@ -84,6 +84,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Markdown note view (Edit / Split with a preview that closes) | `views/NoteView.tsx`, `lib/markdown.ts` (render), `lib/htmlToMarkdown.ts` (save back) |
 | Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts` (sub-points, to-do boxes), `lib/autocorrect.ts` (!= → ≠), `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
 | Gallery / pictures | `lib/gallery.ts`, `components/GalleryViewer.tsx`, `PictureMenu.tsx`, `lib/pictureData.ts` |
+| Videos (YouTube / Vimeo links, short own clips, timestamps) | `lib/video.ts` (pure: links, Markdown, block HTML, `MAX_CLIP_MB`), `lib/videoPlayer.ts` (players, titles, clip pictures), `components/VideoLayer.tsx` (players over the text, add / edit window), `styles/video.css`, `azure/functions/src/player.ts` (page around YouTube's player for iOS) |
 | Line generator | `lib/lineGen.ts`, `components/LineGenDock.tsx` |
 | Heading folds + locks | `components/HeadingFolds.tsx`, `lib/foldLocks.ts` |
 | "On this page" minimap | `components/PageMinimap.tsx` |

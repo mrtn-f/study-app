@@ -23,6 +23,7 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import type { Excerpt, InkStroke, Item, LinkEnd, NoteComment, PageRect, PdfMark, WsLink } from '../types';
 import { useStore, useUi } from '../store';
 import { ensureFile, fileUrl, uploadFile } from '../lib/api';
+import { clipTooBig, tooBigText } from '../lib/video';
 import { uid } from '../lib/ids';
 import { Icon } from '../components/Icon';
 import { pencilWasSeen, usePencilSeen, type InkOptions, type InkTool } from '../components/InkSurface';
@@ -482,6 +483,10 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
         const image = f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name);
         if (!image && !/^(audio|video)\//.test(f.type)) {
           toast(`“${f.name}” can’t go on the workspace (pictures, audio, video and PDFs can)`);
+          continue;
+        }
+        if (clipTooBig(f)) {
+          toast(tooBigText(f));
           continue;
         }
         const pic = image ? await tidyPicture(f) : null;

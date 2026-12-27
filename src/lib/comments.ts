@@ -10,6 +10,7 @@
  * Whether comments are shown is a switch per window: `ui['comments.show']` ('0' = hidden), see lib/windowUi.ts.
  */
 import type { Item, NoteComment } from '../types';
+import { parseVideo } from './video';
 
 export const SHOW_KEY = 'comments.show';
 export const RESOLVED_KEY = 'comments.resolved';
@@ -179,7 +180,8 @@ export function migratePictureAsks(item: Item): Item {
   if (!old.length) return item;
   // every picture of the note in order: text pictures ![alt|width](src) and gallery lines ![Header](src "crop") Caption
   const pics: { name: string; src: string }[] = [];
-  for (const m of item.content.matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) pics.push({ name: m[1].replace(/\|\s*\d+\s*$/, '').trim(), src: m[2] });
+  for (const m of item.content.matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g))
+    if (!parseVideo(m[2], m[3])) pics.push({ name: m[1].replace(/\|\s*\d+\s*$/, '').trim(), src: m[2] });
   if (!pics.length) return item;
   const moved: string[] = [];
   const made: NoteComment[] = [];

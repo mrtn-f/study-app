@@ -112,6 +112,8 @@ export async function pastedHtmlToMarkdown(html: string, store?: (b: Blob) => Pr
   for (const t of texts) if (!t.parentElement?.closest('pre')) t.data = t.data.replace(/\s*\n\s*/g, ' ');
   let spare = 0;
   for (const img of Array.from(body.querySelectorAll('img'))) {
+    // a video's preview picture belongs to its block
+    if (img.closest('.vid-block')) continue;
     let src = ownSource(img);
     const raw = img.getAttribute('src') ?? '';
     if (!src && store) {

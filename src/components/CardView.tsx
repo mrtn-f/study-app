@@ -13,6 +13,7 @@ import { useHighlightSweep } from './HighlightSweep';
 import { useStore, useUi } from '../store';
 import { resolveOption } from '../lib/studyOptions';
 import { audioMode, cardSounds, stripSounds } from '../lib/sounds';
+import { videoClick } from '../lib/videoPlayer';
 import { playSounds, soundClick, stopSounds, useSoundPlaying } from '../lib/audio';
 
 export type Outcome = 'right' | 'wrong' | 'revealed';
@@ -38,7 +39,7 @@ interface Props {
 export function Md({ src, className, animate, onWiki, inline }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean }) {
   const html = useMemo(() => renderMarkdown(src, { inline }), [src, inline]);
   const click = (e: MouseEvent) => {
-    if (soundClick(e)) return;
+    if (soundClick(e) || videoClick(e)) return;
     const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
     if (a) {
       e.preventDefault();
@@ -341,7 +342,7 @@ function GapText({
 
   const check = () => onCheck(gaps.every((_, i) => fits(i)));
   const click = (e: MouseEvent) => {
-    if (soundClick(e)) return;
+    if (soundClick(e) || videoClick(e)) return;
     const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
     if (a) {
       e.preventDefault();

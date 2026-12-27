@@ -154,3 +154,9 @@ If `ios/` is ever regenerated (`npx cap add ios`), re-add `App/SceneDelegate.swi
 strings in `App/Info.plist`, the iOS 15 deployment target, the icons (`build/icon-ios.svg`; the `AppIcon-<id>` alternate icon sets and
 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES`, so Settings → App logo can switch the home screen icon:
 `node scripts/app-icons.mjs`) and the `mystudyAppIcon` message handler in SceneDelegate.swift.
+
+## YouTube videos in documents
+
+YouTube only plays inside pages that say who they are, which the app's own pages can't. The player therefore loads a small page from the
+sync backend (`/api/player`, `azure/functions/src/player.ts`; no video data passes through it). Run `npm run azure:deploy` once on the Mac
+after updating, and connect the device in Settings → Sync. Without it a video offers "Open in YouTube". Vimeo and own clips don't need it.

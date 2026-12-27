@@ -37,20 +37,20 @@ function keepSelection<T>(root: HTMLElement, fn: () => T): T {
 
 /** lift blocks out of the <p> they ended up in; wrap loose text and stray items */
 /** blocks the editor treats as one piece (gallery, line generator …): never a line of a list */
-const isAtomBlock = (el: Element) => el.classList.contains('gallery') || el.classList.contains('linegen') || el.getAttribute('contenteditable') === 'false';
+const isAtomBlock = (el: Element) => el.classList.contains('gallery') || el.classList.contains('linegen') || el.classList.contains('vid-block') || el.getAttribute('contenteditable') === 'false';
 
 export function unnest(root: HTMLElement): boolean {
   let changed = false;
   const fix = () => {
-    // a gallery that ended up inside a list item, quote or paragraph: a block of its own again, below that block
-    for (const g of Array.from(root.querySelectorAll<HTMLElement>('.gallery'))) {
+    // a gallery or video that ended up inside a list item, quote or paragraph: a block of its own again, below that block
+    for (const g of Array.from(root.querySelectorAll<HTMLElement>('.gallery, .vid-block'))) {
       if (g.parentElement === root || g.parentElement?.closest('.gallery')) continue;
       let top: HTMLElement = g;
       while (top.parentElement && top.parentElement !== root) top = top.parentElement;
       if (top === g || top.parentElement !== root) continue;
       const host = g.parentElement!;
       top.after(g);
-      const blank = (el: Element) => !el.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !el.querySelector('img, input, .math-atom, .gallery, .linegen');
+      const blank = (el: Element) => !el.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !el.querySelector('img, input, .math-atom, .gallery, .linegen, .vid-block');
       if (host !== top && blank(host)) host.remove();
       if (blank(top)) top.remove();
       changed = true;

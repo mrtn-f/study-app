@@ -44,6 +44,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ['[[Page#Section]]', '[[Page#Section]]'],
       ['[text](https://example.com)', '[text](https://…)'],
       ['IMG', '![alt](image url)'],
+      ['VIDEO', '![Title](YouTube or Vimeo link)'],
       ['GALLERY', '::: gallery m ↵ ![Header](url) Caption ↵ :::'],
       ['```python\nprint("hi")\n```', '```python ↵ … ↵ ```'],
       ['| a | b |\n|---|---|\n| 1 | 2 |', '| a | b |'],

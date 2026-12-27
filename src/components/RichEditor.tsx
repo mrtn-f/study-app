@@ -5,6 +5,7 @@
  *   type "/"     → the block menu (headings, lists, to-dos, quote, code, math, divider, link to a page …), filter by typing
  *   ⌘B ⌘I ⌘U ⌘⇧X ⌘E (highlight) ⌘⇧M (math);  "# ", "- ", "1. ", "> ", "[] ", "```" at the start of a line turn into blocks
  *   click a formula to edit it
+ *   videos: paste a YouTube / Vimeo link on an empty line, "/video", or drop a short clip (lib/video.ts, VideoLayer.tsx)
  *   pictures: paste / drop them (also as part of copied HTML), "/gallery" makes a picture grid (lib/gallery.ts)
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
@@ -29,9 +30,14 @@ import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
+import { clipTooBig, parseVideo, timeHref, timeLabel, tooBigText, videoHtml, videoOfElement, videoUrl, type Video } from '../lib/video';
+import { clipPoster, currentVideo, videoInfo } from '../lib/videoPlayer';
+import { VideoLayer, VideoPop } from './VideoLayer';
+import { confirmDialog } from './Confirm';
 import { galleryAspect, galleryPicAt, openGalleryViewer } from './GalleryViewer';
 import { registerPicEditor, showPictureBar } from './PictureMenu';
-import { readRichClipboard, richClipboardAvailable } from '../lib/api';
+import { readRichClipboard, richClipboardAvailable, uploadFile } from '../lib/api';
+import { uid } from '../lib/ids';
 import { dataUrlBlob, fetchBlob, htmlHasImages, imageFiles, imageFilesOf, inlineLoadedImages, isListHtml, pastedHtmlToMarkdown } from '../lib/clipboard';
 
 type Pos = { x: number; y: number; below?: number };
@@ -1016,6 +1022,7 @@ export function RichEditor({
         },
       },
       { id: 'gallery', label: 'Gallery', hint: 'A grid of pictures with headers and captions', icon: '▦', group: 'Basic blocks', run: () => insertGallery() },
+      { id: 'video', label: 'Video', hint: 'A YouTube or Vimeo link, or a short clip', icon: '▶', group: 'Basic blocks', run: () => openVideo() },
       { id: 'mathi', label: 'Inline math', hint: 'A formula inside the line, or type $x^2$', icon: '√x', keys: `${MOD}⇧M`, group: 'Inline', run: () => openMath(false) },
       {
         id: 'hl',
@@ -1341,10 +1348,142 @@ export function RichEditor({
     }
     else if (c === 'gallery') insertGallery();
     else if (c === 'linegen') insertLineGen();
+    else if (c === 'video') openVideo();
+    else if (c === 'video-time') insertTimestamp();
     else if (c === 'linegen-jump') {
       const g = ref.current?.querySelector<HTMLElement>('.linegen');
       if (g) jumpToGen(g, 0.75);
     }
+  };
+
+  /* ---------------------------------------------------------- videos (lib/video.ts, VideoLayer.tsx plays them) */
+  /** the window to add a video, or to edit the one in `block` */
+  const [videoPop, setVideoPop] = useState<{ x: number; y: number; block?: HTMLElement } | null>(null);
+  const blankBlock = (el: Element | null | undefined): boolean => el?.tagName === 'P' && !(el.textContent ?? '').replace(/[\u00a0\u200b\s]/g, '') && !el.querySelector('img, input, .math-atom');
+  const onEmptyLine = () => {
+    const s = window.getSelection();
+    return !!s?.isCollapsed && blankBlock(topBlock(s.anchorNode));
+  };
+  const clipsOf = (dt: DataTransfer | null) => Array.from(dt?.files ?? []).filter((f) => f.type.startsWith('video/'));
+  const videoNode = (v: Video): HTMLElement => {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = videoHtml(v, imageSrc, true);
+    return tpl.content.firstElementChild as HTMLElement;
+  };
+  const openVideo = () => {
+    outOfTitle();
+    keepRange();
+    const r = caretRect();
+    setVideoPop({ x: r?.left ?? window.innerWidth / 2 - 160, y: (r?.bottom ?? 160) + 8 });
+  };
+  /** the video as a block of its own at the caret (in place of an empty line), the caret on the line below it */
+  const placeVideo = (v: Video): HTMLElement | null => {
+    const root = ref.current;
+    if (!root) return null;
+    restoreRange();
+    outOfTitle();
+    const blk = topBlock(window.getSelection()?.anchorNode ?? null);
+    const node = videoNode(v);
+    if (!blk || isTitleRow(blk)) {
+      if (blk) blk.after(node);
+      else root.append(node);
+    } else if (blankBlock(blk)) blk.replaceWith(node);
+    else blk.after(node);
+    let next = node.nextElementSibling as HTMLElement | null;
+    if (!next || next.tagName !== 'P') {
+      next = Object.assign(document.createElement('p'), { innerHTML: '<br>' });
+      node.after(next);
+    }
+    caretIn(next, true);
+    save(true);
+    return node;
+  };
+  const setVideo = (block: HTMLElement, v: Video) => {
+    if (!ref.current?.contains(block)) return;
+    block.replaceWith(videoNode(v));
+    save(true);
+  };
+  const insertVideo = async (v: Video) => {
+    const node = placeVideo(v);
+    if (!node) return;
+    // its title and picture, as soon as YouTube / Vimeo answered
+    const info = await videoInfo(v);
+    const now = info.title || info.poster ? videoOfElement(node) : null;
+    if (now) setVideo(node, { ...now, title: now.title || (info.title ?? ''), ...(info.poster ? { poster: info.poster } : {}) });
+  };
+  const insertClip = async (f: File, picked = false) => {
+    if (clipTooBig(f)) return toast(tooBigText(f));
+    if (!picked) {
+      outOfTitle();
+      keepRange();
+    }
+    try {
+      const id = uid('b');
+      const pic = await clipPoster(f);
+      await uploadFile(id, f);
+      const poster = pic && onImage ? await onImage(pic) : '';
+      placeVideo({ kind: 'clip', id, key: `clip:${id}`, t: 0, title: f.name.replace(/\.[a-z0-9]{2,4}$/i, ''), mime: f.type, ...(poster.startsWith('file:') ? { poster } : {}) });
+      keepRange();
+    } catch (e) {
+      toast(`“${f.name}” couldn’t be added: ${(e as Error).message}`);
+    }
+  };
+  const videoToLink = (block: HTMLElement) => {
+    const v = videoOfElement(block);
+    if (!v || !ref.current?.contains(block)) return;
+    const p = document.createElement('p');
+    p.innerHTML = `<a href="${esc(videoUrl(v))}" target="_blank" rel="noreferrer">${esc(v.title || videoUrl(v))}</a>`;
+    block.replaceWith(p);
+    save(true);
+  };
+  /** a link to the current moment of the video used last, at the caret (below the video when there is none) */
+  const insertTimestamp = (block?: HTMLElement) => {
+    const root = ref.current;
+    const cur = currentVideo();
+    const own = block && videoOfElement(block);
+    if (!root) return;
+    if (!cur || (own && own.key !== cur.video.key)) return void toast('Play the video first, then add the moment you are at');
+    const sel = window.getSelection();
+    // the caret stays where it was while the player has the keyboard
+    const r = sel?.rangeCount && inEditor(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : lastRange.current;
+    if (r && root.contains(r.startContainer) && !titleRowOf(r.startContainer)) {
+      savedRange.current = r;
+      restoreRange();
+      window.getSelection()?.collapseToEnd();
+    } else {
+      const v = block ?? Array.from(root.querySelectorAll<HTMLElement>('.vid-block')).find((b) => videoOfElement(b)?.key === cur.video.key);
+      root.focus({ preventScroll: true });
+      if (v && !blankBlock(v.nextElementSibling)) v.after(Object.assign(document.createElement('p'), { innerHTML: '<br>' }));
+      const line = (v?.nextElementSibling ?? root.lastElementChild) as HTMLElement | null;
+      if (line) caretIn(line, !!v);
+    }
+    exec('insertHTML', `<a class="vid-time" href="${esc(timeHref(cur.video, cur.t))}" target="_blank" rel="noreferrer">${timeLabel(cur.t)}</a>&nbsp;`);
+    keepRange();
+    after();
+  };
+  /** the buttons below a video (its picture and timestamps: VideoLayer.tsx) */
+  const videoClick = (block: HTMLElement, el: HTMLElement, e: React.MouseEvent) => {
+    const open = el.closest<HTMLAnchorElement>('a.vid-open, a.vid-frame');
+    if (open) {
+      e.preventDefault();
+      if (open.href) window.open(open.href, '_blank', 'noreferrer');
+      return;
+    }
+    const act = el.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'time') insertTimestamp(block);
+    else if (act === 'edit') {
+      const r = el.getBoundingClientRect();
+      setVideoPop({ x: r.left - 160, y: r.bottom + 8, block });
+    } else if (act === 'remove')
+      void confirmDialog({ title: 'Remove this video from the page?', body: videoOfElement(block)?.title || undefined, ok: 'Remove', danger: true }).then((yes) => {
+        const root = ref.current;
+        if (!yes || !root?.contains(block)) return;
+        const next = block.nextElementSibling as HTMLElement | null;
+        block.remove();
+        if (!root.childElementCount) root.innerHTML = '<p><br></p>';
+        else if (next) caretIn(next, true);
+        save(true);
+      });
   };
 
   /* ---------------------------------------------------------- gallery (see lib/gallery.ts) */
@@ -1456,7 +1595,7 @@ export function RichEditor({
     if (!root || !s?.rangeCount || !s.isCollapsed) return false;
     const r = s.getRangeAt(0);
     const back = e.key === 'Backspace';
-    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && ((n as HTMLElement).classList.contains('gallery') || (n as HTMLElement).classList.contains('linegen'));
+    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && (n as HTMLElement).matches('.gallery, .linegen, .vid-block');
     let gal: HTMLElement | null = null;
     let line: HTMLElement | null = null;
     if (r.startContainer === root) {
@@ -1507,7 +1646,7 @@ export function RichEditor({
   };
   /** the caret on the line above (back) / below a gallery, made when there is none */
   const jumpPast = (gal: HTMLElement, back: boolean) => {
-    const textBlock = (el: Element | null): el is HTMLElement => !!el && !el.classList.contains('gallery') && !el.classList.contains('linegen') && el.getAttribute('contenteditable') !== 'false' && !el.classList.contains('math-block');
+    const textBlock = (el: Element | null): el is HTMLElement => !!el && !el.matches('.gallery, .linegen, .vid-block') && el.getAttribute('contenteditable') !== 'false' && !el.classList.contains('math-block');
     let to = back ? gal.previousElementSibling : gal.nextElementSibling;
     if (!textBlock(to)) {
       const p = document.createElement('p');
@@ -1553,7 +1692,7 @@ export function RichEditor({
           rr.setEnd(r.endContainer, r.endOffset);
           return rr.intersectsNode(g) && !rr.collapsed;
         });
-      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery, .linegen')).filter(hit);
+      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery, .linegen, .vid-block')).filter(hit);
       if (!gals.length) return;
       e.preventDefault();
       const back = !e.inputType.endsWith('Forward');
@@ -1777,6 +1916,10 @@ export function RichEditor({
       e.preventDefault();
       e.stopPropagation();
       return;
+    }
+    if (mod && e.altKey && e.code === 'KeyT') {
+      e.preventDefault();
+      return insertTimestamp();
     }
     if (titleKeys(e)) return;
     if (listKeys(e)) return;
@@ -2056,7 +2199,7 @@ export function RichEditor({
     s?.addRange(r);
     save();
   };
-  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block') || n.classList.contains('gallery') || n.classList.contains('linegen'));
+  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block') || n.matches('.gallery, .linegen, .vid-block'));
   /** a click in the empty space below a code block (or math, table, divider, quote, gallery, line generator) continues
    *  with a text line there */
   const clickBelow = (e: { target: EventTarget | null; clientY: number }): boolean => {
@@ -2117,6 +2260,8 @@ export function RichEditor({
       }
       return;
     }
+    const vid = el.closest('.vid-block') as HTMLElement | null;
+    if (vid && ref.current?.contains(vid)) return videoClick(vid, el, e);
     const gp = galleryPicAt(el);
     if (gp && gp.closest('.gallery.g-edit') && ref.current?.contains(gp)) return picClick(gp, e.detail);
     if (galleryClick(el)) return;
@@ -2165,7 +2310,8 @@ export function RichEditor({
   const onDrop = (e: React.DragEvent) => {
     if ((e.target as HTMLElement).closest?.('.linegen')) return;
     const files = imageFilesOf(e.dataTransfer);
-    if (!onImage || !files.length) return;
+    const clips = clipsOf(e.dataTransfer);
+    if (!onImage || (!files.length && !clips.length)) return;
     e.preventDefault();
     const g = (e.target as HTMLElement).closest?.('.gallery.g-edit') as HTMLElement | null;
     if (g && ref.current?.contains(g)) return void addToGallery(g, files);
@@ -2176,7 +2322,10 @@ export function RichEditor({
       s?.removeAllRanges();
       s?.addRange(r);
     }
-    void insertImages(files);
+    void (async () => {
+      if (files.length) await insertImages(files);
+      for (const f of clips) await insertClip(f);
+    })();
   };
   /** the first line of a paste into the title row that went into the title (left out of the text below) */
   const titleLine = useRef('');
@@ -2242,6 +2391,23 @@ export function RichEditor({
       tRow.after(p);
       caretInto(p, false);
       if (ref.current) ensureTitleRow(ref.current, titleRef.current?.placeholder ?? '');
+    }
+    const clips = onImage && !galleryField(e.target) ? clipsOf(e.clipboardData) : [];
+    if (clips.length) {
+      e.preventDefault();
+      void (async () => {
+        for (const f of clips) await insertClip(f);
+      })();
+      return;
+    }
+    // a link to a video, alone on an empty line: the video
+    const pasted = galleryField(e.target) ? '' : e.clipboardData.getData('text/plain').trim();
+    const linked = pasted ? parseVideo(pasted) : null;
+    if (linked && linked.kind !== 'clip' && onEmptyLine()) {
+      e.preventDefault();
+      keepRange();
+      void insertVideo(linked);
+      return;
     }
     const field = galleryField(e.target);
     if (field) {
@@ -2478,7 +2644,7 @@ export function RichEditor({
     const range = s.getRangeAt(0);
     const div = document.createElement('div');
     div.appendChild(range.cloneContents());
-    if (!div.querySelector('img, .gallery, .linegen')) return;
+    if (!div.querySelector('img, .gallery, .linegen, .vid-block')) return;
     // galleries go out as plain picture grids (headers, captions, pictures; not their buttons and switches), which
     // MyStudy reads back as galleries (galleryOfElement); line generators stay behind
     div.querySelectorAll<HTMLElement>('.gallery.g-edit').forEach((g) => {
@@ -2487,6 +2653,13 @@ export function RichEditor({
       g.replaceWith(tpl.content);
     });
     div.querySelectorAll('.linegen').forEach((g) => g.remove());
+    // videos without their buttons
+    div.querySelectorAll<HTMLElement>('.vid-block').forEach((b) => {
+      const v = videoOfElement(b);
+      const tpl = document.createElement('template');
+      if (v) tpl.innerHTML = videoHtml(v, imageSrc, false);
+      b.replaceWith(tpl.content);
+    });
     inlineLoadedImages(div);
     e.preventDefault();
     e.clipboardData.setData('text/html', div.innerHTML);
@@ -2809,6 +2982,7 @@ export function RichEditor({
         aria-label="Page text"
       />
       <HeadingFolds root={rootEl} id={foldId ?? ''} place={foldPlace} />
+      <VideoLayer root={rootEl} />
       <LineGenDock root={rootEl} gens={gens} onJump={(g) => jumpToGen(g, 0.75)} />
       {codeTags.map((c, i) => (
         <button
@@ -2961,6 +3135,34 @@ export function RichEditor({
             Close menu <kbd>esc</kbd>
           </button>
         </div>
+      )}
+
+      {videoPop && (
+        <VideoPop
+          key={videoPop.block ? 'edit' : 'new'}
+          at={videoPop}
+          video={videoPop.block ? videoOfElement(videoPop.block) : null}
+          onSave={(v) => {
+            const b = videoPop.block;
+            setVideoPop(null);
+            if (b) setVideo(b, v);
+            else void insertVideo(v);
+          }}
+          onFile={
+            onImage && !videoPop.block
+              ? (f) => {
+                  setVideoPop(null);
+                  void insertClip(f, true);
+                }
+              : undefined
+          }
+          onLink={() => {
+            const b = videoPop.block;
+            setVideoPop(null);
+            if (b) videoToLink(b);
+          }}
+          onClose={() => setVideoPop(null)}
+        />
       )}
 
       {math && <MathPop pos={math} onDone={finishMath} onCancel={cancelMath} onLive={liveMath} />}

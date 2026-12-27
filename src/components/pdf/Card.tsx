@@ -8,7 +8,9 @@ import type { Excerpt } from '../../types';
 import { useStore } from '../../store';
 import { useFileUrl } from '../../lib/api';
 import { renderMarkdown } from '../../lib/markdown';
-import { hostOf, youtubeId } from '../../lib/pdfWorkspace';
+import { hostOf } from '../../lib/pdfWorkspace';
+import { parseVideo, siteName } from '../../lib/video';
+import { VideoFrame } from '../VideoLayer';
 import { Icon, itemIcon } from '../Icon';
 
 /** a text field as tall as its text */
@@ -83,24 +85,24 @@ function Media({ e }: { e: Excerpt }) {
 
 function Web({ e }: { e: Excerpt }) {
   const [play, setPlay] = useState(false);
-  const yt = youtubeId(e.url ?? '');
+  const vid = parseVideo(e.url ?? '', '', e.text);
   return (
     <>
-      {yt && play ? (
-        <iframe src={`https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&playsinline=1`} title={e.text || 'Video'} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+      {vid && play ? (
+        <VideoFrame video={vid} />
       ) : (
         <div className="wc-web">
           <span className="wc-badge">
-            <Icon name={yt ? 'play' : 'link'} size={15} />
+            <Icon name={vid ? 'play' : 'link'} size={15} />
           </span>
           <span className="wc-webt">
-            <b>{e.text || (yt ? 'YouTube video' : hostOf(e.url ?? ''))}</b>
+            <b>{e.text || (vid ? `${siteName(vid)} video` : hostOf(e.url ?? ''))}</b>
             <small>{hostOf(e.url ?? '')}</small>
           </span>
         </div>
       )}
       <div className="wc-acts">
-        {yt && (
+        {vid && (
           <button onClick={() => setPlay((p) => !p)}>{play ? 'Close the video' : 'Play here'}</button>
         )}
         <a href={e.url} target="_blank" rel="noreferrer noopener" draggable={false}>

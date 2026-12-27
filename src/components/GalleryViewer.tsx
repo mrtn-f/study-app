@@ -380,7 +380,7 @@ export function openPictureViewer(img: HTMLImageElement) {
 if (typeof document !== 'undefined')
   document.addEventListener('dblclick', (e) => {
     const img = (e.target as HTMLElement | null)?.closest?.('img') as HTMLImageElement | null;
-    if (!img || img.classList.contains('g-pic') || img.closest('.cv-front, button')) return;
+    if (!img || img.classList.contains('g-pic') || img.closest('.cv-front, button, .vid-block')) return;
     if (!img.matches('img.note-img, .md img, .image-view img, .nf img, .wc-pic img')) return;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();

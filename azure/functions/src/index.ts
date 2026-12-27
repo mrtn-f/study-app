@@ -1,6 +1,7 @@
 import { app, type HttpRequest, type HttpResponseInit } from '@azure/functions';
 import { BlobServiceClient, RestError, type BlockBlobClient } from '@azure/storage-blob';
 import { timingSafeEqual } from 'node:crypto';
+import { playerPage } from './player';
 
 /*
  * MyStudy sync backend (Azure Functions, Node, Flex Consumption). Same data contract as the local API
@@ -11,9 +12,10 @@ import { timingSafeEqual } from 'node:crypto';
  *   PUT  /api/data  {baseRev, data}    409 + current dataset when the cloud copy is newer than baseRev; else rev + 1
  *   GET  /api/files/{id}               an imported file (PDF, image …), 404 when missing
  *   PUT  /api/files/{id}               upload one (body = bytes); files never change, so an existing id is kept
+ *   GET  /api/player?v=…&t=…           no auth: the page around YouTube's player for the iPad / iPhone app (player.ts)
  * Storage: container "mystudy" (connection string DATA_STORAGE): study-data.json (rev in metadata, writes
  * conditional on the ETag so two devices can't overwrite each other) and files/<id>.
- * Auth: every route except /health needs `Authorization: Bearer <MYSTUDY_TOKEN>` (app setting, ≥ 32 characters).
+ * Auth: every route except /health and /player needs `Authorization: Bearer <MYSTUDY_TOKEN>` (app setting, ≥ 32 characters).
  */
 
 const container = BlobServiceClient.fromConnectionString(process.env.DATA_STORAGE ?? '').getContainerClient('mystudy');
@@ -62,6 +64,13 @@ function guarded(handler: (req: HttpRequest) => Promise<HttpResponseInit>) {
 }
 
 app.http('health', { route: 'health', methods: ['GET'], authLevel: 'anonymous', handler: async () => json(200, { ok: true }) });
+
+app.http('player', {
+  route: 'player',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: async (req) => playerPage(req.query.get('v') ?? '', req.query.get('t') ?? ''),
+});
 
 app.http('dataRev', {
   route: 'data/rev',

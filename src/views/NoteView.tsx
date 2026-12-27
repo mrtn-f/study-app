@@ -10,8 +10,12 @@ import { headingsOf } from '../lib/ids';
 import { inFocusedWindow } from '../lib/windowUi';
 import { Md } from '../components/CardView';
 import { Icon } from '../components/Icon';
+import { toast } from '../components/Toast';
 import { RichEditor } from '../components/RichEditor';
 import { HeadingFolds } from '../components/HeadingFolds';
+import { VideoLayer } from '../components/VideoLayer';
+import { parseVideo, timeMd } from '../lib/video';
+import { currentVideo } from '../lib/videoPlayer';
 import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_VIEW_EVENT, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
@@ -221,6 +225,12 @@ export function NoteView({
     }
     requestAnimationFrame(() => ta.setSelectionRange(selFrom, selTo));
   };
+  const typeTimestamp = (ta: HTMLTextAreaElement) => {
+    const cur = currentVideo();
+    if (!cur) return void toast('Play the video first, then add the moment you are at');
+    const text = `${timeMd(cur.video, cur.t)} `;
+    typeInto(ta, ta.selectionEnd, ta.selectionEnd, text, ta.selectionEnd + text.length, ta.selectionEnd + text.length);
+  };
   const taRef = useRef<HTMLTextAreaElement | null>(null);
   const textareaGone = () => {
     if (taRef.current) clearActiveEditor(taRef.current);
@@ -232,6 +242,10 @@ export function NoteView({
     if (e.key === 'Tab') {
       e.preventDefault();
       typeInto(ta, s, en, '  ', s + 2, s + 2);
+    }
+    if ((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyT') {
+      e.preventDefault();
+      return typeTimestamp(ta);
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
       // ⌘E: wrap the selection in ==highlight==, or remove the highlight around it
@@ -336,6 +350,16 @@ export function NoteView({
               value={content}
               onChange={(e) => setContent(e.target.value)}
               onKeyDown={onKey}
+              onPaste={(e) => {
+                // a video's link alone on an empty line becomes the video
+                const ta = e.currentTarget;
+                const link = e.clipboardData.getData('text/plain').trim();
+                const { selectionStart: s, selectionEnd: en, value: v } = ta;
+                if (s !== en || (s > 0 && v[s - 1] !== '\n') || (en < v.length && v[en] !== '\n') || !parseVideo(link)) return;
+                e.preventDefault();
+                const text = `![Video](${link})`;
+                typeInto(ta, s, en, text, s + text.length, s + text.length);
+              }}
               onFocus={(e) => {
                 const ta = e.currentTarget;
                 setActiveEditor(ta, (c) => {
@@ -346,6 +370,8 @@ export function NoteView({
                   else if (c === 'undo' || c === 'redo') (ta.focus(), document.execCommand(c));
                   else if (c === 'code-lang') return;
                   else if (c === 'gallery') typeInto(ta, s, en, `\n::: gallery m\n![Header](image url) Caption\n:::\n`, s + 17, s + 23);
+                  else if (c === 'video') typeInto(ta, s, en, '\n![Video](YouTube or Vimeo link)\n', s + 10, s + 31);
+                  else if (c === 'video-time') typeTimestamp(ta);
                   else if (c === 'linegen') typeInto(ta, en, en, '\n```linegen\n```\n', en + 16, en + 16);
                   else if (c === 'highlight') typeInto(ta, s, en, `==${sel}==`, s + 2, en + 2);
                 });
@@ -404,6 +430,7 @@ function ReadFolds({ id, children }: { id: string; children: React.ReactNode }) 
   return (
     <div className="hf-host" ref={setBox}>
       {children}
+      <VideoLayer root={root} />
       <HeadingFolds root={root} id={id} />
     </div>
   );

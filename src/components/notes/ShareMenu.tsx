@@ -11,6 +11,7 @@ import { FolderList, Popover } from '../FolderPicker';
 import { toast } from '../Toast';
 import { moveToLibrary, splitTitleLine } from '../../lib/notes';
 import { imageSrc, renderMarkdown } from '../../lib/markdown';
+import { videosAsLinks } from '../../lib/video';
 import { htmlWithDataUrls, imageFiles } from '../../lib/clipboard';
 import { canShareFiles, fileBytes, shareBlob } from '../../lib/notebookExport';
 import { openExport } from '../openExport';
@@ -18,8 +19,8 @@ import { Glyph } from './glyphs';
 
 /** the note as text for messages: title + its Markdown without pictures */
 export function shareText(item: Item): string {
-  const body = splitTitleLine(item.content ?? '', item.title, item.autoTitle)
-    .body.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
+  const body = videosAsLinks(splitTitleLine(item.content ?? '', item.title, item.autoTitle).body)
+    .replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
     .replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')
     .trim();
   return `${item.title}\n\n${body}`.trim();
@@ -36,7 +37,7 @@ export async function shareHtml(item: Item): Promise<string> {
 /** URLs of every picture of a note (text, galleries, free pictures) */
 export function noteImageUrls(item: Item): string[] {
   const out: string[] = [];
-  for (const m of (item.content ?? '').matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) out.push(imageSrc(m[1]));
+  for (const m of videosAsLinks(item.content ?? '').matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) out.push(imageSrc(m[1]));
   for (const f of item.floats ?? []) out.push(imageSrc(f.src));
   return [...new Set(out.filter(Boolean))];
 }

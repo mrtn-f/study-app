@@ -4,6 +4,7 @@
  *   $inline$ / $$display$$                 KaTeX
  *   [[Note#Section]]                       <a class="wiki" data-wiki="Note#Section">
  *   ::: gallery m … :::                    a picture grid (lib/gallery.ts)
+ *   ![Title](YouTube / Vimeo link)         alone on its line: a video (lib/video.ts); links to a moment in one: timestamps
  *   headings get ids = slugify(text) with -2, -3 … for repeats (same as headingsOf in ids.ts, which card links use)
  * The HTML is sanitised (no scripts, event attributes or javascript: links) because imported decks come from anywhere.
  */
@@ -13,6 +14,7 @@ import { slugify } from './ids';
 import { highlightCode } from './highlight';
 import { GALLERY_RE, galleryHtml, parseGallery } from './gallery';
 import { LINEGEN, lineGenHtml } from './lineGen';
+import { nextVideoLine, parseVideo, timeLink, VIDEO_LINE, videoHtml, videoUrl } from './video';
 
 let hlIndex = 0;
 /** rendering for the rich text editor: math and page links become non-editable atoms that keep their source */
@@ -83,6 +85,19 @@ const gallery: TokenizerAndRendererExtension = {
   renderer: (t) => galleryHtml(parseGallery(t.size, t.body, t.scroll), resolveImage, editable),
 };
 
+/** ![Title](YouTube / Vimeo link or an own clip) alone on its line (see lib/video.ts) */
+const video: TokenizerAndRendererExtension = {
+  name: 'video',
+  level: 'block',
+  start: nextVideoLine,
+  tokenizer(src) {
+    const m = VIDEO_LINE.exec(src);
+    const v = m && parseVideo(m[2], m[3], m[1]);
+    return m && v ? { type: 'video', raw: m[0], video: v } : undefined;
+  },
+  renderer: (t) => videoHtml(t.video, resolveImage, editable),
+};
+
 const wiki: TokenizerAndRendererExtension = {
   name: 'wiki',
   level: 'inline',
@@ -148,7 +163,7 @@ function tex(src: string, display: boolean) {
 const md = new Marked({
   gfm: true,
   breaks: false,
-  extensions: [gallery, mathBlock, mathInline, highlight, wiki, sound],
+  extensions: [gallery, video, mathBlock, mathInline, highlight, wiki, sound],
   renderer: {
     heading(this: { parser: { parseInline: (t: Tokens.Generic[]) => string } }, { tokens, depth, text }: Tokens.Heading) {
       const base = slugify(text) || 'section';
@@ -164,7 +179,10 @@ const md = new Marked({
       const html = highlightCode(text, l) ?? escapeHtml(text);
       return `<pre${l ? ` data-lang="${escapeHtml(l)}"` : ''}><code class="hljs${l ? ` language-${escapeHtml(l)}` : ''}">${html}\n</code></pre>\n`;
     },
-    image({ href, text }: Tokens.Image) {
+    image({ href, title, text }: Tokens.Image) {
+      // a video in the middle of a line: a link to it
+      const v = parseVideo(href, title ?? '', text);
+      if (v) return v.kind === 'clip' ? escapeHtml(text || 'Video') : `<a href="${escapeHtml(videoUrl(v))}" target="_blank" rel="noreferrer">${escapeHtml(text || 'Video')}</a>`;
       // ![alt|320](src) = 320 px wide (as in Obsidian)
       const m = /^(.*?)\|(\d{2,4})$/.exec(text ?? '');
       const alt = m ? m[1] : (text ?? '');
@@ -174,8 +192,10 @@ const md = new Marked({
     link({ href, title, tokens }: Tokens.Link) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const inner = (this as any).parser.parseInline(tokens);
-      const safe = /^(https?:|mailto:|#|\/)/i.test(href) ? href : '#';
-      return `<a href="${escapeHtml(safe)}" target="_blank" rel="noreferrer"${title ? ` title="${escapeHtml(title)}"` : ''}>${inner}</a>`;
+      // a moment in a video of the page (its player jumps there, components/VideoLayer.tsx)
+      const time = timeLink(href);
+      const safe = time || /^(https?:|mailto:|#|\/)/i.test(href) ? href : '#';
+      return `<a${time ? ' class="vid-time"' : ''} href="${escapeHtml(safe)}" target="_blank" rel="noreferrer"${title ? ` title="${escapeHtml(title)}"` : ''}>${inner}</a>`;
     },
   },
 });

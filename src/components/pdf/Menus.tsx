@@ -22,7 +22,7 @@ export function AddMenu({ at, onPick, onClose, hasCards }: { at: DOMRect; onPick
         {row('note', 'text', 'Note')}
         {row('file', 'image', 'Picture, audio or video…')}
         {row('record', 'mic', 'Record a voice note')}
-        {row('web', 'link', 'Web link or YouTube…')}
+        {row('web', 'link', 'Web link, YouTube or Vimeo…')}
         {row('item', 'page', 'Link to a document…')}
         <hr />
         {row('pdf', 'pdf', 'Read another PDF alongside…')}
@@ -73,7 +73,7 @@ export function WebPop({ at, onPick, onClose }: { at: DOMRect; onPick: (url: str
   const enter = (e: { key: string }) => e.key === 'Enter' && go();
   return (
     <Popover at={at} onClose={onClose} width={300} sheet="Web link">
-      <p className="fp-k">Web link or YouTube</p>
+      <p className="fp-k">Web link, YouTube or Vimeo</p>
       <input className="fp-title" autoFocus inputMode="url" autoCapitalize="off" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={enter} />
       <input className="fp-title" placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={enter} />
       <div className="fp-acts">
