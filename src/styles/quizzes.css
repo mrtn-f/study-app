@@ -109,6 +109,16 @@
 .qs-tile.none small, .qs-tile.none b { color: inherit; font-weight: 500; }
 .qs-tile.busy { background: linear-gradient(100deg, var(--qs-bg) 40%, color-mix(in srgb, var(--text) 14%, var(--stage-solid)) 50%, var(--qs-bg) 60%) 0 0 / 300% 100%; animation: shBusy 1.5s linear infinite; }
 @keyframes shBusy { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+/* finished (tick) and started (ring) marks. Each sits on a disc of its own, so it reads on tiles and on paper in every theme. */
+.qz-mark { position: absolute; z-index: 2; width: 25px; height: 25px; border-radius: 50%; pointer-events: auto; box-shadow: 0 1px 6px rgb(0 0 0 / 0.35); }
+.qz-mark svg { display: block; width: 100%; height: 100%; }
+.qz-mark.done { background: var(--good); color: var(--stage-solid, var(--panel-solid)); box-shadow: 0 0 0 1.5px var(--stage-solid, var(--panel-solid)), 0 1px 6px rgb(0 0 0 / 0.35); }
+.qz-mark.going { background: var(--stage-solid, var(--panel-solid)); color: var(--accent); }
+.qz-mark .track { stroke: color-mix(in srgb, var(--text) 26%, transparent); }
+.qs-tile > .qz-mark { position: absolute; right: 9px; bottom: 9px; }
+.qz-sheet { position: relative; }
+.qz-sheet > .qz-mark { top: 8px; right: 8px; transition: transform 0.18s; }
+.qz-sheet:hover > .qz-mark { transform: translateY(-3px); }
 .qs-tile.sel::after { content: ''; position: absolute; inset: 0; border-radius: 15px; box-shadow: inset 0 0 0 3px var(--text); }
 .shelf-view > .more-line { align-self: flex-start; margin-top: 8px; }
 .qs-hint { margin: 14px 0 0; font-size: 14px; color: var(--muted); }

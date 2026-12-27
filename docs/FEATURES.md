@@ -646,6 +646,9 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   as images: API image blocks, or temp files the CLI may `Read`; PDFs / text → text; pasted text) used as example
   questions or as the quiz material (a quiz can be made from context alone). Language, title, wishes and this drop zone fold
   behind one line; dropping something opens it. Past results fold out at the end: click → retake.
+- **Quiz marks** (`QuizMark` in Quizzes.tsx, both views): a green tick once a quiz was finished at least once; while an attempt is open a ring
+  that fills with the answered questions (no tick inside unless it was finished before). The marks sit on a disc of their own
+  (ring = `--accent`, tick disc = `--good`; Moon Garden overrides in themes.css).
 
 ## Claude
 
