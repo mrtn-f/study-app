@@ -7,7 +7,7 @@
  */
 import type { Dataset, Design } from '../types';
 import { HOMES, homeStyle, withHome } from './home';
-import { THEMES, themeOf, withDesign } from './themes';
+import { MOON_SOFT, THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
 import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
@@ -250,7 +250,7 @@ const themeActions: Action[] = THEMES.map((t) => ({
   title: `Theme: ${t.name}`,
   hint: t.blurb,
   icon: 'sparkle',
-  keywords: `colour color theme palette appearance look ${t.cal ? 'mycalendar' : ''} ${t.dark === true ? 'dark' : t.dark === false ? 'light' : 'black white'}`,
+  keywords: `colour color theme palette appearance look ${t.dark === true ? 'dark' : t.dark === false ? 'light' : 'black white'}`,
   when: (c) => themeOf(c.data.settings).id !== t.id,
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, theme: t.id } })),
 }));
@@ -1546,6 +1546,7 @@ export const ACTIONS: Action[] = [
     },
   },
   ...themeActions,
+  uiSwitch('moon-soft', 'Moon Garden in low contrast on or off', 'The lighter wall of its first version', 'sparkle', 'theme moon garden contrast soft light wall', MOON_SOFT, false, ['Moon Garden in low contrast', 'Moon Garden with readable contrast'], (c) => themeOf(c.data.settings).id === 'moonglass'),
   ...settingsActions,
   {
     id: 'app-logo',
