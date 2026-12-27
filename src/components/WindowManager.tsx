@@ -1,6 +1,7 @@
 /*
  * The Library workspace: tab groups in a split layout plus floating windows.
- *   - drag a tab onto another window: centre = add it there, an edge = split that window
+ *   - drag a tab within a tab bar (its own or another window's) to put it in that place
+ *   - drag a tab onto a window below its tab bar: centre = add it there, an edge = split that window
  *   - drag a tab onto the thin strips at the workspace edges = dock it along the whole edge
  *   - drag a file from the navigator onto a window = open it there
  *   - window buttons: split right, split down (the new half shows the file explorer), float (window in window), dock back
@@ -23,6 +24,7 @@ import { fileUrl, useFileUrl } from '../lib/api';
 import { deleteItem } from '../lib/actions';
 import { confirmDialog } from './Confirm';
 import { revealInNavigator } from '../lib/explorer';
+import { dropIndex } from '../lib/tabOrder';
 import { DocBar, DocTab } from './DocButtons';
 import { FileExplorer } from './FileExplorer';
 import { ReviewChip } from './ReviewStatus';
@@ -247,19 +249,46 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
     else if (itemId) w.openAt({ kind: 'item', ref: itemId }, group.id, z);
   };
 
+  /* the tab bar is for order only: splitting happens when a tab is dropped on the window below it */
+  const list = useRef<HTMLDivElement>(null);
+  const [mark, setMark] = useState<number | null>(null);
+  const indexAt = (x: number) => dropIndex(Array.from(list.current!.querySelectorAll('.wm-tab'), (el) => el.getBoundingClientRect()), x);
+  const barOver = (e: DragEvent) => {
+    const tab = e.dataTransfer.types.includes(TAB_MIME);
+    if (!tab && !e.dataTransfer.types.includes(ITEM_MIME)) return;
+    e.preventDefault();
+    setZone(null);
+    setMark(tab ? indexAt(e.clientX) : null);
+  };
+  const barDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setMark(null);
+    const tabId = e.dataTransfer.getData(TAB_MIME);
+    const itemId = e.dataTransfer.getData(ITEM_MIME);
+    if (tabId) w.placeTab(tabId, group.id, indexAt(e.clientX));
+    else if (itemId) w.openAt({ kind: 'item', ref: itemId }, group.id, 'center');
+  };
+
   return (
     <div className={`wm-group ${focused ? 'focused' : ''} ${float ? 'floating' : ''}`} onPointerDownCapture={() => (float ? w.raiseFloat(float.id) : w.focusGroup(group.id))}>
-      <div className="wm-tabs" onPointerDown={float ? (e) => startMove(e, float, w.updateFloat) : undefined}>
+      <div
+        className="wm-tabs"
+        onPointerDown={float ? (e) => startMove(e, float, w.updateFloat) : undefined}
+        onDragOver={barOver}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as globalThis.Node) && setMark(null)}
+        onDrop={barDrop}
+        onDragEnd={() => setMark(null)}
+      >
         <button className={`wm-act wm-home ${atHome ? 'on' : ''}`} title="Library start page (your tabs stay)" aria-label="Library start page" aria-pressed={atHome} onClick={() => w.showHome(group.id)}>
           <Icon name="home" size={15} />
         </button>
-        <div className="wm-tablist" role="tablist" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
-          {group.tabs.map((t) => (
+        <div className="wm-tablist" role="tablist" ref={list}>
+          {group.tabs.map((t, i) => (
             <div
               key={t.id}
               role="tab"
               aria-selected={t.id === active?.id}
-              className={`wm-tab ${t.id === active?.id ? 'on' : ''}`}
+              className={`wm-tab ${t.id === active?.id ? 'on' : ''} ${mark === i ? 'ins-before' : ''} ${mark === group.tabs.length && i === group.tabs.length - 1 ? 'ins-after' : ''}`}
               draggable
               onDragStart={(e) => {
                 draggingKind = 'tab';

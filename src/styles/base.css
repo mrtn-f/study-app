@@ -802,6 +802,27 @@ body.resizing * {
   font-weight: 600;
   box-shadow: var(--tab-on-shadow);
 }
+/* where a dragged tab will land */
+.wm-tab.ins-before,
+.wm-tab.ins-after {
+  position: relative;
+}
+.wm-tab.ins-before::before,
+.wm-tab.ins-after::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.wm-tab.ins-before::before {
+  left: -2.5px;
+}
+.wm-tab.ins-after::after {
+  right: -2.5px;
+}
 .wm-tab-title {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -913,10 +934,11 @@ body.resizing * {
   width: 18px;
 }
 .wm-edge.top {
+  /* ends just inside the windows, so their tab bars stay free for reordering */
   top: -6px;
   left: 20px;
   right: 20px;
-  height: 18px;
+  height: 10px;
 }
 .wm-edge.bottom {
   bottom: -6px;
