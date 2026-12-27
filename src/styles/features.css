@@ -320,8 +320,6 @@
 .grade b { text-shadow: 0 1px 8px #0006; }
 .grade span { color: color-mix(in srgb, var(--text) 72%, transparent); }
 .grade.suggested { box-shadow: inset 0 1px 0 #ffffff40, inset 0 0 0 1px #ffffff22, 0 10px 26px -14px #000c, 0 0 0 2px var(--accent); }
-:root[data-theme='glass'] .grade { background: linear-gradient(180deg, #ffffff1f, #ffffff0d), #14121cb8; }
-:root[data-theme='glass'] .grade:hover:not(:disabled) { background: linear-gradient(180deg, #ffffff29, #ffffff12), #14121cc4; }
 :root[data-dark='false'] .grade { background: linear-gradient(180deg, #ffffffe6, #ffffffb8); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px #15161c14, 0 10px 24px -14px color-mix(in srgb, var(--accent) 33%, transparent); }
 :root[data-family='cal'][data-dark='true'] .grade { background: linear-gradient(180deg, #ffffff1f, #ffffff0d), color-mix(in srgb, var(--stage-solid) 72%, transparent); }

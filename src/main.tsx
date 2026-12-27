@@ -21,6 +21,15 @@ const ready = NATIVE ? import('./native/boot').then((m) => m.bootNative()) : Pro
 
 void ready.then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    {/* the stroke of Prism's icons (themes.css) */}
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+      <linearGradient id="irid" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#8fd8ff" />
+        <stop offset="0.35" stopColor="#ffffff" />
+        <stop offset="0.62" stopColor="#ffb36b" />
+        <stop offset="1" stopColor="#8f9cff" />
+      </linearGradient>
+    </svg>
     <StoreProvider>
       <WorkspaceProvider>
         <App />

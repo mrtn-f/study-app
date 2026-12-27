@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { THEMES, defaultTheme, settingsFrom, themeOf, withDesign } from '../src/lib/themes';
+import { RETIRED, THEMES, defaultTheme, settingsFrom, themeOf, withDesign } from '../src/lib/themes';
 import { emptyDataset, type Settings } from '../src/types';
 
 const css = readFileSync(new URL('../src/styles/themes.css', import.meta.url), 'utf8');
@@ -21,9 +21,12 @@ describe('colour themes', () => {
     expect(new Set(THEMES.map((t) => t.id)).size).toBe(THEMES.length);
   });
 
-  it('brings over all of MyCalendar’s themes', () => {
-    const cal = ['original', 'glass', 'minimal', 'moonglass', 'nebula', 'sol', 'iris', 'halo', 'studio', 'lilac', 'espresso', 'sage', 'ember', 'dusk'];
-    for (const id of cal) expect(THEMES.some((t) => t.id === id), id).toBe(true);
+  it('a theme that was taken out gives a device its replacement', () => {
+    for (const [id, to] of Object.entries(RETIRED)) {
+      expect(THEMES.some((t) => t.id === id), id).toBe(false);
+      expect(settingsFrom(base, { theme: id }).theme).toBe(to);
+      expect(THEMES.some((t) => t.id === to), to).toBe(true);
+    }
   });
 
   it('designs.css, bold.css and ribbed.css hold no colour variables (designs are layout only)', () => {
@@ -36,7 +39,7 @@ describe('colour themes', () => {
     expect(defaultTheme('bold')).toBe('espresso');
     expect(defaultTheme('ribbed')).toBe('ribbed');
     expect(themeOf({ design: 'bold' }).id).toBe('espresso');
-    expect(themeOf({ design: 'dusk', theme: 'nebula' }).id).toBe('nebula');
+    expect(themeOf({ design: 'dusk', theme: 'prism' }).id).toBe('prism');
     expect(themeOf({ design: 'dusk', theme: 'gone' }).id).toBe('dusk');
   });
 });
@@ -56,12 +59,12 @@ describe('design C · Ribbed Glass', () => {
   });
 
   it('keeps a theme picked while it is on', () => {
-    const c = { ...withDesign({ ...base, theme: 'sage' }, 'ribbed'), theme: 'halo' };
-    expect(withDesign(c, 'dusk').theme).toBe('halo');
+    const c = { ...withDesign({ ...base, theme: 'sage' }, 'ribbed'), theme: 'lilac' };
+    expect(withDesign(c, 'dusk').theme).toBe('lilac');
   });
 
   it('picking the design that is already on changes nothing', () => {
-    const c = { ...withDesign(base, 'ribbed'), theme: 'halo' };
+    const c = { ...withDesign(base, 'ribbed'), theme: 'lilac' };
     expect(withDesign(c, 'ribbed')).toBe(c);
   });
 
@@ -79,7 +82,7 @@ describe('settings migration', () => {
   });
 
   it('keeps a theme already picked and reads the old launcher as B · Bold', () => {
-    expect(settingsFrom(base, { design: 'glass', theme: 'halo' } as unknown as Partial<Settings>).theme).toBe('halo');
+    expect(settingsFrom(base, { design: 'glass', theme: 'lilac' } as unknown as Partial<Settings>).theme).toBe('lilac');
     const c = settingsFrom(base, { design: 'launcher' } as unknown as Partial<Settings>);
     expect(c.design).toBe('bold');
     expect(c.theme).toBeUndefined();

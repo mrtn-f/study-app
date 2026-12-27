@@ -46,7 +46,7 @@ import { DEMO, DEMO_DATA } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
 import type { Design } from './types';
-import { THEMES, applyTheme, themeOf, withDesign } from './lib/themes';
+import { THEMES, applyTheme, softOn, themeOf, withDesign } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 import { FindBar } from './components/FindBar';
 // last, so the layouts of designs B and C come after the pages' own styles
@@ -115,6 +115,12 @@ function Shell() {
     applyTheme(theme, !firstTheme.current);
     firstTheme.current = false;
   }, [theme]);
+  // a theme's second palette (Settings → Theme: Moon Garden in low contrast, Pine with light green)
+  const soft = softOn(theme, data.settings.ui);
+  useEffect(() => {
+    if (soft) document.documentElement.dataset.soft = 'on';
+    else delete document.documentElement.dataset.soft;
+  }, [soft]);
   // Settings → Notes → Line spacing: lines made with Enter as close as pasted lines (tight, default) or with a gap
   const spacing = data.settings.ui['notes.lineSpacing'] === 'roomy' ? 'roomy' : 'tight';
   useEffect(() => {
