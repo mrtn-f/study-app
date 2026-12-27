@@ -9,7 +9,7 @@
     "build": "tsc -b && vite build && npm run build:mcp",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:mcp": "esbuild mcp/server.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/study-mcp.mjs --define:import.meta.env={} --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url); import { fileURLToPath as __fu } from 'url'; import { dirname as __dn } from 'path'; const __filename = __fu(import.meta.url); const __dirname = __dn(__filename);\" && cp node_modules/sql.js/dist/sql-wasm.wasm mcp/sql-wasm.wasm",
+    "build:mcp": "esbuild mcp/launcher.ts --bundle --platform=node --format=esm --target=node20 --outfile=mcp/study-mcp.mjs --define:import.meta.env={} --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url); import { fileURLToPath as __fu } from 'url'; import { dirname as __dn } from 'path'; const __filename = __fu(import.meta.url); const __dirname = __dn(__filename);\" && cp node_modules/sql.js/dist/sql-wasm.wasm mcp/sql-wasm.wasm",
     "postinstall": "npm run build:mcp",
     "build:demo": "VITE_DEMO=1 vite build --outDir dist-demo",
     "azure:build": "esbuild azure/functions/src/index.ts --bundle --platform=node --format=cjs --target=node22 --external:@azure/functions-core --outfile=azure/functions/dist/index.js",

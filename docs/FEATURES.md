@@ -626,7 +626,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - Deck Tailor (`server/claude.ts`, `POST /api/claude/tailor`): Claude Code CLI on this Mac first (`claude -p`, override
   `CLAUDE_BIN`), else the Claude API with a key saved in Settings — stored server-side in
   `~/Library/Application Support/MyStudy/secrets.json` (0600), never sent to the browser or put in git.
-- Connector: `mcp/server.ts` → `mcp/study-mcp.mjs` (`npm run build:mcp`), registered as `my-study`. Setup and tools:
+- Connector: `mcp/launcher.ts` (picks up a new bundle without restarting Claude) + `mcp/server.ts` → `mcp/study-mcp.mjs` (`npm run build:mcp`), registered as `my-study`. Setup and tools:
   `docs/CONNECTOR.md`.
 
 ## Ask Claude (cards, quizzes, documents, selections)

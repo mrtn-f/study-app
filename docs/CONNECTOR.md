@@ -1,6 +1,6 @@
 # Claude connector (my-study MCP server)
 
-`mcp/server.ts` is a local MCP server that lets Claude read your library and create flashcard sets in it. It is
+`mcp/server.ts` (started by `mcp/launcher.ts`) is a local MCP server that lets Claude read your library and create flashcard sets in it. It is
 bundled to `mcp/study-mcp.mjs` by `npm run build:mcp` (runs automatically on `npm install` and `npm run build`; the
 bundle is git-ignored). It reads and writes the same data file as the app, and the open app picks up changes within a
 few seconds.
@@ -109,4 +109,7 @@ claude mcp add --scope user my-study -- node /path/to/study-app/mcp/study-mcp.mj
 Default: `~/Library/Application Support/MyStudy/data/study-data.json`. Set `MYSTUDY_DATA_DIR` for both the app and the
 connector to use another folder (in the desktop config: `"env": { "MYSTUDY_DATA_DIR": "…" }`).
 
-After changing the tools, run `npm run build:mcp` and start a new chat.
+After changing the tools, run `npm run build:mcp` (`app:release` does it too). Claude keeps the connector process running for days, so
+the bundle's entry `mcp/launcher.ts` only passes messages on to a child running `mcp/server.ts`, and swaps that child within seconds
+once the bundle on disk is newer (never while a tool is working; a bundle that doesn't start is ignored and the old one stays). Claude doesn't
+have to be restarted. Changed `INSTRUCTIONS` still reach new chats only.
