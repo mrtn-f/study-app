@@ -12,6 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { uid } from './lib/ids';
 import { useStore } from './store';
 import { isUntouchedNew } from './lib/explorer';
+import { placeAt } from './lib/tabOrder';
 import { windowUiAfter, withoutUi } from './lib/windowUi';
 
 export type TabKind = 'item' | 'review' | 'quiz' | 'deck' | 'home' | 'files';
@@ -163,6 +164,8 @@ interface WorkspaceApi {
   focusGroup: (groupId: string) => void;
   /** drag & drop: move a tab onto a group (center = into it, edges = split) */
   moveTab: (tabId: string, targetGroupId: string, zone: Zone) => void;
+  /** drag within a tab bar: put a tab (of this or another window) before the one at `index` */
+  placeTab: (tabId: string, groupId: string, index: number) => void;
   /** move a tab to the edge of the whole workspace */
   moveTabToEdge: (tabId: string, zone: Exclude<Zone, 'center'>) => void;
   floatTab: (tabId: string) => void;
@@ -326,6 +329,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const placeTab = useCallback((tabId: string, groupId: string, index: number) => {
+    setWs((s) => {
+      const hit = findTab(s, tabId);
+      if (!hit || !allGroups(s).some((g) => g.id === groupId)) return s;
+      const s2 = hit.group.id === groupId ? s : removeTab(s, tabId);
+      // reordering keeps the tab in front that was in front; a tab from another window comes to the front
+      const active = (g: Group) => (hit.group.id === groupId ? g.active : tabId);
+      return { ...withGroup(s2, groupId, (g) => ({ ...g, tabs: placeAt(g.tabs, hit.tab, index), active: active(g) })), focus: groupId };
+    });
+  }, []);
+
   const moveTabToEdge = useCallback((tabId: string, zone: Exclude<Zone, 'center'>) => {
     setWs((s) => {
       const hit = findTab(s, tabId);
@@ -442,8 +456,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const followUi = useCallback((key: string) => setWs((s) => allGroups(s).reduce((x, g) => withGroup(x, g.id, (y) => ({ ...y, ui: withoutUi(y.ui, key) })), s)), []);
 
   const value = useMemo(
-    () => ({ ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi }),
-    [ws, open, openAt, close, activate, focusGroup, moveTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi],
+    () => ({ ws, open, openAt, close, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi }),
+    [ws, open, openAt, close, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

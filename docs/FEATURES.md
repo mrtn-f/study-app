@@ -382,7 +382,9 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
   subfolders (kept as folders) or only their direct files, destination picker; card files go to Flashcards → New cards → Import.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
-  are notes, PDFs, review / quiz sessions or decks. Drag a tab (or a library item) onto a group's edges to split, onto
+  are notes, PDFs, review / quiz sessions or decks. Drag a tab within a tab bar (its own or
+  another window's) to reorder it (`lib/tabOrder.ts`; ⌘K "Move tab left / right"). Drag a tab (or a library item) below
+  the bar, onto a group's edges to split, onto
   its centre to join; window buttons split right / down, float / dock. `src/components/WindowManager.tsx` renders it.
 - **Windows are independent** (`src/lib/windowUi.ts`): the `ui` keys listed there (comments shown, history, Text / Markdown, PDF tools' place, button
   box open …) are kept per window (`Group.ui`). `useUi()` inside a window reads and writes them by itself; a change also becomes the device
