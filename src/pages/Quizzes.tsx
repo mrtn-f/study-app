@@ -1,8 +1,8 @@
 /*
  * The Quizzes page: quizzes Claude made from documents (lib/quizzes.ts), in two views switched in the page head
  * (ui 'quiz.view'); what they show is worked out in lib/quizPage.ts, the looks are in styles/quizzes.css.
- *   - Wheel (default): on top two recommendations, what is due next and the stack of unfinished quizzes; the arrow of a
- *     stack puts its front card at the back. Below them the folder wheel of the Cards page (components/CardWheel.tsx) with
+ *   - Wheel (default): on top two recommendations, what is due next and the stack of unfinished quizzes; a stack rolls
+ *     out when it is pointed at. Below them the folder wheel of the Cards page (components/CardWheel.tsx) with
  *     the Library folders that hold quizzes, and beside it the open folder: its folders, then its quizzes as small sheets
  *     with one line per question (ui 'quiz.folder'). A click on a quiz, also on the wheel, starts it.
  *   - Lectures: folder by folder every quiz and every document without one, in lecture order. A tile is filled up to the
@@ -356,6 +356,15 @@ function TopRow({ data, now, row, run, onMenu }: { data: Dataset; now: number; r
       </span>
     </button>
   );
+  const strip = (z: QuizSet, why: string, n: string) => (
+    <button className="qz-strip-card" onClick={() => run(z)} onContextMenu={(e) => onMenu(e, z)} title={z.title}>
+      <span>
+        <b>{z.title}</b>
+        <small>{why}</small>
+      </span>
+      <i>{n}</i>
+    </button>
+  );
   const last = (z: QuizSet) => lastAttempt(data, z.id);
   const slots = row.picks.length + Number(!!row.due.length) + Number(!!row.open.length);
   if (!slots) return null;
@@ -371,42 +380,74 @@ function TopRow({ data, now, row, run, onMenu }: { data: Dataset; now: number; r
       )}
       <Stack
         title="Due next"
-        cards={row.due.map(({ quiz, at }) => ({ id: quiz.id, el: card(quiz, [folderName(data, quiz), at <= now ? 'due now' : whenWord(dueLabel(at, now))].filter(Boolean).join(', '), last(quiz)) }))}
+        cards={row.due.map(({ quiz, at }) => {
+          const why = [folderName(data, quiz), at <= now ? 'due now' : whenWord(dueLabel(at, now))].filter(Boolean).join(', ');
+          return { id: quiz.id, el: card(quiz, why, last(quiz)), strip: strip(quiz, why, `${scoreOf(last(quiz)!)}%`) };
+        })}
       />
-      <Stack title="Unfinished" cards={row.open.map(({ quiz, attempt }) => ({ id: quiz.id, el: card(quiz, [folderName(data, quiz), timeAgo(attempt.at)].filter(Boolean).join(', '), attempt) }))} />
+      <Stack
+        title="Unfinished"
+        cards={row.open.map(({ quiz, attempt }) => {
+          const why = [folderName(data, quiz), timeAgo(attempt.at)].filter(Boolean).join(', ');
+          return { id: quiz.id, el: card(quiz, why, attempt), strip: strip(quiz, why, `${attempt.answered}/${attempt.total}`) };
+        })}
+      />
     </div>
   );
 }
 
-/** cards on top of each other; the arrow puts the front one at the back */
-function Stack({ title, cards }: { title: string; cards: { id: string; el: ReactNode }[] }) {
-  const [at, setAt] = useState(0);
-  const [turned, setTurned] = useState(0);
+/** cards on top of each other. Pointing at them rolls the ones behind out below the front card, over the page; the number
+ *  in the heading does the same for fingers and the keyboard */
+function Stack({ title, cards }: { title: string; cards: { id: string; el: ReactNode; strip: ReactNode }[] }) {
+  const [open, setOpen] = useState(false);
+  const [room, setRoom] = useState(400);
+  const box = useRef<HTMLElement>(null);
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const n = cards.length;
-  if (!n) return null;
-  const k = at % n;
-  const turn = (by: number) => {
-    setAt((k + by + n) % n);
-    setTurned(by);
+  const roll = (v: boolean) => {
+    window.clearTimeout(timer.current);
+    if (v && box.current) setRoom(Math.max(190, Math.round(box.current.closest('.pl-body')!.getBoundingClientRect().bottom - box.current.getBoundingClientRect().bottom) - 4));
+    setOpen(v);
   };
+  const soon = (v: boolean) => (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => roll(v), v ? 110 : 220);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: Event) => !box.current?.contains(e.target as Node) && roll(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && roll(false);
+    window.addEventListener('pointerdown', down);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', down);
+      window.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  if (!n) return null;
   return (
-    <section>
+    <section ref={box} className={open && n > 1 ? 'rolled' : ''} onPointerLeave={soon(false)}>
       <div className="qz-top-h">
         <h2>{title}</h2>
         {n > 1 && (
-          <span className="qz-turn">
-            <button className="icon-btn" onClick={() => turn(-1)} aria-label={`${title}: the one before`}>
-              <Icon name="chevronLeft" size={15} stroke={2.2} />
-            </button>
-            {k + 1} of {n}
-            <button className="icon-btn" onClick={() => turn(1)} aria-label={`${title}: the next one`}>
-              <Icon name="chevronRight" size={15} stroke={2.2} />
-            </button>
-          </span>
+          <button className="qz-n" aria-expanded={open} aria-label={`${title}: show all ${n}`} onClick={() => roll(!open)}>
+            {n}
+          </button>
         )}
       </div>
-      <div className={`qz-stack n${Math.min(3, n)} ${turned ? (turned > 0 ? 'fwd' : 'back') : ''}`} key={k}>
-        {cards[k].el}
+      <div className={`qz-stack n${Math.min(3, n)}`} onPointerEnter={soon(true)}>
+        {cards[0].el}
+        {n > 1 && (
+          <div className="qz-roll" style={{ maxHeight: room }}>
+            {cards.slice(1).map((c, i) => (
+              <div key={c.id} style={{ '--i': i } as CSSProperties}>
+                {c.strip}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

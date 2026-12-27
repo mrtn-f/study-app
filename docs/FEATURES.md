@@ -612,7 +612,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   (ui `quiz.view`, ⌘K "Quizzes: wheel or lectures"):
   - **Wheel** (default). Top row `quizRow`: two recommendations (the first quiz not taken yet after the one finished last, in
     lecture order within its folder; the weakest score under 80 %; the same for other folders; new ones), **Due next** (taken
-    before, `quizDue` order) and **Unfinished** (last opened first); both are stacks, the arrows turn them. No quiz is in front twice.
+    before, `quizDue` order) and **Unfinished** (last opened first); both are stacks that roll out over the page when pointed at (touch, keyboard: the number in their heading). No quiz is in front twice.
     Below: `CardWheel` with the Library folders that hold quizzes (`quizTree`, a folder that only holds one other folder is skipped)
     and the open folder (ui `quiz.folder`): folders, then quizzes as sheets with one line per question. A click on a quiz, also on
     the wheel, starts it; a folder's menu mixes its quizzes. The wheel's button hides it (ui `quiz.wheel`).
