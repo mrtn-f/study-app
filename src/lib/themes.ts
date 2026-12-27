@@ -27,11 +27,11 @@ export const THEMES: ThemeDef[] = [
   { id: 'moonnight', name: 'Moon Garden Night', dark: true, darkCards: true, preview: ['#0a0a0b', '#2b2b2e', '#f3f1ee'], blurb: 'Black, with the same glass lit from below' },
   { id: 'eclipse', name: 'Eclipse', dark: true, darkCards: true, preview: ['#3a3838', '#1f1e1d', '#ffffff'], blurb: 'Graphite with raised keys and a ring of light' },
   { id: 'prism', name: 'Prism', dark: true, darkCards: true, preview: ['#000000', '#5aa0ff', '#e9f6ff', '#ffb36b'], blurb: 'Pure black, clear glass with a rainbow edge' },
-  { id: 'midnight', name: 'Midnight', dark: true, darkCards: true, preview: ['#0a1231', '#1a2757', '#b9c8ff'], blurb: 'Navy with pale moonlight' },
+  { id: 'midnight', name: 'Midnight', dark: true, darkCards: true, preview: ['#060b1f', '#131d45', '#b9c8ff'], blurb: 'Dark navy with pale moonlight' },
   { id: 'pine', name: 'Pine', dark: true, darkCards: true, preview: ['#0d0e0e', '#1e2120', '#35865f'], blurb: 'Near black, green on what you can press' },
-  { id: 'bordeaux', name: 'Bordeaux', dark: true, darkCards: true, preview: ['#181012', '#5a2032', '#e8cfa4'], blurb: 'Warm black, a hint of wine, old gold' },
+  { id: 'bordeaux', name: 'Bordeaux', dark: true, darkCards: true, preview: ['#181012', '#5a2032', '#faeae9'], blurb: 'Warm black, a hint of wine, reddish white' },
   { id: 'dusk', name: 'Dusk', dark: true, preview: ['#3b3956', '#28253c', '#fbcfc0', '#f7ab98'], blurb: 'Deep violet with a rosy light on the horizon' },
-  { id: 'glass', name: 'Glass', dark: true, darkCards: true, preview: ['#0f0e18', '#4a35a0', '#d9d0ff'], blurb: 'Dark glass over a soft violet glow' },
+  { id: 'glass', name: 'Amethyst', dark: true, darkCards: true, preview: ['#0f0e18', '#4a35a0', '#d9d0ff'], blurb: 'Dark glass over a soft violet glow' },
   { id: 'ember', name: 'Ember', dark: true, darkCards: true, preview: ['#181410', '#312923', '#eda67c'], blurb: 'Warm charcoal and copper' },
   { id: 'slate', name: 'Ember Slate', dark: true, darkCards: true, cal: true, draft: true, preview: ['#b7d3c8', '#24282c', '#dcefe7'], blurb: 'Cool charcoal in a mint frame' },
   { id: 'iris', name: 'Iris', dark: true, darkCards: true, cal: true, draft: true, preview: ['#b9c4ff', '#f78fb0', '#fbb27f', '#0b0b0e'], blurb: 'Plain black, buttons with an iridescent sheen' },
@@ -49,10 +49,15 @@ export const THEMES: ThemeDef[] = [
 /** taken out in Dec 2026 → what a device that still has them set gets */
 export const RETIRED: Record<string, string> = { nebula: 'glass', halo: 'daylight', original: 'daylight' };
 
-/** ui key (per device): Moon Garden with its first, lighter wall */
-export const MOON_SOFT = 'theme.moonSoft';
+/** themes with a second palette behind a switch (html[data-soft='on'], per device): ui key and texts */
+export const SOFT: Record<string, { key: string; label: string; hint: string }> = {
+  moonglass: { key: 'theme.moonSoft', label: 'Moon Garden in low contrast', hint: 'The lighter wall of its first version. White type is harder to read on it.' },
+  pine: { key: 'theme.pineLight', label: 'Pine with light green', hint: 'Buttons, the open page and the logo in a pale green instead of the deep one.' },
+};
+/** is the second palette on for this theme? */
+export const softOn = (theme: string, ui: Record<string, string> | undefined) => !!SOFT[theme] && ui?.[SOFT[theme].key] === '1';
 
-/** settings with defaults; the very first design B ('glass') becomes design A with the Glass theme */
+/** settings with defaults; the very first design B ('glass') becomes design A with that theme (now Amethyst) */
 export function settingsFrom(base: Settings, s: Partial<Settings> | undefined): Settings {
   const out: Settings = { ...base, ...(s ?? {}), ui: { ...(s?.ui ?? {}) } };
   const design = out.design as string;

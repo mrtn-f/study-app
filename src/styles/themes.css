@@ -4,7 +4,7 @@
  * data-dark="true|false" (and data-family / data-draft for the MyCalendar ones), by applyTheme() in lib/themes.ts.
  *
  *   MyStudy's own          every variable written out: Moon Garden Night, Eclipse, Prism, Midnight, Pine, Bordeaux, Dusk, Ember,
- *                          Glass (with Nebula's light), Ribbed Glass, Daylight.
+ *                          Amethyst (id glass, with Nebula's light), Ribbed Glass, Daylight.
  *   data-family='cal'      palettes from MyCalendar (Dec 2026) with their own variable names prefixed --c-…; the "engine"
  *                          block below maps those onto this app's variables once: Minimal, Moon Garden, Espresso, Ember
  *                          Slate, Iris, Sol Studio, Studio Grey, Lilac, Sage.
@@ -302,9 +302,9 @@
 :root[data-theme='prism'] :is(.btn.primary,.rb.on,.rail-logo,.grade.suggested){background:linear-gradient(180deg,#17171b,#08080a) padding-box,conic-gradient(from 210deg,#8fd8ff,#f4fbff 12%,#ffb36b 24%,#6b3a1c 34%,#5aa0ff 46%,#e9f6ff 56%,#c9a4ff 66%,#ffcf9a 78%,#3b6fd0 90%,#8fd8ff) border-box;border:2px solid transparent;box-shadow:inset 0 0 10px #ffffff14,0 0 22px -8px #8fc9ff80}:root[data-theme='prism'] .rb.on svg,:root[data-theme='prism'] .rail-logo svg{stroke:url(#irid)}:root[data-theme='prism'] .rail-badge{background:#f8f8f9;color:#0b0b0d}
 
 :root[data-theme='midnight'] {
-  --bg: #050817;
-  --stage-bg: radial-gradient(80% 50% at 50% -14%,#2a3f9459 0%,#2a3f9400 72%),linear-gradient(180deg,#0f1a42,#0a1231);
-  --stage-solid: #0a1231;
+  --bg: #02040c;
+  --stage-bg: radial-gradient(80% 50% at 50% -14%,#22378a4d 0%,#22378a00 72%),linear-gradient(180deg,#0a1230,#060b1f);
+  --stage-solid: #060b1f;
   --text: #eef2ff;
   --muted: #b0bce0;
   --faint: #93a0c9;
@@ -316,49 +316,49 @@
   --input-bg: color-mix(in srgb,#eef2ff 6%,transparent);
   --kbd-bg: color-mix(in srgb,#eef2ff 11%,transparent);
   --code-bg: color-mix(in srgb,#eef2ff 6%,transparent);
-  --panel: linear-gradient(180deg,#1a2757,#141f48);
-  --panel-solid: #1a2757;
-  --panel-hover: color-mix(in srgb,#1a2757 88%,#eef2ff);
+  --panel: linear-gradient(180deg,#131d45,#0e1737);
+  --panel-solid: #131d45;
+  --panel-hover: color-mix(in srgb,#131d45 88%,#eef2ff);
   --panel-shadow: inset 0 1px 0 #ffffff12,0 20px 36px -24px #000000b3;
   --btn-bg: color-mix(in srgb, #eef2ff 9%, transparent);
   --btn-hover: color-mix(in srgb,#eef2ff 15%,transparent);
   --btn-ink: #eef2ff;
   --btn-shadow: none;
   --primary-bg: #e0e7ff;
-  --primary-ink: #0d1638;
+  --primary-ink: #0a1230;
   --primary-shadow: none;
   --seg-on: color-mix(in srgb,#eef2ff 16%,transparent);
   --badge-bg: #b9c8ff;
-  --badge-ink: #0a1231;
+  --badge-ink: #060b1f;
   --good: #7fdcae;
   --good-soft: color-mix(in srgb,#7fdcae 14%,transparent);
   --bad: #ff8f8f;
   --bad-soft: color-mix(in srgb,#ff8f8f 14%,transparent);
   --warn: #ffcb6b;
-  --rail-bg: #0e1739;
+  --rail-bg: #090f28;
   --rail-shadow: none;
   --rail-ink: #b0bce0;
   --rail-on-bg: #e0e7ff;
-  --rail-on-ink: #0d1638;
+  --rail-on-ink: #0a1230;
   --rail-on-shadow: none;
-  --logo-bg: #1a2757;
+  --logo-bg: #131d45;
   --logo-ink: #eef2ff;
   --logo-shadow: none;
-  --nav-bg: #0e1739;
-  --nav-bg-hover: color-mix(in srgb,#1a2757 88%,#eef2ff);
+  --nav-bg: #090f28;
+  --nav-bg-hover: color-mix(in srgb,#131d45 88%,#eef2ff);
   --nav-shadow: none;
   --nav-ink: #eef2ff;
   --nav-ink-2: #b0bce0;
   --nav-on: color-mix(in srgb,#eef2ff 11%,transparent);
   --search-bg: color-mix(in srgb,#eef2ff 6%,transparent);
-  --win-bg: #0e1739;
+  --win-bg: #090f28;
   --win-shadow: none;
   --win-shadow-focus: none;
   --tabbar-bg: color-mix(in srgb,#eef2ff 3%,transparent);
   --tab-on: color-mix(in srgb,#eef2ff 11%,transparent);
   --tab-on-shadow: none;
   --pdf-bg: #00000033;
-  --card-bg: linear-gradient(180deg,color-mix(in srgb,#1a2757 94%,#eef2ff),#1a2757);
+  --card-bg: linear-gradient(180deg,color-mix(in srgb,#131d45 94%,#eef2ff),#131d45);
   --card-ink: #eef2ff;
   --card-muted: #b0bce0;
   --card-faint: #93a0c9;
@@ -373,7 +373,7 @@
   --hl-purple: #a78bfa70;
   --shimmer: #ffffffa6;
   --flash: color-mix(in srgb,#b9c8ff 18%,transparent);
-  --tile-grad: #1a2757;
+  --tile-grad: #131d45;
   --liq-1: #0e1f66;
   --liq-2: #3b5fe0;
   --liq-3: #b9c8ff;
@@ -390,9 +390,9 @@
   --faint: #ab9693;
   --line: #ffffff17;
   --line-strong: color-mix(in srgb,#f8f1ec 22%,transparent);
-  --link: #e3c798;
-  --accent: #e3c798;
-  --accent-soft: color-mix(in srgb,#e3c798 17%,transparent);
+  --link: #f4d9d8;
+  --accent: #f4d9d8;
+  --accent-soft: color-mix(in srgb,#f4d9d8 17%,transparent);
   --input-bg: color-mix(in srgb,#f8f1ec 6%,transparent);
   --kbd-bg: color-mix(in srgb,#f8f1ec 11%,transparent);
   --code-bg: color-mix(in srgb,#f8f1ec 6%,transparent);
@@ -404,11 +404,11 @@
   --btn-hover: color-mix(in srgb,#f8f1ec 15%,transparent);
   --btn-ink: #f8f1ec;
   --btn-shadow: none;
-  --primary-bg: #e8cfa4;
-  --primary-ink: #2a1a10;
+  --primary-bg: #faeae9;
+  --primary-ink: #35151b;
   --primary-shadow: none;
   --seg-on: color-mix(in srgb,#f8f1ec 16%,transparent);
-  --badge-bg: #e3c798;
+  --badge-bg: #f4d9d8;
   --badge-ink: #181012;
   --good: #7fdcae;
   --good-soft: color-mix(in srgb,#7fdcae 14%,transparent);
@@ -418,8 +418,8 @@
   --rail-bg: #22171a;
   --rail-shadow: none;
   --rail-ink: #cbb7b3;
-  --rail-on-bg: #e8cfa4;
-  --rail-on-ink: #2a1a10;
+  --rail-on-bg: #faeae9;
+  --rail-on-ink: #35151b;
   --rail-on-shadow: none;
   --logo-bg: #2f2125;
   --logo-ink: #f8f1ec;
@@ -452,12 +452,12 @@
   --hl-orange: #fb923c61;
   --hl-purple: #a78bfa70;
   --shimmer: #ffffffa6;
-  --flash: color-mix(in srgb,#e3c798 18%,transparent);
+  --flash: color-mix(in srgb,#f4d9d8 18%,transparent);
   --tile-grad: #2f2125;
   --liq-1: #4a1020;
   --liq-2: #9a3048;
-  --liq-3: #e3c798;
-  --liq-4: #fff3dc;
+  --liq-3: #f4d9d8;
+  --liq-4: #fff6f5;
 }
 :root[data-theme='bordeaux'] .grade{background:var(--panel-solid);box-shadow:inset 0 0 0 1px var(--line)}:root[data-theme='bordeaux'] .grade:hover:not(:disabled){background:var(--panel-solid);filter:brightness(1.15)}:root[data-theme='bordeaux'] .grade b{text-shadow:none;color:var(--text)}:root[data-theme='bordeaux'] .grade.suggested{box-shadow:0 0 0 1.5px var(--accent)}
 
@@ -1841,4 +1841,21 @@
 /* white pages glow on a dark screen: previews of documents are a little darker and warmer there */
 :root[data-dark='true'] :is(.pv-paper, .pv-pdf, .pv-sheet:not(.dark), .pv-img) {
   filter: brightness(0.88) sepia(0.06);
+}
+
+/* Pine's switch "light green" (Settings → Theme, data-soft): the pale sage of its first draft instead of the deep green */
+:root[data-theme='pine'][data-soft='on'] {
+  --accent: #b5dcc4;
+  --link: #b5dcc4;
+  --badge-bg: #b5dcc4;
+  --accent-soft: color-mix(in srgb, #b5dcc4 17%, transparent);
+  --primary-bg: #cde8d7;
+  --primary-ink: #12241b;
+  --rail-on-bg: #cde8d7;
+  --rail-on-ink: #12241b;
+  --logo-bg: #cde8d7;
+  --logo-ink: #12241b;
+  --tile-grad: #2a332f;
+  --liq-2: #3f8f6c;
+  --liq-3: #b5dcc4;
 }

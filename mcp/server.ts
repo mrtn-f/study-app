@@ -21,7 +21,7 @@ import { planSoundRestore, soundsIn, withSounds } from '../src/lib/sounds';
 import { readDeps, writeDeps } from './anki';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
-import { settingsFrom, themeOf } from '../src/lib/themes';
+import { SOFT, softOn, settingsFrom, themeOf } from '../src/lib/themes';
 import { HOMES, homeStyle } from '../src/lib/home';
 import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
@@ -209,7 +209,7 @@ soon as it has text and leaves it when the user ticks it done); notes_organize w
 Notes-section note there or takes it off (taking a quick note off keeps it as an ordinary note).
 The app's look is three separate settings: the design (layout: A · Rail, B · Bold:
 one sidebar edge to edge that can collapse by itself, fat headlines, options for colour accents and moving metal, or C · Ribbed Glass: one sidebar that holds the pages and, below them, the files, notes, card sets or quizzes of the open page), the Home
-page (Panels, Big number or Day line; each design has its own, every design can use all three) and the colour theme (dark: Moon Garden and its Night version, Eclipse, Prism, Midnight, Pine, Bordeaux, Dusk, Glass, Ember, Ember Slate, Iris, Ribbed Glass, Espresso; light: Daylight, Sol Studio, Studio Grey, Lilac, Sage; Minimal follows the device; Moon Garden has a low contrast switch). study_overview shows both; the user
+page (Panels, Big number or Day line; each design has its own, every design can use all three) and the colour theme (dark: Moon Garden and its Night version, Eclipse, Prism, Midnight, Pine, Bordeaux, Dusk, Amethyst, Ember, Ember Slate, Iris, Ribbed Glass, Espresso; light: Daylight, Sol Studio, Studio Grey, Lilac, Sage; Minimal follows the device; Moon Garden has a low contrast switch, Pine a light green one). study_overview shows both; the user
 changes them in Settings → Design or with ⌘K "Theme: …", not from here. The look and all interface state (folded
 sidebars and collections, panels, views) are per device: sync carries only content and progress.
 In the app, ⌘F finds (and ⇧⌘H replaces) text in the open note, page or PDF; to change words across many notes from
@@ -338,7 +338,7 @@ server.registerTool(
     lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
     // look: design (layout) and colour theme are separate settings (Settings → Design, src/lib/themes.ts)
     const look = settingsFrom(d.settings, d.settings);
-    lines.push(`Look: design ${look.design === 'ribbed' ? 'C · Ribbed Glass' : look.design === 'bold' ? 'B · Bold' : 'A · Rail'} · Home ${HOMES.find((h) => h.id === homeStyle(look))!.name} · colour theme ${themeOf(look).name}${themeOf(look).id === 'moonglass' && look.ui['theme.moonSoft'] === '1' ? ' in low contrast' : ''} (the user changes these in Settings → Design)`);
+    lines.push(`Look: design ${look.design === 'ribbed' ? 'C · Ribbed Glass' : look.design === 'bold' ? 'B · Bold' : 'A · Rail'} · Home ${HOMES.find((h) => h.id === homeStyle(look))!.name} · colour theme ${themeOf(look).name}${softOn(themeOf(look).id, look.ui) ? ` (${SOFT[themeOf(look).id].label})` : ''} (the user changes these in Settings → Design)`);
     // Settings → App logo (src/lib/logos.ts ids; none = 'mu-calm', the default; 'classic' = the old book tile)
     lines.push(`App logo: ${d.settings.ui?.['app.logo'] || 'mu-calm'} (changed in Settings → App logo, not from here)`);
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);

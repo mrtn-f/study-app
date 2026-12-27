@@ -13,7 +13,7 @@ import { paperLabel } from '../lib/notebook';
 import type { Design } from '../types';
 import { HOMES, homeStyle, withHome } from '../lib/home';
 import { HomePreview } from './Home';
-import { MOON_SOFT, THEMES, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
+import { SOFT, THEMES, softOn, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
 import { AUTOCORRECT_KEY, autocorrectOn } from '../lib/autocorrect';
 import { TOOLBOX_MODE } from '../lib/toolbox';
 import { useWorkspace } from '../workspace';
@@ -1221,8 +1221,18 @@ function BoldRows() {
 function ThemePicker() {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
-  const soft = ui[MOON_SOFT] === '1';
   const on = themeOf(data.settings).id;
+  const alt = SOFT[on];
+  const soft = softOn(on, ui);
+  const altRow = alt && (
+    <>
+      <div>
+        <b>{alt.label}</b>
+        <p className="muted">{alt.hint}</p>
+      </div>
+      <button className={`switch ${soft ? 'on' : ''}`} role="switch" aria-checked={soft} aria-label={alt.label} onClick={() => setUi(alt.key, soft ? '' : '1')} />
+    </>
+  );
   const pick = (id: string) => update((d) => ({ ...d, settings: { ...d.settings, theme: id } }));
   const groups: [string, ThemeDef[]][] = [
     ['Dark', THEMES.filter((t) => t.dark === true)],
@@ -1245,15 +1255,8 @@ function ThemePicker() {
           </div>
         </div>
       ))}
-      {on === 'moonglass' && (
-        <div className="set-row" data-sid="moon-soft">
-          <div>
-            <b>Moon Garden in low contrast</b>
-            <p className="muted">The lighter wall of its first version. White type is harder to read on it.</p>
-          </div>
-          <button className={`switch ${soft ? 'on' : ''}`} role="switch" aria-checked={soft} aria-label="Moon Garden in low contrast" onClick={() => setUi(MOON_SOFT, soft ? '' : '1')} />
-        </div>
-      )}
+      {on === 'moonglass' && <div className="set-row" data-sid="moon-soft">{altRow}</div>}
+      {on === 'pine' && <div className="set-row" data-sid="pine-light">{altRow}</div>}
     </div>
   );
 }
