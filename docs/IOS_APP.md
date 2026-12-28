@@ -108,7 +108,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 
 One-time setup on the Mac (Xcode is already installed for MyCalendar):
 
-1. Get the code: `cd ~/Documents/Coding/MyStudy/study-app && git pull && npm install`
+1. Get the code: `cd ~/Documents/AgenticOS/Coding/Apps/myApps/MyStudy/study-app && git pull && npm install`
 2. `npm run ios:open` — builds the app for iOS, copies it into `ios/` and opens Xcode. The first time Xcode fetches the
    Capacitor packages (a minute; see the progress at the top).
 3. Xcode → **Settings → Accounts**: your Apple ID should already be there from MyCalendar (else **+** → Apple ID).
