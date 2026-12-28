@@ -8,7 +8,8 @@
  * - A note is always in edit mode (components/notes/NoteEditor); "Share" moves it to the Library, copies, exports or
  *   sends it. ⌘P anywhere makes a quick note (components/notes/QuickNote).
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { linkPlaces } from '../lib/links';
+import { useMemo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
@@ -21,7 +22,7 @@ import { toast } from '../components/Toast';
 import { deleteFolder, deleteItem, timeAgo } from '../lib/actions';
 import { leftLabel, TEMP_CHOICES } from '../lib/spaces';
 import { useOneSidebar } from '../lib/oneSidebar';
-import { headingsOf, uid } from '../lib/ids';
+import { uid } from '../lib/ids';
 import { COLLECTION_COLORS, isCollection, isEmptyNote, isNote, newNote, notesIn, snippet, sortPinned, storeImage, titleFrom, uncreate, UNTITLED } from '../lib/notes';
 import { jumpToTitle, NoteEditor } from '../components/notes/NoteEditor';
 import type { BarItem } from '../components/ToolBox';
@@ -574,7 +575,7 @@ function FreshNote({ collectionId, keep }: { collectionId: string | null; keep?:
   const api = useRef<RichApi | null>(null);
   const colls = data.folders.filter(isCollection).sort((a, b) => a.name.localeCompare(b.name));
   const item = id ? data.items.find((i) => i.id === id) : undefined;
-  const links = data.items.filter((i) => i.kind === 'note' && i.id !== id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) }));
+  const links = useMemo(() => linkPlaces(data.items), [data.items]);
 
   // ⌘N on this screen opens this box; so does Enter when nothing else has the keyboard (Notes screen, collection view)
   useEffect(() => {
@@ -774,6 +775,7 @@ function FreshNote({ collectionId, keep }: { collectionId: string | null; keep?:
           value={item?.content ?? ''}
           onChange={(md) => change(ownTitle ? { content: md } : { content: md, title: titleFrom(md), autoTitle: true })}
           pages={links}
+          selfId={id ?? undefined}
           onImage={storeImage}
           placeholder="Start writing… type “/” for headings, lists, code and math"
           onWiki={(t) => {

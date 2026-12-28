@@ -5,6 +5,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
+import { linkPlaces } from '../lib/links';
 import { useStore, useUi } from '../store';
 import { headingsOf } from '../lib/ids';
 import { inFocusedWindow } from '../lib/windowUi';
@@ -94,8 +95,8 @@ export function NoteView({
   }, [item.id, update]);
   const setTitle = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, title: v, updatedAt: Date.now() } : i)) }));
   const pages = useMemo(
-    () => data.items.filter((i) => i.kind === 'note' && i.id !== item.id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) })),
-    [data.items, item.id],
+    () => linkPlaces(data.items),
+    [data.items],
   );
   const titleLine = /^\s*#\s+(.+)\n/.exec(content);
   const hasTitleLine = !!titleLine && titleLine[1].trim().toLowerCase() === item.title.trim().toLowerCase();
@@ -340,7 +341,7 @@ export function NoteView({
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
               {deckChips}
             </div>
-            <RichEditor key={item.id} followLinks foldId={item.id} value={body} onChange={setBody} pages={pages} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined })} />
+            <RichEditor key={item.id} followLinks foldId={item.id} value={body} onChange={setBody} pages={pages} selfId={item.id} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined })} />
             <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} bars={barsRoom} />
           </div>
         )}

@@ -117,6 +117,12 @@ the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; select
 code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
 `[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
 non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
+**Links** (`lib/links.ts` pure, `components/LinkPop.tsx`; ⇧⌘K, selection menu, `/link`, Insert → Link, ⌘K `link`): the window has the text and the target apart from
+each other. Target = a web or mail address, or a page / note / section / file found by typing ("Slides 12" also offers page 12 of that PDF). Web = `[text](url)`,
+inside the app = `[[id:ITEM#section|text]]`, which survives renaming on both sides (`resolveWiki`); `[[Title#Section|text]]` by hand still works and becomes an id
+link once edited in the window. Resting the mouse on a link, or a click while editing, shows a card: open, change, copy, take away (the text stays). Pasting an address
+over selected words links them; pasted or typed addresses become links. Exports as Markdown write titles instead of ids (`linksByTitle`), `.mystudy` files get new ids (`renamed`).
+**Links inside PDFs** (`lib/pdfLinks.ts`, `.pdf-a` in PdfPage): the document's own web links and jumps (table of contents) are clickable while no drawing tool is on.
 **Undo** (⌘Z / ⇧⌘Z / ⌘Y, Edit menu, ⌘K) is our own: `src/lib/editorHistory.ts` watches the editor with a MutationObserver,
 so DOM-built lists, to-dos and math undo too (typing in a row is one step); a restore replaces only the blocks that differ
 (`patchHtml`, pictures stay loaded) and scrolls only when the change is out of sight (`revealChange`). Editor code focuses with

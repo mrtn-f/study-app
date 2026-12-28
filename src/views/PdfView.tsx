@@ -14,6 +14,7 @@
  * the same workspace (item.wsDocs, tabs above the page): `cur` is the one on screen, its own marks, ink and comments
  * stay with it; excerpts and link ends from it carry `doc`.
  */
+import { placeOfDest } from '../lib/pdfLinks';
 import { LeftOff } from '../components/LeftOff';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -280,6 +281,12 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     el.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
   }, []);
   const scrollToPage = useCallback((n: number, smooth = true) => scrollToSpot(n, undefined, smooth), [scrollToSpot]);
+  const onDest = useCallback(
+    (dest: string | unknown[]) => {
+      if (doc) void placeOfDest(doc, dest).then((p) => (p ? scrollToSpot(p.page, p.y) : toast('This link leads nowhere in the PDF')), () => toast('This link leads nowhere in the PDF'));
+    },
+    [doc, scrollToSpot],
+  );
   const goTo = useCallback(
     (to: { doc?: string; page: number; y: number; rects?: PageRect[]; color?: string }) => {
       const id = to.doc ?? S.current.home.id;
@@ -1687,6 +1694,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
                       onErase={onErase}
                       onExcerpt={showCard}
                       onComment={setCmActive}
+                      onDest={onDest}
                     />
                   ),
                 )}

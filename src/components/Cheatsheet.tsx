@@ -42,6 +42,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ['$$\\sum_{k=1}^n k$$', '$$ … $$'],
       ['[[Page]]', '[[Page]]'],
       ['[[Page#Section]]', '[[Page#Section]]'],
+      ['[[Page|own text]]', '[[Page|own text]]'],
       ['[text](https://example.com)', '[text](https://…)'],
       ['IMG', '![alt](image url)'],
       ['VIDEO', '![Title](YouTube or Vimeo link)'],

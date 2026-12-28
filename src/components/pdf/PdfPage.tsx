@@ -8,6 +8,7 @@ import { pdfjs } from '../../lib/pdfjs';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { Excerpt, InkStroke, NoteComment, PageRect, PdfMark } from '../../types';
 import { sweeping } from '../../lib/motion';
+import { linksOf, type PdfLink } from '../../lib/pdfLinks';
 import { InkSurface, type InkOptions, type InkTool } from '../InkSurface';
 
 /** what is drawn over a page while a tool is in use */
@@ -59,6 +60,7 @@ export const PdfPage = memo(function PdfPage({
   onErase,
   onExcerpt,
   onComment,
+  onDest,
 }: {
   doc: PDFDocumentProxy;
   n: number;
@@ -83,11 +85,20 @@ export const PdfPage = memo(function PdfPage({
   onErase: (page: number, idx: number[]) => void;
   onExcerpt: (id: string) => void;
   onComment: (id: string) => void;
+  /** a link inside the PDF to another place in it */
+  onDest: (dest: string | unknown[]) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const textLayer = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  const [links, setLinks] = useState<PdfLink[]>([]);
+  useEffect(() => {
+    if (!visible) return;
+    let gone = false;
+    doc.getPage(n).then(linksOf).then((l) => !gone && setLinks(l)).catch(() => undefined);
+    return () => void (gone = true);
+  }, [visible, doc, n]);
 
   useEffect(() => {
     const el = box.current;
@@ -172,6 +183,23 @@ export const PdfPage = memo(function PdfPage({
           {comments.map(({ c, rects }, k) => spans(rects, c.id + k, `cmark ${cmLit === c.id ? 'on' : ''} ${cmFlash === c.id ? 'flash' : ''}`))}
         </div>
         <div className="textLayer" ref={textLayer} />
+        {tool === 'none' &&
+          links.map((l, i) => (
+            <a
+              key={i}
+              className="pdf-a"
+              style={at(l.rect)}
+              href={l.url ?? '#'}
+              target={l.url ? '_blank' : undefined}
+              rel="noreferrer"
+              draggable={false}
+              title={l.url ?? 'Go to this place in the PDF'}
+              aria-label={l.url ?? 'Go to this place in the PDF'}
+              onClick={(e) => {
+                if (!l.url) (e.preventDefault(), onDest(l.dest!));
+              }}
+            />
+          ))}
         <InkSurface strokes={ink} ratio={h / w} tool={tool} color={color} opts={inkOpts} onStroke={(s) => onStroke(n, s)} onErase={(idx) => onErase(n, idx)} />
         {excerpts.map((m) =>
           m.rects?.[0] ? (

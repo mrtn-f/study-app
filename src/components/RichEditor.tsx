@@ -30,9 +30,11 @@ import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
-import { clipTooBig, parseVideo, timeHref, timeLabel, tooBigText, videoHtml, videoOfElement, videoUrl, type Video } from '../lib/video';
+import { clipTooBig, parseVideo, timeHref, timeLabel, timeLink, tooBigText, videoHtml, videoOfElement, videoUrl, type Video } from '../lib/video';
 import { clipPoster, currentVideo, videoInfo } from '../lib/videoPlayer';
 import { VideoLayer, VideoPop } from './VideoLayer';
+import { LinkCard, LinkPop, type LinkTo } from './LinkPop';
+import { linkText, parseWiki, placeOf, webAddress, wikiOf, type LinkPlace } from '../lib/links';
 import { confirmDialog } from './Confirm';
 import { galleryAspect, galleryPicAt, openGalleryViewer } from './GalleryViewer';
 import { registerPicEditor, showPictureBar } from './PictureMenu';
@@ -214,6 +216,7 @@ export function RichEditor({
   value,
   onChange,
   pages,
+  selfId,
   onWiki,
   followLinks,
   apiRef,
@@ -251,8 +254,10 @@ export function RichEditor({
   onImage?: (f: Blob) => Promise<string>;
   value: string;
   onChange: (md: string) => void;
-  /** page titles (with their headings) for "link to a page" */
-  pages: { title: string; headings: string[] }[];
+  /** what a link can lead to (lib/links.ts linkPlaces), this page included */
+  pages: LinkPlace[];
+  /** the id of the page being written */
+  selfId?: string;
   onWiki?: (target: string) => void;
   /** while just reading (the caret isn't in the text) a plain click follows a link; when editing ⌘ click does */
   followLinks?: boolean;
@@ -270,7 +275,9 @@ export function RichEditor({
   const [moveMenu, setMoveMenu] = useState<{ el: HTMLElement; text: string; level: number }[] | null>(null);
   const [slash, setSlash] = useState<(Pos & { q: string; sel: number }) | null>(null);
   const [math, setMath] = useState<(Pos & { tex: string; display: boolean; atom: HTMLElement | null; isNew?: boolean }) | null>(null);
-  const [link, setLink] = useState<(Pos & { q: string; sel: number }) | null>(null);
+  /** the link window: `a` = the link being changed */
+  const [link, setLink] = useState<(Pos & { a?: HTMLAnchorElement; text: string }) | null>(null);
+  const [card, setCard] = useState<{ a: HTMLAnchorElement; x: number; y: number; top: number } | null>(null);
   const [active, setActive] = useState({ b: false, i: false, u: false, s: false, block: 'p', hl: '' });
 
   // the title row (Notes): its latest props, and the text last reported
@@ -936,38 +943,148 @@ export function RichEditor({
     if (!m.display) caretAfter(m.atom);
   };
 
-  const openLink = () => {
+  /* ---------------------------------------------------------- links (lib/links.ts, LinkPop.tsx) */
+  const linkTo = (a: HTMLAnchorElement): LinkTo => (a.classList.contains('wiki') ? { wiki: a.dataset.wiki ?? '' } : { url: a.getAttribute('href') ?? '' });
+  const linkAt = (n: Node | null): HTMLAnchorElement | null => {
+    const a = (n instanceof Element ? n : n?.parentElement)?.closest('a') as HTMLAnchorElement | null;
+    return a && inEditor(a) && !a.closest('.vid-block, .gallery') ? a : null;
+  };
+  /** the window for a new link at the caret / around the selected words, or for the link there */
+  const openLink = (a = linkAt(window.getSelection()?.anchorNode ?? null)) => {
+    setCard(null);
+    setBubble(null);
+    if (a) {
+      const r = a.getBoundingClientRect();
+      return setLink({ x: r.left, y: r.bottom + 8, a, text: a.textContent ?? '' });
+    }
+    const s = window.getSelection();
+    if (!s?.isCollapsed && !clampOutOfTitle()) return void toast('Links go into the text, not into the title');
+    outOfTitle();
     keepRange();
     const r = caretRect();
-    setLink({ x: r?.left ?? 200, y: (r?.bottom ?? 200) + 8, q: window.getSelection()?.toString().startsWith('http') ? window.getSelection()!.toString() : '', sel: 0 });
-    setBubble(null);
+    setLink({ x: r?.left ?? 200, y: (r?.bottom ?? 200) + 8, text: window.getSelection()?.toString().replace(/\s+/g, ' ').trim() ?? '' });
   };
-  const linkHits = useMemo(() => {
-    if (!link) return [];
-    const q = link.q.trim().toLowerCase();
-    if (/^(https?:|mailto:)/.test(q)) return [];
-    const out: { label: string; target: string; sub?: string }[] = [];
-    for (const p of pages) {
-      if (!q || p.title.toLowerCase().includes(q)) out.push({ label: p.title, target: p.title, sub: 'Page' });
-      for (const h of p.headings) if (q && h.toLowerCase().includes(q)) out.push({ label: h, target: `${p.title}#${h}`, sub: `in ${p.title}` });
-    }
-    return out.slice(0, 8);
-  }, [link, pages]);
-  const finishLink = (target: string, wiki: boolean) => {
+  const linkHtml = (text: string, to: LinkTo) =>
+    'wiki' in to ? `<a class="wiki" href="#" contenteditable="false" data-wiki="${esc(to.wiki)}">${esc(text)}</a>` : `<a href="${esc(to.url)}">${esc(text)}</a>`;
+  const finishLink = (text: string, to: LinkTo) => {
+    const l = link;
     setLink(null);
+    if (!l) return;
+    if ('wiki' in to) {
+      text = linkText(text);
+      const w = parseWiki(to.wiki);
+      // written by hand with a title: from now on found by its id, so either side can be renamed
+      const id = w.id ?? (w.title ? placeOf(to.wiki, pages, selfId)?.place.id : null);
+      to = { wiki: id === undefined ? `${to.wiki.split('|')[0]}|${text}` : wikiOf(id, w.section, text) };
+    }
+    if (l.a) {
+      if (!l.a.isConnected) return;
+      hist.current?.cut();
+      if ('url' in to && !l.a.classList.contains('wiki')) {
+        l.a.setAttribute('href', to.url);
+        l.a.classList.toggle('vid-time', !!timeLink(to.url));
+        // bold or highlighted words in it stay when only the address changed
+        if (text !== l.text) l.a.textContent = text;
+      } else l.a.outerHTML = linkHtml(text, to);
+      ref.current?.focus({ preventScroll: true });
+      return save(true);
+    }
     restoreRange();
     const s = window.getSelection();
-    const text = s && !s.isCollapsed ? s.toString() : '';
-    if (wiki) {
-      const [note, section] = target.split('#');
-      const label = text || (section ? `${note} › ${section}` : note);
-      const t = text ? `${target}|${text}` : target;
-      exec('insertHTML', `<a class="wiki" href="#" contenteditable="false" data-wiki="${esc(t)}">${esc(label)}</a>&nbsp;`);
-    } else if (target) {
-      if (text) exec('createLink', target);
-      else exec('insertHTML', `<a href="${esc(target)}">${esc(target)}</a>&nbsp;`);
+    const picked = !!s && !s.isCollapsed;
+    if (picked && 'url' in to && text === l.text) exec('createLink', to.url);
+    else {
+      // a space after it, unless the text goes on with one
+      const end = s?.rangeCount ? s.getRangeAt(0) : null;
+      const next = end?.endContainer.nodeType === 3 ? (end.endContainer.textContent ?? '')[end.endOffset] : undefined;
+      exec('insertHTML', linkHtml(text, to) + (next === undefined || (!picked && /[\p{L}\p{N}]/u.test(next)) ? '&nbsp;' : ''));
     }
     after();
+  };
+  /** the text stays, the link goes */
+  const removeLink = (a: HTMLAnchorElement) => {
+    setLink(null);
+    setCard(null);
+    if (!a.isConnected) return;
+    hist.current?.cut();
+    a.replaceWith(...(a.classList.contains('wiki') ? [document.createTextNode(a.textContent ?? '')] : Array.from(a.childNodes)));
+    ref.current?.normalize();
+    save(true);
+  };
+  const followLink = (a: HTMLAnchorElement) => {
+    setCard(null);
+    if (!a.classList.contains('wiki')) {
+      const u = a.getAttribute('href') ?? '';
+      if (/^(https?:|mailto:)/i.test(u)) window.open(u, '_blank', 'noreferrer');
+      return;
+    }
+    const w = a.dataset.wiki ?? '';
+    if (!placeOf(w, pages, selfId)) return void toast('The page this link leads to isn’t there anymore');
+    onWiki?.(w.split('|')[0]);
+  };
+  // the card on a link: resting the pointer on it, or a click while editing
+  const cardTimer = useRef(0);
+  const showCard = (a: HTMLAnchorElement) => {
+    window.clearTimeout(cardTimer.current);
+    const r = a.getClientRects()[0] ?? a.getBoundingClientRect();
+    setCard({ a, x: r.left, y: r.bottom, top: r.top });
+  };
+  const hideCard = (ms = 260) => {
+    window.clearTimeout(cardTimer.current);
+    cardTimer.current = window.setTimeout(() => setCard(null), ms);
+  };
+  useEffect(() => {
+    if (!rootEl) return;
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      const a = linkAt(e.target as Node);
+      if (!a) return;
+      window.clearTimeout(cardTimer.current);
+      cardTimer.current = window.setTimeout(() => a.isConnected && showCard(a), 380);
+    };
+    const out = (e: PointerEvent) => linkAt(e.target as Node) && hideCard();
+    rootEl.addEventListener('pointerover', over);
+    rootEl.addEventListener('pointerout', out);
+    return () => {
+      window.clearTimeout(cardTimer.current);
+      rootEl.removeEventListener('pointerover', over);
+      rootEl.removeEventListener('pointerout', out);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rootEl]);
+  useEffect(() => {
+    if (!card) return;
+    const off = () => setCard(null);
+    const down = (e: Event) => !(e.target as Element).closest?.('.rt-linkcard') && off();
+    document.addEventListener('scroll', off, true);
+    document.addEventListener('keydown', off, true);
+    document.addEventListener('pointerdown', down, true);
+    return () => {
+      document.removeEventListener('scroll', off, true);
+      document.removeEventListener('keydown', off, true);
+      document.removeEventListener('pointerdown', down, true);
+    };
+  }, [card]);
+  /** a web address typed out becomes a link with the space after it */
+  const linkTyped = () => {
+    const s = window.getSelection();
+    const n = s?.anchorNode;
+    if (!s?.isCollapsed || n?.nodeType !== 3 || linkAt(n) || titleRowOf(n) || n.parentElement?.closest('pre, code, .gallery')) return;
+    const off = s.anchorOffset;
+    const m = /(?:^|[\s\u00a0(])((?:https?:\/\/|www\.)[^\s\u00a0]+?)[.,;:!?)]*$/i.exec((n as Text).data.slice(0, off));
+    const url = m && webAddress(m[1]);
+    if (!m || !url) return;
+    const from = m.index + m[0].indexOf(m[1]);
+    hist.current?.cut();
+    const word = (n as Text).splitText(from);
+    const rest = word.splitText(m[1].length);
+    const a = Object.assign(document.createElement('a'), { textContent: m[1] });
+    a.setAttribute('href', url);
+    word.replaceWith(a);
+    // the caret behind it, outside of the link
+    if (!rest.data) rest.data = '\u200b';
+    s.collapse(rest, Math.min(rest.length, Math.max(off - from - m[1].length, rest.data === '\u200b' ? 1 : 0)));
+    save();
   };
 
   /* ---------------------------------------------------------- slash menu */
@@ -991,7 +1108,7 @@ export function RichEditor({
     () => [
       { id: 'h1', label: 'Heading 1', icon: 'H1', keys: '#', group: 'Suggested', run: () => setBlock('h1') },
       { id: 'math', label: 'Math block', hint: 'A formula on its own line', icon: '∑', keys: '$$', group: 'Suggested', run: () => openMath(true) },
-      { id: 'page', label: 'Link to a page', hint: 'Or a section of one', icon: '↗', keys: '[[', group: 'Suggested', run: () => openLink() },
+      { id: 'page', label: 'Link', hint: 'A web address, page, section or file', icon: '↗', keys: '[[', group: 'Suggested', run: () => openLink() },
       { id: 'p', label: 'Text', icon: 'T', group: 'Basic blocks', run: () => setBlock('p') },
       { id: 'h1b', label: 'Heading 1', icon: 'H1', keys: '#', group: 'Basic blocks', run: () => setBlock('h1') },
       { id: 'h2', label: 'Heading 2', icon: 'H2', keys: '##', group: 'Basic blocks', run: () => setBlock('h2') },
@@ -1036,7 +1153,6 @@ export function RichEditor({
           after();
         },
       },
-      { id: 'link', label: 'Link', icon: '🔗', group: 'Inline', run: () => openLink() },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [active, pages],
@@ -1327,6 +1443,7 @@ export function RichEditor({
 
   cmdRef.current = (c) => {
     if (c === 'math-inline') openMath(false);
+    else if (c === 'link') openLink();
     else if (c === 'math-block') openMath(true);
     else if (c === 'highlight') wrapInline('mark', markAt(window.getSelection()) ? '' : 'hl-yellow');
     else if (c === 'undo') hist.current?.undo();
@@ -1948,7 +2065,12 @@ export function RichEditor({
         e.preventDefault();
         return openMath(false);
       }
+      if (k === 'k' && e.shiftKey) {
+        e.preventDefault();
+        return openLink();
+      }
     }
+    if (e.key === ' ' && !mod && !e.altKey) linkTyped();
     if (e.key === ' ' && markdownShortcut()) e.preventDefault();
     if (e.key === 'ArrowDown' && !mod && !e.shiftKey && !e.altKey) {
       // ↓ on the last line of a code block at the end of the page: a new text line below it
@@ -2280,8 +2402,10 @@ export function RichEditor({
     if (a && (e.metaKey || e.ctrlKey || (followLinks && !wasEditing.current && window.getSelection()?.isCollapsed !== false))) {
       e.preventDefault();
       if (!e.metaKey && !e.ctrlKey) ref.current?.blur(); // still reading: the next link opens with a plain click too
-      if (a.classList.contains('wiki')) onWiki?.((a.dataset.wiki ?? '').split('|')[0]);
-      else window.open(a.href, '_blank', 'noreferrer');
+      followLink(a);
+    } else if (a && linkAt(a) && window.getSelection()?.isCollapsed !== false) {
+      e.preventDefault();
+      showCard(a);
     }
     if (el instanceof HTMLInputElement && el.type === 'checkbox') {
       if (el.checked) el.setAttribute('checked', '');
@@ -2407,6 +2531,16 @@ export function RichEditor({
       e.preventDefault();
       keepRange();
       void insertVideo(linked);
+      return;
+    }
+    // a web address: the selected words become the link, without a selection it stands there itself
+    const address = /^(https?:\/\/|mailto:|www\.)\S+$/i.test(pasted) ? webAddress(pasted) : '';
+    const at = window.getSelection();
+    if (address && at?.rangeCount && !linkAt(at.anchorNode) && !(at.anchorNode instanceof Element ? at.anchorNode : at.anchorNode?.parentElement)?.closest('pre, code')) {
+      e.preventDefault();
+      if (!at.isCollapsed) exec('createLink', address);
+      else exec('insertHTML', `<a href="${esc(address)}">${esc(pasted)}</a>&#8203;`);
+      after();
       return;
     }
     const field = galleryField(e.target);
@@ -3042,7 +3176,7 @@ export function RichEditor({
             <button className="rt-hl" onClick={highlightButton} title={active.hl ? 'Highlight colour' : `Highlight in yellow  ${MOD}E · click again for colours`}>
               <span className={`rt-hl-swatch ${active.hl ? `hl-${active.hl} on` : ''}`} />
             </button>
-            <button onClick={openLink} title="Link to a page or website">
+            <button onClick={() => openLink()} title={`Link  ${MOD}⇧K`} aria-label="Link">
               <Icon name="link" size={15} />
             </button>
             <button onClick={() => openMath(false)} title={`Math  ${MOD}⇧M`}>
@@ -3168,34 +3302,38 @@ export function RichEditor({
       {math && <MathPop pos={math} onDone={finishMath} onCancel={cancelMath} onLive={liveMath} />}
 
       {link && (
-        <div className="rt-pop rt-link" style={popAt(link.x, link.y)}>
-          <input
-            autoFocus
-            value={link.q}
-            placeholder="Search a page, or paste a link"
-            onChange={(e) => setLink({ ...link, q: e.target.value, sel: 0 })}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setLink(null);
-              if (e.key === 'ArrowDown') setLink({ ...link, sel: Math.min(linkHits.length - 1, link.sel + 1) });
-              if (e.key === 'ArrowUp') setLink({ ...link, sel: Math.max(0, link.sel - 1) });
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (/^(https?:|mailto:)/i.test(link.q.trim())) finishLink(link.q.trim(), false);
-                else if (linkHits[link.sel]) finishLink(linkHits[link.sel].target, true);
-              }
-            }}
-          />
-          {linkHits.map((h, n) => (
-            <button key={h.target} className={n === link.sel ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => finishLink(h.target, true)}>
-              <Icon name="page" size={14} />
-              <span className="rt-lab">
-                {h.label}
-                {h.sub && <small>{h.sub}</small>}
-              </span>
-            </button>
-          ))}
-          {/^(https?:|mailto:)/i.test(link.q.trim()) && <p className="rt-hint">↵ to link to this address</p>}
-        </div>
+        <LinkPop
+          key={link.a ? 'edit' : 'new'}
+          at={popAt(Math.max(12, Math.min(link.x, window.innerWidth - 352)), link.y)}
+          text={link.text}
+          to={link.a ? linkTo(link.a) : undefined}
+          places={pages}
+          self={selfId}
+          onSave={finishLink}
+          onRemove={link.a ? () => removeLink(link.a!) : undefined}
+          onClose={() => {
+            setLink(null);
+            if (!link.a && savedRange.current) restoreRange();
+          }}
+        />
+      )}
+      {card && card.a.isConnected && !link && !bubble && !math && (
+        <LinkCard
+          at={{ left: Math.max(12, Math.min(card.x, window.innerWidth - 392)), ...(card.y > window.innerHeight - 70 ? { bottom: window.innerHeight - card.top + 6 } : { top: card.y + 6 }) }}
+          to={linkTo(card.a)}
+          places={pages}
+          self={selfId}
+          onOpen={() => followLink(card.a)}
+          onEdit={() => openLink(card.a)}
+          onCopy={() => {
+            const to = linkTo(card.a);
+            void navigator.clipboard?.writeText('url' in to ? to.url : `[[${to.wiki}]]`).then(() => toast('Link copied'));
+            setCard(null);
+          }}
+          onRemove={() => removeLink(card.a)}
+          onEnter={() => window.clearTimeout(cardTimer.current)}
+          onLeave={() => hideCard()}
+        />
       )}
       </>, document.body)}
     </div>

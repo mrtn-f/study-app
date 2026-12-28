@@ -984,6 +984,16 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'link',
+    title: 'Add a link',
+    hint: `To a web address, a page, a section or a file, with a text of your own (${isMacPlatform ? '⇧⌘K' : 'Ctrl+Shift+K'})`,
+    icon: 'link',
+    keywords: 'link hyperlink url web address website page note file reference rename text insert',
+    run: () => {
+      if (!runEditorCmd('link')) toast('Click into a page you are editing first, then run it again');
+    },
+  },
+  {
     id: 'video',
     title: 'Insert a video',
     hint: 'A YouTube or Vimeo link, or a short clip of your own (or paste the link on an empty line)',

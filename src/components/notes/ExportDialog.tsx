@@ -93,7 +93,7 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
         const { blob, name, problems } = await bundle.pack();
         downloadBlob(blob, name);
         toast(problems.length ? `Exported, but ${[...new Set(problems)].join('; ')}` : `Exported “${name}”`);
-      } else await exportNotes(notes, data.folders, o, page);
+      } else await exportNotes(notes, data.folders, o, page, data.items);
       onClose();
     } catch (err) {
       toast(`Export failed: ${(err as Error).message}`);
@@ -103,7 +103,7 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
   };
   const copy = () =>
     void navigator.clipboard
-      ?.writeText(exportFiles(notes, data.folders, { ...o, together: true })[0].text)
+      ?.writeText(exportFiles(notes, data.folders, { ...o, together: true }, data.items)[0].text)
       .then(() => (setUi('notes.export', JSON.stringify(o)), toast(o.format === 'md' ? 'Copied as Markdown' : 'Copied'), onClose()))
       .catch(() => toast('Copying isn’t allowed here'));
   const folder = o.format === 'md' && pics && o.images && !!o.picsFolder;
@@ -255,9 +255,9 @@ const dataUrl = (b: Blob) =>
     r.readAsDataURL(b);
   });
 
-export async function exportNotes(notes: Item[], folders: Parameters<typeof exportFiles>[1], o: ExportOptions, page: HTMLElement | null = null) {
+export async function exportNotes(notes: Item[], folders: Parameters<typeof exportFiles>[1], o: ExportOptions, page: HTMLElement | null = null, all: Item[] = notes) {
   if (o.format === 'pdf') return printNotes(notes, o.title, page, !!o.comments, printCss(o));
-  const files = exportFiles(notes, folders, o);
+  const files = exportFiles(notes, folders, o, all);
   const withPics = o.format === 'md' && o.images;
   const ids = withPics ? [...new Set(files.flatMap((f) => imageIdsOf(f.text)))] : [];
   const blobs = new Map<string, Blob>();

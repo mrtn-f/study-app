@@ -98,9 +98,9 @@ export async function packStudyFile(items: Item[], file: (id: string) => Promise
   return { bytes: await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', mimeType: 'application/zip' }), problems };
 }
 
-/** every id that is replaced: alone in a field, or as "file:<id>" inside a text */
+/** every id that is replaced: alone in a field, or as "file:<id>" / "[[id:<id>" inside a text */
 function renamed<T>(v: T, ids: Map<string, string>): T {
-  if (typeof v === 'string') return (ids.get(v) ?? v.replace(/file:([A-Za-z0-9_-]{4,64})/g, (m, id: string) => (ids.has(id) ? `file:${ids.get(id)}` : m))) as T;
+  if (typeof v === 'string') return (ids.get(v) ?? v.replace(/file:([A-Za-z0-9_-]{4,64})/g, (m, id: string) => (ids.has(id) ? `file:${ids.get(id)}` : m)).replace(/\[\[id:([\w-]+)/g, (m, id: string) => (ids.has(id) ? `[[id:${ids.get(id)}` : m))) as T;
   if (Array.isArray(v)) return v.map((x) => renamed(x, ids)) as T;
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, TEXTS.has(k) && typeof x === 'string' && ids.has(x) ? x : renamed(x, ids)])) as T;
   return v;

@@ -202,7 +202,7 @@ export function notesBulk(d0: Dataset, a: NotesBulk, now = Date.now()): Out & { 
       return { d: r.data, msg: `${label} moved to the Bin (restorable for 14 days).` };
     }
     case 'export': {
-      const files = exportFiles(found, d0.folders, { format: a.format ?? 'md', title: true, images: false, together: true });
+      const files = exportFiles(found, d0.folders, { format: a.format ?? 'md', title: true, images: false, together: true }, d0.items);
       return { d: d0, msg: `${label} as ${a.format === 'txt' ? 'plain text' : 'Markdown'} (pictures left out):`, text: files[0].text };
     }
   }

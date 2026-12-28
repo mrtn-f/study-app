@@ -17,7 +17,8 @@ describes the note-only Markdown for picture galleries (`::: gallery m` … `:::
 line; a chosen preview cutout is the link title `"crop:x,y,zoom"` or `"crop:free,l,t,w,h"` past the picture's edges; `::: gallery m
 scroll` scrolls inside, two rows high) and asks Claude to keep existing `file:<id>` picture
 sources and cutouts unchanged. Videos are described too (`![Title](YouTube / Vimeo link)` alone on a line, timestamps as links with a
-time); own clips can only be added in the app.
+time); own clips can only be added in the app. So are links with a text of their own (`[text](https://…)`, `[[Title#Section|text]]`); links made in the app read
+`[[id:<id>#section|text]]` and are kept as they are.
 They name the editor's automatic corrections, sub-points with Tab, to-do keys and the button box at the top right of
 documents, so Claude can explain them. They also say how notes are written: signs the app's Text editor would otherwise read as Markdown are saved escaped
 (`\$5`, `\*`, `\\`, `1\. not a list`), so Claude writes a literal dollar sign as `\$` (an unescaped `$…$` is math), and

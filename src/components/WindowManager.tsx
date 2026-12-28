@@ -55,11 +55,14 @@ function tabIcon(t: Tab, d: Dataset) {
   return t.kind === 'quiz' ? 'quiz' : 'cards';
 }
 
-/** [[Note#Section]] → item + anchor */
+/** [[Note#Section]] or [[id:…#section]] (lib/links.ts) → item + anchor */
 export function resolveWiki(d: Dataset, target: string, fromItemId?: string): { itemId: string; anchor?: string } | null {
   const [note, section] = target.split('|')[0].split('#');
   const t = note.trim().toLowerCase();
-  const item = t
+  const byId = /^id:([\w-]+)$/.exec(note.trim())?.[1];
+  const item = byId
+    ? d.items.find((i) => i.id === byId)
+    : t
     ? d.items.find((i) => i.title.trim().toLowerCase() === t) ?? d.items.find((i) => i.title.trim().toLowerCase().replace(/\.(pdf|md)$/, '') === t)
     : d.items.find((i) => i.id === fromItemId);
   if (!item) return null;

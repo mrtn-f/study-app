@@ -22,6 +22,7 @@ export function shareText(item: Item): string {
   const body = videosAsLinks(splitTitleLine(item.content ?? '', item.title, item.autoTitle).body)
     .replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
     .replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')
+    .replace(/\[\[[^\]|\n]*\|([^\]\n]+)\]\]/g, '$1')
     .trim();
   return `${item.title}\n\n${body}`.trim();
 }
