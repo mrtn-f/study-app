@@ -1859,3 +1859,7 @@
   --liq-2: #3f8f6c;
   --liq-3: #b5dcc4;
 }
+
+/* Moon Garden's wall is mid brown: the quiz ring sits on a darker disc so it stays clear */
+:root[data-theme='moonglass'] .qz-mark.going { background: #2e2721; color: #fff3df; }
+:root[data-theme='moonglass'] .qz-mark .track { stroke: #fff3df38; }
