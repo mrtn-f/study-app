@@ -49,7 +49,7 @@
 .qz-strip-card { --text: var(--paper-ink); --muted: var(--paper-soft); display: flex; align-items: center; gap: 10px; width: 100%; height: 54px; padding: 0 15px 0 16px; border-radius: 14px; background: var(--paper); color: var(--paper-ink); box-shadow: inset 0 0 0 1px var(--paper-line), 0 8px 18px -12px rgb(0 0 0 / 0.6); text-align: left; }
 .qz-strip-card:hover { background: color-mix(in srgb, var(--paper) 90%, var(--paper-ink)); }
 .qz-strip-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.qz-strip-card > span { flex: 1; min-width: 0; }
+.qz-strip-card > span:not(.qz-mark) { flex: 1; min-width: 0; }
 .qz-strip-card :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 .qz-strip-card b { font-size: 15px; font-weight: 600; }
 .qz-strip-card small { font-size: 13px; color: var(--muted); }
@@ -109,6 +109,21 @@
 .qs-tile.none small, .qs-tile.none b { color: inherit; font-weight: 500; }
 .qs-tile.busy { background: linear-gradient(100deg, var(--qs-bg) 40%, color-mix(in srgb, var(--text) 14%, var(--stage-solid)) 50%, var(--qs-bg) 60%) 0 0 / 300% 100%; animation: shBusy 1.5s linear infinite; }
 @keyframes shBusy { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+/* finished (tick) and started (ring) marks. The tick is ink on the theme's page colour (white or blackish), on paper the
+   paper's own ink; the ring takes the accent on a disc of the page colour. */
+.qz-mark { position: absolute; z-index: 2; flex: none; width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
+.qz-mark svg { display: block; width: 100%; height: 100%; }
+.qz-mark.done { background: var(--text); color: var(--stage-solid, var(--panel-solid)); }
+:is(.qz-card, .qz-strip-card, .qz-sheet) > .qz-mark.done { background: var(--paper-ink); color: var(--paper); }
+.qz-mark.going { background: var(--stage-solid, var(--panel-solid)); color: var(--accent); }
+.qz-mark .track { stroke: color-mix(in srgb, currentColor 30%, transparent); }
+.qs-tile > .qz-mark { position: absolute; right: 10px; bottom: 10px; }
+.qz-card > .qz-mark { top: 17px; right: 16px; }
+.qz-card > b:has(+ .qz-mark) { padding-right: 24px; }
+.qz-strip-card > .qz-mark { position: static; }
+.qz-sheet { position: relative; }
+.qz-sheet > .qz-mark { top: 9px; right: 9px; transition: transform 0.18s; }
+.qz-sheet:hover > .qz-mark { transform: translateY(-3px); }
 .qs-tile.sel::after { content: ''; position: absolute; inset: 0; border-radius: 15px; box-shadow: inset 0 0 0 3px var(--text); }
 .shelf-view > .more-line { align-self: flex-start; margin-top: 8px; }
 .qs-hint { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
