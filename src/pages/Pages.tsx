@@ -305,7 +305,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
       </ShelfHead>
       <ShelfBox on={shelfColls} className="cs-grid" rows={1} tail={!preview && <NewCollection parentId={cur?.id ?? null} />}>
         {subColls.map((c, i) => (
-          <CollectionStack key={c.id} i={i} c={c} notes={notesIn(data, c.id).filter(listed)} onOpen={() => setColl(c.id)} onOpenNote={(id) => nav.openPage(id)} onDropNote={(id) => put(id, c.id)} />
+          <CollectionStack key={c.id} i={i} c={c} heads={prefs.heads} notes={notesIn(data, c.id).filter(listed)} onOpen={() => setColl(c.id)} onOpenNote={(id) => nav.openPage(id)} onDropNote={(id) => put(id, c.id)} />
         ))}
       </ShelfBox>
     </>

@@ -449,7 +449,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
 - **Notes start page** (`pages/Pages.tsx`): only the title, a Select icon and a settings wheel (`notes/NotesPrefs.tsx`, also Settings → Notes): headlines only
-  (big) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
+  (big; a collection's cover then carries its name and number of notes, with no label below) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
   Dropping files or text anywhere on the page and ⌘V outside a field add notes (`notes/PageDrop.tsx`; files go through the import window).
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
