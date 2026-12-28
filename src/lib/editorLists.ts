@@ -15,7 +15,7 @@
 export type ListKind = 'ul' | 'ol' | 'todo';
 
 const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|HR|FIGURE)$/;
-const isBlockEl = (n: Node): n is HTMLElement => n.nodeType === 1 && (BLOCK.test((n as HTMLElement).tagName) || (n as HTMLElement).classList.contains('math-block'));
+const isBlockEl = (n: Node): n is HTMLElement => n.nodeType === 1 && (BLOCK.test((n as HTMLElement).tagName) || (n as HTMLElement).classList.contains('math-block') || (n as HTMLElement).tagName === 'MERMAID-DIAGRAM');
 const isList = (n: Node | null): boolean => !!n && n.nodeType === 1 && /^(UL|OL)$/.test((n as HTMLElement).tagName);
 const boxOf = (li: Element) => li.querySelector<HTMLInputElement>(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
 
@@ -50,7 +50,7 @@ export function unnest(root: HTMLElement): boolean {
       if (top === g || top.parentElement !== root) continue;
       const host = g.parentElement!;
       top.after(g);
-      const blank = (el: Element) => !el.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !el.querySelector('img, input, .math-atom, .gallery, .linegen, .vid-block');
+      const blank = (el: Element) => !el.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !el.querySelector('img, input, .math-atom, .gallery, .linegen, .vid-block, mermaid-diagram');
       if (host !== top && blank(host)) host.remove();
       if (blank(top)) top.remove();
       changed = true;
@@ -167,7 +167,7 @@ function itemsToParagraphs(lis: HTMLElement[]): HTMLElement[] {
       else if (c.nodeType === 1 && (c as HTMLElement).tagName === 'P') p.append(...Array.from(c.childNodes));
       else p.append(c);
     }
-    if (!p.childNodes.length || !(p.textContent ?? '').replace(/\u00a0/g, '').trim() && !p.querySelector('img, .math-atom, br')) p.append(document.createElement('br'));
+    if (!p.childNodes.length || !(p.textContent ?? '').replace(/\u00a0/g, '').trim() && !p.querySelector('img, .math-atom, mermaid-diagram, br')) p.append(document.createElement('br'));
     ps.push(p, ...nested);
   }
   const tag = list.tagName.toLowerCase();

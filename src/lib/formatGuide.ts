@@ -53,6 +53,7 @@ The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ(t)}}.
 =={green}key words==     coloured highlight: yellow (default), green, blue, pink, orange
 **bold**  *italic*  \`code\`
 $x^2$ inline math, $$\\int_0^1 f(x)\\,dx$$ display math (KaTeX / LaTeX)
+\`\`\`mermaid … \`\`\` a diagram (flowchart, mindmap, sequenceDiagram, timeline …), drawn on the card
 \`\`\`python … \`\`\` code blocks,  ![alt](image-url) images,  [text](https://…) links
 [sound:https://…/word.mp3]  audio (as in Anki): a play button; plays by itself when its side is shown. Keep existing
                          [sound:file:…] tags exactly as they are

@@ -204,6 +204,9 @@ Notes and Library pages can hold videos: a line with nothing but ![Title](https:
 that video, [1:30](https://youtu.be/ID?t=90), is a timestamp: clicking it jumps in the player on the page. Write notes on a
 video this way. ![Title](file:<id> "video/mp4 poster=file:<id>") is a short clip the user added in the app (up to 25 MB; you can't
 add one, suggest YouTube "unlisted" for longer videos) and [0:05](file:<id>#t=5) a timestamp in it: keep both exactly as they are.
+Notes, Library pages and flashcards draw \`\`\`mermaid fences as diagrams (flowchart, mindmap, sequenceDiagram, timeline, stateDiagram-v2,
+classDiagram, pie …). Use one when a process or structure is clearer drawn; keep it small, put labels with special characters in
+"quotes", and leave colours out (the app's theme sets them).
 Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
 that appends what the user types to the list or text above it (a line inside the fence is text typed there and not
 sent yet). Keep these fences where they are when you rewrite a

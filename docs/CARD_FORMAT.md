@@ -106,6 +106,7 @@ Works in questions, answers, options and explanations.
 | `=={green}key word==` | Coloured highlight: `yellow` (default), `green`, `blue`, `pink`, `orange`. |
 | `**bold**`, `*italic*`, `` `code` `` | as usual |
 | `$x^2$`, `$$\int_0^1 f\,dx$$` | math (KaTeX) |
+| ```` ```mermaid ```` blocks | a diagram (flowchart, mind map, sequence, timeline …), drawn by Mermaid |
 | ```` ```python ```` blocks, `![alt](url)`, `[text](url)` | code, images, links |
 | `[sound:https://…/word.mp3]`, `[sound:file:<id>.mp3]` | Audio, written as in Anki: a play button in the text. The side's audio plays by itself when it is shown (or only with the button: Settings → Flashcards → Audio); the **Replay** button on the card or `R` plays it again. `file:` sounds are stored files (Anki imports). |
 

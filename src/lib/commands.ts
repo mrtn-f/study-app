@@ -984,6 +984,16 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'mermaid',
+    title: 'Insert a diagram',
+    hint: 'A flowchart, mind map, timeline … written in Mermaid (or type /diagram)',
+    icon: 'edit',
+    keywords: 'mermaid diagram flowchart flow chart mind map mindmap sequence timeline state class er gantt pie graph drawing block',
+    run: () => {
+      if (!runEditorCmd('mermaid')) toast('Click into a page you are editing first, then run it again');
+    },
+  },
+  {
     id: 'link',
     title: 'Add a link',
     hint: `To a web address, a page, a section or a file, with a text of your own (${isMacPlatform ? '⇧⌘K' : 'Ctrl+Shift+K'})`,

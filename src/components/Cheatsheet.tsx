@@ -48,6 +48,7 @@ const SECTIONS: { title: string; rows: [string, string][] }[] = [
       ['VIDEO', '![Title](YouTube or Vimeo link)'],
       ['GALLERY', '::: gallery m ↵ ![Header](url) Caption ↵ :::'],
       ['```python\nprint("hi")\n```', '```python ↵ … ↵ ```'],
+      ['```mermaid\nflowchart LR\n  A --> B\n```', '```mermaid ↵ flowchart LR ↵ A --> B ↵ ```'],
       ['| a | b |\n|---|---|\n| 1 | 2 |', '| a | b |'],
     ],
   },

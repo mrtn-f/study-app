@@ -31,6 +31,8 @@ They mention where the user left off reading (the app's highlighted "You left of
 `study_overview` shows it per note / page / PDF / notebook as "left off page 12 (middle), 2 h ago" or
 "left off at “first words…”", read-only.
 
+A ```` ```mermaid ```` fence in a note, page or card is drawn as a diagram; the instructions tell Claude to keep them small and without colours.
+
 | Tool | What it does |
 | --- | --- |
 | `study_overview` | Library folders, notes, PDFs (with sections), Notes collections and quick notes, supersets, sets (due today, active / inactive), quizzes, notebooks with their page count, the notebook paper for new pages, the look (design A · Rail, B · Bold or C · Ribbed Glass + colour theme) and the app logo picked in Settings → App logo (both read-only) the notes on a ⌘1 … ⌘0 shortcut (Settings → Shortcuts → "Open a fixed note…") and the cloud sync state (on / off, where this Mac keeps its files, how many are here, whether other devices may sync; read-only), and per note / page the sections locked folded ("kept folded"), where the user left off reading ("left off …"), and the notes on the ⌘N sidebar (a quick note joins it as soon as it has text and is marked as not kept yet until the user ticks it done). Quick notes still being written are otherwise left out until kept. |

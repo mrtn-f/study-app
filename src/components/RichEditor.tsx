@@ -40,6 +40,7 @@ import { galleryAspect, galleryPicAt, openGalleryViewer } from './GalleryViewer'
 import { registerPicEditor, showPictureBar } from './PictureMenu';
 import { readRichClipboard, richClipboardAvailable, uploadFile } from '../lib/api';
 import { uid } from '../lib/ids';
+import { diagramMd, diagramSource, EXAMPLES, isMermaidLang, MERMAID, mermaidHtml } from '../lib/mermaidMd';
 import { dataUrlBlob, fetchBlob, htmlHasImages, imageFiles, imageFilesOf, inlineLoadedImages, isListHtml, pastedHtmlToMarkdown } from '../lib/clipboard';
 
 type Pos = { x: number; y: number; below?: number };
@@ -95,6 +96,9 @@ const mathAtom = (texSrc: string, display: boolean) =>
   display
     ? `<div class="math-block math-atom" contenteditable="false" data-tex="${esc(texSrc)}" data-display="1">${renderTex(texSrc, true)}</div>`
     : `<span class="math-atom" contenteditable="false" data-tex="${esc(texSrc)}" data-display="0">${renderTex(texSrc, false)}</span>`;
+
+/** "[text](address)" right before the caret, brackets inside the address in pairs; not a picture's ![…](…) */
+const LINK_TYPED = /(?<!!)\[([^[\]\n]*[^[\]\s][^[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)$/;
 
 /** an empty inline equation while it is being written (Notion-like chip) */
 const MATH_PLACEHOLDER = '<span class="math-ph">√x New equation</span>';
@@ -681,7 +685,7 @@ export function RichEditor({
       window.setTimeout(() => heading.classList.remove('rt-moved-to'), 900);
       return;
     }
-    if (lastOf.tagName === 'P' && !lastOf.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !lastOf.querySelector('img, input, .math-atom')) {
+    if (lastOf.tagName === 'P' && !lastOf.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !lastOf.querySelector('img, input, .math-atom, mermaid-diagram')) {
       // an empty line at the end of the section: fill that
       r.selectNodeContents(lastOf);
     } else if (/^(P|H[1-6])$/.test(lastOf.tagName)) {
@@ -1104,6 +1108,47 @@ export function RichEditor({
     s.addRange(r);
     exec('delete');
   };
+
+  /* ---------------------------------------------------------- Mermaid diagrams (lib/mermaidMd.ts, drawn by lib/mermaid.ts) */
+  /** the window to write a diagram; `el` = the one being edited */
+  const [mmd, setMmd] = useState<{ x: number; y: number; src: string; el: HTMLElement | null } | null>(null);
+  const diagramNode = (src: string): HTMLElement => {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = mermaidHtml(src, true);
+    return document.importNode(tpl.content.firstElementChild as HTMLElement, true);
+  };
+  const openDiagram = (el: HTMLElement | null = null) => {
+    if (!el) {
+      outOfTitle();
+      keepRange();
+    }
+    el?.classList.add('editing');
+    const r = el?.getBoundingClientRect() ?? caretRect();
+    setMmd({ x: r?.left ?? 200, y: (r?.bottom ?? 200) + 8, src: el ? diagramSource(el) : EXAMPLES[0].src, el });
+    setBubble(null);
+  };
+  const finishDiagram = (src: string | null) => {
+    const m = mmd;
+    setMmd(null);
+    if (!m) return;
+    m.el?.classList.remove('editing');
+    if (src === null || !ref.current) return m.el ? undefined : restoreRange();
+    const t = src.replace(/\s+$/, '');
+    if (m.el) {
+      if (!m.el.isConnected || t === m.src) return;
+      // the keyboard goes back to the page, so ⌘Z takes the change back
+      ref.current.focus({ preventScroll: true });
+      if (t.trim()) m.el.replaceWith(diagramNode(t));
+      else {
+        const next = m.el.nextElementSibling as HTMLElement | null;
+        m.el.remove();
+        if (next) caretIn(next, true);
+      }
+      return save(true);
+    }
+    restoreRange();
+    if (t.trim()) placeBlock(diagramNode(t));
+  };
   const slashItems: SlashItem[] = useMemo(
     () => [
       { id: 'h1', label: 'Heading 1', icon: 'H1', keys: '#', group: 'Suggested', run: () => setBlock('h1') },
@@ -1126,6 +1171,7 @@ export function RichEditor({
       { id: 'quote', label: 'Quote', icon: '❝', keys: '>', group: 'Basic blocks', run: () => setBlock('blockquote') },
       { id: 'code', label: 'Code block', icon: '</>', keys: '```', group: 'Basic blocks', run: () => setBlock('pre') },
       { id: 'mathb', label: 'Math block', icon: '∑', keys: '$$', group: 'Basic blocks', run: () => openMath(true) },
+      { id: 'mermaid', label: 'Diagram', hint: 'Mermaid: flowchart, mind map, timeline …', icon: '◇', keys: '```mermaid', group: 'Basic blocks', run: () => openDiagram() },
       { id: 'linegen', label: 'Line generator', hint: 'Type a line, ↵ adds it to the list or text above', icon: '↵', group: 'Basic blocks', run: () => insertLineGen() },
       {
         id: 'hr',
@@ -1466,6 +1512,7 @@ export function RichEditor({
     else if (c === 'gallery') insertGallery();
     else if (c === 'linegen') insertLineGen();
     else if (c === 'video') openVideo();
+    else if (c === 'mermaid') openDiagram();
     else if (c === 'video-time') insertTimestamp();
     else if (c === 'linegen-jump') {
       const g = ref.current?.querySelector<HTMLElement>('.linegen');
@@ -1476,7 +1523,7 @@ export function RichEditor({
   /* ---------------------------------------------------------- videos (lib/video.ts, VideoLayer.tsx plays them) */
   /** the window to add a video, or to edit the one in `block` */
   const [videoPop, setVideoPop] = useState<{ x: number; y: number; block?: HTMLElement } | null>(null);
-  const blankBlock = (el: Element | null | undefined): boolean => el?.tagName === 'P' && !(el.textContent ?? '').replace(/[\u00a0\u200b\s]/g, '') && !el.querySelector('img, input, .math-atom');
+  const blankBlock = (el: Element | null | undefined): boolean => el?.tagName === 'P' && !(el.textContent ?? '').replace(/[\u00a0\u200b\s]/g, '') && !el.querySelector('img, input, .math-atom, mermaid-diagram');
   const onEmptyLine = () => {
     const s = window.getSelection();
     return !!s?.isCollapsed && blankBlock(topBlock(s.anchorNode));
@@ -1493,14 +1540,14 @@ export function RichEditor({
     const r = caretRect();
     setVideoPop({ x: r?.left ?? window.innerWidth / 2 - 160, y: (r?.bottom ?? 160) + 8 });
   };
-  /** the video as a block of its own at the caret (in place of an empty line), the caret on the line below it */
-  const placeVideo = (v: Video): HTMLElement | null => {
+  /** a video or diagram as a block of its own at the caret (in place of an empty line), the caret on the line below it */
+  const placeVideo = (v: Video): HTMLElement | null => placeBlock(videoNode(v));
+  const placeBlock = (node: HTMLElement): HTMLElement | null => {
     const root = ref.current;
     if (!root) return null;
     restoreRange();
     outOfTitle();
     const blk = topBlock(window.getSelection()?.anchorNode ?? null);
-    const node = videoNode(v);
     if (!blk || isTitleRow(blk)) {
       if (blk) blk.after(node);
       else root.append(node);
@@ -1661,8 +1708,8 @@ export function RichEditor({
       const p = document.createElement('p');
       p.appendChild(document.createElement('br'));
       g.after(p);
-      if (host && host !== top && !host.textContent?.replace(/[\u200b\u00a0]/g, '').trim() && !host.querySelector('img, input, .math-atom')) host.remove();
-      if (!top.textContent?.replace(/[\u200b\u00a0]/g, '').trim() && !top.querySelector('img, input, .math-atom')) top.remove();
+      if (host && host !== top && !host.textContent?.replace(/[\u200b\u00a0]/g, '').trim() && !host.querySelector('img, input, .math-atom, mermaid-diagram')) host.remove();
+      if (!top.textContent?.replace(/[\u200b\u00a0]/g, '').trim() && !top.querySelector('img, input, .math-atom, mermaid-diagram')) top.remove();
       save(true);
     }
   };
@@ -1712,7 +1759,7 @@ export function RichEditor({
     if (!root || !s?.rangeCount || !s.isCollapsed) return false;
     const r = s.getRangeAt(0);
     const back = e.key === 'Backspace';
-    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && (n as HTMLElement).matches('.gallery, .linegen, .vid-block');
+    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && (n as HTMLElement).matches('.gallery, .linegen, .vid-block, mermaid-diagram');
     let gal: HTMLElement | null = null;
     let line: HTMLElement | null = null;
     if (r.startContainer === root) {
@@ -1753,7 +1800,7 @@ export function RichEditor({
         return true;
       }
     }
-    if (line && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) {
+    if (line && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom, mermaid-diagram')) {
       // an empty line beside the gallery goes; the caret to the line past the gallery
       line.remove();
       save(true);
@@ -1763,7 +1810,7 @@ export function RichEditor({
   };
   /** the caret on the line above (back) / below a gallery, made when there is none */
   const jumpPast = (gal: HTMLElement, back: boolean) => {
-    const textBlock = (el: Element | null): el is HTMLElement => !!el && !el.matches('.gallery, .linegen, .vid-block') && el.getAttribute('contenteditable') !== 'false' && !el.classList.contains('math-block');
+    const textBlock = (el: Element | null): el is HTMLElement => !!el && !el.matches('.gallery, .linegen, .vid-block, mermaid-diagram') && el.getAttribute('contenteditable') !== 'false' && !el.classList.contains('math-block');
     let to = back ? gal.previousElementSibling : gal.nextElementSibling;
     if (!textBlock(to)) {
       const p = document.createElement('p');
@@ -1809,7 +1856,7 @@ export function RichEditor({
           rr.setEnd(r.endContainer, r.endOffset);
           return rr.intersectsNode(g) && !rr.collapsed;
         });
-      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery, .linegen, .vid-block')).filter(hit);
+      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery, .linegen, .vid-block, mermaid-diagram')).filter(hit);
       if (!gals.length) return;
       e.preventDefault();
       const back = !e.inputType.endsWith('Forward');
@@ -1872,7 +1919,7 @@ export function RichEditor({
     const line = img.parentElement;
     domChange([img], () => {
       img.remove();
-      if (line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
+      if (line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom, mermaid-diagram')) line.remove();
     });
     onPicMoved?.();
   };
@@ -2134,7 +2181,7 @@ export function RichEditor({
         save();
         return;
       }
-      if (blk && (t === '```' || t === '$$' || t === '---') && blk.tagName === 'P') {
+      if (blk && (t === '```' || t === '```mermaid' || t === '$$' || t === '---') && blk.tagName === 'P') {
         e.preventDefault();
         blk.replaceChildren(document.createElement('br'));
         const r = document.createRange();
@@ -2143,6 +2190,7 @@ export function RichEditor({
         s!.addRange(r);
         keepRange();
         if (t === '```') setBlock('pre');
+        else if (t === '```mermaid') openDiagram();
         else if (t === '$$') openMath(true);
         else {
           exec('insertHTML', '<hr><p><br></p>');
@@ -2197,7 +2245,7 @@ export function RichEditor({
       pre.setStart(box, 0);
       pre.setEnd(r.startContainer, r.startOffset);
       const f = pre.cloneContents();
-      return !!f.textContent?.replace(/\u200b/g, '') || !!f.querySelector?.('img, .math-atom, input, hr');
+      return !!f.textContent?.replace(/\u200b/g, '') || !!f.querySelector?.('img, .math-atom, mermaid-diagram, input, hr');
     };
     const textAfter = (box: Node) => {
       const post = document.createRange();
@@ -2247,7 +2295,7 @@ export function RichEditor({
     }
     if (e.key === 'Backspace' && r.collapsed && first?.contains(r.startContainer) && /^(P|DIV|H[1-6]|BLOCKQUOTE)$/.test(first.tagName) && !textBefore(first)) {
       e.preventDefault();
-      const empty = !first.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !first.querySelector('img, .math-atom, input, hr');
+      const empty = !first.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !first.querySelector('img, .math-atom, mermaid-diagram, input, hr');
       if (empty && first.nextElementSibling) first.remove();
       caretInto(row);
       save();
@@ -2268,6 +2316,21 @@ export function RichEditor({
     r.setStart(s.anchorNode, s.anchorOffset - m[2].length - 2);
     r.setEnd(s.anchorNode, s.anchorOffset);
     placeInline(r, mathAtom(m[2], false));
+    after();
+    return true;
+  };
+
+  /** typing "[text](address)" turns it into a link as soon as the closing bracket is typed */
+  const inlineLinkShortcut = (): boolean => {
+    const s = window.getSelection();
+    if (!s?.isCollapsed || s.anchorNode?.nodeType !== 3 || s.anchorNode.parentElement?.closest('pre, code, a')) return false;
+    const m = LINK_TYPED.exec((s.anchorNode.textContent ?? '').slice(0, s.anchorOffset));
+    const url = m && webAddress(m[2]);
+    if (!m || !url) return false;
+    const r = document.createRange();
+    r.setStart(s.anchorNode, s.anchorOffset - m[0].length);
+    r.setEnd(s.anchorNode, s.anchorOffset);
+    placeInline(r, `<a href="${esc(url)}" target="_blank" rel="noreferrer">${esc(m[1].trim())}</a>`);
     after();
     return true;
   };
@@ -2298,6 +2361,7 @@ export function RichEditor({
     if (ev.inputType === 'insertText' && !ev.isComposing) autocorrect();
     save();
     if (titleRowOf(window.getSelection()?.anchorNode ?? null)) return setSlash(null);
+    if (ev.data === ')' && inlineLinkShortcut()) return setSlash(null);
     if (inlineMathShortcut()) return setSlash(null);
     const s = window.getSelection();
     if (!s?.isCollapsed || s.anchorNode?.nodeType !== 3) return setSlash(null);
@@ -2321,7 +2385,7 @@ export function RichEditor({
     s?.addRange(r);
     save();
   };
-  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block') || n.matches('.gallery, .linegen, .vid-block'));
+  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block') || n.matches('.gallery, .linegen, .vid-block, mermaid-diagram'));
   /** a click in the empty space below a code block (or math, table, divider, quote, gallery, line generator) continues
    *  with a text line there */
   const clickBelow = (e: { target: EventTarget | null; clientY: number }): boolean => {
@@ -2396,6 +2460,8 @@ export function RichEditor({
       sel?.addRange(r);
       return showPictureBar(el);
     }
+    const diagram = el.closest('mermaid-diagram') as HTMLElement | null;
+    if (diagram && ref.current?.contains(diagram)) return openDiagram(diagram);
     const atom = el.closest('.math-atom') as HTMLElement | null;
     if (atom && ref.current?.contains(atom)) return openMath(atom.dataset.display === '1', atom);
     const a = el.closest('a') as HTMLAnchorElement | null;
@@ -2778,7 +2844,7 @@ export function RichEditor({
     const range = s.getRangeAt(0);
     const div = document.createElement('div');
     div.appendChild(range.cloneContents());
-    if (!div.querySelector('img, .gallery, .linegen, .vid-block')) return;
+    if (!div.querySelector('img, .gallery, .linegen, .vid-block, mermaid-diagram')) return;
     // galleries go out as plain picture grids (headers, captions, pictures; not their buttons and switches), which
     // MyStudy reads back as galleries (galleryOfElement); line generators stay behind
     div.querySelectorAll<HTMLElement>('.gallery.g-edit').forEach((g) => {
@@ -2794,10 +2860,18 @@ export function RichEditor({
       if (v) tpl.innerHTML = videoHtml(v, imageSrc, false);
       b.replaceWith(tpl.content);
     });
+    // diagrams as their source: a code block for other apps, its fence in the plain text (MyStudy draws it again)
+    const plain = div.cloneNode(true) as HTMLElement;
+    for (const [part, fence] of [[div, false], [plain, true]] as const)
+      part.querySelectorAll('mermaid-diagram').forEach((d) => {
+        const pre = document.createElement('pre');
+        pre.innerHTML = fence ? esc(diagramMd(diagramSource(d))) : `<code class="language-mermaid">${esc(diagramSource(d))}\n</code>`;
+        d.replaceWith(pre);
+      });
     inlineLoadedImages(div);
     e.preventDefault();
     e.clipboardData.setData('text/html', div.innerHTML);
-    e.clipboardData.setData('text/plain', plainOf(div));
+    e.clipboardData.setData('text/plain', plainOf(plain));
     // one picked picture: also as a real image (PNG), which Finder, Preview, Messages, Mail … take
     const one = range.startContainer === range.endContainer && range.endOffset - range.startOffset === 1 ? range.startContainer.childNodes[range.startOffset] : null;
     if (one instanceof HTMLImageElement && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
@@ -2966,7 +3040,7 @@ export function RichEditor({
         sel?.addRange(r);
       }
       // the line a text picture stood on alone goes with it
-      if (!fig && line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom')) line.remove();
+      if (!fig && line && line !== root && line.tagName === 'P' && !line.textContent?.replace(/[\u200b\u00a0\s]/g, '') && !line.querySelector('img, input, .math-atom, mermaid-diagram')) line.remove();
       });
     };
     window.addEventListener('pointermove', onMove);
@@ -3001,7 +3075,7 @@ export function RichEditor({
     // the text below the title is empty: its placeholder shows (CSS .rt-empty-body; a line with a <br> in it isn't empty)
     const markEmpty = () => {
       const blocks = Array.from(root.children).filter((c) => !c.classList.contains('ne-title-row'));
-      const empty = blocks.length <= 1 && blocks.every((b) => b.tagName === 'P' && !(b.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '') && !b.querySelector('img, .math-atom, input, hr'));
+      const empty = blocks.length <= 1 && blocks.every((b) => b.tagName === 'P' && !(b.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '') && !b.querySelector('img, .math-atom, mermaid-diagram, input, hr'));
       if (root.classList.contains('rt-empty-body') !== empty) root.classList.toggle('rt-empty-body', empty);
       const row = root.querySelector<HTMLElement>(':scope > .ne-title-row');
       const noTitle = !!row && !(row.textContent ?? '').replace(/[\u200b\u00a0\s]/g, '');
@@ -3036,6 +3110,14 @@ export function RichEditor({
   const setCodeLang = (pre: HTMLElement, lang: string) => {
     let code = pre.querySelector('code');
     const text = codeText(code ?? pre).replace(/\n$/, '');
+    if (isMermaidLang(lang)) {
+      setLangMenu(null);
+      const node = diagramNode(text.trim() ? text : EXAMPLES[0].src);
+      pre.replaceWith(node);
+      save(true);
+      if (!text.trim()) openDiagram(node);
+      return;
+    }
     if (!code) {
       code = document.createElement('code');
       pre.replaceChildren(code);
@@ -3299,6 +3381,7 @@ export function RichEditor({
         />
       )}
 
+      {mmd && <DiagramPop pos={mmd} onDone={finishDiagram} onCancel={() => finishDiagram(null)} />}
       {math && <MathPop pos={math} onDone={finishMath} onCancel={cancelMath} onLive={liveMath} />}
 
       {link && (
@@ -3432,6 +3515,89 @@ function MathPop({
   );
 }
 
+/** a Mermaid diagram as text, with its drawing below. A click outside keeps it, like the math window */
+function DiagramPop({ pos, onDone, onCancel }: { pos: { x: number; y: number; src: string; el: HTMLElement | null }; onDone: (t: string) => void; onCancel: () => void }) {
+  const [t, setT] = useState(pos.src);
+  const box = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const prev = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) onDone(t);
+    };
+    document.addEventListener('mousedown', down, true);
+    return () => document.removeEventListener('mousedown', down, true);
+  }, [t, onDone]);
+  // one element for the whole time, so the last good drawing stays while a line is half written
+  useEffect(() => {
+    const d = document.createElement('mermaid-diagram');
+    d.setAttribute('live', '');
+    prev.current?.replaceChildren(d);
+    if (!pos.el) area.current?.select();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => prev.current?.firstElementChild?.setAttribute('data-mmd', encodeURIComponent(t)), [t]);
+  // kept inside the window: the drawing below makes it taller than the other popovers
+  const [top, setTop] = useState(pos.y);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setTop(Math.max(12, Math.min(pos.y, window.innerHeight - el.offsetHeight - 12)));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pos.y]);
+  return (
+    <div ref={box} className="rt-pop rt-mmd" role="dialog" aria-label="Diagram" style={{ left: Math.max(12, Math.min(pos.x, window.innerWidth - 572)), top }}>
+      <div className="rt-mmd-head">
+        <p className="rt-k">Diagram · Mermaid</p>
+        {!pos.el && (
+          <select aria-label="Start with" onChange={(e) => (setT(EXAMPLES[Number(e.target.value)].src), area.current?.focus())}>
+            {EXAMPLES.map((x, i) => (
+              <option key={x.label} value={i}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <textarea
+        ref={area}
+        autoFocus
+        rows={Math.min(10, Math.max(5, pos.src.split('\n').length + 1))}
+        value={t}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        aria-label="Diagram (Mermaid)"
+        onChange={(e) => setT(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            onDone(t);
+          } else if (e.key === 'Escape') {
+            e.stopPropagation();
+            onCancel();
+          } else if (e.key === 'Tab' && !e.shiftKey) {
+            e.preventDefault();
+            document.execCommand('insertText', false, '  ');
+          }
+        }}
+      />
+      <div ref={prev} className="rt-mmd-prev" />
+      <div className="rt-math-acts">
+        <button className="btn ghost small" onClick={onCancel}>
+          Cancel
+        </button>
+        <button className="btn primary small" onClick={() => onDone(t)}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** the language of a code block in the editor ('' = plain text) */
 function codeLangOf(pre: HTMLElement): string {
   return pre.dataset.lang || /language-(\S+)/.exec(pre.querySelector('code')?.className ?? '')?.[1] || '';
@@ -3442,9 +3608,9 @@ function LangMenu({ at, current, onPick, onClose }: { at: { x: number; y: number
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  const name = (l: string) => (l ? codeLanguageName(l) : 'Plain text');
+  const name = (l: string) => (l === MERMAID ? 'Mermaid diagram' : l ? codeLanguageName(l) : 'Plain text');
   const qq = q.trim().toLowerCase();
-  const opts = ['', ...[...CODE_LANGUAGES].sort((a, b) => name(a).localeCompare(name(b)))].filter((l) => !qq || name(l).toLowerCase().includes(qq) || l.includes(qq));
+  const opts = ['', ...[...CODE_LANGUAGES, MERMAID].sort((a, b) => name(a).localeCompare(name(b)))].filter((l) => !qq || name(l).toLowerCase().includes(qq) || l.includes(qq));
   useEffect(() => {
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.rt-code-lang') && onClose();
     window.addEventListener('pointerdown', away, true);

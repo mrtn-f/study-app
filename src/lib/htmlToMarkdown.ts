@@ -7,6 +7,7 @@
  * so switching to the Markdown view and back keeps it as plain signs (`escapeText`, `escapeLineStart`).
  */
 
+import { diagramMd, diagramSource, isDiagram } from './mermaidMd';
 import { galleryMarkdown, galleryOfElement } from './gallery';
 import { lineGenMd } from './lineGen';
 import { videoMd, videoOfElement } from './video';
@@ -105,7 +106,7 @@ function inlineNode(n: Node): string {
 }
 
 const BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote', 'pre', 'hr', 'table', 'figure']);
-const isBlock = (n: Node) => n.nodeType === 1 && (BLOCK.has((n as HTMLElement).tagName.toLowerCase()) || (n as HTMLElement).classList.contains('math-block'));
+const isBlock = (n: Node) => n.nodeType === 1 && (BLOCK.has((n as HTMLElement).tagName.toLowerCase()) || (n as HTMLElement).classList.contains('math-block') || isDiagram(n as HTMLElement));
 
 function list(el: HTMLElement, pad = ''): string[] {
   const ordered = el.tagName.toLowerCase() === 'ol';
@@ -178,6 +179,7 @@ function block(el: HTMLElement): string {
     const v = videoOfElement(el);
     return v ? videoMd(v) : '';
   }
+  if (isDiagram(el)) return diagramMd(diagramSource(el));
   if (el.classList.contains('linegen')) return lineGenMd(el.dataset.kind, el.querySelector<HTMLInputElement>('input.lg-input')?.value ?? '');
   if (el.classList.contains('math-atom') || el.classList.contains('math-block')) return `$$\n${el.dataset.tex ?? ''}\n$$`;
   if (/^h[1-6]$/.test(tag)) return `${'#'.repeat(Number(tag[1]))} ${inline(el).replace(/\n/g, ' ').trim()}`;
@@ -224,7 +226,7 @@ export function blocks(root: Node): string {
       if (b.trim() && /^(UL|OL)$/.test(el.tagName) && prevList === el.tagName && out.length) out[out.length - 1] += `\n${b}`;
       else if (b.trim() || el.tagName === 'HR') out.push(b);
       // an empty line the user left on purpose (Enter twice): Markdown would drop it, so it is kept as &nbsp;
-      else if (/^(P|DIV)$/.test(el.tagName) && !el.querySelector('img, input, .math-atom')) out.push(EMPTY);
+      else if (/^(P|DIV)$/.test(el.tagName) && !el.querySelector('img, input, .math-atom, mermaid-diagram')) out.push(EMPTY);
       prevList = b.trim() && /^(UL|OL)$/.test(el.tagName) ? el.tagName : '';
     } else {
       loose += inlineNode(n);

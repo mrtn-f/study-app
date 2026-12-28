@@ -3,6 +3,7 @@
  * preview, which can be closed: 'source'), an outline of its headings, [[links]] to other pages, math and ==highlights==.
  * Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
+import { diagramMd, EXAMPLES } from '../lib/mermaidMd';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { linkPlaces } from '../lib/links';
@@ -373,6 +374,7 @@ export function NoteView({
                   else if (c === 'gallery') typeInto(ta, s, en, `\n::: gallery m\n![Header](image url) Caption\n:::\n`, s + 17, s + 23);
                   else if (c === 'video') typeInto(ta, s, en, '\n![Video](YouTube or Vimeo link)\n', s + 10, s + 31);
                   else if (c === 'video-time') typeTimestamp(ta);
+                  else if (c === 'mermaid') typeInto(ta, en, en, `\n${diagramMd(EXAMPLES[0].src)}\n`, en + 12, en + 12 + EXAMPLES[0].src.length);
                   else if (c === 'linegen') typeInto(ta, en, en, '\n```linegen\n```\n', en + 16, en + 16);
                   else if (c === 'highlight') typeInto(ta, s, en, `==${sel}==`, s + 2, en + 2);
                 });

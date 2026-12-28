@@ -291,6 +291,7 @@ export function NoteEditor({
   const tiles: { id: string; label: string; glyph: string; hint?: string; run: () => void }[] = [
     { id: 'code', label: 'Code block', glyph: 'code', hint: '```', run: () => api.current?.run('code') },
     { id: 'math', label: 'Math block', glyph: 'math', hint: '$$', run: () => api.current?.run('mathb') },
+    { id: 'mermaid', label: 'Diagram', glyph: 'diagram', hint: 'Mermaid', run: () => api.current?.run('mermaid') },
     { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
     { id: 'img', label: 'Picture', glyph: 'image', hint: 'In the text', run: () => void pickImage().then((f) => f && inlineImage(f)) },
     { id: 'gallery', label: 'Gallery', glyph: 'gallery', hint: 'Picture grid', run: () => api.current?.run('gallery') },

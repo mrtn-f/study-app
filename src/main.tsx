@@ -10,6 +10,8 @@ import './styles/cards.css';
 import './styles/features.css';
 import './styles/ink.css';
 import './styles/pdf.css';
+import './styles/mermaid.css';
+import './lib/mermaid';
 import { App } from './App';
 import { StoreProvider } from './store';
 import { WorkspaceProvider } from './workspace';

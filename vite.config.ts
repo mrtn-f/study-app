@@ -27,6 +27,8 @@ function manualChunks(id: string) {
 export default defineConfig({
   plugins: [react(), localApi()],
   base: './',
+  // loaded with the first diagram (lib/mermaid.ts); found up front so the dev server doesn't reload the page then
+  optimizeDeps: { include: ['mermaid'] },
   server: { port: 5183, strictPort: true },
   preview: { port: 4183, strictPort: true },
   // pdf.js (~500 kB) is the largest chunk and loads only when a PDF is opened

@@ -14,6 +14,7 @@ import { uploadFile, fileUrl } from './api';
 import { DEMO } from '../demo';
 import { setImageResolver } from './markdown';
 import { stripLineGens } from './lineGen';
+import { stripDiagrams } from './mermaidMd';
 
 export const UNTITLED = 'Untitled note';
 export const isNote = (i: Item) => i.space === 'pages';
@@ -41,7 +42,7 @@ const blankLine = (l: string) => !l.replace(/&nbsp;|[\u00a0\u200b\s]/g, '');
 
 /** the first line of text names a note that has no title of its own; a to-do there becomes "todo: …" */
 export function titleFrom(md: string): string {
-  const line = stripLineGens(md).split('\n').find((l) => !blankLine(l) && !/^!\[/.test(l.trim()));
+  const line = stripDiagrams(stripLineGens(md)).split('\n').find((l) => !blankLine(l) && !/^!\[/.test(l.trim()));
   if (!line) return UNTITLED;
   const todo = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s*(.*)$/.exec(line);
   const text = hideEscapes(todo ? todo[1] : line)
@@ -65,7 +66,7 @@ export function splitPastedTitle(text: string): { first: string; rest: string } 
 /** text of a note for previews: no title line, no Markdown marks */
 export function snippet(md = '', title = '', len = 160, auto = false): string {
   return showEscapes(
-    hideEscapes(stripLineGens(splitTitleLine(md, title, auto).body))
+    hideEscapes(stripDiagrams(stripLineGens(splitTitleLine(md, title, auto).body)))
       .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
       .replace(/&nbsp;/g, ' ')
       .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
