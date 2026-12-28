@@ -285,8 +285,7 @@ function WheelView({ data, now, jobs, run, mix, show, itemsFor, narrow, ui, setU
 /** "Tomorrow" → "tomorrow", "Friday" → "on Friday" */
 const whenWord = (w: string) => (/^(Today|Tomorrow|In )/.test(w) ? w.toLowerCase() : `on ${w}`);
 
-/** where a quiz stands: a tick once it was finished; while an attempt is open a ring that fills with the answers
-    (with a small tick inside if it was finished before) */
+/** where a quiz stands: while an attempt is open a ring that fills with the answers, otherwise a tick once it was finished */
 function QuizMark({ done, open }: { done: boolean; open?: QuizResult }) {
   if (!done && !open) return null;
   const label = open ? `${done ? 'Finished before, started again' : 'Started'}: ${open.answered} of ${open.total} answered` : 'Finished';
@@ -295,13 +294,14 @@ function QuizMark({ done, open }: { done: boolean; open?: QuizResult }) {
   return (
     <span className={`qz-mark ${open ? 'going' : 'done'}`} role="img" aria-label={label} title={label}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-        {open && (
+        {open ? (
           <>
             <circle className="track" cx="12" cy="12" r="8" strokeWidth="4" />
             <circle cx="12" cy="12" r="8" strokeWidth="4" pathLength="1" strokeDasharray={`${part} 1`} transform="rotate(-90 12 12)" />
           </>
+        ) : (
+          <path d="M6.5 12.4l3.6 3.6 7.4-7.8" strokeWidth="3.2" />
         )}
-        {done && <path d={open ? 'M9.5 12.2l1.7 1.7 3.3-3.5' : 'M6.5 12.4l3.6 3.6 7.4-7.8'} strokeWidth={open ? 2 : 3.2} />}
       </svg>
     </span>
   );
@@ -368,9 +368,11 @@ function JobTile({ job }: { job: QuizJob }) {
 /* ------------------------------------------------------------------ the row on top */
 
 function TopRow({ data, now, row, run, onMenu }: { data: Dataset; now: number; row: ReturnType<typeof quizRow>; run: (z: QuizSet) => void; onMenu: (e: MouseEvent, z: QuizSet) => void }) {
+  const mark = (z: QuizSet) => <QuizMark done={!!lastAttempt(data, z.id)} open={openAttempt(data, z.id)} />;
   const card = (z: QuizSet, why: string, r?: QuizResult) => (
     <button key={z.id} className="qz-card" onClick={() => run(z)} onContextMenu={(e) => onMenu(e, z)}>
       <b>{z.title}</b>
+      {mark(z)}
       <span className="qz-why">{why}</span>
       <Marks marks={questionMarks(z, r)} />
       <span className="qz-foot">
@@ -385,6 +387,7 @@ function TopRow({ data, now, row, run, onMenu }: { data: Dataset; now: number; r
         <b>{z.title}</b>
         <small>{why}</small>
       </span>
+      {mark(z)}
       <i>{n}</i>
     </button>
   );
