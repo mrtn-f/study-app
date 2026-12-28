@@ -186,7 +186,7 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
   const obs = new MutationObserver(changed);
   // checked / data-tex / width: a ticked to-do, an edited formula, a resized picture; class changes (folded headings,
   // the formula being edited) are left out on purpose
-  obs.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['checked', 'data-tex', 'width', 'src', 'data-src', 'start', 'href'] });
+  obs.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['checked', 'data-tex', 'data-mmd', 'width', 'src', 'data-src', 'start', 'href'] });
   const flush = () => {
     if (obs.takeRecords().length) changed();
   };

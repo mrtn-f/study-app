@@ -5,6 +5,7 @@
  *   [[Note#Section]]                       <a class="wiki" data-wiki="Note#Section">
  *   ::: gallery m … :::                    a picture grid (lib/gallery.ts)
  *   ![Title](YouTube / Vimeo link)         alone on its line: a video (lib/video.ts); links to a moment in one: timestamps
+ *   ```mermaid                             a diagram (lib/mermaidMd.ts, drawn by lib/mermaid.ts)
  *   headings get ids = slugify(text) with -2, -3 … for repeats (same as headingsOf in ids.ts, which card links use)
  * The HTML is sanitised (no scripts, event attributes or javascript: links) because imported decks come from anywhere.
  */
@@ -14,6 +15,7 @@ import { slugify } from './ids';
 import { highlightCode } from './highlight';
 import { GALLERY_RE, galleryHtml, parseGallery } from './gallery';
 import { LINEGEN, lineGenHtml } from './lineGen';
+import { isMermaidLang, mermaidHtml } from './mermaidMd';
 import { nextVideoLine, parseVideo, timeLink, VIDEO_LINE, videoHtml, videoUrl } from './video';
 
 let hlIndex = 0;
@@ -176,6 +178,7 @@ const md = new Marked({
       const l = (lang ?? '').trim().split(/\s+/)[0];
       // a line generator (```linegen): an input in the editor, nothing when the page is read
       if (l === LINEGEN) return editable ? lineGenHtml((lang ?? '').trim().split(/\s+/)[1], text) : '';
+      if (isMermaidLang(l) && text.trim()) return `${mermaidHtml(text, editable)}\n`;
       const html = highlightCode(text, l) ?? escapeHtml(text);
       return `<pre${l ? ` data-lang="${escapeHtml(l)}"` : ''}><code class="hljs${l ? ` language-${escapeHtml(l)}` : ''}">${html}\n</code></pre>\n`;
     },

@@ -3,6 +3,7 @@
  * show, and turns the choices of the export window into one file. The PDF itself is built by lib/pdfExport.ts, the web page by
  * lib/pdfHtml.ts, MyStudy's own file by lib/studyFile.ts, page pictures by lib/notebookExport.ts.
  */
+import { htmlWithDiagrams } from './mermaid';
 import type { Item } from '../types';
 import { withMathMl, renderMarkdown } from './markdown';
 import { exportName } from './nbExport';
@@ -180,7 +181,7 @@ async function htmlFile(home: Item, all: Item[], c: DocChoices, title: string, n
         else problems.push('a file is missing');
       }
     }
-  const html = workspaceHtml({
+  const html = await htmlWithDiagrams(workspaceHtml({
     home,
     others,
     pages,
@@ -190,6 +191,6 @@ async function htmlFile(home: Item, all: Item[], c: DocChoices, title: string, n
     title: name,
     data: (id) => data.get(id),
     md: (s) => withMathMl(() => renderMarkdown(s.replace(/([^\n])\n(?=[^\n])/g, '$1  \n').replace(/file:([A-Za-z0-9_-]{4,64})/g, (m, id: string) => data.get(id) ?? m))),
-  });
+  }));
   return { blob: new Blob([html], { type: 'text/html' }), name: `${title}.html`, problems };
 }

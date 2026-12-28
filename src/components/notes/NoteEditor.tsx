@@ -5,6 +5,7 @@
  * Pictures can be pasted or dropped, resized with their corner, or set free and moved anywhere; the drawing lies on
  * top of the page. Everything saves as you type.
  */
+import { linkPlaces } from '../../lib/links';
 import { LeftOff } from '../LeftOff';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ToolBar, type BarItem } from '../ToolBox';
@@ -17,7 +18,7 @@ import { resolveWiki } from '../WindowManager';
 import { useNav } from '../../nav';
 import { Popover } from '../FolderPicker';
 import { Icon } from '../Icon';
-import { headingsOf, uid } from '../../lib/ids';
+import { uid } from '../../lib/ids';
 import { imageSize, imageUrl, isEmptyNote, splitTitleLine, storeImage, titleFrom, uncreate, UNTITLED } from '../../lib/notes';
 import { MOD } from '../Search';
 import { Glyph } from './glyphs';
@@ -138,8 +139,8 @@ export function NoteEditor({
   };
 
   const links = useMemo(
-    () => data.items.filter((i) => i.kind === 'note' && i.id !== item.id).map((i) => ({ title: i.title, headings: headingsOf(i.content ?? '').filter((h) => h.level > 1).map((h) => h.text) })),
-    [data.items, item.id],
+    () => linkPlaces(data.items),
+    [data.items],
   );
 
   // ⌘K "Full width": the event comes from this note's editor
@@ -290,6 +291,7 @@ export function NoteEditor({
   const tiles: { id: string; label: string; glyph: string; hint?: string; run: () => void }[] = [
     { id: 'code', label: 'Code block', glyph: 'code', hint: '```', run: () => api.current?.run('code') },
     { id: 'math', label: 'Math block', glyph: 'math', hint: '$$', run: () => api.current?.run('mathb') },
+    { id: 'mermaid', label: 'Diagram', glyph: 'diagram', hint: 'Mermaid', run: () => api.current?.run('mermaid') },
     { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
     { id: 'img', label: 'Picture', glyph: 'image', hint: 'In the text', run: () => void pickImage().then((f) => f && inlineImage(f)) },
     { id: 'gallery', label: 'Gallery', glyph: 'gallery', hint: 'Picture grid', run: () => api.current?.run('gallery') },
@@ -306,7 +308,7 @@ export function NoteEditor({
     { id: 'quote', label: 'Quote', glyph: 'quote', hint: '>', run: () => api.current?.block('blockquote') },
     { id: 'hr', label: 'Divider', glyph: 'divider', hint: '---', run: () => api.current?.run('hr') },
     { id: 'linegen', label: 'Line generator', glyph: 'linegen', hint: '↵ adds lines', run: () => api.current?.run('linegen') },
-    { id: 'link', label: 'Link to a note', glyph: 'link', hint: '[[', run: () => api.current?.run('page') },
+    { id: 'link', label: 'Link', glyph: 'link', hint: `${MOD}⇧K`, run: () => api.current?.run('page') },
   ];
 
   const keep = (e: React.MouseEvent) => e.preventDefault();
@@ -418,6 +420,7 @@ export function NoteEditor({
             onChange={setBody}
             titleRow={{ text: auto ? '' : item.title, placeholder: auto && item.title !== UNTITLED ? item.title : 'Title', onChange: setTitle }}
             pages={links}
+            selfId={item.id}
             apiRef={api}
             onImage={storeImage}
             onPicMoved={() => setImg(null)}

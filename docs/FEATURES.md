@@ -117,6 +117,13 @@ the rendered page, saved back to Markdown by `src/lib/htmlToMarkdown.ts`; select
 code, highlight colours, link, math; `/` menu; ⌘B / ⌘I / ⌘U / ⌘⇧X / ⌘E / ⌘⇧M; Markdown shortcuts `#`, `-`, `1.`, `>`,
 `[]`, ``` ``` ```, `$$`, `---`). Math and wiki links are non-editable atoms (`renderMarkdown(…, {editable: true})`); typing `$x^2$` makes inline math. Inline math (⌘⇧M, `/inline`, the action) is a chip placed in the line by hand (`placeInline`; `insertHTML` of a
 non-editable span at a line end breaks it out of the `<p>`) with a small Done popover that renders it live.
+**Links** (`lib/links.ts` pure, `components/LinkPop.tsx`; ⇧⌘K, selection menu, `/link`, Insert → Link, ⌘K `link`): the window has the text and the target apart from
+each other. Target = a web or mail address, or a page / note / section / file found by typing ("Slides 12" also offers page 12 of that PDF). Web = `[text](url)`,
+inside the app = `[[id:ITEM#section|text]]`, which survives renaming on both sides (`resolveWiki`); `[[Title#Section|text]]` by hand still works and becomes an id
+link once edited in the window. Resting the mouse on a link, or a click while editing, shows a card: open, change, copy, take away (the text stays). Pasting an address
+over selected words links them; pasted or typed addresses become links. Exports as Markdown write titles instead of ids (`linksByTitle`), `.mystudy` files get new ids (`renamed`).
+Typing or pasting `[text](address)` makes the link at once (`inlineLinkShortcut`).
+**Links inside PDFs** (`lib/pdfLinks.ts`, `.pdf-a` in PdfPage): the document's own web links and jumps (table of contents) are clickable while no drawing tool is on.
 **Undo** (⌘Z / ⇧⌘Z / ⌘Y, Edit menu, ⌘K) is our own: `src/lib/editorHistory.ts` watches the editor with a MutationObserver,
 so DOM-built lists, to-dos and math undo too (typing in a row is one step); a restore replaces only the blocks that differ
 (`patchHtml`, pictures stay loaded) and scrolls only when the change is out of sight (`revealChange`). Editor code focuses with
@@ -179,6 +186,15 @@ outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```
 ↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); a triple click selects only its own line (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). The dock beside the editor lists the page's
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
+
+**Diagrams** (`lib/mermaidMd.ts` pure, `lib/mermaid.ts`, `styles/mermaid.css`): a ```` ```mermaid ```` fence is drawn wherever Markdown is
+shown (notes, pages, cards, PDF cards). `<mermaid-diagram data-mmd>` draws into its shadow root, so undo, saving and comments only see its
+source; the library loads with the first diagram, one chunk per kind. Colours = `--mermaid-*` variables per theme, `PASTELS` for branches,
+slices and sections, white paper (`PAPER`) outside the app. Add: `/diagram`, Insert → Diagram, ⌘K, typing or pasting the fence, or Mermaid as a
+code block's language; a click opens `DiagramPop` (RichEditor) with the source and a live drawing that keeps the last good state. A source
+with a mistake shows the message and the source. Backspace beside a diagram never deletes it (`galleryGuard`); emptying its text does.
+`inlineDiagrams` / `htmlWithDiagrams` turn them into SVG (print, web page) or PNG (Share → Copy); Markdown exports keep the fence. PDFs with
+workspace cards print the source of a diagram on a card.
 
 **Videos** (`lib/video.ts`, `lib/videoPlayer.ts`, `components/VideoLayer.tsx`): a video is one line written like a picture,
 `![Title](YouTube / Vimeo link)`; only the link is saved, the video streams from there. Add: paste the link on an empty line (also in
@@ -443,7 +459,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
 - **Notes start page** (`pages/Pages.tsx`): only the title, a Select icon and a settings wheel (`notes/NotesPrefs.tsx`, also Settings → Notes): headlines only
-  (big) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
+  (big; a collection's cover then carries its name and number of notes, with no label below) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
   Dropping files or text anywhere on the page and ⌘V outside a field add notes (`notes/PageDrop.tsx`; files go through the import window).
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.

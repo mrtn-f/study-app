@@ -3,6 +3,7 @@
  * buttons on top; PDFs, pictures and files go as files), then Copy, Export… (the export window: Markdown / PDF / text) and Move to Library as rows.
  * Library documents of every kind use the same menu (DocButtons.tsx); Export… opens the window of their kind (openExport.ts).
  */
+import { htmlWithDiagrams, inlineDiagrams } from '../../lib/mermaid';
 import { useEffect, useState } from 'react';
 import type { Item } from '../../types';
 import { useStore } from '../../store';
@@ -22,6 +23,7 @@ export function shareText(item: Item): string {
   const body = videosAsLinks(splitTitleLine(item.content ?? '', item.title, item.autoTitle).body)
     .replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
     .replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')
+    .replace(/\[\[[^\]|\n]*\|([^\]\n]+)\]\]/g, '$1')
     .trim();
   return `${item.title}\n\n${body}`.trim();
 }
@@ -31,7 +33,8 @@ export async function shareHtml(item: Item): Promise<string> {
   const md = item.content ?? '';
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const free = (item.floats ?? []).map((f) => `<p><img src="${imageSrc(f.src).replace(/"/g, '&quot;')}" width="${Math.round(f.w)}" alt=""></p>`).join('');
-  return htmlWithDataUrls(`${item.autoTitle ? '' : `<h1>${esc(item.title)}</h1>`}${renderMarkdown(splitTitleLine(md, item.title, item.autoTitle).body)}${free}`);
+  const html = `${item.autoTitle ? '' : `<h1>${esc(item.title)}</h1>`}${renderMarkdown(splitTitleLine(md, item.title, item.autoTitle).body)}${free}`;
+  return htmlWithDataUrls(await htmlWithDiagrams(html, 'png'));
 }
 
 /** URLs of every picture of a note (text, galleries, free pictures) */
@@ -55,12 +58,14 @@ export function printNote(page: HTMLElement | null, title: string, addTitle = fa
   clone.querySelectorAll('[contenteditable]').forEach((n) => n.removeAttribute('contenteditable'));
   // the title row of the editor (lib/titleRow.ts) prints as the title, also when it only shows the ghost title
   clone.querySelectorAll('input.ne-title, .ne-title-row, .rt-code-lang').forEach((n) => n.replaceWith(Object.assign(document.createElement(n.classList.contains('rt-code-lang') ? 'span' : 'h1'), { className: n.classList.contains('rt-code-lang') ? '' : 'ne-print-title', textContent: n.classList.contains('rt-code-lang') ? '' : title })));
-  w.document.write(`<!DOCTYPE html><html data-design="bold" data-theme="daylight" data-dark="false" data-cards="light"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title>${styles}
+  void inlineDiagrams(clone).then(() => {
+    w.document.write(`<!DOCTYPE html><html data-design="bold" data-theme="daylight" data-dark="false" data-cards="light"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title>${styles}
 <style>body{background:#fff;color:#15161c;margin:0;padding:32px}.ne-page{box-shadow:none!important;background:none!important;margin:0 auto}.nf-bar,.nf-size{display:none}.ne-print-title{font-size:30px;margin:0 0 12px}@media print{body{padding:0}}${css}</style></head>
 <body>${clone.outerHTML}</body></html>`);
-  w.document.close();
-  w.focus();
-  window.setTimeout(() => w.print(), 400);
+    w.document.close();
+    w.focus();
+    window.setTimeout(() => w.print(), 400);
+  });
 }
 
 export function ShareMenu({ item, at, page, onClose, onMoved }: { item: Item; at: DOMRect; page: HTMLElement | null; onClose: () => void; onMoved?: () => void }) {

@@ -406,3 +406,8 @@
   .modal.pdfx { grid-template-columns: 1fr; }
   .pdfx .nbx-preview { position: static; width: 70%; margin: 0 auto; }
 }
+
+/* the PDF's own links (lib/pdfLinks.ts): over the text, under the ink; only while no tool needs the page */
+.pdf-a { position: absolute; z-index: 2; border-radius: 3px; cursor: pointer; -webkit-touch-callout: default; }
+.pdf-a:is(:hover, :focus-visible) { background: color-mix(in srgb, #2f6fed 16%, transparent); box-shadow: 0 1.5px 0 #2f6fed; outline: none; }
+.pdf-view:is(.tool-area, .tool-link, .tool-fold, .tool-marker, .tool-pen, .tool-eraser, .carrying) .pdf-a { pointer-events: none; }

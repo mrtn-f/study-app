@@ -4,6 +4,7 @@ const G: Record<string, string> = {
   math: 'M34 10H14l12 14-12 14h20',
   inlineMath: 'M6 26h4l5 10 7-26h20 M28 20l10 12 M38 20 28 32',
   image: 'M8 10h32v28H8z M8 32l10-10 8 8 5-5 9 9 M31 18a3 3 0 1 0 .01 0',
+  diagram: 'M15 7h14v9H15z M6 29h14v9H6z M24 29h14v9H24z M22 16v6 M13 29v-7h18v7',
   video: 'M6 10h32v24H6z M19 16.5l9 5.5-9 5.5z',
   gallery: 'M7 9h15v13H7z M26 9h15v13H26z M7 26h15v13H7z M26 26h15v13H26z M7 19l5-4 5 4 M26 36l5-4 5 4',
   float: 'M6 14h20v20H6z M6 28l6-6 5 5 3-3 6 6 M32 10l10 0 0 10 M42 10 30 22 M34 30h8 M34 36h8',

@@ -214,10 +214,17 @@
 @media (hover: hover) { .cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { top: calc(-1 * var(--row) - 10px); height: var(--row); transform: none; opacity: 1; border-radius: 14px; padding: 9px 11px; } }
 @media (hover: hover) { .cstack:hover .cs-card:not(.cs-top) span, .cstack:focus-within .cs-card:not(.cs-top) span { -webkit-line-clamp: 2; font-size: 11px; } }
 @media (hover: hover) { .cstack:hover .cs-card:not(.cs-top) b, .cstack:focus-within .cs-card:not(.cs-top) b { font-size: 12px; } }
+/* the stack opens and closes by its own box alone: the fanned corners outside it don't count until it is open (they would
+   move away from the pointer, close, and be under it again), and the row with its gaps belongs to the open stack */
+@media (hover: hover) {
+  .cstack:not(:hover, :focus-within) .cs-card:not(.cs-top) { pointer-events: none; }
+  .cstack:is(:hover, :focus-within) .cs-stage::before { content: ''; position: absolute; left: 0; right: 0; top: calc(-1 * var(--row) - 10px); height: calc(var(--row) + 10px); }
+  .cs-grid.shelf .cs-stage::before { display: none; }
+}
 /* each row card sits at its slot --j of --k equal slots */
 @media (hover: hover) { .cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { --cw: calc((100% - (var(--k) - 1) * 8px) / var(--k)); width: var(--cw); left: calc(var(--j) * (var(--cw) + 8px)); transition-delay: calc(var(--j) * 0.04s); } }
 .cs-r0 { z-index: 0; opacity: 0; transform: scale(0.94); cursor: pointer; background: color-mix(in srgb, var(--cc) 8%, var(--panel-solid)); }
-@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top):hover { transform: translateY(-3px); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; } }
+@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top):hover { transform: scale(1.03); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; } }
 .cstack.over .cs-top { box-shadow: 0 0 0 2.5px var(--cc), 0 18px 40px -16px var(--cc); transform: scale(1.03); }
 .cs-label { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; padding: 0 4px; }
 .cs-label b { font-weight: 600; }

@@ -204,6 +204,9 @@ Notes and Library pages can hold videos: a line with nothing but ![Title](https:
 that video, [1:30](https://youtu.be/ID?t=90), is a timestamp: clicking it jumps in the player on the page. Write notes on a
 video this way. ![Title](file:<id> "video/mp4 poster=file:<id>") is a short clip the user added in the app (up to 25 MB; you can't
 add one, suggest YouTube "unlisted" for longer videos) and [0:05](file:<id>#t=5) a timestamp in it: keep both exactly as they are.
+Notes, Library pages and flashcards draw \`\`\`mermaid fences as diagrams (flowchart, mindmap, sequenceDiagram, timeline, stateDiagram-v2,
+classDiagram, pie …). Use one when a process or structure is clearer drawn; keep it small, put labels with special characters in
+"quotes", and leave colours out (the app's theme sets them).
 Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
 that appends what the user types to the list or text above it (a line inside the fence is text typed there and not
 sent yet). Keep these fences where they are when you rewrite a
@@ -219,6 +222,11 @@ changes them in Settings → Design or with ⌘K "Theme: …", not from here. Th
 sidebars and collections, panels, views) are per device: sync carries only content and progress.
 In the app, ⌘F finds (and ⇧⌘H replaces) text in the open note, page or PDF; to change words across many notes from
 here, read and write the notes instead.
+
+Links in notes and pages have a text of their own: [text](https://…) for the web, [[Title#Section|text]] for a page, note or
+file in MyStudy ([[Slides.pdf#p12|text]] = page 12 of a PDF). Links made in the app read [[id:<item id>#section|text]] and keep
+working when either side is renamed: leave the part before | exactly as it is, the text may be changed. In the app: ⇧⌘K, or
+rest the mouse on a link to open, change or remove it. Links inside PDFs can be clicked as well.
 
 Uni tasks and review status: a document can be "to review" (it then shows in Up next). It can also be linked to a uni task of
 MyCalendar, the user's calendar app: it is to review while the task is active there; "Reviewed" in the app checks the task off (with

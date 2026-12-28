@@ -1,0 +1,47 @@
+/* ---------------------------------------------------------------- Mermaid diagrams (lib/mermaid.ts)
+   the drawing sits in the element's shadow root and takes its colours from these variables */
+mermaid-diagram {
+  display: block;
+  margin: 1em 0;
+  min-height: 40px;
+  --mermaid-background: var(--panel-solid);
+  --mermaid-primaryColor: color-mix(in srgb, var(--accent) 14%, var(--panel-solid));
+  --mermaid-mainBkg: var(--mermaid-primaryColor);
+  --mermaid-secondaryColor: color-mix(in srgb, var(--accent) 34%, var(--panel-solid));
+  --mermaid-tertiaryColor: color-mix(in srgb, var(--text) 6%, var(--panel-solid));
+  --mermaid-primaryBorderColor: color-mix(in srgb, var(--accent) 60%, var(--panel-solid));
+  --mermaid-nodeBorder: var(--mermaid-primaryBorderColor);
+  --mermaid-primaryTextColor: var(--text);
+  --mermaid-nodeTextColor: var(--text);
+  --mermaid-textColor: var(--text);
+  --mermaid-titleColor: var(--text);
+  --mermaid-lineColor: var(--muted);
+  --mermaid-arrowheadColor: var(--muted);
+  --mermaid-edgeLabelBackground: var(--panel-solid);
+  --mermaid-flowchartEdgeLabelColor: var(--text);
+  --mermaid-stateEdgeLabelColor: var(--text);
+  --mermaid-erEdgeLabelColor: var(--text);
+  --mermaid-clusterBkg: color-mix(in srgb, var(--text) 4%, transparent);
+  --mermaid-clusterBorder: var(--line-strong);
+  --mermaid-noteBkgColor: color-mix(in srgb, #e8c25a 22%, var(--panel-solid));
+  --mermaid-noteBorderColor: color-mix(in srgb, #e8c25a 60%, var(--panel-solid));
+  --mermaid-noteTextColor: var(--text);
+  --mermaid-rowOdd: var(--panel-solid);
+  --mermaid-erRowOddTextColor: var(--text);
+  --mermaid-erMarkerFill: var(--panel-solid);
+  --mermaid-gridColor: var(--line);
+  --mermaid-pieSectionTextColor: #1d1d22;
+  --mermaid-pieStrokeColor: var(--panel-solid);
+  --mermaid-pieOuterStrokeColor: transparent;
+}
+.rt mermaid-diagram { cursor: pointer; border-radius: 12px; user-select: none; -webkit-user-select: none; }
+.rt mermaid-diagram:hover, .rt mermaid-diagram.editing { box-shadow: 0 0 0 1px var(--line-strong); }
+.cs-prev mermaid-diagram { margin: 0; min-height: 0; max-width: 190px; }
+
+/* the window to write one */
+.rt-mmd { display: flex; flex-direction: column; width: min(560px, calc(100vw - 24px)); max-height: min(620px, calc(100vh - 24px)); padding: 10px 12px 12px; }
+.rt-mmd-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rt-mmd-head select { width: auto; padding: 4px 8px; font-size: 12.5px; }
+.rt-mmd textarea { flex: none; width: 100%; margin-top: 6px; font: 13px/1.5 var(--mono, ui-monospace, monospace); resize: vertical; tab-size: 2; }
+.rt-mmd-prev { flex: 1 1 auto; min-height: 90px; margin: 10px 0; padding: 12px; overflow: auto; border-radius: 10px; background: var(--panel-solid); }
+.rt-mmd-prev mermaid-diagram { margin: 0; }

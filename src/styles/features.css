@@ -134,15 +134,28 @@
 .rt-ico { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .rt-slash { width: 300px; padding: 4px 0 0; display: flex; flex-direction: column; }
 .rt-slash-list { max-height: 320px; overflow-y: auto; padding: 0 5px 5px; }
-.rt-slash-list button, .rt-link button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; text-align: left; }
-.rt-slash-list button.on, .rt-link button.on, .rt-link button:hover { background: var(--btn-bg); }
+.rt-slash-list button, .rt-link-hits button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; text-align: left; }
+.rt-slash-list button.on, .rt-link-hits button.on, .rt-link-hits button:hover { background: var(--btn-bg); }
 .rt-lab { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .rt-lab small { font-size: 11.5px; color: var(--muted); }
 .rt-slash kbd { font-size: 11px; background: none; color: var(--faint); }
 .rt-close { display: flex; justify-content: space-between; align-items: center; padding: 9px 13px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); text-align: left; }
 .rt-close:hover { color: var(--text); }
-.rt-link { width: 320px; padding: 6px; }
-.rt-link input { width: 100%; margin-bottom: 4px; }
+.rt-link { width: 340px; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.rt-link label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.rt-link input { width: 100%; color: var(--text); font-weight: 400; }
+.rt-link .rt-hint { margin: 0; }
+.rt-link-hits { margin: 0 -6px; max-height: 232px; overflow-y: auto; }
+.rt-link-hits .rt-lab, .rt-link-hits small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-link .rt-link-row { display: flex; justify-content: flex-end; gap: 6px; }
+.rt-link .rt-link-row .btn { width: auto; height: 34px; padding: 0 11px; font-size: 13px; }
+/* the card on a link: where it leads, open, change, copy, take away */
+.rt-linkcard { display: flex; align-items: center; max-width: 380px; padding: 4px; }
+.rt-linkcard button { flex: none; height: 30px; min-width: 30px; padding: 0 7px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted); }
+.rt-linkcard button:hover:not(:disabled) { background: var(--btn-bg); color: var(--text); }
+.rt-linkcard .rt-linkcard-to { flex: 0 1 auto; min-width: 0; color: var(--text); }
+.rt-linkcard-to span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-native] .rt-linkcard button { height: 40px; min-width: 40px; }
 .rt-hint { margin: 4px 8px; font-size: 12px; color: var(--muted); }
 .rt-math { width: 360px; padding: 8px 10px 10px; }
 .rt-math textarea { width: 100%; font-family: var(--mono); font-size: 13.5px; resize: vertical; }
@@ -1286,6 +1299,9 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .heads .ph-card { min-height: 118px; }
 .heads .ph-card b, .heads .cs-top b { font-size: 24px; line-height: 1.12; font-weight: 800; letter-spacing: -0.03em; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .heads .ph-card .ph-meta { margin-top: auto; }
+.cs-top small { margin-top: auto; font-size: 12.5px; color: var(--muted); transition: opacity 0.15s; }
+/* the stack is open: the cover is low, and "All n" has the number */
+@media (hover: hover) { .cs-grid.shelf .cstack:is(:hover, :focus-within) .cs-top small { opacity: 0; } }
 /* the quick note keeps a writing area open */
 .ph-fresh.fn.keep.shut { height: 240px; }
 @media (hover: hover) { .ph-fresh.fn.keep.shut:hover { height: 240px; } }

@@ -14,6 +14,7 @@ import type { Dataset, Folder, Item } from '../types';
 import { binOf } from './bin';
 import { uid } from './ids';
 import { videosAsLinks } from './video';
+import { linksByTitle } from './links';
 
 // kept free of lib/notes.ts (it pulls in the file API and the Markdown renderer), so the connector can use this file
 /** = lib/notes.ts COLLECTION_COLORS */
@@ -103,7 +104,7 @@ export function notePlainText(n: Item, o: Pick<ExportOptions, 'title'> = { title
     .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1$2')
     .replace(/~~([^~]+)~~/g, '$1')
     .replace(/<\/?u>/g, '')
-    .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) => a ?? t)
+    .replace(/\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) => a ?? t)
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)')
     .replace(/^```.*$/gm, '')
     .replace(/^---$/gm, '')
@@ -137,7 +138,9 @@ export function collectionPath(folders: Folder[], id: string | null | undefined)
  * each inside their collection's folder (`together` = false), or one file with every note, split by a line.
  * Picture links stay `file:<id>`; the caller rewrites them (`relinkImages`).
  */
-export function exportFiles(notes: Item[], folders: Folder[], o: ExportOptions): ExportFile[] {
+export function exportFiles(picked: Item[], folders: Folder[], o: ExportOptions, all: Item[] = picked): ExportFile[] {
+  // links to pages carry ids inside the app, titles outside
+  const notes = picked.map((n) => (n.content?.includes('[[id:') ? { ...n, content: linksByTitle(n.content, all) } : n));
   const ext = o.format === 'txt' ? 'txt' : 'md';
   const one = (n: Item) =>
     o.format === 'txt'

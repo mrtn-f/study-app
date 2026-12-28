@@ -37,9 +37,12 @@ export function CollectionStack({
   onOpen,
   onOpenNote,
   onDropNote,
+  heads,
   i = 0,
 }: {
   i?: number;
+  /** headlines only: the cover carries the collection's name instead of the newest note, and no name stands below */
+  heads?: boolean;
   c: Folder;
   notes: Item[];
   onOpen: () => void;
@@ -82,7 +85,12 @@ export function CollectionStack({
         {third && <Mini n={third} className="cs-b2" style={{ '--j': 1 } as CSSProperties} onClick={() => onOpenNote(third.id)} />}
         {second && <Mini n={second} className="cs-b1" style={{ '--j': notes.length > 2 ? 0 : 1 } as CSSProperties} onClick={() => onOpenNote(second.id)} />}
         <button className="cs-card cs-top" onClick={onOpen} aria-label={`Open the collection ${c.name}`}>
-          {top ? (
+          {heads ? (
+            <>
+              <b>{c.name}</b>
+              <small>{!top ? 'Empty. Drop notes here' : `${notes.length} note${notes.length === 1 ? '' : 's'}`}</small>
+            </>
+          ) : top ? (
             <>
               <b>{top.title}</b>
               <span>{snippet(top.content, top.title, 260, top.autoTitle) || 'Empty note'}</span>
@@ -92,11 +100,13 @@ export function CollectionStack({
           )}
         </button>
       </div>
-      <button className="cs-label" onClick={onOpen}>
-        <span className="dot" style={{ background: c.color }} />
-        <b>{c.name}</b>
-        <span className="muted">{notes.length}</span>
-      </button>
+      {!heads && (
+        <button className="cs-label" onClick={onOpen}>
+          <span className="dot" style={{ background: c.color }} />
+          <b>{c.name}</b>
+          <span className="muted">{notes.length}</span>
+        </button>
+      )}
       {list && <CollectionList c={c} notes={notes} onClose={() => setList(false)} onPick={(id) => (setList(false), onOpenNote(id))} onOpen={() => (setList(false), onOpen())} />}
     </div>
   );
