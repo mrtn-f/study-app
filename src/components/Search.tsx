@@ -57,8 +57,11 @@ function SearchBox({ onDone }: { onDone: () => void }) {
   const canCreate = q.trim() && !q.trim().startsWith('>') && (filter === 'all' || filter === 'pages');
   // a longer input reads like a question: the last row asks it across the library
   const canAsk = filter === 'all' && !q.trim().startsWith('>') && (q.trim().split(/\s+/).length > 2 || /\S{3}\s*\?$/.test(q));
-  const askAt = hits.length + (canCreate ? 1 : 0);
-  const total = askAt + (canAsk ? 1 : 0);
+  // a question is asked first, anything else becomes a page first
+  const askFirst = canAsk && /\?\s*$/.test(q);
+  const askAt = hits.length + (canCreate && !askFirst ? 1 : 0);
+  const createAt = hits.length + (askFirst ? 1 : 0);
+  const total = hits.length + (canCreate ? 1 : 0) + (canAsk ? 1 : 0);
 
   useEffect(() => {
     setSel(0);
@@ -144,6 +147,27 @@ function SearchBox({ onDone }: { onDone: () => void }) {
   };
 
   let lastGroup = '';
+  const createRow = canCreate && (
+    <button className={sel === createAt ? 'on' : ''} onMouseMove={() => setSel(createAt)} onClick={() => run(undefined)}>
+      <span className="sr-ico">
+        <Icon name="plus" size={16} />
+      </span>
+      <span className="sr-text">
+        <b>Create page “{q.trim()}”</b>
+      </span>
+    </button>
+  );
+  const askRow = canAsk && (
+    <button className={sel === askAt ? 'on' : ''} onMouseMove={() => setSel(askAt)} onClick={runAsk}>
+      <span className="sr-ico">
+        <ClaudeMark size={16} />
+      </span>
+      <span className="sr-text">
+        <b>Ask your library: “{q.trim()}”</b>
+      </span>
+      {sel === askAt && <span className="sr-enter">↵</span>}
+    </button>
+  );
   const results = (
     <div className="sr-list" ref={list} role="listbox">
       {hits.map((h, n) => {
@@ -200,27 +224,8 @@ function SearchBox({ onDone }: { onDone: () => void }) {
           </div>
         );
       })}
-      {canCreate && (
-        <button className={sel === hits.length ? 'on' : ''} onMouseMove={() => setSel(hits.length)} onClick={() => run(undefined)}>
-          <span className="sr-ico">
-            <Icon name="plus" size={16} />
-          </span>
-          <span className="sr-text">
-            <b>Create page “{q.trim()}”</b>
-          </span>
-        </button>
-      )}
-      {canAsk && (
-        <button className={sel === askAt ? 'on' : ''} onMouseMove={() => setSel(askAt)} onClick={runAsk}>
-          <span className="sr-ico">
-            <ClaudeMark size={16} />
-          </span>
-          <span className="sr-text">
-            <b>Ask your library: “{q.trim()}”</b>
-          </span>
-          {sel === askAt && <span className="sr-enter">↵</span>}
-        </button>
-      )}
+      {askFirst ? askRow : createRow}
+      {askFirst ? createRow : askRow}
       {!!q.trim() && pdf.waiting > 0 && filter !== 'actions' && <p className="sr-reading">Still reading {pdf.waiting === 1 ? 'one PDF' : `${pdf.waiting} PDFs`} for the first time…</p>}
       {!total && <p className="sr-empty">Nothing found{filter !== 'all' ? ` in ${FILTERS.find((f) => f.id === filter)!.label}` : ''}.</p>}
     </div>

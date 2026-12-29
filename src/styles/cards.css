@@ -705,7 +705,8 @@ mark.hl-purple {
 .card-view.large :is(.cv-front, .cv-answer) p { margin: 0; }
 .card-view.large > .cv-answer > .md { font-size: inherit; line-height: inherit; }
 /* the button that turns a card in a review: as wide as the card's text, at its lower edge, close to where the ratings appear */
-.review-stage .card-view:not(.compact) > .cv-reveal {
+.review-stage .card-view:not(.compact) > .cv-reveal,
+.review-stage .card-view:not(.compact) > .cv-hp-slot > .cv-reveal {
   align-self: stretch;
   justify-content: center;
   width: 100%;

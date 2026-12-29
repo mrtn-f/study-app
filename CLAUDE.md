@@ -1,7 +1,8 @@
 # MyStudy — file map
 
 React 18 + TS + Vite, no UI libraries. Find code with this map instead of exploring; behaviour details per feature
-are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and FEATURES.md with every change.**
+are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and FEATURES.md with every change**
+(`tests/map.test.ts` fails when a source file is missing here or a file named here is gone).
 
 ## Commands
 
@@ -10,7 +11,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Dev / preview | `npm run dev` → :5183, `npm run preview` → :4183 (fixed ports) |
 | Check | `npx tsc --noEmit -p .`, `npm test` (vitest, `tests/`), `npm run build` |
 | Browser demo (no server) | `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API; previews start in Espresso) |
-| Mac app (Electron) | `npm run app:release` (build + install to /Applications; run on the Mac), `app:dev` = dev window. `docs/MACOS_APP.md` |
+| Mac app (Electron) | `npm run app:release` (build + install to /Applications with `scripts/install-app.sh`; run on the Mac), `app:dev` = dev window. `docs/MACOS_APP.md` |
 | iPad / iPhone (Capacitor) | `npm run ios:open` → Xcode ▶; `ios:preview` = native build in a browser (:5184). `docs/IOS_APP.md` |
 | Connector bundle | `npm run build:mcp` → `mcp/study-mcp.mjs` (+ `sql-wasm.wasm`) |
 | Azure backend | `npm run azure:deploy` (`azure/functions/src/index.ts`) |
@@ -42,7 +43,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Types | `src/types.ts` |
 | Store (load / save / rev polling / 409 / normalise / demo) | `src/store.tsx` |
 | Local API (Vite middleware + Mac app) | `server/api.ts` (`ownPage`: who may call it), `server/store.ts` (file I/O, lock, damaged file, daily copies, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
-| Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/ids.ts` |
+| Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/pickFiles.ts` (the system's file window), `src/lib/ids.ts` |
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
 | Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts` (`SCALE_SETS` = 203 placeholder sets), `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
 | Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts` (+ `mergeText.ts`, also used by the store on 409), `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |

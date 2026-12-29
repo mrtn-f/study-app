@@ -19,7 +19,7 @@
 .cv-hp-slot { display: grid; justify-items: center; align-items: center; width: 100%; }
 .cv-hp-slot > * { grid-area: 1 / 1; }
 .cv-hp-slot > .gone { visibility: hidden; }
-.cv-hp-slot > .cv-reveal { margin: 0; }
+.card-view .cv-hp-slot.cv-hp-slot > .cv-reveal { margin: 0; }
 .card-view .cv-hp-slot > .cv-answer { width: 100%; margin: 0; padding-top: 0; padding-bottom: 0; border-top: 0; min-height: 0; text-align: center; }
 /* narrow cards give the picture their width */
 @media (max-width: 760px) { .card-view:not(.compact):has(> .hp-pic) { padding-left: 10px; padding-right: 10px; } }
