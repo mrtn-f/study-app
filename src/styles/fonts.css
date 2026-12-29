@@ -1,0 +1,5 @@
+/* The designs' fonts are part of the app (npm packages @fontsource…), so they are there without a connection too. */
+@import '@fontsource-variable/outfit';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/archivo-black';

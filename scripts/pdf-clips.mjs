@@ -28,7 +28,7 @@ const browser = await chromium.launch();
 
 /** only the PDF view is in the picture, with a mouse pointer drawn in */
 const LOOK = `
-  .demo-bar, .view-toolbar, .ws-docs, .backup-nudge, .toasts, .cm-side { display: none !important; }
+  .demo-bar, .view-toolbar, .ws-docs, .toasts, .cm-side { display: none !important; }
   .pdf-view { position: fixed !important; inset: 0; z-index: 40; background: var(--stage-bg, #1c1a18); }
   *:has(> .pdf-view), *:has(.pdf-view) { transform: none !important; filter: none !important; backdrop-filter: none !important; contain: none !important; will-change: auto !important; }
   #ptr { position: fixed; left: 0; top: 0; z-index: 99999; pointer-events: none; width: 26px; height: 26px; }

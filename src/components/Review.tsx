@@ -2,11 +2,12 @@
  * A review session: today's queue of one set ('' = all sets). After answering, rate the card (Again / Hard / Good /
  * Easy, keys 1–4; for MC / gap / TF the matching rating is suggested). "Again" brings the card back in this session.
  * When the queue is empty and a MyCalendar habit is chosen in Settings, it gets ticked.
+ * Undo (⌘Z) takes back the ratings of this session one by one: the card is as it was before and shows its answer again.
  * The pencil edits the card in place. On iPhone / iPad a tap below an unturned basic card turns it too.
  * Touch: once answered, swipe the card left for Again or right for Good (it follows the finger and flies out).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Card, CardSource, ReviewLog } from '../types';
+import type { Card, CardSource, ReviewLog, Srs } from '../types';
 import { useStore } from '../store';
 import { queueFor } from '../lib/derived';
 import { scopeTitle } from '../lib/supersets';
@@ -18,7 +19,7 @@ import { AskAround, AskButton } from './AskClaude';
 import { Icon } from './Icon';
 import { Liquid } from './Liquid';
 import { CardForm } from './Workshop';
-import { EDIT_CARD_EVENT } from '../lib/commands';
+import { EDIT_CARD_EVENT, UNDO_RATING_EVENT } from '../lib/commands';
 import { NATIVE } from '../native/platform';
 import { openStudyOptions } from './StudyOptions';
 import { useNav } from '../nav';
@@ -29,6 +30,18 @@ const GRADES: { g: Grade; label: string; cls: string }[] = [
   { g: 3, label: 'Good', cls: 'good' },
   { g: 4, label: 'Easy', cls: 'easy' },
 ];
+
+/** one rating of this session with everything needed to take it back */
+interface Rated {
+  card: string;
+  grade: Grade;
+  srs: Srs;
+  at: number;
+  queue: string[];
+  pos: number;
+  stats: { done: number; right: number; again: number };
+  outcome: Outcome;
+}
 
 /** what a session shows right now (design C's column beside the card) */
 export interface ReviewStep {
@@ -60,6 +73,10 @@ export function Review({
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [stats, setStats] = useState({ done: 0, right: 0, again: 0 });
   const [ticked, setTicked] = useState<string | null>(null);
+  /** the ratings given here, newest last: what each one replaced */
+  const [rated, setRated] = useState<Rated[]>([]);
+  /** the card an undo brought back, and how it had been answered */
+  const [back, setBack] = useState<{ pos: number; outcome: Outcome } | null>(null);
   const firstSeen = useRef(new Map<string, boolean>());
 
   const card: Card | undefined = data.cards.find((c) => c.id === queue[pos]);
@@ -84,7 +101,8 @@ export function Review({
     }
   }, [card, update]);
 
-  useEffect(() => (setOutcome(null), setEditing(false)), [pos, queue]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => (setOutcome(back?.pos === pos ? back.outcome : null), setEditing(false)), [pos, queue]);
 
   const answered = !!outcome;
   useEffect(() => {
@@ -94,14 +112,32 @@ export function Review({
   }, [card?.id, answered, queue, pos]);
 
   const rate = (g: Grade) => {
-    if (!card) return;
+    if (!card || !outcome) return;
     const now = Date.now();
     const srs = scheduleCard(data, card, g, now);
     const log: ReviewLog = { cardId: card.id, deckId: card.deckId, at: now, grade: g };
     update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, srs } : c)), reviews: [...d.reviews, log] }));
+    setRated((r) => [...r, { card: card.id, grade: g, srs: card.srs, at: now, queue, pos, stats, outcome }]);
+    setBack(null);
     setStats((s) => ({ done: s.done + 1, right: s.right + (g >= 3 ? 1 : 0), again: s.again + (g === 1 ? 1 : 0) }));
     if (g === 1 || srs.due - now < 15 * 60_000) setQueue((q) => [...q, card.id]);
     setPos((p) => p + 1);
+  };
+
+  const undo = () => {
+    const r = rated[rated.length - 1];
+    if (!r) return;
+    update((d) => ({
+      ...d,
+      // rated again on another device since then: that rating stays
+      cards: d.cards.map((c) => (c.id === r.card && c.srs.last === r.at ? { ...c, srs: r.srs } : c)),
+      reviews: d.reviews.filter((x) => !(x.cardId === r.card && x.at === r.at)),
+    }));
+    setRated(rated.slice(0, -1));
+    setBack({ pos: r.pos, outcome: r.outcome });
+    setQueue(r.queue);
+    setPos(r.pos);
+    setStats(r.stats);
   };
 
   const finished = pos >= queue.length;
@@ -119,6 +155,12 @@ export function Review({
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (editing || (e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        if (!rated.length) return;
+        e.preventDefault();
+        return undo();
+      }
+      if (e.metaKey || e.ctrlKey) return;
       if (outcome && ['1', '2', '3', '4'].includes(e.key)) {
         e.preventDefault();
         rate(Number(e.key) as Grade);
@@ -140,6 +182,16 @@ export function Review({
     window.addEventListener(EDIT_CARD_EVENT, toggleEdit);
     return () => window.removeEventListener(EDIT_CARD_EVENT, toggleEdit);
   });
+
+  useEffect(() => {
+    window.addEventListener(UNDO_RATING_EVENT, undo);
+    return () => window.removeEventListener(UNDO_RATING_EVENT, undo);
+  });
+  const undoButton = rated.length > 0 && !editing && (
+    <button className="review-undo" onClick={undo} title="Take back the last rating (⌘Z)">
+      <Icon name="undo" size={14} /> Undo “{GRADES[rated[rated.length - 1].grade - 1].label}”
+    </button>
+  );
 
   // iPhone / iPad: a tap anywhere below the card turns it
   const tapBelow = (e: React.MouseEvent) => {
@@ -210,6 +262,7 @@ export function Review({
           </p>
           {ticked && <p className="ok-note">✓ {ticked}</p>}
           <div className="cv-row">
+            {undoButton}
             <button
               className="btn"
               onClick={() => {
@@ -217,6 +270,8 @@ export function Review({
                 setPos(0);
                 setStats({ done: 0, right: 0, again: 0 });
                 setTicked(null);
+                setRated([]);
+                setBack(null);
               }}
             >
               Check again
@@ -247,6 +302,7 @@ export function Review({
             {stats.done} done, {left} left
           </span>
           <span className="flex1" />
+          {undoButton}
           <button className={`icon-btn ${editing ? 'on' : ''}`} onClick={toggleEdit} aria-label="Edit this card" title="Edit this card" aria-pressed={editing}>
             <Icon name="edit" size={16} />
           </button>
@@ -268,6 +324,7 @@ export function Review({
           {scopeName && !deck ? `${scopeName} · ` : ''}
           {deck?.title ?? data.decks.find((d) => d.id === card.deckId)?.title}
         </span>
+        {undoButton}
         <span className="review-left">{left} left</span>
         <button className={`icon-btn ${editing ? 'on' : ''}`} onClick={toggleEdit} aria-label="Edit this card" title="Edit this card" aria-pressed={editing}>
           <Icon name="edit" size={16} />
@@ -298,6 +355,7 @@ export function Review({
               key={card.id + pos}
               card={asked}
               animate={animate}
+              answered={back?.pos === pos ? back.outcome : undefined}
               onAnswered={setOutcome}
               onSource={onSource}
               onWiki={onWiki}

@@ -612,7 +612,7 @@
   box-shadow: 0 0 0 3px var(--bad);
   border-radius: var(--card-radius);
 }
-:root[data-native] .grade kbd {
+:root[data-native] :is(.grade, .card-view) kbd {
   display: none;
 }
 /* the iPhone: four big buttons in thumb reach at the bottom */

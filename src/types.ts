@@ -577,13 +577,16 @@ export interface Dataset {
 /** one deleted thing with everything that went with it (a folder takes its sub-folders, files and sets) */
 export interface BinEntry {
   id: string;
-  kind: 'item' | 'folder' | 'deck';
+  kind: 'item' | 'folder' | 'deck' | 'quiz';
   title: string;
   deletedAt: number;
   folders: Folder[];
   items: Item[];
   decks: Deck[];
   cards: Card[];
+  /** kind 'quiz': the quiz with its results */
+  quizSets?: QuizSet[];
+  quizzes?: QuizResult[];
 }
 
 export const emptyDataset = (): Dataset => ({

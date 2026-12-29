@@ -128,15 +128,12 @@ export function quizUpdate(d: Dataset, a: QuizChange): Out {
   };
 }
 
-/** like the app's Delete: the quiz and its results go for good (quizzes have no Bin) */
+/** like the app's Delete: the quiz goes to the Bin with its results */
 export function quizDelete(d: Dataset, ref: string): Out {
   const { hit: z, err } = pick(d.quizSets, ref, (x) => x.title, 'quiz');
   if (!z) return { d, msg: err! };
-  const n = d.quizzes.filter((q) => q.quizId === z.id).length;
-  return {
-    d: { ...d, quizSets: d.quizSets.filter((x) => x.id !== z.id), quizzes: d.quizzes.filter((q) => q.quizId !== z.id) },
-    msg: `Quiz "${z.title}" deleted with ${n} result(s).`,
-  };
+  const r = binOf(d, 'quiz', z.id);
+  return { d: r.data, msg: `Quiz "${z.title}" moved to the Bin with ${r.data.bin[0].quizzes!.length} result(s) (${r.entryId}); restorable for 14 days.` };
 }
 
 /* ------------------------------------------------------------------------------------------------ Notes section */
@@ -284,7 +281,7 @@ export type BinKind = 'note' | 'file' | 'folder' | 'set';
 export function binList(d: Dataset, now = Date.now()): string {
   if (!d.bin.length) return 'The Bin is empty.';
   const what = (e: BinEntry) =>
-    e.kind === 'deck' ? `set, ${e.cards.length} cards` : e.kind === 'folder' ? `folder with ${e.items.length} item(s), ${e.decks.length} set(s)` : e.items[0]?.space === 'pages' ? 'note (Notes section)' : (e.items[0]?.kind ?? 'item');
+    e.kind === 'deck' ? `set, ${e.cards.length} cards` : e.kind === 'quiz' ? `quiz, ${e.quizSets?.[0]?.questions.length ?? 0} questions, ${e.quizzes?.length ?? 0} result(s)` : e.kind === 'folder' ? `folder with ${e.items.length} item(s), ${e.decks.length} set(s)` : e.items[0]?.space === 'pages' ? 'note (Notes section)' : (e.items[0]?.kind ?? 'item');
   return [
     `# Bin (${d.bin.length}) — entries are removed for good after 14 days`,
     ...d.bin.map((e) => `- ${e.title} (${e.id}) · ${what(e)} · deleted ${new Date(e.deletedAt).toISOString().slice(0, 10)} · ${daysLeft(e, now)} day(s) left`),

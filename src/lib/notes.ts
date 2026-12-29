@@ -15,6 +15,7 @@ import { DEMO } from '../demo';
 import { setImageResolver } from './markdown';
 import { stripLineGens } from './lineGen';
 import { stripDiagrams } from './mermaidMd';
+import { mathToText } from './texText';
 
 export const UNTITLED = 'Untitled note';
 export const isNote = (i: Item) => i.space === 'pages';
@@ -45,13 +46,20 @@ export function titleFrom(md: string): string {
   const line = stripDiagrams(stripLineGens(md)).split('\n').find((l) => !blankLine(l) && !/^!\[/.test(l.trim()));
   if (!line) return UNTITLED;
   const todo = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s*(.*)$/.exec(line);
-  const text = hideEscapes(todo ? todo[1] : line)
+  const text = hideEscapes(mathToText(todo ? todo[1] : line))
     .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)*/, '')
     .replace(/&nbsp;/g, ' ')
-    .replace(/[=*_`$]/g, '');
+    .replace(/[=*_`]/g, '');
   const t = showEscapes(text).replace(/\s+/g, ' ').trim();
   return (todo ? `todo: ${t}`.trim() : t).slice(0, 60) || UNTITLED;
 }
+
+/** titles taken from the text by an older version still show a formula's code ("Why is \\det(A - …"): taken again */
+export const freshTitle = (i: Item): Item => {
+  if (!i.autoTitle || !i.title.includes('\\') || !i.content) return i;
+  const title = titleFrom(i.content);
+  return title === i.title ? i : { ...i, title };
+};
 
 /** text pasted into a title: its first line is the title, the lines after it start the text (null = one line) */
 export function splitPastedTitle(text: string): { first: string; rest: string } | null {
@@ -66,12 +74,11 @@ export function splitPastedTitle(text: string): { first: string; rest: string } 
 /** text of a note for previews: no title line, no Markdown marks */
 export function snippet(md = '', title = '', len = 160, auto = false): string {
   return showEscapes(
-    hideEscapes(stripDiagrams(stripLineGens(splitTitleLine(md, title, auto).body)))
+    hideEscapes(mathToText(stripDiagrams(stripLineGens(splitTitleLine(md, title, auto).body))))
       .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
       .replace(/&nbsp;/g, ' ')
       .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')
       .replace(/^#{1,6}\s+/gm, '')
-      .replace(/\$\$?([^$]*)\$\$?/g, '$1')
       .replace(/==(?:\{\w+\})?/g, '')
       .replace(/[#>*_`[\]]/g, ''),
   )

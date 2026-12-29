@@ -23,6 +23,7 @@ import { settingsFrom } from './lib/themes';
 import { api } from './lib/api';
 import { demoDataset, demoState } from './lib/demoData';
 import { purgeBin } from './lib/bin';
+import { freshTitle } from './lib/notes';
 import { expirePages } from './lib/spaces';
 import { changedUi, keepUi } from './lib/deviceState';
 import { changesOf, merge3 } from './lib/merge';
@@ -67,7 +68,7 @@ function normalise(d: Partial<Dataset> | undefined): Dataset {
       return { ...s, ui: confirmDefault(s.ui, !!(d.items?.length || d.decks?.length)) };
     })(),
     folders: d.folders ?? [],
-    items: (d.items ?? []).map(migratePictureAsks),
+    items: (d.items ?? []).map(migratePictureAsks).map(freshTitle),
     decks: d.decks ?? [],
     deckGroups: d.deckGroups ?? [],
     quizSets: d.quizSets ?? [],

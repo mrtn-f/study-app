@@ -1,5 +1,5 @@
 /*
- * The Bin: deleting a page, file, folder or set moves it here with everything that belongs to it. Entries are
+ * The Bin: deleting a page, file, folder, set or quiz moves it here with everything that belongs to it. Entries are
  * restored as they were (into their old folder when it still exists) or removed for good after BIN_DAYS days
  * (purgeBin runs whenever the dataset is loaded) or when the Bin is emptied.
  * Binary files (PDFs, images) of purged items are cleaned up by the server (gcFiles in server/store.ts).
@@ -40,6 +40,11 @@ export function binOf(d: Dataset, kind: BinEntry['kind'], id: string, now = Date
     if (!deck) return { data: d, entryId: '' };
     entry = { id: entryId, kind, title: deck.title, deletedAt: now, folders: [], items: [], decks: [deck], cards: d.cards.filter((c) => c.deckId === id) };
     rest = { ...d, decks: d.decks.filter((k) => k.id !== id), cards: d.cards.filter((c) => c.deckId !== id) };
+  } else if (kind === 'quiz') {
+    const quiz = d.quizSets.find((z) => z.id === id);
+    if (!quiz) return { data: d, entryId: '' };
+    entry = { id: entryId, kind, title: quiz.title, deletedAt: now, folders: [], items: [], decks: [], cards: [], quizSets: [quiz], quizzes: d.quizzes.filter((q) => q.quizId === id) };
+    rest = { ...d, quizSets: d.quizSets.filter((z) => z.id !== id), quizzes: d.quizzes.filter((q) => q.quizId !== id) };
   } else {
     const folder = d.folders.find((f) => f.id === id);
     if (!folder) return { data: d, entryId: '' };
@@ -81,6 +86,7 @@ export function restoreOf(d: Dataset, entryId: string): Dataset {
     items: [...d.items, ...e.items.map(fix)],
     decks: [...d.decks, ...e.decks.map(fix)],
     cards: [...d.cards, ...e.cards],
+    ...(e.quizSets && { quizSets: [...d.quizSets, ...e.quizSets.map(fix)], quizzes: [...d.quizzes, ...(e.quizzes ?? [])] }),
     bin: d.bin.filter((x) => x.id !== entryId),
   };
 }

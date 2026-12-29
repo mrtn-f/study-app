@@ -8,8 +8,8 @@
 
 :root,
 :root[data-design='dusk'] {
-  --font: 'Outfit', system-ui, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font: 'Outfit Variable', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --stage-radius: 30px;
   --card-radius: 22px;
   --btn-radius: 999px;

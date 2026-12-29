@@ -19,7 +19,6 @@
 
 /* ------------------------------------------------------------------ the head */
 .flashcards > .page-head { align-items: center; padding-bottom: 14px; }
-.flashcards > .page-head h1 { font-size: clamp(38px, 4vw, 56px); line-height: 1; font-weight: 800; letter-spacing: -0.04em; }
 .flashcards > .page-head .btn { white-space: nowrap; }
 
 /* ------------------------------------------------------------------ the bar over the sets: folders, search, piles / list, + */

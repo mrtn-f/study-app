@@ -1,6 +1,6 @@
 /*
- * Local backups: once a month the app asks for one (a card at the bottom right: Back up now · Later · Skip this
- * month). The dialog backs up to the default folder, a connected drive or any folder you type (server/backup.ts).
+ * Local backups: once a month Home shows one line about it (BackupLine: Back up now · In a week · Skip this month), never a window
+ * over the page. The dialog backs up to the default folder, a connected drive or any folder you type (server/backup.ts).
  * State in settings.ui: backup.last (time of the last backup), backup.since (first start, so a new user isn't asked
  * on day one), backup.snooze (asked again after this time), backup.skipped (YYYY-MM), backup.dir, backup.remind ('0' = off).
  * Restore (Settings → Backups → Restore…, ⌘K "Restore from a backup"): RestoreDialog lists the backups the server
@@ -32,7 +32,6 @@ export function BackupHost() {
   const { ui, setUi } = useUi();
   const [dialog, setDialog] = useState(false);
   const [restore, setRestore] = useState(false);
-  const [later, setLater] = useState(false);
   useEffect(() => {
     if (!ui['backup.since']) setUi('backup.since', String(Date.now()));
     const open = () => setDialog(true);
@@ -45,46 +44,33 @@ export function BackupHost() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const { demo } = useStore();
-  const due = !demo && backupDue(ui); // no nudge while demo mode shows sample data
   return (
     <>
-      {due && !dialog && (
-        <div className="backup-nudge" role="dialog" aria-label="Monthly backup">
-          <span className="bn-ico">
-            <Icon name="download" size={18} />
-          </span>
-          <div>
-            <b>Time for your monthly backup</b>
-            <p>Copy your pages, PDFs and cards to a folder or an external drive.</p>
-            <div className="bn-acts">
-              <button className="btn primary small" onClick={() => setDialog(true)}>
-                Back up now
-              </button>
-              {later ? (
-                <>
-                  <button className="btn ghost small" onClick={() => setUi('backup.snooze', String(Date.now() + DAY))}>
-                    Tomorrow
-                  </button>
-                  <button className="btn ghost small" onClick={() => setUi('backup.snooze', String(Date.now() + 7 * DAY))}>
-                    In a week
-                  </button>
-                </>
-              ) : (
-                <button className="btn ghost small" onClick={() => setLater(true)}>
-                  Remind me later
-                </button>
-              )}
-              <button className="btn ghost small" onClick={() => setUi('backup.skipped', month())}>
-                Skip this month
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       {dialog && <BackupDialog onClose={() => setDialog(false)} />}
       {restore && <RestoreDialog onClose={() => setRestore(false)} />}
     </>
+  );
+}
+
+/** the monthly reminder: a line on Home (pages/Home.tsx) */
+export function BackupLine() {
+  const { ui, setUi } = useUi();
+  const { demo } = useStore();
+  if (demo || !backupDue(ui)) return null; // no reminder while demo mode shows sample data
+  return (
+    <div className="backup-line" role="status">
+      <Icon name="download" size={16} />
+      <span>Time for your monthly backup</span>
+      <button className="link" onClick={openBackupDialog}>
+        Back up now
+      </button>
+      <button className="link quiet" onClick={() => setUi('backup.snooze', String(Date.now() + 7 * DAY))}>
+        In a week
+      </button>
+      <button className="link quiet" onClick={() => setUi('backup.skipped', month())}>
+        Skip this month
+      </button>
+    </div>
   );
 }
 

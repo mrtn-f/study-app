@@ -181,8 +181,8 @@ importing Card Markdown with such lines saves them on the cards again. Don't inv
 the user asks (write them as @ask / @answer lines in Card Markdown).
 
 Deleting: bin_move puts a note, file, folder / collection or set into the Bin (restorable in the app or with
-bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete removes a quiz and its
-results for good (quizzes have no Bin), so ask the user first and pass confirm: true only after they said yes. Emptying
+bin_restore for 14 days; bin_list shows it). Only delete what the user asked to delete. quiz_delete does the
+same with a quiz and its results: ask the user first and pass confirm: true only after they said yes. Emptying
 the Bin is only possible in the app.
 
 While the user types in the app, signs are corrected after a space (!= → ≠, <= → ≤, >= → ≥, ~= → ≈, +- → ±, -> → →, => → ⇒,
@@ -876,8 +876,8 @@ server.registerTool(
 server.registerTool(
   'quiz_delete',
   {
-    description: 'Delete a quiz and all its results for good (quizzes do not go to the Bin). Ask the user first; pass confirm: true only after they agreed.',
-    inputSchema: { quiz: z.string().describe('Title or id'), confirm: z.boolean().describe('true = the user agreed to delete it for good') },
+    description: 'Move a quiz and all its results to the Bin (restorable for 14 days, bin_restore). Ask the user first; pass confirm: true only after they agreed.',
+    inputSchema: { quiz: z.string().describe('Title or id'), confirm: z.boolean().describe('true = the user agreed to delete it') },
   },
   async (a) => (a.confirm ? change((d) => quizDelete(d, a.quiz)) : text('Not deleted: ask the user first, then call again with confirm: true.')),
 );
@@ -1014,7 +1014,7 @@ server.registerTool(
   },
 );
 
-server.registerTool('bin_list', { description: 'List what is in the Bin (deleted notes, files, folders, collections and sets) and how many days each has left before it is gone for good.', inputSchema: {} }, async () => text(binList(readData())));
+server.registerTool('bin_list', { description: 'List what is in the Bin (deleted notes, files, folders, collections, sets and quizzes) and how many days each has left before it is gone for good.', inputSchema: {} }, async () => text(binList(readData())));
 
 server.registerTool(
   'bin_move',

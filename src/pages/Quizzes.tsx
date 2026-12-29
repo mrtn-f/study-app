@@ -23,6 +23,7 @@ import { timeAgo } from '../lib/actions';
 import { CardWheel, type WheelItem, type WheelNode } from '../components/CardWheel';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { confirmDialog } from '../components/Confirm';
+import { BIN_DAYS, moveToBin, restore } from '../lib/bin';
 import { Icon } from '../components/Icon';
 import { Marks } from '../components/Quiz';
 import { toast } from '../components/Toast';
@@ -78,9 +79,11 @@ export function QuizzesHome({ start }: { start: (s: Session) => void }) {
     setMenu({ ...(e.type === 'contextmenu' ? { x: e.clientX, y: e.clientY } : { x: Math.max(8, r.right - 200), y: r.bottom + 6 }), items: items.filter((m): m is MenuItem => !!m) });
   };
   const remove = (z: QuizSet) =>
-    void confirmDialog({ title: `Delete the quiz “${z.title}”?`, body: 'Its results are deleted too.', ok: 'Delete', danger: true }).then(
-      (ok) => ok && update((d) => ({ ...d, quizSets: d.quizSets.filter((x) => x.id !== z.id), quizzes: d.quizzes.filter((q) => q.quizId !== z.id) })),
-    );
+    void confirmDialog({ title: `Delete the quiz “${z.title}”?`, body: `The quiz and its results go to the Bin for ${BIN_DAYS} days.`, ok: 'Delete', danger: true }).then((ok) => {
+      if (!ok) return;
+      const entry = moveToBin(update, 'quiz', z.id);
+      toast(`“${z.title}” is in the Bin`, { label: 'Undo', run: () => restore(update, entry) });
+    });
   const itemsFor = (z: QuizSet): MenuItem[] => [
     { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('quiz', `qz:${z.id}`, { where: 'right' }) },
     ...z.sourceItemIds
