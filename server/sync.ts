@@ -11,6 +11,8 @@
  *   only cloud changed  → download and write the local file (local rev + 1, so open apps reload within 2.5 s)
  *   both changed        → merged item by item (src/lib/merge.ts), written locally and uploaded; the pre-merge local
  *                         file is kept in data/conflicts/
+ *   everything gone here at once without the Bin, or restored after the data file was damaged → never sent as a
+ *                         deletion: both sides are combined again (`recover`)
  *   interface state     → stays on this Mac (src/lib/deviceState.ts): uploads are `cloudCopy`, downloads get this
  *                         device's design, theme and `settings.ui` back (`withDevice`)
  *   files (PDFs …)      → uploaded once when an item references them; whether they are also kept here follows the
@@ -30,8 +32,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { APP_SUPPORT_DIR, DATA_DIR, DATA_FILE } from './paths';
-import { filePath, saveFile, saveThumb, thumbPath, update } from './store';
-import { merge3 } from '../src/lib/merge';
+import { dataTrouble, filePath, keepDaily, putFile, saveFile, saveThumb, thumbPath, update, withLock } from './store';
+import { emptied, merge3 } from '../src/lib/merge';
 import { fileIdsOf } from '../src/lib/files';
 import { crossDeviceOn, downloadMode, planFiles, storageCounts, storageMode, thumbFiles, thumbId, type DownloadMode, type StorageMode } from '../src/lib/storageModes';
 import { cloudCopy, sameContent, withDevice } from '../src/lib/deviceState';
@@ -68,6 +70,8 @@ interface State {
   noThumb?: Record<string, number>;
   /** the next first round takes the cloud copy instead of merging */
   takeRemote?: boolean;
+  /** the next round combines both sides without the last synced version (the local file was damaged or lost) */
+  recover?: boolean;
   /** not the owner and cross-device sync is off */
   paused?: boolean;
 }
@@ -117,6 +121,14 @@ export function saveSyncConf(patch: Partial<Conf> & { takeRemote?: boolean }) {
  *  every device learns it through the normal sync */
 export function setCrossDevice(on: boolean) {
   update((d) => ({ ...d, syncShared: { crossDevice: on, changedAt: Date.now(), by: hostname().replace(/\.local$/, '') } }));
+  void kick();
+}
+
+/** the data file was damaged and a copy was restored: what the cloud has since then comes back instead of being
+ *  overwritten by the older copy */
+export function syncAfterRecovery() {
+  state = { used: state.used, uploaded: state.uploaded, recover: true };
+  saveState();
   void kick();
 }
 
@@ -298,17 +310,20 @@ async function roundNow(log: (m: string) => void, force = false) {
     }
   };
   const saveBase = (doc: Doc) => writeAtomic(BASE_FILE, JSON.stringify(cloudCopy(doc)));
-  const writeLocal = (doc: Doc, expect: number | null) => {
-    const cur = readLocal();
-    if (expect !== null && cur && cur.rev !== expect) return false;
-    const rev = (cur?.rev ?? 0) + 1;
-    // the cloud's content with this Mac's own interface state (sidebars, theme, …) kept
-    writeAtomic(DATA_FILE, JSON.stringify({ ...withDevice(doc, cur?.doc), rev }, null, 1));
-    state.local = rev;
-    state.remote = Number(doc.rev ?? 0);
-    saveBase(doc);
-    return true;
-  };
+  /** `expect`: the local rev this was worked out from; saved in between → not written, the next round merges */
+  const writeLocal = (doc: Doc, expect: number | null) =>
+    withLock(() => {
+      const cur = readLocal();
+      if ((cur?.rev ?? null) !== expect) return false;
+      const rev = (cur?.rev ?? 0) + 1;
+      keepDaily((cur?.doc ?? null) as Parameters<typeof keepDaily>[0]);
+      // the cloud's content with this Mac's own interface state (sidebars, theme, …) kept
+      putFile(JSON.stringify({ ...withDevice(doc, cur?.doc), rev }, null, 1));
+      state.local = rev;
+      state.remote = Number(doc.rev ?? 0);
+      saveBase(doc);
+      return true;
+    });
   const fileIds = (d: Doc) => fileIdsOf(d as Parameters<typeof fileIdsOf>[0]); // notebook pages' files too
 
   const pushFiles = async (doc: Doc) => {
@@ -386,18 +401,27 @@ async function roundNow(log: (m: string) => void, force = false) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, `study-data-${new Date().toISOString().replace(/[:.]/g, '-')}.json`), raw);
   };
-  const conflict = async (L: { raw: string; doc: Doc }, remote: Doc) => {
+  const conflict = async (L: { rev: number; raw: string; doc: Doc }, remote: Doc) => {
     keepCopy(L.raw);
-    const B = readJSON<Doc>(BASE_FILE);
-    const merged = merge3(B ? cloudCopy(B) : undefined, cloudCopy(L.doc), cloudCopy(remote)) as Doc;
-    writeLocal({ ...merged, rev: remote.rev }, null);
+    const B = state.recover ? null : readJSON<Doc>(BASE_FILE);
+    const merged = merge3(B ? cloudCopy(B) : undefined, cloudCopy(L.doc), cloudCopy(remote), { tieRemote: state.recover }) as Doc;
+    if (!writeLocal({ ...merged, rev: remote.rev }, L.rev)) return;
+    // the cloud still has `remote`: that is what the next comparison starts from
+    saveBase(remote);
+    state.local = -1; // not uploaded yet; stays "changed here" when the upload fails or someone else was faster
+    state.recover = undefined;
     log('[sync] changed here and in the cloud — merged both');
     const now = readLocal();
     if (now) await push(now);
   };
 
   try {
+    if (dataTrouble()) return; // damaged or gone: wait until it is restored (components/DataTrouble.tsx)
     const L = readLocal();
+    if (L && state.local !== undefined && L.rev !== state.local && emptied(L.doc, readJSON<Doc>(BASE_FILE))) {
+      log('[sync] the library here is suddenly empty: taking everything from the cloud again');
+      state = { used: state.used, uploaded: state.uploaded, recover: true };
+    }
     const first = state.local === undefined || state.remote === undefined;
     const localChanged = !!L && (first || L.rev !== state.local);
     const since = Date.now() - lastRemote;
@@ -416,7 +440,7 @@ async function roundNow(log: (m: string) => void, force = false) {
         if (remote && L && state.takeRemote) {
           // joining: this device takes the cloud copy (its own is kept in data/conflicts/)
           keepCopy(L.raw);
-          writeLocal(remote, null);
+          if (!writeLocal(remote, L.rev)) return;
           log('[sync] took the data from the cloud');
         } else if (remote && !L) writeLocal(remote, null);
         else if (remote && L && same(L.doc, remote)) {

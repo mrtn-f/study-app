@@ -14,6 +14,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | iPad / iPhone (Capacitor) | `npm run ios:open` → Xcode ▶; `ios:preview` = native build in a browser (:5184). `docs/IOS_APP.md` |
 | Connector bundle | `npm run build:mcp` → `mcp/study-mcp.mjs` (+ `sql-wasm.wasm`) |
 | Azure backend | `npm run azure:deploy` (`azure/functions/src/index.ts`) |
+| Prove saving is safe | `node scripts/check-saving.mjs [checkout] [--electron]` (needs Playwright) after changes to store, merge, sync or API |
 | App icons | `node scripts/app-icons.mjs` after adding / changing a logo |
 
 ## Rules (always)
@@ -40,16 +41,16 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Entry, shells per design, hosts | `src/main.tsx`, `src/App.tsx`, `src/nav.tsx` (page nav, `lastOther`, view transitions) |
 | Types | `src/types.ts` |
 | Store (load / save / rev polling / 409 / normalise / demo) | `src/store.tsx` |
-| Local API (Vite middleware + Mac app) | `server/api.ts`, `server/store.ts` (file I/O, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
+| Local API (Vite middleware + Mac app) | `server/api.ts` (`ownPage`: who may call it), `server/store.ts` (file I/O, lock, damaged file, daily copies, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
 | Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/ids.ts` |
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
 | Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts` (`SCALE_SETS` = 203 placeholder sets), `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
-| Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts`, `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |
+| Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts` (+ `mergeText.ts`, also used by the store on 409), `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |
 | Bin | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
-| Backups + restore | `server/backup.ts`, `src/components/Backup.tsx` |
+| Backups + restore | `server/backup.ts`, `src/components/Backup.tsx`, `DataTrouble.tsx` (data file can't be read), `src/native/copies.ts` (iPad copies) |
 | MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
 | Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
-| Electron | `electron/main.ts`, `electron/appIcon.ts` |
+| Electron | `electron/main.ts`, `electron/preload.ts` (unsaved → closing waits), `electron/appIcon.ts` |
 | iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
 
 ## Pages and shell
@@ -128,5 +129,5 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 ## Tests
 
 `tests/<feature>.test.ts` — pure libs are tested by name (find, leftOff, comments, ink, sync, storage, studyOptions,
-supersets, anki, sounds, themes, settingsIndex, connector, …). Run only the failing file while fixing:
+supersets, anki, sounds, saving, merge, themes, settingsIndex, connector, …). Run only the failing file while fixing:
 `npx vitest run tests/<file>`.

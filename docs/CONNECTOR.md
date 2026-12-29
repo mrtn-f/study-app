@@ -63,7 +63,7 @@ A ```` ```mermaid ```` fence in a note, page or card is drawn as a diagram; the 
 | `images_place` | Places pictures (full path on the Mac, https address or data: URL; PNG, JPEG, GIF, WebP) in a note (below a heading / paragraph or at the end, single or as a gallery), on a PDF's workspace as cards, or on a notebook page. |
 | `uni_tasks` | MyCalendar's open uni tasks: `list`, `link` / `unlink` documents, `mark_for_review`, `mark_reviewed` (checks the linked tasks off; only when the user says so). |
 | `bundle_export` / `bundle_import` | Documents with their linked sets and quizzes as one `.mystudy` file on this Mac, and back in with the links. |
-| `backups_list` | Lists the backups on this Mac and connected drives (date, place, pages / sets / cards / files). Read-only: restoring is done in the app (Settings → Backups and Bin → Restore…). |
+| `backups_list` | Lists the backups on this Mac and connected drives and the automatic daily copies (date, place, pages / sets / cards / files). Read-only: restoring is done in the app (Settings → Backups and Bin → Restore…). |
 
 Library folders are paths everywhere (`Uni / Masters / Algebra`, made if missing by the import tools; a single name finds that folder at any
 level). Notes, cards and quiz questions may name pictures on this Mac as `![Header](/full/path.png)`: they are stored in the app.

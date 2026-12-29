@@ -1,8 +1,14 @@
 /*
  * App state: the dataset from /api/data. `update(fn)` changes it locally at once and saves it (debounced) with the rev it
- * was based on; the server answers 409 when the Claude connector wrote in between, then the app takes the server copy.
- * The app polls /api/data/rev every 2.5 s and reloads when someone else (Claude) saved. Without a server (static build)
- * the data lives in localStorage only.
+ * was based on; the server answers 409 when the Claude connector (or a sync round, another window) wrote in between, then
+ * what isn't saved here yet and the newer copy are merged (`base` = the last version both know, src/lib/merge.ts).
+ * The app polls /api/data/rev every 2.5 s and takes over what someone else (Claude) saved. Without a server (static
+ * build) the data lives in localStorage only.
+ *
+ * Nothing typed is lost on the way out: hiding or closing the window makes every editor hand over its last words
+ * (COMMIT event) and saves at once; the Mac app waits for it before it closes the window (`window.mystudySave`,
+ * electron/main.ts). What a browser didn't get to send is kept in localStorage (`UNSAVED`) and merged in next time.
+ * A data file that can't be read shows DataTrouble instead of the app.
  *
  * Demo mode (`setDemo`, Settings → Demo mode, or a URL ending in #demo): the app shows a made-up library
  * (src/lib/demoData.ts) that lives in memory in this window only — never saved, synced or seen by the connector, and a
@@ -19,8 +25,20 @@ import { demoDataset, demoState } from './lib/demoData';
 import { purgeBin } from './lib/bin';
 import { expirePages } from './lib/spaces';
 import { changedUi, keepUi } from './lib/deviceState';
+import { changesOf, merge3 } from './lib/merge';
+import { uid } from './lib/ids';
+import { DataTrouble } from './components/DataTrouble';
 
 const LS = 'mystudy/data';
+/** changes a closing window could not send any more: `<UNSAVED><window id>` → {base, local} (changesOf) */
+const UNSAVED = 'mystudy/unsaved/';
+const MINE = UNSAVED + uid();
+/** editors that wait a moment before they save hand over what they have (RichEditor) */
+export const COMMIT = 'mystudy:commit';
+const commitEditors = () => window.dispatchEvent(new Event(COMMIT));
+
+/** the Mac app's window (electron/preload.ts): told while something isn't saved yet, so closing waits only then */
+const shell = () => (window as { mystudyShell?: { unsaved: (on: boolean) => void } }).mystudyShell;
 
 interface Store {
   data: Dataset;
@@ -77,17 +95,54 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const saving = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const offlineRef = useRef(false);
+  /** the last version that is in the data file, as far as this window knows */
+  const base = useRef(real);
+  const [trouble, setTrouble] = useState<'damaged' | 'missing' | null>(null);
   /** interface flags changed here and not saved yet: a reload from outside must not undo them */
   const unsavedUi = useRef<Record<string, string>>({});
 
   const take = useCallback((incoming: Dataset, outside: boolean) => {
     const d = keepUi(incoming, unsavedUi.current);
+    base.current = incoming;
     if (d !== incoming) dirty.current = true;
     revRef.current = d.rev ?? 0;
     dataRef.current = d;
     setData(d);
     if (outside && !demoRef.current) setOutsideRev((n) => n + 1);
   }, []);
+
+  /** someone else saved `incoming`: with unsaved changes here both are merged (and saved), else it is taken over */
+  const takeNewer = useCallback(
+    (incoming: Dataset) => {
+      commitEditors(); // words typed in the last moment count as changes here
+      if (!dirty.current) return take(incoming, true);
+      const merged = { ...merge3(base.current, dataRef.current, incoming, { prefer: 'local' }), rev: incoming.rev };
+      base.current = incoming;
+      revRef.current = incoming.rev ?? 0;
+      dataRef.current = merged;
+      setData(merged);
+      if (!demoRef.current) setOutsideRev((n) => n + 1);
+    },
+    [take],
+  );
+
+  /** changes a window left behind when it was closed */
+  const takeUnsaved = useCallback(() => {
+    for (const k of Object.keys(localStorage).filter((x) => x.startsWith(UNSAVED))) {
+      try {
+        const p = JSON.parse(localStorage.getItem(k)!) as { base: Partial<Dataset>; local: Partial<Dataset> };
+        dataRef.current = { ...normalise(merge3<Partial<Dataset>>(p.base, p.local, dataRef.current)), rev: revRef.current };
+        setData(dataRef.current);
+        dirty.current = true;
+        leftBehind.current.push(k); // removed once it is saved
+      } catch {
+        localStorage.removeItem(k);
+      }
+    }
+    if (dirty.current) void flush();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const leftBehind = useRef<string[]>([]);
 
   const reload = useCallback(async () => {
     try {
@@ -97,10 +152,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         take(emptyDataset(), false);
         dirty.current = true;
         void flush();
-      } else take(normalise(d), loaded);
+      } else {
+        take(normalise(d), loaded);
+        takeUnsaved();
+      }
+      setTrouble(null);
       setOffline(false);
       offlineRef.current = false;
-    } catch {
+    } catch (e) {
+      const t = (e as { body?: { trouble?: 'damaged' | 'missing' } }).body?.trouble;
+      if (t) return setTrouble(t);
       offlineRef.current = true;
       setOffline(true);
       const raw = localStorage.getItem(LS);
@@ -109,7 +170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setLoaded(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, take]);
+  }, [loaded, take, takeUnsaved]);
 
   const flush = useCallback(async () => {
     if (!dirty.current || saving.current) return;
@@ -121,22 +182,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     saving.current = true;
     dirty.current = false;
     const snapshot = dataRef.current;
+    let wait = 600;
     try {
       const { rev } = await api<{ rev: number }>('/api/data', { method: 'PUT', json: { baseRev: revRef.current, data: snapshot } });
       revRef.current = rev;
+      base.current = snapshot;
+      for (const k of leftBehind.current.splice(0)) localStorage.removeItem(k);
+      if (!dirty.current) localStorage.removeItem(MINE);
       for (const [k, v] of Object.entries(unsavedUi.current)) if (snapshot.settings.ui[k] === v) delete unsavedUi.current[k];
       if (dataRef.current === snapshot) dataRef.current = { ...snapshot, rev };
     } catch (e) {
       const err = e as Error & { status?: number; body?: Dataset };
-      if (err.status === 409 && err.body) take(normalise(err.body), true);
-      else {
-        dirty.current = true; // retry with the next change / poll
-      }
+      dirty.current = true; // still to be saved: right away after a merge, else a little later
+      if (err.status === 409 && err.body) takeNewer(normalise(err.body));
+      else wait = 3000;
     } finally {
       saving.current = false;
-      if (dirty.current) timer.current = window.setTimeout(() => void flush(), 600);
+      if (dirty.current) timer.current = window.setTimeout(() => void flush(), wait);
+      else shell()?.unsaved(false);
     }
-  }, [take]);
+  }, [takeNewer]);
 
   const update = useCallback(
     (fn: (d: Dataset) => Dataset) => {
@@ -157,6 +222,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dataRef.current = next;
       setData(next);
       dirty.current = true;
+      shell()?.unsaved(true);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void flush(), 400);
     },
@@ -183,19 +249,63 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const { rev } = await api<{ rev: number }>('/api/data/rev');
         if (rev > revRef.current && !dirty.current && !saving.current) {
           const d = await api<Dataset>('/api/data');
-          if (!dirty.current) take(normalise(d), true);
+          if (!saving.current) takeNewer(normalise(d));
         }
-      } catch {
-        /* server gone for a moment */
+      } catch (e) {
+        // the data file broke while this window still has everything: write it back (the server keeps the broken one)
+        if ((e as { status?: number }).status === 503 && revRef.current) {
+          dirty.current = true;
+          void flush();
+        }
+        /* else: server gone for a moment */
       }
     }, 2500);
-    const beforeUnload = () => void flush();
-    window.addEventListener('beforeunload', beforeUnload);
-    return () => {
-      window.clearInterval(t);
-      window.removeEventListener('beforeunload', beforeUnload);
+    return () => window.clearInterval(t);
+  }, [flush, takeNewer]);
+
+  // hidden, closed or quit: save now
+  useEffect(() => {
+    const save = async () => {
+      commitEditors();
+      for (let n = 0; (dirty.current || saving.current) && n < 200; n++) {
+        await flush();
+        if (dirty.current || saving.current) await new Promise((r) => window.setTimeout(r, 15));
+      }
     };
-  }, [flush, take]);
+    const leave = () => {
+      commitEditors();
+      if ((dirty.current || saving.current) && !offlineRef.current)
+        try {
+          const p = changesOf(base.current, dataRef.current);
+          if (Object.keys(p.local).length || Object.keys(p.base).length) localStorage.setItem(MINE, JSON.stringify(p));
+        } catch {
+          /* more than the browser's storage holds: the save below is the only chance */
+        }
+      void flush();
+    };
+    const hide = () => document.hidden && leave();
+    // typed, but the editor hasn't handed it over yet
+    let typed = 0;
+    const input = () => {
+      shell()?.unsaved(true);
+      window.clearTimeout(typed);
+      typed = window.setTimeout(() => !dirty.current && !saving.current && shell()?.unsaved(false), 1000);
+    };
+    const w = window as { mystudySave?: () => Promise<void> };
+    w.mystudySave = save;
+    window.addEventListener('beforeunload', leave);
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('input', input, true);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      delete w.mystudySave;
+      window.clearTimeout(typed);
+      window.removeEventListener('beforeunload', leave);
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('input', input, true);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [flush]);
 
   const setDemo = useCallback((on: boolean) => {
     const d = on ? demoDataset() : null; // a fresh copy every time it starts
@@ -219,7 +329,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({ data, loaded, offline, update, reload, outsideRev, demo, setDemo }),
     [data, loaded, offline, update, reload, outsideRev, demo, setDemo],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}>{trouble && !demo ? <DataTrouble kind={trouble} onDone={() => void reload()} /> : children}</Ctx.Provider>;
 }
 
 export function useStore() {

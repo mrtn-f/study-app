@@ -1379,7 +1379,6 @@ export const ACTIONS: Action[] = [
     hint: 'Put a backup’s data back in place',
     icon: 'undo',
     keywords: 'backup restore recover undo old copy drive bring back',
-    when: () => !NATIVE,
     run: () => openRestoreDialog(),
   },
   { id: 'backup', title: 'Back up now', hint: 'Copy everything to a folder or drive', icon: 'download', keywords: 'backup export save drive copy', run: () => openBackupDialog() },

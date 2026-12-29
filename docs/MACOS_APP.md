@@ -27,7 +27,8 @@ Other scripts:
   same `/api` routes as the dev server (`server/api.ts`: data file, files, Deck Tailor, backups, sync, MyCalendar link).
   The window loads that address, so the UI needs no changes.
 - Data stays in `~/Library/Application Support/MyStudy/data`, the same folder as `npm run dev`, so both stay in step
-  through the usual rev polling. Window size: `window-state.json` next to it. Electron's cache: `shell/`.
+  through the usual rev polling. Closing or quitting waits (at most 5 s) while something isn't saved yet
+  (`electron/preload.ts` → `saveThenClose` in main.ts). Window size: `window-state.json` next to it. Electron's cache: `shell/`.
 - The Claude connector bundle ships inside the app (`Contents/Resources/mcp/study-mcp.mjs`).
 - File menu: Show Data Folder, Show Backups. Links to other sites open in the default browser.
 - Icon: `build/icon.svg` → `build/icon.png` (1024 px; electron-builder makes the `.icns`) = the default logo, Calm μ.

@@ -14,7 +14,7 @@
     "build:demo": "VITE_DEMO=1 vite build --outDir dist-demo",
     "azure:build": "esbuild azure/functions/src/index.ts --bundle --platform=node --format=cjs --target=node22 --external:@azure/functions-core --outfile=azure/functions/dist/index.js",
     "azure:deploy": "bash azure/deploy.sh",
-    "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outfile=electron/dist/main.cjs",
+    "build:electron": "esbuild main=electron/main.ts preload=electron/preload.ts --bundle --platform=node --format=cjs --target=node22 --external:electron --outdir=electron/dist --out-extension:.js=.cjs",
     "app:dev": "npm run build:electron && MYSTUDY_DEV_URL=http://localhost:5183 electron .",
     "app:serve": "npm run build && npm run build:electron && electron .",
     "app:build": "npm run build && npm run build:electron && electron-builder --mac --publish never",

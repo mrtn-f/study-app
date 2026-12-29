@@ -55,7 +55,8 @@ describe('backups: list and restore', () => {
     // the data from before the restore was kept
     expect(r.safety).toContain('MyStudy Before restore');
     expect(JSON.parse(readFileSync(join(r.safety, 'study-data.json'), 'utf8')).items[0].title).toBe('New');
-    expect(b.listBackups()).toHaveLength(2);
+    expect(b.listBackups().filter((x) => x.where !== 'Automatic copy')).toHaveLength(2);
+    expect(b.listBackups().filter((x) => x.where === 'Automatic copy')).toHaveLength(1);
   });
 
   it('finds backups in a typed folder, or the backup folder itself', () => {

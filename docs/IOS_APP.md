@@ -34,8 +34,8 @@ read it there. An iPad can't reach that folder, and the Mac isn't always on, so 
 and they meet in the **Azure backend you already have** (`azure/functions`, the same one the Mac's sync uses):
 
 - **Works offline:** everything is on the device. Changes made offline are uploaded when the connection is back.
-- **Both changed:** merged item by item — a page edited on the iPad and a set edited on the Mac both survive; the same
-  item changed on both sides → the newer one.
+- **Both changed:** merged down to single fields and lines: a card edited on the Mac and reviewed on the iPad keeps both,
+  so does a note edited in two places. The same line changed on both sides → the newer one, the other version is kept as a copy.
 - **PDFs and images** are uploaded once. Settings → Sync → **Storage on this device** decides what each device keeps
   (`src/lib/storageModes.ts`): all files (default), those used in the last 30 days, or all in the cloud (opened ones
   stay a day). With the two local modes, **Download** = Complete (all in the background) or Dynamic (the first time one
@@ -48,7 +48,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 - **Offline**: changes stay on the device and are sent the moment iOS reports the connection back (`online`) or the
   app comes to the front.
 - **Without sync** the iPad / iPhone app works on its own (data only on that device). Settings → Backups → "Back up now"
-  opens the share sheet with the data file.
+  opens the share sheet with the data file; Restore… goes back to an automatic copy (7 days, `src/native/copies.ts`).
 - **Exporting notebooks** (document menu → Export…, ⌘K) ends in the share sheet too (`src/native/share.ts`: written to the
   app's cache, handed to Share, removed two minutes later).
 

@@ -7,15 +7,16 @@
  * Restore (Settings → Backups → Restore…): listBackups finds the dated folders in the default folder, on connected
  * drives and in any folder you name; restoreBackup first saves the current data as "MyStudy Before restore <date>"
  * in the default folder, then copies the backup's files/ in and writes its study-data.json with a new `rev`, so the
- * open app (and the connector, and sync) pick it up like any other change.
+ * open app (and the connector, and sync) pick it up like any other change. The automatic daily copies
+ * (server/store.ts, data/daily/) are listed too; they hold the data file only, their files are still in files/.
  */
 import { execFile } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import type { Dataset } from '../src/types';
-import { DATA_FILE, FILES_DIR } from './paths';
-import { writeData } from './store';
+import { DAILY_DIR, DATA_FILE, FILES_DIR } from './paths';
+import { dataTrouble, writeData } from './store';
 
 export const DEFAULT_BACKUP_DIR = process.env.MYSTUDY_BACKUP_DIR ?? join(homedir(), 'Documents', 'MyStudy Backups');
 
@@ -77,7 +78,8 @@ function entryOf(path: string, where: string): BackupEntry | null {
   if (!d) return null;
   let files = 0;
   try {
-    files = existsSync(join(path, 'files')) ? readdirSync(join(path, 'files')).filter((n) => !n.startsWith('.')).length : 0;
+    if (existsSync(join(path, 'file-ids.json'))) files = (JSON.parse(readFileSync(join(path, 'file-ids.json'), 'utf8')) as string[]).length;
+    else files = existsSync(join(path, 'files')) ? readdirSync(join(path, 'files')).filter((n) => !n.startsWith('.')).length : 0;
   } catch {
     /* unreadable files folder: still restorable as data */
   }
@@ -96,6 +98,7 @@ function entryOf(path: string, where: string): BackupEntry | null {
 /** backups in the default folder, in "MyStudy Backups" on every connected drive and in `extra` folders; newest first */
 export function listBackups(extra: string[] = []): BackupEntry[] {
   const places = [
+    { dir: DAILY_DIR, where: 'Automatic copy' },
     { dir: DEFAULT_BACKUP_DIR, where: 'Default folder' },
     ...listVolumes().map((v) => ({ dir: join(v.path, 'MyStudy Backups'), where: v.name })),
     ...extra.filter((x) => x.trim()).map((x) => ({ dir: resolve(expand(x.trim())), where: x.trim() })),
@@ -125,7 +128,7 @@ function safeList(dir: string): string[] {
 }
 
 /** replaces the current data with a backup's; the current data is saved first. Returns where that copy went. */
-export function restoreBackup(path: string): { safety: string; rev: number } {
+export function restoreBackup(path: string): { safety: string; rev: number; recovered: boolean } {
   const src = resolve(expand(path.trim()));
   const d = readBackupData(src);
   if (!d) throw new Error('That folder holds no MyStudy backup (study-data.json is missing or unreadable)');
@@ -133,10 +136,11 @@ export function restoreBackup(path: string): { safety: string; rev: number } {
   // files first, so the restored data never points at a missing file; files the backup doesn't know stay until the
   // normal clean-up removes them (they are in the safety copy)
   if (existsSync(join(src, 'files'))) cpSync(join(src, 'files'), FILES_DIR, { recursive: true });
-  const { rev: _old, ...data } = d as Dataset & { rev?: number };
-  void _old;
-  const rev = writeData(data as Dataset);
-  return { safety, rev };
+  const recovered = !!dataTrouble();
+  const { rev: old, ...data } = d as Dataset & { rev?: number };
+  // over a damaged file nobody knows the last rev: jump ahead, so every open window notices
+  const rev = writeData(data as Dataset, recovered ? { rev: (old ?? 0) + 100_000 } : undefined);
+  return { safety, rev, recovered };
 }
 
 /** the Mac's own "choose a folder" window; '' when it was cancelled */

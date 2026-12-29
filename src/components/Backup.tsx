@@ -13,6 +13,7 @@ import { api } from '../lib/api';
 import { DAY } from '../lib/ids';
 import { Icon } from './Icon';
 import { confirmDialog } from './Confirm';
+import { NATIVE } from '../native/platform';
 
 const EVERY = 30 * DAY;
 export const openBackupDialog = () => window.dispatchEvent(new Event('mystudy:backup'));
@@ -267,7 +268,7 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
     if (!chosen) return;
     const ok = await confirmDialog({
       title: `Restore the backup from ${new Date(chosen.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}?`,
-      body: 'Your pages, PDFs, flashcards and settings are replaced by the backup’s. Your current data is saved as a backup first, so you can go back.',
+      body: 'Your pages, flashcards and settings go back to how they were then. Your current data is saved as a backup first, so you can go back. With sync on, your other devices follow.',
       ok: 'Restore',
       danger: true,
     });
@@ -309,10 +310,10 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
           </>
         ) : (
           <>
-            <p className="muted">Pick a backup. It replaces everything in MyStudy; your current data is saved as a backup first.</p>
+            <p className="muted">Pick a backup or an automatic copy. It replaces everything in MyStudy; your current data is saved as a backup first.</p>
             <div className="bk-opts" role="radiogroup">
               {list === null && <p className="muted small">Looking for backups…</p>}
-              {list?.length === 0 && !err && <p className="muted small">No backups found in the default folder or on connected drives. Type the folder they are in below.</p>}
+              {list?.length === 0 && !err && <p className="muted small">{NATIVE ? 'No automatic copies yet. The first one is made with your next change.' : 'No backups found in the default folder or on connected drives. Type the folder they are in below.'}</p>}
               {list?.map((b) => (
                 <button key={b.path} role="radio" aria-checked={pick === b.path} className={`bk-opt ${pick === b.path ? 'on' : ''}`} onClick={() => setPick(b.path)}>
                   <Icon name="folder" size={18} />
@@ -324,7 +325,7 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
                   </span>
                 </button>
               ))}
-              <form
+              {!NATIVE && <form
                 className="bk-look"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -338,7 +339,7 @@ function RestoreDialog({ onClose }: { onClose: () => void }) {
                 <button className="btn small" disabled={!folder.trim()}>
                   Look there
                 </button>
-              </form>
+              </form>}
             </div>
             {err && <p className="err">{err}</p>}
             <div className="modal-acts">
