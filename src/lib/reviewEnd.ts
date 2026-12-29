@@ -4,7 +4,9 @@
  */
 import type { Card, Dataset } from '../types';
 import { isNew, type Grade } from './srs';
-import { effectiveOptions, isLeech, studyQueue } from './studyOptions';
+import { effectiveOptions, isLeech } from './studyOptions';
+import { queueFor } from './derived';
+import { isPlanScope, planCards } from './examPlan';
 import { decksInScope } from './supersets';
 
 export interface Answer {
@@ -43,8 +45,8 @@ export function summary(answers: Answer[], began: number): ReviewSummary {
 export function dueTomorrow(d: Dataset, scope: string, now = Date.now()): number {
   const day = new Date(now);
   day.setDate(day.getDate() + 1);
-  const today = new Set(studyQueue(d, scope, now).map((c) => c.id));
-  return studyQueue(d, scope, day.getTime()).filter((c) => !isNew(c) && !today.has(c.id)).length;
+  const today = new Set(queueFor(d, scope, now).map((c) => c.id));
+  return queueFor(d, scope, day.getTime()).filter((c) => !isNew(c) && !today.has(c.id)).length;
 }
 
 /** forgotten at least this often = a different card helps more than another repetition */
@@ -56,9 +58,10 @@ export const slipping = (d: Dataset, ids: string[], max = 3): Card[] =>
 /** cards left out of reviews because they were forgotten too often (review option "Set aside hard cards") */
 export function setAside(d: Dataset, scope = ''): Card[] {
   // '' for reviews means the active sets; this list shows every set
-  const decks = scope ? decksInScope(d, scope) : d.decks;
+  const plan = isPlanScope(scope);
+  const decks = scope && !plan ? decksInScope(d, scope) : d.decks;
   const limit = new Map(decks.map((k) => [k.id, effectiveOptions(d, k.id).leechLapses]));
-  return d.cards.filter((c) => isLeech(c, limit.get(c.deckId) ?? 0)).sort((a, b) => b.srs.lapses - a.srs.lapses);
+  return (plan ? planCards(d, scope) : d.cards).filter((c) => isLeech(c, limit.get(c.deckId) ?? 0)).sort((a, b) => b.srs.lapses - a.srs.lapses);
 }
 
 /** back into the reviews: only being forgotten that often again sets a card aside once more */

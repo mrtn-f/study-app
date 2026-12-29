@@ -141,6 +141,21 @@ export function calendarToday(now = new Date()): CalendarToday {
   return { connected: true, events, habits };
 }
 
+/** single appointments of the next 13 months whose name says exam, soonest first (exam plan) */
+export function calendarExams(now = new Date()): { connected: boolean; exams: { id: string; title: string; date: string }[] } {
+  const cal = readCalendar();
+  if (!cal) return { connected: false, exams: [] };
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return {
+    connected: true,
+    exams: (cal.user.events ?? [])
+      .filter((e) => !e.sportSessionId && !e.recurrence && e.start >= from && e.start < from + 400 * DAY && EXAM.test(e.title))
+      .sort((a, b) => a.start - b.start)
+      .map((e) => ({ id: e.id, title: e.title, date: key(new Date(e.start)) })),
+  };
+}
+const EXAM = /exam|klausur|prüfung|pruefung|midterm|\bfinals?\b|\btest(at)?\b|e-test/i;
+
 /** tick one habit for today in MyCalendar (only the habit chosen in Settings); returns false when not possible */
 export function tickHabit(habitId: string, now = new Date()): boolean {
   const cal = readCalendar();

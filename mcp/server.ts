@@ -49,6 +49,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
+import { examSet, examText, lectureText } from './study';
 import { sortPinned } from '../src/lib/notes';
 import { fetchCloudFile, syncStatus } from '../server/sync';
 import { binList, binMove, binRestore, commentsChange, libFolder, libraryOrganize, notesBulk, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, placePictures, quizDelete, quizRead, quizUpdate, reviewNote, supersetManage, TEMP_LABELS, uniChange, type Out, type Picture } from './tools';
@@ -253,6 +254,13 @@ Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a t
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
 
+Exam plan (Home, New → Exam plan): an exam has a day (taken from MyCalendar, or typed), the Library folders it covers and
+days off; the app works out a portion for every day (due and new cards, the quiz of the weakest read lecture, the next
+lecture to read) and spreads what was missed. exam_plan reads it, exam_set makes or changes one. Documents with the same
+lecture number in a folder ("Lecture 4.pdf", "VL 4 notes") are one lecture with a page of its own (⌘K "Lecture page"):
+the "lecture" tool shows its documents, cards, quizzes, summary and exercises, and marks it as read when the user says so.
+Good titles keep this working: put the lecture number in the title of new notes, and give cards and quizzes their source.
+
 If a tool says the data file is damaged or gone, change nothing: tell the user to open MyStudy and restore a copy there.
 Backups: backups_list shows the backups on this Mac and connected drives, and the automatic copies MyStudy makes before
 the first change of a day (14 days). Restoring replaces all data, so it is never
@@ -325,6 +333,7 @@ server.registerTool(
     }
     const rootOpts = optionsSummary(d, 'root');
     lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
+    if (d.exams?.length) lines.push('', '## Exams (exam_plan shows the plan)', ...d.exams.map((x) => `- ${x.title} (${x.id}) · ${x.date}`));
     if (d.wishes?.length) lines.push('', '## Asked on the iPad / iPhone, waiting for Claude in the open Mac app', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
     const sy = syncStatus();
     lines.push(
@@ -1239,6 +1248,37 @@ server.registerTool(
       return { d: after.d, msg: `${r.msg}${after.ticked.length ? ` Checked off in MyCalendar: ${after.ticked.join(', ')}.` : ''}` };
     });
   },
+);
+
+server.registerTool(
+  'exam_plan',
+  { description: "Read the exam plan: days left, every lecture with read / cards known / last quiz, and today's portion (cards, quiz, reading). Without \"exam\" and with several exams it lists them.", inputSchema: { exam: z.string().optional().describe('Title or id of the exam') } },
+  async (a) => text(examText(readData(), a.exam)),
+);
+
+server.registerTool(
+  'exam_set',
+  {
+    description: 'Plan an exam, or change one (pass "exam"). The plan itself is worked out by the app every day: what was missed is spread over the days left. Deleting a plan is done by the user in the app.',
+    inputSchema: {
+      exam: z.string().optional().describe('Title or id of the exam to change; leave out for a new one'),
+      title: z.string().optional(),
+      date: z.string().optional().describe('YYYY-MM-DD'),
+      folders: z.array(z.string()).optional().describe('Library folders it covers (names, paths or ids); sub-folders are included'),
+      leave_out: z.array(z.string()).optional().describe('Documents whose lecture is not part of the exam (titles or ids); replaces the present list'),
+      days_off: z.array(z.number().int().min(0).max(6)).optional().describe('Weekdays without studying, 0 = Sunday'),
+    },
+  },
+  async (a) => change((d) => examSet(d, a)),
+);
+
+server.registerTool(
+  'lecture',
+  {
+    description: 'Everything that belongs to one lecture (slides and notes with the same number in a folder): documents, cards, quizzes, summary and exercises. "read" marks it as read (true) or takes that back (false); only when the user says so.',
+    inputSchema: { document: z.string().describe('Title or id of any document of the lecture'), read: z.boolean().optional() },
+  },
+  async (a) => (a.read === undefined ? text(lectureText(readData(), a.document).msg) : change((d) => lectureText(d, a.document, a.read))),
 );
 
 server.registerTool(

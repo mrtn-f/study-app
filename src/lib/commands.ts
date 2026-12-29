@@ -55,6 +55,8 @@ import { clearNoteSelection, toggleSelectMode } from '../components/notes/Select
 import { openNotebookExport } from '../components/NotebookExport';
 import { openPdfExport } from '../components/PdfExport';
 import { openSetAside } from '../components/SetAside';
+import { openExamDialog } from '../components/ExamDialog';
+import { lectureOf } from './lectures';
 import { openStudyOptions } from '../components/StudyOptions';
 import { openCardExport } from '../components/CardExport';
 import { canShareFiles } from './notebookExport';
@@ -812,6 +814,25 @@ export const ACTIONS: Action[] = [
       c.nav.go('quizzes');
       openCreateQuiz();
     },
+  },
+  { id: 'new-exam', title: 'Plan an exam', hint: 'Its day, what it covers, and a portion for every day until then', icon: 'calendar', keywords: 'exam plan klausur prüfung test midterm final prepare schedule study days', run: () => openExamDialog() },
+  {
+    id: 'exam-plan',
+    title: 'Open the exam plan',
+    hint: 'How far each lecture is, and what to do today',
+    icon: 'calendar',
+    keywords: 'exam klausur prüfung today portion ready lectures',
+    when: (c) => !!c.data.exams?.length,
+    run: (c) => c.nav.openStudy('exam', ''),
+  },
+  {
+    id: 'lecture-page',
+    title: 'Lecture page of this document',
+    hint: 'Slides, notes, cards, quiz and summary in one place, and what is still open',
+    icon: 'layers',
+    keywords: 'lecture overview slides notes cards quiz summary open course read mark',
+    when: (c) => !!lectureOf(c.data, focusedItem(c) ?? ''),
+    run: (c) => c.nav.openStudy('lecture', focusedItem(c)!),
   },
   {
     id: 'new-superset',

@@ -4,6 +4,7 @@
  * Never part of the normal build. The sample library itself is in src/lib/demoData.ts.
  */
 import { demoDataset, files, SAMPLE_PDFS } from './lib/demoData';
+import { todayKey } from './lib/ids';
 import type { Dataset } from './types';
 
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -98,6 +99,9 @@ function load(): Dataset {
   return data;
 }
 
+/** the exams in the sample MyCalendar */
+const demoExams = () => [['ex1', 'Linear Algebra exam', 45], ['ex2', 'Biology exam', 52]].map(([id, title, days]) => ({ id, title, date: todayKey(new Date(Date.now() + Number(days) * 864e5)) }));
+
 function today() {
   const at = (h: number, m = 0) => new Date().setHours(h, m, 0, 0);
   return {
@@ -163,6 +167,7 @@ if (DEMO) {
       return reply({ rev });
     }
     if (path === '/api/calendar/today') return reply(today());
+    if (path === '/api/calendar/exams') return reply({ connected: true, exams: demoExams() });
     if (path === '/api/calendar/uni') return reply({ connected: false, tasks: [] });
     if (path === '/api/calendar/tick') return reply({ ok: true });
     if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);

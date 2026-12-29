@@ -3,6 +3,7 @@
  * buttons (DocButtons.tsx): show it in the navigator, rename, duplicate, move, Export… (one window with every format and
  * setting, openExport.ts), mark it for review, link a uni task, close, delete (asks first, to the Bin).
  */
+import { lectureOf } from '../lib/lectures';
 import { useState } from 'react';
 import type { Item } from '../types';
 import { useStore } from '../store';
@@ -166,6 +167,7 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
       ) : (
         <div className="ctx-menu dm" role="menu">
           {row('folder', 'Show in navigator', done(() => revealInNavigator(item.id, true)))}
+          {lectureOf(data, item.id) && row('layers', 'Lecture page', done(() => nav.openStudy('lecture', item.id)))}
           {row('edit', 'Rename…', () => setStep('rename'))}
           {row('copy', 'Duplicate', done(duplicate))}
           {row('folder', 'Move to…', () => setStep('move'))}

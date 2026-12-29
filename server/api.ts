@@ -6,6 +6,7 @@
  *   GET     /api/data/rev        cheap change check (the app polls it)
  *   POST    /api/files?id=…      upload bytes of an imported file;  GET /api/files/<id> serves it
  *   GET     /api/calendar/today  MyCalendar's appointments + habits for today
+ *   GET     /api/calendar/exams  appointments ahead that look like exams (exam plan)
  *   POST    /api/calendar/tick   tick the chosen review habit in MyCalendar
  *   GET     /api/calendar/uni    ticks the uni tasks whose linked files were reviewed, then MyCalendar's uni tasks
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
@@ -31,7 +32,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
 import { parseSummary } from '../src/lib/asks';
-import { calendarToday, syncUniTasks, tickHabit } from './calendar';
+import { calendarExams, calendarToday, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, writeData } from './store';
 import { emptyDataset } from '../src/types';
 import { resolve } from 'node:path';
@@ -163,6 +164,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
   if (path === '/api/info')
     return json(res, { dataDir: DATA_DIR, mcp: resolve(process.cwd(), 'mcp/study-mcp.mjs'), node: process.execPath, mcpBuilt: existsSync(resolve(process.cwd(), 'mcp/study-mcp.mjs')) });
   if (path === '/api/calendar/today') return json(res, calendarToday());
+  if (path === '/api/calendar/exams') return json(res, calendarExams());
   if (path === '/api/calendar/uni') {
     const r = syncUniTasks(existsSync(DATA_FILE) ? readData().items : []);
     return json(res, r ? { connected: true, tasks: r.tasks } : { connected: false, tasks: [] });

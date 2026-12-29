@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, CardSource, ReviewLog, Srs } from '../types';
 import { useStore } from '../store';
 import { queueFor } from '../lib/derived';
+import { isPlanScope, planTitle } from '../lib/examPlan';
 import { scopeTitle } from '../lib/supersets';
 import { type Grade } from '../lib/srs';
 import { askedSide, cardLabel, scheduleCard } from '../lib/studyOptions';
@@ -93,7 +94,7 @@ export function Review({
   const stage = useRef<HTMLDivElement>(null);
   // deckId is a scope: one set, 'g:<superset>', 'sel' (quick selection) or '' (all active sets) — lib/supersets.ts
   const deck = deckId && !deckId.startsWith('g:') && deckId !== 'sel' ? data.decks.find((d) => d.id === deckId) : undefined;
-  const scopeName = deckId.startsWith('g:') || deckId === 'sel' ? scopeTitle(data, deckId) : deck?.title;
+  const scopeName = deckId.startsWith('g:') || deckId === 'sel' ? scopeTitle(data, deckId) : isPlanScope(deckId) ? planTitle(data, deckId) : deck?.title;
 
   // play the highlight animation only the very first time a card is shown
   const animate = useMemo(() => {

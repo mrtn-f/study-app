@@ -91,14 +91,17 @@ export interface LectureState {
 export const KNOWN_DAYS = 7;
 export const isKnown = (c: Card) => c.srs.interval >= KNOWN_DAYS;
 
+/** marked here (0 = taken back), else its uni task in MyCalendar was done */
+export const isRead = (l: Lecture) => l.docs.some((i) => !!i.readAt) || (!l.docs.some((i) => i.readAt === 0) && l.docs.some((i) => i.uniTasks?.some((u) => u.done)));
+
 export function lectureState(d: Dataset, l: Lecture): LectureState {
   const cards = lectureCards(d, l);
   const last = lectureQuizzes(d, l).flatMap((z) => lastAttempt(d, z.id) ?? []).sort((a, b) => b.at - a.at)[0];
-  return { read: l.docs.some((i) => !!i.readAt), cards: cards.length, known: cards.filter(isKnown).length, ...(last ? { quiz: scoreOf(last), lastQuiz: last } : {}) };
+  return { read: isRead(l), cards: cards.length, known: cards.filter(isKnown).length, ...(last ? { quiz: scoreOf(last), lastQuiz: last } : {}) };
 }
 
 /** mark the lecture as read (its main document), or take that back from all of them */
 export function setRead(d: Dataset, l: Lecture, on: boolean, now = Date.now()): Dataset {
   const ids = new Set(l.docs.map((i) => i.id));
-  return { ...d, items: d.items.map((i) => (!ids.has(i.id) ? i : on ? (i.id === l.id ? { ...i, readAt: now } : i) : i.readAt ? { ...i, readAt: undefined } : i)) };
+  return { ...d, items: d.items.map((i) => (!ids.has(i.id) ? i : on ? (i.id === l.id ? { ...i, readAt: now } : i) : { ...i, readAt: 0 })) };
 }

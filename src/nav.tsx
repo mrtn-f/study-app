@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { useWorkspace, type TabKind, type Where } from './workspace';
 import { useStore } from './store';
 
-export type Page = 'start' | 'library' | 'pages' | 'flashcards' | 'quizzes' | 'workshop' | 'settings' | 'bin';
+export type Page = 'start' | 'library' | 'pages' | 'flashcards' | 'quizzes' | 'workshop' | 'settings' | 'bin' | 'exam' | 'lecture';
 
 interface Nav {
   page: Page;
@@ -14,6 +14,9 @@ interface Nav {
   pageId: string;
   openPage: (id: string, anchor?: string) => void;
   pageAnchor?: { anchor: string; nonce: number };
+  /** the exam ('' = the list) or the document whose lecture is shown on the pages 'exam' and 'lecture' */
+  studyId: string;
+  openStudy: (page: 'exam' | 'lecture', id: string) => void;
   /** open in the workspace and switch to the Library (a page of the Pages section opens there instead) */
   openTab: (kind: TabKind, ref: string, opts?: { anchor?: string; where?: Where; stay?: boolean }) => void;
   openItem: (itemId: string, anchor?: string, where?: Where) => void;
@@ -30,14 +33,16 @@ const storedPage = () => {
   const p = sessionStorage.getItem('mystudy/page') as Page | null;
   return p === 'workshop' ? 'flashcards' : p;
 };
+const storedStudy = () => sessionStorage.getItem('mystudy/studyId') ?? '';
 
-/** the section a page belongs to (making and editing sets is part of Flashcards) */
-export const sectionOf = (p: Page): Page => (p === 'workshop' ? 'flashcards' : p);
+/** the section a page belongs to (making and editing sets is part of Flashcards, the exam plan of Home, a lecture of the Library) */
+export const sectionOf = (p: Page): Page => (p === 'workshop' ? 'flashcards' : p === 'exam' ? 'start' : p === 'lecture' ? 'library' : p);
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const { update, data } = useStore();
   const [page, setPage] = useState<Page>(() => storedPage() ?? 'start');
   const [pageId, setPageId] = useState(() => sessionStorage.getItem('mystudy/pageId') ?? '');
+  const [studyId, setStudyId] = useState(storedStudy);
   const [pageAnchor, setPageAnchor] = useState<{ anchor: string; nonce: number } | undefined>();
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -47,9 +52,9 @@ export function NavProvider({ children }: { children: ReactNode }) {
   pageRef.current = page;
 
   /** where we came from, newest last (for `back`) */
-  const trail = useRef<{ page: Page; pageId: string; workshop: Nav['workshop'] }[]>([]);
-  const here = useRef({ pageId, workshop });
-  here.current = { pageId, workshop };
+  const trail = useRef<{ page: Page; pageId: string; studyId: string; workshop: Nav['workshop'] }[]>([]);
+  const here = useRef({ pageId, studyId, workshop });
+  here.current = { pageId, studyId, workshop };
 
   /** switch page */
   const show = useCallback((p: Page, also?: () => void) => {
@@ -60,7 +65,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
       setPage(p);
     };
     const last = trail.current[trail.current.length - 1];
-    if (!last || last.page !== from.page || last.pageId !== from.pageId || last.workshop !== from.workshop) trail.current = [...trail.current.slice(-30), from];
+    if (!last || last.page !== from.page || last.pageId !== from.pageId || last.studyId !== from.studyId || last.workshop !== from.workshop) trail.current = [...trail.current.slice(-30), from];
     apply();
   }, []);
 
@@ -68,11 +73,13 @@ export function NavProvider({ children }: { children: ReactNode }) {
     const now = { page: pageRef.current, ...here.current };
     let to = trail.current.pop();
     // entries that lead to where we already are (the same page tapped again) are skipped
-    while (to && to.page === now.page && (to.page !== 'pages' || to.pageId === now.pageId) && (to.page !== 'workshop' || to.workshop === now.workshop)) to = trail.current.pop();
+    while (to && to.page === now.page && (to.page !== 'pages' || to.pageId === now.pageId) && ((to.page !== 'exam' && to.page !== 'lecture') || to.studyId === now.studyId) && (to.page !== 'workshop' || to.workshop === now.workshop)) to = trail.current.pop();
     if (!to) return false;
     sessionStorage.setItem('mystudy/page', to.page);
     sessionStorage.setItem('mystudy/pageId', to.pageId);
+    sessionStorage.setItem('mystudy/studyId', to.studyId);
     setPageId(to.pageId);
+    setStudyId(to.studyId);
     setPageAnchor(undefined);
     setWorkshop(to.workshop);
     setPage(to.page);
@@ -93,6 +100,8 @@ export function NavProvider({ children }: { children: ReactNode }) {
     },
     [show, update],
   );
+
+  const openStudy = useCallback((p: 'exam' | 'lecture', id: string) => show(p, () => (setStudyId(id), sessionStorage.setItem('mystudy/studyId', id))), [show]);
 
   const go = useCallback((p: Page) => show(p, () => p === 'pages' && (setPageId(''), sessionStorage.setItem('mystudy/pageId', ''))), [show]);
 
@@ -129,12 +138,14 @@ export function NavProvider({ children }: { children: ReactNode }) {
       pageId,
       openPage,
       pageAnchor,
+      studyId,
+      openStudy,
       openTab,
       openItem,
       workshop,
       openWorkshop,
     }),
-    [page, go, back, pageId, openPage, pageAnchor, openTab, openItem, workshop, openWorkshop],
+    [page, go, back, pageId, openPage, pageAnchor, studyId, openStudy, openTab, openItem, workshop, openWorkshop],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

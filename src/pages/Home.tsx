@@ -28,6 +28,7 @@ import { quizDue } from '../lib/quizzes';
 import { groupPath } from '../lib/supersets';
 import { timeAgo } from '../lib/actions';
 import type { Item } from '../types';
+import { ExamLines } from './Exam';
 import '../styles/home.css';
 
 const PAGES = 8;
@@ -134,7 +135,7 @@ function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
       if (a && (!a.when || a.when(ctx))) a.run(ctx);
     },
   });
-  const newItems = [act('new-page', 'Note', 'page'), act('new-notebook', 'Notebook', 'notebook'), act('new-set', 'Card set', 'cards'), act('create-quiz', 'Quiz', 'quiz')];
+  const newItems = [act('new-page', 'Note', 'page'), act('new-notebook', 'Notebook', 'notebook'), act('new-set', 'Card set', 'cards'), act('create-quiz', 'Quiz', 'quiz'), act('new-exam', 'Exam plan', 'calendar')];
 
   const reviewButton = due > 0 && (
     <MainButton onClick={review} title="Review all active sets" still={preview}>
@@ -344,6 +345,7 @@ function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
           </div>
         </header>
         {!preview && <BackupLine />}
+        {!preview && <ExamLines />}
         {style === 'number' ? number() : style === 'timeline' ? timeline() : panels()}
       </div>
       {menu && <ContextMenu {...menu} items={newItems} onClose={() => setMenu(null)} />}

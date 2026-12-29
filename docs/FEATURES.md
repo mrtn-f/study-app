@@ -809,3 +809,26 @@ on the start page, and ticks the one habit picked in Settings when today's revie
 - **Deletions always ask first** (standing rule, CLAUDE.md).
 - **iPhone / iPad: swipe from the left edge** goes back: closes a dialog, then an open file → file list (iPhone), else the previous page (`native/swipeBack.ts`, `nav.back`).
 - **Gallery tiles:** the filler beside a picture ("Past the edges") takes the same click, double click and right click as the picture (`galleryPicAt`).
+
+## Exam plan
+
+`src/pages/Exam.tsx`, pure logic in `src/lib/examPlan.ts` (`tests/lectures.test.ts`). An `Exam` stores its day, folders, left
+out documents (`skip`) and days off (`restDays`); the plan is worked out fresh every time, so a missed day is spread by itself.
+
+- **Made** with New → Exam plan on Home or ⌘K "Plan an exam". Exams in MyCalendar (`/api/calendar/exams`: single appointments
+  whose title names an exam / Klausur / Prüfung) are offered; the folder whose name is in the title is ticked. Moving the
+  appointment moves the exam (`followCalendar`), with a toast.
+- **Lectures**: documents of a folder with the same lecture number are one (`lib/lectures.ts`). A card is *known* with an
+  interval of 7 days or more that isn't overdue. Read = the tick (`Item.readAt`) or a done uni task.
+- **Today**: due cards of the exam, new cards (all are introduced before the last fifth of the days, at most 10 days), one
+  quiz (unfinished, else the due one of the weakest read lecture) and the next lecture to read (all read within 60 % of the
+  days). Start opens the first open part; closing a review or quiz leads back here (`Session.back`). Finished parts are ticked
+  and the portion doesn't grow back the same day. A flashcard day starts at 3 am, like reviews.
+- **Cards a day** simulates two weeks as if every card were rated Good.
+- Home shows a line for each of the next two exams. ⋯ has Edit, the other exams and Delete (asks, with Undo).
+
+## Lecture page
+
+`src/pages/Lecture.tsx`: the documents of one lecture as previews, its cards (Review = scope `l:<document id>`), quizzes, summary
+and exercises, "Linked from", and **Still open** (not read, cards to review, quiz not taken / unfinished / due, open comments,
+marked for review). Opened from the exam plan, the ⋯ menu of a document and ⌘K "Lecture page of this document".

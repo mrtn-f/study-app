@@ -21,6 +21,9 @@ import { PractisePage } from './pages/Practise';
 import { Workshop } from './components/Workshop';
 import { SettingsPage } from './pages/Settings';
 import { BinPage } from './pages/Bin';
+import { ExamPage } from './pages/Exam';
+import { LecturePage } from './pages/Lecture';
+import { ExamDialogHost } from './components/ExamDialog';
 import { SearchButton, SpotlightProvider, MOD, useActionCtx } from './components/Search';
 import { ConfirmHost } from './components/Confirm';
 import { AskHost } from './components/AskClaude';
@@ -72,6 +75,7 @@ export function App() {
         <UniSync />
         <StudyOptionsHost />
         <SetAsideHost />
+        <ExamDialogHost />
         <CardExportHost />
         <QuickNoteHost />
         <BacklinksHost />
@@ -197,6 +201,8 @@ function PageView({ page }: { page: Page }) {
       {page === 'workshop' && <Workshop />}
       {page === 'settings' && <SettingsPage />}
       {page === 'bin' && <BinPage />}
+      {page === 'exam' && <ExamPage />}
+      {page === 'lecture' && <LecturePage />}
     </>
   );
 }

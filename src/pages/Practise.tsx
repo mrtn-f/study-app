@@ -28,10 +28,11 @@ import { resolveWiki, sourceAnchor } from '../components/WindowManager';
 /** set before switching to this page to start a session at once ("Start review" on the start page).
  *  deckId = a review scope ('' / 'sel' / 'g:<superset>' / set id) or, for quizzes, a set id or 'qz:<quiz id>' */
 export const pendingSession: {
-  v: { kind: 'review' | 'quiz'; deckId: string } | null;
+  v: Session | null;
 } = { v: null };
 
 export function PractisePage({ mode }: { mode: 'flashcards' | 'quizzes' }) {
+  const nav = useNav();
   const [session, setSession] = useState<Session | null>(() => pendingSession.v);
   useEffect(() => {
     pendingSession.v = null;
@@ -52,7 +53,7 @@ export function PractisePage({ mode }: { mode: 'flashcards' | 'quizzes' }) {
     setRunning(session);
     return () => setRunning(null);
   }, [session]);
-  if (session) return <SessionView session={session} onClose={() => setSession(null)} />;
+  if (session) return <SessionView session={session} onClose={() => (session.back ? nav.openStudy(session.back.page, session.back.id) : setSession(null))} />;
   return mode === 'flashcards' ? <FlashcardsHome start={setSession} /> : <QuizzesHome start={setSession} />;
 }
 
