@@ -20,6 +20,21 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
   middleware. `localStorage` is only an offline fallback.
 - `rev` counter like MyCalendar: the app polls `/api/data/rev` every 2.5 s and reloads when the connector changed the
   file; a PUT with an old `baseRev` gets 409 + the server copy (`src/store.tsx`).
+- **Only what changed is sent and written** (`tests/patch.test.ts`, `tests/cloudData.test.ts`): nothing in the app knows about
+  it, every version still arrives exactly.
+  - *Window ↔ server*: `diff` / `applyPatch` (`src/lib/patch.ts`). PUT `{baseRev, patch}`, GET `?since=<rev>`; 422 = send
+    everything. Unchanged things stay the same objects, so comparing two versions costs next to nothing: **never change the
+    dataset in place** (`peekData` in `server/store.ts` and `localDoc` on the iPad are shared; `readData` gives a copy).
+  - *Rev check*: the server keeps the last version in memory and only looks at the file's date.
+  - *Handwriting*: drawings of 600 points and more have files of their own, `data/parts/<name>.json`, named by their content;
+    the data file holds `{"$part": name}` (`src/lib/parts.ts`; iPad `src/native/dataFiles.ts`). Parts are written before the
+    file that names them and swept a minute after nobody does. A new kind of drawing in `Item` needs a line in `walk`.
+    Pen points are rounded to what the screen can show (`src/lib/inkSize.ts`).
+  - *Cloud*: changes since the last common version, compressed (`src/lib/cloudData.ts`, backend `azure/functions/src/data.ts`,
+    which keeps the last 200 changes). An older backend or device still gets and sends everything. While no window is visible the
+    Mac asks the cloud every 30 s instead of 5 s, and at once when one is again.
+  - *Copies*: automatic daily and conflict copies are compressed (older ones too, once); backups you make are one plain file.
+  - *Opening a note* saves nothing in it (`drawn` in `RichEditor.tsx`).
 - **Nothing typed or saved gets lost** (`tests/saving.test.ts`, `tests/merge.test.ts`; `node scripts/check-saving.mjs
   [checkout] [--electron]` does every old way of losing data again in the running app):
   - *Two saves meet* (connector, sync round, second window): what isn't saved here and the newer copy are merged against

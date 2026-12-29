@@ -1,7 +1,7 @@
 /*
  * The iPad / iPhone app has no local server. This answers the app's /api calls (src/lib/api.ts) on the device, the
  * same way src/demo.ts does for the browser preview, so the shared UI and store work unchanged:
- *   /api/data, /api/data/rev   the dataset in the app's Documents folder (rev + 409 exactly like server/api.ts)
+ *   /api/data, /api/data/rev   the dataset in the app's Documents folder (rev + 409, only the changes, like server/api.ts)
  *   /api/files                 PDFs / images on the device (storage.ts), fetched from the cloud when missing
  *   /api/sync/*                cloud sync with the Azure backend (sync.ts), set up with the Mac's connection code
  *   /api/backup                "Back up now" = the share sheet with the data file (save it to Files, AirDrop …)
@@ -17,10 +17,14 @@ import { decodeCode, downloadAll, ensureFile, kick, loadSync, localDoc, markSeed
 import { copies, keepBeforeRestore, readCopy } from './copies';
 import { keepState, versionList } from './versions';
 import { versionsReply } from '../lib/versionsApi';
+import { applyPatch, PatchMismatch, type Patch } from '../lib/patch';
 import { emptyDataset } from '../types';
 
 const reply = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+/** the dataset as it is, not as text and back: both sides never change it in place (src/lib/api.ts) */
+const whole = (doc: Doc, status = 200) => Object.assign(new Response(null, { status }), { direct: doc, text: async () => JSON.stringify(doc), json: async () => JSON.parse(JSON.stringify(doc)) as unknown });
 
 const NO_MAC = 'Claude runs on your Mac. Connect this device in Settings → Sync, then questions asked here are answered there.';
 const ON_MAC = 'This runs on your Mac (Claude Code or your API key there). Use it in MyStudy on the Mac — the result syncs here.';
@@ -58,15 +62,23 @@ export async function installNativeApi() {
         // a fresh device that is already connected: wait for the first download instead of making example pages
         if (!localDoc && syncStatus().enabled) await kick();
         if (trouble) return reply({ error: 'MyStudy’s data on this device can’t be read. Nothing was changed.', trouble }, 503);
-        return localDoc ? reply(localDoc) : new Response(null, { status: 204 });
+        return localDoc ? whole(localDoc) : new Response(null, { status: 204 });
       }
       if (path === '/api/data' && method === 'PUT') {
-        const { baseRev, data } = body() as { baseRev?: number; data: Doc };
+        const { baseRev, data, patch } = body() as { baseRev?: number; data?: Doc; patch?: Patch };
         if (trouble) return reply({ error: 'MyStudy’s data on this device can’t be read. Nothing was changed.', trouble }, 503);
         const cur = Number(localDoc?.rev ?? 0);
-        if (localDoc && baseRev !== undefined && cur > baseRev) return reply(localDoc, 409);
+        if (localDoc && baseRev !== undefined && cur > baseRev) return whole(localDoc, 409);
         const first = !localDoc;
-        await saveLocal({ ...data, rev: cur + 1 });
+        let next = data;
+        if (!next)
+          try {
+            if (!localDoc || !patch || cur !== baseRev) throw new PatchMismatch();
+            next = applyPatch(localDoc, patch);
+          } catch {
+            return reply({ error: 'Send everything.' }, 422);
+          }
+        await saveLocal({ ...next, rev: cur + 1 });
         if (first) markSeeded(cur + 1);
         return reply({ rev: cur + 1 });
       }

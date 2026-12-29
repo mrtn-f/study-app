@@ -7,9 +7,9 @@
  * still linked to each other after importing. Sets start fresh (no review dates), in the superset path they had.
  *
  * A zip: `mystudy.json` = { format, version, main, items } (version 2 adds folders, decks, cards, quizSets) and `files/<id>` = the stored files. On import everything gets
- * new ids, so a file can be opened several times and beside the original. Pure (jszip), tested in tests/studyFile.test.ts.
+ * new ids, so a file can be opened several times and beside the original. Pure (jszip, loaded when first needed), tested in tests/studyFile.test.ts.
  */
-import JSZip from 'jszip';
+import type JSZip from 'jszip';
 import type { Card, CardSource, Dataset, Deck, Folder, Item, ItemKind, QuizSet } from '../types';
 import { fileIdsOf } from './files';
 import { validHide } from './hideParts';
@@ -75,7 +75,8 @@ export function extrasFor(d: Dataset, items: Item[], pick: { deckIds?: string[];
 }
 
 export async function packStudyFile(items: Item[], file: (id: string) => Promise<Uint8Array | null>, extras?: StudyExtras): Promise<{ bytes: Uint8Array; problems: string[] }> {
-  const zip = new JSZip();
+  const Zip = (await import('jszip')).default; // on demand: not part of the app's start
+  const zip = new Zip();
   const problems: string[] = [];
   const inside = new Set(extras?.folders.map((f) => f.id));
   const more = extras && (extras.folders.length || extras.decks.length || extras.quizSets.length) ? extras : undefined;
@@ -125,7 +126,7 @@ export async function readStudyFile(bytes: ArrayBuffer | Uint8Array, newId: (kin
   let doc: { format?: string; version?: number; main?: string; items?: Item[] } & { [K in keyof StudyExtras]?: unknown };
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(bytes);
+    zip = await (await import('jszip')).default.loadAsync(bytes);
     doc = JSON.parse(await zip.file('mystudy.json')!.async('string'));
   } catch {
     throw new Error('this isn’t a MyStudy file, or it is damaged');
