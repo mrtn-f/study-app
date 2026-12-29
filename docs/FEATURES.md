@@ -632,6 +632,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   on another device since then stays. A habit already ticked in MyCalendar stays ticked.
 - **Larger words**: a short question card (≤ 110 characters a side, no list, table, picture) in a review shows its words as large as each half of the
   card allows (`useLargeWords` in CardView.tsx, 62 to 22 px, `.card-view.large`); question and answer have their own half, so turning the card moves nothing.
+  "Show answer" is a wide bar (68 px high) at the lower edge of every card in a review. In Espresso and Dusk the main buttons on a card take the card's ink, because cream on cream can't be seen.
 - **The end of a review** (`components/ReviewEnd.tsx`, `lib/reviewEnd.ts`, tested): cards by their first answer, minutes (pauses over 2 min left
   out), what is due tomorrow, up to three cards that keep slipping (missed 4 times or more) with Edit on the spot, "Repeat the n hard ones" (practice, changes
   no schedule), and a quiz when the review was one set.

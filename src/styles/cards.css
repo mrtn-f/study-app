@@ -704,7 +704,17 @@ mark.hl-purple {
 .card-view.large > .cv-answer.cv-answer { min-height: calc(var(--half) + 16px); padding-top: 16px; }
 .card-view.large :is(.cv-front, .cv-answer) p { margin: 0; }
 .card-view.large > .cv-answer > .md { font-size: inherit; line-height: inherit; }
-.card-view.large > .cv-reveal { margin-block: auto; }
+/* the button that turns a card in a review: as wide as the card's text, at its lower edge, close to where the ratings appear */
+.review-stage .card-view:not(.compact) > .cv-reveal {
+  align-self: stretch;
+  justify-content: center;
+  width: 100%;
+  min-height: 68px;
+  margin-top: 28px;
+  border-radius: 18px;
+  font-size: 21px;
+}
+.review-stage .card-view.large > .cv-reveal { margin-top: auto; }
 
 /* ------------------------------------------------------------------ the end of a review (ReviewEnd.tsx) */
 .review-end { width: 100%; max-width: 820px; margin: auto; padding: 24px 0; container-type: inline-size; }
