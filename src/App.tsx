@@ -40,6 +40,7 @@ import { ClaudeWishes } from './components/ClaudeWishes';
 import { SetAsideHost } from './components/SetAside';
 import { StudyOptionsHost } from './components/StudyOptions';
 import { CardExportHost } from './components/CardExport';
+import { HidePartsHost } from './components/HideParts';
 import { QuickNoteHost } from './components/notes/QuickNote';
 import { NoteSelectionHost } from './components/notes/Selection';
 import { NoteExportHost } from './components/notes/ExportDialog';
@@ -80,6 +81,7 @@ export function App() {
         <ExamDialogHost />
         {NATIVE && <WidgetSync />}
         <CardExportHost />
+        <HidePartsHost />
         <QuickNoteHost />
         <BacklinksHost />
         <NoteSelectionHost />

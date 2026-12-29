@@ -657,6 +657,17 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   **Deck Tailor** (Claude upgrades a CSV / Anki / text file: highlights, MC / gap cards, links into a note; then import
   or download).
 
+## Picture cards (hide parts of a picture)
+
+A window over the page (`components/HideParts.tsx`): draw a box over each label (mouse, finger, Pencil), move it, resize it
+by its corners, delete it (key or button, asks first). Each box is one card; the answers stand in the list beside the
+picture. "Hide all labels, ask one" (default) or "Hide only the one asked". Opened from the picture menu in notes, a
+Library picture, a PDF cut-out ("Hide parts"; answers are read from the page's text), a set's New menu (choose or paste a
+picture) and ⌘K. On the Mac, other pictures get "Read the labels" (Claude, `server/labels.ts`). "Edit the boxes" on such a
+card opens all cards of the picture: kept boxes keep their schedule, new boxes add cards, deleted boxes delete theirs.
+Deleting one card takes its box off the others. Card Markdown, CSV, `.mystudy` and Anki keep them (Anki: the picture with
+the covers laid over it in the card's HTML).
+
 ## Feature status
 
 `docs/FEATURE_STATUS.md`: what the app shows but doesn't (fully) do yet. Keep it current.

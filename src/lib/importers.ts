@@ -3,8 +3,9 @@
  * export, and the step that turns parsed cards into a Deck + Cards in the dataset (resolving [[Note#Section]] links).
  * Pure TypeScript — shared by the app and the Claude connector.
  */
-import type { Card, CardOption, CardSource, Dataset, Deck, Item } from '../types';
+import type { Card, CardOption, CardSource, Dataset, Deck, HiddenParts, Item } from '../types';
 import { parseCardMarkdown, parseSourceRef, type ParseResult, type ParsedCard, type SetMeta } from './cardFormat';
+import { parseHideLines } from './hideParts';
 import { headingsOf, slugify, uid } from './ids';
 import { importFolder } from './explorer';
 import { ensureGroupPath } from './supersets';
@@ -53,6 +54,8 @@ export function toCsv(rows: string[][]): string {
 }
 
 export const CSV_COLUMNS = ['type', 'front', 'back', 'options', 'explanation', 'source', 'hint', 'tags'] as const;
+/** one more column, only written when there are picture cards: their @hide / @box lines */
+export const CSV_HIDE = 'hide';
 
 /** CSV with our header (type,front,back,options,…) or any sheet: first column = front, second = back */
 export function parseCardCsv(text: string): ParseResult {
@@ -72,15 +75,17 @@ export function parseCardCsv(text: string): ParseResult {
         source: col(['source', 'see']),
         hint: col(['hint']),
         tags: col(['tags']),
+        hide: col([CSV_HIDE]),
       }
-    : { type: -1, front: 0, back: 1, options: -1, explanation: -1, source: -1, hint: -1, tags: 2 };
+    : { type: -1, front: 0, back: 1, options: -1, explanation: -1, source: -1, hint: -1, tags: 2, hide: -1 };
   const body = known ? rows.slice(1) : rows;
   const cards: ParsedCard[] = [];
   body.forEach((r, i) => {
     const line = i + (known ? 2 : 1);
     const get = (k: keyof typeof ix) => (ix[k] >= 0 ? (r[ix[k]] ?? '').trim() : '');
     const front = get('front');
-    if (!front) return;
+    const hide = get('hide') ? parseHideLines(get('hide').split('\n')) : null;
+    if (!front && !hide) return;
     let type = (get('type').toLowerCase() || '') as string;
     const optRaw = get('options');
     if (!type) type = optRaw ? 'mc' : /\{\{[^}]+\}\}/.test(front) ? 'gap' : 'basic';
@@ -107,7 +112,8 @@ export function parseCardCsv(text: string): ParseResult {
       card.truth = /^(true|wahr|yes|1|richtig)$/i.test(get('back'));
     } else {
       card.back = get('back');
-      if (!card.back) errors.push({ line, message: 'Answer is empty' });
+      if (hide) card.hide = hide;
+      else if (!card.back) errors.push({ line, message: 'Answer is empty' });
     }
     if (get('explanation')) card.explanation = get('explanation');
     if (get('hint')) card.hint = get('hint');
@@ -272,6 +278,10 @@ export function importParsed(
     origin: opts.origin,
     ...(groupId ? { groupId } : {}),
   };
+  // new box ids for each import, the same for the cards of one picture: importing twice makes two separate pictures
+  const boxIds = new Map<string, string>();
+  const boxId = (k: string) => boxIds.get(k) ?? boxIds.set(k, uid('bx')).get(k)!;
+  const fresh = (h: HiddenParts): HiddenParts => ({ ...h, boxes: h.boxes.map((b) => ({ ...b, id: boxId(`${h.fileId}/${b.id}`) })), ask: boxId(`${h.fileId}/${h.ask}`) });
   const cards: Card[] = parsed.cards.map((p, i) => ({
     id: uid('c'),
     deckId: deck.id,
@@ -282,6 +292,7 @@ export function importParsed(
     truth: p.truth,
     explanation: p.explanation,
     hint: p.hint,
+    ...(p.hide ? { hide: fresh(p.hide) } : {}),
     tags: p.tags ?? parsed.meta.tags,
     source: p.sourceRef ? resolveSource(p.sourceRef, data.items, defaultItem) : undefined,
     ...(p.asks?.length ? { asks: p.asks.map((a, k) => ({ id: uid('ak'), q: a.q, a: a.a, at: now + k, ...(a.more?.length ? { more: a.more.map((t) => ({ ...t, at: now + k })) } : {}) })) } : {}),

@@ -15,6 +15,7 @@ import { jumpToComment } from './Comments';
 import { editCardIn } from './Workshop';
 import { createNote } from '../lib/actions';
 import { pendingSession } from '../pages/Practise';
+import { HiddenPicture } from './HiddenPicture';
 import { Icon } from './Icon';
 import { MAX_FAVORITES, favKeyLabel, parseFavorites } from '../lib/shortcuts';
 import { toast } from './Toast';
@@ -60,6 +61,8 @@ function SearchBox({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
+
+  const pictureOf = (h: Hit) => (h.inside?.cardId ? data.cards.find((c) => c.id === h.inside!.cardId)?.hide : undefined);
 
   const run = (h: Hit | undefined) => {
     if (!h) {
@@ -151,9 +154,13 @@ function SearchBox({ onDone }: { onDone: () => void }) {
               </p>
             )}
             <button role="option" aria-selected={n === sel} className={n === sel ? 'on' : ''} onMouseMove={() => setSel(n)} onClick={() => run(h)}>
-              <span className="sr-ico">
-                <Icon name={h.icon} size={16} />
-              </span>
+              {pictureOf(h) ? (
+                <HiddenPicture hide={pictureOf(h)!} small />
+              ) : (
+                <span className="sr-ico">
+                  <Icon name={h.icon} size={16} />
+                </span>
+              )}
               <span className="sr-text">
                 <b>{h.title}</b>
                 {h.sub && <span>{h.sub}</span>}

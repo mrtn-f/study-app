@@ -8,6 +8,8 @@ import { useFileUrl } from '../lib/api';
 import { DocBar } from '../components/DocButtons';
 import { CommentSidebar, CommentsToggle, HistoryToggle } from '../components/Comments';
 import { PinLayer, usePins } from '../components/Pins';
+import { openHideParts } from '../components/HideParts';
+import { Icon } from '../components/Icon';
 
 export function ImageView({ item }: { item: Item }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -18,6 +20,14 @@ export function ImageView({ item }: { item: Item }) {
     <div className="file-view">
       <DocBar
         extra={[
+          {
+            id: 'hide',
+            node: (
+              <button className="icon-btn" onClick={() => openHideParts({ fileId: item.fileId, source: { itemId: item.id, title: item.title }, title: item.title })} aria-label="Hide parts" title="Hide parts: cards from the labels">
+                <Icon name="cards" size={16} />
+              </button>
+            ),
+          },
           { id: 'spot', node: pins.button },
           { id: 'comments', node: <CommentsToggle item={item} /> },
           ...(item.comments?.length || item.deletedComments?.length || pins.side ? [{ id: 'history', node: <HistoryToggle /> }] : []),

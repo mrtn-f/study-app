@@ -59,6 +59,7 @@ import { openExamDialog } from '../components/ExamDialog';
 import { lectureOf } from './lectures';
 import { openStudyOptions } from '../components/StudyOptions';
 import { openCardExport } from '../components/CardExport';
+import { openHideParts } from '../components/HideParts';
 import { canShareFiles } from './notebookExport';
 
 const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
@@ -72,7 +73,7 @@ import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsInd
 import { commentOnSelection } from '../components/Comments';
 import { startSpotComment } from '../components/Pins';
 import { askAboutSelection, askFromContext } from '../components/AskClaude';
-import { askAboutPicture, commentOnPicture, copyPicture, pickedPicture } from '../components/PictureMenu';
+import { askAboutPicture, commentOnPicture, copyPicture, hidePictureParts, pickedPicture } from '../components/PictureMenu';
 import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
 import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, toolboxKey, type BarKind } from './toolbox';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
@@ -277,6 +278,19 @@ const themeActions: Action[] = THEMES.map((t) => ({
 export const ACTIONS: Action[] = [
   { id: 'review-edit-card', title: 'Edit the card in review', hint: 'While a flashcard review is open', icon: 'edit', keywords: 'flashcard edit current card fix typo', run: () => void window.dispatchEvent(new CustomEvent(EDIT_CARD_EVENT)) },
   { id: 'review-undo', title: 'Take back the last rating', hint: 'While a flashcard review is open: the card comes back as it was', icon: 'undo', keywords: 'undo wrong rating again hard good easy flashcard mistake', keys: '⌘Z', run: () => void window.dispatchEvent(new CustomEvent(UNDO_RATING_EVENT)) },
+  {
+    id: 'hide-parts',
+    title: 'Hide parts of a picture',
+    hint: 'Cards from the labels: the picture you clicked or have open, else choose one',
+    icon: 'cards',
+    keywords: 'image occlusion diagram label boxes cover flashcard picture card',
+    run: (c) => {
+      const img = pickedPicture();
+      if (img) return hidePictureParts(img);
+      const open = c.nav.page === 'library' ? c.data.items.find((i) => i.id === focusedItem(c) && i.kind === 'image') : undefined;
+      openHideParts(open ? { fileId: open.fileId, source: { itemId: open.id, title: open.title }, title: open.title } : {});
+    },
+  },
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
   { id: 'sidebar-add', title: 'Add a note to the sidebar', hint: 'Search any note to keep in the ⌘N sidebar (numbered, switch with a click)', icon: 'pin', keywords: 'sidebar side window quick note pin add keep switch numbered', run: () => pickSidebarNote() },
   { id: 'sidebar-pin-this', title: 'Pin this note to the sidebar', hint: 'The note you have open joins the ⌘N sidebar', icon: 'pin', keywords: 'sidebar side window quick note pin add keep', when: (c) => !!openNoteId(c), run: (c) => pinToSidebar(openNoteId(c)) },

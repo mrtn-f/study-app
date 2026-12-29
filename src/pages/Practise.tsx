@@ -17,7 +17,8 @@ import { QuizzesHome } from './Quizzes';
 import { CommentGlyph, useCommentsShown } from '../components/Comments';
 import { Review, type ReviewStep } from '../components/Review';
 import { Md } from '../components/CardView';
-import { stripSounds } from '../lib/sounds';
+import { HiddenPicture } from '../components/HiddenPicture';
+import { cardFace } from '../lib/cardFormat';
 import { Quiz } from '../components/Quiz';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
@@ -172,7 +173,8 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
             return (
               c && (
                 <div key={id + n} className="sn-row">
-                  <Md inline src={stripSounds(c.front).replace(/\{\{.*?\}\}/g, '…').split('\n')[0]} />
+                  {c.hide && <HiddenPicture hide={c.hide} small />}
+                  <Md inline src={cardFace(c).split('\n')[0]} />
                   <span>{data.decks.find((k) => k.id === c.deckId)?.title}</span>
                 </div>
               )

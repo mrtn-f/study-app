@@ -9,6 +9,7 @@ import type { Card, CardSource } from '../types';
 import { renderMarkdown } from '../lib/markdown';
 import { gapMatches, setGapAnswers, splitGaps, type Gap } from '../lib/cardFormat';
 import { Icon } from './Icon';
+import { HiddenPicture } from './HiddenPicture';
 import { useHighlightSweep } from './HighlightSweep';
 import { useStore, useUi } from '../store';
 import { resolveOption } from '../lib/studyOptions';
@@ -120,7 +121,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
 
   // "Reveal" highlight style: an invisible cursor lights the highlights up as it reads through each new side
   const rootRef = useRef<HTMLDivElement>(null);
-  const big = !!large && !compact && card.type === 'basic' && isShort(card.front) && isShort(card.back ?? '');
+  const big = !!large && !compact && !card.hide && card.type === 'basic' && isShort(card.front) && isShort(card.back ?? '');
   useLargeWords(rootRef, big, [card.front, card.back, done]);
   useHighlightSweep(rootRef, `${card.id}:${done ?? ''}`, !compact && !showAnswer);
 
@@ -258,10 +259,22 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
       {card.type === 'gap' ? (
         <GapText card={card} animate={animate} done={done} onCheck={(ok) => finish(ok ? 'right' : 'wrong')} onReveal={() => finish('revealed')} onWiki={onWiki} />
       ) : (
-        <Md className="cv-front" src={card.front} animate={animate} onWiki={onWiki} />
+        (!!card.front || !card.hide) && <Md className="cv-front" src={card.front} animate={animate} onWiki={onWiki} />
+      )}
+      {card.hide && <HiddenPicture hide={card.hide} turned={!!done} small={compact} />}
+
+      {/* a picture card keeps the button and the answer in one place, so nothing moves on turning */}
+      {card.type === 'basic' && card.hide && (
+        <div className="cv-hp-slot">
+          <button className={`btn primary cv-reveal ${done ? 'gone' : ''}`} onClick={() => finish('revealed')} disabled={!!done}>
+            Show answer <kbd>Space</kbd>
+          </button>
+          <div className={`cv-answer ${done ? '' : 'gone'}`}>{done && !!card.back && <Md src={card.back} animate={animate} onWiki={onWiki} />}</div>
+        </div>
       )}
 
       {card.type === 'basic' &&
+        !card.hide &&
         (done ? (
           <div className="cv-answer">
             <Md src={card.back || '_(no answer written)_'} animate={animate} onWiki={onWiki} />

@@ -5,6 +5,7 @@
  * "Remembered" = the first answer to a card on a day, for cards seen on an earlier day, was not "Again". Repeats within
  * a day and the first time a card is shown say nothing about memory, so they only count as activity.
  */
+import { hiddenTitle } from './hideParts';
 import type { Card, Dataset, Deck } from '../types';
 import { queueFor } from './derived';
 import { startOfDay, studyDay } from './ids';
@@ -181,6 +182,6 @@ export function statsText(s: CardStats, of: string): string {
     ...s.sets.map((x) => `- ${x.deck.title} (${x.deck.id}): remembered ${pct(x.recall)} · ${x.learned}/${x.total} learned · ${x.deck.inactive ? 'inactive' : `${x.due} due`}`),
     '',
     '## Hardest cards',
-    ...(s.hard.length ? s.hard.map((c) => `- ${c.front.replace(/\s+/g, ' ').slice(0, 140)} (${c.id}, set ${c.deckId}): forgotten ${c.srs.lapses}×`) : ['(none forgotten more than once)']),
+    ...(s.hard.length ? s.hard.map((c) => `- ${hiddenTitle(c).replace(/\s+/g, ' ').slice(0, 140)} (${c.id}, set ${c.deckId}): forgotten ${c.srs.lapses}×`) : ['(none forgotten more than once)']),
   ].join('\n');
 }

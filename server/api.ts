@@ -14,6 +14,7 @@
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
  *   POST    /api/claude/ask      Ask Claude about a card / quiz question / document / selection → { answer }
  *   POST    /api/claude/ask/summary   a shorter question + answer for saving → { question, answer }
+ *   POST    /api/claude/labels   a picture and boxes on it → { labels } (server/labels.ts)
  *   GET     /api/info            data folder + connector path (Settings)
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
  *   GET     /api/image-proxy?url=…  a web picture for a paste (no CORS on the server), local only
@@ -31,6 +32,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
+import { readLabels, type LabelsRequest } from './labels';
 import { parseSummary } from '../src/lib/asks';
 import { calendarExams, calendarToday, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, writeData } from './store';
@@ -237,6 +239,14 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     try {
       const s = parseSummary(await askClaude(system, prompt));
       return s ? json(res, { question: s.q, answer: s.a }) : json(res, { error: 'Claude’s summary could not be read. Try again.' }, 502);
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 502);
+    }
+  }
+  if (path === '/api/claude/labels' && req.method === 'POST') {
+    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as LabelsRequest;
+    try {
+      return json(res, { labels: await readLabels(r) });
     } catch (e) {
       return json(res, { error: (e as Error).message }, 502);
     }

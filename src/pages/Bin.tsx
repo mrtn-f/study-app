@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
-import type { BinEntry } from '../types';
+import type { BinEntry, Card } from '../types';
 import { useStore, useUi } from '../store';
 import { BIN_DAYS, daysLeft, deleteForever, restoreOf } from '../lib/bin';
 import { timeAgo } from '../lib/actions';
@@ -15,6 +15,7 @@ import { previewSrc } from '../lib/api';
 import { loadThumb, storeThumb } from '../lib/thumbs';
 import { Icon, itemIcon } from '../components/Icon';
 import { Md } from '../components/CardView';
+import { cardFace } from '../lib/cardFormat';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 
@@ -240,7 +241,7 @@ function Thumb({ e }: { e: BinEntry }) {
     const cards = (e.kind === 'quiz' ? questionsOf(e) : e.cards).slice(0, 3);
     return (
       <div className="bt-deck">
-        {cards.length ? cards.map((c) => <Md key={c.id} inline className="bt-card" src={c.front.replace(/\{\{|\}\}/g, '').slice(0, 90)} />) : <span className="muted">{e.kind === 'quiz' ? 'No questions' : 'No cards'}</span>}
+        {cards.length ? cards.map((c) => <Md key={c.id} inline className="bt-card" src={('hide' in c && c.hide ? cardFace(c as Card) : c.front).replace(/\{\{|\}\}/g, '').slice(0, 90)} />) : <span className="muted">{e.kind === 'quiz' ? 'No questions' : 'No cards'}</span>}
       </div>
     );
   }

@@ -427,7 +427,7 @@ export const cardLabel = (d: Dataset, card: Card, grade: Grade, now = Date.now()
 
 /** the card as it is asked: basic cards can be asked back → front ("both" = each card picks a side per day) */
 export function askedSide(d: Dataset, card: Card, now = Date.now()): Card {
-  if (card.type !== 'basic' || !card.back?.trim()) return card;
+  if (card.type !== 'basic' || card.hide || !card.back?.trim()) return card;
   const dir = resolveOption(d, card.deckId, 'direction').value;
   const flip = dir === 'back' || (dir === 'both' && rand(card.id, dayOf(now)) < 0.5);
   return flip ? { ...card, front: card.back, back: card.front } : card;

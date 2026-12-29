@@ -24,6 +24,8 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import type { Excerpt, InkStroke, Item, LinkEnd, NoteComment, PageRect, PdfMark, WsLink } from '../types';
 import { useStore, useUi } from '../store';
 import { ensureFile, fileUrl, uploadFile } from '../lib/api';
+import { openHideParts } from '../components/HideParts';
+import { onPage, textUnder } from '../lib/hideParts';
 import { clipTooBig, tooBigText } from '../lib/video';
 import { uid } from '../lib/ids';
 import { Icon } from '../components/Icon';
@@ -64,7 +66,7 @@ import {
   type Clip,
   type Fold,
 } from '../lib/pdfWorkspace';
-import { cutOut, inPage, placeAt, searchRanges, spotBox, spotY, TextPicker, type TextPos } from '../lib/pdfDom';
+import { cutOut, inPage, pageRuns, placeAt, searchRanges, spotBox, spotY, TextPicker, type TextPos } from '../lib/pdfDom';
 import { AUTO_EXCERPT, CUT_MODE, DOCK_AT, DOCK_OFF, PDF_EVENT, PINCH_FOLD, THREADS, TOUR, WS_SIZE, type PdfCommand, type PdfTool } from '../lib/pdfBus';
 import { fetchBlob, partsOfHtml, readClipboard, writeClipboard } from '../lib/clipboard';
 import { openPdfExport } from '../components/PdfExport';
@@ -576,6 +578,20 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     const ids = p.board.excerpts.map((e) => e.id);
     if (ids[0]) showCard(ids[0]);
     setCards(ids);
+  };
+  /** cards from a cut-out's labels; its words are read from the page's text */
+  const hideArea = async (p: Picked) => {
+    const area = p.rects[0];
+    try {
+      const blob = await cutOut(doc!, p.page, area, S.current.cur.ink?.[p.page] ?? []);
+      const runs = await pageRuns(doc!, p.page);
+      const h = latest(S.current.home.id) ?? S.current.home;
+      const of = S.current.cur;
+      clearPick();
+      openHideParts({ blob, source: { itemId: of.id, title: of.title, page: p.page }, title: h.title.replace(/\.pdf$/i, ''), read: async (r) => textUnder(runs, onPage(r, area)) });
+    } catch (e) {
+      toast(`Couldn’t cut that out: ${(e as Error).message}`);
+    }
   };
   /** a cut-out that isn't on the workspace yet: as a picture for other apps, as an excerpt with its passage here */
   const copyArea = async (p: Picked) => {
@@ -1824,7 +1840,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       {sel &&
         active &&
         createPortal(
-          <div className={`excerpt-pop ${ghost ? 'held' : ''}`} style={popAt(sel.at, sel.area ? 200 : 262)} role="toolbar" aria-label={sel.area ? 'Cut-out' : 'Selected words'}>
+          <div className={`excerpt-pop ${ghost ? 'held' : ''}`} style={popAt(sel.at, sel.area ? 310 : 262)} role="toolbar" aria-label={sel.area ? 'Cut-out' : 'Selected words'}>
             {!sel.area && (
               <span className="dots">
                 {MARK_COLORS.map((c) => (
@@ -1846,6 +1862,11 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
             <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={(e) => linkFrom(sel, e.currentTarget)} title="Link this to a card or another passage">
               <Icon name="link" size={14} /> <span className="lb">Link</span>
             </button>
+            {sel.area && (
+              <button className="btn small" title="Make cards: hide parts of this picture" onClick={() => void hideArea(sel)}>
+                <Icon name="cards" size={14} /> <span className="lb">Hide parts</span>
+              </button>
+            )}
             {sel.area && (
               <button className="btn small" title="Copy as a picture (⌘C)" aria-label="Copy as a picture" onClick={() => void copyArea(sel)}>
                 <Icon name="copy" size={14} />

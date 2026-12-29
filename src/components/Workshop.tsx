@@ -9,7 +9,7 @@ import type { Card, CardSource, CardType, Dataset, Deck } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { cardAnswer, cardFace, GAP_MODES, parseCardMarkdown, setGapAnswers, splitGaps, toCardMarkdown, type Gap, type ParseResult } from '../lib/cardFormat';
-import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS } from '../lib/importers';
+import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS, CSV_HIDE } from '../lib/importers';
 import { deleteDeck } from '../lib/actions';
 import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiLayouts, type AnkiPackage } from '../lib/anki';
 import { restorableCount, restoreSounds } from '../lib/ankiAudio';
@@ -25,6 +25,9 @@ import { api, downloadText, type ClaudeStatus } from '../lib/api';
 import { DECK_COLORS } from '../lib/palette';
 import { pathLabel, setActive } from '../lib/supersets';
 import { CardView, Md } from './CardView';
+import { HiddenPicture } from './HiddenPicture';
+import { openHideParts } from './HideParts';
+import { deletePictureCard, hideLines, keepBoxIds } from '../lib/hideParts';
 import { Icon } from './Icon';
 import { ContextMenu, type MenuItem } from './FolderPicker';
 import { openStudyOptions } from './StudyOptions';
@@ -60,6 +63,7 @@ export function deckCsv(d: Dataset, deck: Deck) {
     const t = (s.itemId && titleOf(s.itemId)) || s.title || '';
     return s.page ? `[[${t}#p${s.page}]]` : s.label || s.anchor ? `[[${t}#${s.label ?? s.anchor}]]` : t ? `[[${t}]]` : '';
   };
+  const pictures = cards.some((c) => c.hide);
   const rows = cards.map((c) => [
     c.type,
     c.front,
@@ -69,8 +73,9 @@ export function deckCsv(d: Dataset, deck: Deck) {
     ref(c.source),
     c.hint ?? '',
     (c.tags ?? []).join(' '),
+    ...(pictures ? [c.hide ? hideLines(c.hide).join('\n') : ''] : []),
   ]);
-  return toCsv([[...CSV_COLUMNS], ...rows]);
+  return toCsv([[...CSV_COLUMNS, ...(pictures ? [CSV_HIDE] : [])], ...rows]);
 }
 
 export const fileName = (t: string) => t.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'cards';
@@ -205,9 +210,11 @@ export function DeckEditor({
     toast(`Moved to “${to.title}”`, { label: 'Undo', run: () => put(deckId) });
   };
   const deleteCard = async (c: Card) => {
-    if (!(await confirmDialog({ title: 'Delete this card?', body: plainText(c.front).slice(0, 120), ok: 'Delete', danger: true }))) return;
-    update((d) => ({ ...d, cards: d.cards.filter((x) => x.id !== c.id) }));
-    toast('Card deleted', { label: 'Undo', run: () => update((d) => (d.cards.some((x) => x.id === c.id) ? d : { ...d, cards: [...d.cards, c] })) });
+    if (!(await confirmDialog({ title: 'Delete this card?', body: c.hide ? 'Its box leaves the picture: the other cards of this picture no longer cover it.' : plainText(c.front).slice(0, 120), ok: 'Delete', danger: true }))) return;
+    // a picture card takes its box with it; Undo puts the boxes back too
+    const covers = new Map(data.cards.filter((x) => x.hide && x.hide.fileId === c.hide?.fileId).map((x) => [x.id, x.hide]));
+    update((d) => ({ ...d, cards: deletePictureCard(d.cards, c) }));
+    toast('Card deleted', { label: 'Undo', run: () => update((d) => (d.cards.some((x) => x.id === c.id) ? d : { ...d, cards: [...d.cards.map((x) => (covers.has(x.id) ? { ...x, hide: covers.get(x.id) } : x)), c] })) });
   };
   const addCard = () => {
     setMdMode(false);
@@ -278,6 +285,7 @@ export function DeckEditor({
           onClick={(e) =>
             show(under(e), [
               { label: 'Card', icon: 'plus', run: addCard },
+              { label: 'Picture with hidden parts', icon: 'image', run: () => openHideParts({ deckId: deck.id }) },
               { label: 'Import a file', icon: 'upload', run: () => nav.openWorkshop({ panel: 'import' }) },
               { label: 'Make cards with Claude', icon: 'sparkle', run: () => nav.openWorkshop({ panel: 'tailor' }) },
             ])
@@ -457,7 +465,15 @@ function CardTile({ card, draggable, onEdit, onMenu }: { card: Card; draggable: 
         }}
       >
         <div className="tile-text" key={String(back)}>
-          <Md src={back ? answer || '_No answer written_' : card.type === 'gap' ? cardFace(card) : card.front} />
+          {card.hide ? (
+            <>
+              {!!card.front && !back && <Md src={card.front} />}
+              <HiddenPicture hide={card.hide} turned={back} small />
+              {back && !!answer && <Md src={answer} />}
+            </>
+          ) : (
+            <Md src={back ? answer || '_No answer written_' : card.type === 'gap' ? cardFace(card) : card.front} />
+          )}
         </div>
         <span className="tile-kind">{back ? 'Back' : TYPE_NAME[card.type]}</span>
       </div>
@@ -479,9 +495,11 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
     if (gone > 0 && !(await confirmDialog({ title: `Delete ${gone} card${gone === 1 ? '' : 's'}?`, body: 'The text holds fewer cards than the set. The missing ones are deleted.', ok: 'Delete and save', danger: true }))) return;
     update((d) => {
       const old = d.cards.filter((c) => c.deckId === deck.id);
-      const { cards } = importParsed(d, parsed, { intoDeckId: deck.id });
+      const cards = keepBoxIds(importParsed(d, parsed, { intoDeckId: deck.id }).cards, d.cards);
+      const taken = new Set<string>();
       const kept = cards.map((c) => {
-        const prev = old.find((o) => o.front === c.front && o.type === c.type);
+        const prev = c.hide ? old.find((o) => o.hide?.ask === c.hide!.ask && !taken.has(o.id)) : old.find((o) => !o.hide && o.front === c.front && o.type === c.type);
+        if (c.hide && prev) taken.add(prev.id);
         // a saved question that is still there keeps its date and how it was saved
         const asks = c.asks?.map((a) => {
           const p = prev?.asks?.find((x) => x.q === a.q);
@@ -561,7 +579,60 @@ function GapVariations({ front, onChange, deckId }: { front: string; onChange: (
   );
 }
 
-export function CardForm({ deck, card, onDone, onAdd }: { deck: Deck; card?: Card; onDone: (saved?: boolean) => void; onAdd?: (c: Card) => void }) {
+type CardFormProps = { deck: Deck; card?: Card; onDone: (saved?: boolean) => void; onAdd?: (c: Card) => void };
+
+/** a picture card: the question and the notes here, the boxes and their answers in the picture window */
+function PictureCardForm({ deck, card, onDone }: CardFormProps & { card: Card }) {
+  const { update } = useStore();
+  const [front, setFront] = useState(card.front);
+  const [explanation, setExplanation] = useState(card.explanation ?? '');
+  const [hint, setHint] = useState(card.hint ?? '');
+  const edited = { front, explanation: explanation || undefined, hint: hint || undefined };
+  const save = () => {
+    update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, ...edited } : c)), decks: d.decks.map((k) => (k.id === deck.id ? { ...k, updatedAt: Date.now() } : k)) }));
+    onDone(true);
+  };
+  return (
+    <div className="card-form">
+      <div className="cf-fields">
+        <label>
+          Question (may stay empty)
+          <textarea rows={2} value={front} onChange={(e) => setFront(e.target.value)} />
+        </label>
+        <button className="btn" onClick={() => (save(), openHideParts({ cardId: card.id }))}>
+          <Icon name="image" size={14} /> Edit the boxes
+        </button>
+        <More label="Explanation and hint" open={!!(card.explanation || card.hint)}>
+          <label>
+            Explanation, shown after answering
+            <textarea rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
+          </label>
+          <label>
+            Hint
+            <input value={hint} onChange={(e) => setHint(e.target.value)} />
+          </label>
+        </More>
+        <div className="cv-row">
+          <button className="btn primary" onClick={save}>
+            Save card
+          </button>
+          <button className="btn ghost" onClick={() => onDone()}>
+            Cancel
+          </button>
+        </div>
+      </div>
+      <div className="cf-preview">
+        <CardView key={JSON.stringify({ ...card, ...edited })} card={{ ...card, ...edited }} onAnswered={() => undefined} />
+      </div>
+    </div>
+  );
+}
+
+export function CardForm(props: CardFormProps) {
+  return props.card?.hide ? <PictureCardForm {...props} card={props.card} /> : <TextCardForm {...props} />;
+}
+
+function TextCardForm({ deck, card, onDone, onAdd }: CardFormProps) {
   const { data, update } = useStore();
   const [type, setType] = useState<CardType>(card?.type ?? 'basic');
   const [front, setFront] = useState(card?.front ?? '');

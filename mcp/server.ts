@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { readData, update } from '../server/store';
 import { listBackups } from '../server/backup';
 import type { Dataset, Item } from '../src/types';
-import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
+import { cardFace, parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
 import { askLine } from '../src/lib/asks';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
 import { ankiSounds, ankiToParsed, layoutFor, readAnkiPackage, usedMedia, writeAnkiPackage } from '../src/lib/anki';
@@ -80,6 +80,10 @@ Audio: a card side can play sounds, written like Anki's "[sound:file:<id>.mp3]" 
 the app shows a play button there, plays a side's audio when it is revealed (or only on request: Settings → Flashcards →
 Audio) and has a Replay button on the card. Keep such tags unchanged when rewriting cards. Anki imports keep their
 sounds; cards imported before that can get them back with flashcards_import_set anki_file + restore_audio: true.
+
+Picture cards: the app can cover the labels of a picture with boxes and make one card per box (Flashcards → a set → New →
+Picture with hidden parts, or from a picture, a PDF cut-out or ⌘K). Card Markdown shows them as "@hide" / "@box" lines;
+keep those lines unchanged when rewriting a set (you can't see or draw the picture; only the person makes these cards).
 
 Anki: flashcards_import_set takes an Anki package on this Mac (anki_file, any Anki version, pictures and sounds included); look at
 it first with anki_preview: true, which lists its note types and fields, and pass anki_layout to choose which fields go
@@ -326,8 +330,9 @@ server.registerTool(
     for (const k of d.decks) {
       const cs = d.cards.filter((c) => c.deckId === k.id);
       const withAudio = cs.filter((c) => soundsIn(c.front).length || soundsIn(c.back).length || soundsIn(c.explanation).length).length;
+      const pictures = cs.filter((c) => c.hide).length;
       lines.push(
-        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''} · ${queueFor(d, k.id).length} due today` +
+        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''}${pictures ? ` (${pictures} picture cards)` : ''} · ${queueFor(d, k.id).length} due today` +
           `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}${opts(k.id)}`,
       );
     }
@@ -811,7 +816,7 @@ server.registerTool(
     const list = setAside(d, scope);
     if (!bring_back) {
       if (!list.length) return text('No cards are set aside.');
-      return text([`${list.length} ${list.length === 1 ? 'card is' : 'cards are'} set aside:`, ...list.map((c) => `- ${c.front.replace(/\s+/g, ' ').slice(0, 140)} (${c.id}) · ${missed(c)} · set ${d.decks.find((k) => k.id === c.deckId)?.title ?? '?'}`)].join('\n'));
+      return text([`${list.length} ${list.length === 1 ? 'card is' : 'cards are'} set aside:`, ...list.map((c) => `- ${c.hide ? '[picture card] ' : ''}${cardFace(c).replace(/\s+/g, ' ').slice(0, 140)} (${c.id}) · ${missed(c)} · set ${d.decks.find((k) => k.id === c.deckId)?.title ?? '?'}`)].join('\n'));
     }
     const ids = list.filter((c) => bring_back === 'all' || bring_back.includes(c.id)).map((c) => c.id);
     if (ids.length) update((x) => bringBack(x, ids));

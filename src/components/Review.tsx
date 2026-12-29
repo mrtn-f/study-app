@@ -110,6 +110,11 @@ export function Review({
     }
   }, [card, update]);
 
+  // a card that went while being edited (its box deleted): on to the next
+  useEffect(() => {
+    if (!card && pos < queue.length) setQueue((q) => q.filter((id) => data.cards.some((c) => c.id === id)));
+  }, [card, pos, queue, data.cards]);
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => (setOutcome(back?.pos === pos ? back.outcome : null), setEditing(false)), [pos, queue]);
 

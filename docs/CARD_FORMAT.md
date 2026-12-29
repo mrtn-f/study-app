@@ -93,6 +93,23 @@ wrong answer "Accept … too" adds what was typed to the card.
 | `@answer text` | The answer to the `@ask` (or `@followup`) line above it, one `@answer` line per line of the answer (an empty `@answer` is an empty line). |
 | `@followup question` | A follow-up question asked Claude after the `@ask` above it (in the same conversation), saved with it; its `@answer` lines follow. Several are allowed, in order. |
 
+### Picture cards (hidden parts)
+
+Made in the app (**Picture with hidden parts**): boxes over a picture's labels, one card per box. In text:
+
+```
+## Q: 
+A: Stroma
+@hide file:fabc123 0.75 2 only
+@box 62,18,20,6 Outer membrane
+@box 62,31,20,6 Stroma
+```
+
+`@hide` = the stored picture, its height / width, the number of the box this card asks for, and `only` when just that box
+is covered (else all are). Each `@box` is `left,top,width,height` in percent of the picture, then the label. The question
+after `## Q:` is optional. Keep these lines as they are: the picture only exists where the set was made (a `.mystudy`
+bundle carries it along). In CSV they stand in an extra `hide` column.
+
 Section names are matched forgivingly: the exact heading first, then a heading that starts with the text, then one that
 contains it. `[[#characteristic poly]]` finds "The characteristic polynomial".
 

@@ -9,6 +9,7 @@ import { openSetAside } from './SetAside';
 import { cardStats, dayPlus, rate, type CardStats as Stats, type Stage } from '../lib/cardStats';
 import { cardFace } from '../lib/cardFormat';
 import { Md } from './CardView';
+import { HiddenPicture } from './HiddenPicture';
 import '../styles/stats.css';
 
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)} %`);
@@ -87,6 +88,7 @@ export function CardStats({ data, groupId, onSet, onCard }: { data: Dataset; gro
             {s.hard.map((c) => (
               <li key={c.id}>
                 <button onClick={() => onCard(c.deckId, c.id)}>
+                  {c.hide && <HiddenPicture hide={c.hide} small />}
                   <Md inline src={cardFace(c)} />
                   <span>{c.srs.lapses}×</span>
                 </button>
