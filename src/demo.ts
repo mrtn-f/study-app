@@ -69,6 +69,17 @@ function sampleQuiz(docs0: { title: string; text: string }[], context: { name: s
 }
 
 
+/** summary / exercises in the browser preview: it names the first places of the material, so the links work */
+function sampleWrite(b: { kind?: string; count?: number; material?: string }): string {
+  const places = [...String(b.material ?? '').matchAll(/^\[src (\d+)\] (.+)$/gm)].map((m) => ({ n: m[1], name: m[2] }));
+  if (b.kind === 'exercises')
+    return Array.from({ length: Math.min(b.count ?? 3, places.length || 1) }, (_, i) => {
+      const p = places[i] ?? { n: '1', name: 'the document' };
+      return `## Problem ${i + 1}\nExplain the main idea of “${p.name}” in your own words and give one example.\n[src ${p.n}]\n### Solution\nA sample solution from the browser preview: in the app, Claude works it out step by step from the document.`;
+    }).join('\n');
+  return `## Main points\n${places.slice(0, 6).map((p) => `- Sample point about “${p.name}” (browser preview) [src ${p.n}]`).join('\n')}`;
+}
+
 /* ---------------------------------------------------------------- fake API */
 export const DEMO_DATA = 'mystudy-demo/data-v6';
 /** the build that made the stored data (its script has a hashed name): a newer preview loads its own sample data, keeping the settings */
@@ -180,6 +191,16 @@ if (DEMO) {
       await new Promise((r) => setTimeout(r, 1800));
       const q = String(body?.question ?? '').replace(/\s+/g, ' ').trim();
       return reply({ question: q.length > 70 ? q.slice(0, 68).replace(/\s+\S*$/, '') + '…?' : q, answer: 'In short: the key idea is the one marked above, so **check the definition** and the one example that uses it.' });
+    }
+    if (path === '/api/claude/library/words') return reply({ words: [] });
+    if (path === '/api/claude/library') {
+      await new Promise((r) => setTimeout(r, 2000));
+      const n = (String(body?.passages ?? '').match(/<passage /g) ?? []).length;
+      return reply({ answer: `This is a sample answer from the browser preview: in the app, Claude answers here from the passages below [1]${n > 1 ? '[2]' : ''}.` });
+    }
+    if (path === '/api/claude/write') {
+      await new Promise((r) => setTimeout(r, 2500));
+      return reply({ markdown: sampleWrite(body ?? {}) });
     }
     if (path === '/api/claude/quiz') {
       await new Promise((r) => setTimeout(r, 2500));

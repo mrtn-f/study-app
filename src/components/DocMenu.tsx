@@ -21,6 +21,8 @@ import { toggleDarkPages } from '../lib/pdfDark';
 import { Icon } from './Icon';
 import { BacklinkList, linkedFrom, useBacklinks } from './Backlinks';
 import { toast } from './Toast';
+import { openWriter } from './Writer';
+import { writable } from '../lib/writer';
 import { confirmDialog } from './Confirm';
 
 /** print a notebook's pages (the system dialog offers "Save as PDF"); every page is rendered first */
@@ -171,6 +173,7 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
           {row('edit', 'Rename…', () => setStep('rename'))}
           {row('copy', 'Duplicate', done(duplicate))}
           {row('folder', 'Move to…', () => setStep('move'))}
+          {writable(item) && row('sparkle', 'Summary or exercises…', done(() => openWriter({ itemIds: [item.id] })))}
           {row('download', 'Export…', done(() => openExport(item, { root })))}
           {item.kind !== 'note' && linked.length > 0 && row('layers', `${linkedFrom(linked.length)}…`, () => setStep('links'))}
           {shown && (

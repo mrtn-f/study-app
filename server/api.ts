@@ -12,6 +12,8 @@
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
  *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
+ *   POST    /api/claude/write    a summary / exercises from documents → { markdown } (claudeWrite.ts)
+ *   POST    /api/claude/library/words, /api/claude/library   Ask your library: search words, then the answer
  *   POST    /api/claude/ask      Ask Claude about a card / quiz question / document / selection → { answer }
  *   POST    /api/claude/ask/summary   a shorter question + answer for saving → { question, answer }
  *   POST    /api/claude/labels   a picture and boxes on it → { labels } (server/labels.ts)
@@ -33,6 +35,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
 import { readLabels, type LabelsRequest } from './labels';
+import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswerBody } from './claudeLibrary';
+import { writePrompt, type WriteRequestBody } from './claudeWrite';
 import { parseSummary } from '../src/lib/asks';
 import { calendarExams, calendarToday, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, writeData } from './store';
@@ -219,6 +223,27 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const { system, prompt } = quizPrompt(r);
     try {
       return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt, quizImages(r))) });
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 502);
+    }
+  }
+  if (path === '/api/claude/write' && req.method === 'POST') {
+    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as WriteRequestBody;
+    const { system, prompt } = writePrompt(r);
+    try {
+      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt)) });
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 502);
+    }
+  }
+  if ((path === '/api/claude/library/words' || path === '/api/claude/library') && req.method === 'POST') {
+    const r = JSON.parse((await readBody(req, 4 * 1024 * 1024)).toString('utf8')) as LibraryAnswerBody;
+    if (!r.question?.trim()) return json(res, { error: 'Write a question first.' }, 400);
+    try {
+      const words = path.endsWith('words');
+      const { system, prompt } = words ? libraryWordsPrompt(r) : libraryAnswerPrompt(r);
+      const out = await askClaude(system, prompt);
+      return json(res, words ? { words: parseWords(out) } : { answer: out.trim() });
     } catch (e) {
       return json(res, { error: (e as Error).message }, 502);
     }

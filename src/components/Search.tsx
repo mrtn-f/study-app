@@ -19,6 +19,8 @@ import { HiddenPicture } from './HiddenPicture';
 import { Icon } from './Icon';
 import { MAX_FAVORITES, favKeyLabel, parseFavorites } from '../lib/shortcuts';
 import { toast } from './Toast';
+import { ClaudeMark } from './AskClaude';
+import { openLibraryAsk } from './LibraryAsk';
 
 const GROUP_LABEL: Record<Hit['group'], string> = { pages: 'Notes', files: 'Files', sets: 'Flashcard sets', actions: 'Actions', inside: 'Inside your documents', cards: 'Cards' };
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -53,7 +55,10 @@ function SearchBox({ onDone }: { onDone: () => void }) {
   const found = useMemo(() => searchEverything(data, actions, slowQ, filter, pdf.texts), [data, actions, slowQ, filter, pdf.version]);
   const hits = found.hits;
   const canCreate = q.trim() && !q.trim().startsWith('>') && (filter === 'all' || filter === 'pages');
-  const total = hits.length + (canCreate ? 1 : 0);
+  // a longer input reads like a question: the last row asks it across the library
+  const canAsk = filter === 'all' && !q.trim().startsWith('>') && (q.trim().split(/\s+/).length > 2 || /\S{3}\s*\?$/.test(q));
+  const askAt = hits.length + (canCreate ? 1 : 0);
+  const total = askAt + (canAsk ? 1 : 0);
 
   useEffect(() => {
     setSel(0);
@@ -64,6 +69,10 @@ function SearchBox({ onDone }: { onDone: () => void }) {
 
   const pictureOf = (h: Hit) => (h.inside?.cardId ? data.cards.find((c) => c.id === h.inside!.cardId)?.hide : undefined);
 
+  const runAsk = () => {
+    openLibraryAsk(q.trim());
+    onDone?.();
+  };
   const run = (h: Hit | undefined) => {
     if (!h) {
       if (canCreate) nav.openPage(createNote(ctx.update, { title: q.trim(), space: 'pages' }));
@@ -124,7 +133,8 @@ function SearchBox({ onDone }: { onDone: () => void }) {
       setSel((n) => Math.max(0, n - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      run(hits[sel]);
+      if (canAsk && sel === askAt) runAsk();
+      else run(hits[sel]);
     } else if (e.key === 'Escape') {
       if (q || filter !== 'all') {
         setQ('');
@@ -198,6 +208,17 @@ function SearchBox({ onDone }: { onDone: () => void }) {
           <span className="sr-text">
             <b>Create page “{q.trim()}”</b>
           </span>
+        </button>
+      )}
+      {canAsk && (
+        <button className={sel === askAt ? 'on' : ''} onMouseMove={() => setSel(askAt)} onClick={runAsk}>
+          <span className="sr-ico">
+            <ClaudeMark size={16} />
+          </span>
+          <span className="sr-text">
+            <b>Ask your library: “{q.trim()}”</b>
+          </span>
+          {sel === askAt && <span className="sr-enter">↵</span>}
         </button>
       )}
       {!!q.trim() && pdf.waiting > 0 && filter !== 'actions' && <p className="sr-reading">Still reading {pdf.waiting === 1 ? 'one PDF' : `${pdf.waiting} PDFs`} for the first time…</p>}

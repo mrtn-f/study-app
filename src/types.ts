@@ -694,9 +694,9 @@ export interface ClaudeWish {
     context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; fileId?: string }[];
   };
   /** a summary or exercises to write (Item.made) */
-  write?: { kind: 'summary' | 'exercises'; itemIds: string[]; title: string; language: string; extra: string };
+  write?: { kind: 'summary' | 'exercises'; itemIds: string[]; title: string; language: string; extra: string; count?: number; replace?: string };
   /** a question about the whole library: `LibraryAsk.id` takes the answer */
-  library?: { question: string; saveAs: string };
+  library?: { question: string; saveAs: string; history?: { q: string; a: string }[] };
 }
 
 /** one deleted thing with everything that went with it (a folder takes its sub-folders, files and sets) */

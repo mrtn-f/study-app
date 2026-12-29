@@ -64,6 +64,23 @@ async function read(url: string): Promise<string[]> {
 
 const open = (items: Item[]) => items.filter((i) => i.kind === 'pdf' && i.fileId && !texts.has(i.fileId) && !failed.has(i.fileId) && fileUrl(i.fileId, i.mime));
 
+/** the text of these PDFs, reading now what isn't read yet (for Claude; a PDF that can't be read is left out) */
+export async function allPdfTexts(items: Item[]): Promise<ReadonlyMap<string, string[]>> {
+  await load();
+  for (const i of open(items)) {
+    const id = i.fileId!;
+    try {
+      const t = await read(fileUrl(id, i.mime));
+      texts.set(id, t);
+      void put(id, t);
+    } catch {
+      failed.add(id);
+    }
+  }
+  listeners.forEach((l) => l());
+  return texts;
+}
+
 /** reads the PDFs that haven't been read yet; safe to call as often as you like */
 export async function readPdfs(items: Item[]) {
   todo = items;

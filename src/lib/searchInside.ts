@@ -124,7 +124,7 @@ const pagesOf = (texts: string[]) => {
 };
 
 const cardPassages = new WeakMap<Card, Passage>();
-const cardText = (c: Card) => {
+export const cardText = (c: Card) => {
   let p = cardPassages.get(c);
   if (!p) {
     const parts = [c.hide ? hiddenTitle(c) : c.front, c.back, ...(c.options ?? []).map((o) => o.text), c.explanation, c.hint];

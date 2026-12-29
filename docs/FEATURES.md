@@ -843,3 +843,21 @@ out documents (`skip`) and days off (`restDays`); the plan is worked out fresh e
 `src/pages/Lecture.tsx`: the documents of one lecture as previews, its cards (Review = scope `l:<document id>`), quizzes, summary
 and exercises, "Linked from", and **Still open** (not read, cards to review, quiz not taken / unfinished / due, open comments,
 marked for review). Opened from the exam plan, the ⋯ menu of a document and ⌘K "Lecture page of this document".
+
+## Summaries and exercises
+
+A document's menu → "Summary or exercises…" (⌘K: "Write a summary / exercises with Claude") has Claude write a one-page
+summary or practice problems with worked solutions from notes and PDFs. The note lands beside the lecture as
+"Summary: …" / "Exercises: …" (`Item.made`). Every point and problem links to its section or PDF page: Claude only names
+numbered places, the app makes the links, and no link, picture or HTML written by the model is kept. Solutions are folded
+and locked (the arrow beside "Solution" opens one). Writing the same again asks: replace (old text to the Bin) or keep
+both. On iPad / iPhone it waits for the Mac.
+
+## Ask your library
+
+⌘K (the last row for a longer input, or "Ask your library"): a question across all documents and cards. Claude first
+turns it into search words (German and English), the app searches and picks the best 24 passages (`pickPassages`, at
+most 8 per document, 30 000 signs), and Claude answers from those only. [1], [2] … and the source list open the page,
+section or card. Citations of passages that don't exist are dropped, and no link or HTML of the model is kept. Asking
+again in the same window is a follow-up. Earlier questions are listed and can be deleted. Summaries and exercises are
+not searched (they repeat the documents). On iPad / iPhone the question waits for the Mac.

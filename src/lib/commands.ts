@@ -74,6 +74,8 @@ import { commentOnSelection } from '../components/Comments';
 import { startSpotComment } from '../components/Pins';
 import { askAboutSelection, askFromContext } from '../components/AskClaude';
 import { askAboutPicture, commentOnPicture, copyPicture, hidePictureParts, pickedPicture } from '../components/PictureMenu';
+import { openWriter } from '../components/Writer';
+import { openLibraryAsk } from '../components/LibraryAsk';
 import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
 import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, toolboxKey, type BarKind } from './toolbox';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
@@ -1167,6 +1169,24 @@ export const ACTIONS: Action[] = [
       if (!runEditorCmd('move-section')) toast('Select some text in a note first, then run it again');
     },
   },
+  {
+    id: 'ask-library',
+    title: 'Ask your library',
+    hint: 'A question across all documents and cards, answered with its sources',
+    icon: 'sparkle',
+    keywords: 'claude question search everything frag bibliothek',
+    run: () => openLibraryAsk(),
+  },
+  ...(['summary', 'exercises'] as const).map(
+    (kind): Action => ({
+      id: `write-${kind}`,
+      title: kind === 'summary' ? 'Write a summary with Claude' : 'Write exercises with Claude',
+      hint: kind === 'summary' ? 'One page, with links to the sources' : 'Practice problems with hidden solutions',
+      icon: 'sparkle',
+      keywords: kind === 'summary' ? 'summarise summarize zusammenfassung overview recap' : 'practice problems solutions übungen aufgaben train',
+      run: (c) => openWriter({ kind, itemIds: [linkTarget(c)].filter(Boolean) }),
+    }),
+  ),
   {
     id: 'ask-claude',
     title: 'Ask Claude about this',

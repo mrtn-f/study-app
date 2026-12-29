@@ -32,6 +32,8 @@ import { ACTIONS } from './lib/commands';
 import { favIndexFor, navKeyLabel, navPageFor, parseFavorites, favKeyLabel, isNoteFav, noteOfFav } from './lib/shortcuts';
 import { toast } from './components/Toast';
 import { ToastHost } from './components/Toast';
+import { WriterHost } from './components/Writer';
+import { LibraryAskHost } from './components/LibraryAsk';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
 import { NotebookExportHost } from './components/NotebookExport';
@@ -92,6 +94,8 @@ export function App() {
         <ConfirmHost />
         <AskHost />
         <ClaudeWishes />
+        <WriterHost />
+        <LibraryAskHost />
         <PictureMenuHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
       </SpotlightProvider>

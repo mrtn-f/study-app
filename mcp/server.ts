@@ -31,6 +31,7 @@ import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions,
 import { compareSchedules, testText } from '../src/lib/fsrs';
 import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
 import { searchInside } from '../src/lib/searchInside';
+import { pickPassages, searchTerms } from '../src/lib/libraryAsk';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
@@ -112,7 +113,13 @@ set; flashcards_review_options reads and changes them. A set inherits what it do
 budgets shared by everything below the level that sets them. A flashcard day starts at 3 am: cards due in days and the
 daily limits roll over then, not at midnight. library_search finds words inside notes, comments
 and cards. flashcards_set_aside lists the cards left out of reviews and brings them back. Questions and quizzes asked for on
-the iPad or iPhone wait until MyStudy is open on the Mac; the app answers them by itself. Use study_overview first to see the existing folders,
+the iPad or iPhone wait until MyStudy is open on the Mac; the app answers them by itself. In the app "Ask your library" (⌘K) answers a question from all documents with the places it came from; do the same
+with library_passages (and notes_read for more of a document) and name your sources.
+Summaries and exercises: in the app, a document's menu → "Summary or exercises…" (or ⌘K) has Claude write a one-page
+summary or practice problems with worked solutions as a note beside the lecture ("Summary: …" / "Exercises: …"), each
+point or problem linked to its section or PDF page. When you write one yourself, use notes_import_markdown with "made",
+keep those titles, link sources as [[Title#Section]] or [[Title#p3]] and put each solution under "### Solution".
+Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
@@ -339,7 +346,7 @@ server.registerTool(
     const rootOpts = optionsSummary(d, 'root');
     lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
     if (d.exams?.length) lines.push('', '## Exams (exam_plan shows the plan)', ...d.exams.map((x) => `- ${x.title} (${x.id}) · ${x.date}`));
-    if (d.wishes?.length) lines.push('', '## Asked on the iPad / iPhone, waiting for Claude in the open Mac app', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
+    if (d.wishes?.length) lines.push('', '## Asked on the iPad / iPhone, waiting for Claude in the open Mac app', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : w.write ? `"${w.write.title}"` : w.library ? `question about the library "${w.library.question}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
     const sy = syncStatus();
     lines.push(
       '',
@@ -530,6 +537,10 @@ server.registerTool(
       markdown: z.string(),
       folder: z.string().optional().describe('Library folder: a path like "Uni / Masters / Algebra" (created if missing) or the name of an existing folder; ignored for Pages'),
       space: z.enum(['library', 'pages']).optional().describe('library (default) = course material; pages = a quick note in the Pages section'),
+      made: z
+        .object({ kind: z.enum(['summary', 'exercises']), from: z.array(z.string()).min(1).describe('Titles or ids of the documents it was written from') })
+        .optional()
+        .describe('Set when the note is a summary or exercises you wrote from documents. For exercises put each solution under a "### Solution" heading: those start folded.'),
     },
   },
   async (a) => {
@@ -540,12 +551,27 @@ server.registerTool(
       const { d, id } = pagesSpace ? { d: d0, id: null } : importFolder(d0, a.folder);
       const r = upsertNote(d, a.title, pics.md, id, pagesSpace);
       if (pagesSpace) r.d.items = r.d.items.map((i) => (i.id === r.item.id ? { ...i, space: 'pages' as const } : i));
+      if (a.made) r.d.items = r.d.items.map((i) => (i.id === r.item.id ? { ...i, ...madeFields(r.d, a.made!, pics.md) } : i));
       msg = `Note "${r.item.title}" saved (${r.item.id})${r.item.space === 'pages' ? '' : ` in ${folderPath(r.d, r.item.folderId).map((f) => f.name).join(' / ') || 'the Library top level'}`} with ${headingsOf(a.markdown).length} sections${pics.stored ? ` and ${pics.stored} stored pictures` : ''}.${left(pics.problems)}`;
       return r.d;
     });
     return text(msg);
   },
 );
+
+/** Item.made, and the solutions of exercises folded */
+function madeFields(d: Dataset, m: { kind: 'summary' | 'exercises'; from: string[] }, md: string): Partial<Item> {
+  const from = m.from.map((s) => findItem(d, s)?.id).filter((x): x is string => !!x);
+  const seen = new Map<string, number>();
+  const locks = headingsOf(md)
+    .filter((h) => h.level === 3)
+    .map((h) => {
+      const n = seen.get(h.text) ?? 0;
+      seen.set(h.text, n + 1);
+      return `H3:${h.text.trim()}:${n}`;
+    });
+  return { made: { kind: m.kind, from, at: Date.now() }, ...(m.kind === 'exercises' && locks.length ? { foldLocks: locks } : {}) };
+}
 
 /** which documents link to it (lib/backlinks.ts), listed last */
 const linkedFrom = (d: Dataset, id: string) => {
@@ -845,6 +871,21 @@ server.registerTool(
         ...(r.cards.length ? ['', '## Flashcards', ...r.cards.slice(0, limit).map((h) => `- ${d.decks.find((k) => k.id === h.deckId)?.title ?? ''} (card ${h.cardId}): ${words(h)}`)] : []),
       ].join('\n'),
     );
+  },
+);
+
+server.registerTool(
+  'library_passages',
+  {
+    description:
+      'The passages of the whole library (notes, typed notebook text, comments, flashcards) that best match several search words, ranked like the app\'s "Ask your library": rare words count more, spread over documents. Give key terms and synonyms, in German and English. Use it to answer a question from the user\'s own material and name the sources. The text of PDFs is only searched in the app. Read-only.',
+    inputSchema: { words: z.array(z.string().min(2)).min(1).max(30), limit: z.number().int().min(1).max(40).optional().describe('At most this many passages (default 20)') },
+  },
+  async ({ words, limit = 20 }) => {
+    const d = readData();
+    const found = pickPassages(d, searchTerms('', words), { limit });
+    if (!found.length) return text(`Nothing mentions ${words.map((w) => `"${w}"`).join(', ')}.`);
+    return text(found.map((p) => `## ${p.n}. ${p.title} (${p.itemId ?? `card ${p.cardId}`})${p.page ? ` · page ${p.page}` : ''}${p.head ? ` · ${p.head}` : ''}\n${p.text}`).join('\n\n'));
   },
 );
 

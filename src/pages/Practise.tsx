@@ -510,7 +510,7 @@ export function CreateQuizDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** a small file explorer over the Library (like the system's file picker): open folders, tick folders or documents */
-function LibraryPicker({
+export function LibraryPicker({
   start,
   focus,
   items,

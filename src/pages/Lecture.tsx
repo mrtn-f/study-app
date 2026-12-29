@@ -9,12 +9,14 @@ import { useNav } from '../nav';
 import { useStartSession } from '../components/SideShell';
 import { PagePreview, WhenSeen } from '../components/PagePreview';
 import { BacklinkList, useBacklinks } from '../components/Backlinks';
+import { openWriter } from '../components/Writer';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { itemDetail, queueFor } from '../lib/derived';
 import { lectureScope } from '../lib/examPlan';
 import { lectureCards, lectureOf, lectureQuizzes, lectureState, setRead, type Lecture } from '../lib/lectures';
 import { createQuiz, quizJobs, wishJobs } from '../lib/quizJobs';
+import { writeJobs } from '../lib/writerJobs';
 import { dueLabel, folderPath, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
 import { scoreOf } from '../lib/quizPage';
 import { toReview } from '../lib/uniLinks';
@@ -55,7 +57,10 @@ function LectureView({ l }: { l: Lecture }) {
   const back = { page: 'lecture' as const, id: l.id };
   const review = () => start({ kind: 'review', deckId: lectureScope(l.id), back });
   const quiz = (id: string) => start({ kind: 'quiz', deckId: `qz:${id}`, back });
-  const writing = jobs.some((j) => j.state !== 'error' && j.itemIds.some((i) => l.docs.some((x) => x.id === i)));
+  const writing = jobs.some((j) => j.state !== 'error' && l.docs.some((x) => j.itemIds.includes(x.id)));
+  const mine = (ids: string[]) => ids.some((i) => l.docs.some((x) => x.id === i));
+  const written = useSyncExternalStore(writeJobs.subscribe, writeJobs.list);
+  const isWriting = (kind: 'summary' | 'exercises') => written.some((j) => !j.error && j.req.kind === kind && mine(j.req.itemIds)) || !!data.wishes?.some((w) => !w.error && w.write?.kind === kind && mine(w.write.itemIds));
   const makeQuiz = () => void createQuiz(data, update, { itemIds: l.docs.filter((i) => i.kind !== 'notebook').map((i) => i.id), count: 10, language: '', extra: '', context: [] }, (z) => toast(z ? `Quiz “${z.title}” is ready` : 'Your Mac writes the quiz as soon as MyStudy is open there'));
   const comments = l.docs.reduce((n, i) => n + (i.comments?.filter((c) => !c.resolved && !c.ai).length ?? 0), 0);
   const made = (kind: 'summary' | 'exercises') => l.made.find((i) => i.made?.kind === kind);
@@ -106,10 +111,10 @@ function LectureView({ l }: { l: Lecture }) {
     if (i) return <Row icon={icon} title={name} run={() => nav.openItem(i.id)} />;
     return (
       canWrite && (
-        <Row icon={icon} title={<span className="muted">No {name.toLowerCase()} yet</span>}>
-          <button className="btn small" onClick={() => openWriter({ kind, itemIds: l.docs.filter((d) => d.kind !== 'notebook').map((d) => d.id) })}>
+        <Row icon={icon} title={<span className="muted">{isWriting(kind) ? 'Claude is writing …' : `No ${name.toLowerCase()} yet`}</span>}>
+          {!isWriting(kind) && <button className="btn small" onClick={() => openWriter({ kind, itemIds: l.docs.filter((d) => d.kind !== 'notebook').map((d) => d.id) })}>
             Write
-          </button>
+          </button>}
         </Row>
       )
     );
@@ -157,7 +162,7 @@ function LectureView({ l }: { l: Lecture }) {
               );
             })}
             {!quizzes.length && canWrite && (
-              <Row icon="quiz" title={<span className="muted">{writing ? 'Claude writes a quiz …' : 'No quiz yet'}</span>}>
+              <Row icon="quiz" title={<span className="muted">{writing ? 'Claude is writing …' : 'No quiz yet'}</span>}>
                 {!writing && (
                   <button className="btn small" onClick={makeQuiz}>
                     Write
@@ -193,7 +198,6 @@ function LectureView({ l }: { l: Lecture }) {
     </div>
   );
 }
-// TODO(merge): from ../components/Writer and ../components/FocusTimer
-const openWriter = (_: { kind: 'summary' | 'exercises'; itemIds: string[] }) => undefined;
+// TODO(merge): from ../components/FocusTimer
 const startFocus = (_: { itemId?: string; title?: string }) => undefined;
 
