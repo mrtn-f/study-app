@@ -41,9 +41,24 @@ export function schedule(s: Srs, grade: Grade, now = Date.now(), o: ScheduleOpti
   return { due: studyDayStart(now, Math.round(interval)), interval, ease, reps, lapses, last: now };
 }
 
+/**
+ * Spreads cards that were learned together: a few percent more or less days (3 days ± 1, 10 ± 2, 30 ± 3, 100 ± 7), so
+ * they don't all come back at once. `luck` (0–1) stays the same for a card until its next answer, so the button shows
+ * the day the card really gets; never sooner than the day after the last interval, never past `max`.
+ */
+export function spreadDays(days: number, luck: number, last = 0, max = 36500): number {
+  const n = Math.round(days);
+  if (days < 2.5) return n;
+  const part = (from: number, to: number, f: number) => f * Math.max(0, Math.min(days, to) - from);
+  const delta = 1 + part(2.5, 7, 0.15) + part(7, 20, 0.1) + part(20, Infinity, 0.05);
+  const hi = Math.min(Math.round(days + delta), max);
+  const lo = Math.min(Math.max(2, Math.round(days - delta), days > last ? Math.min(n, Math.floor(last) + 1) : 0), hi);
+  return Math.min(hi, lo + Math.floor(luck * (hi - lo + 1)));
+}
+
 /** "1 min", "8 min", "3 days" … — shown under the rating buttons */
-export function previewLabel(s: Srs, grade: Grade, now = Date.now(), o: ScheduleOptions = {}): string {
-  const n = schedule(s, grade, now, o);
+export const previewLabel = (s: Srs, grade: Grade, now = Date.now(), o: ScheduleOptions = {}) => dueLabel(schedule(s, grade, now, o), now);
+export function dueLabel(n: Srs, now: number): string {
   const ms = n.due - now;
   if (ms < 3_600_000) return `${Math.max(1, Math.round(ms / MIN))} min`;
   const days = Math.max(1, Math.round(n.interval));

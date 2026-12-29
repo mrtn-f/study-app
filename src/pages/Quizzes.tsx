@@ -15,7 +15,9 @@ import { useStore } from '../store';
 import { useNav } from '../nav';
 import { dueLabel, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
 import { attemptMarks, MIX, mixSize, questionMarks, quizRow, quizTree, quizzesIn, scoreOf, shelfRows, wayToFolder, type QuizFolder, type ShelfRow, type ShelfTile } from '../lib/quizPage';
-import { createQuiz, quizJobs, type QuizJob } from '../lib/quizJobs';
+import { NATIVE } from '../native/platform';
+import { dropWish } from '../lib/wishes';
+import { createQuiz, quizJobs, wishJobs, type QuizJob } from '../lib/quizJobs';
 import { QUIZ_FOLDER, QUIZ_VIEW, QUIZ_WHEEL, quizView, type QuizView } from '../lib/homePrefs';
 import type { Session } from '../lib/oneSidebar';
 import { transition } from '../lib/transition';
@@ -35,6 +37,10 @@ import '../styles/quizzes.css';
 type WheelQuiz = { id: string; title: string; color: string; quiz: QuizSet };
 type Menu = (e: MouseEvent, items: (MenuItem | false)[]) => void;
 
+/** ends a job's tile: a failed one, or a quiz that waits for the Mac */
+const dropJob = { current: (_id: string): void => undefined };
+const dismiss = (id: string) => dropJob.current(id);
+const waitText = NATIVE ? 'Waits for your Mac' : 'Asked on another device';
 const useQuizJobs = (): QuizJob[] => useSyncExternalStore(quizJobs.subscribe, quizJobs.list);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const folderName = (d: Dataset, z: QuizSet) => d.folders.find((f) => f.id === z.folderId)?.name ?? '';
@@ -51,7 +57,9 @@ function about(d: Dataset, z: QuizSet, now: number) {
 export function QuizzesHome({ start }: { start: (s: Session) => void }) {
   const { data, update } = useStore();
   const nav = useNav();
-  const jobs = useQuizJobs();
+  const running = useQuizJobs();
+  const jobs = [...running, ...wishJobs(data)];
+  dropJob.current = (id) => (running.some((j) => j.id === id) ? quizJobs.dismiss(id) : update((d) => dropWish(d, id)));
   const ui = data.settings.ui;
   const setUi = (k: string, v: string) => update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [k]: v } } }));
   const view = quizView(ui);
@@ -68,7 +76,7 @@ export function QuizzesHome({ start }: { start: (s: Session) => void }) {
   }, []);
   const run = (z: QuizSet) => start({ kind: 'quiz', deckId: `qz:${z.id}` });
   const mix = (ids: string[]) => start({ kind: 'quiz', deckId: MIX + ids.join(',') });
-  const write = (doc: Item) => void createQuiz(data, update, { itemIds: [doc.id], count: 10, language: '', extra: '', context: [] }, (z) => toast(`Quiz “${z.title}” is ready`));
+  const write = (doc: Item) => void createQuiz(data, update, { itemIds: [doc.id], count: 10, language: '', extra: '', context: [] }, (z) => toast(z ? `Quiz “${z.title}” is ready` : 'Your Mac writes the quiz as soon as MyStudy is open there'));
 
   /* ---------------------------------------------------------------- menus */
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -355,15 +363,15 @@ function JobTile({ job }: { job: QuizJob }) {
   return (
     <div className={`qz-sheet job ${job.state}`}>
       <span className="qz-paper">
-        {job.state === 'running' ? <span className="qz-shimmer" /> : <span className="qz-err">{job.error}</span>}
-        {job.state === 'error' && (
-          <button className="btn small" onClick={() => quizJobs.dismiss(job.id)}>
-            Dismiss
+        {job.state === 'error' ? <span className="qz-err">{job.error}</span> : job.state === 'running' && <span className="qz-shimmer" />}
+        {job.state !== 'running' && (
+          <button className="btn small" onClick={() => dismiss(job.id)}>
+            {job.state === 'error' ? 'Dismiss' : 'Take back'}
           </button>
         )}
       </span>
       <b>{job.title}</b>
-      <small>{job.state === 'running' ? 'Claude is writing it' : 'Didn’t work'}</small>
+      <small>{job.state === 'running' ? 'Claude is writing it' : job.state === 'waiting' ? waitText : 'Didn’t work'}</small>
     </div>
   );
 }
@@ -532,13 +540,13 @@ function LectureShelf({ data, now, jobs, run, mix, show, itemsFor, write }: View
           disabled={!!job && !failed}
           title={failed ? job.error : t.doc.title}
           onClick={() => {
-            if (job) quizJobs.dismiss(job.id);
+            if (job) dismiss(job.id);
             write(t.doc);
           }}
         >
           <b>{t.doc.title.replace(/\.pdf$/i, '')}</b>
           <strong>{job && !failed ? '' : '+'}</strong>
-          <small>{failed ? 'Didn’t work, try again' : job ? 'Claude writes it' : 'Write a quiz'}</small>
+          <small>{failed ? 'Didn’t work, try again' : job ? (job.state === 'waiting' ? waitText : 'Claude writes it') : 'Write a quiz'}</small>
         </button>
       );
     }
@@ -594,10 +602,10 @@ function LectureShelf({ data, now, jobs, run, mix, show, itemsFor, write }: View
       {loose.map((j) => (
         <div key={j.id} className={`qs-job ${j.state}`}>
           <b>{j.title}</b>
-          <span>{j.state === 'running' ? 'Claude is writing it, you can keep working' : j.error}</span>
-          {j.state === 'error' && (
-            <button className="btn small" onClick={() => quizJobs.dismiss(j.id)}>
-              Dismiss
+          <span>{j.state === 'running' ? 'Claude is writing it, you can keep working' : j.state === 'waiting' ? `${waitText}, you can keep working` : j.error}</span>
+          {j.state !== 'running' && (
+            <button className="btn small" onClick={() => dismiss(j.id)}>
+              {j.state === 'error' ? 'Dismiss' : 'Take back'}
             </button>
           )}
         </div>

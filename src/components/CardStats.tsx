@@ -4,6 +4,8 @@
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Dataset } from '../types';
+import { setAside } from '../lib/reviewEnd';
+import { openSetAside } from './SetAside';
 import { cardStats, dayPlus, rate, type CardStats as Stats, type Stage } from '../lib/cardStats';
 import { cardFace } from '../lib/cardFormat';
 import { Md } from './CardView';
@@ -18,6 +20,7 @@ const ENOUGH = 5;
 
 export function CardStats({ data, groupId, onSet, onCard }: { data: Dataset; groupId: string; onSet: (id: string) => void; onCard: (deckId: string, cardId: string) => void }) {
   const s = useMemo(() => cardStats(data, groupId), [data, groupId]);
+  const aside = useMemo(() => setAside(data, groupId ? `g:${groupId}` : '').length, [data, groupId]);
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   // starts at the top, wherever the piles were scrolled to; scrolling takes the tooltip away
@@ -74,6 +77,11 @@ export function CardStats({ data, groupId, onSet, onCard }: { data: Dataset; gro
         />
       </Panel>
       <Panel title="Hardest cards" sub="Forgotten most often">
+        {aside > 0 && (
+          <button className="link st-aside" onClick={() => openSetAside(groupId ? `g:${groupId}` : '')}>
+            {n(aside, 'card')} set aside
+          </button>
+        )}
         {s.hard.length ? (
           <ul className="st-hard">
             {s.hard.map((c) => (

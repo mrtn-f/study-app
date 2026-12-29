@@ -1,0 +1,67 @@
+/* Comments on a spot of a notebook page or a picture (components/Pins.tsx) */
+
+/* the pages, the comment history beside them */
+.pins-row { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.pins-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.pins-row > .cm-side { background: var(--panel-solid, transparent); }
+.nb-scroll.pins-host { position: relative; padding-right: var(--cm-room, 0px); }
+.image-view.pins-host { position: relative; flex: 1; min-width: 0; padding-right: calc(20px + var(--cm-room, 0px)); }
+.pins-pic { position: relative; max-width: 100%; }
+.image-view .pins-pic img { display: block; }
+/* --cm-shift is exact here (beside PDFs the small icons move a bit further) */
+.pins-host > .cm-col.mini { right: calc(12px + var(--cm-shift, 0px)); }
+/* the line from a block to its words has no words to go to here */
+.pins-host .cm-link { display: none; }
+
+/* the sheet that takes the click while the comment tool is on (above the ink, below the pins) */
+.pin-place { position: absolute; inset: 0; z-index: 4; cursor: crosshair; }
+
+/* a pin: the same size at every zoom, with a light and a dark ring so it reads on any paper or photo */
+.pin-dot {
+  position: absolute;
+  z-index: 5;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 4px;
+  background: #f0a73a;
+  color: #3a2604;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1px #0006, 0 3px 8px -2px #0009;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 0.14s;
+}
+/* easier to hit with a finger */
+.pin-dot::after { content: ''; position: absolute; inset: -8px; }
+.pin-dot:hover { transform: scale(1.1); }
+.pin-dot.on { transform: scale(1.18); box-shadow: 0 0 0 2.5px #3a2604, 0 4px 12px -2px #000a; z-index: 6; }
+.pin-dot.drag { cursor: grabbing; transform: scale(1.18); }
+.pin-dot.gone { background: #c9c9cf; }
+.pin-dot.pulse { animation: pinPulse 0.7s ease-out 2; }
+@keyframes pinPulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 #f0a73a, 0 0 0 1px #0006; }
+  35% { transform: scale(1.35); }
+  100% { transform: scale(1); box-shadow: 0 0 0 18px #f0a73a00, 0 0 0 1px #0006; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-dot.pulse { animation: none; box-shadow: 0 0 0 4px #f0a73a; }
+}
+
+/* in the comment list: the pin's number and where it is */
+.cm-quote.cm-pin-q { display: flex; align-items: center; gap: 6px; font-style: normal; }
+.cm-pin-n { flex: none; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--cm); color: #3a2604; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.cm-block.resolved .cm-pin-n { background: var(--faint); color: var(--bg); }
+
+@media print {
+  .pin-dot, .pin-place, .pins-host > .cm-col { display: none !important; }
+}

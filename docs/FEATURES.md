@@ -121,6 +121,12 @@ note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note 
   `src/lib/search.ts`: All / Pages / Files / Sets / Actions, Tab / ⇧Tab cycle, ⌥1–5 pick one, `>` prefix = actions. The star on an action row
   makes it a favourite. Actions that act on the editor in use (inline math, math block, highlight) go through
   `src/lib/editorBus.ts`.
+- **Inside everything** (from two letters, below the titles: "Inside your documents", "Inside your cards"): the text of notes and pages, PDF pages,
+  typed notebook text, comments (also the ones on a spot) and cards. `lib/searchInside.ts` (pure, also the connector's `library_search`): passages per item, kept until the
+  item changes; the whole query or all its words close together, capitals and accents don't count. PDF text: `lib/pdfText.ts`, read
+  once per file in the background, kept in IndexedDB of this device (not synced; a PDF that isn't on the device, or a scan, has none). A
+  click opens the place: ⌘F marks the same match (`FindBar`), a comment opens beside its text, a card in its set. Enter never creates a note when
+  something was found.
 - **Every user-facing feature must be an action in `src/lib/commands.ts` (`ACTIONS`)** so search can run it. Add one
   whenever a feature is built (label, keywords, optional `when`).
 
@@ -141,6 +147,11 @@ inside the app = `[[id:ITEM#section|text]]`, which survives renaming on both sid
 link once edited in the window. Resting the mouse on a link, or a click while editing, shows a card: open, change, copy, take away (the text stays). Pasting an address
 over selected words links them; pasted or typed addresses become links. Exports as Markdown write titles instead of ids (`linksByTitle`), `.mystudy` files get new ids (`renamed`).
 Typing or pasting `[text](address)` makes the link at once (`inlineLinkShortcut`).
+**Linked from** (`lib/backlinks.ts` pure, `components/Backlinks.tsx`): which other documents link to this one: id links, hand-written `[[Title#Heading]]`
+(as `resolveWiki` finds them) and link cards on a PDF's workspace; not links in code, not links to itself, nothing from the Bin. Notes and Library pages show a quiet
+"Linked from 3 pages" after the last line (only when there are any; in Split at the end of the preview), open / closed kept in `backlinks.open`; each entry has the
+sentence around the link and opens that section. PDFs, notebooks, pictures and files list it in their document menu. ⌘K "Show what links here". It is outside the
+editable text, so never saved, copied, exported or counted. The connector's `notes_read` lists it too.
 **Links inside PDFs** (`lib/pdfLinks.ts`, `.pdf-a` in PdfPage): the document's own web links and jumps (table of contents) are clickable while no drawing tool is on.
 **Undo** (⌘Z / ⇧⌘Z / ⌘Y, Edit menu, ⌘K) is our own: `src/lib/editorHistory.ts` watches the editor with a MutationObserver,
 so DOM-built lists, to-dos and math undo too (typing in a row is one step); a restore replaces only the blocks that differ
@@ -253,6 +264,12 @@ a connected device; otherwise the block says so and offers "Open in YouTube"). N
   the card), Library documents. Added with +, paste, drop (files, text, a file from the navigator), double-click (double tap) on empty canvas = note (left empty it goes away again), right-click or a held finger = the + menu there. Dropping a card at
   another's edge sticks them together as a group (title, fold, take apart); lasso, ⇧-click or a mouse frame pick several.
   Ink on a card moves with it. "Turn the workspace into a note" = `workspaceMarkdown`.
+- **Dark pages** (`Item.darkPages`, `lib/pdfDark.ts`; ⋯ menu → "Dark pages" or ⌘K "Dark PDF pages"): per document, synced, off by
+  default, in any theme. The rendered canvas is inverted by CSS (white → #1c1c1c, black → #e3e3e3, hues kept); pictures keep their
+  real colours: `imageBoxes` finds them in pdf.js's operator list (only when on, cached per page) and `PdfPage` lays a copy of those
+  places over the inverted page. An image over more than 85 % of a page is a scan and darkens with it; under 1 % it is ignored.
+  Vector drawings are not pictures and are inverted. Highlights and comment marks switch to `screen`, ink too dark to see is shown
+  lighter (saved as drawn). Cut-outs and exports stay in normal colours. Switching it touches no `updatedAt` / `lastOpenedAt`.
 - **Copy and paste** (`copyCards` / `pasteCards` / `clipText` in `lib/pdfWorkspace.ts`, clipboard access in `lib/clipboard.ts`): ⌘C / ⌘X / ⌘V / ⌘D
   or the copy button on the picked cards; groups, links inside the selection and lassoed ink come along, also onto another PDF's workspace. Cards are kept in
   `copied` (PdfView) as long as the system clipboard holds the same words; other apps get the words, or the picture of a single card. Pasting goes to the
@@ -291,7 +308,7 @@ button per kind (`BAR_DEFAULTS`; a new top-bar button needs its id there), the s
 aside (`tbi-gap` + FLIP) and it lands at any spot in or beside the box; Esc cancels. Tint: `--tbox-bg` / `--tbox-line` in themes.css.
 ⌘K: open / close, hover / lock, put the buttons back.
 
-## Comments (notes, pages, PDFs)
+## Comments (notes, pages, PDFs, notebooks, pictures)
 
 `Item.comments` (`NoteComment`), pure helpers in `src/lib/comments.ts` (anchors, layout, add / patch / remove; shared
 with the connector's `comments` tool), UI in `src/components/Comments.tsx` + `src/styles/comments.css`. A note comment is
@@ -334,6 +351,18 @@ Older picture answers saved as `Item.asks` (quote "Picture “Name”" / "A pict
 `migratePictureAsks` in the store's normalise (matched by the picture's alt / header; unclear ones stay).
 Settings → Comments → "Ask before marking a comment done" (`ui['comments.confirmResolve']`): off for a new library, on
 for libraries that existed before the setting (`confirmDefault` in the store's normalise).
+**Comments on a spot** (handwritten notebooks and picture files; `components/Pins.tsx`, pure `lib/pins.ts`, `styles/pins.css`):
+`NoteComment.pin` = {x, y} 0..1 of the page / picture, `sheet` = the notebook page's `Sheet.id` (never the number, so
+reorder / insert keep them; labels "Page 3" / "Deleted page" / "Picture" are worked out when shown: `pinLabel`). The pin
+button in the top bar (⌥⌘C, ⌘K "Add a comment on a spot"; Esc cancels) → the next click / tap on a page places a numbered
+pin (order made) and opens its block with the cursor; a sheet over the page takes that click, so no ink is drawn. The pin
+is only saved once its comment has text (Esc, empty, or leaving it empty drops it; closing the document with text in it
+keeps it). Drag a pin to move it (also to another page). The Pencil writes across pins; mouse and finger operate them.
+Click pin ↔ block; clicking a block or a history row scrolls to the spot and pulses it. Done comments hide their pin;
+comments hidden = no pins, no column. Comments of a deleted page stay at the end of the list as "Deleted page" (undo of
+the page deletion brings the pins back). Deleting a pin comment asks first. Column: as beside PDFs (small icons in a
+slim window, or zoomed in so far that the page reaches under it); under 420 px only the comment in hand lies over the page's
+edge, below its pin. Exports of notebooks don't contain them.
 
 **Find (⌘F)** (`components/FindBar.tsx`, pure search in `src/lib/find.ts`, tested in `tests/find.test.ts`): a bar top right
 of the open view (the `.wm-content` pane, a `[data-find-root]` like NoteEditor, the ⌘N window; else the page on screen):
@@ -601,6 +630,18 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - **Take back a rating** (`undo` in `components/Review.tsx`): “Undo “Again”” in the review's top line and at the end, ⌘Z, ⌘K. Goes back
   rating by rating through the session; the card gets its old schedule, the log entry goes, its answer is shown again. A rating given
   on another device since then stays. A habit already ticked in MyCalendar stays ticked.
+- **Larger words**: a short question card (≤ 110 characters a side, no list, table, picture) in a review shows its words as large as each half of the
+  card allows (`useLargeWords` in CardView.tsx, 62 to 22 px, `.card-view.large`); question and answer have their own half, so turning the card moves nothing.
+- **The end of a review** (`components/ReviewEnd.tsx`, `lib/reviewEnd.ts`, tested): cards by their first answer, minutes (pauses over 2 min left
+  out), what is due tomorrow, up to three cards that keep slipping (missed 4 times or more) with Edit on the spot, "Repeat the n hard ones" (practice, changes
+  no schedule), and a quiz when the review was one set.
+- **Cards set aside** (`components/SetAside.tsx`, `openSetAside(scope)`; from Stats, Review options and ⌘K): the ones the option "Set aside
+  hard cards" left out, with Edit and Bring back (`Card.keptAt` = misses at that moment; the limit counts from there).
+- **Spread due dates** (option `spread`, on): `spreadDays` in lib/srs.ts moves intervals from 3 days up by a few percent, the same way for the same card and
+  day, so the button shows the day the card really gets.
+- **Newer schedule (FSRS-6)** (option `method`: 'classic' by default | 'fsrs', `keepPercent`): `lib/fsrs.ts`. Its memory of a card is worked out from the
+  review log each time, nothing extra is stored, so switching back loses nothing. Review options → Timing shows a test first: `compareSchedules` replays the
+  user's own ratings with both schedules and says whose expectation was closer (needs 100 answers on cards seen on an earlier day). ⌘K "Compare the review schedules".
 - **Review options** (no longer in Settings; Settings → Flashcards only points there): Flashcards → "Review options"
   (All sets = `settings.newPerDay` + `settings.study`) and the sliders button on every set / superset (`Deck.study`,
   `DeckGroup.study`), dialog `components/StudyOptions.tsx` (`openStudyOptions(owner)`, owner `'root'` / `'g:<id>'` / set
@@ -725,9 +766,14 @@ saved as one thing: first Q / A as before, the rest in `AskNote.more` / `NoteCom
 saved, each new follow-up is stored at once. "Follow up" on an AI comment's foot (`askFollowUpOnComment`) or a saved box
 reopens it (`AskOpen.thread`); an AI comment lists its follow-ups under the first answer when opened (click the answer or
 "n follow-ups"). Card Markdown: `@followup` lines with their own `@answer` lines. Server: `askPrompt` /
-`askSummaryPrompt` in server/claude.ts; the demo answers with `sampleAnswer`; the device says "runs on your Mac".
+`askSummaryPrompt` in server/claude.ts; the demo answers with `sampleAnswer`.
 Card Markdown: `@ask` / `@answer` lines (`toCardMarkdown(…, {asks})`; set download asks first via `chooseDialog`; the
 deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContext`) / "… the selection".
+
+**On the iPad / iPhone** (`lib/wishes.ts`, `components/ClaudeWishes.tsx`): Claude only runs on the Mac, so with sync on a question, a follow-up or a quiz
+waits as a `ClaudeWish` in `Dataset.wishes` (synced, merged by id). The card shows it in a dashed box "Waits for your Mac", the Quizzes page as a tile, both with
+"Take back". MyStudy on the Mac (open, Claude available) answers them one after the other and stores the answer where it was asked; the device says so when it
+arrives. A failed one keeps its reason and "Try again". Without sync the device says that sync is needed. Not on the device: Deck Tailor, "Save a shorter version".
 
 ## Review status and uni tasks
 

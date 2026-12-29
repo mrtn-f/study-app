@@ -21,12 +21,16 @@ import { planSoundRestore, soundsIn, withSounds } from '../src/lib/sounds';
 import { readDeps, writeDeps } from './anki';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
+import { backlinksOf } from '../src/lib/backlinks';
 import { SOFT, softOn, settingsFrom, themeOf } from '../src/lib/themes';
 import { HOMES, homeStyle } from '../src/lib/home';
 import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
 import { cardStats, statsText } from '../src/lib/cardStats';
 import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
+import { compareSchedules, testText } from '../src/lib/fsrs';
+import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
+import { searchInside } from '../src/lib/searchInside';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
@@ -40,7 +44,7 @@ import { addStudyFile, connectedTo, extrasFor, readStudyFile } from '../src/lib/
 import { STUDY_IDS } from '../src/lib/studyIds';
 import { storePicture, storePictures } from './images';
 import { sidebarIds } from '../src/lib/sidebarNotes';
-import { onWhat } from '../src/lib/comments';
+import { commentBody, onWhat } from '../src/lib/comments';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -98,10 +102,12 @@ filled up to the last score; dragging across several mixes them). Its recommenda
 names such as "Lecture 5", so keep the lecture number in quiz or document titles. quiz_read lists the questions that were
 wrong last time.
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
-aside cards forgotten too often, timing) live on the Flashcards page in the app, for all sets and for each superset and
+aside cards forgotten too often, timing, the schedule) live on the Flashcards page in the app, for all sets and for each superset and
 set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are
 budgets shared by everything below the level that sets them. A flashcard day starts at 3 am: cards due in days and the
-daily limits roll over then, not at midnight. Use study_overview first to see the existing folders,
+daily limits roll over then, not at midnight. library_search finds words inside notes, comments
+and cards. flashcards_set_aside lists the cards left out of reviews and brings them back. Questions and quizzes asked for on
+the iPad or iPhone wait until MyStudy is open on the Mac; the app answers them by itself. Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
@@ -163,6 +169,11 @@ words (⌥⌘C). Use the comments tool to list, add (only when the user asks, e.
 answer by editing, resolve or delete them (deleted ones are kept: list shows them, restore brings one back; the
 history can list them too, Settings → Comments); notes_read lists a note's open comments at the end, study_overview counts
 them. Comments are never part of the note's Markdown, so rewriting a note keeps them as long as their words stay.
+Handwritten notebooks and picture files take comments on a spot instead of words: numbered pins, the same list beside the
+page (the user picks the comment tool, ⌥⌘C, and clicks a spot; pins can be dragged). The comments tool lists them as
+"[pin on page 3, 20% across, 40% down]" and adds one with page plus x / y in percent (you can't see handwriting or
+pictures here, so only the page matters unless the user names a spot). Comments of a deleted notebook page stay listed as
+"deleted page". notes_read shows a notebook's comments under their page.
 
 Ask Claude (in the app): a small square Claude button top right of every flashcard and quiz question, in the top bar of
 notes, pages and PDFs, and in the menu over selected words (⌘K "Ask Claude about this"). The user asks a question with
@@ -289,7 +300,7 @@ server.registerTool(
       const hs = i.kind === 'note' && i.content ? headingsOf(i.content).map((h) => h.text) : [];
       const kept = (i.foldLocks ?? []).map((k) => k.replace(/^H\d:/, '').replace(/:\d+$/, ''));
       const cm = (i.comments ?? []).filter((c) => !c.resolved).length;
-      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${i.kind === 'pdf' && pdfCounts(i) ? ` · ${pdfCounts(i)}` : ''}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}${reviewNote(i)}${leftOffNote(i)}`);
+      lines.push(`- [${i.kind}] ${i.title} (${i.id})${i.kind === 'notebook' ? ` · ${i.sheets?.length ?? 0} pages` : ''} · folder ${fpath(i.folderId)}${i.kind === 'pdf' && pdfCounts(i) ? ` · ${pdfCounts(i)}` : ''}${i.darkPages ? ' · shown with dark pages' : ''}${cm ? ` · ${cm} open comment${cm > 1 ? 's' : ''}` : ''}${hs.length ? ` · sections: ${hs.slice(0, 30).join(' | ')}` : ''}${kept.length ? ` · kept folded: ${kept.join(' | ')}` : ''}${reviewNote(i)}${leftOffNote(i)}`);
     }
     const starred = [...lib.filter((f) => f.starred).map((f) => `${fpath(f.id)} (folder, ${f.id})`), ...d.items.filter((i) => i.space !== 'pages' && i.starred).map((i) => `${i.title} (${i.id})`)];
     if (starred.length) lines.push('', '## Library favourites (starred)', ...starred.map((x) => `- ${x}`));
@@ -314,6 +325,7 @@ server.registerTool(
     }
     const rootOpts = optionsSummary(d, 'root');
     lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
+    if (d.wishes?.length) lines.push('', '## Asked on the iPad / iPhone, waiting for Claude in the open Mac app', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
     const sy = syncStatus();
     lines.push(
       '',
@@ -521,19 +533,26 @@ server.registerTool(
   },
 );
 
+/** which documents link to it (lib/backlinks.ts), listed last */
+const linkedFrom = (d: Dataset, id: string) => {
+  const list = backlinksOf(d, id);
+  return list.length ? `\n\n---\nLinked from:\n${list.map((b) => `- ${b.title} (${b.itemId})`).join('\n')}` : '';
+};
+
 /** a document's saved "Ask Claude" questions, listed at the end of notes_read */
 const savedAsks = (i: Item) => (i.asks?.length ? `\n\n---\nQuestions the user asked Claude about it and saved:\n${i.asks.map((n) => `- ${askLine(n)}`).join('\n')}` : '');
 
 server.registerTool(
   'notes_read',
-  { description: 'Read a note from MyStudy (Markdown) by title or id — to write flashcards about it. For a PDF it returns the highlights, comments and the workspace beside it (excerpts, notes, groups, links); for a handwritten notebook its typed text boxes and which PDF pages / images it holds.', inputSchema: { note: z.string() } },
+  { description: 'Read a note from MyStudy (Markdown) by title or id — to write flashcards about it. For a PDF it returns the highlights, comments and the workspace beside it (excerpts, notes, groups, links); for a handwritten notebook its typed text boxes and which PDF pages / images it holds. Ends with "Linked from": the documents that link to it (title and id).', inputSchema: { note: z.string() } },
   async (a) => {
     const d = readData();
     const i = findItem(d, a.note);
     if (!i) return text(`No note called "${a.note}". Use study_overview to see the titles.`);
+    const linked = linkedFrom(d, i.id);
     if (i.kind === 'pdf') {
       const own = pdfRead(d, i);
-      if (own) return text(`# ${i.title}: what the user marked and wrote\n\n${own}${savedAsks(i)}`);
+      if (own) return text(`# ${i.title}: what the user marked and wrote\n\n${own}${savedAsks(i)}${linked}`);
     }
     if (i.kind === 'notebook') {
       const pages = (i.sheets ?? []).map((s, n) => {
@@ -548,16 +567,21 @@ server.registerTool(
           bits.push(`shapes: ${[...kinds].map(([k, n]) => `${n} ${k}`).join(', ')}`);
         }
         if (s.images?.length) bits.push(`${s.images.length} image(s)`);
+        const pinned = (i.comments ?? []).filter((c) => !c.resolved && c.sheet === s.id);
         const typed = (s.texts ?? []).map((t) => t.text.trim()).filter(Boolean);
-        return `## Page ${n + 1} (${bits.join(', ')})${typed.length ? `\n${typed.join('\n')}` : ''}`;
+        const notes = pinned.map((c) => `- comment (${c.id}) ${onWhat(c, i)}: ${commentBody(c)}`);
+        return `## Page ${n + 1} (${bits.join(', ')})${typed.length ? `\n${typed.join('\n')}` : ''}${notes.length ? `\n${notes.join('\n')}` : ''}`;
       });
-      return text(`# ${i.title} (notebook — handwriting can't be read here, only typed text)\n\n${pages.join('\n\n')}`);
+      const lost = (i.comments ?? []).filter((c) => !c.resolved && !i.sheets?.some((s) => s.id === c.sheet)).map((c) => `- comment (${c.id}) ${onWhat(c, i)}: ${commentBody(c)}`);
+      return text(`# ${i.title} (notebook — handwriting can't be read here, only typed text)\n\n${[...pages, ...(lost.length ? [`## Comments on deleted pages\n${lost.join('\n')}`] : [])].join('\n\n')}${linked}`);
     }
-    if (i.kind === 'pdf' && i.asks?.length) return text(`# ${i.title} (PDF)${savedAsks(i)}`);
-    if (i.kind !== 'note') return text(`"${i.title}" is a ${i.kind}; only notes can be read here.`);
+    if (i.kind === 'image' && i.comments?.some((c) => !c.resolved))
+      return text(`# ${i.title} (picture — it can't be seen here)\n\n## Comments on it\n${i.comments.filter((c) => !c.resolved).map((c) => `- (${c.id}) ${onWhat(c, i)}: ${commentBody(c)}`).join('\n')}${linked}`);
+    if (i.kind === 'pdf' && i.asks?.length) return text(`# ${i.title} (PDF)${savedAsks(i)}${linked}`);
+    if (i.kind !== 'note') return text(`"${i.title}" is a ${i.kind}; only notes can be read here.${linked}`);
     const open = (i.comments ?? []).filter((c) => !c.resolved);
     const cm = open.length ? `\n\n---\nComments beside the text (comments tool to change them):\n${open.map((c) => `- (${c.id}) on ${onWhat(c)}: ${c.text}`).join('\n')}` : '';
-    return text(`# ${i.title}\n\n${i.content ?? ''}${cm}${savedAsks(i)}`);
+    return text(`# ${i.title}\n\n${i.content ?? ''}${cm}${savedAsks(i)}${linked}`);
   },
 );
 
@@ -675,7 +699,7 @@ server.registerTool(
   'flashcards_review_options',
   {
     description:
-      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often, and the timing of answers. The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
+      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
     inputSchema: {
       target: z.string().describe('"all" for all sets, a superset path / title / id, or a set title / id'),
       newPerDay: z.number().int().min(0).nullable().optional().describe('New cards per day'),
@@ -692,6 +716,9 @@ server.registerTool(
       easyDays: z.number().int().min(1).nullable().optional(),
       maxDays: z.number().int().min(1).nullable().optional(),
       intervalPercent: z.number().int().min(50).max(300).nullable().optional(),
+      spread: z.boolean().nullable().optional().describe('Spread due dates over neighbouring days (on by default)'),
+      method: z.enum(['classic', 'fsrs']).nullable().optional(),
+      keepPercent: z.number().int().min(70).max(97).nullable().optional().describe('Only with method fsrs: how likely a card should still be known when it is due (default 90; higher = more reviews)'),
       gapModes: z
         .array(z.enum(['case', 'accents', 'punct', 'numbers', 'articles', 'typos']))
         .nullable()
@@ -741,11 +768,69 @@ server.registerTool(
         ...(Object.keys(today).length ? [`Only today (replaces the usual limits until midnight): ${JSON.stringify(today)}`] : []),
         `In effect: ${JSON.stringify(eff)}`,
         `Defaults: ${JSON.stringify(STUDY_DEFAULTS)}`,
+        `Classic or newer schedule (fsrs), all sets: ${testText(compareSchedules(d, (id) => effectiveOptions(d, id)))}`,
         `Due today: ${queueFor(d, owner === 'root' ? '' : owner).length} cards.`,
       ].join('\n');
       return d;
     });
     return text(msg);
+  },
+);
+
+server.registerTool(
+  'flashcards_set_aside',
+  {
+    description:
+      'The cards the app left out of reviews because they were forgotten too often (review option "Set aside hard cards"), worst first with ids; the app shows them under Flashcards → Stats and at the end of a review. Rewriting such a card (or splitting it into two) helps more than repeating it. bring_back: card ids, or "all", to put them into the reviews again.',
+    inputSchema: {
+      target: z.string().optional().describe('A superset path / title / id or a set title / id; left out = all sets'),
+      bring_back: z.union([z.literal('all'), z.array(z.string())]).optional(),
+    },
+  },
+  async ({ target, bring_back }) => {
+    const scopeOf = (d: Dataset) => {
+      const t = target?.trim() ?? '';
+      if (!t || /^(all|all sets)$/i.test(t)) return '';
+      const k = findDeck(d, t);
+      const path = t.replace(/\s*\/\s*/g, ' › ').toLowerCase();
+      const g = d.deckGroups.find((x) => x.id === t) ?? d.deckGroups.find((x) => pathLabel(d, x.id).toLowerCase() === path) ?? d.deckGroups.find((x) => x.title.toLowerCase() === t.toLowerCase());
+      return k ? k.id : g ? `g:${g.id}` : null;
+    };
+    const d = readData();
+    const scope = scopeOf(d);
+    if (scope === null) return text(`No set or superset called "${target}".`);
+    const list = setAside(d, scope);
+    if (!bring_back) {
+      if (!list.length) return text('No cards are set aside.');
+      return text([`${list.length} ${list.length === 1 ? 'card is' : 'cards are'} set aside:`, ...list.map((c) => `- ${c.front.replace(/\s+/g, ' ').slice(0, 140)} (${c.id}) · ${missed(c)} · set ${d.decks.find((k) => k.id === c.deckId)?.title ?? '?'}`)].join('\n'));
+    }
+    const ids = list.filter((c) => bring_back === 'all' || bring_back.includes(c.id)).map((c) => c.id);
+    if (ids.length) update((x) => bringBack(x, ids));
+    const wrong = bring_back === 'all' ? [] : bring_back.filter((id) => !ids.includes(id));
+    return text(`${ids.length} ${ids.length === 1 ? 'card is' : 'cards are'} back in the reviews.${wrong.length ? ` Not set aside: ${wrong.join(', ')}.` : ''}`);
+  },
+);
+
+server.registerTool(
+  'library_search',
+  {
+    description:
+      'Find words inside everything, like ⌘K in the app: the text of notes and Library documents, their comments, PDF highlights and cards on PDFs, and all flashcards. Best matches first, each with the words around it, page or section, and ids for the other tools. The text of the PDFs themselves is only searched in the app (use notes_read / pdf_read for one PDF). Read-only.',
+    inputSchema: { query: z.string().min(2), limit: z.number().int().min(1).max(100).optional().describe('At most this many places in documents and this many cards (default 25)') },
+  },
+  async ({ query, limit = 25 }) => {
+    const d = readData();
+    const r = searchInside(d, query, { perItem: 3 });
+    if (!r.places && !r.cardPlaces) return text(`Nothing contains "${query}".`);
+    const place = (h: (typeof r.docs)[number]) => [h.page ? `page ${h.page}` : '', h.head ? `section “${h.head}”` : '', h.comment ? 'in a comment' : ''].filter(Boolean).join(', ');
+    const words = (h: (typeof r.docs)[number]) => `${h.before}**${h.match}**${h.after}`.replace(/\s+/g, ' ').trim();
+    return text(
+      [
+        `"${query}": ${r.places} ${r.places === 1 ? 'place' : 'places'} in documents, ${r.cardPlaces} in flashcards.`,
+        ...(r.docs.length ? ['', '## Documents', ...r.docs.slice(0, limit).map((h) => `- ${h.title} (${h.itemId})${place(h) ? ` · ${place(h)}` : ''}: ${words(h)}${h.more ? ` (+${h.more} more here)` : ''}`)] : []),
+        ...(r.cards.length ? ['', '## Flashcards', ...r.cards.slice(0, limit).map((h) => `- ${d.decks.find((k) => k.id === h.deckId)?.title ?? ''} (card ${h.cardId}): ${words(h)}`)] : []),
+      ].join('\n'),
+    );
   },
 );
 
@@ -1049,13 +1134,15 @@ server.registerTool(
   'comments',
   {
     description:
-      'Comments beside a note, page or PDF (in the app they show as blocks next to the words they are on; one switch in the top bar shows or hides all of them). list them, add one on words of a note (quote them exactly as they read) or on a PDF page, edit, resolve, reopen or delete one by id, or restore a deleted one (list shows deleted ones too).',
+      'Comments beside a note, page or PDF (in the app they show as blocks next to the words they are on) and on spots of a handwritten notebook page or a picture file (numbered pins); one switch in the top bar shows or hides all of them. list them, add one on words of a note (quote them exactly as they read), on a PDF page, or as a pin on a notebook page / picture (page, and x / y in percent if the spot matters), edit, resolve, reopen or delete one by id, or restore a deleted one (list shows deleted ones too).',
     inputSchema: {
-      document: z.string().describe('Title or id of the note, page or PDF'),
+      document: z.string().describe('Title or id of the note, page, PDF, notebook or picture'),
       action: z.enum(['list', 'add', 'edit', 'resolve', 'reopen', 'delete', 'restore']),
       quote: z.string().optional().describe('add on a note: the words the comment is on, as they read in the note (a few words that appear in it)'),
       text: z.string().optional().describe('add / edit: the comment'),
-      page: z.number().optional().describe('add on a PDF: the page (the comment sits at the top of that page)'),
+      page: z.number().optional().describe('add on a PDF: the page (the comment sits at the top of that page); on a notebook: the page the pin goes on (default 1)'),
+      x: z.number().optional().describe('add on a notebook or picture: the pin, percent from the left (default: the page’s top right corner, the middle of a picture)'),
+      y: z.number().optional().describe('add on a notebook or picture: percent from the top'),
       id: z.string().optional().describe('edit / resolve / reopen / delete / restore: the comment id from "list"'),
     },
   },

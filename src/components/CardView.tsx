@@ -3,7 +3,7 @@
  * `animate` plays the highlight sweep (marker from left to right, then a shimmer) — the parent passes it only the first
  * time a card is ever shown (card.seenAt unset). The source button opens the note section that explains the answer.
  */
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Card, CardSource } from '../types';
 import { renderMarkdown } from '../lib/markdown';
@@ -30,6 +30,8 @@ interface Props {
   /** starts as already answered (Review: the card an undo brought back) */
   answered?: Outcome;
   compact?: boolean;
+  /** short question cards: words as large as the card allows (a review) */
+  large?: boolean;
   /** top right corner of the card (the Ask Claude button) */
   corner?: ReactNode;
   /** small line above the question instead of the kind of card */
@@ -52,6 +54,40 @@ export function Md({ src, className, animate, onWiki, inline }: { src: string; c
   return <Tag className={`md ${animate ? 'anim' : ''} ${className ?? ''}`} onClick={click} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+/** one short line of plain words, formulas included: no lists, tables, pictures, code or paragraphs */
+const isShort = (src: string) => {
+  const t = stripSounds(src).trim();
+  return !!t && t.length <= 110 && !/```|!\[|\$\$|<|\n|^\s*([-*+#>|]|\d+\.)\s/m.test(t);
+};
+const SIZES = [62, 54, 47, 41, 36, 32, 28, 25, 22];
+/** gives each side of a short card the largest type that fits its half of the card (CSS: `.card-view.large`) */
+function useLargeWords(root: RefObject<HTMLDivElement | null>, on: boolean, deps: unknown[]) {
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!on || !el) return;
+    const fit = () => {
+      for (const side of el.querySelectorAll<HTMLElement>(':scope > .cv-front, :scope > .cv-answer')) {
+        const words = side.classList.contains('cv-front') ? side : (side.firstElementChild as HTMLElement);
+        const room = parseFloat(getComputedStyle(side).minHeight) - 24;
+        for (const px of SIZES) {
+          side.style.fontSize = `${px}px`;
+          const r = document.createRange();
+          r.selectNodeContents(words);
+          if (r.getBoundingClientRect().height / (el.getBoundingClientRect().height / el.offsetHeight || 1) <= room && words.scrollWidth <= words.clientWidth + 1) break;
+        }
+      }
+    };
+    fit();
+    let live = true;
+    void document.fonts?.ready.then(() => live && fit());
+    let w = el.offsetWidth;
+    const ro = new ResizeObserver(() => el.offsetWidth !== w && ((w = el.offsetWidth), fit()));
+    ro.observe(el);
+    return () => ((live = false), ro.disconnect());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, ...deps]);
+}
+
 const shuffle = <T,>(a: T[], seed: string) => {
   // stable per card so a re-render doesn't reorder the options
   let h = 0;
@@ -70,7 +106,7 @@ export function sourceLabel(s: CardSource) {
   return [s.title, where].filter(Boolean).join(' › ') || 'Source';
 }
 
-export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, answered, compact, corner, kicker, aside }: Props) {
+export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, answered, compact, large, corner, kicker, aside }: Props) {
   const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : (answered ?? null));
   const [picked, setPicked] = useState<number[]>([]);
   const [hint, setHint] = useState(false);
@@ -84,6 +120,8 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
 
   // "Reveal" highlight style: an invisible cursor lights the highlights up as it reads through each new side
   const rootRef = useRef<HTMLDivElement>(null);
+  const big = !!large && !compact && card.type === 'basic' && isShort(card.front) && isShort(card.back ?? '');
+  useLargeWords(rootRef, big, [card.front, card.back, done]);
   useHighlightSweep(rootRef, `${card.id}:${done ?? ''}`, !compact && !showAnswer);
 
   const finish = (o: Outcome) => {
@@ -193,7 +231,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
     </>
   );
   return (
-    <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''} ${corner ? 'has-corner' : ''}`}>
+    <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''} ${corner ? 'has-corner' : ''} ${big ? 'large' : ''}`}>
       {corner && <div className="cv-corner">{corner}</div>}
       <div className="cv-kicker">
         <span>{kicker && card.type === 'basic' ? kicker : [kicker, label].filter(Boolean).join(' · ')}</span>

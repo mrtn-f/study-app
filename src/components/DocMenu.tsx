@@ -16,7 +16,9 @@ import { FolderList, Popover } from './FolderPicker';
 import { openExport } from './openExport';
 import { openUniLink, toggleReview } from './ReviewStatus';
 import { toReview } from '../lib/uniLinks';
+import { toggleDarkPages } from '../lib/pdfDark';
 import { Icon } from './Icon';
+import { BacklinkList, linkedFrom, useBacklinks } from './Backlinks';
 import { toast } from './Toast';
 import { confirmDialog } from './Confirm';
 
@@ -80,12 +82,16 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
   const { data, update } = useStore();
   const nav = useNav();
   const w = useWorkspace();
-  const [step, setStep] = useState<'main' | 'rename' | 'move'>('main');
+  const [step, setStep] = useState<'main' | 'rename' | 'move' | 'links'>('main');
+  const linked = useBacklinks(item);
   const [name, setName] = useState(item.title);
   const done = (fn: () => void) => () => {
     onClose();
     fn();
   };
+
+  // a workspace can show another PDF than the tab's: dark pages are the shown one's
+  const shown = item.kind === 'pdf' ? (data.items.find((i) => i.id === root?.querySelector('.pdf-view')?.getAttribute('data-ask-item')) ?? item) : null;
 
   const duplicate = () => {
     let id = '';
@@ -149,6 +155,14 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
             }}
           />
         </>
+      ) : step === 'links' ? (
+        <div className="bl bl-pop">
+          <p className="fp-k">{linkedFrom(linked.length)}</p>
+          <BacklinkList list={linked} onPick={onClose} />
+          <button type="button" className="btn ghost small" onClick={() => setStep('main')}>
+            Back
+          </button>
+        </div>
       ) : (
         <div className="ctx-menu dm" role="menu">
           {row('folder', 'Show in navigator', done(() => revealInNavigator(item.id, true)))}
@@ -156,6 +170,13 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
           {row('copy', 'Duplicate', done(duplicate))}
           {row('folder', 'Move to…', () => setStep('move'))}
           {row('download', 'Export…', done(() => openExport(item, { root })))}
+          {item.kind !== 'note' && linked.length > 0 && row('layers', `${linkedFrom(linked.length)}…`, () => setStep('links'))}
+          {shown && (
+            <button role="menuitemcheckbox" aria-checked={!!shown.darkPages} onClick={done(() => toggleDarkPages(update, shown.id))}>
+              <Icon name="moon" size={14} /> Dark pages
+              {shown.darkPages && <Icon name="check" size={14} className="dm-tick" />}
+            </button>
+          )}
           <p className="dm-k" aria-hidden="true" />
           {row('check', toReview(item) ? 'Mark as reviewed' : 'Mark for review (Up next)', done(() => toggleReview(data, update, item)))}
           {row('calendar', 'Link to a uni task…', done(() => openUniLink([item.id])))}

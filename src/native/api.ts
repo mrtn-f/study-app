@@ -6,7 +6,7 @@
  *   /api/sync/*                cloud sync with the Azure backend (sync.ts), set up with the Mac's connection code
  *   /api/backup                "Back up now" = the share sheet with the data file (save it to Files, AirDrop …)
  *   /api/backup/list, /restore the automatic copies on the device (copies.ts)
- *   /api/calendar, /api/claude not on the device: answered with "available on your Mac"
+ *   /api/calendar, /api/claude not on the device; questions and quizzes for Claude wait in the synced data (lib/wishes.ts)
  * Installed by main.tsx before the app renders (only in the native build).
  */
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
@@ -20,6 +20,7 @@ import { emptyDataset } from '../types';
 const reply = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+const NO_MAC = 'Claude runs on your Mac. Connect this device in Settings → Sync, then questions asked here are answered there.';
 const ON_MAC = 'This runs on your Mac (Claude Code or your API key there). Use it in MyStudy on the Mac — the result syncs here.';
 
 async function backupShare() {
@@ -91,7 +92,7 @@ export async function installNativeApi() {
       if (path === '/api/calendar/today') return reply({ connected: false, reason: 'MyCalendar is read on your Mac. Open MyStudy there to see today’s appointments.', events: [], habits: [] });
       if (path === '/api/calendar/uni') return reply({ connected: false, tasks: [] });
       if (path === '/api/calendar/tick') return reply({ ok: false });
-      if (path === '/api/claude/status' || path === '/api/claude/key') return reply({ available: false, hasKey: false, reason: ON_MAC });
+      if (path === '/api/claude/status' || path === '/api/claude/key') return reply(syncStatus().enabled ? { available: false, hasKey: false, queue: true, reason: 'Claude runs on your Mac. This waits there until MyStudy is open on it.' } : { available: false, hasKey: false, reason: NO_MAC });
       if (path.startsWith('/api/claude/')) return reply({ error: ON_MAC }, 502);
       if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: 'Share sheet (Files, iCloud Drive, AirDrop …)', volumes: [], device: true });
       if (path === '/api/backup' && method === 'POST') return reply(await backupShare());

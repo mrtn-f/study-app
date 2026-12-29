@@ -83,6 +83,14 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
     const r = resolveWiki(data, t, from);
     if (r) showSide(r.itemId, r.anchor);
   };
+  // the end of a review offers a quiz on the set (four cards at least, so there are answers to choose from)
+  const isSet = data.decks.some((k) => k.id === session.deckId) && data.cards.filter((c) => c.deckId === session.deckId).length >= 4;
+  const quiz = isSet
+    ? () => {
+        pendingSession.v = { kind: 'quiz', deckId: session.deckId };
+        nav.go('quizzes');
+      }
+    : undefined;
   const close = () => (onClose(), setSide(null));
   // design C: a column beside the card. Before the answer the next cards, after it the passage the card comes from
   const column = data.settings.design === 'ribbed' && session.kind === 'review';
@@ -105,7 +113,7 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
     <div className={`page practise session ${sideItem && !folded ? 'with-side' : ''}`}>
       <div className="session-main">
         {session.kind === 'review' ? (
-          <Review key={session.deckId} deckId={session.deckId} onStep={column ? setStep : undefined} onSource={onSource} onWiki={onWiki} onClose={close} />
+          <Review key={session.deckId} deckId={session.deckId} onStep={column ? setStep : undefined} onSource={onSource} onWiki={onWiki} onClose={close} onQuiz={quiz} />
         ) : (
           <Quiz key={session.deckId} deckId={session.deckId} onSource={onSource} onWiki={onWiki} onClose={close} />
         )}
@@ -229,8 +237,13 @@ export function CreateQuizDialog({ onClose }: { onClose: () => void }) {
     return [...ids];
   }, [items, folders, data]);
   const inPickedFolder = (i: Item) => [...folders].some((f) => docsInFolder(data, f).some((x) => x.id === i.id));
-  const toggleItem = (id: string) => setItems((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
-  const toggleFolder = (id: string) => setFolders((s) => (s.has(id) ? (s.delete(id), new Set(s)) : new Set(s.add(id))));
+  const toggled = (id: string) => (s: Set<string>) => {
+    const n = new Set(s);
+    if (!n.delete(id)) n.add(id);
+    return n;
+  };
+  const toggleItem = (id: string) => setItems(toggled(id));
+  const toggleFolder = (id: string) => setFolders(toggled(id));
 
   // search: folders and documents of the Library, best match first
   const results = useMemo(() => {
@@ -268,7 +281,7 @@ export function CreateQuizDialog({ onClose }: { onClose: () => void }) {
   };
 
   const go = () => {
-    void createQuiz(data, update, { itemIds: chosen, count, language, extra, title: title.trim() || undefined, context }, (z) => toast(`Quiz “${z.title}” is ready`));
+    void createQuiz(data, update, { itemIds: chosen, count, language, extra, title: title.trim() || undefined, context }, (z) => toast(z ? `Quiz “${z.title}” is ready` : 'Your Mac writes the quiz as soon as MyStudy is open there'));
     onClose();
   };
   const ready = chosen.length > 0 || context.length > 0;
@@ -461,7 +474,7 @@ export function CreateQuizDialog({ onClose }: { onClose: () => void }) {
         {DEMO ? (
           <p className="cq-warn">Browser preview: Claude isn’t connected here, so you get a sample quiz. On your Mac, Claude writes it from the documents.</p>
         ) : (
-          status && !status.available && <p className="cq-warn">{status.reason}</p>
+          status && !status.available && <p className={status.queue ? 'muted small' : 'cq-warn'}>{status.reason}</p>
         )}
         <div className="modal-acts">
           <span className="muted small cq-count">
@@ -472,7 +485,7 @@ export function CreateQuizDialog({ onClose }: { onClose: () => void }) {
           <button className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn primary" disabled={!ready || !(DEMO || status?.available)} onClick={go}>
+          <button className="btn primary" disabled={!ready || !(DEMO || status?.available || status?.queue)} onClick={go}>
             <Icon name="sparkle" size={14} /> Create with Claude
           </button>
         </div>

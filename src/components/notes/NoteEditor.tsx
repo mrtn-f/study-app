@@ -6,6 +6,9 @@
  * top of the page. Everything saves as you type.
  */
 import { linkPlaces } from '../../lib/links';
+import { Backlinks } from '../Backlinks';
+import { flashRange } from '../Comments';
+import { headingsOf } from '../../lib/ids';
 import { LeftOff } from '../LeftOff';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ToolBar, type BarItem } from '../ToolBox';
@@ -191,10 +194,31 @@ export function NoteEditor({
     return () => window.clearTimeout(t);
   }, [autoFocus, item.id]);
 
-  // the title is the first row of the editor (lib/titleRow.ts): typing there renames the note, emptying it goes back
-  // to the title taken from the first line
   const bodyNow = useRef(body);
   bodyNow.current = body;
+  // opened at a section (a link, a search hit, "Linked from"): scroll to the heading and flash it
+  const at = variant === 'page' && nav.page === 'pages' && nav.pageId === item.id ? nav.pageAnchor : undefined;
+  useEffect(() => {
+    if (!at) return;
+    const t = window.setTimeout(() => {
+      // the editor's headings carry no ids: same order as in the Markdown
+      const n = headingsOf(bodyNow.current).findIndex((h) => h.slug === at.anchor);
+      const heads = [...(api.current?.root?.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6') ?? [])].filter((h) => !h.closest('pre, .g-bar, .ne-title-row, [data-find-skip]'));
+      const el = heads[n];
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const r = document.createRange();
+      r.setStartBefore(el);
+      let last: Element = el;
+      while (last.nextElementSibling && !/^H[1-6]$/.test(last.nextElementSibling.tagName)) last = last.nextElementSibling;
+      r.setEndAfter(last);
+      flashRange(r);
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [at?.nonce]);
+
+  // the title is the first row of the editor (lib/titleRow.ts): typing there renames the note, emptying it goes back
+  // to the title taken from the first line
   const setTitle = (t: string) => {
     const b = bodyNow.current;
     if (t) set({ title: t, content: b, autoTitle: false });
@@ -431,6 +455,7 @@ export function NoteEditor({
             onComment={comments ? () => cmHandle.current?.start() : undefined}
             onAsk={comments ? () => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined }) : undefined}
           />
+          {variant === 'page' && <Backlinks item={item} />}
           <NoteCanvas
             floats={floats}
             sketch={sketch}

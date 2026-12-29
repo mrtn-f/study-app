@@ -25,6 +25,7 @@ import '../styles/comments.css';
 import { ClaudeMark, askAboutSelection, askFollowUpOnComment } from './AskClaude';
 import { addComment, anchorAt, onWhat, picKey, picLabel, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
 import { confirmDialog } from './Confirm';
+import { pinLabel, takesPins } from '../lib/pins';
 
 /* ---------------------------------------------------------------- the switch */
 
@@ -52,7 +53,7 @@ export function CommentsToggle({ item, className = 'tb-btn' }: { item: Item; cla
       className={`${className} cm-toggle ${on ? 'on' : ''}`}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => setOn(!on)}
-      title={`${label}\nComment on selected words: ${COMMENT_KEY}`}
+      title={`${label}\nComment on ${takesPins(item) ? 'a spot' : 'selected words'}: ${COMMENT_KEY}`}
       aria-label={label}
       aria-pressed={on}
     >
@@ -91,20 +92,32 @@ const stamp = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numer
 const JUMP = 'mystudy:comment-jump';
 /** `from`: something in the same window, when the document is open in several */
 export function jumpToComment(itemId: string, id: string, from?: Element | null) {
+  // the document may just be opening: its comments pick it up when they are there
+  pending = from ? null : { itemId, id, until: Date.now() + 6000 };
   window.dispatchEvent(new CustomEvent(JUMP, { detail: { itemId, id, win: from?.closest('.wm-group') } }));
 }
-function useJump(itemId: string, host: HTMLElement | null | undefined, go: (id: string) => void) {
+let pending: { itemId: string; id: string; until: number } | null = null;
+export function useJump(itemId: string, host: HTMLElement | null | undefined, go: (id: string) => void) {
   const ref = useRef({ go, host });
   ref.current = { go, host };
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ itemId: string; id: string; win?: Element | null }>).detail;
       const { go, host } = ref.current;
-      if (d.itemId === itemId && (!d.win || !host || d.win.contains(host))) go(d.id);
+      if (d.itemId === itemId && (!d.win || !host || d.win.contains(host))) (host && (pending = null), go(d.id));
     };
     window.addEventListener(JUMP, on);
     return () => window.removeEventListener(JUMP, on);
   }, [itemId]);
+  useEffect(() => {
+    if (!host || pending?.itemId !== itemId) return;
+    const t = window.setTimeout(() => {
+      const p = pending;
+      pending = null;
+      if (p?.itemId === itemId && Date.now() < p.until) ref.current.go(p.id);
+    }, 450); // once the text / pages are laid out
+    return () => window.clearTimeout(t);
+  }, [host, itemId]);
 }
 
 /**
@@ -128,7 +141,7 @@ export function CommentSidebar({ item }: { item: Item }) {
           </svg>
         </button>
       </div>
-      <p className="cm-side-sum">{rows.length ? `${rows.length - done - gone} open · ${done} done${gone ? ` · ${gone} deleted` : ''}` : 'No comments yet. Select words and press ' + COMMENT_KEY + '.'}</p>
+      <p className="cm-side-sum">{rows.length ? `${rows.length - done - gone} open · ${done} done${gone ? ` · ${gone} deleted` : ''}` : `No comments yet. ${takesPins(item) ? 'Press' : 'Select words and press'} ${COMMENT_KEY}${takesPins(item) ? ', then click a spot' : ''}.`}</p>
       <div className="cm-side-list">
         {rows.map(({ c, deleted, events }) => (
           <div
@@ -138,12 +151,12 @@ export function CommentSidebar({ item }: { item: Item }) {
             className={`cm-hist-row ${c.resolved ? 'done' : ''} ${deleted ? 'deleted' : ''}`}
             onClick={(e) => jumpToComment(item.id, c.id, e.currentTarget)}
             onKeyDown={(e) => e.key === 'Enter' && jumpToComment(item.id, c.id, e.currentTarget)}
-            title={deleted || c.resolved ? 'Show where it was' : 'Show it in the text'}
+            title={deleted || c.resolved ? 'Show where it was' : takesPins(item) ? 'Show it on the page' : 'Show it in the text'}
           >
             <div className="cm-hist-body">
               <p className="cm-quote">
                 {deleted && <span className="cm-hist-tag">Deleted · </span>}
-                {c.page ? `p. ${c.page} · ` : ''}{onWhat(c)}
+                {c.page ? `p. ${c.page} · ` : ''}{c.pin ? pinLabel(item, c) : onWhat(c)}
               </p>
               {c.ai && (
                 <p className="cm-ai-q">
@@ -236,7 +249,7 @@ export interface CommentHandle {
 }
 
 /** width the column needs on the right of a scroller of width w (0 = no room: comments only via the switch's count) */
-const roomFor = (w: number) => (w >= 980 ? 300 : w >= 640 ? 240 : w >= 420 ? 200 : 0);
+export const roomFor = (w: number) => (w >= 980 ? 300 : w >= 640 ? 240 : w >= 420 ? 200 : 0);
 
 /**
  * Where the comment column and the text go. With a centred text column (`textMax`) the comments sit close beside the
@@ -657,7 +670,7 @@ export function TextComments({
 /** lines a long comment shows before "… more" */
 const LINES = 5;
 /** room on the right while comments are hidden: a slim strip of comment-icon boxes */
-const MINI_ROOM = 52;
+export const MINI_ROOM = 52;
 /** height of a hidden comment's box */
 const MINI_H = 30;
 
@@ -750,7 +763,16 @@ export function CommentColumn({
   onHover,
   onFresh,
   onReveal,
+  numbers,
+  draft,
+  onPick,
 }: {
+  /** pins: the number on each comment's pin */
+  numbers?: Record<string, number>;
+  /** pins: a comment that isn't saved yet (its pin was just placed). Saved with its text, gone when left empty */
+  draft?: { id: string; save: (text: string) => void; discard: () => void; type: (text: string) => void };
+  /** a click on a comment (pins: show its spot) */
+  onPick?: (id: string) => void;
   /** PDFs: go to one of a comment's further passages */
   onReveal?: (page: number, y: number) => void;
   /** comments are hidden: small comment-icon boxes that open on hover */
@@ -829,6 +851,7 @@ export function CommentColumn({
         if (e.target === e.currentTarget) return onActive(null);
         const id = (e.target as Element).closest<HTMLElement>('[data-cm]')?.dataset.cm;
         if (tapOpens && mini && id && !(e.target as Element).closest('button, label')) onActive(id);
+        if (id && !(e.target as Element).closest('button, label, textarea')) onPick?.(id);
       }}
     >
       {link && Math.abs(link.from - link.to) > 6 && (
@@ -854,14 +877,19 @@ export function CommentColumn({
           refEl={(el) => (els.current[c.id] = el)}
           onHover={(x) => point(x ? c.id : null)}
           onEdit={() => setEditing(c.id)}
+          number={numbers?.[c.id]}
+          onDraft={draft?.id === c.id ? draft : undefined}
           onSave={(text) => {
             setEditing(null);
+            if (draft?.id === c.id) return text.trim() ? draft.save(text.trim()) : draft.discard();
             onFresh(null);
-            if (!text.trim()) return drop(c);
+            // a pin's comment emptied by hand stays as it was (deleting asks first)
+            if (!text.trim()) return c.pin ? undefined : drop(c);
             set(c.id, { text: text.trim() });
           }}
           onCancel={() => {
             setEditing(null);
+            if (draft?.id === c.id) return draft.discard();
             if (fresh === c.id) {
               onFresh(null);
               onActive(null);
@@ -875,7 +903,10 @@ export function CommentColumn({
             if (!c.resolved) toast('Comment marked done (still in the history)', { label: 'Undo', run: () => update((d) => resolveComment(d, itemId, c.id, false)) });
             onActive(null);
           }}
-          onDelete={() => drop(c)}
+          onDelete={async () => {
+            if (c.pin && !(await confirmDialog({ title: 'Delete this comment?', body: `“${c.text}”`, ok: 'Delete', danger: true }))) return;
+            drop(c);
+          }}
           onReveal={onReveal}
           onDropSpot={(k) => set(c.id, { spots: c.spots?.filter((_, i) => i !== k) })}
           onFollowUp={() => {
@@ -924,7 +955,12 @@ function Block({
   onReveal,
   onDropSpot,
   mini,
+  number,
+  onDraft,
 }: {
+  number?: number;
+  /** an unsaved pin comment: what is typed, and leaving the block saves or drops it */
+  onDraft?: { type: (text: string) => void; save: (text: string) => void; discard: () => void };
   onReveal?: (page: number, y: number) => void;
   onDropSpot: (k: number) => void;
   mini: boolean;
@@ -1014,19 +1050,37 @@ function Block({
       onMouseLeave={() => onHover(false)}
       onDoubleClick={() => !edit && !c.resolved && onEdit()}
       data-cm={c.id}
+      onBlur={
+        onDraft
+          ? (e) => {
+              const box = e.currentTarget;
+              // focus went somewhere else in the app (not just the window losing it): save what was typed, or drop the pin
+              window.setTimeout(() => {
+                if (!box.isConnected || box.contains(document.activeElement)) return;
+                if (draft.trim()) onDraft.save(draft.trim());
+                else onDraft.discard();
+              }, 0);
+            }
+          : undefined
+      }
     >
       {mini && (
         <span className="cm-mini-icon" aria-hidden>
           <CommentGlyph size={15} />
         </span>
       )}
-      {!edit && !c.resolved && !c.pic && (
+      {!edit && !c.resolved && !c.pic && !c.pin && (
         <label className="cm-ul" title={c.hoverOnly ? 'Underline the words only while pointing at this comment (tick to always underline)' : 'Words always underlined (untick: only while pointing at this comment)'} onMouseDown={(e) => e.stopPropagation()}>
           <input type="checkbox" checked={!c.hoverOnly} onChange={(e) => onUnderline(e.target.checked)} aria-label="Always underline its words" />
           <span aria-hidden />
         </label>
       )}
-      {c.pic ? (
+      {c.pin ? (
+        <p className="cm-quote cm-pin-q">
+          {number != null && <span className="cm-pin-n">{number}</span>}
+          <span className={lost ? 'cm-lost' : ''}>{c.quote}</span>
+        </p>
+      ) : c.pic ? (
         <p className="cm-quote cm-pic-q" title={c.quote}>
           {lost ? <span className="cm-lost">The picture is gone · </span> : null}
           {!c.pic.startsWith('h:') && <img src={imageSrc(c.pic)} alt="" aria-hidden />}
@@ -1067,13 +1121,14 @@ function Block({
             value={draft}
             rows={1}
             placeholder="Add a comment…"
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => (setDraft(e.target.value), onDraft?.type(e.target.value))}
             onKeyDown={(e) => {
               if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), onCancel());
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.preventDefault(), onSave(draft));
             }}
           />
-          <div className="cm-acts">
+          {/* the buttons don't take the focus (Safari doesn't give it to them, which would count as leaving) */}
+          <div className="cm-acts" onMouseDown={(e) => e.preventDefault()}>
             <button className="cm-btn" onClick={onCancel}>
               Cancel
             </button>

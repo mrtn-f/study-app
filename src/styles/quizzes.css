@@ -144,7 +144,7 @@
 .review.quiz:not(.embedded):has(.quiz-stage) { height: 100%; min-height: 0; }
 .review.quiz .quiz-stage.quiz-stage { flex: 1 1 0 !important; min-height: 0; overflow: hidden auto; scrollbar-width: none; margin: 0 -36px; padding: clamp(10px, calc((100vh - 620px) * 0.3), 96px) 36px 24px !important; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; align-items: start; gap: 0; }
 .quiz-stage > * { width: 100%; }
-.quiz-stage > :not(.ask-wrap) { max-width: 760px; }
+.quiz-stage > :not(.ask-wrap), .quiz-stage > .ask-wrap.none .ask-mid > * { max-width: 760px; }
 :root .review.quiz .quiz-stage .card-view { position: relative; z-index: 1; min-height: 0; max-width: 760px; }
 .quiz-why:empty { display: none; }
 .quiz-why { --card-ink: var(--text); --card-muted: color-mix(in srgb, var(--text) 78%, transparent); padding: 22px 34px 0; text-align: center; }

@@ -71,6 +71,24 @@
 .pover.flash { background: var(--xc); opacity: 0; animation: pdfFlash 1.5s ease-out; }
 @keyframes pdfFlash { 0%, 35% { opacity: 0.75; box-shadow: 0 0 0 4px var(--xc); } 100% { opacity: 0; } }
 
+/* ------------------------------------------------------------------ dark pages (Item.darkPages, lib/pdfDark.ts) */
+/* white paper comes out #1c1c1c, black text #e3e3e3; the hue turn keeps coloured words their colour */
+.pdf-page.darkpg { background: #1c1c1c; box-shadow: 0 8px 30px -10px #000a, 0 0 0 1px #ffffff1f; }
+.pdf-page.darkpg > canvas { filter: invert(0.89) hue-rotate(180deg); }
+.pdf-pics { position: absolute; inset: 0; pointer-events: none; }
+.pdf-pics > canvas { width: 100%; height: 100%; }
+.darkpg .pdf-page-no { color: #fff4; }
+/* marks lighten the dark paper instead of darkening white: light words stay light */
+.pdf-page.darkpg > :is(.xmarks, .cmarks) { mix-blend-mode: screen; }
+.darkpg :is(.pmark, .pover.mark) { background: color-mix(in srgb, var(--xc) 34%, #000); }
+.darkpg .xmark { background: color-mix(in srgb, var(--xc) 30%, #000); }
+.darkpg .xmark.area { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--xc) 85%, #fff); }
+.darkpg .pover.fold { background: repeating-linear-gradient(-45deg, #ffffff1f 0 8px, #ffffff38 8px 16px); }
+.pdf-pages.darkpg .pdf-fold { color: #c9c5d6; background: linear-gradient(#0008, #0002 35%, #ffffff26 50%, #0003 65%, #0008), #2a2930; }
+.pdf-pages.darkpg .pdf-fold span { background: #3a3842; }
+.pdf-pages.darkpg .pdf-fold:hover span { background: #fff; color: #2a2536; }
+.dm .dm-tick { margin-left: auto; }
+
 /* ------------------------------------------------------------------ small bars */
 .excerpt-pop { position: fixed; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 13px; background: var(--panel-solid); color: var(--text); box-shadow: 0 12px 34px -10px #0008, 0 0 0 1px var(--line); max-width: calc(100vw - 16px); animation: toastIn 0.16s ease-out; }
 .excerpt-pop .btn { white-space: nowrap; }

@@ -16,14 +16,16 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { AskNote, Card, Dataset, Item, NoteComment, QuizQuestion } from '../types';
-import { addComment, patchComment, SHOW_KEY as COMMENTS_SHOW } from '../lib/comments';
+import type { AskNote, Card, ClaudeWish, Dataset, Item, NoteComment, QuizQuestion } from '../types';
+import { addComment, SHOW_KEY as COMMENTS_SHOW } from '../lib/comments';
 import { useStore, useUi } from '../store';
-import { api } from '../lib/api';
+import { api, type ClaudeStatus } from '../lib/api';
 import { uid } from '../lib/ids';
 import { imageSrc, renderMarkdown } from '../lib/markdown';
-import { asksOf, cardText, historyFor, moreOf, removeAsk, saveAsk, turnsOf, type AskTarget, type Turn } from '../lib/asks';
+import { asksOf, cardText, historyFor, removeAsk, saveAsk, turnsOf, type AskTarget, type Turn } from '../lib/asks';
 import { readDocs } from '../lib/quizJobs';
+import { addWish, dropWish, failWish, savedTurns, saveTalk, wishesOn } from '../lib/wishes';
+import { NATIVE } from '../native/platform';
 import { pictureData } from '../lib/pictureData';
 import { toast } from './Toast';
 import { Md } from './CardView';
@@ -200,7 +202,7 @@ interface Ctx {
 
 const readable = (i: Item | undefined): i is Item => !!i && (i.kind === 'note' || i.kind === 'pdf');
 
-function contextOf(d: Dataset, o: AskOpen): Ctx {
+function contextOf(d: Dataset, o: Omit<AskOpen, 'anchor'>): Ctx {
   const t = o.target;
   if (t.kind === 'card') {
     const c = o.card ?? d.cards.find((x) => x.id === t.id);
@@ -229,7 +231,9 @@ function contextOf(d: Dataset, o: AskOpen): Ctx {
 
 /* ------------------------------------------------------------------ the host: prompt + answer bubble */
 
-type Phase = { k: 'ask' } | { k: 'wait'; q: string } | { k: 'done' } | { k: 'error'; q: string; msg: string };
+/** the height an answer needs beside its card */
+const ROOM = 240;
+type Phase = { k: 'ask' } | { k: 'wait'; q: string } | { k: 'queued'; q: string; id: string; saveAs: string } | { k: 'done' } | { k: 'error'; q: string; msg: string };
 
 const words = (c: Ctx, withExtra: boolean, summary: boolean, follow = false) =>
   summary
@@ -246,6 +250,22 @@ const words = (c: Ctx, withExtra: boolean, summary: boolean, follow = false) =>
         'Replying',
         'Almost there',
       ];
+
+/** what /api/claude/ask gets: the question with the card, selection, picture and documents it is about */
+export async function askPayload(d: Dataset, o: Omit<AskOpen, 'anchor'>, question: string, withExtra: boolean, image: { mime: string; data: string; name: string } | undefined, history: Turn[]) {
+  const ctx = contextOf(d, o);
+  const docs = await readDocs([...(ctx.doc ? [ctx.doc] : []), ...(withExtra ? ctx.extra : [])], 150_000);
+  return {
+    question,
+    about: ctx.about,
+    card: ctx.card ? cardText(ctx.card) : undefined,
+    selection: o.quote,
+    page: o.page,
+    image,
+    docs: docs.filter((x) => x.text.trim()),
+    ...(history.length ? { history } : {}),
+  };
+}
 
 export function AskHost() {
   const { data, update } = useStore();
@@ -353,51 +373,14 @@ export function AskHost() {
    *  ai.more), or a saved question on the card / question / document */
   const persist = (all: Turn[], id: string, isShort: boolean) => {
     if (!o || !all.length) return;
-    const [first] = all;
-    if (o.target.kind === 'item' && o.cm) {
-      const itemId = o.target.id;
-      const cm = o.cm;
-      update((d) => {
-        const old = d.items.find((i) => i.id === itemId)?.comments?.find((x) => x.id === id);
-        const ai = { q: first.q, ...(isShort ? { short: true } : {}), ...(all.length > 1 ? { more: moreOf(all, old?.ai?.more) } : {}) };
-        const next = old
-          ? patchComment(d, itemId, id, { text: first.a, ai, updatedAt: Date.now() })
-          : addComment(d, itemId, {
-              id,
-              quote: cm.quote,
-              ...(cm.prefix !== undefined ? { prefix: cm.prefix } : {}),
-              ...(cm.pic ? { pic: cm.pic, ...(cm.picN ? { picN: cm.picN } : {}) } : {}),
-              ...(cm.page ? { page: cm.page, rects: cm.rects ?? [] } : {}),
-              text: first.a,
-              ai,
-              createdAt: Date.now(),
-            });
-        return next;
-      });
-      // comments hidden → show them, so the new one is seen
-      if (ui[COMMENTS_SHOW] === '0') setUi(COMMENTS_SHOW, '1');
-      return;
-    }
-    const t = o.target;
-    update((d) => {
-      const old = asksOf(d, t).find((n) => n.id === id);
-      const more = moreOf(all, old?.more);
-      const n: AskNote = {
-        id,
-        q: first.q,
-        a: first.a,
-        at: old?.at ?? Date.now(),
-        ...(old?.quote ? { quote: old.quote } : o.quote ? { quote: o.quote.slice(0, 600) } : o.image ? { quote: o.image.name ? `Picture “${o.image.name}”` : 'A picture' } : {}),
-        ...(old?.page ? { page: old.page } : o.page ? { page: o.page } : {}),
-        ...(isShort ? { short: true } : {}),
-        ...(more ? { more } : {}),
-      };
-      return saveAsk(d, t, n);
-    });
+    const quote = o.quote ?? (o.image ? (o.image.name ? `Picture “${o.image.name}”` : 'A picture') : undefined);
+    update((d) => saveTalk(d, { target: o.target, quote, page: o.page, cm: o.cm }, all, id, isShort));
+    // comments hidden → show them, so the new one is seen
+    if (asComment && ui[COMMENTS_SHOW] === '0') setUi(COMMENTS_SHOW, '1');
   };
 
   const send = async () => {
-    if (!o || !ctx || !q.trim() || phase.k === 'wait') return;
+    if (!o || !ctx || !q.trim() || phase.k === 'wait' || phase.k === 'queued') return;
     const question = q.trim();
     const before = live.current.turns;
     const my = ++run.current;
@@ -405,21 +388,17 @@ export function AskHost() {
     setQ('');
     setMenu(false);
     try {
-      const docs = await readDocs([...(ctx.doc ? [ctx.doc] : []), ...(withExtra ? ctx.extra : [])], 150_000);
-      const image = o.image ? await pictureData(o.image.src) : undefined;
-      const r = await api<{ answer: string }>('/api/claude/ask', {
-        method: 'POST',
-        json: {
-          question,
-          about: ctx.about,
-          card: ctx.card ? cardText(ctx.card) : undefined,
-          selection: o.quote,
-          page: o.page,
-          image: image && { ...image, name: o.image?.name ?? '' },
-          docs: docs.filter((x) => x.text.trim()),
-          ...(before.length ? { history: historyFor(before) } : {}),
-        },
-      });
+      // iPad / iPhone: the question waits for the Mac, its answer is saved where it was asked
+      if (NATIVE && (await api<ClaudeStatus>('/api/claude/status')).queue) {
+        if (run.current !== my) return;
+        if (o.image && (!o.cm?.pic || o.cm.pic.startsWith('h:'))) throw new Error('This picture is only on this device. Ask about it in MyStudy on your Mac.');
+        const id = uid('wish');
+        const saveAs = live.current.saved ?? uid(asComment ? 'cm' : 'ak');
+        update((d) => addWish(d, { id, at: Date.now(), ask: { target: o.target, question, saveAs, ...(withExtra ? { withDocs: true } : {}), quote: o.quote, page: o.page, cm: o.cm, picture: o.image?.name } }));
+        return setPhase({ k: 'queued', q: question, id, saveAs });
+      }
+      const image = o.image ? { ...(await pictureData(o.image.src)), name: o.image.name ?? '' } : undefined;
+      const r = await api<{ answer: string }>('/api/claude/ask', { method: 'POST', json: await askPayload(data, o, question, withExtra, image, historyFor(before)) });
       if (run.current !== my) return;
       const all = [...before, { q: question, a: r.answer }];
       setTurns(all);
@@ -498,6 +477,24 @@ export function AskHost() {
     if (!there) setSaved(undefined);
   }, [data, o, saved]);
 
+  // a question that waits for the Mac: its answer (or why there is none) arrives with the sync
+  useEffect(() => {
+    if (!o || phase.k !== 'queued') return;
+    const w = data.wishes?.find((x) => x.id === phase.id);
+    if (w && !w.error) return;
+    const all = savedTurns(data, o.target, phase.saveAs);
+    if (all.some((t) => t.q === phase.q)) {
+      setTurns(all);
+      setSaved(phase.saveAs);
+      setTyped(all.length - 1);
+      setPhase({ k: 'done' });
+    } else if (w) {
+      update((d) => dropWish(d, w.id));
+      setPhase({ k: 'error', q: phase.q, msg: w.error! });
+      setQ(phase.q);
+    } else setPhase({ k: turns.length ? 'done' : 'ask' });
+  }, [data, o, phase, turns.length, update]);
+
   if (!o || !ctx) return null;
 
   // placement: below the anchor (above it when it sits low), aligned with the side it is on, inside the window
@@ -505,10 +502,17 @@ export function AskHost() {
   const a = o.anchor;
   const centre = !!o.quote && !o.thread;
   const left = Math.max(12, Math.min(window.innerWidth - W - 12, centre ? a.left + a.width / 2 - W / 2 : a.right > window.innerWidth / 2 ? a.right - W : a.left));
+  const [up, down] = [a.top - 20, window.innerHeight - a.bottom - 20];
   const below = a.bottom < window.innerHeight * 0.62;
-  const pos: React.CSSProperties = below ? { left, top: a.bottom + 8, width: W, maxHeight: window.innerHeight - a.bottom - 20 } : { left, bottom: window.innerHeight - a.top + 8, width: W, maxHeight: a.top - 20 };
+  // a tall card leaves no room for an answer on either side: then at the bottom of the window, over the card's lower end
+  const tight = (below ? down : up) < ROOM;
+  const pos: React.CSSProperties = tight
+    ? { left, bottom: 16, width: W, maxHeight: window.innerHeight * 0.6 }
+    : below
+      ? { left, top: a.bottom + 8, width: W, maxHeight: down }
+      : { left, bottom: window.innerHeight - a.top + 8, width: W, maxHeight: up };
 
-  const busy = phase.k === 'wait';
+  const busy = phase.k === 'wait' || phase.k === 'queued';
   // after the first answer the field asks a follow-up and moves below the conversation
   const follow = turns.length > 0;
   const askBox = (
@@ -589,12 +593,12 @@ export function AskHost() {
                       {turns.length > 1 ? `, with the ${turns.length - 1} follow-up${turns.length > 2 ? 's' : ''}` : ''}
                     </span>
                   </button>
-                  <button onClick={() => void summarise()}>
+                  {!NATIVE && <button onClick={() => void summarise()}>
                     <b>
                       <ClaudeMark size={13} /> Save a shorter version
                     </b>
                     <span>{turns.length > 1 ? 'Claude sums up the first answer; follow-ups stay as they are' : 'Claude sums both up first'}</span>
-                  </button>
+                  </button>}
                 </div>
               )}
             </div>
@@ -619,6 +623,17 @@ export function AskHost() {
                 </p>
               )}
               <Waiting words={words(ctx, withExtra, false, follow)} />
+            </div>
+          )}
+          {phase.k === 'queued' && (
+            <div className={`ask-turn ${follow ? 'follow' : ''}`}>
+              <p className="ask-asked">
+                {follow && <span className="ask-follow-tag">Follow-up</span>}
+                {phase.q}
+              </p>
+              <p className="ask-queued">
+                <b>Waits for your Mac.</b> It is answered as soon as MyStudy is open there, and the answer is saved {asComment ? 'as a comment here' : `with ${ctx.title}`}. You can go on.
+              </p>
             </div>
           )}
           {phase.k === 'error' && <p className="ask-err">{phase.msg}</p>}
@@ -789,14 +804,44 @@ function AskBox({ note, target, side }: { note: AskNote; target: AskTarget; side
   );
 }
 
+/** a question that still waits for Claude on the Mac; a click shows what to do with it */
+function WishBox({ wish, side }: { wish: ClaudeWish; side: 'left' | 'right' | 'row' }) {
+  const { update } = useStore();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`ask-slot side-${side}`}>
+      <div className={`ask-box waiting ${open ? 'open' : ''}`} role="button" tabIndex={0} aria-expanded={open} onClick={(e) => !(e.target as HTMLElement).closest('.ask-box-a') && setOpen(!open)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpen(!open)}>
+        <span className="ask-box-q">
+          <ClaudeMark size={12} />
+          <span>{wish.ask!.question}</span>
+        </span>
+        {open ? (
+          <div className="ask-box-a">
+            <p>{wish.error ? `Claude couldn’t answer: ${wish.error}` : NATIVE ? 'Waits for your Mac. It is answered as soon as MyStudy is open there.' : 'Asked on another device. Claude is answering it.'}</p>
+            <div className="ask-box-foot">
+              <span>{new Date(wish.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+              {wish.error && <button onClick={() => update((d) => failWish(d, wish.id, undefined))}>Try again</button>}
+              <button onClick={() => update((d) => dropWish(d, wish.id))}>Take back</button>
+            </div>
+          </div>
+        ) : (
+          <small>{wish.error ? 'No answer' : NATIVE ? 'Waits for your Mac' : 'Claude is answering'}</small>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** a flashcard with its saved questions as small boxes on both sides (below it when there is no room) */
 export function AskAround({ target, children }: { target: AskTarget; children: ReactNode }) {
   const notes = useAsks(target);
-  if (!notes.length) return <>{children}</>;
+  const wishes = wishesOn(useStore().data, target);
+  // the same elements with or without questions: the card must not start over when the first one is saved
+  const none = !notes.length && !wishes.length;
   const right = notes.filter((_, i) => i % 2 === 0);
   const left = notes.filter((_, i) => i % 2 === 1);
   return (
-    <div className="ask-wrap">
+    <div className={`ask-wrap ${none ? 'none' : ''}`}>
       <div className="ask-around">
         <div className="ask-side left">
           {left.map((n) => (
@@ -808,6 +853,9 @@ export function AskAround({ target, children }: { target: AskTarget; children: R
           {right.map((n) => (
             <AskBox key={n.id} note={n} target={target} side="right" />
           ))}
+          {wishes.map((w) => (
+            <WishBox key={w.id} wish={w} side="right" />
+          ))}
         </div>
       </div>
     </div>
@@ -817,11 +865,15 @@ export function AskAround({ target, children }: { target: AskTarget; children: R
 /** a document's saved questions: a row of boxes below its top bar */
 export function AskRow({ target }: { target: AskTarget }) {
   const notes = useAsks(target);
-  if (!notes.length) return null;
+  const wishes = wishesOn(useStore().data, target);
+  if (!notes.length && !wishes.length) return null;
   return (
     <div className="ask-row" aria-label="Questions you asked Claude">
       {notes.map((n) => (
         <AskBox key={n.id} note={n} target={target} side="row" />
+      ))}
+      {wishes.map((w) => (
+        <WishBox key={w.id} wish={w} side="row" />
       ))}
     </div>
   );

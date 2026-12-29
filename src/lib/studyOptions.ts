@@ -15,9 +15,10 @@
  *   - Order and "new cards first / last / mixed" of a session come from what was opened (the set, the superset, or
  *     "All sets" for Review all and the quick selection).
  */
-import type { Card, Dataset, Deck, DeckGroup, StudyOptions, TodayLimits } from '../types';
+import type { Card, Dataset, Deck, DeckGroup, Srs, StudyOptions, TodayLimits } from '../types';
 import { DEFAULT_GAP_MODES, GAP_MODES } from './cardFormat';
-import { schedule, type Grade, isDue, isNew } from './srs';
+import { fsrsDays, logOf } from './fsrs';
+import { dueLabel, schedule, spreadDays, type Grade, isDue, isNew } from './srs';
 import { studyDay, studyDayStart } from './ids';
 import { decksInScope, groupPath } from './supersets';
 
@@ -38,6 +39,9 @@ export const STUDY_DEFAULTS: Required<StudyOptions> = {
   easyDays: 4,
   maxDays: 3650,
   intervalPercent: 100,
+  spread: true,
+  method: 'classic',
+  keepPercent: 90,
   gapModes: DEFAULT_GAP_MODES,
   leechLapses: 0,
 };
@@ -230,6 +234,15 @@ export function sanitizeOptions(o: Partial<Record<StudyKey, unknown>>): Partial<
       case 'intervalPercent':
         out[k] = num(v, 50, 300);
         break;
+      case 'keepPercent':
+        out[k] = num(v, 70, 97);
+        break;
+      case 'spread':
+        if (typeof v === 'boolean') out[k] = v;
+        break;
+      case 'method':
+        if (v === 'classic' || v === 'fsrs') out[k] = v;
+        break;
       case 'leechLapses':
         out[k] = num(v, 0, 99);
         break;
@@ -279,8 +292,8 @@ function budgetChain(d: Dataset, deck: Deck, key: LimitKey, now: number): Option
   return i < 0 ? chain : chain.slice(0, i + 1);
 }
 
-/** a card is a leech once it has been forgotten this many times (0 = never); leeches are left out of reviews */
-export const isLeech = (c: Card, lapses: number) => lapses > 0 && c.srs.lapses >= lapses;
+/** a card is a leech once it has been forgotten this many times (0 = never), counted anew after the user brought it back; leeches are left out of reviews */
+export const isLeech = (c: Card, lapses: number) => lapses > 0 && c.srs.lapses - (c.keptAt ?? 0) >= lapses;
 
 /**
  * Today's queue for a scope with every set's options: card types, leeches, new / review budgets on every level,
@@ -387,10 +400,27 @@ function interleave(reviews: Card[], fresh: Card[]): Card[] {
 
 /* ------------------------------------------------------------------ scheduling + showing */
 
-/** schedules an answer with the options of the card's set */
-export function scheduleCard(d: Dataset, card: Card, grade: Grade, now = Date.now()) {
-  return schedule(card.srs, grade, now, effectiveOptions(d, card.deckId));
+/** schedules an answer with the options of the card's set: the present way or FSRS, then a few days apart from the others */
+export function scheduleCard(d: Dataset, card: Card, grade: Grade, now = Date.now()): Srs {
+  const o = effectiveOptions(d, card.deckId);
+  const next = schedule(card.srs, grade, now, o);
+  if (next.interval < 1) return next; // comes back within minutes
+  let days = next.interval;
+  if (o.method === 'fsrs') {
+    const by = (g: Grade) => fsrsDays(card.srs, logOf(d, card.id), g, now, o.keepPercent / 100);
+    // Hard, Good and Easy are always at least a day apart (Hard on a new card is minutes)
+    days = Math.max(1, Math.round(by(grade === 4 || grade === 3 ? 3 : 2)));
+    if (grade >= 3 && card.srs.reps > 0) days = Math.max(days, Math.round(by(2)) + 1);
+    if (grade === 4) days = Math.max(days + 1, Math.round(by(4)));
+  }
+  if (o.spread) days = spreadDays(days, rand(card.id, card.srs.last ?? 0), card.srs.interval, o.maxDays);
+  else if (o.method === 'classic') return next;
+  days = Math.min(o.maxDays, Math.max(1, days));
+  return { ...next, interval: days, due: studyDayStart(now, Math.round(days)) };
 }
+
+/** when a card would come back after each answer, for the rating buttons */
+export const cardLabel = (d: Dataset, card: Card, grade: Grade, now = Date.now()) => dueLabel(scheduleCard(d, card, grade, now), now);
 
 /** the card as it is asked: basic cards can be asked back → front ("both" = each card picks a side per day) */
 export function askedSide(d: Dataset, card: Card, now = Date.now()): Card {
@@ -413,7 +443,8 @@ export function optionsSummary(d: Dataset, owner: OptionsOwner): string {
   if (own.reviewOrder && own.reviewOrder !== 'due') bits.push(`${own.reviewOrder === 'set' ? 'set by set' : own.reviewOrder}`);
   if (own.direction && own.direction !== 'front') bits.push(own.direction === 'back' ? 'back → front' : 'both ways');
   if (own.types && own.types.length < 4) bits.push(`only ${own.types.join(', ')}`);
-  const sched = (['againMinutes', 'hardMinutes', 'graduatingDays', 'easyDays', 'maxDays', 'intervalPercent', 'leechLapses', 'newMix'] as StudyKey[]).filter(
+  if (own.method) bits.push(own.method === 'fsrs' ? 'newer schedule (FSRS)' : 'present schedule');
+  const sched = (['againMinutes', 'hardMinutes', 'graduatingDays', 'easyDays', 'maxDays', 'intervalPercent', 'spread', 'keepPercent', 'leechLapses', 'newMix'] as StudyKey[]).filter(
     (k) => own[k] !== undefined,
   ).length;
   if (sched) bits.push(`${sched} more`);

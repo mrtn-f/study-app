@@ -25,7 +25,7 @@ export const BAR_DEFAULTS: Record<BarKind, BarLayout> = {
   // Notes (components/notes/NoteEditor.tsx)
   page: { out: ['pin', 'share', 'ask', 'comments', 'insert'], box: ['temp', 'bin', 'history', 'wide'] },
   // notebooks (views/NotebookView.tsx)
-  notebook: { out: ['image', 'paper', 'add', 'pages', 'share', 'more'], box: [] },
+  notebook: { out: ['image', 'paper', 'add', 'pages', 'spot', 'comments', 'share', 'more'], box: ['history'] },
 };
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);

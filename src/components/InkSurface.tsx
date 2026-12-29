@@ -96,8 +96,8 @@ const HOLD_MS = 550;
 const TIDY_MS = 1100;
 
 /** one stroke as SVG elements, the way lib/inkRender.ts describes it */
-export function InkPaths({ s, ratio, live = false, className = '' }: { s: InkStroke; ratio: number; live?: boolean; className?: string }) {
-  const ps = inkPaths(s, ratio, live);
+export function InkPaths({ s, ratio, live = false, className = '', shade }: { s: InkStroke; ratio: number; live?: boolean; className?: string; shade?: (color: string) => string }) {
+  const ps = inkPaths(s, ratio, live).map((p) => (shade && !p.blend ? { ...p, color: shade(p.color) } : p));
   return (
     <>
       {ps.map((p: InkPath, k) => (
@@ -144,6 +144,7 @@ export function InkSurface({
   selected,
   preview,
   className = '',
+  shade,
 }: {
   strokes: InkStroke[];
   ratio: number;
@@ -155,6 +156,8 @@ export function InkSurface({
   opts?: InkOptions;
   /** the whole new list of strokes (notebooks); without it `onStroke` / `onErase` are used */
   onChange?: (next: InkStroke[]) => void;
+  /** how a colour is shown here (dark PDF pages); strokes are saved as drawn */
+  shade?: (color: string) => string;
   onStroke?: (s: InkStroke) => void;
   onErase?: (indices: number[]) => void;
   /** a finished lasso loop in page coordinates ([] = a tap: clear the selection) */
@@ -315,6 +318,8 @@ export function InkSurface({
       if (g || (e.pointerType === 'mouse' && e.button !== 0)) return;
       // selection frames, handles and bars on the page take their own pointer
       if ((e.target as Element | null)?.closest?.('[data-ink-ignore]')) return;
+      // a comment's pin (components/Pins.tsx) is clicked and dragged with mouse and finger; the Pencil writes over it
+      if (e.pointerType !== 'pen' && (e.target as Element | null)?.closest?.('[data-pin]')) return;
       const t = drawsWith(e);
       if (!t) return;
       e.preventDefault();
@@ -589,8 +594,8 @@ export function InkSurface({
 
   const shown = work ?? strokes;
   const paths = useMemo(
-    () => shown.map((s, i) => (selected?.has(i) && preview ? null : <InkPaths key={i} s={s} ratio={ratio} className={selected?.has(i) ? 'ink-sel' : ''} />)),
-    [shown, ratio, selected, preview],
+    () => shown.map((s, i) => (selected?.has(i) && preview ? null : <InkPaths key={i} s={s} ratio={ratio} shade={shade} className={selected?.has(i) ? 'ink-sel' : ''} />)),
+    [shown, ratio, selected, preview, shade],
   );
   const vb = (m: Mat) => `matrix(${m[0]} ${m[1]} ${m[2]} ${m[3]} ${m[4] * 1000} ${m[5] * 1000})`;
   const er = ERASER_R * (opts.eraser?.size ?? 1) * 1000;
@@ -613,10 +618,10 @@ export function InkSurface({
       {paths}
       {preview && selected && (
         <g transform={vb(preview)}>
-          {shown.map((s, i) => (selected.has(i) ? <InkPaths key={i} s={s} ratio={ratio} className="ink-sel" /> : null))}
+          {shown.map((s, i) => (selected.has(i) ? <InkPaths key={i} s={s} ratio={ratio} shade={shade} className="ink-sel" /> : null))}
         </g>
       )}
-      {live && <InkPaths s={live} ratio={ratio} live />}
+      {live && <InkPaths s={live} ratio={ratio} live shade={shade} />}
       {lasso && lasso.length > 1 && (
         <path className="ink-lasso" d={lasso.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * 1000).toFixed(1)} ${(y * 1000 * ratio).toFixed(1)}`).join('')} />
       )}

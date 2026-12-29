@@ -14,11 +14,14 @@ import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import type { useWorkspace, Group, Node as WsNode } from '../workspace';
 import { openExport } from '../components/openExport';
+import { showBacklinks } from '../components/Backlinks';
+import { backlinksOf } from './backlinks';
 import { openUniLink, toggleReview } from '../components/ReviewStatus';
 import { createFolder, importLibraryFiles, isCardFile } from './actions';
 import { DECK_COLORS } from './palette';
 import { addPaper, createNotebook, importPaper } from './notebook';
 import { notebookCmd } from './notebookBus';
+import { takesPins } from './pins';
 import { revealInNavigator, setStar } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
@@ -51,6 +54,7 @@ import { openNoteImport } from '../components/notes/ImportNotes';
 import { clearNoteSelection, toggleSelectMode } from '../components/notes/Selection';
 import { openNotebookExport } from '../components/NotebookExport';
 import { openPdfExport } from '../components/PdfExport';
+import { openSetAside } from '../components/SetAside';
 import { openStudyOptions } from '../components/StudyOptions';
 import { openCardExport } from '../components/CardExport';
 import { canShareFiles } from './notebookExport';
@@ -64,6 +68,7 @@ const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
 import { foldAll, lockAll } from '../components/HeadingFolds';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsIndex';
 import { commentOnSelection } from '../components/Comments';
+import { startSpotComment } from '../components/Pins';
 import { askAboutSelection, askFromContext } from '../components/AskClaude';
 import { askAboutPicture, commentOnPicture, copyPicture, pickedPicture } from '../components/PictureMenu';
 import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
@@ -93,6 +98,13 @@ function openNoteId(c: ActionCtx): string {
 const notebookFocused = (c: ActionCtx) => {
   const id = focusedItem(c);
   return !!id && c.data.items.find((i) => i.id === id)?.kind === 'notebook';
+};
+
+/** the focused window shows a notebook or a picture (comments on a spot) */
+const pinsFocused = (c: ActionCtx) => {
+  const id = focusedItem(c);
+  const i = id ? c.data.items.find((x) => x.id === id) : undefined;
+  return !!i && takesPins(i);
 };
 
 const pdfFocused = (c: ActionCtx) => {
@@ -127,6 +139,9 @@ const frontTab = (c: ActionCtx, dir: -1 | 1): { tabId: string; groupId: string; 
 };
 
 /** the notebook to export: the one in the focused window, else the one used last */
+/** the document open in front: the Notes page, or the focused Library tab */
+const linkTarget = (c: ActionCtx): string => openNoteId(c) || (c.nav.page === 'library' ? (focusedItem(c) ?? '') : '');
+
 const exportTarget = (c: ActionCtx): string | undefined => {
   const f = focusedItem(c);
   if (f && c.data.items.some((i) => i.id === f && i.kind === 'notebook')) return f;
@@ -472,6 +487,7 @@ export const ACTIONS: Action[] = [
       ['pdf-paste', 'PDF workspace: paste', 'Pictures, words, web addresses or copied cards', 'copy', 'paste clipboard insert image text workspace', { cmd: 'add', what: 'paste' }],
       ['pdf-copy-cards', 'PDF workspace: copy the picked cards', 'Paste them here, on another PDF’s workspace or in another app (⌘C)', 'copy', 'copy cut duplicate clipboard cards workspace', { cmd: 'copy' }],
       ['pdf-add-doc', 'PDF: read another PDF alongside', 'Several PDFs share one workspace, links can run between them', 'pdf', 'multi document compare second tabs workspace', { cmd: 'addDoc' }],
+      ['pdf-dark', 'Dark PDF pages', 'On or off for this PDF: dark paper, light text, pictures as they are', 'moon', 'dark mode night invert pages paper black theme eyes', { cmd: 'dark' }],
       ['pdf-dock', 'PDF: tools in a floating bubble or in the top bar', 'The bubble can be dragged to the bottom or a side', 'pen', 'toolbar dock floating bubble tools quick access position', { cmd: 'dock' }],
       ['pdf-draw-cut', 'PDF: cut out by drawing around a figure', 'The line becomes a rectangle', 'cutLoop', 'scissors lasso loop circle rectangle freehand cutout area picture', { cmd: 'tool', tool: 'area', cut: 'draw' }],
       ['pdf-tour', 'PDF: take the guided tour', 'Small things to try, step by step', 'help', 'tutorial guide intro onboarding learn how help', { cmd: 'tour' }],
@@ -487,6 +503,19 @@ export const ACTIONS: Action[] = [
     keywords: 'pdf export save share workspace cards links a3 a4 html web page png markdown mystudy file backup copy print',
     when: (c) => pdfFocused(c),
     run: (c) => openPdfExport(focusedItem(c)!),
+  },
+  {
+    id: 'doc-backlinks',
+    title: 'Show what links here',
+    hint: 'The notes, pages and PDFs that link to the open document',
+    icon: 'layers',
+    keywords: 'backlinks linked from links to this page references mentions who links incoming',
+    when: (c) => !!linkTarget(c),
+    run: (c) => {
+      const id = linkTarget(c);
+      if (backlinksOf(c.data, id).length) showBacklinks(id);
+      else toast('Nothing links here yet');
+    },
   },
   {
     id: 'doc-export',
@@ -797,12 +826,21 @@ export const ACTIONS: Action[] = [
       c.nav.go('flashcards');
     },
   },
+  { id: 'cards-aside', title: 'Cards set aside', hint: 'Forgotten so often that they are left out of reviews: edit them or bring them back', icon: 'cards', keywords: 'leech slipping missed forgotten hard suspended bring back flashcards', run: () => openSetAside() },
+  {
+    id: 'schedule-test',
+    title: 'Compare the review schedules',
+    hint: 'The present one and the newer one (FSRS), tested on your own ratings',
+    icon: 'sliders',
+    keywords: 'fsrs algorithm spaced repetition memory switch newer anki intervals timing spread due dates retention',
+    run: () => openStudyOptions('root', true),
+  },
   {
     id: 'review-options',
     title: 'Flashcard review options',
     hint: 'New cards per day, order, card types, timing — for all sets',
     icon: 'sliders',
-    keywords: 'settings new cards per day limit reviews order random shuffle reverse direction back front types leech interval steps anki deck options',
+    keywords: 'settings new cards per day limit reviews order random shuffle reverse direction back front types leech interval steps anki deck options fsrs spread',
     run: (c) => {
       c.nav.go('flashcards');
       openStudyOptions('root');
@@ -1162,6 +1200,16 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'comment-spot',
+    title: 'Add a comment on a spot',
+    hint: 'A numbered pin on a page of the open notebook or on the open picture: click the spot, then write',
+    icon: 'comment',
+    keys: '⌥⌘C',
+    keywords: 'comment pin spot place mark annotate notebook handwriting picture image photo remark',
+    when: (c) => pinsFocused(c),
+    run: () => startSpotComment(),
+  },
+  {
     id: 'left-off-jump',
     title: 'Jump to where you left off',
     hint: 'The highlighted line where you stopped reading this document last time',
@@ -1185,7 +1233,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'comments-toggle',
     title: 'Show / hide comments',
-    hint: 'The comments beside notes, pages and PDFs (the speech bubble in the top bar); in a split view only in the window you used last',
+    hint: 'The comments beside notes, pages, PDFs, notebooks and pictures (the speech bubble in the top bar); in a split view only in the window you used last',
     icon: 'comment',
     keywords: 'comments margin annotations hide show toggle on off',
     run: (c) => {
@@ -1221,7 +1269,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'comments-history',
     title: 'Comment history',
-    hint: 'A sidebar with every comment of the open note, page or PDF, done ones included, with times (the clock beside the speech bubble)',
+    hint: 'A sidebar with every comment of the open note, page, PDF, notebook or picture, done ones included, with times (the clock beside the speech bubble)',
     icon: 'comment',
     keywords: 'comments history log done resolved timeline past sidebar restore',
     run: (c) => c.setUi('comments.side', c.data.settings.ui['comments.side'] === '1' ? '0' : '1'),

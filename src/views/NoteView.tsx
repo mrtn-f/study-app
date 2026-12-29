@@ -7,6 +7,7 @@ import { diagramMd, EXAMPLES } from '../lib/mermaidMd';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { linkPlaces } from '../lib/links';
+import { Backlinks } from '../components/Backlinks';
 import { useStore, useUi } from '../store';
 import { headingsOf } from '../lib/ids';
 import { inFocusedWindow } from '../lib/windowUi';
@@ -343,6 +344,7 @@ export function NoteView({
               {deckChips}
             </div>
             <RichEditor key={item.id} followLinks foldId={item.id} value={body} onChange={setBody} pages={pages} selfId={item.id} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined })} />
+            {leftOff && <Backlinks item={item} />}
             <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} bars={barsRoom} />
           </div>
         )}
@@ -408,6 +410,7 @@ export function NoteView({
             <ReadFolds id={item.id}>
               <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />
             </ReadFolds>
+            {leftOff && <Backlinks item={item} />}
           </div>
         )}
         {showMap && <PageMinimap key={mode} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}

@@ -2,20 +2,24 @@
  * Search UI: <SearchBox> (the field + filter chips + results) inside the ⌘K spotlight, in every design. Filters: Tab / ⇧Tab cycle, ⌥1–5 pick one,
  * (⌘1 … ⌘0 run favourite actions everywhere: the star on an action row adds it, lib/shortcuts.ts), "> " searches actions only.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { allGroups, useWorkspace } from '../workspace';
 import { perWindow, windowUi } from '../lib/windowUi';
 import { ACTIONS, type ActionCtx } from '../lib/commands';
-import { FILTERS, searchAll, type Filter, type Hit } from '../lib/search';
+import { FILTERS, searchEverything, type Filter, type Hit } from '../lib/search';
+import { readPdfs, usePdfTexts } from '../lib/pdfText';
+import { findAt } from './FindBar';
+import { jumpToComment } from './Comments';
+import { editCardIn } from './Workshop';
 import { createNote } from '../lib/actions';
 import { pendingSession } from '../pages/Practise';
 import { Icon } from './Icon';
 import { MAX_FAVORITES, favKeyLabel, parseFavorites } from '../lib/shortcuts';
 import { toast } from './Toast';
 
-const GROUP_LABEL: Record<Hit['group'], string> = { pages: 'Notes', files: 'Files', sets: 'Flashcard sets', actions: 'Actions' };
+const GROUP_LABEL: Record<Hit['group'], string> = { pages: 'Notes', files: 'Files', sets: 'Flashcard sets', actions: 'Actions', inside: 'Inside your documents', cards: 'Cards' };
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? '⌘' : 'Ctrl ';
 
@@ -41,7 +45,12 @@ function SearchBox({ onDone }: { onDone: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const actions = useMemo(() => ACTIONS.filter((a) => !a.when || a.when(ctx)), [ctx]);
-  const hits = useMemo(() => searchAll(data, actions, q, filter, 14), [data, actions, q, filter]);
+  // the text of PDFs is read in the background the first time (lib/pdfText.ts)
+  const pdf = usePdfTexts(data.items);
+  const slowQ = useDeferredValue(q);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const found = useMemo(() => searchEverything(data, actions, slowQ, filter, pdf.texts), [data, actions, slowQ, filter, pdf.version]);
+  const hits = found.hits;
   const canCreate = q.trim() && !q.trim().startsWith('>') && (filter === 'all' || filter === 'pages');
   const total = hits.length + (canCreate ? 1 : 0);
 
@@ -56,7 +65,8 @@ function SearchBox({ onDone }: { onDone: () => void }) {
     if (!h) {
       if (canCreate) nav.openPage(createNote(ctx.update, { title: q.trim(), space: 'pages' }));
       else return;
-    } else if (h.actionId) ACTIONS.find((a) => a.id === h.actionId)?.run(ctx);
+    } else if (h.inside) openInside(h);
+    else if (h.actionId) ACTIONS.find((a) => a.id === h.actionId)?.run(ctx);
     else if (h.itemId) nav.openItem(h.itemId, h.anchor);
     else if (h.deckId) {
       const quiz = h.deckId.startsWith('qz:');
@@ -65,6 +75,20 @@ function SearchBox({ onDone }: { onDone: () => void }) {
     }
     setQ('');
     onDone?.();
+  };
+
+  /** a place inside something: the document opens there with its words marked (⌘F goes on to the next one) */
+  const openInside = ({ inside: i }: Hit) => {
+    if (!i) return;
+    if (i.cardId) {
+      editCardIn.v = i.cardId;
+      nav.openWorkshop({ panel: 'sets', deckId: i.deckId });
+    } else if (i.itemId) {
+      const paged = data.items.find((x) => x.id === i.itemId)?.kind === 'pdf';
+      nav.openItem(i.itemId, i.comment ? undefined : paged ? `p${i.page ?? 1}` : i.anchor);
+      if (i.comment) jumpToComment(i.itemId, i.comment);
+      else findAt({ itemId: i.itemId, query: i.find ?? i.match, page: i.page, k: i.k, before: i.before, after: i.after });
+    }
   };
 
   // favourite actions (⌘1 … ⌘0): the star on an action row
@@ -119,7 +143,13 @@ function SearchBox({ onDone }: { onDone: () => void }) {
         const keys = fav >= 0 ? favKeyLabel(fav) : a?.keys?.replace('⌘', MOD);
         return (
           <div key={h.key} className={`sr-item ${a ? 'has-star' : ''}`}>
-            {head && <p className="sr-group">{head}</p>}
+            {head && (
+              <p className="sr-group">
+                {head}
+                {h.group === 'inside' && <span>{found.places === 1 ? '1 place' : `${found.places} places`}</span>}
+                {h.group === 'cards' && <span>{found.cards === 1 ? '1 card' : `${found.cards} cards`}</span>}
+              </p>
+            )}
             <button role="option" aria-selected={n === sel} className={n === sel ? 'on' : ''} onMouseMove={() => setSel(n)} onClick={() => run(h)}>
               <span className="sr-ico">
                 <Icon name={h.icon} size={16} />
@@ -127,7 +157,15 @@ function SearchBox({ onDone }: { onDone: () => void }) {
               <span className="sr-text">
                 <b>{h.title}</b>
                 {h.sub && <span>{h.sub}</span>}
+                {h.inside && (
+                  <span className="sr-words">
+                    {h.inside.before}
+                    <mark>{h.inside.match}</mark>
+                    {h.inside.after}
+                  </span>
+                )}
               </span>
+              {h.inside && whereOf(h) && <span className="sr-where">{whereOf(h)}</span>}
               {keys && <kbd className={fav >= 0 ? 'fav' : ''}>{keys}</kbd>}
               {n === sel && <span className="sr-enter">↵</span>}
             </button>
@@ -155,6 +193,7 @@ function SearchBox({ onDone }: { onDone: () => void }) {
           </span>
         </button>
       )}
+      {!!q.trim() && pdf.waiting > 0 && filter !== 'actions' && <p className="sr-reading">Still reading {pdf.waiting === 1 ? 'one PDF' : `${pdf.waiting} PDFs`} for the first time…</p>}
       {!total && <p className="sr-empty">Nothing found{filter !== 'all' ? ` in ${FILTERS.find((f) => f.id === filter)!.label}` : ''}.</p>}
     </div>
   );
@@ -178,13 +217,21 @@ function SearchBox({ onDone }: { onDone: () => void }) {
     <div className="spotlight-box">
       <label className="sp-field">
         <Icon name="search" size={19} stroke={2} />
-        <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Search pages, files, sets and actions" aria-label="Search" />
+        <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Search titles, text, PDFs, cards and actions" aria-label="Search" />
         <kbd>esc</kbd>
       </label>
       {chips}
       {results}
     </div>
   );
+}
+
+/** where in the document: the page, the section, or that it is a comment */
+function whereOf(h: Hit) {
+  const i = h.inside!;
+  if (i.cardId) return '';
+  const at = i.page ? `Page ${i.page}` : (i.head ?? '');
+  return i.comment ? ['Comment', at].filter(Boolean).join(' · ') : at;
 }
 
 /* ------------------------------------------------------------- spotlight */
@@ -196,6 +243,14 @@ export function SpotlightProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
   const nav = useNav();
   const open = useCallback(() => setShown(true), []);
+  // PDFs are read a while after the start, so the first search finds their text at once
+  const { data } = useStore();
+  const items = useRef(data.items);
+  items.current = data.items;
+  useEffect(() => {
+    const t = window.setTimeout(() => void readPdfs(items.current), 15_000);
+    return () => window.clearTimeout(t);
+  }, []);
   const toggle = useCallback(() => (shown ? setShown(false) : open()), [shown, open]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

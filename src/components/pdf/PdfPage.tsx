@@ -9,6 +9,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { Excerpt, InkStroke, NoteComment, PageRect, PdfMark } from '../../types';
 import { sweeping } from '../../lib/motion';
 import { linksOf, type PdfLink } from '../../lib/pdfLinks';
+import { imageBoxes, inkOnDark, type PicBox } from '../../lib/pdfDark';
 import { InkSurface, type InkOptions, type InkTool } from '../InkSurface';
 
 /** what is drawn over a page while a tool is in use */
@@ -35,6 +36,48 @@ const remember = (k: string, c: HTMLCanvasElement) => {
   while (drawn.size > 3) drawn.delete(drawn.keys().next().value!);
 };
 
+/** where a page's pictures are (asked for only with dark pages on, once per page) */
+const pictures = new WeakMap<PDFPageProxy, Promise<PicBox[]>>();
+const picturesOf = (page: PDFPageProxy) => {
+  let p = pictures.get(page);
+  if (!p) {
+    const v = page.getViewport({ scale: 1 });
+    p = page.getOperatorList().then((l) => imageBoxes(l, pdfjs.OPS as unknown as Record<string, number>, v.transform, v.width, v.height));
+    p.catch(() => pictures.delete(page));
+    pictures.set(page, p);
+  }
+  return p;
+};
+
+/**
+ * The rendered page again, but only where its pictures are, to lie untouched over the darkened page. As large as the
+ * page's canvas, so both are scaled to the screen alike (small canvases per picture came out a fraction of a pixel off).
+ */
+function copyOf(from: HTMLCanvasElement, pics: PicBox[]) {
+  const c = document.createElement('canvas');
+  c.width = from.width;
+  c.height = from.height;
+  const g = c.getContext('2d');
+  for (const { quad, box } of g ? pics : []) {
+    g!.save();
+    g!.beginPath();
+    g!.rect(box[0] * c.width, box[1] * c.height, box[2] * c.width, box[3] * c.height);
+    g!.clip();
+    g!.beginPath();
+    for (const [x, y] of quad) g!.lineTo(x * c.width, y * c.height);
+    g!.closePath();
+    g!.clip();
+    g!.drawImage(from, 0, 0);
+    g!.restore();
+  }
+  return c;
+}
+/** take the copy away and give its memory back at once (Safari counts canvases until they are collected) */
+function drop(host: HTMLElement, next?: HTMLCanvasElement) {
+  host.querySelectorAll('canvas').forEach((c) => (c.width = c.height = 0));
+  host.replaceChildren(...(next ? [next] : []));
+}
+
 const at = (r: PageRect): CSSProperties => ({ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` });
 
 export const PdfPage = memo(function PdfPage({
@@ -46,6 +89,7 @@ export const PdfPage = memo(function PdfPage({
   w,
   h,
   scale,
+  dark,
   ink,
   tool,
   inkOpts,
@@ -70,6 +114,8 @@ export const PdfPage = memo(function PdfPage({
   w: number;
   h: number;
   scale: number;
+  /** dark paper (Item.darkPages) */
+  dark?: boolean;
   ink: InkStroke[];
   tool: InkTool;
   inkOpts: InkOptions;
@@ -91,6 +137,12 @@ export const PdfPage = memo(function PdfPage({
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const textLayer = useRef<HTMLDivElement>(null);
+  const pics = useRef<HTMLDivElement>(null);
+  /** the canvas holds a finished page; `drawnAt` counts them while dark pages need to know */
+  const ready = useRef(false);
+  const wantPics = useRef(dark);
+  wantPics.current = dark;
+  const [drawnAt, setDrawnAt] = useState(0);
   const [visible, setVisible] = useState(false);
   const [links, setLinks] = useState<PdfLink[]>([]);
   useEffect(() => {
@@ -114,12 +166,17 @@ export const PdfPage = memo(function PdfPage({
     let task: ReturnType<PDFPageProxy['render']> | null = null;
     let text: pdfjs.TextLayer | null = null;
     const key = keyOf(doc, n, scale);
+    const finished = () => {
+      ready.current = true;
+      if (wantPics.current) setDrawnAt((k) => k + 1);
+    };
     void doc.getPage(n).then((page) => {
       if (cancelled || !canvas.current) return;
       // iPad / iPhone: cap the canvas size (Safari refuses canvases above ~16 million pixels)
       const vp = page.getViewport({ scale });
       const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(16e6 / (vp.width * vp.height)));
       const c = canvas.current;
+      ready.current = false;
       c.width = Math.floor(vp.width * dpr);
       c.height = Math.floor(vp.height * dpr);
       c.style.width = `${vp.width}px`;
@@ -128,9 +185,10 @@ export const PdfPage = memo(function PdfPage({
       if (same && same !== c && same.width === c.width && same.height === c.height) {
         c.getContext('2d')?.drawImage(same, 0, 0);
         remember(key, c);
+        finished();
       } else {
         task = page.render({ canvas: c, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
-        task.promise.then(() => !cancelled && remember(key, c)).catch(() => undefined);
+        task.promise.then(() => !cancelled && (remember(key, c), finished())).catch(() => undefined);
       }
       if (textLayer.current) {
         textLayer.current.innerHTML = '';
@@ -145,6 +203,23 @@ export const PdfPage = memo(function PdfPage({
     };
   }, [visible, doc, n, scale]);
 
+  useEffect(() => {
+    const host = pics.current;
+    if (!host) return;
+    if (!dark) return drop(host);
+    if (!ready.current) return;
+    let gone = false;
+    doc
+      .getPage(n)
+      .then(picturesOf)
+      .then((list) => {
+        const c = canvas.current;
+        if (!gone && c && ready.current) drop(host, list.length ? copyOf(c, list) : undefined);
+      })
+      .catch(() => undefined);
+    return () => void (gone = true);
+  }, [dark, drawnAt, doc, n]);
+
   const cut = y0 > 0 || y1 < 1;
   const H = (y1 - y0) * h;
   const spans = (rects: PageRect[] | undefined, key: string, cls: string, c?: string, extra?: CSSProperties) =>
@@ -153,7 +228,7 @@ export const PdfPage = memo(function PdfPage({
   return (
     <div className={`pdf-slice ${cut ? 'cut' : ''} ${sq ? 'sq' : ''}`} data-page={n} data-y0={y0} data-y1={y1} style={{ width: w, height: sq ? `calc(${H}px * var(--k, 1))` : H }}>
       <div
-        className="pdf-page"
+        className={`pdf-page ${dark ? 'darkpg' : ''}`}
         data-page={n}
         data-zoom-anchor
         ref={box}
@@ -169,6 +244,7 @@ export const PdfPage = memo(function PdfPage({
         }}
       >
         <canvas ref={canvas} />
+        <div className="pdf-pics" ref={pics} aria-hidden />
         <div className="xmarks" aria-hidden>
           {marks.map((m) => m.rects.map((r, i) => <span key={m.id + i} data-m={m.id} className={`pmark ${sweeping.has(m.id) ? 'run' : ''}`} style={{ ...at(r), ['--xc' as string]: m.color, ['--i' as string]: i } as CSSProperties} />))}
           {excerpts.map((m) => !(m.markId && marks.some((k) => k.id === m.markId)) && spans(m.rects, m.id, `xmark ${m.fileId ? 'area' : ''} ${m.round ? 'round' : ''}`, m.color))}
@@ -200,7 +276,7 @@ export const PdfPage = memo(function PdfPage({
               }}
             />
           ))}
-        <InkSurface strokes={ink} ratio={h / w} tool={tool} color={color} opts={inkOpts} onStroke={(s) => onStroke(n, s)} onErase={(idx) => onErase(n, idx)} />
+        <InkSurface shade={dark ? inkOnDark : undefined} strokes={ink} ratio={h / w} tool={tool} color={color} opts={inkOpts} onStroke={(s) => onStroke(n, s)} onErase={(idx) => onErase(n, idx)} />
         {excerpts.map((m) =>
           m.rects?.[0] ? (
             <button key={m.id} className="xmark-tab" data-xtab={m.id} style={{ top: `${m.rects[0][1] * 100}%`, ['--xc' as string]: m.color } as CSSProperties} onClick={(e) => (e.stopPropagation(), onExcerpt(m.id))} title="Show its card on the workspace" aria-label="Show its card on the workspace" />
