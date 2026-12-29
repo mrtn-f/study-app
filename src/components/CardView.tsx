@@ -211,6 +211,16 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
 
   const label = { basic: 'Question', mc: multi ? 'Choose all that apply' : 'Multiple choice', gap: 'Fill the gaps', tf: 'True or false?' }[card.type];
 
+  const sourceRow = done && card.source && (card.source.itemId || card.source.title) && (
+    <button className="cv-source" onClick={() => onSource?.(card.source!)} disabled={!card.source.itemId || !onSource}>
+      <Icon name="link" size={15} />
+      <span>
+        {card.source.itemId ? 'Show in notes' : 'Links to'}: <i>{sourceLabel(card.source)}</i>
+      </span>
+    </button>
+  );
+  // a picture card has it under the answer, in the room the button had
+  const slotSource = card.type === 'basic' && !!card.hide && !card.explanation && !compact;
   const after = (
     <>
       {done && (card.type !== 'basic' || card.explanation) && (
@@ -221,14 +231,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
         </div>
       )}
 
-      {done && card.source && (card.source.itemId || card.source.title) && (
-        <button className="cv-source" onClick={() => onSource?.(card.source!)} disabled={!card.source.itemId || !onSource}>
-          <Icon name="link" size={15} />
-          <span>
-            {card.source.itemId ? 'Show in notes' : 'Links to'}: <i>{sourceLabel(card.source)}</i>
-          </span>
-        </button>
-      )}
+      {!slotSource && sourceRow}
     </>
   );
   return (
@@ -269,7 +272,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
           <button className={`btn primary cv-reveal ${done ? 'gone' : ''}`} onClick={() => finish('revealed')} disabled={!!done}>
             Show answer <kbd>Space</kbd>
           </button>
-          <div className={`cv-answer ${done ? '' : 'gone'}`}>{done && !!card.back && <Md src={card.back} animate={animate} onWiki={onWiki} />}</div>
+          <div className={`cv-answer ${done ? '' : 'gone'}`}>{done && !!card.back && <Md src={card.back} animate={animate} onWiki={onWiki} />}{slotSource && sourceRow}</div>
         </div>
       )}
 
