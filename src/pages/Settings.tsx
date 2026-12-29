@@ -25,6 +25,7 @@ import { useUi } from '../store';
 import { connectionCode, connectWithCode, downloadAllFiles, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
 import { RECENT_DAYS, type StorageMode } from '../lib/storageModes';
 import { NATIVE } from '../native/platform';
+import { REMINDER } from '../lib/widget';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
 import { BIN_DAYS } from '../lib/bin';
@@ -339,6 +340,7 @@ function FlashcardSettings() {
           <Icon name="sliders" size={14} /> Review options
         </button>
       </div>
+      {NATIVE && <ReminderRow />}
       <div className="set-row" data-sid="card-audio">
         <div>
           <b>Audio</b>
@@ -363,6 +365,24 @@ function FlashcardSettings() {
         </button>
       </div>
     </section>
+  );
+}
+
+/** iPad / iPhone: one notification a day while cards are due (src/native/widget.tsx) */
+function ReminderRow() {
+  const { ui, setUi } = useUi();
+  const on = ui[REMINDER.on] === '1';
+  return (
+    <div className="set-row" data-sid="reminder">
+      <div>
+        <b>Daily reminder</b>
+        <p className="muted">Only on days with cards to review</p>
+      </div>
+      <div className="set-inline">
+        {on && <input type="time" aria-label="Time of the reminder" value={ui[REMINDER.at] || '18:00'} onChange={(e) => e.target.value && setUi(REMINDER.at, e.target.value)} />}
+        <button role="switch" aria-checked={on} className={`switch ${on ? 'on' : ''}`} aria-label="Daily reminder" onClick={() => setUi(REMINDER.on, on ? '' : '1')} />
+      </div>
+    </div>
   );
 }
 

@@ -55,6 +55,8 @@ export interface SettingEntry {
   label: string;
   hint?: string;
   keywords?: string;
+  /** only on the iPad / iPhone */
+  native?: boolean;
 }
 
 export const SETTINGS: SettingEntry[] = [
@@ -97,6 +99,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'sync-code', section: 'sync', label: 'Connection code', hint: 'Connect the iPad or iPhone', keywords: 'ipad iphone device code connect pair' },
   { id: 'sync-url', section: 'sync', label: 'Backend address', keywords: 'azure function url address server' },
   { id: 'sync-key', section: 'sync', label: 'Access key', keywords: 'azure token key secret' },
+  { id: 'reminder', native: true, section: 'flashcards', label: 'Daily reminder', hint: 'iPhone and iPad', keywords: 'notification remind time cards due widget home screen' },
   { id: 'calendar-habit', section: 'mycalendar', label: 'Tick a habit when today’s reviews are done', keywords: 'mycalendar calendar habit appointments today' },
   { id: 'backup-remind', section: 'backups', label: 'Monthly backup reminder', keywords: 'backup nudge reminder month' },
   { id: 'backup-now', section: 'backups', label: 'Back up now', keywords: 'backup copy drive volume export' },
@@ -146,6 +149,7 @@ export function searchSettings(q: string): SettingHit[] {
   if (!words.length) return [];
   const out: SettingHit[] = [];
   SETTINGS.forEach((entry, order) => {
+    if (entry.native && (typeof document === 'undefined' || document.documentElement.dataset.native !== '1')) return;
     const section = SETTINGS_SECTIONS.find((s) => s.id === entry.section);
     if (!section) return;
     const label = norm(entry.label);

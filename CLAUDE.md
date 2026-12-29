@@ -51,6 +51,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
 | Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
 | Electron | `electron/main.ts`, `electron/preload.ts` (unsaved → closing waits), `electron/appIcon.ts` |
+| Widget "Cards due" + daily reminder (iPhone, iPad) | `lib/widget.ts` (pure: cards per day), `src/native/widget.tsx`, `ios/App/App/WidgetBridge.swift`, `ios/App/Widget/` (WidgetKit target `MyStudyWidget`), Settings → Flashcards → Daily reminder |
 | iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
 
 ## Pages and shell

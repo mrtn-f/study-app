@@ -50,6 +50,8 @@ import { UniLinkHost, UniSync } from './components/ReviewStatus';
 import { DEMO, DEMO_DATA } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
+import { WidgetSync } from './native/widget';
+import { NATIVE } from './native/platform';
 import type { Design } from './types';
 import { THEMES, applyTheme, softOn, themeOf, withDesign } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
@@ -76,6 +78,7 @@ export function App() {
         <StudyOptionsHost />
         <SetAsideHost />
         <ExamDialogHost />
+        {NATIVE && <WidgetSync />}
         <CardExportHost />
         <QuickNoteHost />
         <BacklinksHost />
