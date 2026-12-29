@@ -91,6 +91,8 @@ export interface ClaudeStatus {
   cli?: string;
   hasKey: boolean;
   reason?: string;
+  /** iPad / iPhone with sync: questions wait for the Mac (lib/wishes.ts) */
+  queue?: boolean;
 }
 
 /** download text as a file */

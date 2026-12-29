@@ -33,6 +33,8 @@ import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
 import { NotebookExportHost } from './components/NotebookExport';
 import { PdfExportHost } from './components/PdfExport';
+import { ClaudeWishes } from './components/ClaudeWishes';
+import { SetAsideHost } from './components/SetAside';
 import { StudyOptionsHost } from './components/StudyOptions';
 import { CardExportHost } from './components/CardExport';
 import { QuickNoteHost } from './components/notes/QuickNote';
@@ -49,6 +51,7 @@ import type { Design } from './types';
 import { THEMES, applyTheme, softOn, themeOf, withDesign } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 import { FindBar } from './components/FindBar';
+import { BacklinksHost } from './components/Backlinks';
 // last, so the layouts of designs B and C come after the pages' own styles
 import './styles/ribbed.css';
 import './styles/bold.css';
@@ -68,8 +71,10 @@ export function App() {
         <UniLinkHost />
         <UniSync />
         <StudyOptionsHost />
+        <SetAsideHost />
         <CardExportHost />
         <QuickNoteHost />
+        <BacklinksHost />
         <NoteSelectionHost />
         <NoteExportHost />
         <NoteImportHost />
@@ -77,6 +82,7 @@ export function App() {
         <ToastHost />
         <ConfirmHost />
         <AskHost />
+        <ClaudeWishes />
         <PictureMenuHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
       </SpotlightProvider>

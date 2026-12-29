@@ -70,6 +70,7 @@ import { fetchBlob, partsOfHtml, readClipboard, writeClipboard } from '../lib/cl
 import { openPdfExport } from '../components/PdfExport';
 import { startRecording, tidyPicture, type Recording } from '../lib/recorder';
 import { PdfPage, type PageOver } from '../components/pdf/PdfPage';
+import { toggleDarkPages } from '../lib/pdfDark';
 import { Workspace, type WsApi } from '../components/pdf/Workspace';
 import { LinkLayer, type LineApi } from '../components/pdf/LinkLayer';
 import { Help } from '../components/pdf/Help';
@@ -1380,6 +1381,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       else if (c.cmd === 'addDoc') add('pdf');
       else if (c.cmd === 'toNote') toNote();
       else if (c.cmd === 'copy') copyPicked() || toast('Tap a card first, then copy it');
+      else if (c.cmd === 'dark') toggleDarkPages(update, cur.id);
       else if (c.cmd === 'dock') setUi(DOCK_OFF, ui[DOCK_OFF] === '1' ? '0' : '1');
     },
     copy: (e) => {
@@ -1656,7 +1658,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
             {/* a folded PDF has no reliable place to remember */}
             <LeftOff key={cur.id} item={cur} pane={doc && sizes.length && !folds.length && !sq ? scrollEl : null} mode={{ kind: 'pages', sel: '.pdf-page' }} active={active} />
             <div
-              className="pdf-pages"
+              className={`pdf-pages ${cur.darkPages ? 'darkpg' : ''}`}
               ref={pagesEl}
               onClick={(e) => {
                 const p = (e.target as Element).closest<HTMLElement>('.pdf-page');
@@ -1680,6 +1682,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
                       w={sizes[r.page - 1].w * scale}
                       h={sizes[r.page - 1].h * scale}
                       scale={scale}
+                      dark={cur.darkPages}
                       ink={cur.ink?.[r.page] ?? NONE}
                       tool={inkTool}
                       inkOpts={inkOpts}

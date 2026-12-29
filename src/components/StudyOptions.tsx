@@ -8,10 +8,12 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { CardType, Dataset, StudyOptions } from '../types';
+import type { Card, CardType, Dataset, Deck, StudyOptions } from '../types';
 import { useStore, useUi } from '../store';
 import {
   STUDY_DEFAULTS,
+  cardLabel,
+  effectiveOptions,
   ownOptions,
   ownerChain,
   ownerTitle,
@@ -28,8 +30,11 @@ import {
 import { GAP_MODES } from '../lib/cardFormat';
 import { decksInGroup, groupPath, subtreeGroupIds } from '../lib/supersets';
 import { queueFor } from '../lib/derived';
-import { isNew, previewLabel } from '../lib/srs';
+import { isNew, type Grade } from '../lib/srs';
 import { newSrs } from '../lib/importers';
+import { ENOUGH_ANSWERS, compareSchedules, testText } from '../lib/fsrs';
+import { setAside } from '../lib/reviewEnd';
+import { openSetAside } from './SetAside';
 import { useHighlightPrefs } from './HighlightSweep';
 import { CardView } from './CardView';
 import { Icon } from './Icon';
@@ -42,9 +47,11 @@ import { confirmDialog } from './Confirm';
 
 const EVENT = 'mystudy:study-options';
 let handoff: OptionsOwner = 'root';
+let openTiming = false;
 
 /** opens the review options of 'root' (All sets), 'g:<superset id>' or a set id */
-export function openStudyOptions(owner: OptionsOwner = 'root') {
+export function openStudyOptions(owner: OptionsOwner = 'root', timing = false) {
+  openTiming = timing;
   handoff = owner;
   window.dispatchEvent(new Event(EVENT));
 }
@@ -66,7 +73,7 @@ type Choice<V extends string> = { v: V; label: string };
 
 function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; onOwner: (o: OptionsOwner) => void; onClose: () => void }) {
   const { data, update } = useStore();
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvanced] = useState(openTiming);
   /** daily limits: change the usual ones or only today's */
   const [limitScope, setLimitScope] = useState<'general' | 'today'>('general');
   const exists = owner === 'root' || (owner.startsWith('g:') ? data.deckGroups.some((g) => g.id === owner.slice(2)) : data.decks.some((k) => k.id === owner));
@@ -88,6 +95,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
   const parents = chain.slice(1);
   const scope = isRoot ? '' : owner;
   const queue = queueFor(data, scope);
+  const aside = setAside(data, scope).length;
   const freshToday = queue.filter(isNew).length;
 
   /** where an inherited value comes from */
@@ -248,9 +256,15 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
     easyDays: own.easyDays,
     maxDays: own.maxDays,
     intervalPercent: own.intervalPercent,
+    spread: own.spread,
+    method: own.method,
+    keepPercent: own.keepPercent,
   };
   const ownCount = Object.keys(own).filter((k) => !(isRoot && k === 'newPerDay')).length;
-  const eff = Object.fromEntries((['againMinutes', 'hardMinutes', 'graduatingDays', 'easyDays', 'maxDays', 'intervalPercent'] as const).map((k) => [k, resolveOption(data, owner, k).value]));
+  const fsrs = resolveOption(data, owner, 'method').value === 'fsrs';
+  const spread = resolveOption(data, owner, 'spread').value;
+  /** a new card in this set, for the line under Timing */
+  const sample = { c: { id: 'sample', deckId: 'sample', srs: newSrs() } as Card, d: { ...data, decks: [{ id: 'sample', study: effectiveOptions(data, owner) } as Deck], cards: [] } };
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -376,7 +390,14 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
         {row(
           'leechLapses',
           'Set aside hard cards',
-          'A card forgotten this many times is left out of reviews until you change it here. 0 = never.',
+          <>
+            A card forgotten this many times is left out of reviews until you bring it back. 0 = never.
+            {aside > 0 && (
+              <button className="so-link so-aside" onClick={() => openSetAside(isRoot ? '' : owner)}>
+                Show {aside === 1 ? 'the card' : `the ${aside} cards`} set aside
+              </button>
+            )}
+          </>,
           num('leechLapses', { min: 0, max: 99, unit: 'lapses' }),
         )}
 
@@ -384,18 +405,28 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
           <Icon name="chevronRight" size={14} /> Timing{Object.values(sched).some((v) => v !== undefined) ? ' · changed' : ''}
         </button>
         {advanced && (
-          <>
+          <div ref={(el) => { if (el && openTiming) { openTiming = false; el.scrollIntoView({ block: 'start' }); } }}>
+            <MethodRow owner={owner} row={row} seg={seg('method', [
+              { v: 'classic', label: 'Present' },
+              { v: 'fsrs', label: 'Newer (FSRS)' },
+            ])} />
+            {fsrs && row('keepPercent', 'Remember', 'A card comes back when the chance that you still know it has fallen to this. Higher means more reviews.', num('keepPercent', { min: 70, max: 97, unit: '%' }))}
+            {row(
+              'spread',
+              'Spread cards learned together',
+              'Moves each card’s day by a few percent, so a set learned in one go doesn’t come back all at once.',
+              <button role="switch" aria-checked={spread} aria-label="Spread cards learned together" className={`switch ${spread ? 'on' : ''}`} onClick={() => set({ spread: !spread })} />,
+            )}
             {row('againMinutes', '“Again” brings a card back after', 'Minutes, within the same session.', num('againMinutes', { min: 1, max: 1440, unit: 'min' }))}
             {row('hardMinutes', '“Hard” on a new card', 'Minutes until it comes back.', num('hardMinutes', { min: 1, max: 1440, unit: 'min' }))}
-            {row('graduatingDays', '“Good” on a new card', 'Days until it is due again.', num('graduatingDays', { min: 1, max: 365, unit: 'days' }))}
-            {row('easyDays', '“Easy” on a new card', 'Days until it is due again.', num('easyDays', { min: 1, max: 365, unit: 'days' }))}
-            {row('intervalPercent', 'Interval strength', 'Every interval is multiplied by this. Below 100 % you see cards more often (before an exam), above less often.', num('intervalPercent', { min: 50, max: 300, unit: '%' }))}
+            {!fsrs && row('graduatingDays', '“Good” on a new card', 'Days until it is due again.', num('graduatingDays', { min: 1, max: 365, unit: 'days' }))}
+            {!fsrs && row('easyDays', '“Easy” on a new card', 'Days until it is due again.', num('easyDays', { min: 1, max: 365, unit: 'days' }))}
+            {!fsrs && row('intervalPercent', 'Interval strength', 'Every interval is multiplied by this. Below 100 % you see cards more often (before an exam), above less often.', num('intervalPercent', { min: 50, max: 300, unit: '%' }))}
             {row('maxDays', 'Longest interval', 'No card waits longer than this.', num('maxDays', { min: 1, max: 36500, unit: 'days' }))}
             <p className="so-preview muted">
-              A new card now: Again {previewLabel(newSrs(), 1, Date.now(), eff)} · Hard {previewLabel(newSrs(), 2, Date.now(), eff)} · Good{' '}
-              {previewLabel(newSrs(), 3, Date.now(), eff)} · Easy {previewLabel(newSrs(), 4, Date.now(), eff)}
+              A new card now: {(['Again', 'Hard', 'Good', 'Easy'] as const).map((w, i) => `${w} ${cardLabel(sample.d, sample.c, (i + 1) as Grade)}`).join(' · ')}
             </p>
-          </>
+          </div>
         )}
 
         {isRoot && (
@@ -435,6 +466,39 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
         </div>
       </div>
     </div>
+  );
+}
+
+/** which schedule, with the test on the user's own ratings before a switch */
+function MethodRow({ owner, row, seg }: { owner: OptionsOwner; row: (k: StudyKey, t: string, d: ReactNode, c: ReactNode) => ReactNode; seg: ReactNode }) {
+  const { data } = useStore();
+  const test = useMemo(() => compareSchedules(data, (id) => effectiveOptions(data, id)), [data]);
+  const max = Math.max(test.nowOff, test.fsrsOff, 1);
+  return (
+    <>
+      {row('method', 'Schedule', 'The newer one (FSRS) estimates how well you know each card from all its ratings. Due dates stay; it applies from each card’s next answer, and you can switch back any time.', seg)}
+      <div className="so-test" data-owner={owner}>
+        {test.better !== 'few' && (
+          <div className="so-off">
+            {(
+              [
+                ['Present', test.nowOff],
+                ['Newer', test.fsrsOff],
+              ] as const
+            ).map(([name, off]) => (
+              <div key={name}>
+                <span>{name}</span>
+                <i style={{ width: `${Math.max(2, (off / max) * 100)}%` }} />
+                <b>{off.toFixed(1)}</b>
+              </div>
+            ))}
+            <small>How far each schedule’s expectation was from your real answers, in points of 100. Shorter is better.</small>
+          </div>
+        )}
+        <p>{testText(test)}</p>
+        {test.better === 'few' && test.answers > 0 && <progress max={ENOUGH_ANSWERS} value={test.answers} />}
+      </div>
+    </>
   );
 }
 

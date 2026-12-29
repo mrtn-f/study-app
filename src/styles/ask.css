@@ -639,3 +639,13 @@
 .ask-pop > * {
   flex-shrink: 0;
 }
+
+/* questions from the iPad / iPhone that wait for Claude on the Mac */
+.ask-slot:has(> .waiting) { height: 50px; }
+.ask-box.waiting { outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+.ask-box.waiting small { display: block; margin-top: 2px; font-size: 11.5px; opacity: 0.75; }
+.ask-queued { margin: 6px 0 0; line-height: 1.5; }
+
+/* a card without questions: as if the frame around it wasn't there */
+.ask-wrap.none, .ask-wrap.none > .ask-around, .ask-wrap.none .ask-mid { display: contents; }
+.ask-wrap.none .ask-side { display: none; }

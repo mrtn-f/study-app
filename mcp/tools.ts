@@ -7,6 +7,7 @@
  */
 import type { BinEntry, Dataset, DeckGroup, Excerpt, Folder, Item, LinkEnd, NoteComment, QuizSet } from '../src/types';
 import { addComment, commentBody, patchComment, removeComment, resolveComment, restoreComment, strip, tidyQuote, onWhat } from '../src/lib/comments';
+import { newPin, pinLabel, takesPins } from '../src/lib/pins';
 import { binOf, daysLeft, restoreOf } from '../src/lib/bin';
 import { toCardMarkdown } from '../src/lib/cardFormat';
 import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
@@ -456,15 +457,18 @@ export function libraryOrganize(d0: Dataset, a: LibraryChange): Out {
 /* ------------------------------------------------------------------------------------------------ comments */
 
 export interface CommentChange {
-  /** note, page or PDF: title or id */
+  /** note, page, PDF, notebook or picture: title or id */
   document: string;
   action: 'list' | 'add' | 'edit' | 'resolve' | 'reopen' | 'delete' | 'restore';
   /** add: the words to comment on (notes: as they read in the note; PDFs: optional) */
   quote?: string;
   /** add / edit: the comment */
   text?: string;
-  /** PDFs (add): the page it is on */
+  /** PDFs and notebooks (add): the page it is on */
   page?: number;
+  /** notebooks and pictures (add): where the pin goes, percent from the left / top */
+  x?: number;
+  y?: number;
   /** edit / resolve / reopen / delete / restore: the comment's id (from list) */
   id?: string;
 }
@@ -473,12 +477,12 @@ export interface CommentChange {
 const plain = (md: string) => strip(md.replace(/\\(.)/g, '$1').replace(/!?\[\[?([^\]]*)\]?\]\([^)]*\)/g, '$1').replace(/[*_=`#>~|[\]]/g, ''));
 
 export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: string } {
-  const docs = d.items.filter((i) => !i.draft && (i.kind === 'note' || i.kind === 'pdf'));
-  const { hit, err } = pick(docs, a.document, (i) => i.title, 'note or PDF');
+  const docs = d.items.filter((i) => !i.draft && (i.kind === 'note' || i.kind === 'pdf' || takesPins(i)));
+  const { hit, err } = pick(docs, a.document, (i) => i.title, 'note, PDF, notebook or picture');
   if (!hit) return { d, msg: err! };
   const list = hit.comments ?? [];
   const day = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
-  const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on ${onWhat(c)}${alsoOn(c)}: ${commentBody(c)}`;
+  const label = (c: NoteComment) => `- (${c.id}) added ${day(c.createdAt)}${c.resolved && c.resolvedAt ? `, done ${day(c.resolvedAt)}` : c.resolved ? ' [done]' : ''}${c.page ? ` p. ${c.page}` : ''} on ${onWhat(c, hit)}${alsoOn(c)}: ${commentBody(c)}`;
   if (a.action === 'list') {
     const gone = hit.deletedComments ?? [];
     if (!list.length && !gone.length) return { d, msg: `"${hit.title}" has no comments.` };
@@ -488,6 +492,15 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
   if (a.action === 'add') {
     const body = a.text?.trim();
     if (!body) return { d, msg: 'Pass the comment as "text".' };
+    if (takesPins(hit)) {
+      const n = Math.round(a.page ?? 1);
+      const sheet = hit.kind === 'notebook' ? hit.sheets?.[n - 1] : undefined;
+      if (hit.kind === 'notebook' && !sheet) return { d, msg: `"${hit.title}" has ${hit.sheets?.length ?? 0} page(s); there is no page ${n}.` };
+      // without a spot: a notebook page's top right corner, the middle of a picture
+      const pct = (v: number | undefined, or: number) => (v === undefined ? or : v / 100);
+      const c = newPin(hit, uid('cm'), { x: pct(a.x, hit.kind === 'image' ? 0.5 : 0.94), y: pct(a.y, hit.kind === 'image' ? 0.5 : 0.05) }, sheet?.id, body);
+      return { d: addComment(d, hit.id, c), msg: `Comment added to "${hit.title}" (${c.id}); it shows as a pin ${onWhat(c, hit)} in the app.` };
+    }
     const quote = tidyQuote(a.quote ?? '');
     if (hit.kind === 'note') {
       if (!quote) return { d, msg: 'Pass "quote": the words of the note the comment is on.' };
@@ -509,9 +522,10 @@ export function commentsChange(d: Dataset, a: CommentChange): Out & { text?: str
   if (a.action === 'restore') {
     const g = hit.deletedComments?.find((x) => x.id === a.id?.trim());
     if (!g) return { d, msg: `No deleted comment ${a.id ? `"${a.id}" ` : ''}on "${hit.title}". Use action "list" to see the ids.` };
-    return { d: restoreComment(d, hit.id, g.id), msg: `Comment on “${g.quote}” restored beside the text.` };
+    return { d: restoreComment(d, hit.id, g.id), msg: g.pin ? `Comment on ${pinLabel(hit, g)} restored.` : `Comment on “${g.quote}” restored beside the text.` };
   }
-  const c = list.find((x) => x.id === a.id?.trim());
+  const found = list.find((x) => x.id === a.id?.trim());
+  const c = found?.pin ? { ...found, quote: pinLabel(hit, found) } : found;
   if (!c) return { d, msg: `No comment ${a.id ? `"${a.id}" ` : ''}on "${hit.title}". Use action "list" to see the ids.` };
   if (a.action === 'delete') return { d: removeComment(d, hit.id, c.id), msg: `Comment on “${c.quote}” deleted (kept in the history: action "restore" brings it back).` };
   if (a.action === 'edit') {

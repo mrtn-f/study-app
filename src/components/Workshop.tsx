@@ -176,6 +176,13 @@ export function DeckEditor({
     editCardIn.v = '';
     justMade = '';
   }, []);
+  // a card opened from the search while its set is on screen already
+  useEffect(() => {
+    if (!editCardIn.v) return;
+    setEditing(editCardIn.v);
+    editCardIn.v = '';
+    window.setTimeout(() => document.querySelector('.tile-form')?.scrollIntoView({ block: 'center' }), 60);
+  }, [nav.workshop]);
   const [mdMode, setMdMode] = useState(false);
   const [q, setQ] = useState('');
   if (!deck) return <div className="view-empty">This set was deleted.</div>;

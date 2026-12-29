@@ -69,9 +69,10 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Folder wheel on the Cards page (supersets fan out on hover, automatic folders) | `components/CardWheel.tsx`, `folderTree` in `lib/supersets.ts`, `styles/wheel.css` |
 | Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
 | Quizzes page (wheel with recommendations, lecture shelf, mixes) | `src/pages/Quizzes.tsx`, `lib/quizPage.ts` (pure), `components/CardWheel.tsx`, `styles/quizzes.css`, `lib/demoQuizzes.ts` |
-| Review / quiz sessions (column beside the card; quiz: still card with the explanation below, question strip, result) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx` (`Marks`), `CardView.tsx` |
+| Review / quiz sessions (column beside the card; quiz: still card with the explanation below, question strip, result) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx` (`Marks`), `CardView.tsx` (`useLargeWords`) |
+| End of a review, cards set aside | `components/ReviewEnd.tsx`, `SetAside.tsx`, `lib/reviewEnd.ts` (pure), `styles/cards.css` |
 | Settings | `src/pages/Settings.tsx`, `src/lib/settingsIndex.ts`; open with `openSettings(c, id)` (commands.ts) |
-| ⌘K search + actions | `components/Search.tsx`, `lib/search.ts`, `lib/commands.ts`, `lib/editorBus.ts` |
+| ⌘K search + actions | `components/Search.tsx`, `lib/search.ts`, `lib/searchInside.ts` (inside documents + cards, pure, also connector), `lib/pdfText.ts` (text of PDFs, IndexedDB), `lib/commands.ts`, `lib/editorBus.ts` |
 | Shortcuts, favourites ⌘1–⌘0 | `src/lib/shortcuts.ts` |
 | Themes / designs | `lib/themes.ts` (`THEMES`, `applyTheme`, `settingsFrom`), `lib/palette.ts`, `styles/themes.css`, `styles/designs.css` |
 | Logos / app icon | `lib/logos.ts`, `lib/tintedLogos.ts`, `components/AppLogo.tsx`, `src/assets/logos/`, `build/app-icons/` |
@@ -84,7 +85,8 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 |---|---|
 | Markdown note view (Edit / Split with a preview that closes) | `views/NoteView.tsx`, `lib/markdown.ts` (render), `lib/htmlToMarkdown.ts` (save back) |
 | Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts` (sub-points, to-do boxes), `lib/autocorrect.ts` (!= → ≠), `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
-| Links (web, pages, sections, files; own text) | `lib/links.ts` (pure), `components/LinkPop.tsx` (window + card on a link), `resolveWiki` in `WindowManager.tsx`; links inside PDFs: `lib/pdfLinks.ts` |
+| Links (web, pages, sections, files; own text) | `lib/links.ts` (pure, `resolveWiki`), `components/LinkPop.tsx` (window + card on a link), links inside PDFs: `lib/pdfLinks.ts` |
+| "Linked from" (which documents link here) | `lib/backlinks.ts` (pure, also connector), `components/Backlinks.tsx`, `styles/backlinks.css` |
 | Gallery / pictures | `lib/gallery.ts`, `components/GalleryViewer.tsx`, `PictureMenu.tsx`, `lib/pictureData.ts` |
 | Videos (YouTube / Vimeo links, short own clips, timestamps) | `lib/video.ts` (pure: links, Markdown, block HTML, `MAX_CLIP_MB`), `lib/videoPlayer.ts` (players, titles, clip pictures), `components/VideoLayer.tsx` (players over the text, add / edit window), `styles/video.css`, `azure/functions/src/player.ts` (page around YouTube's player for iOS) |
 | Mermaid diagrams | `lib/mermaidMd.ts` (pure: element, fence, examples), `lib/mermaid.ts` (draws, exports), `DiagramPop` in `RichEditor.tsx`, `styles/mermaid.css` |
@@ -95,7 +97,9 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Find / replace (⌘F) | `components/FindBar.tsx`, `lib/find.ts` |
 | Where you left off | `components/LeftOff.tsx`, `lib/leftOff.ts` |
 | Comments (notes, PDFs, pictures) | `components/Comments.tsx`, `lib/comments.ts`, `styles/comments.css`, `lib/pdfComments.ts` (annotated PDF export) |
+| Comments on a spot (notebooks, picture files) | `components/Pins.tsx`, `lib/pins.ts`, `styles/pins.css`, `views/ImageView.tsx` (the picture view) |
 | PDF reader (tools, gestures, undo, docs on one workspace) | `views/PdfView.tsx` (+ `PdfViewLazy.tsx`), `components/pdf/PdfPage.tsx` (page / slice), `components/pdf/Menus.tsx`, `Dock.tsx` (tool bubble), `Tour.tsx` (guided tour), `Help.tsx` (the "?" clips, `scripts/pdf-clips.mjs`), `lib/motion.ts` (animations), `lib/pdfDom.ts` (text picking, cut-outs), `lib/pdfBus.ts` (⌘K commands, setting keys), `lib/pdfjs.ts`, `src/pdf.worker.ts`, `styles/pdf.css` |
+| Dark pages (inverted paper, pictures kept, ink on dark) | `lib/pdfDark.ts` (pure, tested), `components/pdf/PdfPage.tsx`, `styles/pdf.css` |
 | PDF workspace (cards, groups, links, folds) | `components/pdf/Workspace.tsx`, `Card.tsx`, `LinkLayer.tsx`, `lib/pdfWorkspace.ts` (pure, tested), `lib/recorder.ts` (voice notes) |
 | PDF export with workspace, `.mystudy` files | `components/PdfExport.tsx` (window), `lib/documentExport.ts` (all formats), `lib/pdfExport.ts` (PDF, also connector), `lib/pdfBoard.ts` (cards on paper, pure), `lib/pdfFrame.ts` (turned / wider pages), `lib/pdfHtml.ts` (web page), `lib/studyFile.ts` (own format, import in `lib/actions.ts`) |
 | Bundles (documents + their sets and quizzes in one `.mystudy`) | `components/BundleExport.tsx`, `lib/studyFile.ts` (`connectedTo`, `extrasFor`, `addStudyFile`), `lib/studyIds.ts` |
@@ -118,12 +122,13 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Anki import / export | `lib/anki.ts`, `lib/apkg.ts`, `mcp/anki.ts`, `components/AnkiLayout.tsx`, `CardExport.tsx`, `lib/ankiAudio.ts` |
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
 | Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
-| SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
+| SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/fsrs.ts` (newer schedule + test on own ratings), `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
 | Highlight sweep | `components/HighlightSweep.tsx` |
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
 | Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `server/claude.ts` (`askPrompt`, CLI first, else API key in `secrets.json`) |
+| Claude for the iPad / iPhone (questions + quizzes wait for the Mac) | `lib/wishes.ts` (pure), `components/ClaudeWishes.tsx`, `lib/quizJobs.ts` |
 | Connector (`my-study`) | `mcp/launcher.ts` (entry; switches to a new bundle while running), `mcp/server.ts`, `mcp/tools.ts`, `mcp/images.ts` (pictures from paths / web), `docs/CONNECTOR.md` |
 
 ## Tests

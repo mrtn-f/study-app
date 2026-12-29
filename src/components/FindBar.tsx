@@ -50,11 +50,22 @@ const SKIP_FROM = '.findbar, .spotlight, .spotlight-box, [role="dialog"]';
 
 // ---------- outside API (⌘K actions) ----------
 
-type Req = { kind: 'open'; replace: boolean } | { kind: 'step'; dir: 1 | -1 } | { kind: 'close' };
+/** a place to go to: the words, on which page (PDFs) and which one there, or the text around them (notes) */
+export interface FindSpot {
+  itemId: string;
+  query: string;
+  page?: number;
+  k?: number;
+  before?: string;
+  after?: string;
+}
+type Req = { kind: 'open'; replace: boolean } | { kind: 'at'; spot: FindSpot } | { kind: 'step'; dir: 1 | -1 } | { kind: 'close' };
 const listeners = new Set<(r: Req) => void>();
 const send = (r: Req) => listeners.forEach((l) => l(r));
 let isOpen = false;
 export const openFind = (replace = false) => send({ kind: 'open', replace });
+/** opens the bar on a document that is just being opened, at one place in it (⌘K search) */
+export const findAt = (spot: FindSpot) => send({ kind: 'at', spot });
 export const findStep = (dir: 1 | -1) => send({ kind: 'step', dir });
 export const findIsOpen = () => isOpen;
 
@@ -67,6 +78,26 @@ if (typeof window !== 'undefined') {
   };
   window.addEventListener('pointerdown', note, true);
   window.addEventListener('focusin', note, true);
+}
+
+/** the part of the window that shows a document */
+function rootOf(itemId: string): HTMLElement | null {
+  const id = CSS.escape(itemId);
+  const all = [...document.querySelectorAll<HTMLElement>(`[data-find-root][data-pic-item="${id}"], .wm-content[data-ref="${id}"]`)].filter((e) => visible(e));
+  // open in several windows: the one used last
+  return all.find((e) => e.closest('.wm-group.focused')) ?? all[0] ?? null;
+}
+
+/** how much of the text around a match is the text around the wanted place (letters and digits only) */
+function alike(text: string, m: Match, spot: FindSpot): number {
+  const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const [b, a] = [bare(spot.before ?? ''), bare(spot.after ?? '')];
+  const [mb, ma] = [bare(text.slice(Math.max(0, m.start - 120), m.start)), bare(text.slice(m.end, m.end + 160))];
+  let n = 0;
+  while (n < b.length && n < mb.length && b[b.length - 1 - n] === mb[mb.length - 1 - n]) n++;
+  let k = 0;
+  while (k < a.length && k < ma.length && a[k] === ma[k]) k++;
+  return n + k;
 }
 
 const visible = (el: Element | null): el is HTMLElement => !!el && el.isConnected && el.getClientRects().length > 0;
@@ -189,6 +220,8 @@ export function FindBar() {
   const live = useRef({ query, opts, inSel });
   live.current = { query, opts, inSel };
   const searchId = useRef(0);
+  /** the place the next search starts at (findAt) */
+  const want = useRef<FindSpot | null>(null);
 
   isOpen = open;
 
@@ -296,7 +329,11 @@ export function FindBar() {
               return !!el && el.getBoundingClientRect().bottom > top + 40;
             });
             i = first < 0 ? 0 : first;
+            const w = want.current;
+            const on = w ? res.hits.findIndex((h) => h.page === w.page) : -1;
+            if (on >= 0) i = Math.max(on, res.hits.findIndex((h) => h.page === w!.page && h.k === w!.k));
           }
+          want.current = null;
           s.cur = res.hits.length ? i : -1;
           setCur(s.cur);
           show(scroll && res.hits.length > 0);
@@ -333,7 +370,12 @@ export function FindBar() {
       s.ranges = ranges;
       setError(res.error ?? '');
       setCount(ms.length);
-      if (keep && prevStart >= 0) s.cur = nearestMatch(ms, prevStart);
+      const w = want.current;
+      want.current = null;
+      if (w && ms.length) {
+        const like = ms.map((m) => alike(map.text, m, w));
+        s.cur = like.indexOf(Math.max(...like));
+      } else if (keep && prevStart >= 0) s.cur = nearestMatch(ms, prevStart);
       else {
         // from the caret when it is in here, else the first match on screen
         const selNow = window.getSelection();
@@ -409,6 +451,45 @@ export function FindBar() {
     [open, place, run],
   );
 
+  const goTo = useCallback(
+    (spot: FindSpot) => {
+      // the document may still be loading: wait for its text (a few seconds at most)
+      const until = Date.now() + 6000;
+      const mine = ++searchId.current;
+      const look = () => {
+        if (mine !== searchId.current) return;
+        const root = rootOf(spot.itemId);
+        const prov = root && providerIn(root);
+        const ready = !!root && (prov ? true : findMatches(collectText(root).text, spot.query, { caseSensitive: false, wholeWord: false, regex: false }).matches.length > 0);
+        if (!ready) {
+          if (Date.now() < until) window.setTimeout(look, 90);
+          return; // words inside a formula, say: the section it is in is open
+        }
+        // the switches of an earlier search would miss it
+        for (const k of ['find.case', 'find.word', 'find.regex']) if (ui[k] === '1') setUi(k, '');
+        target.current = { root: root!, prov: prov ?? undefined };
+        scope.current = null;
+        live.current = { query: spot.query, opts: { caseSensitive: false, wholeWord: false, regex: false }, inSel: false };
+        setQuery(spot.query);
+        setInSel(false);
+        setShowReplace(false);
+        setCanReplace(!!root!.querySelector('[contenteditable="true"]'));
+        setOpen(true);
+        place();
+        // after the view has gone to its own section / page
+        window.setTimeout(() => {
+          want.current = spot;
+          run(false, true);
+        }, 260);
+        // the view's own way there may end later, and a PDF page draws its text again when it is sharp: once more
+        const again = searchId.current + 1;
+        window.setTimeout(() => searchId.current <= again && findIsOpen() && run(true, true), 1100);
+      };
+      window.setTimeout(look, 120);
+    },
+    [place, run, setUi, ui],
+  );
+
   const close = useCallback(
     (focusBack = true) => {
       const t = target.current;
@@ -446,7 +527,8 @@ export function FindBar() {
   // outside requests + keys
   useEffect(() => {
     const onReq = (r: Req) => {
-      if (r.kind === 'open') window.setTimeout(() => start(r.replace), 40);
+      if (r.kind === 'at') goTo(r.spot);
+      else if (r.kind === 'open') window.setTimeout(() => start(r.replace), 40);
       else if (r.kind === 'close') close();
       else if (!open) window.setTimeout(() => start(false), 40);
       else step(r.dir);
@@ -507,7 +589,7 @@ export function FindBar() {
       listeners.delete(onReq);
       window.removeEventListener('keydown', key, true);
     };
-  }, [open, start, step, close, setUi, ui]);
+  }, [open, start, step, close, goTo, setUi, ui]);
 
   // search again when the query / options change
   useEffect(() => {

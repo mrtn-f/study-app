@@ -8,6 +8,7 @@
  *   - tab bar: the home button (Library start page, tabs stay) left of the tabs, "+" (new tab) after them
  *   - floating windows: drag by the tab bar, resize from the corner
  */
+import { resolveWiki } from '../lib/links';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { groupsOf, HOME, useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
 import { useStore } from '../store';
@@ -17,10 +18,11 @@ import { Icon, itemIcon } from './Icon';
 import { NoteView } from '../views/NoteView';
 import { NotebookView } from '../views/NotebookView';
 import { PdfView } from '../views/PdfViewLazy';
+import { ImageView } from '../views/ImageView';
 import { Review } from './Review';
 import { Quiz } from './Quiz';
 import { DeckEditor } from './Workshop';
-import { fileUrl, useFileUrl } from '../lib/api';
+import { fileUrl } from '../lib/api';
 import { deleteItem } from '../lib/actions';
 import { confirmDialog } from './Confirm';
 import { revealInNavigator } from '../lib/explorer';
@@ -55,29 +57,7 @@ function tabIcon(t: Tab, d: Dataset) {
   return t.kind === 'quiz' ? 'quiz' : 'cards';
 }
 
-/** [[Note#Section]] or [[id:…#section]] (lib/links.ts) → item + anchor */
-export function resolveWiki(d: Dataset, target: string, fromItemId?: string): { itemId: string; anchor?: string } | null {
-  const [note, section] = target.split('|')[0].split('#');
-  const t = note.trim().toLowerCase();
-  const byId = /^id:([\w-]+)$/.exec(note.trim())?.[1];
-  const item = byId
-    ? d.items.find((i) => i.id === byId)
-    : t
-    ? d.items.find((i) => i.title.trim().toLowerCase() === t) ?? d.items.find((i) => i.title.trim().toLowerCase().replace(/\.(pdf|md)$/, '') === t)
-    : d.items.find((i) => i.id === fromItemId);
-  if (!item) return null;
-  if (!section) return { itemId: item.id };
-  const pm = /^p(?:age)?\s*(\d+)$/i.exec(section.trim());
-  if (pm) return { itemId: item.id, anchor: `p${pm[1]}` };
-  const want = section
-    .trim()
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9À-ɏͰ-Ͽ]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return { itemId: item.id, anchor: want };
-}
+export { resolveWiki };
 
 export const sourceAnchor = (s: CardSource) => (s.page ? `p${s.page}` : s.anchor);
 
@@ -352,7 +332,7 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
       </div>
       <div className="wm-body" ref={body} onDragOver={over} onDragLeave={() => setZone(null)} onDrop={drop}>
         {group.tabs.map((t) => (
-          <div key={t.id} className="wm-content" hidden={t.id !== active?.id}>
+          <div key={t.id} className="wm-content" data-ref={t.ref} hidden={t.id !== active?.id}>
             <WindowUiCtx.Provider value={own}>
               <DocTab.Provider value={docOf(t)}>
                 <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
@@ -461,15 +441,7 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
     );
   if (item.kind === 'pdf') return <PdfView item={item} anchor={tab.anchor} nonce={tab.nonce} active={active} />;
   if (item.kind === 'notebook') return <NotebookView item={item} active={active} />;
-  if (item.kind === 'image')
-    return (
-      <div className="file-view">
-        <DocBar />
-        <div className="image-view">
-          <ImageFile fileId={item.fileId} mime={item.mime} title={item.title} />
-        </div>
-      </div>
-    );
+  if (item.kind === 'image') return <ImageView key={item.id} item={item} />;
   return (
     <div className="file-view">
       <DocBar />
@@ -482,10 +454,4 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
       </div>
     </div>
   );
-}
-
-/** an opened picture: waits for it on the iPad / iPhone when it lives in the cloud (storage modes) */
-function ImageFile({ fileId, mime, title }: { fileId?: string; mime?: string; title: string }) {
-  const src = useFileUrl(fileId, mime);
-  return src ? <img src={src} alt={title} /> : <p className="muted">Loading from the cloud…</p>;
 }

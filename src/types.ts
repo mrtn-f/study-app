@@ -193,6 +193,10 @@ export interface NoteComment {
   /** PDFs: page number (1-based) and the text rectangles on it (page coordinates 0..1: x, y, w, h) */
   page?: number;
   rects?: PageRect[];
+  /** notebooks and pictures: the spot a comment's pin is on (0..1 of the page / picture); no words (lib/pins.ts) */
+  pin?: { x: number; y: number };
+  /** notebooks: the id of the page (`Sheet.id`) the pin is on */
+  sheet?: string;
   /** PDFs: more passages the same comment is on */
   spots?: { page: number; rects: PageRect[]; quote: string }[];
   text: string;
@@ -237,6 +241,8 @@ export interface Item {
   /** pdf reading position */
   page?: number;
   pages?: number;
+  /** pdf: shown with dark paper and light text, pictures in their own colours (lib/pdfDark.ts) */
+  darkPages?: boolean;
   /** pdf ink per page number (1-based) */
   ink?: Record<string, InkStroke[]>;
   /** pdf: highlights on its text */
@@ -390,6 +396,8 @@ export interface Card {
   createdAt: number;
   /** set the first time the card was shown — highlights play their marker animation only before that */
   seenAt?: number;
+  /** brought back after it was set aside: how often it had been forgotten by then (lib/reviewEnd.ts) */
+  keptAt?: number;
   /** questions asked Claude about this card and saved (boxes around the card) — lib/asks.ts */
   asks?: AskNote[];
 }
@@ -458,6 +466,12 @@ export interface StudyOptions {
   maxDays?: number;
   /** all intervals are multiplied by this percentage (100) */
   intervalPercent?: number;
+  /** move cards learned together a few percent apart (default on) */
+  spread?: boolean;
+  /** how intervals are worked out: the present schedule, or FSRS (lib/fsrs.ts) */
+  method?: 'classic' | 'fsrs';
+  /** FSRS: a card comes back when the chance to remember it has fallen to this many percent (90) */
+  keepPercent?: number;
   /** gap texts: what may differ from the written answer (lib/cardFormat.ts GAP_MODES; default DEFAULT_GAP_MODES) */
   gapModes?: GapMode[];
   /** a card forgotten this many times is set aside (left out of reviews); 0 = never */
@@ -570,8 +584,42 @@ export interface Dataset {
   bin: BinEntry[];
   /** MyCalendar's open uni tasks as the Mac last saw them, so every device can link files to them (lib/uniLinks.ts) */
   uniTasks?: UniTaskRef[];
+  /** questions and quizzes that wait for Claude on the Mac */
+  wishes?: ClaudeWish[];
   /** cloud sync shared by all devices: cross-device sync on / off (set on the Mac, lib/storageModes.ts) */
   syncShared?: { crossDevice?: boolean; changedAt?: number; by?: string };
+}
+
+/** something asked of Claude on an iPad / iPhone: it waits here (synced) until MyStudy on the Mac answers it (lib/wishes.ts) */
+export interface ClaudeWish {
+  id: string;
+  at: number;
+  /** Claude tried and failed; "Try again" clears it */
+  error?: string;
+  /** a question (Ask Claude) */
+  ask?: {
+    target: { kind: 'card'; id: string } | { kind: 'quiz'; quizId: string; id: string } | { kind: 'item'; id: string };
+    question: string;
+    /** the saved question / comment that takes the answer; when it exists already this is a follow-up */
+    saveAs: string;
+    /** also give Claude the lecture / the whole document */
+    withDocs?: boolean;
+    quote?: string;
+    page?: number;
+    /** where the comment goes (words or a picture) */
+    cm?: { quote: string; prefix?: string; pic?: string; picN?: number; page?: number; rects?: [number, number, number, number][] };
+    picture?: string;
+  };
+  /** a quiz to write */
+  quiz?: {
+    title: string;
+    itemIds: string[];
+    count: number;
+    language: string;
+    extra: string;
+    wanted?: string;
+    context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; fileId?: string }[];
+  };
 }
 
 /** one deleted thing with everything that went with it (a folder takes its sub-folders, files and sets) */

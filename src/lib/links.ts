@@ -123,3 +123,27 @@ export function linksByTitle(md: string, items: Dataset['items']): string {
     return `[[${name}${head ? `#${linkText(head)}` : ''}${text && text !== name ? `|${text}` : ''}]]`;
   });
 }
+
+/** [[Note#Section]] or [[id:…#section]] (lib/links.ts) → item + anchor */
+export function resolveWiki(d: Dataset, target: string, fromItemId?: string): { itemId: string; anchor?: string } | null {
+  const [note, section] = target.split('|')[0].split('#');
+  const t = note.trim().toLowerCase();
+  const byId = /^id:([\w-]+)$/.exec(note.trim())?.[1];
+  const item = byId
+    ? d.items.find((i) => i.id === byId)
+    : t
+    ? d.items.find((i) => i.title.trim().toLowerCase() === t) ?? d.items.find((i) => i.title.trim().toLowerCase().replace(/\.(pdf|md)$/, '') === t)
+    : d.items.find((i) => i.id === fromItemId);
+  if (!item) return null;
+  if (!section) return { itemId: item.id };
+  const pm = /^p(?:age)?\s*(\d+)$/i.exec(section.trim());
+  if (pm) return { itemId: item.id, anchor: `p${pm[1]}` };
+  const want = section
+    .trim()
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9À-ɏͰ-Ͽ]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return { itemId: item.id, anchor: want };
+}

@@ -39,6 +39,8 @@ import { lassoBox, lassoStrokes, ruledLines, tidyWords, transformStroke, type Ma
 import { useDocButtons } from '../components/DocButtons';
 import { onPencil } from '../lib/pencil';
 import { NB_EVENT, type NbCommand } from '../lib/notebookBus';
+import { PinLayer, usePins, type Pins } from '../components/Pins';
+import { CommentSidebar, CommentsToggle, HistoryToggle } from '../components/Comments';
 
 type Tool = NbTool;
 type Sel = { sheet: string; kind: 'image' | 'text'; id: string } | null;
@@ -132,7 +134,11 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     zoomAtCentre(el, pg, zoom, next, setZoom);
     showPill(next, true);
   };
-  const pageW = Math.max(260, Math.min(width - 32, 900)) * zoom;
+  // comments on spots of the pages; their column takes room on the right
+  const pins = usePins(item, scrollEl);
+  const stopPins = pins.stop;
+  useEffect(() => stopPins(), [tool, stopPins]);
+  const pageW = Math.max(260, Math.min(width - pins.space - 32, 900)) * zoom;
 
   /* ---------------------------------------------------------------- changes (undoable) */
   const save = useCallback(
@@ -371,7 +377,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   /** the hand tool: a mouse drags the pages around */
   const handPan = (e: RPointerEvent) => {
     if (tool !== 'hand' || e.pointerType !== 'mouse' || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('.nb-obj, .nb-pop, .nb-sheet-foot, button, textarea, input')) return;
+    if ((e.target as HTMLElement).closest('.nb-obj, .nb-pop, .nb-sheet-foot, .cm-col, .pin-place, button, textarea, input')) return;
     const el = scroller.current!;
     const sx = e.clientX, sy = e.clientY, top = el.scrollTop, left = el.scrollLeft;
     el.classList.add('panning');
@@ -450,7 +456,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   return (
     <div
       ref={viewBox}
-      className={`nb-view nbt-${tool}`}
+      className={`nb-view nbt-${pins.placing ? 'comment' : tool}`}
       onPointerDown={(e) => {
         const t = e.target as HTMLElement;
         if (!t.closest('.nb-obj, .nb-objbar, .nb-pop, .view-toolbar')) setSel(null);
@@ -468,7 +474,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
           </button>
           <InkToolbar
             tool={tool}
-            onTool={setTool}
+            onTool={(t) => (pins.stop(), setTool(t))}
             prefs={prefs}
             set={setPrefs}
             finger={device.finger}
@@ -551,17 +557,23 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
             {Math.min(cur + 1, sheets.length)} / {sheets.length}
           </span>
             ) },
+            { id: 'spot', node: pins.button },
+            { id: 'comments', node: <CommentsToggle item={item} /> },
+            { id: 'history', node: <HistoryToggle /> },
             ...docButtons,
           ]}
         />
       </div>
 
-      <div className="nb-scroll" ref={scrollPane} onScroll={onScroll} onPointerDown={handPan}>
+      <div className="pins-row">
+      <div className="pins-stage">
+      <div className="nb-scroll pins-host" ref={scrollPane} onScroll={onScroll} onPointerDown={handPan}>
         <LeftOff item={item} pane={scrollEl} mode={{ kind: 'pages', sel: '.nb-sheet-wrap' }} active={active} />
         <div className="nb-pages" ref={pagesEl}>
           {sheets.map((s, i) => (
             <SheetView
               key={s.id}
+              pins={pins}
               index={i}
               sheet={s}
               width={pageW}
@@ -616,6 +628,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
             <Icon name="plus" size={16} /> Add a page
           </button>
         </div>
+        {pins.column}
       </div>
       <div className="nb-zoom">
         <button aria-label="Zoom out" title="Zoom out" onClick={() => zoomTo(zoom / 1.25)}>
@@ -629,6 +642,9 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
         </button>
       </div>
       <button ref={pill} className="nb-zoom-pill" onClick={() => zoomTo(1)} aria-hidden tabIndex={-1} />
+      </div>
+      {pins.side && <CommentSidebar item={item} />}
+      </div>
 
       {pdfAsk && (
         <PdfPagesDialog
@@ -674,6 +690,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
 
 /* ------------------------------------------------------------------ one page */
 function SheetView({
+  pins,
   index,
   sheet,
   width,
@@ -709,6 +726,7 @@ function SheetView({
   onMove,
   onDelete,
 }: {
+  pins: Pins;
   index: number;
   sheet: Sheet;
   width: number;
@@ -800,7 +818,7 @@ function SheetView({
 
   const pageTap = (e: RPointerEvent) => {
     if (tool !== 'text' || e.pointerType === 'pen') return;
-    if ((e.target as HTMLElement).closest('.nb-obj, .nb-sheet-menu, .nb-pop')) return;
+    if ((e.target as HTMLElement).closest('.nb-obj, .nb-sheet-menu, .nb-pop, [data-pin], .pin-place')) return;
     const r = box.current!.getBoundingClientRect();
     onAddText(Math.min(0.9, (e.clientX - r.left) / r.width), Math.min(0.95, (e.clientY - r.top) / r.height));
   };
@@ -810,6 +828,7 @@ function SheetView({
       <div
         ref={box}
         data-sheet-id={sheet.id}
+        data-pin-surface={sheet.id}
         data-zoom-anchor
         className={`nb-sheet paper-${sheet.bg ? 'none' : sheet.template} ${sheet.dark ? 'dark' : ''}`}
         style={{ width, height, ['--u' as string]: `${width / 1000}px` } as CSSProperties}
@@ -911,6 +930,7 @@ function SheetView({
             onDelete={selActions.del}
           />
         )}
+        <PinLayer pins={pins} sheet={sheet.id} />
         {sel && (
           <div className="nb-objbar" data-ink-ignore>
             <button className="btn small" onClick={onRemoveSel}>

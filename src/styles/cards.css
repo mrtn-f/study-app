@@ -682,3 +682,81 @@ mark.hl-purple {
 .restore-audio .btn {
   flex: none;
 }
+
+/* ------------------------------------------------------------------ short cards in a review: words as large as they fit
+   (sizes: useLargeWords in CardView.tsx). Question and answer each have half of the card, so nothing moves on turning */
+.card-view.large {
+  --half: clamp(96px, calc((100vh - 372px) * 0.5 - 62px), 176px);
+  min-height: calc(var(--half) * 2 + 124px);
+}
+.card-view.large > .cv-front.cv-front,
+.card-view.large > .cv-answer.cv-answer {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--half);
+  margin: 0;
+  padding: 0;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
+}
+.card-view.large > .cv-answer.cv-answer { min-height: calc(var(--half) + 16px); padding-top: 16px; }
+.card-view.large :is(.cv-front, .cv-answer) p { margin: 0; }
+.card-view.large > .cv-answer > .md { font-size: inherit; line-height: inherit; }
+/* the button that turns a card in a review: as wide as the card's text, at its lower edge, close to where the ratings appear */
+.review-stage .card-view:not(.compact) > .cv-reveal {
+  align-self: stretch;
+  justify-content: center;
+  width: 100%;
+  min-height: 68px;
+  margin-top: 28px;
+  border-radius: 18px;
+  font-size: 21px;
+}
+.review-stage .card-view.large > .cv-reveal { margin-top: auto; }
+
+/* ------------------------------------------------------------------ the end of a review (ReviewEnd.tsx) */
+.review-end { width: 100%; max-width: 820px; margin: auto; padding: 24px 0; container-type: inline-size; }
+.review-end h1 { margin: 0; font-family: var(--fat, inherit); font-size: clamp(38px, 7.2cqw, 58px); line-height: 1.05; font-weight: min(700, var(--fat-w, 700)); letter-spacing: -0.03em; }
+.re-sub { margin: 12px 0 0; font-size: 18px; color: var(--muted); }
+.review-end .ok-note { margin: 10px 0 0; }
+.re-bar { display: flex; gap: 6px; margin-top: 44px; }
+.re-bar > div { flex: 1 1 0; min-width: 62px; }
+.re-bar i { display: block; height: 14px; border-radius: 7px; background: var(--k); transform-origin: left; animation: reGrow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.re-bar > div:nth-child(2) i { animation-delay: 0.08s; }
+.re-bar > div:nth-child(3) i { animation-delay: 0.16s; }
+.re-bar > div:nth-child(4) i { animation-delay: 0.24s; }
+.re-bar span { display: block; margin-top: 10px; font-size: 15px; white-space: nowrap; }
+.re-bar .again { --k: var(--bad); }
+.re-bar .hard { --k: var(--warn); }
+.re-bar .good { --k: var(--good); }
+.re-bar .easy { --k: var(--link); }
+@keyframes reGrow { from { transform: scaleX(0); } }
+.review-end section { margin-top: 52px; }
+.review-end h2 { margin: 0 0 4px; font-size: 22px; }
+.review-end section > p { margin: 0 0 16px; font-size: 15px; color: var(--muted); }
+.re-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 34px; }
+.re-aside { margin-left: auto; font-size: 13.5px; color: var(--muted); }
+.slip { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.slip > li { border-top: 1px solid var(--line); }
+.slip > li > :not(.slip-row) { margin: 14px 0; }
+.slip-row { display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 8px 0; font-size: 16px; }
+.slip-q, .slip-a { flex: 1 1 0; min-width: 0; }
+.slip-q { font-weight: 500; }
+.slip-a { flex-grow: 1.4; color: var(--muted); }
+.slip-row .md { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.slip-n { flex: none; font-size: 14px; color: var(--muted); }
+.slip-n i { display: block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 12.5px; }
+.slip-row .btn { flex: none; }
+.modal.sa-modal { width: min(820px, 100%); max-width: 820px; }
+.sa-modal .slip { margin-top: 16px; }
+@media (max-width: 620px) {
+  .slip-row { flex-wrap: wrap; gap: 4px 10px; }
+  .slip-q, .slip-a { flex: 1 1 100%; }
+  .slip-n { flex: 1; }
+  .re-acts .btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-bar i { animation: none; }
+}

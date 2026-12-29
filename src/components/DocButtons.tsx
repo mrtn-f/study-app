@@ -46,8 +46,8 @@ export function useDocButtons(): BarItem[] {
 }
 
 /** the row for documents without buttons of their own (pictures, other files) */
-export function DocBar() {
-  const items = useDocButtons();
+export function DocBar({ extra = [] }: { extra?: BarItem[] }) {
+  const items = [...extra, ...useDocButtons()];
   return (
     <div className="view-toolbar">
       <div className="doc-bar">

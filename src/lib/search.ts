@@ -1,10 +1,11 @@
 /*
- * The one search behind the launcher field (design B) and the ⌘K spotlight: pages (titles + their headings),
- * files, flashcard sets and actions (lib/commands.ts). Pure; ranking: title start > word start > anywhere >
+ * The one search behind the ⌘K spotlight: pages (titles + their headings), files, flashcard sets, actions
+ * (lib/commands.ts) and what is written inside documents, cards and comments (lib/searchInside.ts). Pure; ranking: title start > word start > anywhere >
  * letters in order.
  */
 import type { Dataset } from '../types';
 import { headingsOf } from './ids';
+import { searchInside, type InsideHit } from './searchInside';
 
 export type Filter = 'all' | 'pages' | 'files' | 'sets' | 'actions';
 export const FILTERS: { id: Filter; label: string }[] = [
@@ -17,7 +18,7 @@ export const FILTERS: { id: Filter; label: string }[] = [
 
 export interface Hit {
   key: string;
-  group: Exclude<Filter, 'all'>;
+  group: Exclude<Filter, 'all'> | 'inside' | 'cards';
   title: string;
   sub?: string;
   icon: string;
@@ -27,6 +28,8 @@ export interface Hit {
   anchor?: string;
   deckId?: string;
   actionId?: string;
+  /** a place inside a document, a comment or a card */
+  inside?: InsideHit;
 }
 
 export function score(text: string, q: string, fuzzy = true): number {
@@ -65,7 +68,7 @@ export function searchAll(
   limit = 12,
 ): Hit[] {
   const { q, filter } = parseQuery(rawQ, rawFilter);
-  const want = (g: Hit['group']) => filter === 'all' || filter === g;
+  const want = (g: Exclude<Filter, 'all'>) => filter === 'all' || filter === g;
   const folder = (id: string | null) => (id ? data.folders.find((f) => f.id === id)?.name : undefined);
   const hits: Hit[] = [];
   for (const i of data.items) {
@@ -109,3 +112,32 @@ export function searchAll(
   } else hits.sort((a, b) => b.score - a.score);
   return hits.slice(0, limit);
 }
+
+/** ⌘K: titles that fit well first, then the places inside documents and cards, then titles that fit loosely */
+export function searchEverything(
+  data: Dataset,
+  actions: Parameters<typeof searchAll>[1],
+  rawQ: string,
+  rawFilter: Filter,
+  pdf?: ReadonlyMap<string, string[]>,
+): { hits: Hit[]; places: number; cards: number } {
+  const { q, filter } = parseQuery(rawQ, rawFilter);
+  const titles = searchAll(data, actions, rawQ, rawFilter, 14);
+  if (!q || filter === 'actions') return { hits: titles, places: 0, cards: 0 };
+  const one = filter !== 'all';
+  const r = searchInside(data, rawQ, {
+    pdf,
+    items: (i) => !i.draft && (filter === 'all' || filter === (i.space === 'pages' ? 'pages' : 'files')),
+    cards: filter === 'all' || filter === 'sets',
+    perItem: one ? 3 : 2,
+  });
+  const inside: Hit[] = r.docs.slice(0, one ? 20 : 8).map((h, n) => ({ key: `in:${n}:${h.itemId}`, group: 'inside', title: h.title, icon: h.comment ? 'comment' : iconOf(data, h.itemId), score: h.rank, itemId: h.itemId, inside: h }));
+  const cards: Hit[] = r.cards.slice(0, one ? 20 : 5).map((h) => ({ key: `card:${h.cardId}`, group: 'cards', title: h.title, icon: 'cards', score: h.rank, inside: h }));
+  if (!inside.length && !cards.length) return { hits: titles, places: 0, cards: 0 };
+  const good = titles.filter((h) => h.score >= 50).slice(0, 6);
+  return { hits: [...good, ...inside, ...cards, ...titles.filter((h) => h.score < 50 || !good.includes(h)).slice(0, 4)], places: r.places, cards: r.cardPlaces };
+}
+const iconOf = (d: Dataset, id?: string) => {
+  const k = d.items.find((i) => i.id === id)?.kind;
+  return !k || k === 'note' ? 'page' : k;
+};

@@ -2,9 +2,13 @@
  * Creating a quiz with Claude in the background: reads the chosen notes / PDFs (PDF text via pdf.js), posts them to
  * /api/claude/quiz and adds the QuizSet when the answer arrives. Running / failed jobs show as cards on the Quizzes page.
  */
-import type { Dataset, Item, QuizSet } from '../types';
+import type { ClaudeWish, Dataset, Item, QuizSet } from '../types';
 import { uid } from './ids';
-import { api, fileUrl } from './api';
+import { api, fileUrl, uploadFile, type ClaudeStatus } from './api';
+import { imageSrc } from './markdown';
+import { pictureData } from './pictureData';
+import { addWish, dropWish } from './wishes';
+import { NATIVE } from '../native/platform';
 import { commonFolder, quizFromMarkdown } from './quizzes';
 
 /* ------------------------------------------------------------------ reading the documents */
@@ -108,7 +112,8 @@ export interface QuizJob {
   folderId: string | null;
   /** the documents it is about */
   itemIds: string[];
-  state: 'running' | 'error';
+  /** waiting = asked on the iPad / iPhone, the Mac writes it (lib/wishes.ts) */
+  state: 'running' | 'error' | 'waiting';
   error?: string;
   startedAt: number;
 }
@@ -133,7 +138,7 @@ export async function createQuiz(
   data: Dataset,
   update: (fn: (d: Dataset) => Dataset) => void,
   req: QuizRequest,
-  onDone?: (quiz: QuizSet) => void,
+  onDone?: (quiz: QuizSet | null) => void,
 ): Promise<void> {
   const items = req.itemIds.map((id) => data.items.find((i) => i.id === id)).filter((i): i is Item => !!i);
   const folderId = commonFolder(data, items);
@@ -150,6 +155,23 @@ export async function createQuiz(
   jobs = [...jobs, job];
   emit();
   try {
+    // iPad / iPhone: it waits for the Mac; attached pictures go along as files
+    if (NATIVE && (await api<ClaudeStatus>('/api/claude/status')).queue) {
+      const context: NonNullable<ClaudeWish['quiz']>['context'] = [];
+      for (const c of req.context ?? []) {
+        if (c.kind === 'text') context.push({ name: c.name, kind: 'text', text: c.text });
+        else if (c.preview) {
+          const fileId = uid('f');
+          const blob = await (await fetch(c.preview)).blob();
+          await uploadFile(fileId, blob);
+          context.push({ name: c.name, kind: 'image', mime: c.mime, fileId });
+        }
+      }
+      update((d) => addWish(d, { id: uid('wish'), at: Date.now(), quiz: { title: job.title, itemIds: job.itemIds, count: req.count, language: req.language, extra: req.extra, wanted: req.title, ...(context.length ? { context } : {}) } }));
+      jobs = jobs.filter((j) => j.id !== job.id);
+      emit();
+      return onDone?.(null);
+    }
     const docs = await readDocs(items);
     const context = (req.context ?? []).map(({ name, kind, text, mime, data }) => ({ name, kind, text, mime, data }));
     if (!docs.some((x) => x.text.trim()) && !context.length) throw new Error('These documents have no readable text (scanned PDFs need text to make a quiz).');
@@ -173,4 +195,32 @@ export async function createQuiz(
     jobs = jobs.map((j) => (j.id === job.id ? { ...j, state: 'error', error: (e as Error).message } : j));
     emit();
   }
+}
+
+/** the waiting quizzes as jobs for the Quizzes page */
+export const wishJobs = (d: Dataset): QuizJob[] =>
+  (d.wishes ?? []).flatMap((w) =>
+    w.quiz
+      ? [{ id: w.id, title: w.quiz.title, folderId: commonFolder(d, d.items.filter((i) => w.quiz!.itemIds.includes(i.id))), itemIds: w.quiz.itemIds, state: w.error ? ('error' as const) : ('waiting' as const), error: w.error, startedAt: w.at }]
+      : [],
+  );
+
+/** the Mac writes a waiting quiz: gives the change that adds it and ends the waiting */
+export async function writeWish(data: Dataset, w: ClaudeWish): Promise<(d: Dataset) => Dataset> {
+  const q = w.quiz!;
+  const items = q.itemIds.map((id) => data.items.find((i) => i.id === id)).filter((i): i is Item => !!i);
+  const docs = await readDocs(items);
+  const context = await Promise.all(
+    (q.context ?? []).map(async (c) => (c.fileId ? { name: c.name, kind: c.kind, ...(await pictureData(imageSrc(`file:${c.fileId}`))) } : { name: c.name, kind: c.kind, text: c.text })),
+  );
+  if (!docs.some((x) => x.text.trim()) && !context.length) throw new Error('These documents have no readable text.');
+  const r = await api<{ markdown?: string; error?: string }>('/api/claude/quiz', { method: 'POST', json: { docs, context, count: q.count, language: q.language, extra: q.extra, title: q.wanted } });
+  if (!r.markdown) throw new Error(r.error || 'Claude sent no quiz.');
+  if (!quizFromMarkdown(data, r.markdown, { sources: items }).quiz.questions.length) throw new Error('Claude’s answer had no questions.');
+  return (d) => {
+    if (!d.wishes?.some((x) => x.id === w.id)) return d; // taken back meanwhile
+    const { quiz } = quizFromMarkdown(d, r.markdown!, { sources: items, title: q.wanted, folderId: commonFolder(d, items), origin: 'Claude' });
+    const made = { ...quiz, id: `quiz_${w.id}` };
+    return dropWish({ ...d, quizSets: [...d.quizSets.filter((z) => z.id !== made.id), made] }, w.id);
+  };
 }

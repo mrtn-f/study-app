@@ -10,6 +10,7 @@ export type PdfCommand =
   | { cmd: 'toNote' }
   | { cmd: 'copy' }
   | { cmd: 'dock' }
+  | { cmd: 'dark' }
   | { cmd: 'tour' }
   | { cmd: 'help' };
 

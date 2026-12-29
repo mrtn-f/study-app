@@ -1,14 +1,16 @@
 /**
  * Every stored file (files/<id>) a dataset still uses: imported PDFs / images, and a notebook's paper (PDF page or
- * image) and placed images, pictures and recordings on a PDF's workspace, pictures in flashcards — in the Library and in the Bin — and the custom notebook papers in settings. Used by the clean-up of unused files (server/store.ts)
+ * image) and placed images, pictures and recordings on a PDF's workspace, pictures in flashcards, examples of a waiting quiz — in the Library and in the Bin — and the custom notebook papers in settings. Used by the clean-up of unused files (server/store.ts)
  * and by both sync engines (server/sync.ts, src/native/sync.ts). Pure.
  */
 type ItemLike = { fileId?: string; content?: string; floats?: { src: string }[]; excerpts?: { fileId?: string }[]; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
 type CardLike = { front?: string; back?: string; explanation?: string; options?: { text?: string }[] };
-type DocLike = { items?: ItemLike[]; cards?: CardLike[]; quizSets?: { questions?: CardLike[] }[]; bin?: { items?: ItemLike[]; cards?: CardLike[]; quizSets?: { questions?: CardLike[] }[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
+type DocLike = { wishes?: { quiz?: { context?: { fileId?: string }[] } }[]; items?: ItemLike[]; cards?: CardLike[]; quizSets?: { questions?: CardLike[] }[]; bin?: { items?: ItemLike[]; cards?: CardLike[]; quizSets?: { questions?: CardLike[] }[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
 
 export function fileIdsOf(d: DocLike): Set<string> {
   const ids = new Set<string>();
+  // examples attached to a quiz that waits for the Mac (lib/wishes.ts)
+  for (const w of d.wishes ?? []) for (const c of w.quiz?.context ?? []) if (c.fileId) ids.add(c.fileId);
   // custom notebook papers (Settings → Notebooks)
   for (const p of d.settings?.notebook?.papers ?? []) if (p.fileId) ids.add(p.fileId);
   for (const i of [...(d.items ?? []), ...(d.bin ?? []).flatMap((e) => e.items ?? [])]) {

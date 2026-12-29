@@ -2,6 +2,7 @@
  * A review session: today's queue of one set ('' = all sets). After answering, rate the card (Again / Hard / Good /
  * Easy, keys 1–4; for MC / gap / TF the matching rating is suggested). "Again" brings the card back in this session.
  * When the queue is empty and a MyCalendar habit is chosen in Settings, it gets ticked.
+ * At the end: components/ReviewEnd.tsx. "Repeat the hard ones" is an extra round that changes no schedule.
  * Undo (⌘Z) takes back the ratings of this session one by one: the card is as it was before and shows its answer again.
  * The pencil edits the card in place. On iPhone / iPad a tap below an unturned basic card turns it too.
  * Touch: once answered, swipe the card left for Again or right for Good (it follows the finger and flies out).
@@ -11,11 +12,12 @@ import type { Card, CardSource, ReviewLog, Srs } from '../types';
 import { useStore } from '../store';
 import { queueFor } from '../lib/derived';
 import { scopeTitle } from '../lib/supersets';
-import { previewLabel, type Grade } from '../lib/srs';
-import { askedSide, effectiveOptions, scheduleCard } from '../lib/studyOptions';
+import { type Grade } from '../lib/srs';
+import { askedSide, cardLabel, scheduleCard } from '../lib/studyOptions';
 import { api } from '../lib/api';
 import { CardView, type Outcome } from './CardView';
 import { AskAround, AskButton } from './AskClaude';
+import { ReviewEnd } from './ReviewEnd';
 import { Icon } from './Icon';
 import { Liquid } from './Liquid';
 import { CardForm } from './Workshop';
@@ -56,6 +58,7 @@ export function Review({
   onSource,
   onWiki,
   onClose,
+  onQuiz,
   embedded,
   onStep,
 }: {
@@ -63,6 +66,8 @@ export function Review({
   onSource?: (s: CardSource) => void;
   onWiki?: (t: string) => void;
   onClose?: () => void;
+  /** the end offers a quiz on the set */
+  onQuiz?: () => void;
   embedded?: boolean;
   onStep?: (s: ReviewStep) => void;
 }) {
@@ -77,6 +82,9 @@ export function Review({
   const [rated, setRated] = useState<Rated[]>([]);
   /** the card an undo brought back, and how it had been answered */
   const [back, setBack] = useState<{ pos: number; outcome: Outcome } | null>(null);
+  /** an extra round of the hard cards: practice only, nothing is scheduled or logged */
+  const [extra, setExtra] = useState(false);
+  const began = useRef(Date.now());
   const firstSeen = useRef(new Map<string, boolean>());
 
   const card: Card | undefined = data.cards.find((c) => c.id === queue[pos]);
@@ -116,11 +124,11 @@ export function Review({
     const now = Date.now();
     const srs = scheduleCard(data, card, g, now);
     const log: ReviewLog = { cardId: card.id, deckId: card.deckId, at: now, grade: g };
-    update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, srs } : c)), reviews: [...d.reviews, log] }));
+    if (!extra) update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? { ...c, srs } : c)), reviews: [...d.reviews, log] }));
     setRated((r) => [...r, { card: card.id, grade: g, srs: card.srs, at: now, queue, pos, stats, outcome }]);
     setBack(null);
     setStats((s) => ({ done: s.done + 1, right: s.right + (g >= 3 ? 1 : 0), again: s.again + (g === 1 ? 1 : 0) }));
-    if (g === 1 || srs.due - now < 15 * 60_000) setQueue((q) => [...q, card.id]);
+    if (g === 1 || (!extra && srs.due - now < 15 * 60_000)) setQueue((q) => [...q, card.id]);
     setPos((p) => p + 1);
   };
 
@@ -249,47 +257,39 @@ export function Review({
       </div>
     );
 
-  if (finished || !card)
+  const start = (ids: string[], again: boolean) => {
+    setQueue(ids);
+    setPos(0);
+    setStats({ done: 0, right: 0, again: 0 });
+    setRated([]);
+    setBack(null);
+    setExtra(again);
+    began.current = Date.now();
+  };
+  if (finished || !card) {
+    const rest = queueFor(data, deckId).map((c) => c.id);
     return (
       <div className={`review ${embedded ? 'embedded' : ''}`}>
-        <div className="review-done">
-          <span className="big-check">
-            <Icon name="check" size={30} stroke={2.4} />
-          </span>
-          <h2>Session done</h2>
-          <p>
-            {stats.done} reviews · {stats.right} remembered · {stats.again} again
-          </p>
-          {ticked && <p className="ok-note">✓ {ticked}</p>}
-          <div className="cv-row">
-            {undoButton}
-            <button
-              className="btn"
-              onClick={() => {
-                setQueue(queueFor(data, deckId).map((c) => c.id));
-                setPos(0);
-                setStats({ done: 0, right: 0, again: 0 });
-                setTicked(null);
-                setRated([]);
-                setBack(null);
-              }}
-            >
-              Check again
-            </button>
-            {onClose && (
-              <button className="btn primary" onClick={onClose}>
-                Done
-              </button>
-            )}
-          </div>
-        </div>
+        <ReviewEnd
+          scope={deckId}
+          answers={rated}
+          began={began.current}
+          extra={extra}
+          more={rest.length}
+          note={ticked}
+          undo={undoButton}
+          onMore={() => (setTicked(null), start(rest, false))}
+          onRepeat={(ids) => start(ids, true)}
+          onQuiz={onQuiz}
+          onClose={onClose}
+        />
       </div>
     );
+  }
 
   const suggested: Grade | null = outcome === 'wrong' ? 1 : outcome === 'right' ? 3 : null;
   // design C: one header line and moving light in the progress bar
   const glass = data.settings.design === 'ribbed' && !embedded;
-  const opts = effectiveOptions(data, card.deckId);
   // basic cards may be asked back → front (the set's review options)
   const asked = askedSide(data, card);
 
@@ -355,6 +355,7 @@ export function Review({
               key={card.id + pos}
               card={asked}
               animate={animate}
+              large={!embedded}
               answered={back?.pos === pos ? back.outcome : undefined}
               onAnswered={setOutcome}
               onSource={onSource}
@@ -369,7 +370,7 @@ export function Review({
         {GRADES.map(({ g, label, cls }) => (
           <button key={g} className={`grade ${cls} ${suggested === g ? 'suggested' : ''}`} disabled={!outcome} onClick={() => rate(g)}>
             <b>{label}</b>
-            <span>{previewLabel(card.srs, g, Date.now(), opts)}</span>
+            <span>{extra ? (g === 1 ? 'once more' : 'practice') : cardLabel(data, card, g)}</span>
             <kbd>{g}</kbd>
           </button>
         ))}

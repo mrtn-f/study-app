@@ -11,6 +11,7 @@
  */
 import type { Item, NoteComment } from '../types';
 import { parseVideo } from './video';
+import { pinLabel, pinWhere } from './pins';
 
 export const SHOW_KEY = 'comments.show';
 export const RESOLVED_KEY = 'comments.resolved';
@@ -72,9 +73,9 @@ function commonTail(a: string, b: string) {
  * Where a comment's quote is in a page's whitespace-free text: [start, end) or null when the words are gone. With
  * several matches, the one whose preceding text agrees best with the saved prefix wins (the first one on a tie).
  */
-export function findQuote(text: string, c: Pick<NoteComment, 'quote' | 'prefix'> & { pic?: string }): [number, number] | null {
-  // a comment on a picture has no words in the text
-  if (c.pic) return null;
+export function findQuote(text: string, c: Pick<NoteComment, 'quote' | 'prefix'> & { pic?: string; pin?: unknown }): [number, number] | null {
+  // a comment on a picture or a spot has no words in the text
+  if (c.pic || c.pin) return null;
   const q = strip(c.quote);
   if (!q) return null;
   let best: [number, number] | null = null;
@@ -162,8 +163,10 @@ export function picKey(src: string): string {
   for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
   return `h:${(h >>> 0).toString(36)}:${src.length}`;
 }
-/** how lists and exports name what a comment is on: “the words”, or [picture “Name”] */
-export const onWhat = (c: Pick<NoteComment, 'quote' | 'pic'>) => (c.pic ? `[picture${c.quote && c.quote !== 'Picture' ? ` “${tidyQuote(c.quote)}”` : ''}]` : `“${tidyQuote(c.quote)}”`);
+/** how lists and exports name what a comment is on: “the words”, [picture “Name”] or [pin on page 3, …] (the page it
+ *  is on now when the document is passed) */
+export const onWhat = (c: Pick<NoteComment, 'quote' | 'pic' | 'pin' | 'sheet'>, item?: Pick<Item, 'kind' | 'sheets'>) =>
+  c.pin ? `[pin on ${(item ? pinLabel(item, c) : c.quote).toLowerCase()}, ${pinWhere(c.pin)}]` : c.pic ? `[picture${c.quote && c.quote !== 'Picture' ? ` “${tidyQuote(c.quote)}”` : ''}]` : `“${tidyQuote(c.quote)}”`;
 /** what a picture comment shows as its quote: the picture's header / alt text, else "Picture" */
 export const picLabel = (name: string | undefined | null) => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Picture';
 
@@ -285,6 +288,7 @@ export function together(list: NoteComment[], id: string, span?: (c: NoteComment
   const c = list.find((x) => x.id === id);
   if (!c) return [id];
   const hit = (x: NoteComment) => {
+    if (c.pin || x.pin) return false;
     if (c.pic || x.pic) return c.pic === x.pic && (c.picN ?? 0) === (x.picN ?? 0);
     if (c.rects && x.rects) return x.page === c.page && x.rects.some((a) => c.rects!.some((b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     const [p, q] = [span?.(c), span?.(x)];
