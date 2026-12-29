@@ -54,6 +54,7 @@ export function stopSounds() {
  *  play (autoplay rules) or a file is missing */
 export async function playSounds(srcs: string[]): Promise<boolean> {
   stopSounds();
+  window.speechSynthesis?.cancel(); // a spoken card stops for a recording
   const me = run;
   const list = srcs.filter(playableSrc);
   if (!list.length) return true;

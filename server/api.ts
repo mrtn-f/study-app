@@ -10,6 +10,7 @@
  *   GET     /api/calendar/exams  appointments ahead that look like exams (exam plan)
  *   POST    /api/calendar/tick   tick the chosen review habit in MyCalendar
  *   GET     /api/calendar/uni    ticks the uni tasks whose linked files were reviewed, then MyCalendar's uni tasks
+ *   (PUT /api/data and the minute timer also write finished focus rounds to MyCalendar, server/calendar.ts)
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
  *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
@@ -39,7 +40,7 @@ import { readLabels, type LabelsRequest } from './labels';
 import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswerBody } from './claudeLibrary';
 import { writePrompt, type WriteRequestBody } from './claudeWrite';
 import { parseSummary } from '../src/lib/asks';
-import { calendarExams, calendarToday, syncUniTasks, tickHabit } from './calendar';
+import { calendarExams, calendarToday, syncFocus, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
 import { emptyDataset } from '../src/types';
 import { resolve } from 'node:path';
@@ -55,6 +56,7 @@ startSync();
 setInterval(() => {
   try {
     if (existsSync(DATA_FILE)) syncUniTasks(readData().items);
+    syncFocus();
   } catch {
     /* next time */
   }
@@ -126,6 +128,15 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const r = saveFrom(baseRev, data);
     if ('newer' in r) return json(res, r.newer, 409);
     if (r.healed) syncAfterRecovery();
+    // a focus round that just ended goes to MyCalendar right after this save
+    if ((data.focus as { eventId?: string }[] | undefined)?.some((x) => !x.eventId))
+      setImmediate(() => {
+        try {
+          syncFocus();
+        } catch {
+          /* the minute timer tries again */
+        }
+      });
     return json(res, { rev: r.rev });
   }
 

@@ -1,12 +1,16 @@
 /*
  * MyCalendar link: today's appointments and habits from MyCalendar's data file (same Mac), and ticking the habit the
- * user picked in Settings → MyCalendar when today's flashcard reviews are done. Only that habit and the
- * uni tasks linked to reviewed files (src/lib/uniLinks.ts) are ever written (rev bumped like MyCalendar's own connector does, so the open MyCalendar app reloads).
+ * user picked in Settings → MyCalendar when you have studied (src/lib/habit.ts). Only three things are ever written (rev
+ * bumped like MyCalendar's own connector does, so the open MyCalendar app reloads): that habit, the uni tasks linked to
+ * reviewed files (src/lib/uniLinks.ts), and one appointment per finished focus round (syncFocus; added once, never
+ * changed or brought back).
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Item } from '../src/types';
 import { pushUni, uniStates, type CalUni, type UniState } from '../src/lib/uniLinks';
-import { CALENDAR_FILE } from './paths';
+import { CALENDAR_FILE, DATA_DIR, DATA_FILE } from './paths';
+import { readData, withLock, writeData } from './store';
 
 interface Recurrence {
   freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -29,6 +33,7 @@ interface CalEvent {
   recurrence?: Recurrence;
   exdates?: string[];
   sportSessionId?: string;
+  notes?: string;
 }
 interface Habit {
   id: string;
@@ -187,4 +192,37 @@ export function syncUniTasks(items: Item[]): { tasks: UniState[]; ticked: string
     writeCalendar(cal.raw);
   }
   return { tasks: uniStates(cal.user.uni ?? {}), ticked: r?.ticked ?? [] };
+}
+
+/** focus rounds older than this are never written */
+const FOCUS_DAYS = 14;
+export const focusEventId = (logId: string) => `study-focus-${logId}`;
+
+/** finished focus rounds (also those synced from the iPad / iPhone) become appointments; returns how many were new */
+export function syncFocus(now = Date.now()): number {
+  if (!existsSync(DATA_FILE)) return 0;
+  return withLock(() => {
+    const d = readData();
+    const due = (d.focus ?? []).filter((f) => !f.eventId && f.at >= now - FOCUS_DAYS * DAY);
+    if (!due.length || d.settings.focusToCalendar === false) return 0;
+    const cal = readCalendar();
+    if (!cal) return 0;
+    // written once on this Mac, even if a restored copy or a merge has lost the eventId: deleted there stays deleted
+    const ledger = join(DATA_DIR, 'focus-written.json');
+    let written: string[] = [];
+    try {
+      written = JSON.parse(readFileSync(ledger, 'utf8'));
+    } catch {
+      /* none yet */
+    }
+    const events = (cal.user.events ??= []);
+    const fresh = due.filter((f) => !written.includes(f.id) && !events.some((e) => e.id === focusEventId(f.id)));
+    for (const f of fresh)
+      events.push({ id: focusEventId(f.id), title: f.title, start: f.at, end: f.at + f.minutes * 60_000, categoryId: 'uni', calendarId: 'main', notes: 'Focus time in MyStudy' } as CalEvent);
+    if (fresh.length) writeCalendar(cal.raw);
+    writeFileSync(ledger, JSON.stringify([...new Set([...written, ...due.map((f) => f.id)])].slice(-500)));
+    const ids = new Set(due.map((f) => f.id));
+    writeData({ ...d, focus: d.focus!.map((f) => (ids.has(f.id) ? { ...f, eventId: focusEventId(f.id) } : f)) });
+    return fresh.length;
+  });
 }

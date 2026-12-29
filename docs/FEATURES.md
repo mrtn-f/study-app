@@ -825,7 +825,11 @@ arrives. A failed one keeps its reason and "Try again". Without sync the device 
 ## MyCalendar link
 
 `server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`) for today's appointments and habits
-on the start page, and ticks the one habit picked in Settings when today's reviews are done. Nothing else is written.
+on the start page. Written: the habit picked in Settings, uni tasks of reviewed files, finished focus rounds (below).
+- **The habit** (`lib/habit.ts` decides, `components/HabitTick.tsx` is the only place that ticks): Settings → MyCalendar →
+  "The habit counts": when every due card is done (default) or when anything was studied that day (that, a finished quiz, a
+  lecture marked read, a focus round). Only on the Mac, also for studying that synced from the iPad / iPhone, today only,
+  never in demo mode, once a day (unticked in MyCalendar, it stays open).
 
 ## Small fixes (pictures, line generator, backups, deletions, iOS)
 
@@ -877,3 +881,31 @@ most 8 per document, 30 000 signs), and Claude answers from those only. [1], [2]
 section or card. Citations of passages that don't exist are dropped, and no link or HTML of the model is kept. Asking
 again in the same window is a follow-up. Earlier questions are listed and can be deleted. Summaries and exercises are
 not searched (they repeat the documents). On iPad / iPhone the question waits for the Mac.
+
+## Focus timer
+
+- ⌘K "Start focus timer" (or `startFocus({ itemId?, title? })`, `components/FocusTimer.tsx`): 15 / 25 / 45 / own minutes and
+  the lecture (the open document). The pill (time left + title) sits in each frame's own bar (rail, Bold bar, Ribbed
+  sidebar, iPad bar, above the iPhone tab bar), only while there is something to show. A click: pause, +5 min, stop.
+- Wall-clock time (`lib/focus.ts`), the running timer in localStorage: one per device, apart in demo mode. At the end a
+  soft Web Audio sound (switch in the start window and in Settings → Focus timer), a notice with "5 min break" / "Another
+  round"; the pill says Done until closed. A break is never logged. Stopped early: logged from 5 minutes. A round that
+  ended while the app was closed is logged with its planned length.
+- Logged in `Dataset.focus`; Flashcards → Stats (all sets) has "Focus time": this week per day, minutes per lecture.
+- **MyCalendar** (Mac, `syncFocus` in `server/calendar.ts`): each round of the last 14 days, also synced ones, becomes an
+  appointment (`study-focus-<id>`, category uni) once; `FocusLog.eventId` and `focus-written.json` in the data folder keep
+  a deleted one from coming back. Settings → MyCalendar → "Write focus time to MyCalendar" (`focusToCalendar`, on).
+
+## Spoken cards and pinyin
+
+- The device's own voices (Web Speech API), no recordings. Review and quiz cards get a Read pill (like Replay; S, ⌘K "Read
+  the card aloud") on a side with a recognised language and a voice for it. A side with a recording keeps the recording.
+- **Words** (`lib/speech.ts`): no Markdown marks, formulas, code, pictures, or text in brackets (hints, pinyin); a gap is
+  said only after turning; multiple choice says the right options. A mixed side reads only the card language's part.
+- **Language:** by the writing (Chinese, traditional = zh-TW; Japanese, Korean, Cyrillic = Russian, Greek, Arabic). Latin
+  letters only with a chosen language or strong signs of Spanish (¿ ¡ ñ or words), never a clearly German / English side.
+- **Voice:** the right region first (zh-CN unless traditional), then Premium / Enhanced, then local. Long texts go in
+  pieces. Turning, the next card, leaving or starting a recording stops it.
+- **Review options → Read aloud** (inherited like the rest): when (`speak`: button, front, back, both, off), `speakLang`,
+  `pinyin` (never, with the answer, always; `lib/pinyin.ts`, pinyin-pro loaded when needed, `<ruby>` that stays out of a
+  selection). The window names a missing voice and where to get one.

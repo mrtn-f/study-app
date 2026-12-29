@@ -19,6 +19,7 @@ import { TOOLBOX_MODE } from '../lib/toolbox';
 import { useWorkspace } from '../workspace';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
+import { FOCUS_SOUND } from '../components/FocusTimer';
 import { useCalendarToday } from '../lib/useCalendar';
 import { useNav } from '../nav';
 import { useUi } from '../store';
@@ -159,6 +160,7 @@ export function SettingsPage() {
       case 'pdfs': return <PdfSettings />;
       case 'notebooks': return <NotebookSettings />;
       case 'flashcards': return <FlashcardSettings />;
+      case 'focus': return <FocusSettings />;
       case 'shortcuts': return <ShortcutSettings />;
       case 'claude': return <ClaudeSettings />;
       case 'connector': return <ConnectorSettings info={info} />;
@@ -401,8 +403,8 @@ function CalendarSettings() {
       </p>
       <div className="set-row" data-sid="calendar-habit">
         <div>
-          <b>Tick a habit when today’s reviews are done</b>
-          <p className="muted">After your last due card, MyStudy marks this habit as done for today in MyCalendar.</p>
+          <b>Tick a habit when you have studied</b>
+          <p className="muted">MyStudy marks this habit as done for today in MyCalendar.</p>
         </div>
         <select
           value={data.settings.reviewHabitId ?? ''}
@@ -418,6 +420,48 @@ function CalendarSettings() {
             </option>
           ))}
         </select>
+      </div>
+      <div className="set-row" data-sid="habit-counts">
+        <div>
+          <b>The habit counts</b>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="The habit counts">
+          {([['cards', 'When every due card is done'], ['any', 'When I studied anything']] as const).map(([v, label]) => (
+            <button key={v} role="radio" aria-checked={(data.settings.habitCounts ?? 'cards') === v} className={(data.settings.habitCounts ?? 'cards') === v ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: { ...d.settings, habitCounts: v } }))} title={v === 'any' ? 'Due cards done, a finished quiz, a lecture marked read or a focus round' : undefined}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row" data-sid="focus-calendar">
+        <div>
+          <b>Write focus time to MyCalendar</b>
+          <p className="muted">Each finished round of the focus timer becomes an appointment.</p>
+        </div>
+        <button
+          role="switch"
+          aria-checked={data.settings.focusToCalendar !== false}
+          aria-label="Write focus time to MyCalendar"
+          className={`switch ${data.settings.focusToCalendar !== false ? 'on' : ''}`}
+          disabled={!cal?.connected}
+          onClick={() => update((d) => ({ ...d, settings: { ...d.settings, focusToCalendar: d.settings.focusToCalendar === false } }))}
+        />
+      </div>
+    </section>
+  );
+}
+
+function FocusSettings() {
+  const { ui, setUi } = useUi();
+  const on = ui[FOCUS_SOUND] !== '0';
+  return (
+    <section className="set-group" data-sid="focus">
+      <h2>Focus timer</h2>
+      <div className="set-row" data-sid="focus-sound">
+        <div>
+          <b>Sound at the end of a round</b>
+        </div>
+        <button role="switch" aria-checked={on} aria-label="Sound at the end of a round" className={`switch ${on ? 'on' : ''}`} onClick={() => setUi(FOCUS_SOUND, on ? '0' : '1')} />
       </div>
     </section>
   );

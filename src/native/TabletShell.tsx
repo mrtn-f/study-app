@@ -9,6 +9,7 @@ import { flushSync } from 'react-dom';
 import { sectionOf, useNav, type Page } from '../nav';
 import { useStore, useUi } from '../store';
 import { Icon } from '../components/Icon';
+import { FocusPill } from '../components/FocusTimer';
 import { useActionCtx, useSpotlight } from '../components/Search';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { ACTIONS } from '../lib/commands';
@@ -80,6 +81,7 @@ export function TabletShell({ rail, children }: { rail: { page: Page; label: str
   const badge = (p: Page) => p === 'flashcards' && due > 0 && <span className="tt-badge">{due}</span>;
   const tools = (
     <div className="tt-tools">
+      {!side && <FocusPill place="tablet" />}
       <button className="tt-round" onClick={open} aria-label="Search">
         <Icon name="search" size={20} stroke={2} />
       </button>
@@ -113,6 +115,7 @@ export function TabletShell({ rail, children }: { rail: { page: Page; label: str
             </button>
           ))}
           <div className="flex1" />
+          <FocusPill place="tablet" />
           <button className={`tt-row ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')}>
             <Icon name="trash" size={20} stroke={1.9} />
             <span>Bin</span>

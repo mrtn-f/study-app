@@ -2,6 +2,7 @@
  * One lecture on one page (lib/lectures.ts): its slides and notes, its cards, its quiz, Claude's summary and exercises,
  * the pages that link to it, and what is still open. nav.studyId = any of its documents. Belongs to the Library.
  */
+import { startFocus } from '../components/FocusTimer';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import type { Item } from '../types';
 import { useStore } from '../store';
@@ -198,6 +199,3 @@ function LectureView({ l }: { l: Lecture }) {
     </div>
   );
 }
-// TODO(merge): from ../components/FocusTimer
-const startFocus = (_: { itemId?: string; title?: string }) => undefined;
-

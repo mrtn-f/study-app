@@ -20,6 +20,7 @@ import { pendingSession } from '../pages/Practise';
 import { Icon } from './Icon';
 import { REVEAL_EVENT, revealInNavigator } from '../lib/explorer';
 import { Navigator } from './Navigator';
+import { FocusPill } from './FocusTimer';
 import { MOD, useActionCtx, useSpotlight } from './Search';
 import { ContextMenu, type MenuItem } from './FolderPicker';
 import { openStudyOptions } from './StudyOptions';
@@ -62,6 +63,7 @@ export function SideShell({ children }: { children: ReactNode }) {
           <Sidebar onHide={() => setUi(SIDE_HIDDEN, '1')} />
         )}
         <main className="stage">{children}</main>
+        {hidden && <FocusPill place="float" />}
       </div>
     </OneSidebar.Provider>
   );
@@ -126,6 +128,7 @@ function Sidebar({ onHide }: { onHide: () => void }) {
         ))}
       </div>
       {on === 'pages' ? <Navigator key="pages" space="pages" embedded /> : on === 'flashcards' ? <CardTree setMenu={setMenu} /> : on === 'quizzes' ? <QuizTree /> : <Navigator key="library" embedded />}
+      <FocusPill place="side" />
       <div className="os-foot">
         <button className={`os-icon ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')} aria-label="Bin" title={`Bin: deleted things, kept 14 days  ${navKeyLabel('bin')}`}>
           <Icon name="trash" size={17} />

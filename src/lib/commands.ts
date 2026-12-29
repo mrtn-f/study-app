@@ -58,7 +58,9 @@ import { openPdfExport } from '../components/PdfExport';
 import { openSetAside } from '../components/SetAside';
 import { openExamDialog } from '../components/ExamDialog';
 import { lectureOf } from './lectures';
+import { focusRunning, startFocus, stopFocus } from '../components/FocusTimer';
 import { openStudyOptions } from '../components/StudyOptions';
+import { SPEAK_EVENT } from './speech';
 import { openCardExport } from '../components/CardExport';
 import { openHideParts } from '../components/HideParts';
 import { canShareFiles } from './notebookExport';
@@ -117,6 +119,9 @@ const pdfFocused = (c: ActionCtx) => {
   const id = focusedItem(c);
   return !!id && c.data.items.find((i) => i.id === id)?.kind === 'pdf';
 };
+
+/** the document open in front, for the focus timer */
+export const openDocumentId = (c: ActionCtx): string | undefined => linkTarget(c) || undefined;
 
 const focusedItem = (c: ActionCtx): string | undefined => {
   const { ws } = c.ws;
@@ -280,6 +285,8 @@ const themeActions: Action[] = THEMES.map((t) => ({
 
 export const ACTIONS: Action[] = [
   { id: 'review-edit-card', title: 'Edit the card in review', hint: 'While a flashcard review is open', icon: 'edit', keywords: 'flashcard edit current card fix typo', run: () => void window.dispatchEvent(new CustomEvent(EDIT_CARD_EVENT)) },
+  { id: 'card-read-aloud', title: 'Read the card aloud', hint: 'While a card with a recognised language is open (S)', icon: 'sound', keywords: 'speak voice pronounce listen chinese spanish text to speech audio', run: () => void window.dispatchEvent(new Event(SPEAK_EVENT)) },
+  { id: 'read-aloud-options', title: 'Read aloud and pinyin: options', hint: 'Which sides are spoken, the language, pinyin above Chinese', icon: 'sound', keywords: 'speak voice language pinyin chinese spanish review options', run: () => openStudyOptions('root') },
   { id: 'review-undo', title: 'Take back the last rating', hint: 'While a flashcard review is open: the card comes back as it was', icon: 'undo', keywords: 'undo wrong rating again hard good easy flashcard mistake', keys: '⌘Z', run: () => void window.dispatchEvent(new CustomEvent(UNDO_RATING_EVENT)) },
   {
     id: 'hide-parts',
@@ -1006,6 +1013,9 @@ export const ACTIONS: Action[] = [
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: navKeyLabel('library'), run: (c) => c.nav.go('library') },
   { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
+  { id: 'focus-start', title: 'Start focus timer', hint: '25 minutes on one lecture', icon: 'clock', keywords: 'pomodoro study time session concentrate clock countdown', run: () => startFocus() },
+  { id: 'focus-stop', title: 'Stop focus timer', icon: 'clock', keywords: 'pomodoro end quit timer', when: () => focusRunning(), run: () => stopFocus() },
+  { id: 'habit-counts', title: 'MyCalendar habit: count any studying, or only due cards', hint: 'What ticks the habit chosen in Settings', icon: 'check', keywords: 'habit tick streak quiz focus read reviews', when: (c) => !!c.data.settings.reviewHabitId, run: (c) => { const any = c.data.settings.habitCounts !== 'any'; c.update((d) => ({ ...d, settings: { ...d.settings, habitCounts: any ? 'any' : 'cards' } })); toast(any ? 'The habit counts when you studied anything' : 'The habit counts when every due card is done'); } },
   { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: navKeyLabel('flashcards'), run: (c) => c.nav.go('flashcards') },
   { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: navKeyLabel('quizzes'), run: (c) => c.nav.go('quizzes') },
   { id: 'go-settings', title: 'Open Settings', icon: 'settings', keywords: 'preferences options', keys: navKeyLabel('settings'), run: (c) => c.nav.go('settings') },

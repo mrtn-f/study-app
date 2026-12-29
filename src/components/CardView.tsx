@@ -16,6 +16,8 @@ import { resolveOption } from '../lib/studyOptions';
 import { audioMode, cardSounds, stripSounds } from '../lib/sounds';
 import { videoClick } from '../lib/videoPlayer';
 import { playSounds, soundClick, stopSounds, useSoundPlaying } from '../lib/audio';
+import { pickVoice, SPEAK_EVENT, speak, spoken, stopSpeaking, useSpeaking, useVoices } from '../lib/speech';
+import { useRuby } from '../lib/pinyin';
 
 export type Outcome = 'right' | 'wrong' | 'revealed';
 
@@ -41,8 +43,11 @@ interface Props {
   aside?: HTMLElement | null;
 }
 
-export function Md({ src, className, animate, onWiki, inline }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean }) {
-  const html = useMemo(() => renderMarkdown(src, { inline }), [src, inline]);
+export function Md({ src, className, animate, onWiki, inline, ruby }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean; ruby?: (html: string) => string }) {
+  const html = useMemo(() => {
+    const out = renderMarkdown(src, { inline });
+    return ruby ? ruby(out) : out;
+  }, [src, inline, ruby]);
   const click = (e: MouseEvent) => {
     if (soundClick(e) || videoClick(e)) return;
     const a = (e.target as HTMLElement).closest('a.wiki') as HTMLAnchorElement | null;
@@ -89,6 +94,8 @@ function useLargeWords(root: RefObject<HTMLDivElement | null>, on: boolean, deps
   }, [on, ...deps]);
 }
 
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 const shuffle = <T,>(a: T[], seed: string) => {
   // stable per card so a re-render doesn't reorder the options
   let h = 0;
@@ -122,7 +129,14 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
   // "Reveal" highlight style: an invisible cursor lights the highlights up as it reads through each new side
   const rootRef = useRef<HTMLDivElement>(null);
   const big = !!large && !compact && !card.hide && card.type === 'basic' && isShort(card.front) && isShort(card.back ?? '');
-  useLargeWords(rootRef, big, [card.front, card.back, done]);
+
+  // the set's read-aloud options: the device's voices and pinyin (lib/speech.ts, lib/pinyin.ts)
+  const { data } = useStore();
+  const [speakWhen, speakLang, pinyinWhen] = useMemo(() => (['speak', 'speakLang', 'pinyin'] as const).map((k) => resolveOption(data, card.deckId, k).value) as [string, string, string], [data, card.deckId]);
+  // not for Japanese: its characters are read differently
+  const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(`${card.front}${card.back ?? ''}`) || speakLang === 'ja-JP';
+  const ruby = useRuby(!japanese && (pinyinWhen === 'always' || (pinyinWhen === 'answer' && !!done)));
+  useLargeWords(rootRef, big, [card.front, card.back, done, ruby]);
   useHighlightSweep(rootRef, `${card.id}:${done ?? ''}`, !compact && !showAnswer);
 
   const finish = (o: Outcome) => {
@@ -173,6 +187,41 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
+  });
+
+  // spoken cards: only a side with a recognised language and a voice for it; a side with a recording keeps that
+  const voices = useVoices();
+  const speaking = useSpeaking();
+  const say = useMemo(() => {
+    if (speakWhen === 'off') return { front: null, back: null };
+    const of = (s: 'front' | 'back') => {
+      const p = spoken(card, s, speakLang);
+      return p && pickVoice(voices, p.lang) ? p : null;
+    };
+    return { front: of('front'), back: of('back') };
+  }, [card, speakLang, speakWhen, voices]);
+  // the button reads the side just turned up, else the question
+  const words = compact ? null : done ? (say.back ?? say.front) : say.front;
+  const readAloud = () => (speaking ? stopSpeaking() : words && speak(words.text, words.lang));
+  const auto1 = live && (done ? speakWhen === 'back' || speakWhen === 'both' : speakWhen === 'front' || speakWhen === 'both') ? (done ? say.back : say.front) : null;
+  useEffect(() => {
+    if (!auto1) return;
+    const t = window.setTimeout(() => speak(auto1.text, auto1.lang), 150);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.id, !!done, auto1?.text, auto1?.lang]);
+  // a turned or changed card, or leaving, ends what is being said
+  useEffect(() => () => void (live && stopSpeaking()), [card.id, !!done, live]);
+  useEffect(() => {
+    if (!words) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input,textarea,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      readAloud();
+    };
+    window.addEventListener('keydown', key);
+    window.addEventListener(SPEAK_EVENT, readAloud);
+    return () => (window.removeEventListener('keydown', key), window.removeEventListener(SPEAK_EVENT, readAloud));
   });
 
   const options = useMemo(() => (card.options ? shuffle(card.options.map((o, i) => ({ ...o, i })), card.id) : []), [card.id, card.options]);
@@ -226,8 +275,8 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
       {done && (card.type !== 'basic' || card.explanation) && (
         <div className={`cv-feedback ${done}`}>
           {card.type !== 'basic' && <b>{done === 'right' ? 'Correct!' : done === 'wrong' ? 'Not quite.' : 'Answer'}</b>}
-          {card.type !== 'basic' && card.back && <Md src={card.back} animate={animate} onWiki={onWiki} />}
-          {card.explanation && <Md className="cv-expl" src={card.explanation} animate={animate} onWiki={onWiki} />}
+          {card.type !== 'basic' && card.back && <Md src={card.back} animate={animate} onWiki={onWiki} ruby={ruby} />}
+          {card.explanation && <Md className="cv-expl" src={card.explanation} animate={animate} onWiki={onWiki} ruby={ruby} />}
         </div>
       )}
 
@@ -251,6 +300,12 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
             <span>{playing && sideSounds.includes(playing) ? 'Playing' : refused ? 'Play' : 'Replay'}</span>
           </button>
         )}
+        {words && (
+          <button className={`cv-audio cv-speak ${speaking ? 'playing' : ''}`} onClick={readAloud} title="Read aloud (S)" aria-label="Read aloud">
+            <Icon name="sound" size={15} />
+            <span>{speaking ? 'Stop' : 'Read'}</span>
+          </button>
+        )}
         {card.hint && !done && (
           <button className="cv-hint-btn" onClick={() => setHint(true)} disabled={hint}>
             {hint ? 'Hint' : 'Show hint'}
@@ -260,9 +315,9 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
       {hint && card.hint && (!done || aside) && <Md className="cv-hint" src={card.hint} />}
 
       {card.type === 'gap' ? (
-        <GapText card={card} animate={animate} done={done} onCheck={(ok) => finish(ok ? 'right' : 'wrong')} onReveal={() => finish('revealed')} onWiki={onWiki} />
+        <GapText card={card} ruby={ruby} animate={animate} done={done} onCheck={(ok) => finish(ok ? 'right' : 'wrong')} onReveal={() => finish('revealed')} onWiki={onWiki} />
       ) : (
-        (!!card.front || !card.hide) && <Md className="cv-front" src={card.front} animate={animate} onWiki={onWiki} />
+        (!!card.front || !card.hide) && <Md className="cv-front" src={card.front} animate={animate} onWiki={onWiki} ruby={ruby} />
       )}
       {card.hide && <HiddenPicture hide={card.hide} turned={!!done} small={compact} />}
 
@@ -272,7 +327,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
           <button className={`btn primary cv-reveal ${done ? 'gone' : ''}`} onClick={() => finish('revealed')} disabled={!!done}>
             Show answer <kbd>Space</kbd>
           </button>
-          <div className={`cv-answer ${done ? '' : 'gone'}`}>{done && !!card.back && <Md src={card.back} animate={animate} onWiki={onWiki} />}{slotSource && sourceRow}</div>
+          <div className={`cv-answer ${done ? '' : 'gone'}`}>{done && !!card.back && <Md src={card.back} animate={animate} onWiki={onWiki} ruby={ruby} />}{slotSource && sourceRow}</div>
         </div>
       )}
 
@@ -280,7 +335,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
         !card.hide &&
         (done ? (
           <div className="cv-answer">
-            <Md src={card.back || '_(no answer written)_'} animate={animate} onWiki={onWiki} />
+            <Md src={card.back || '_(no answer written)_'} animate={animate} onWiki={onWiki} ruby={ruby} />
           </div>
         ) : (
           <button className="btn primary cv-reveal" onClick={() => finish('revealed')}>
@@ -308,7 +363,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
               >
                 <span className="cv-key">{multi ? (sel || (done && o.correct) ? '✓' : '') : String.fromCharCode(65 + n)}</span>
                 {/* highlights in options would give the answer away: only after answering */}
-                <Md inline src={stripSounds(done ? o.text : o.text.replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1'))} animate={animate && !!done} onWiki={onWiki} />
+                <Md inline src={stripSounds(done ? o.text : o.text.replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1'))} animate={animate && !!done} onWiki={onWiki} ruby={ruby} />
               </button>
             );
           })}
@@ -356,7 +411,9 @@ function GapText({
   onCheck,
   onReveal,
   onWiki,
+  ruby,
 }: {
+  ruby?: (html: string) => string;
   card: Card;
   animate?: boolean;
   done: Outcome | null;
@@ -370,7 +427,10 @@ function GapText({
     let n = 0;
     return parts.map((p) => (typeof p === 'string' ? p : `GAPSLOT${n++}X`)).join('');
   }, [parts]);
-  const html = useMemo(() => renderMarkdown(src).replace(/GAPSLOT(\d+)X/g, '<span class="gap-slot" data-gap="$1"></span>'), [src]);
+  const html = useMemo(() => {
+    const out = renderMarkdown(src).replace(/GAPSLOT(\d+)X/g, '<span class="gap-slot" data-gap="$1"></span>');
+    return ruby ? ruby(out) : out;
+  }, [src, ruby]);
   const ref = useRef<HTMLDivElement>(null);
   const [slots, setSlots] = useState<HTMLElement[]>([]);
   const [vals, setVals] = useState<string[]>([]);
@@ -420,7 +480,7 @@ function GapText({
           done ? (
             <span className={`gap-done ${ok ? 'right' : 'wrong'}`}>
               {!ok && vals[i] && <s>{vals[i]}</s>}
-              <span>{ok ? vals[i] : g.answers[0]}</span>
+              {ruby ? <span dangerouslySetInnerHTML={{ __html: ruby(escapeHtml(ok ? vals[i] : g.answers[0])) }} /> : <span>{ok ? vals[i] : g.answers[0]}</span>}
             </span>
           ) : (
             <input

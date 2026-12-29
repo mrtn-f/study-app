@@ -26,7 +26,8 @@ import { SOFT, softOn, settingsFrom, themeOf } from '../src/lib/themes';
 import { HOMES, homeStyle } from '../src/lib/home';
 import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
-import { cardStats, statsText } from '../src/lib/cardStats';
+import { cardStats, focusText, statsText } from '../src/lib/cardStats';
+import { focusStats } from '../src/lib/focus';
 import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
 import { compareSchedules, testText } from '../src/lib/fsrs';
 import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
@@ -101,7 +102,7 @@ if missing) to flashcards_import_set, or move sets later with flashcards_organiz
 now can be made inactive (they stay out of "Review all"). The app's Flashcards page lists the sets that are due now on top,
 then the Active or the Inactive sets as piles with a wheel of the supersets beside them (pointing at one fans out what is
 inside; supersets mixing active and inactive sets are skipped there unless the page's Smart filter is off), so keep superset names short; a click on a set lays out its cards for editing. Its Stats button shows how reviewing
-goes; flashcards_stats gives you the same numbers (remembered, streak, stages, weakest sets, hardest cards): use it to
+goes; flashcards_stats gives you the same numbers (remembered, streak, stages, weakest sets, hardest cards, focus time): use it to
 answer "how am I doing?" and to decide which cards to rewrite or quiz on. Quizzes are shown
 by topic = the Library folder of their documents, so link quizzes to their documents. The Quizzes page has two views: Wheel
 (recommended, due next and unfinished quizzes on top, below them the folders) and Lectures (every document in lecture order,
@@ -109,7 +110,7 @@ filled up to the last score; dragging across several mixes them). Its recommenda
 names such as "Lecture 5", so keep the lecture number in quiz or document titles. quiz_read lists the questions that were
 wrong last time.
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
-aside cards forgotten too often, timing, the schedule) live on the Flashcards page in the app, for all sets and for each superset and
+aside cards forgotten too often, reading aloud and pinyin, timing, the schedule) live on the Flashcards page in the app, for all sets and for each superset and
 set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are
 budgets shared by everything below the level that sets them. A flashcard day starts at 3 am: cards due in days and the
 daily limits roll over then, not at midnight. library_search finds words inside notes, comments
@@ -310,7 +311,7 @@ const findDeck = (d: Dataset, ref: string) =>
 
 server.registerTool(
   'study_overview',
-  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive), quizzes (documents, last score) the notes on a ⌘1 … ⌘0 shortcut and the notes on the ⌘N sidebar.', inputSchema: {} },
+  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive), quizzes (documents, last score) the notes on a ⌘1 … ⌘0 shortcut, the notes on the ⌘N sidebar and the minutes studied with the focus timer.', inputSchema: {} },
   async () => {
     const d = readData();
     const folder = (id: string | null) => d.folders.find((f) => f.id === id)?.name ?? '—';
@@ -360,6 +361,8 @@ server.registerTool(
         ? `On (${sy.host}) · files on this Mac: ${{ local: 'all', recent: 'used in the last 30 days', cloud: 'only in the cloud' }[sy.storage]}${sy.storage === 'cloud' ? '' : ` (${sy.download} download)`} · ${sy.files.local} of ${sy.files.total} files here · other devices ${sy.crossDevice ? 'allowed' : 'not allowed'}${sy.lastError ? ` · problem: ${sy.lastError}` : ''}`
         : 'Off (everything only on this Mac)',
     );
+    if (d.settings.reviewHabitId) lines.push('', `A MyCalendar habit is ticked when ${d.settings.habitCounts === 'any' ? 'anything was studied that day (due cards done, a finished quiz, a lecture read or a focus round)' : 'every due card is done'} (Settings → MyCalendar).`);
+    if (d.focus?.length) lines.push('', '## Focus time (focus timer in the app; read-only)', focusText(focusStats(d)));
     lines.push('', '## Quizzes');
     if (!d.quizSets.length) lines.push('(none)');
     for (const z of d.quizSets) {
@@ -745,7 +748,7 @@ server.registerTool(
   'flashcards_review_options',
   {
     description:
-      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
+      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), reading cards aloud (speak, speakLang; a side with a recording keeps it) and pinyin over Chinese, and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
     inputSchema: {
       target: z.string().describe('"all" for all sets, a superset path / title / id, or a set title / id'),
       newPerDay: z.number().int().min(0).nullable().optional().describe('New cards per day'),
@@ -770,6 +773,9 @@ server.registerTool(
         .nullable()
         .optional()
         .describe('Gap texts: differences that still count as right (the whole list; [] = exactly as written). case = capital letters, accents, punct = punctuation / hyphens / spaces, numbers = thousands separators, articles = leading the / der / la, typos = one wrong letter in longer words'),
+      speak: z.enum(['button', 'front', 'back', 'both', 'off']).nullable().optional().describe('Reading cards aloud with the device\'s voices: with the button (default), by itself when a side appears, or never'),
+      speakLang: z.string().nullable().optional().describe('"auto" (default: from the writing; Latin writing only with clear signs) or a language code such as es-ES, fr-FR, zh-CN, ja-JP: set it for a set in Latin letters'),
+      pinyin: z.enum(['off', 'answer', 'always']).nullable().optional().describe('Pinyin above Chinese characters'),
       reset: z.boolean().optional(),
       today_only: z
         .boolean()

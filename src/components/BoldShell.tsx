@@ -17,6 +17,7 @@ import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL, shortName } from
 import { Icon } from './Icon';
 import { useOpenOnReveal } from '../lib/reveal';
 import { Liquid } from './Liquid';
+import { FocusPill } from './FocusTimer';
 import { Navigator } from './Navigator';
 import { MOD, useSpotlight } from './Search';
 import { ContextMenu } from './FolderPicker';
@@ -117,6 +118,7 @@ function Bar() {
             {on === 'pages' ? <Navigator key="pages" space="pages" embedded /> : on === 'flashcards' ? <CardTree setMenu={setMenu} /> : on === 'quizzes' ? <QuizTree /> : <Navigator key="library" embedded />}
           </div>
         </div>
+        <FocusPill place="bold" />
         <button className={`bs-row bs-low ${nav.page === 'settings' ? 'on' : ''}`} onClick={() => nav.go('settings')} title={`Settings  ${navKeyLabel('settings')}`}>
           <span className="bs-i">
             <Icon name="settings" size={18} />

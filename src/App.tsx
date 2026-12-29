@@ -60,6 +60,8 @@ import type { Design } from './types';
 import { THEMES, applyTheme, softOn, themeOf, withDesign } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 import { FindBar } from './components/FindBar';
+import { FocusHost, FocusPill } from './components/FocusTimer';
+import { HabitTick } from './components/HabitTick';
 import { BacklinksHost } from './components/Backlinks';
 // last, so the layouts of designs B and C come after the pages' own styles
 import './styles/ribbed.css';
@@ -98,6 +100,8 @@ export function App() {
         <ClaudeWishes />
         <WriterHost />
         <LibraryAskHost />
+        <FocusHost />
+        <HabitTick />
         <PictureMenuHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
       </SpotlightProvider>
@@ -244,6 +248,7 @@ function Rail() {
         </button>
       ))}
       <div className="flex1" />
+      <FocusPill place="rail" />
       <SearchButton className="rb rb-search" />
       <button className={`rb ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')} title={`Deleted things, kept 14 days  ${navKeyLabel('bin')}`}>
         <Icon name="trash" size={20} stroke={2} />

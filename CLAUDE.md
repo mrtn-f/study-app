@@ -65,6 +65,8 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `components/Liquid.tsx`, `styles/ribbed.css` |
 | Exam plan (page, line on Home, window to plan one) | `src/pages/Exam.tsx`, `components/ExamDialog.tsx` (`openExamDialog`, `useCalendarExams`), `lib/examPlan.ts` (pure: portions, forecast, review scopes `x:` / `l:`), `styles/exam.css`, `lib/demoExam.ts`, `mcp/study.ts`, exams from MyCalendar: `server/calendar.ts` |
 | Lecture page (documents, cards, quiz, summary, still open) | `src/pages/Lecture.tsx`, `lib/lectures.ts` (pure: which documents are one lecture, known cards, read), `styles/exam.css`; open with `nav.openStudy('lecture', itemId)` |
+| Focus timer (pill in every frame's bar, stats, MyCalendar write) | `components/FocusTimer.tsx`, `lib/focus.ts` (pure), `styles/focus.css`, `syncFocus` in `server/calendar.ts` |
+| MyCalendar habit (what earns it, the one place that ticks) | `lib/habit.ts` (pure), `components/HabitTick.tsx` |
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/LibraryRecent.tsx`, `lib/homePrefs.ts` (Recent + Notes page prefs), `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` (+ `FileShapes.tsx`, `styles/shapes.css`: folders and pages in its icon / preview views) + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
 | Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/tabOrder.ts`, `lib/windowUi.ts` (what each window keeps for itself) |
 | Share button + document menu of Library documents, Export… (one window per kind) | `components/DocButtons.tsx`, `DocMenu.tsx`, `notes/ShareMenu.tsx`, `openExport.ts`, `lib/reveal.ts` (Show in navigator) |
@@ -127,6 +129,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Anki import / export | `lib/anki.ts`, `lib/apkg.ts`, `mcp/anki.ts`, `components/AnkiLayout.tsx`, `CardExport.tsx`, `lib/ankiAudio.ts` |
 | Picture cards (hidden parts of a picture) | `lib/hideParts.ts` (pure, also connector), `components/HideParts.tsx` (window, `openHideParts`), `HiddenPicture.tsx`, `styles/hide.css`, `server/labels.ts` (read the labels) |
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
+| Cards read aloud, pinyin | `lib/speech.ts` (words, language, voice; pure + playing), `lib/pinyin.ts`, `CardView.tsx`, `components/StudyOptions.tsx` |
 | Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
 | SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/fsrs.ts` (newer schedule + test on own ratings), `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |

@@ -41,6 +41,7 @@ import { Icon } from './Icon';
 import { toast } from './Toast';
 import { audioMode } from '../lib/sounds';
 import { restoreSoundsFromFile } from '../lib/ankiAudio';
+import { langName, pickVoice, readable, sideWords, SPEECH_LANGS, useVoices } from '../lib/speech';
 import { pickFiles } from '../lib/notebook';
 import { ankiLayouts } from './AnkiLayout';
 import { confirmDialog } from './Confirm';
@@ -74,6 +75,7 @@ type Choice<V extends string> = { v: V; label: string };
 function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; onOwner: (o: OptionsOwner) => void; onClose: () => void }) {
   const { data, update } = useStore();
   const [advanced, setAdvanced] = useState(openTiming);
+  const voices = useVoices();
   /** daily limits: change the usual ones or only today's */
   const [limitScope, setLimitScope] = useState<'general' | 'today'>('general');
   const exists = owner === 'root' || (owner.startsWith('g:') ? data.deckGroups.some((g) => g.id === owner.slice(2)) : data.decks.some((k) => k.id === owner));
@@ -241,6 +243,15 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
   };
   const todaySet = today.newPerDay !== undefined || today.reviewsPerDay !== undefined;
 
+  // the languages these cards are read in, and those without a voice here
+  const lang = resolveOption(data, owner, 'speakLang').value;
+  const scopeDecks = isRoot ? null : new Set(owner.startsWith('g:') ? decksInGroup(data, owner.slice(2)).map((k) => k.id) : [owner]);
+  const langs =
+    lang !== 'auto'
+      ? [lang]
+      : [...new Set(data.cards.filter((c) => !scopeDecks || scopeDecks.has(c.deckId)).flatMap((c) => (['front', 'back'] as const).flatMap((s) => readable(sideWords(c, s))?.lang ?? [])))];
+  const silent = resolveOption(data, owner, 'speak').value === 'off' ? [] : langs.filter((l) => !pickVoice(voices, l));
+
   const types = resolveOption(data, owner, 'types');
   const typesMine = own.types !== undefined;
   const typeOn = new Set(types.value);
@@ -399,6 +410,50 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
             )}
           </>,
           num('leechLapses', { min: 0, max: 99, unit: 'lapses' }),
+        )}
+
+        <h3 className="so-sec">Read aloud</h3>
+        {row(
+          'speak',
+          'Read cards aloud',
+          <>
+            The device’s own voices (button or S).
+            {silent.length > 0 && (
+              <span className="so-voice">
+                No {silent.map(langName).join(' or ')} voice on this device. Get one in System Settings → Accessibility → Spoken Content.
+              </span>
+            )}
+          </>,
+          seg('speak', [
+            { v: 'button', label: 'Button' },
+            { v: 'front', label: 'Front' },
+            { v: 'back', label: 'Back' },
+            { v: 'both', label: 'Both' },
+            { v: 'off', label: 'Off' },
+          ]),
+        )}
+        {row(
+          'speakLang',
+          'Language',
+          'Automatic goes by the writing. Choose one for a set in Latin letters.',
+          <select className="so-lang" aria-label="speakLang" value={lang} onChange={(e) => set({ speakLang: e.target.value })}>
+            <option value="auto">Automatic</option>
+            {SPEECH_LANGS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>,
+        )}
+        {row(
+          'pinyin',
+          'Pinyin',
+          'Above Chinese characters.',
+          seg('pinyin', [
+            { v: 'off', label: 'Never' },
+            { v: 'answer', label: 'With the answer' },
+            { v: 'always', label: 'Always' },
+          ]),
         )}
 
         <button className={`so-more ${advanced ? 'open' : ''}`} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>

@@ -1,0 +1,37 @@
+/* the focus timer (components/FocusTimer.tsx): the pill in each frame's bar, and its small window */
+.focus-pill { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 5px 12px; border-radius: 12px; background: var(--btn-bg); color: var(--text); font-size: 13px; white-space: nowrap; }
+.focus-pill b { font-variant-numeric: tabular-nums; font-weight: 650; }
+.focus-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.focus-pill.paused b { opacity: 0.55; }
+.focus-pill.done { box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+.fp-rail { flex-direction: column; gap: 1px; width: 70px; padding: 8px 4px; }
+.fp-rail span { max-width: 100%; font-size: 11px; }
+.fp-bold { position: relative; justify-content: flex-start; width: 100%; height: 42px; padding: 0; gap: 0; margin-bottom: 6px; }
+.fp-bold > svg { width: 52px; flex: none; }
+.fp-bold b { margin-right: 8px; }
+.bs:not(.open) .fp-bold > svg, .bs:not(.open) .fp-bold span { display: none; }
+.bs:not(.open) .fp-bold b { width: 52px; margin: 0; text-align: center; font-size: 12px; }
+.fp-side { justify-content: flex-start; margin: 8px 10px 0; }
+.fp-float { position: absolute; left: 12px; bottom: 10px; z-index: 40; max-width: 260px; }
+.shell.ribbed.side-off:has(.fp-float) .stage { padding-bottom: 50px; }
+.fp-tablet { max-width: 200px; height: 40px; border-radius: 20px; }
+.tt-side > .fp-tablet { justify-content: flex-start; max-width: none; margin-bottom: 6px; border-radius: 12px; }
+.fp-phone { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); max-width: calc(100% - 24px); border-radius: 18px; background: var(--panel-solid); box-shadow: inset 0 0 0 1px var(--line-strong), 0 10px 24px -12px #000b; }
+.shell.phone:has(.fp-phone) .stage { padding-bottom: calc(122px + env(safe-area-inset-bottom)); }
+
+.fc-wrap { position: fixed; inset: 0; z-index: 8400; pointer-events: none; }
+.fc-wrap.centred { display: grid; place-items: center; padding: 16px; background: #0a081455; pointer-events: auto; }
+.focus-card { position: fixed; pointer-events: auto; box-sizing: border-box; width: 280px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: var(--panel-solid); color: var(--text); box-shadow: 0 18px 50px -12px #0009, 0 0 0 1px var(--line-strong); }
+.fc-wrap.centred .focus-card { position: static; }
+.focus-card p { margin: 0; overflow-wrap: anywhere; color: var(--muted); }
+.focus-card .fc-done { color: var(--text); font-weight: 600; }
+.fc-time { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; text-align: center; }
+.fc-time + p { text-align: center; margin-top: -6px; }
+.fc-row { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.focus-card .seg-pick { display: flex; }
+.focus-card .seg-pick > * { flex: 1; min-width: 0; }
+.focus-card .seg-pick input { width: 56px; padding: 0; min-width: 0; font-size: 13px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: center; }
+.focus-card .seg-pick input.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.focus-card select { width: 100%; }
+@media (pointer: coarse) { .focus-pill { min-height: 40px; } .focus-card :is(.btn, .seg-pick > *, select, .icon-btn) { min-height: 40px; } }

@@ -249,6 +249,15 @@ export function sanitizeOptions(o: Partial<Record<StudyKey, unknown>>): Partial<
       case 'leechLapses':
         out[k] = num(v, 0, 99);
         break;
+      case 'speak':
+        if (['button', 'front', 'back', 'both', 'off'].includes(v as string)) out[k] = v;
+        break;
+      case 'speakLang':
+        if (typeof v === 'string' && (v === 'auto' || /^[a-z]{2}-[A-Z]{2}$/.test(v))) out[k] = v;
+        break;
+      case 'pinyin':
+        if (v === 'off' || v === 'answer' || v === 'always') out[k] = v;
+        break;
       case 'newOrder':
         if (v === 'added' || v === 'random') out[k] = v;
         break;
@@ -446,6 +455,9 @@ export function optionsSummary(d: Dataset, owner: OptionsOwner): string {
   if (own.reviewOrder && own.reviewOrder !== 'due') bits.push(`${own.reviewOrder === 'set' ? 'set by set' : own.reviewOrder}`);
   if (own.direction && own.direction !== 'front') bits.push(own.direction === 'back' ? 'back → front' : 'both ways');
   if (own.types && own.types.length < 4) bits.push(`only ${own.types.join(', ')}`);
+  if (own.speak) bits.push({ button: 'read aloud on request', front: 'front read aloud', back: 'back read aloud', both: 'read aloud', off: 'never read aloud' }[own.speak]);
+  if (own.speakLang && own.speakLang !== 'auto') bits.push(`spoken as ${own.speakLang}`);
+  if (own.pinyin && own.pinyin !== 'off') bits.push(own.pinyin === 'always' ? 'pinyin' : 'pinyin with the answer');
   if (own.method) bits.push(own.method === 'fsrs' ? 'newer schedule (FSRS)' : 'present schedule');
   const sched = (['againMinutes', 'hardMinutes', 'graduatingDays', 'easyDays', 'maxDays', 'intervalPercent', 'spread', 'keepPercent', 'leechLapses', 'newMix'] as StudyKey[]).filter(
     (k) => own[k] !== undefined,
