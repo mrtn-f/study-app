@@ -50,7 +50,8 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Earlier versions of a note (per device, not synced; taken wherever the data file is written) | `lib/versions.ts` (pure: when kept, thinning, changes), `server/versions.ts`, `native/versions.ts`, `lib/versionsApi.ts` + `versionsClient.ts`, `demoVersions.ts`, `components/Versions.tsx`, `styles/versions.css`, `mcp/versions.ts` |
 | Bin (documents, folders, sets, quizzes) | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx`, `DataTrouble.tsx` (data file can't be read), `src/native/copies.ts` (iPad copies) |
-| MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
+| MyCalendar link (own Settings tab, slides to set it up; today, courses, exams, habits) | `components/CalendarSetup.tsx`, `server/calendar.ts` (`linkOn`), `src/lib/useCalendar.ts` |
+| Slides, one question each (used by every setup) | `components/Slides.tsx`, `styles/slides.css` |
 | Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
 | Electron | `electron/main.ts`, `electron/preload.ts` (unsaved → closing waits), `electron/appIcon.ts` |
 | Widget "Cards due" + daily reminder (iPhone, iPad) | `lib/widget.ts` (pure: cards per day), `src/native/widget.tsx`, `ios/App/App/WidgetBridge.swift`, `ios/App/Widget/CardsDueWidget.swift` (WidgetKit target `MyStudyWidget`), Settings → Flashcards → Daily reminder |
@@ -60,9 +61,11 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 | Feature | Files |
 |---|---|
-| Home (three layouts for every design, previews in Settings) | `src/pages/Home.tsx`, `lib/home.ts` (pure), `styles/home.css`, `components/PagePreview.tsx` |
+| Home (three layouts for every design + "Your term" for projects, previews in Settings) | `src/pages/Home.tsx`, `lib/home.ts` (pure), `styles/home.css`, `components/PagePreview.tsx` |
 | Design B · Bold (one bar that collapses, fat type, accents / metal) | `components/BoldShell.tsx`, `lib/bold.ts`, `components/KindWord.tsx`, `Liquid.tsx`, `styles/bold.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `components/Liquid.tsx`, `styles/ribbed.css` |
+| Study projects: rules | `lib/projects.ts` (pure: lectures, dates, placing documents, asking Claude, `settle`), `lib/projectPlan.ts` (pure: catch-up, today, week, due, term line), `lib/demoProjects.ts`, `mcp/projects.ts` |
+| Study projects: screens | `components/ProjectWizard.tsx` (new / edit, `openProjectWizard`), `ProjectHost.tsx` (keeps them in step, asks for slides, catch-up window), `Term.tsx` (Home), `ProjectSteps.tsx` (plan card), `src/pages/Project.tsx`, `styles/projects.css`, `lib/projectBus.ts` (events), `lib/projectFiles.ts` (upload), `lib/projectJobs.ts` (cards written by Claude) |
 | Exam plan (page, line on Home, window to plan one) | `src/pages/Exam.tsx`, `components/ExamDialog.tsx` (`openExamDialog`, `useCalendarExams`), `lib/examPlan.ts` (pure: portions, forecast, review scopes `x:` / `l:`), `styles/exam.css`, `lib/demoExam.ts`, `mcp/study.ts`, exams from MyCalendar: `server/calendar.ts` |
 | Lecture page (documents, cards, quiz, summary, still open) | `src/pages/Lecture.tsx`, `lib/lectures.ts` (pure: which documents are one lecture, known cards, read), `styles/exam.css`; open with `nav.openStudy('lecture', itemId)` |
 | Focus timer (pill in every frame's bar, stats, MyCalendar write) | `components/FocusTimer.tsx`, `lib/focus.ts` (pure), `styles/focus.css`, `syncFocus` in `server/calendar.ts` |

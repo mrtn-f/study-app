@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type CalendarToday } from './api';
+import type { CalendarCourse } from './projects';
 
 /** MyCalendar's appointments and habits for today (refreshed every 5 minutes) */
 export function useCalendarToday() {
@@ -18,6 +19,21 @@ export function useCalendarToday() {
     };
   }, []);
   return cal;
+}
+
+/** the same while the link is being set up, whatever is turned off (Settings → MyCalendar) */
+export function useCalendarSetup() {
+  const [found, setFound] = useState<{ cal: CalendarToday; courses: CalendarCourse[]; semesterEnd?: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const none: CalendarToday = { connected: false, events: [], habits: [] };
+    void Promise.all([
+      api<CalendarToday>('/api/calendar/today?setup=1').catch(() => none),
+      api<{ courses: CalendarCourse[]; semesterEnd?: string }>('/api/calendar/courses?setup=1').catch(() => ({ courses: [] })),
+    ]).then(([cal, c]) => alive && setFound({ cal, ...c }));
+    return () => void (alive = false);
+  }, []);
+  return found;
 }
 
 export const fmtTime = (iso: string | number) => {

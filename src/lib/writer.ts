@@ -3,7 +3,7 @@
  * numbered places (a section of a note, a page of a PDF); it cites the numbers as [src 3], and the links are made here,
  * so a number that doesn't exist gives no link. Pure (tests/writer.test.ts).
  */
-import type { Dataset, Item } from '../types';
+import type { Dataset, Item, MadeKind } from '../types';
 import { headingsOf } from './ids';
 import { linkText } from './links';
 import { safeMarkdown } from './modelText';
@@ -12,8 +12,8 @@ import { lectureOf } from './lectures';
 import { commonFolder } from './quizzes';
 import { binEntries } from './explorer';
 
-export type MadeKind = NonNullable<Item['made']>['kind'];
-export const KIND_NAME: Record<MadeKind, string> = { summary: 'Summary', exercises: 'Exercises' };
+export type { MadeKind };
+export const KIND_NAME: Record<MadeKind, string> = { summary: 'Summary', exercises: 'Exercises', review: 'Review' };
 
 export interface Place {
   n: number;
@@ -108,6 +108,21 @@ export function buildSummary(raw: string, places: Place[]): { content: string; f
   const content = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   if (!content) throw new Error('Claude sent no summary.');
   return { content: content + '\n', foldLocks: [] };
+}
+
+/** a lecture review: like a summary, with the solutions of its exercises folded away */
+export function buildReview(raw: string, places: Place[]): { content: string; foldLocks: string[] } {
+  const { content } = buildSummary(raw, places);
+  const seen = new Map<string, number>();
+  const foldLocks: string[] = [];
+  // the keys of HeadingFolds: level, words, and which one of the same name it is
+  for (const h of headingsOf(content)) {
+    const k = `H${h.level}:${h.text}`;
+    const n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    if (h.level > 2 && /^(solution|lösung|solución|solution\b)/i.test(h.text)) foldLocks.push(`${k}:${n}`);
+  }
+  return { content, foldLocks };
 }
 
 const word = (s: string, or: string) => s.replace(/[^\p{L}\p{N} .:-]/gu, '').trim().slice(0, 40) || or;

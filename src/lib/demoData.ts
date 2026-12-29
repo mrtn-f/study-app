@@ -5,6 +5,7 @@
  * browser preview build (`npm run build:demo`, src/demo.ts). Files uploaded while demo mode is on stay in memory too.
  */
 import { demoExam } from './demoExam';
+import { demoProjects } from './demoProjects';
 import { ensureGroupPath } from './supersets';
 import { seedDataset } from './seed';
 import { parseCardMarkdown } from './cardFormat';
@@ -453,11 +454,12 @@ export function demoDataset(): Dataset {
     return { ...at.d, decks: [...at.d.decks, { ...more.deck, inactive }], cards: [...at.d.cards, ...more.cards.map((c) => ({ ...c, ...later }))] };
   };
   const full = MORE_SETS.reduce((d, [path, title, qa]) => add(d, path, title, qa), demoExam(demoQuizzes(out, la.id, now), la.id, now));
-  return SCALE_SETS.reduce((d, [path, n, inactive]) => {
+  const scaled = SCALE_SETS.reduce((d, [path, n, inactive]) => {
     const name = path.split(' / ').pop()!;
     for (let i = 1; i <= n; i++) d = add(d, path, name.length < 10 ? `${name}, set ${i}` : `Set ${i}`, i % 4 ? [['Placeholder', 'Placeholder']] : [], inactive);
     return d;
   }, full);
+  return demoProjects(scaled, { la: la.id, bio: bio.id }, now);
 }
 
 /* ------------------------------------------------------------------ a note with pictures (inline + a gallery) */

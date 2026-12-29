@@ -3,6 +3,7 @@
  * static page. Data stays in this browser (localStorage when allowed), files in memory, Claude is not available.
  * Never part of the normal build. The sample library itself is in src/lib/demoData.ts.
  */
+import { demoCourses } from './lib/demoProjects';
 import { demoDataset, files, SAMPLE_PDFS } from './lib/demoData';
 import { todayKey } from './lib/ids';
 import { demoKeepState, demoVersionList } from './lib/demoVersions';
@@ -74,6 +75,8 @@ function sampleQuiz(docs0: { title: string; text: string }[], context: { name: s
 /** summary / exercises in the browser preview: it names the first places of the material, so the links work */
 function sampleWrite(b: { kind?: string; count?: number; material?: string }): string {
   const places = [...String(b.material ?? '').matchAll(/^\[src (\d+)\] (.+)$/gm)].map((m) => ({ n: m[1], name: m[2] }));
+  if (b.kind === 'review')
+    return `${places.slice(0, 5).map((p) => `## ${p.name.replace(/^.*[›>] /, '')}\n**Main goal:** what this part wants to show, in one sentence (sample from the browser preview). [src ${p.n}]\n\n**What it is for:** the purpose in simple words, with an analogy where it helps. [src ${p.n}]`).join('\n\n')}\n\n## Summary\nThe whole lecture once more in a few lines. [src ${places[0]?.n ?? 1}]\n\n## Exercises\n### Exercise 1\nApply the main idea to an example of your own. [src ${places[0]?.n ?? 1}]\n### Solution\nA sample solution: in the app, Claude works it out step by step.`;
   if (b.kind === 'exercises')
     return Array.from({ length: Math.min(b.count ?? 3, places.length || 1) }, (_, i) => {
       const p = places[i] ?? { n: '1', name: 'the document' };
@@ -82,8 +85,14 @@ function sampleWrite(b: { kind?: string; count?: number; material?: string }): s
   return `## Main points\n${places.slice(0, 6).map((p) => `- Sample point about “${p.name}” (browser preview) [src ${p.n}]`).join('\n')}`;
 }
 
+/** cards of a lecture in the browser preview: one per page */
+function sampleCards(text: string): string {
+  const pages = [...text.matchAll(/^\[page (\d+)\]\n(.+)$/gm)].slice(0, 8);
+  return `---\ndeck: Sample\n---\n\n${(pages.length ? pages : [['', '1', 'this lecture']]).map((m) => `## Q: What is page ${m[1]} about?\nA: ==${m[2].replace(/[=[\]{}|]/g, '').split(/\s+/).slice(0, 8).join(' ')}== (sample card from the browser preview)\n@source [[#p${m[1]}]]`).join('\n\n')}\n`;
+}
+
 /* ---------------------------------------------------------------- fake API */
-export const DEMO_DATA = 'mystudy-demo/data-v6';
+export const DEMO_DATA = 'mystudy-demo/data-v7';
 /** the build that made the stored data (its script has a hashed name): a newer preview loads its own sample data, keeping the settings */
 const LS_BUILD = 'mystudy-demo/build';
 const BUILD = import.meta.url.split('/').pop()!.split('?')[0];
@@ -186,10 +195,16 @@ if (DEMO) {
     }
     if (path === '/api/calendar/today') return reply(today());
     if (path === '/api/calendar/exams') return reply({ connected: true, exams: demoExams() });
+    if (path === '/api/calendar/courses') return reply({ connected: true, courses: demoCourses() });
     if (path === '/api/calendar/uni') return reply({ connected: false, tasks: [] });
     if (path === '/api/calendar/tick') return reply({ ok: true });
     if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);
-    if (path === '/api/claude/tailor') return reply({ error: NO_CLAUDE.reason }, 502);
+    if (path === '/api/claude/tailor') {
+      // only for study projects; the workshop says that Claude is missing here
+      if (!body?.generate || !body?.pages) return reply({ error: NO_CLAUDE.reason }, 502);
+      await new Promise((r) => setTimeout(r, 2200));
+      return reply({ markdown: sampleCards(String(body.text ?? '')) });
+    }
     if (path === '/api/claude/ask') {
       await new Promise((r) => setTimeout(r, 4200));
       return reply({ answer: sampleAnswer(body ?? {}) });

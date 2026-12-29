@@ -12,7 +12,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { readData, update } from '../server/store';
 import { listBackups } from '../server/backup';
-import type { Dataset, Item } from '../src/types';
+import type { Dataset, Item, MadeKind, ProjectMake } from '../src/types';
 import { cardFace, parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
 import { askLine } from '../src/lib/asks';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
@@ -53,6 +53,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
 import { examSet, examText, lectureText } from './study';
+import { projectLecture, projectSet, projectText } from './projects';
+import { MAKES } from '../src/lib/projects';
+import { habitLinks, ruleText } from '../src/lib/habit';
 import { sortPinned } from '../src/lib/notes';
 import { fetchCloudFile, syncStatus } from '../server/sync';
 import { binList, binMove, binRestore, commentsChange, libFolder, libraryOrganize, notesBulk, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, placePictures, quizDelete, quizRead, quizUpdate, reviewNote, supersetManage, TEMP_LABELS, uniChange, type Out, type Picture } from './tools';
@@ -268,6 +271,12 @@ Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a t
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
 
+Study projects (Home, New project): one per course, on a Library folder, with its lectures and exercises in order. Dates
+follow courses of MyCalendar's uni tab or are typed in. For each lecture with documents the open Mac app has Claude write
+what the project asks for (review, cards, quiz, exercises, summary); a lecture review follows the project's own prompt. Don't
+write those yourself while project_plan says they are waiting. A lecture is worked through once it was read and all its cards were
+seen. Catch-up mode spreads everything open until a day. project_plan shows the projects, today, the week and what is due;
+project_set makes or changes one; project_lecture adds documents, tasks, ticks a lecture or asks for one text again.
 Exam plan (Home, New → Exam plan): an exam has a day (taken from MyCalendar, or typed), the Library folders it covers and
 days off; the app works out a portion for every day (due and new cards, the quiz of the weakest read lecture, the next
 lecture to read) and spreads what was missed. exam_plan reads it, exam_set makes or changes one. Documents with the same
@@ -352,8 +361,9 @@ server.registerTool(
     }
     const rootOpts = optionsSummary(d, 'root');
     lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
+    if (d.projects?.length) lines.push('', '## Study projects (project_plan shows lectures and the plan)', ...d.projects.map((p) => `- ${p.title} (${p.id}) · folder ${folder(p.folderId)} · ${p.sessions.length} lectures and exercises${p.catchUp ? ` · catching up until ${p.catchUp.until}` : ''}${p.paused ? ' · paused' : ''}`));
     if (d.exams?.length) lines.push('', '## Exams (exam_plan shows the plan)', ...d.exams.map((x) => `- ${x.title} (${x.id}) · ${x.date}`));
-    if (d.wishes?.length) lines.push('', '## Asked on the iPad / iPhone, waiting for Claude in the open Mac app', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : w.write ? `"${w.write.title}"` : w.library ? `question about the library "${w.library.question}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
+    if (d.wishes?.length) lines.push('', '## Waiting for Claude in the open Mac app (asked on the iPad / iPhone, or by a study project)', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : w.write ? `"${w.write.title}"` : w.cards ? `cards "${w.cards.title}"` : w.library ? `question about the library "${w.library.question}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
     const sy = syncStatus();
     lines.push(
       '',
@@ -362,7 +372,9 @@ server.registerTool(
         ? `On (${sy.host}) · files on this Mac: ${{ local: 'all', recent: 'used in the last 30 days', cloud: 'only in the cloud' }[sy.storage]}${sy.storage === 'cloud' ? '' : ` (${sy.download} download)`} · ${sy.files.local} of ${sy.files.total} files here · other devices ${sy.crossDevice ? 'allowed' : 'not allowed'}${sy.lastError ? ` · problem: ${sy.lastError}` : ''}`
         : 'Off (everything only on this Mac)',
     );
-    if (d.settings.reviewHabitId) lines.push('', `A MyCalendar habit is ticked when ${d.settings.habitCounts === 'any' ? 'anything was studied that day (due cards done, a finished quiz, a lecture read or a focus round)' : 'every due card is done'} (Settings → MyCalendar).`);
+    const habits = habitLinks(d.settings);
+    if (habits.length) lines.push('', `MyCalendar habits ticked by MyStudy (Settings → MyCalendar): ${habits.map((h) => `${h.habitId} when ${ruleText(d, h)}`).join('; ')}.`);
+    if (d.settings.calendarLink === false) lines.push('', 'The link to MyCalendar is turned off in Settings → MyCalendar.');
     if (d.focus?.length) lines.push('', '## Focus time (focus timer in the app; read-only)', focusText(focusStats(d)));
     lines.push('', '## Quizzes');
     if (!d.quizSets.length) lines.push('(none)');
@@ -395,7 +407,7 @@ server.registerTool(
     lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
     // look: design (layout) and colour theme are separate settings (Settings → Design, src/lib/themes.ts)
     const look = settingsFrom(d.settings, d.settings);
-    lines.push(`Look: design ${look.design === 'ribbed' ? 'C · Ribbed Glass' : look.design === 'bold' ? 'B · Bold' : 'A · Rail'} · Home ${HOMES.find((h) => h.id === homeStyle(look))!.name} · colour theme ${themeOf(look).name}${softOn(themeOf(look).id, look.ui) ? ` (${SOFT[themeOf(look).id].label})` : ''} (the user changes these in Settings → Design)`);
+    lines.push(`Look: design ${look.design === 'ribbed' ? 'C · Ribbed Glass' : look.design === 'bold' ? 'B · Bold' : 'A · Rail'} · Home ${HOMES.find((h) => h.id === homeStyle(look, d.projects))!.name} · colour theme ${themeOf(look).name}${softOn(themeOf(look).id, look.ui) ? ` (${SOFT[themeOf(look).id].label})` : ''} (the user changes these in Settings → Design)`);
     // Settings → App logo (src/lib/logos.ts ids; none = 'mu-calm', the default; 'classic' = the old book tile)
     lines.push(`App logo: ${d.settings.ui?.['app.logo'] || 'mu-calm'} (changed in Settings → App logo, not from here)`);
     lines.push('', 'Notes have earlier versions kept on this Mac (notes_versions, notes_version_read, notes_version_restore).');
@@ -548,7 +560,7 @@ server.registerTool(
       folder: z.string().optional().describe('Library folder: a path like "Uni / Masters / Algebra" (created if missing) or the name of an existing folder; ignored for Pages'),
       space: z.enum(['library', 'pages']).optional().describe('library (default) = course material; pages = a quick note in the Pages section'),
       made: z
-        .object({ kind: z.enum(['summary', 'exercises']), from: z.array(z.string()).min(1).describe('Titles or ids of the documents it was written from') })
+        .object({ kind: z.enum(['summary', 'exercises', 'review']), from: z.array(z.string()).min(1).describe('Titles or ids of the documents it was written from') })
         .optional()
         .describe('Set when the note is a summary or exercises you wrote from documents. For exercises put each solution under a "### Solution" heading: those start folded.'),
     },
@@ -570,7 +582,7 @@ server.registerTool(
 );
 
 /** Item.made, and the solutions of exercises folded */
-function madeFields(d: Dataset, m: { kind: 'summary' | 'exercises'; from: string[] }, md: string): Partial<Item> {
+function madeFields(d: Dataset, m: { kind: MadeKind; from: string[] }, md: string): Partial<Item> {
   const from = m.from.map((s) => findItem(d, s)?.id).filter((x): x is string => !!x);
   const seen = new Map<string, number>();
   const locks = headingsOf(md)
@@ -1282,7 +1294,7 @@ server.registerTool(
 
 /** MyCalendar's uni tasks as they are now; what was reviewed here is checked off there */
 const withUni = (d: Dataset) => {
-  const r = syncUniTasks(d.items);
+  const r = syncUniTasks(d);
   return { d: r ? pullUni(d, r.tasks) : d, ticked: r?.ticked ?? [], connected: !!r };
 };
 
@@ -1307,6 +1319,46 @@ server.registerTool(
       return { d: after.d, msg: `${r.msg}${after.ticked.length ? ` Checked off in MyCalendar: ${after.ticked.join(', ')}.` : ''}` };
     });
   },
+);
+
+const makeKinds = z.array(z.enum(MAKES.map((m) => m.id) as [ProjectMake, ...ProjectMake[]]));
+server.registerTool(
+  'project_plan',
+  { description: 'Read the study projects (one per course): how far each is, the plan for today and the week, and what is due. With "project": its lectures and exercises with documents and state, its prompt for lecture reviews, and its plan.', inputSchema: { project: z.string().optional().describe('Title or id') } },
+  async (a) => text(projectText(readData(), a.project)),
+);
+server.registerTool(
+  'project_set',
+  {
+    description: 'Make a study project for a course, or change one (pass "project"). Dates and the exam are added in the app. Deleting is done by the user in the app.',
+    inputSchema: {
+      project: z.string().optional().describe('Title or id of the project to change; leave out for a new one'),
+      title: z.string().optional(),
+      folder: z.string().optional().describe('New project: the Library folder its documents are in; left out = a new one'),
+      make: makeKinds.optional().describe('What is written for every lecture; replaces the present choice'),
+      auto: z.boolean().optional().describe('Written by itself when a lecture gets its documents (default true)'),
+      review_prompt: z.string().optional().describe('How lecture reviews are written; "" = the default'),
+      about: z.string().optional().describe('What Claude should know about the course'),
+      catch_up_until: z.string().optional().describe('YYYY-MM-DD: spread everything open until this day; "" turns it off'),
+      paused: z.boolean().optional(),
+    },
+  },
+  async (a) => change((d) => projectSet(d, a)),
+);
+server.registerTool(
+  'project_lecture',
+  {
+    description: 'Change one lecture or exercise of a study project: add Library documents to it (without "lecture" their names decide), set its tasks, mark it as done (only when the user says so), or have the open Mac app write a text for it again.',
+    inputSchema: {
+      project: z.string(),
+      lecture: z.string().optional().describe('"Lecture 5", its own name, or an id from project_plan'),
+      documents: z.array(z.string()).optional().describe('Titles or ids'),
+      done: z.boolean().optional(),
+      tasks: z.array(z.string()).optional().describe('The whole list of its tasks'),
+      write: makeKinds.optional(),
+    },
+  },
+  async (a) => change((d) => projectLecture(d, a)),
 );
 
 server.registerTool(

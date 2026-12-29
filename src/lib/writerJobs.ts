@@ -4,7 +4,7 @@ import { uid } from './ids';
 import { api, type ClaudeStatus } from './api';
 import { allPdfTexts } from './pdfText';
 import { addWish, dropWish } from './wishes';
-import { addMade, buildExercises, buildSummary, madeTitle, material, placesOf, writable, type MadeKind } from './writer';
+import { addMade, buildExercises, buildReview, buildSummary, madeTitle, material, placesOf, writable, type MadeKind } from './writer';
 import { NATIVE } from '../native/platform';
 
 export interface WriteRequest {
@@ -51,7 +51,7 @@ async function compose(d: Dataset, req: WriteRequest): Promise<{ content: string
   if (!places.length) throw new Error('There is no text to work from (a scanned PDF has none).');
   const r = await api<{ markdown?: string; error?: string }>('/api/claude/write', { method: 'POST', json: { kind: req.kind, material: material(places), count: req.count, language: req.language, extra: req.extra } });
   if (!r.markdown) throw new Error(r.error || 'Claude sent nothing.');
-  return { ...(req.kind === 'summary' ? buildSummary(r.markdown, places) : buildExercises(r.markdown, places, req.count)), from: items.map((i) => i.id) };
+  return { ...(req.kind === 'summary' ? buildSummary(r.markdown, places) : req.kind === 'review' ? buildReview(r.markdown, places) : buildExercises(r.markdown, places, req.count)), from: items.map((i) => i.id) };
 }
 
 /** `onDone(id)` = the note that was written; null = it waits for the Mac */

@@ -3,7 +3,7 @@
  * quizzes made from them. Nothing is stored: it follows from names, sources and folders. Used by the lecture page and the
  * exam plan. Pure (tests/lectures.test.ts).
  */
-import type { Card, Dataset, Item, QuizResult, QuizSet } from '../types';
+import type { Card, Dataset, Item, ProjectSession, QuizResult, QuizSet } from '../types';
 import { lectureNo, scoreOf } from './quizPage';
 import { docsInFolder, lastAttempt } from './quizzes';
 
@@ -21,28 +21,39 @@ export interface Lecture {
 const RANK: Record<string, number> = { pdf: 0, note: 1, notebook: 2 };
 const isDoc = (i: Item) => i.space !== 'pages' && i.kind in RANK;
 
-function group(docs: Item[], all: Item[]): Lecture[] {
+/** document → the lecture or exercise of a study project it was put into: that decides, not its name */
+const inProjects = (d: Dataset) => new Map((d.projects ?? []).flatMap((p) => p.sessions.flatMap((s): [string, ProjectSession][] => (s.itemIds ?? []).map((id) => [id, s]))));
+
+function build(docs: Item[], all: Item[]): Lecture {
+  const sorted = [...docs].sort((a, b) => (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || a.createdAt - b.createdAt);
+  const main = sorted[0];
+  const ids = new Set(sorted.map((i) => i.id));
+  return { id: main.id, title: main.title.replace(/\.(pdf|md)$/i, ''), no: lectureNo(main.title), folderId: main.folderId, docs: sorted, made: all.filter((i) => i.made?.from.some((x) => ids.has(x))) };
+}
+/** these documents as one lecture (a study project's) */
+export const lectureOfDocs = (d: Dataset, docs: Item[]): Lecture => build(docs, d.items);
+
+function group(docs: Item[], d: Dataset): Lecture[] {
   const by = new Map<string, Item[]>();
+  const placed = inProjects(d);
   for (const i of docs.filter((x) => !x.made)) {
     const no = lectureNo(i.title);
-    const k = no === undefined ? i.id : `${i.folderId}#${no}`;
+    const s = placed.get(i.id);
+    const k = s ? `s:${s.id}` : no === undefined ? i.id : `${i.folderId}#${no}`;
     by.set(k, [...(by.get(k) ?? []), i]);
   }
   return [...by.values()]
-    .map((list) => {
-      const sorted = [...list].sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.createdAt - b.createdAt);
-      const main = sorted[0];
-      const ids = new Set(sorted.map((i) => i.id));
-      return { id: main.id, title: main.title.replace(/\.(pdf|md)$/i, ''), no: lectureNo(main.title), folderId: main.folderId, docs: sorted, made: all.filter((i) => i.made?.from.some((x) => ids.has(x))) };
-    })
+    .map((list) => build(list, d.items))
     .sort((a, b) => (a.no ?? 1e6) - (b.no ?? 1e6) || a.title.localeCompare(b.title, undefined, { numeric: true }));
 }
 
 /** the lectures of these folders and their sub-folders, in order */
 export function lecturesIn(d: Dataset, folderIds: string[], skip: string[] = []): Lecture[] {
   const seen = new Set(skip);
-  const docs = folderIds.flatMap((f) => [...docsInFolder(d, f), ...notebooksIn(d, f)]).filter((i) => !seen.has(i.id) && seen.add(i.id));
-  return group(docs, d.items);
+  // a project's exercise sheets are no lectures
+  const placed = inProjects(d);
+  const docs = folderIds.flatMap((f) => [...docsInFolder(d, f), ...notebooksIn(d, f)]).filter((i) => !seen.has(i.id) && placed.get(i.id)?.kind !== 'exercise' && seen.add(i.id));
+  return group(docs, d);
 }
 /** docsInFolder has notes and PDFs only */
 function notebooksIn(d: Dataset, folderId: string): Item[] {
@@ -62,7 +73,8 @@ export function lectureOf(d: Dataset, itemId: string): Lecture | undefined {
   if (!item) return undefined;
   if (item.made) return item.made.from[0] && item.made.from[0] !== itemId ? lectureOf(d, item.made.from[0]) : undefined;
   if (!isDoc(item)) return undefined;
-  return group(d.items.filter((i) => isDoc(i) && i.folderId === item.folderId), d.items).find((l) => l.docs.some((i) => i.id === itemId));
+  const mates = inProjects(d).get(itemId)?.itemIds;
+  return group(d.items.filter((i) => isDoc(i) && (i.folderId === item.folderId || !!mates?.includes(i.id))), d).find((l) => l.docs.some((i) => i.id === itemId));
 }
 
 /** cards with their source in one of the documents, or in a set that belongs to one */

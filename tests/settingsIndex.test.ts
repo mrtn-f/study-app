@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { SETTINGS, SETTINGS_CATS, SETTINGS_SECTIONS, catOf, searchSettings, sectionOf } from '../src/lib/settingsIndex';
 import { ACTIONS } from '../src/lib/commands';
 
-const page = ['../src/pages/Settings.tsx', '../src/components/AppLogo.tsx'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+const page = ['../src/pages/Settings.tsx', '../src/components/AppLogo.tsx', '../src/components/CalendarSetup.tsx'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
 
 describe('settings map', () => {
   it('has unique ids and known sections / categories', () => {
@@ -15,7 +15,7 @@ describe('settings map', () => {
   });
 
   it('every section and setting is marked on the page (data-sid), so search and ⌘K can jump to it', () => {
-    for (const id of [...SETTINGS.map((e) => e.id), ...SETTINGS_SECTIONS.map((s) => s.id)]) expect(page, id).toContain(`data-sid="${id}"`);
+    for (const id of [...SETTINGS.map((e) => e.id), ...SETTINGS_SECTIONS.map((s) => s.id)]) expect([`data-sid="${id}"`, `sid: '${id}'`, `row('${id}'`].some((x) => page.includes(x)), id).toBe(true);
   });
 
   it('finds settings by name, hint, keyword, section and category', () => {
@@ -31,6 +31,7 @@ describe('settings map', () => {
 
   it('maps ids and cat: targets to their category', () => {
     expect(catOf('nb-writing')).toBe('notes');
+    expect(catOf('calendar-habit')).toBe('calendar');
     expect(catOf('connector')).toBe('claude');
     expect(catOf('cat:data')).toBe('data');
     expect(catOf('nope')).toBeUndefined();

@@ -3,6 +3,7 @@
  * sidebar tell each other: whether it is there (then a page doesn't show its own file navigator), and which review /
  * quiz session is running (so it can be marked, started and ended from the sidebar).
  */
+import type { StudyPage } from '../nav';
 import { createContext, useContext, useSyncExternalStore } from 'react';
 
 /** true inside the one-sidebar shell */
@@ -13,8 +14,8 @@ export const useOneSidebar = () => useContext(OneSidebar);
 export const SIDE_HIDDEN = 'side.hidden';
 
 export type Session = { kind: 'review' | 'quiz'; deckId: string;
-  /** where it was started from and leads back to: an exam plan or a lecture page */
-  back?: { page: 'exam' | 'lecture'; id: string } };
+  /** where it was started from and leads back to: an exam plan, a lecture page, a project or Home */
+  back?: { page: StudyPage; id: string } };
 
 /** asks the open Flashcards / Quizzes page to start this session (null = back to its overview) */
 export const SESSION_EVENT = 'mystudy:session';

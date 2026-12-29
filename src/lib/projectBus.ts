@@ -1,0 +1,14 @@
+/** window events of the study projects: who opens what (components/ProjectWizard.tsx, ProjectHost.tsx) */
+export const REFRESH_COURSES = 'mystudy:courses';
+const NEW = 'mystudy:project-new';
+const FILES = 'mystudy:project-files';
+const CATCH = 'mystudy:project-catch';
+export const PROJECT_EVENTS = { NEW, FILES, CATCH };
+const send = (name: string, detail: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
+/** the slides for a new project; `id` = change this one instead, at `step` */
+export const openProjectWizard = (id = '', step = '') => send(NEW, { id, step });
+/** asks for the documents of a lecture ('' = the names decide which one each belongs to) */
+export const openProjectFiles = (id: string, sessionId = '') => send(FILES, { id, sessionId });
+export const openCatchUp = (id: string) => send(CATCH, { id });
+/** > 0 while files are brought in for a project: ProjectHost leaves new documents alone until they are placed */
+export const hold = { n: 0 };

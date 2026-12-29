@@ -104,8 +104,14 @@ export function undoReviewed(d: Dataset, before: Item): Dataset {
 
 /* ------------------------------------------------------------------------------------------------ MyCalendar */
 
+/** everything that holds links: documents, and the lectures of study projects */
+export const uniCarriers = (d: Pick<Dataset, 'items' | 'projects'>): Pick<Item, 'uniTasks'>[] => [...d.items, ...(d.projects ?? []).flatMap((p) => p.sessions)];
+
+/** ticks that MyCalendar doesn't have yet, as a key that changes with them (UniSync writes them soon after) */
+export const waitingLinks = (d: Pick<Dataset, 'items' | 'projects'>) => uniCarriers(d).flatMap((c) => (c.uniTasks ?? []).filter((l) => l.pending).map((l) => `${l.id}${l.pending}${l.done ?? ''}`)).join();
+
 /** write what waits here into MyCalendar's uni data; null = nothing to write */
-export function pushUni(items: Item[], u: CalUni): { uni: CalUni; ticked: string[]; reopened: string[] } | null {
+export function pushUni(items: Pick<Item, 'uniTasks'>[], u: CalUni): { uni: CalUni; ticked: string[]; reopened: string[] } | null {
   const byTask = new Map<string, UniLink[]>();
   for (const i of items) for (const l of i.uniTasks ?? []) byTask.set(l.id, [...(byTask.get(l.id) ?? []), l]);
   let tasks = u.tasks ?? [];
@@ -140,10 +146,10 @@ export function pullUni(d: Dataset, states: UniState[]): Dataset {
   const open = states.filter((s) => !s.done);
   // MyCalendar may replace a task by the same one of a newer rule: same appointment, same course and kind (or title)
   const twin = (l: UniLink) => (l.start === undefined ? undefined : open.find((s) => s.start === l.start && s.course === l.course && (l.kind ? s.kind === l.kind : s.title === l.title)));
-  const items = d.items.map((i) => {
-    if (!i.uniTasks?.length) return i;
+  /** the links as MyCalendar has them now; `finished` = one was ticked there */
+  const pull = (list: UniLink[]): { links: UniLink[]; finished: boolean } => {
     let finished = false;
-    const links = i.uniTasks.map((l): UniLink => {
+    const links = list.map((l): UniLink => {
       const s = byId.get(l.id) ?? (l.done ? undefined : twin(l));
       if (!s) return l.done || l.gone ? l : { ...l, gone: true };
       const { done, ...ref } = s;
@@ -158,12 +164,32 @@ export function pullUni(d: Dataset, states: UniState[]): Dataset {
       }
       return next;
     });
+    return { links, finished };
+  };
+  const items = d.items.map((i) => {
+    if (!i.uniTasks?.length) return i;
+    const { links, finished } = pull(i.uniTasks);
     if (same(links, i.uniTasks)) return i;
     // ticked in MyCalendar: the file is reviewed too, unless another task still waits
     return { ...i, uniTasks: links, ...(finished && !links.some(waits) ? { reviewDue: undefined } : {}) };
   });
+  // a project's lecture: ticked there = worked through here
+  let moved = false;
+  const projects = d.projects?.map((p) => {
+    let hit = false;
+    const sessions = p.sessions.map((s) => {
+      if (!s.uniTasks?.length) return s;
+      const { links, finished } = pull(s.uniTasks);
+      if (same(links, s.uniTasks)) return s;
+      hit = true;
+      return { ...s, uniTasks: links, ...(finished && !s.done && !links.some(waits) ? { done: Math.max(...links.map((l) => l.done ?? 0)) } : {}) };
+    });
+    if (!hit) return p;
+    moved = true;
+    return { ...p, sessions };
+  });
   const refs = open.map(({ done: _d, ...r }) => r).sort((a, b) => (a.start ?? 0) - (b.start ?? 0) || a.id.localeCompare(b.id));
   const changed = items.some((x, n) => x !== d.items[n]);
   const listChanged = !same(refs, d.uniTasks ?? []);
-  return changed || listChanged ? { ...d, ...(changed ? { items } : {}), ...(listChanged ? { uniTasks: refs } : {}) } : d;
+  return changed || listChanged || moved ? { ...d, ...(moved ? { projects } : {}), ...(changed ? { items } : {}), ...(listChanged ? { uniTasks: refs } : {}) } : d;
 }

@@ -40,7 +40,7 @@ import { readLabels, type LabelsRequest } from './labels';
 import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswerBody } from './claudeLibrary';
 import { writePrompt, type WriteRequestBody } from './claudeWrite';
 import { parseSummary } from '../src/lib/asks';
-import { calendarExams, calendarToday, syncFocus, syncUniTasks, tickHabit } from './calendar';
+import { calendarCourses, calendarExams, calendarToday, linkOn, syncFocus, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
 import { emptyDataset } from '../src/types';
 import { resolve } from 'node:path';
@@ -55,7 +55,7 @@ startSync();
 // reviews that arrive from the iPad / iPhone while no window is open still tick their uni tasks
 setInterval(() => {
   try {
-    if (existsSync(DATA_FILE)) syncUniTasks(readData().items);
+    if (existsSync(DATA_FILE)) syncUniTasks(readData());
     syncFocus();
   } catch {
     /* next time */
@@ -192,15 +192,20 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
 
   if (path === '/api/info')
     return json(res, { dataDir: DATA_DIR, mcp: resolve(process.cwd(), 'mcp/study-mcp.mjs'), node: process.execPath, mcpBuilt: existsSync(resolve(process.cwd(), 'mcp/study-mcp.mjs')) });
-  if (path === '/api/calendar/today') return json(res, calendarToday());
-  if (path === '/api/calendar/exams') return json(res, calendarExams());
+  // Settings → MyCalendar decides what is linked; `?setup=1` = the setup itself looks whether MyCalendar is there
+  const setup = q.get('setup') === '1';
+  if (path === '/api/calendar/today') {
+    return json(res, setup || linkOn('calendarToday') ? calendarToday() : { connected: false, off: true, reason: 'Turned off in Settings', events: [], habits: [] });
+  }
+  if (path === '/api/calendar/exams') return json(res, setup || linkOn('calendarExams') ? calendarExams() : { connected: false, exams: [] });
+  if (path === '/api/calendar/courses') return json(res, setup || linkOn('calendarCourses') ? calendarCourses() : { connected: false, courses: [] });
   if (path === '/api/calendar/uni') {
-    const r = syncUniTasks(existsSync(DATA_FILE) ? readData().items : []);
+    const r = syncUniTasks(existsSync(DATA_FILE) ? readData() : { items: [] });
     return json(res, r ? { connected: true, tasks: r.tasks } : { connected: false, tasks: [] });
   }
   if (path === '/api/calendar/tick' && req.method === 'POST') {
     const { habitId } = JSON.parse((await readBody(req)).toString('utf8'));
-    return json(res, { ok: tickHabit(String(habitId)) });
+    return json(res, { ok: linkOn() && tickHabit(String(habitId)) });
   }
 
   // a picture from the web for a paste (Notion, web pages): the page itself is stopped by CORS, this server isn't
@@ -254,7 +259,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as WriteRequestBody;
     const { system, prompt } = writePrompt(r);
     try {
-      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt)) });
+      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt, [], r.kind === 'review' ? 20 * 60_000 : undefined /* a whole lecture explained takes longer */)) });
     } catch (e) {
       return json(res, { error: (e as Error).message }, 502);
     }

@@ -1,10 +1,10 @@
 /*
- * One lecture on one page (lib/lectures.ts): its slides and notes, its cards, its quiz, Claude's summary and exercises,
+ * One lecture on one page (lib/lectures.ts): its slides and notes, its cards, its quiz, Claude's review, summary and exercises,
  * the pages that link to it, and what is still open. nav.studyId = any of its documents. Belongs to the Library.
  */
 import { startFocus } from '../components/FocusTimer';
 import { useSyncExternalStore, type ReactNode } from 'react';
-import type { Item } from '../types';
+import type { Item, MadeKind } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { useStartSession } from '../components/SideShell';
@@ -15,6 +15,7 @@ import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { itemDetail, queueFor } from '../lib/derived';
 import { lectureScope } from '../lib/examPlan';
+import { askAgain, lectureProject } from '../lib/projects';
 import { lectureCards, lectureOf, lectureQuizzes, lectureState, setRead, type Lecture } from '../lib/lectures';
 import { createQuiz, quizJobs, wishJobs } from '../lib/quizJobs';
 import { writeJobs } from '../lib/writerJobs';
@@ -56,15 +57,18 @@ function LectureView({ l }: { l: Lecture }) {
   const queue = queueFor(data, lectureScope(l.id));
   const quizzes = lectureQuizzes(data, l);
   const back = { page: 'lecture' as const, id: l.id };
+  const project = lectureProject(data, l.id);
+  const session = project?.sessions.find((x) => x.itemIds?.includes(l.id));
+  const cardWish = data.wishes?.find((w) => w.cards && w.project?.sessionId === session?.id);
   const review = () => start({ kind: 'review', deckId: lectureScope(l.id), back });
   const quiz = (id: string) => start({ kind: 'quiz', deckId: `qz:${id}`, back });
   const writing = jobs.some((j) => j.state !== 'error' && l.docs.some((x) => j.itemIds.includes(x.id)));
   const mine = (ids: string[]) => ids.some((i) => l.docs.some((x) => x.id === i));
   const written = useSyncExternalStore(writeJobs.subscribe, writeJobs.list);
-  const isWriting = (kind: 'summary' | 'exercises') => written.some((j) => !j.error && j.req.kind === kind && mine(j.req.itemIds)) || !!data.wishes?.some((w) => !w.error && w.write?.kind === kind && mine(w.write.itemIds));
+  const isWriting = (kind: MadeKind) => written.some((j) => !j.error && j.req.kind === kind && mine(j.req.itemIds)) || !!data.wishes?.some((w) => !w.error && w.write?.kind === kind && mine(w.write.itemIds));
   const makeQuiz = () => void createQuiz(data, update, { itemIds: l.docs.filter((i) => i.kind !== 'notebook').map((i) => i.id), count: 10, language: '', extra: '', context: [] }, (z) => toast(z ? `Quiz “${z.title}” is ready` : 'Your Mac writes the quiz as soon as MyStudy is open there'));
   const comments = l.docs.reduce((n, i) => n + (i.comments?.filter((c) => !c.resolved && !c.ai).length ?? 0), 0);
-  const made = (kind: 'summary' | 'exercises') => l.made.find((i) => i.made?.kind === kind);
+  const made = (kind: MadeKind) => l.made.find((i) => i.made?.kind === kind);
   const canWrite = l.docs.some((i) => i.kind !== 'notebook');
 
   const open: { key: string; icon: string; title: string; run: () => void }[] = [
@@ -107,13 +111,13 @@ function LectureView({ l }: { l: Lecture }) {
       {children}
     </div>
   );
-  const write = (kind: 'summary' | 'exercises', name: string, icon: string) => {
+  const write = (kind: MadeKind, name: string, icon: string) => {
     const i = made(kind);
     if (i) return <Row icon={icon} title={name} run={() => nav.openItem(i.id)} />;
     return (
       canWrite && (
         <Row icon={icon} title={<span className="muted">{isWriting(kind) ? 'Claude is writing …' : `No ${name.toLowerCase()} yet`}</span>}>
-          {!isWriting(kind) && <button className="btn small" onClick={() => openWriter({ kind, itemIds: l.docs.filter((d) => d.kind !== 'notebook').map((d) => d.id) })}>
+          {!isWriting(kind) && <button className="btn small" onClick={() => project ? update((d) => askAgain(d, project.id, session!.id, kind)) : openWriter({ kind, itemIds: l.docs.filter((d) => d.kind !== 'notebook').map((d) => d.id) })}>
             Write
           </button>}
         </Row>
@@ -125,7 +129,11 @@ function LectureView({ l }: { l: Lecture }) {
       <header className="page-head xp-head">
         <div>
           <h1>{l.title}</h1>
-          <p className="xp-sub">{folderPath(data, l.folderId).map((f) => f.name).join(' › ') || 'Library'}</p>
+          <p className="xp-sub">{project ? (
+            <button className="hm-link" onClick={() => nav.openStudy('project', project.id)}>
+              {project.title}
+            </button>
+          ) : folderPath(data, l.folderId).map((f) => f.name).join(' › ') || 'Library'}</p>
         </div>
         <div className="lib-acts">
           <button className="btn" onClick={() => startFocus({ itemId: l.id, title: l.title })}>
@@ -144,8 +152,13 @@ function LectureView({ l }: { l: Lecture }) {
             ))}
           </div>
           <div className="lec-rows">
-            <Row icon="cards" title={cards.length ? plural(cards.length, 'card') : <span className="muted">No cards yet</span>} sub={cards.length ? `${s.known} you know` : undefined}>
+            <Row icon="cards" title={cards.length ? plural(cards.length, 'card') : <span className="muted">{cardWish && !cardWish.error ? 'Claude is writing cards …' : 'No cards yet'}</span>} sub={cards.length ? `${s.known} you know` : undefined}>
               {cards.length > 0 && <Bar value={(s.known / cards.length) * 100} />}
+              {!cards.length && project && canWrite && !cardWish && (
+                <button className="btn small" onClick={() => update((d) => askAgain(d, project.id, session!.id, 'cards'))}>
+                  Write
+                </button>
+              )}
               {queue.length > 0 && (
                 <button className="btn small" onClick={review}>
                   Review {queue.length}
@@ -171,6 +184,7 @@ function LectureView({ l }: { l: Lecture }) {
                 )}
               </Row>
             )}
+            {(made('review') || project) && write('review', 'Review', 'book')}
             {write('summary', 'Summary', 'text')}
             {write('exercises', 'Exercises', 'edit')}
           </div>

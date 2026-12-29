@@ -1,14 +1,15 @@
 /*
- * MyCalendar link: today's appointments and habits from MyCalendar's data file (same Mac), and ticking the habit the
- * user picked in Settings → MyCalendar when you have studied (src/lib/habit.ts). Only three things are ever written (rev
- * bumped like MyCalendar's own connector does, so the open MyCalendar app reloads): that habit, the uni tasks linked to
- * reviewed files (src/lib/uniLinks.ts), and one appointment per finished focus round (syncFocus; added once, never
- * changed or brought back).
+ * MyCalendar link: appointments, courses, exams and habits from MyCalendar's data file (same Mac), and ticking the habits
+ * linked in Settings → MyCalendar when you have studied (src/lib/habit.ts). Only three things are ever written (rev
+ * bumped like MyCalendar's own connector does, so the open MyCalendar app reloads): those habits, the uni tasks linked to
+ * reviewed files and lectures (src/lib/uniLinks.ts), and one appointment per finished focus round (syncFocus; added once,
+ * never changed or brought back). What Settings → MyCalendar turns off is neither read nor written (`linkOn`).
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Item } from '../src/types';
-import { pushUni, uniStates, type CalUni, type UniState } from '../src/lib/uniLinks';
+import type { Dataset, Settings } from '../src/types';
+import { kindFor, type CalendarCourse } from '../src/lib/projects';
+import { pushUni, uniCarriers, uniStates, type CalUni, type UniState } from '../src/lib/uniLinks';
 import { CALENDAR_FILE, DATA_DIR, DATA_FILE } from './paths';
 import { readData, withLock, writeData } from './store';
 
@@ -34,6 +35,8 @@ interface CalEvent {
   exdates?: string[];
   sportSessionId?: string;
   notes?: string;
+  /** uni appointments: the course */
+  uniType?: string;
 }
 interface Habit {
   id: string;
@@ -67,6 +70,12 @@ export interface CalendarToday {
   reason?: string;
   events: TodayEvent[];
   habits: TodayHabit[];
+}
+
+type Part = 'calendarUni' | 'calendarToday' | 'calendarExams' | 'calendarCourses' | 'focusToCalendar';
+/** the link is on, and this part of it (Settings → MyCalendar); without a data file yet everything is */
+export function linkOn(part?: Part, s: Partial<Settings> | undefined = existsSync(DATA_FILE) ? readData().settings : undefined): boolean {
+  return s?.calendarLink !== false && (!part || s?.[part] !== false);
 }
 
 const DAY = 86_400_000;
@@ -159,9 +168,43 @@ export function calendarExams(now = new Date()): { connected: boolean; exams: { 
       .map((e) => ({ id: e.id, title: e.title, date: key(new Date(e.start)) })),
   };
 }
+
+/** the courses of the uni tab with every date from eight months ago to eight months ahead (study projects) */
+export function calendarCourses(now = new Date()): { connected: boolean; courses: CalendarCourse[]; semesterEnd?: string } {
+  const cal = readCalendar();
+  if (!cal) return { connected: false, courses: [] };
+  const first = new Date(now.getFullYear(), now.getMonth() - 8, now.getDate());
+  const last = new Date(now.getFullYear(), now.getMonth() + 8, now.getDate()).getTime();
+  const kinds = new Map(((cal.user.uni?.templates as { type?: string; kind?: string }[] | undefined) ?? []).map((t) => [t.type, t.kind]));
+  const by = new Map<string, CalendarCourse>();
+  for (const e of cal.user.events ?? []) {
+    if (e.calendarId !== 'uni') continue;
+    const name = e.uniType || e.title;
+    const kind = kinds.get(name);
+    if (!by.has(name)) by.set(name, { name, kind: kind === 'Exercise' ? 'exercise' : kind === 'VL' ? 'lecture' : kindFor(name), dates: [] });
+    const c = by.get(name)!;
+    const add = (at: number) => {
+      const t = new Date(at);
+      const day = key(t);
+      c.dates.push({ id: `${e.id}@${day}`, date: day, ...(e.allDay ? {} : { time: `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` }) });
+    };
+    if (!e.recurrence) {
+      if (e.start >= first.getTime() && e.start < last) add(e.start);
+      continue;
+    }
+    const s0 = new Date(e.start);
+    const day = new Date(Math.max(first.getTime(), new Date(s0.getFullYear(), s0.getMonth(), s0.getDate()).getTime()));
+    for (; day.getTime() < last && !(e.recurrence.until && key(day) > e.recurrence.until); day.setDate(day.getDate() + 1)) {
+      const at = occurrenceOn(e, day.getTime());
+      if (at !== null) add(at);
+    }
+  }
+  const semesterEnd = cal.user.uni?.semesterEnd as string | undefined;
+  return { connected: true, courses: [...by.values()].filter((c) => c.dates.length).sort((a, b) => a.name.localeCompare(b.name)), ...(semesterEnd ? { semesterEnd } : {}) };
+}
 const EXAM = /exam|klausur|prüfung|pruefung|midterm|\bfinals?\b|\btest(at)?\b|e-test/i;
 
-/** tick one habit for today in MyCalendar (only the habit chosen in Settings); returns false when not possible */
+/** tick one habit for today in MyCalendar (only habits linked in Settings); returns false when not possible */
 export function tickHabit(habitId: string, now = new Date()): boolean {
   const cal = readCalendar();
   if (!cal) return false;
@@ -182,11 +225,12 @@ function writeCalendar(raw: { rev?: number }) {
 }
 
 /** tick / reopen the uni tasks whose files were reviewed (or un-reviewed) here, then every uni task as it is now;
- *  null = MyCalendar isn't on this Mac */
-export function syncUniTasks(items: Item[]): { tasks: UniState[]; ticked: string[] } | null {
+ *  null = MyCalendar isn't on this Mac, or the uni tasks are not linked */
+export function syncUniTasks(d: Pick<Dataset, 'items' | 'projects'> & { settings?: Partial<Settings> }): { tasks: UniState[]; ticked: string[] } | null {
+  if (!linkOn('calendarUni', d.settings ?? {})) return null;
   const cal = readCalendar();
   if (!cal) return null;
-  const r = pushUni(items, cal.user.uni ?? {});
+  const r = pushUni(uniCarriers(d), cal.user.uni ?? {});
   if (r) {
     cal.user.uni = r.uni;
     writeCalendar(cal.raw);
@@ -204,7 +248,7 @@ export function syncFocus(now = Date.now()): number {
   return withLock(() => {
     const d = readData();
     const due = (d.focus ?? []).filter((f) => !f.eventId && f.at >= now - FOCUS_DAYS * DAY);
-    if (!due.length || d.settings.focusToCalendar === false) return 0;
+    if (!due.length || !linkOn('focusToCalendar', d.settings)) return 0;
     const cal = readCalendar();
     if (!cal) return 0;
     // written once on this Mac, even if a restored copy or a merge has lost the eventId: deleted there stays deleted

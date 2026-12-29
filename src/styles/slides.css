@@ -1,0 +1,98 @@
+/* Windows with one question per slide (components/Slides.tsx). Theme variables only; the headline takes the design's face. */
+.modal.sl { width: min(760px, 100%); height: min(640px, calc(100vh - 32px)); height: min(640px, calc(100dvh - 32px)); max-height: none; padding: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 26px; }
+:root[data-design='ribbed'] .modal.sl { border-radius: 16px; }
+.sl-top { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 20px 20px 0 38px; }
+.sl-dots { display: flex; gap: 2px; margin-left: -4px; }
+.sl-dots button { width: 22px; height: 26px; display: grid; place-items: center; }
+.sl-dots button::before { content: ''; width: 8px; height: 8px; border-radius: 5px; background: var(--line-strong); transition: width 0.25s, background 0.25s; }
+.sl-dots .was::before { background: var(--muted); }
+.sl-dots .on::before { width: 20px; background: var(--text); }
+.sl-dots button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.sl-dots button:disabled { cursor: default; }
+.sl-body { flex: 1; min-height: 0; overflow: auto; padding: 22px 38px 26px; animation: slIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sl-body.back { animation-name: slBack; }
+@keyframes slIn { from { opacity: 0; transform: translateX(34px); } }
+@keyframes slBack { from { opacity: 0; transform: translateX(-34px); } }
+.modal .sl-body h2 { margin: 0; font-family: var(--fat, var(--font)); font-size: clamp(27px, 4vw, 34px); font-weight: 750; line-height: 1.1; letter-spacing: -0.03em; }
+:root[data-design='bold'] .modal .sl-body h2 { font-weight: 400; }
+.sl-text { margin: 10px 0 0; max-width: 56ch; font-size: 15.5px; line-height: 1.5; color: var(--muted); }
+.sl-body > :is(.sl-picks, .sl-list, .sl-field, .sl-drop, .sl-sum) { margin-top: 26px; }
+.sl-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 16px 28px 24px; border-top: 1px solid var(--line); }
+.sl-foot .btn { min-width: 96px; justify-content: center; }
+.sl-foot .ghost { min-width: 0; margin-left: -8px; }
+
+/* choices */
+.sl-picks { display: grid; gap: 10px; }
+.sl-pick { width: 100%; min-height: 62px; padding: 11px 16px; display: flex; align-items: center; gap: 15px; text-align: left; border-radius: 16px; background: var(--btn-bg); color: var(--text); transition: background 0.15s, box-shadow 0.15s; }
+.sl-pick:hover:not(:disabled) { background: var(--btn-hover); }
+.sl-pick.on { box-shadow: inset 0 0 0 1.5px var(--text); }
+.sl-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sl-pick:disabled { opacity: 0.5; cursor: default; }
+.sl-pick > svg { flex: none; color: var(--muted); }
+.sl-pick > span { flex: 1; min-width: 0; }
+.sl-pick b { display: block; font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere; }
+.sl-pick b + span { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.sl-pick > i { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.sl-pick > i.box { border-radius: 7px; }
+.sl-pick.on > i { background: var(--text); color: var(--panel-solid); box-shadow: none; }
+
+/* lines */
+.sl-list { border-bottom: 1px solid var(--line); }
+.sl-switch, .sl-line { min-height: 62px; padding: 10px 0; display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--line); }
+.sl-switch > div, .sl-line > .sl-grow { flex: 1; min-width: 0; }
+.sl-switch b, .sl-line b { display: block; font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere; }
+.sl-switch b + span, .sl-line b + span { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.sl-line > svg { flex: none; color: var(--muted); }
+.sl :is(select, input[type='text'], input[type='date'], input[type='time'], textarea) { box-sizing: border-box; height: 42px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--input-bg, var(--btn-bg)); color: var(--text); font: inherit; font-size: 14.5px; outline: 0; }
+.sl :is(select, input, textarea):focus-visible { border-color: var(--accent); }
+.sl select { max-width: 100%; }
+.sl .sl-big { width: 100%; height: 58px; padding: 0 18px; border-radius: 16px; font-size: 20px; font-weight: 600; }
+.sl textarea { width: 100%; min-height: 250px; padding: 14px 16px; line-height: 1.55; resize: vertical; }
+.sl-field > span, .sl-k { display: block; margin: 0 0 7px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.sl-k { margin-top: 24px; }
+.sl-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.sl-row > label { flex: 1; min-width: 132px; }
+.sl-row > label > :is(input, select) { width: 100%; }
+.sl-hint { margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.sl-add { margin-top: 14px; }
+.sl-colors { display: flex; gap: 10px; margin-top: 20px; }
+.sl-colors button { width: 32px; height: 32px; border-radius: 50%; background: var(--c); }
+.sl-colors button[aria-checked='true'] { box-shadow: 0 0 0 3px var(--panel-solid), 0 0 0 5px var(--text); }
+.sl-drop { width: 100%; min-height: 124px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1.5px dashed var(--line-strong); border-radius: 18px; color: var(--muted); font-size: 13.5px; }
+.sl-drop b { font-size: 16px; font-weight: 600; color: var(--text); }
+.sl-drop:hover, .sl-drop.over { border-color: var(--text); background: var(--btn-bg); }
+.sl-week { display: flex; flex-wrap: wrap; gap: 7px; }
+.sl-week button { min-width: 54px; height: 40px; border-radius: 12px; background: var(--btn-bg); font-size: 14px; color: var(--muted); }
+.sl-week button.on { background: var(--text); color: var(--panel-solid); font-weight: 600; }
+
+@media (max-width: 640px) {
+  .sl-back { padding: 0 !important; place-items: end stretch !important; }
+  .modal.sl { width: 100%; height: calc(100dvh - max(44px, env(safe-area-inset-top))); border-radius: 24px 24px 0 0; }
+  .sl-top { padding: 14px 12px 0 22px; }
+  .sl-body { padding: 16px 22px 24px; }
+  .sl-foot { padding: 12px 18px max(18px, env(safe-area-inset-bottom)); }
+  .sl-line { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .sl-body, .sl-body.back { animation: none; } .sl-dots button::before { transition: none; } }
+
+/* ------------------------------------------------------------------ MyCalendar */
+.cal-start { margin: 14px 0 6px; }
+[data-sid='mycalendar'] .set-row.is-off > div { opacity: 0.45; }
+.sl-line.hab { flex-wrap: wrap; gap: 8px 10px; padding: 12px 0; }
+.hab select { flex: 1 1 170px; min-width: 0; }
+.hab-when { font-size: 14px; color: var(--muted); }
+.sl-none { margin: 0; padding: 16px 0; border-top: 1px solid var(--line); }
+
+/* ------------------------------------------------------------------ a new project */
+.sl-check { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.sl-check[aria-checked='true'] { background: var(--text); color: var(--panel-solid); box-shadow: none; }
+.sl-line > .sl-hit { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 14px; text-align: left; color: var(--text); }
+.sl-hit > span:last-child { min-width: 0; }
+.sl-form { margin-top: 18px; padding: 18px; display: grid; gap: 14px; border-radius: 18px; background: var(--btn-bg); }
+.sl-form textarea { min-height: 76px; }
+.sl-form .sl-row { align-items: flex-end; }
+.sl-form .sl-field > span { font-weight: 500; }
+.sl-sum .sl-line { min-height: 54px; }
+.sl-sum .sl-line > b { flex: none; width: 116px; font-weight: 500; font-size: 14.5px; color: var(--muted); }
+.sl-sum .sl-line > span { flex: 1; min-width: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.sl-sum .sl-line > .btn { flex: none; }

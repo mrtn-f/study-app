@@ -23,6 +23,9 @@ import { SettingsPage } from './pages/Settings';
 import { BinPage } from './pages/Bin';
 import { ExamPage } from './pages/Exam';
 import { LecturePage } from './pages/Lecture';
+import { ProjectPage } from './pages/Project';
+import { ProjectHost } from './components/ProjectHost';
+import { CalendarSetupHost } from './components/CalendarSetup';
 import { ExamDialogHost } from './components/ExamDialog';
 import { SearchButton, SpotlightProvider, MOD, useActionCtx } from './components/Search';
 import { ConfirmHost } from './components/Confirm';
@@ -85,6 +88,8 @@ export function App() {
         <StudyOptionsHost />
         <SetAsideHost />
         <ExamDialogHost />
+        <CalendarSetupHost />
+        <ProjectHost />
         {NATIVE && <WidgetSync />}
         <CardExportHost />
         <HidePartsHost />
@@ -220,6 +225,7 @@ function PageView({ page }: { page: Page }) {
       {page === 'bin' && <BinPage />}
       {page === 'exam' && <ExamPage />}
       {page === 'lecture' && <LecturePage />}
+      {page === 'project' && <ProjectPage />}
     </>
   );
 }

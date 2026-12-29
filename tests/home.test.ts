@@ -6,7 +6,7 @@ const base = emptyDataset().settings;
 
 describe('the Home page', () => {
   it('follows the design until another one is picked', () => {
-    for (const h of HOMES) expect(homeStyle({ ...base, design: h.design })).toBe(h.id);
+    for (const h of HOMES) if (h.design) expect(homeStyle({ ...base, design: h.design })).toBe(h.id);
     const picked = withHome({ ...base, design: 'dusk' }, 'timeline');
     expect(homeStyle(picked)).toBe('timeline');
     expect(homeStyle({ ...picked, design: 'bold' })).toBe('timeline');
@@ -15,6 +15,14 @@ describe('the Home page', () => {
     const s = withHome(withHome({ ...base, design: 'bold' }, 'panels'), ownHome('bold'));
     expect(s.ui[HOME_STYLE]).toBe('');
     expect(homeStyle({ ...s, design: 'ribbed' })).toBe('timeline');
+  });
+  it('shows the term once there is a project, unless another Home was picked', () => {
+    expect(homeStyle(base, [])).toBe(ownHome(base.design));
+    expect(homeStyle(base, [{}])).toBe('projects');
+    const s = withHome(base, 'number', [{}]);
+    expect(homeStyle(s, [{}])).toBe('number');
+    expect(withHome(s, 'projects', [{}]).ui[HOME_STYLE]).toBe('');
+    expect(homeStyle(withHome(base, 'projects'))).toBe('projects');
   });
   it('puts the day on a line from 8 to 20, what starts together on one mark', () => {
     const at = (h: number, m = 0) => new Date(2026, 11, 14).setHours(h, m, 0, 0);

@@ -12,14 +12,21 @@ import type { Card, Dataset, Exam, QuizSet } from '../types';
 import { DAY, startOfDay, studyDay, studyDayStart } from './ids';
 import { lectureCards, lectureOf, lectureQuizzes, lectureState, lecturesIn, type Lecture, type LectureState } from './lectures';
 import { lastAttempt, openAttempt, quizDue } from './quizzes';
+import { lectureProject } from './projects';
 import { scoreOf } from './quizPage';
 import { isDue, isNew } from './srs';
-import { effectiveOptions, isLeech } from './studyOptions';
+import { effectiveOptions, isLeech, studyQueue } from './studyOptions';
 
-/** review scopes: 'x:<exam id>' = today's portion of an exam, 'l:<document id>' = the cards of a lecture */
+/** review scopes: 'x:<exam id>' = today's portion of an exam, 'l:<document id>' = the cards of a lecture, 'p:' = everything due
+ *  today, without the new cards of study projects (their plan brings them, lecture by lecture) */
 export const examScope = (id: string) => `x:${id}`;
 export const lectureScope = (id: string) => `l:${id}`;
-export const isPlanScope = (s: string) => s.startsWith('x:') || s.startsWith('l:');
+export const DUE_SCOPE = 'p:';
+export const isPlanScope = (s: string) => s.startsWith('x:') || s.startsWith('l:') || s === DUE_SCOPE;
+function dueCards(d: Dataset): Dataset {
+  const theirs = new Set((d.projects ?? []).flatMap((p) => p.sessions.flatMap((s) => { const l = s.itemIds?.length && s.kind === 'lecture' ? lectureOf(d, s.itemIds[0]) : undefined; return l ? lectureCards(d, l).filter(isNew).map((c) => c.id) : []; })));
+  return theirs.size ? { ...d, cards: d.cards.filter((c) => !theirs.has(c.id)) } : d;
+}
 
 export interface PlanLecture extends LectureState {
   lecture: Lecture;
@@ -180,6 +187,7 @@ function forecast(x: Exam, cards: Card[], now: number, left: number, newDays: nu
 
 /** the cards of a plan scope, in the order they are asked */
 export function planQueue(d: Dataset, scope: string, now = Date.now()): Card[] {
+  if (scope === DUE_SCOPE) return studyQueue(dueCards(d), '', now);
   const id = scope.slice(2);
   if (scope.startsWith('x:')) {
     const x = d.exams?.find((e) => e.id === id);
@@ -191,10 +199,11 @@ export function planQueue(d: Dataset, scope: string, now = Date.now()): Card[] {
   if (!l) return [];
   const cards = lectureCards(d, l).filter((c) => isNew(c) || !isLeech(c, effectiveOptions(d, c.deckId).leechLapses));
   const fresh = cards.filter(isNew).sort((a, b) => a.createdAt - b.createdAt);
-  return [...cards.filter((c) => !isNew(c) && isDue(c, now)).sort((a, b) => a.srs.due - b.srs.due), ...fresh.slice(0, effectiveOptions(d, 'root').newPerDay)];
+  return [...cards.filter((c) => !isNew(c) && isDue(c, now)).sort((a, b) => a.srs.due - b.srs.due), ...(lectureProject(d, id)?.catchUp ? fresh : fresh.slice(0, effectiveOptions(d, 'root').newPerDay))];
 }
 /** every card of a plan scope, for counts after a review */
 export function planCards(d: Dataset, scope: string): Card[] {
+  if (scope === DUE_SCOPE) return dueCards(d).cards;
   const id = scope.slice(2);
   if (scope.startsWith('x:')) {
     const x = d.exams?.find((e) => e.id === id);
@@ -205,6 +214,7 @@ export function planCards(d: Dataset, scope: string): Card[] {
   return l ? lectureCards(d, l) : [];
 }
 export function planTitle(d: Dataset, scope: string): string {
+  if (scope === DUE_SCOPE) return 'Cards due today';
   return (scope.startsWith('x:') ? d.exams?.find((e) => e.id === scope.slice(2))?.title : lectureOf(d, scope.slice(2))?.title) ?? 'Cards';
 }
 

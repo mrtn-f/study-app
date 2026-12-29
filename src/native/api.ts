@@ -97,6 +97,7 @@ export async function installNativeApi() {
       }
       if (path === '/api/calendar/today') return reply({ connected: false, reason: 'MyCalendar is read on your Mac. Open MyStudy there to see today’s appointments.', events: [], habits: [] });
       if (path === '/api/calendar/exams') return reply({ connected: false, exams: [] });
+      if (path === '/api/calendar/courses') return reply({ connected: false, courses: [] });
       if (path === '/api/calendar/uni') return reply({ connected: false, tasks: [] });
       if (path === '/api/calendar/tick') return reply({ ok: false });
       if (path === '/api/claude/status' || path === '/api/claude/key') return reply(syncStatus().enabled ? { available: false, hasKey: false, queue: true, reason: 'Claude runs on your Mac. This waits there until MyStudy is open on it.' } : { available: false, hasKey: false, reason: NO_MAC });
