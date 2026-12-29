@@ -96,7 +96,10 @@ function HideParts({ req, onClose }: { req: HideRequest; onClose: () => void }) 
   const [deckId, setDeckId] = useState(() => {
     const has = (id?: string) => (id && data.decks.some((d) => d.id === id) ? id : '');
     const linked = req.source?.itemId ? data.decks.find((d) => d.sourceItemId === req.source!.itemId)?.id : '';
-    return has(edit?.card.deckId) || has(req.deckId) || linked || has(ui['cards.hideSet']) || data.decks[0]?.id || NEW_SET;
+    // else one filed in the same folder, else the one used last; never just any set
+    const folder = data.items.find((i) => i.id === req.source?.itemId)?.folderId;
+    const near = folder ? data.decks.find((d) => d.folderId === folder)?.id : '';
+    return has(edit?.card.deckId) || has(req.deckId) || linked || near || has(ui['cards.hideSet']) || NEW_SET;
   });
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [fit, setFit] = useState<{ width: number; height: number } | null>(null);
