@@ -44,6 +44,9 @@ export const STUDY_DEFAULTS: Required<StudyOptions> = {
   keepPercent: 90,
   gapModes: DEFAULT_GAP_MODES,
   leechLapses: 0,
+  speak: 'button',
+  speakLang: 'auto',
+  pinyin: 'off',
 };
 
 /** the options that are budgets (shared by everything below) rather than inherited */

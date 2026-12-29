@@ -290,6 +290,10 @@ export interface Item {
   leftOff?: LeftOff;
   /** questions asked Claude about this document (or words selected in it) and saved with the bookmark — lib/asks.ts */
   asks?: AskNote[];
+  /** marked as read on the lecture page / exam plan (lib/lectures.ts), epoch ms */
+  readAt?: number;
+  /** written by Claude from other documents: a one-page summary, or practice problems with worked solutions */
+  made?: { kind: 'summary' | 'exercises'; from: string[]; at: number };
 }
 
 /** an open uni task of MyCalendar */
@@ -359,6 +363,20 @@ export interface CardSource {
   label?: string;
   /** pdf page */
   page?: number;
+  /** the selected words the card was made from: opening the source goes to them */
+  quote?: string;
+}
+
+/** a card about a picture with covered parts: `ask` is the box it asks for, `Card.back` that box's words */
+export interface HiddenParts {
+  fileId: string;
+  /** height / width of the picture */
+  ratio: number;
+  /** rectangles in picture coordinates 0..1 */
+  boxes: { id: string; r: PageRect; label: string }[];
+  ask: string;
+  /** cover all boxes (default) or only the one asked for */
+  only?: boolean;
 }
 
 export interface CardOption {
@@ -390,6 +408,8 @@ export interface Card {
   truth?: boolean;
   explanation?: string;
   hint?: string;
+  /** basic cards: a picture with covered parts under the question (components/HideParts.tsx) */
+  hide?: HiddenParts;
   source?: CardSource;
   tags?: string[];
   srs: Srs;
@@ -476,6 +496,12 @@ export interface StudyOptions {
   gapModes?: GapMode[];
   /** a card forgotten this many times is set aside (left out of reviews); 0 = never */
   leechLapses?: number;
+  /** reading cards aloud with the device's voices: only with the button (default), or by itself when a side appears */
+  speak?: 'button' | 'front' | 'back' | 'both' | 'off';
+  /** the language that is read aloud, 'auto' (default) = recognised from the writing (e.g. 'zh-CN', 'es-ES') */
+  speakLang?: string;
+  /** pinyin above Chinese characters: never (default), once the answer is shown, or always */
+  pinyin?: 'off' | 'answer' | 'always';
 }
 
 /** a superset: a group of card sets and other supersets, nested freely (Languages › Spanish, Uni › Semester › Course) */
@@ -534,6 +560,46 @@ export interface QuizResult {
   marks?: string;
 }
 
+/** an exam and what it covers (lib/examPlan.ts, pages/Exam.tsx) */
+export interface Exam {
+  id: string;
+  title: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** the appointment in MyCalendar it comes from: the date follows it */
+  eventId?: string;
+  /** Library folders whose lectures belong to it (with their sub-folders) */
+  folderIds: string[];
+  /** documents in those folders that are not part of the exam */
+  skip?: string[];
+  /** weekdays without studying, 0 = Sunday */
+  restDays?: number[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** one finished round of the focus timer (components/FocusTimer.tsx) */
+export interface FocusLog {
+  id: string;
+  /** when it began (epoch ms) */
+  at: number;
+  minutes: number;
+  title: string;
+  itemId?: string;
+  /** written to MyCalendar as this appointment (by the Mac) */
+  eventId?: string;
+}
+
+/** a question about the whole library with Claude's answer; [1], [2] … in the answer are `sources` (lib/libraryAsk.ts) */
+export interface LibraryAsk {
+  id: string;
+  q: string;
+  /** '' while it waits for the Mac */
+  a: string;
+  at: number;
+  sources: { n: number; title: string; itemId?: string; cardId?: string; page?: number; quote: string }[];
+}
+
 export interface Settings {
   design: Design;
   /** colour theme id (src/lib/themes.ts); unset = the design's own (A → Dusk, B → Daylight, C → Ribbed Glass) */
@@ -542,6 +608,10 @@ export interface Settings {
   ui: Record<string, string>;
   /** the MyCalendar habit that gets ticked when today's reviews are done ('' = none) */
   reviewHabitId?: string;
+  /** what ticks it: every due card reviewed (default), or any studying: that, a finished quiz, a lecture read or a focus round */
+  habitCounts?: 'cards' | 'any';
+  /** finished focus rounds are written to MyCalendar as appointments (default on) */
+  focusToCalendar?: boolean;
   /** new cards per day over all sets (= "All sets" in the Flashcards review options; lib/studyOptions.ts) */
   newPerDay: number;
   /** review options of "All sets" (Flashcards → Review options); sets and supersets can override them */
@@ -586,6 +656,9 @@ export interface Dataset {
   uniTasks?: UniTaskRef[];
   /** questions and quizzes that wait for Claude on the Mac */
   wishes?: ClaudeWish[];
+  exams?: Exam[];
+  focus?: FocusLog[];
+  libraryAsks?: LibraryAsk[];
   /** cloud sync shared by all devices: cross-device sync on / off (set on the Mac, lib/storageModes.ts) */
   syncShared?: { crossDevice?: boolean; changedAt?: number; by?: string };
 }
@@ -620,6 +693,10 @@ export interface ClaudeWish {
     wanted?: string;
     context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; fileId?: string }[];
   };
+  /** a summary or exercises to write (Item.made) */
+  write?: { kind: 'summary' | 'exercises'; itemIds: string[]; title: string; language: string; extra: string };
+  /** a question about the whole library: `LibraryAsk.id` takes the answer */
+  library?: { question: string; saveAs: string };
 }
 
 /** one deleted thing with everything that went with it (a folder takes its sub-folders, files and sets) */
