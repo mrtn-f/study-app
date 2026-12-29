@@ -4,6 +4,7 @@ import { daysUntil, examPlan, knownShare, type PlanLecture } from '../src/lib/ex
 import { lectureCards, lectureOf, lectureQuizzes, lecturesIn, lectureState, setRead } from '../src/lib/lectures';
 import { lastAttempt } from '../src/lib/quizzes';
 import { scoreOf } from '../src/lib/quizPage';
+import { queueFor } from '../src/lib/derived';
 import { uid } from '../src/lib/ids';
 import { libFolder, pick, type Out } from './tools';
 
@@ -79,7 +80,7 @@ export function lectureText(d: Dataset, ref: string, read?: boolean, now = Date.
   const l = hit && lectureOf(d, hit.id);
   if (!l) return { d, msg: err ?? 'This document belongs to no lecture (only Library notes, PDFs and notebooks do).' };
   const out = read === undefined ? d : setRead(d, l, read, now);
-  const s = lectureState(out, lectureOf(out, hit.id)!, now);
+  const s = lectureState(out, lectureOf(out, hit.id)!);
   const cards = lectureCards(d, l);
   const sets = d.decks.filter((k) => cards.some((c) => c.deckId === k.id));
   return {
@@ -87,7 +88,7 @@ export function lectureText(d: Dataset, ref: string, read?: boolean, now = Date.
     msg: [
       `# ${l.title}${s.read ? ' · read' : ' · not read yet'}`,
       `Documents: ${l.docs.map((i) => `${i.title} [${i.kind}] (${i.id})`).join(', ')}`,
-      `Cards: ${cards.length ? `${cards.length}, ${s.known} known, ${s.due} due · in ${sets.map((k) => `"${k.title}" (${k.id})`).join(', ')}` : 'none'}`,
+      `Cards: ${cards.length ? `${cards.length}, ${s.known} known, ${queueFor(d, `l:${l.id}`, now).length} to review now · in ${sets.map((k) => `"${k.title}" (${k.id})`).join(', ')}` : 'none'}`,
       `Quizzes: ${lectureQuizzes(d, l).map((z) => { const r = lastAttempt(d, z.id); return `"${z.title}" (${z.id})${r ? `, last ${scoreOf(r)} %` : ', not taken yet'}`; }).join(', ') || 'none'}`,
       `By Claude: ${l.made.map((i) => `${i.made!.kind} "${i.title}" (${i.id})`).join(', ') || 'no summary or exercises'}`,
     ].join('\n'),
