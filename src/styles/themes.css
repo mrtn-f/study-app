@@ -1785,7 +1785,7 @@
   --primary-shadow: none;
 }
 /* light cards with a light main colour: buttons on the card itself take the card's ink, or they can't be seen */
-:root:is([data-theme='espresso'], [data-theme='dusk']) .card-view .btn.primary {
+:root:is([data-theme='espresso'], [data-theme='dusk']) :is(.card-view .btn.primary, .xp-card .btn.primary, .cft .btn.primary, .cft .seg-pick button.on) {
   --primary-bg: var(--card-ink);
   --primary-ink: #f6f1ea;
 }

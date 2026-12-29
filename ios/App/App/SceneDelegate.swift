@@ -24,6 +24,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private let pencil = PencilBridge()
     private let appIcon = AppIconBridge()
+    private let widget = WidgetBridge()
 
     private func attachPencil() {
         guard let vc = window?.rootViewController as? CAPBridgeViewController, let view = vc.view else { return }
@@ -35,6 +36,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let content = vc.webView?.configuration.userContentController {
             content.removeScriptMessageHandler(forName: AppIconBridge.name)
             content.add(appIcon, name: AppIconBridge.name)
+            // cards due → the widget and the daily reminder (src/native/widget.tsx)
+            widget.webView = vc.webView
+            content.removeScriptMessageHandler(forName: WidgetBridge.name)
+            content.add(widget, name: WidgetBridge.name)
         }
     }
 

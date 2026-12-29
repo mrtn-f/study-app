@@ -21,6 +21,9 @@ import { PractisePage } from './pages/Practise';
 import { Workshop } from './components/Workshop';
 import { SettingsPage } from './pages/Settings';
 import { BinPage } from './pages/Bin';
+import { ExamPage } from './pages/Exam';
+import { LecturePage } from './pages/Lecture';
+import { ExamDialogHost } from './components/ExamDialog';
 import { SearchButton, SpotlightProvider, MOD, useActionCtx } from './components/Search';
 import { ConfirmHost } from './components/Confirm';
 import { AskHost } from './components/AskClaude';
@@ -29,6 +32,8 @@ import { ACTIONS } from './lib/commands';
 import { favIndexFor, navKeyLabel, navPageFor, parseFavorites, favKeyLabel, isNoteFav, noteOfFav } from './lib/shortcuts';
 import { toast } from './components/Toast';
 import { ToastHost } from './components/Toast';
+import { WriterHost } from './components/Writer';
+import { LibraryAskHost } from './components/LibraryAsk';
 import { BackupHost } from './components/Backup';
 import { ImportHost } from './components/ImportDialog';
 import { NotebookExportHost } from './components/NotebookExport';
@@ -37,9 +42,11 @@ import { ClaudeWishes } from './components/ClaudeWishes';
 import { SetAsideHost } from './components/SetAside';
 import { StudyOptionsHost } from './components/StudyOptions';
 import { CardExportHost } from './components/CardExport';
+import { HidePartsHost } from './components/HideParts';
 import { QuickNoteHost } from './components/notes/QuickNote';
 import { NoteSelectionHost } from './components/notes/Selection';
 import { NoteExportHost } from './components/notes/ExportDialog';
+import { VersionsHost } from './components/Versions';
 import { NoteImportHost } from './components/notes/ImportNotes';
 import { queueFor } from './lib/derived';
 import { BundleExportHost } from './components/BundleExport';
@@ -47,12 +54,17 @@ import { UniLinkHost, UniSync } from './components/ReviewStatus';
 import { DEMO, DEMO_DATA } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
 import { TabletShell, useTablet } from './native/TabletShell';
+import { WidgetSync } from './native/widget';
+import { NATIVE } from './native/platform';
 import type { Design } from './types';
 import { THEMES, applyTheme, softOn, themeOf, withDesign } from './lib/themes';
 import { LogoMark, hasPicture, useLogo, useLogoFavicon, useNativeAppIcon } from './components/AppLogo';
 import { FindBar } from './components/FindBar';
+import { FocusHost, FocusPill } from './components/FocusTimer';
+import { HabitTick } from './components/HabitTick';
 import { BacklinksHost } from './components/Backlinks';
 // last, so the layouts of designs B and C come after the pages' own styles
+import { CardFromTextHost } from './components/CardFromText';
 import './styles/ribbed.css';
 import './styles/bold.css';
 
@@ -72,17 +84,26 @@ export function App() {
         <UniSync />
         <StudyOptionsHost />
         <SetAsideHost />
+        <ExamDialogHost />
+        {NATIVE && <WidgetSync />}
         <CardExportHost />
+        <HidePartsHost />
         <QuickNoteHost />
         <BacklinksHost />
         <NoteSelectionHost />
         <NoteExportHost />
+        <VersionsHost />
         <NoteImportHost />
         <FindBar />
         <ToastHost />
         <ConfirmHost />
         <AskHost />
+        <CardFromTextHost />
         <ClaudeWishes />
+        <WriterHost />
+        <LibraryAskHost />
+        <FocusHost />
+        <HabitTick />
         <PictureMenuHost />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
       </SpotlightProvider>
@@ -197,6 +218,8 @@ function PageView({ page }: { page: Page }) {
       {page === 'workshop' && <Workshop />}
       {page === 'settings' && <SettingsPage />}
       {page === 'bin' && <BinPage />}
+      {page === 'exam' && <ExamPage />}
+      {page === 'lecture' && <LecturePage />}
     </>
   );
 }
@@ -227,6 +250,7 @@ function Rail() {
         </button>
       ))}
       <div className="flex1" />
+      <FocusPill place="rail" />
       <SearchButton className="rb rb-search" />
       <button className={`rb ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')} title={`Deleted things, kept 14 days  ${navKeyLabel('bin')}`}>
         <Icon name="trash" size={20} stroke={2} />

@@ -1,0 +1,22 @@
+/* "Ask your library" (components/LibraryAsk.tsx): the Ask Claude look as a window of its own */
+.modal.la-win { width: min(640px, 100%); display: flex; flex-direction: column; gap: 10px; overflow: hidden; max-height: min(86vh, 820px); }
+.la-win .ask-head { display: flex; align-items: center; gap: 8px; }
+.la-win .ask-head b { flex: 1; }
+.la-body { overflow: auto; min-height: 0; overscroll-behavior: contain; }
+.la-turn + .la-turn { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.la-why { margin: 0; }
+.la-turn .ask-asked { font-weight: 600; }
+.la-cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin: 0 1px; padding: 0 4px; border-radius: 6px; background: var(--accent-soft); color: var(--text); font-size: 11px; font-weight: 600; vertical-align: 2px; }
+.la-sources, .la-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.la-list { margin-top: 0; }
+.la-sources button { display: flex; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; background: var(--btn-bg); }
+.la-sources i { font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); min-width: 14px; }
+.la-sources span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.la-sources b { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+.la-sources small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.la-list li { display: flex; align-items: center; gap: 4px; }
+.la-old { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 10px; }
+.la-old:hover, .la-sources button:hover { background: var(--accent-soft); }
+.la-old span { flex: 1; min-width: 0; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.la-old small { font-size: 12px; color: var(--muted); white-space: nowrap; }
+@media (pointer: coarse) { .la-cite { min-width: 26px; height: 26px; font-size: 12.5px; } }

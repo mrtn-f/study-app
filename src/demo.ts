@@ -4,6 +4,9 @@
  * Never part of the normal build. The sample library itself is in src/lib/demoData.ts.
  */
 import { demoDataset, files, SAMPLE_PDFS } from './lib/demoData';
+import { todayKey } from './lib/ids';
+import { demoKeepState, demoVersionList } from './lib/demoVersions';
+import { versionsReply } from './lib/versionsApi';
 import type { Dataset } from './types';
 
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -68,6 +71,17 @@ function sampleQuiz(docs0: { title: string; text: string }[], context: { name: s
 }
 
 
+/** summary / exercises in the browser preview: it names the first places of the material, so the links work */
+function sampleWrite(b: { kind?: string; count?: number; material?: string }): string {
+  const places = [...String(b.material ?? '').matchAll(/^\[src (\d+)\] (.+)$/gm)].map((m) => ({ n: m[1], name: m[2] }));
+  if (b.kind === 'exercises')
+    return Array.from({ length: Math.min(b.count ?? 3, places.length || 1) }, (_, i) => {
+      const p = places[i] ?? { n: '1', name: 'the document' };
+      return `## Problem ${i + 1}\nExplain the main idea of “${p.name}” in your own words and give one example.\n[src ${p.n}]\n### Solution\nA sample solution from the browser preview: in the app, Claude works it out step by step from the document.`;
+    }).join('\n');
+  return `## Main points\n${places.slice(0, 6).map((p) => `- Sample point about “${p.name}” (browser preview) [src ${p.n}]`).join('\n')}`;
+}
+
 /* ---------------------------------------------------------------- fake API */
 export const DEMO_DATA = 'mystudy-demo/data-v6';
 /** the build that made the stored data (its script has a hashed name): a newer preview loads its own sample data, keeping the settings */
@@ -97,6 +111,9 @@ function load(): Dataset {
   data = { ...d, settings: kept ?? { ...d.settings, theme: 'espresso', ui: { ...d.settings.ui, 'backup.since': String(Date.now() - 40 * 864e5) } }, rev: 1 };
   return data;
 }
+
+/** the exams in the sample MyCalendar */
+const demoExams = () => [['ex1', 'Linear Algebra exam', 45], ['ex2', 'Biology exam', 52]].map(([id, title, days]) => ({ id, title, date: todayKey(new Date(Date.now() + Number(days) * 864e5)) }));
 
 function today() {
   const at = (h: number, m = 0) => new Date().setHours(h, m, 0, 0);
@@ -162,7 +179,13 @@ if (DEMO) {
       }
       return reply({ rev });
     }
+    if (path.startsWith('/api/versions/')) {
+      const note = (id: string) => load().items.find((i) => i.id === id);
+      const r = await versionsReply(path, method, () => String(init?.body ?? ''), { list: (id) => demoVersionList(note(id), id), keep: (id, s) => demoKeepState(note(id), id, s) });
+      return reply(r.body, r.status);
+    }
     if (path === '/api/calendar/today') return reply(today());
+    if (path === '/api/calendar/exams') return reply({ connected: true, exams: demoExams() });
     if (path === '/api/calendar/uni') return reply({ connected: false, tasks: [] });
     if (path === '/api/calendar/tick') return reply({ ok: true });
     if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);
@@ -175,6 +198,16 @@ if (DEMO) {
       await new Promise((r) => setTimeout(r, 1800));
       const q = String(body?.question ?? '').replace(/\s+/g, ' ').trim();
       return reply({ question: q.length > 70 ? q.slice(0, 68).replace(/\s+\S*$/, '') + '…?' : q, answer: 'In short: the key idea is the one marked above, so **check the definition** and the one example that uses it.' });
+    }
+    if (path === '/api/claude/library/words') return reply({ words: [] });
+    if (path === '/api/claude/library') {
+      await new Promise((r) => setTimeout(r, 2000));
+      const n = (String(body?.passages ?? '').match(/<passage /g) ?? []).length;
+      return reply({ answer: `This is a sample answer from the browser preview: in the app, Claude answers here from the passages below [1]${n > 1 ? '[2]' : ''}.` });
+    }
+    if (path === '/api/claude/write') {
+      await new Promise((r) => setTimeout(r, 2500));
+      return reply({ markdown: sampleWrite(body ?? {}) });
     }
     if (path === '/api/claude/quiz') {
       await new Promise((r) => setTimeout(r, 2500));

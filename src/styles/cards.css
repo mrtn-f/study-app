@@ -606,6 +606,8 @@ mark.hl-purple {
   animation: snd-nudge 1.4s ease-in-out 2;
   color: var(--accent);
 }
+/* on a card the theme's accent can be the paper's own colour (Espresso): the card's ink instead */
+.card-view .cv-audio:is(.playing, .nudge, :hover:not(:disabled)) { color: var(--card-ink); box-shadow: inset 0 0 0 1.5px var(--card-muted); }
 /* the play button a [sound:…] tag becomes inside card text */
 .md .snd {
   display: inline-flex;
@@ -705,7 +707,8 @@ mark.hl-purple {
 .card-view.large :is(.cv-front, .cv-answer) p { margin: 0; }
 .card-view.large > .cv-answer > .md { font-size: inherit; line-height: inherit; }
 /* the button that turns a card in a review: as wide as the card's text, at its lower edge, close to where the ratings appear */
-.review-stage .card-view:not(.compact) > .cv-reveal {
+.review-stage .card-view:not(.compact) > .cv-reveal,
+.review-stage .card-view:not(.compact) > .cv-hp-slot > .cv-reveal {
   align-self: stretch;
   justify-content: center;
   width: 100%;
@@ -760,3 +763,12 @@ mark.hl-purple {
 @media (prefers-reduced-motion: reduce) {
   .re-bar i { animation: none; }
 }
+
+/* pinyin above Chinese characters (lib/pinyin.ts): small, and left out of a selection or a copy */
+.card-view ruby { ruby-align: center; }
+.card-view ruby rt { font-size: max(0.45em, 11px); font-weight: 400; line-height: 1.2; opacity: 0.65; -webkit-user-select: none; user-select: none; }
+.cv-kicker .cv-speak + .cv-hint-btn, .cv-kicker .cv-audio + .cv-speak { margin-left: 0; }
+.cv-kicker .cv-speak { margin-left: auto; margin-right: 10px; }
+.cv-kicker .cv-speak:last-child { margin-right: 0; }
+.so-voice { display: block; margin-top: 4px; color: var(--text); }
+.so-lang { min-width: 150px; }

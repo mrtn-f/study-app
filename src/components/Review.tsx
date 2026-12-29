@@ -1,7 +1,7 @@
 /*
  * A review session: today's queue of one set ('' = all sets). After answering, rate the card (Again / Hard / Good /
  * Easy, keys 1–4; for MC / gap / TF the matching rating is suggested). "Again" brings the card back in this session.
- * When the queue is empty and a MyCalendar habit is chosen in Settings, it gets ticked.
+ * A MyCalendar habit chosen in Settings is ticked by components/HabitTick.tsx; the end says so.
  * At the end: components/ReviewEnd.tsx. "Repeat the hard ones" is an extra round that changes no schedule.
  * Undo (⌘Z) takes back the ratings of this session one by one: the card is as it was before and shows its answer again.
  * The pencil edits the card in place. On iPhone / iPad a tap below an unturned basic card turns it too.
@@ -11,10 +11,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, CardSource, ReviewLog, Srs } from '../types';
 import { useStore } from '../store';
 import { queueFor } from '../lib/derived';
+import { isPlanScope, planTitle } from '../lib/examPlan';
 import { scopeTitle } from '../lib/supersets';
 import { type Grade } from '../lib/srs';
 import { askedSide, cardLabel, scheduleCard } from '../lib/studyOptions';
-import { api } from '../lib/api';
+import { useHabitTick } from './HabitTick';
 import { CardView, type Outcome } from './CardView';
 import { AskAround, AskButton } from './AskClaude';
 import { ReviewEnd } from './ReviewEnd';
@@ -72,12 +73,12 @@ export function Review({
   onStep?: (s: ReviewStep) => void;
 }) {
   const nav = useNav();
-  const { data, update, demo } = useStore(); // demo mode never ticks your real habit
+  const { data, update } = useStore();
   const [queue, setQueue] = useState<string[]>(() => queueFor(data, deckId).map((c) => c.id));
   const [pos, setPos] = useState(0);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [stats, setStats] = useState({ done: 0, right: 0, again: 0 });
-  const [ticked, setTicked] = useState<string | null>(null);
+  const tickedAt = useHabitTick();
   /** the ratings given here, newest last: what each one replaced */
   const [rated, setRated] = useState<Rated[]>([]);
   /** the card an undo brought back, and how it had been answered */
@@ -93,7 +94,7 @@ export function Review({
   const stage = useRef<HTMLDivElement>(null);
   // deckId is a scope: one set, 'g:<superset>', 'sel' (quick selection) or '' (all active sets) — lib/supersets.ts
   const deck = deckId && !deckId.startsWith('g:') && deckId !== 'sel' ? data.decks.find((d) => d.id === deckId) : undefined;
-  const scopeName = deckId.startsWith('g:') || deckId === 'sel' ? scopeTitle(data, deckId) : deck?.title;
+  const scopeName = deckId.startsWith('g:') || deckId === 'sel' ? scopeTitle(data, deckId) : isPlanScope(deckId) ? planTitle(data, deckId) : deck?.title;
 
   // play the highlight animation only the very first time a card is shown
   const animate = useMemo(() => {
@@ -108,6 +109,11 @@ export function Review({
       return () => window.clearTimeout(t);
     }
   }, [card, update]);
+
+  // a card that went while being edited (its box deleted): on to the next
+  useEffect(() => {
+    if (!card && pos < queue.length) setQueue((q) => q.filter((id) => data.cards.some((c) => c.id === id)));
+  }, [card, pos, queue, data.cards]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => (setOutcome(back?.pos === pos ? back.outcome : null), setEditing(false)), [pos, queue]);
@@ -149,16 +155,6 @@ export function Review({
   };
 
   const finished = pos >= queue.length;
-
-  // all due cards done → tick the MyCalendar habit
-  useEffect(() => {
-    if (!finished || stats.done === 0 || ticked !== null) return;
-    const habit = data.settings.reviewHabitId;
-    if (!habit || demo || queueFor(data, '').length > 0) return setTicked('');
-    api<{ ok: boolean }>('/api/calendar/tick', { method: 'POST', json: { habitId: habit } })
-      .then((r) => setTicked(r.ok ? 'Ticked your habit in MyCalendar' : ''))
-      .catch(() => setTicked(''));
-  }, [finished, stats.done, ticked, data, demo]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -276,9 +272,9 @@ export function Review({
           began={began.current}
           extra={extra}
           more={rest.length}
-          note={ticked}
+          note={tickedAt > began.current ? 'Ticked your habit in MyCalendar' : ''}
           undo={undoButton}
-          onMore={() => (setTicked(null), start(rest, false))}
+          onMore={() => start(rest, false)}
           onRepeat={(ids) => start(ids, true)}
           onQuiz={onQuiz}
           onClose={onClose}

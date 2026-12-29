@@ -12,7 +12,9 @@ export const useOneSidebar = () => useContext(OneSidebar);
 /** ui key: '1' = the sidebar is hidden (this device) */
 export const SIDE_HIDDEN = 'side.hidden';
 
-export type Session = { kind: 'review' | 'quiz'; deckId: string };
+export type Session = { kind: 'review' | 'quiz'; deckId: string;
+  /** where it was started from and leads back to: an exam plan or a lecture page */
+  back?: { page: 'exam' | 'lecture'; id: string } };
 
 /** asks the open Flashcards / Quizzes page to start this session (null = back to its overview) */
 export const SESSION_EVENT = 'mystudy:session';

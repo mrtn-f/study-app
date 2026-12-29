@@ -39,6 +39,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'pdfs', cat: 'notes', label: 'PDFs' },
   { id: 'notebooks', cat: 'notes', label: 'Notebooks' },
   { id: 'flashcards', cat: 'cards', label: 'Flashcards' },
+  { id: 'focus', cat: 'cards', label: 'Focus timer' },
   { id: 'shortcuts', cat: 'shortcuts', label: 'Shortcuts' },
   { id: 'claude', cat: 'claude', label: 'Claude (Deck Tailor)' },
   { id: 'connector', cat: 'claude', label: 'Claude connector' },
@@ -55,6 +56,8 @@ export interface SettingEntry {
   label: string;
   hint?: string;
   keywords?: string;
+  /** only on the iPad / iPhone */
+  native?: boolean;
 }
 
 export const SETTINGS: SettingEntry[] = [
@@ -97,7 +100,11 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'sync-code', section: 'sync', label: 'Connection code', hint: 'Connect the iPad or iPhone', keywords: 'ipad iphone device code connect pair' },
   { id: 'sync-url', section: 'sync', label: 'Backend address', keywords: 'azure function url address server' },
   { id: 'sync-key', section: 'sync', label: 'Access key', keywords: 'azure token key secret' },
-  { id: 'calendar-habit', section: 'mycalendar', label: 'Tick a habit when today’s reviews are done', keywords: 'mycalendar calendar habit appointments today' },
+  { id: 'reminder', native: true, section: 'flashcards', label: 'Daily reminder', hint: 'iPhone and iPad', keywords: 'notification remind time cards due widget home screen' },
+  { id: 'focus-calendar', section: 'mycalendar', label: 'Write focus time to MyCalendar', keywords: 'focus timer pomodoro appointment calendar study time' },
+  { id: 'focus-sound', section: 'focus', label: 'Sound at the end of a round', keywords: 'focus timer pomodoro chime bell mute quiet' },
+  { id: 'calendar-habit', section: 'mycalendar', label: 'Tick a habit when you have studied', keywords: 'mycalendar calendar habit appointments today reviews done' },
+  { id: 'habit-counts', section: 'mycalendar', label: 'The habit counts', keywords: 'habit streak studied anything every due card quiz focus lecture read' },
   { id: 'backup-remind', section: 'backups', label: 'Monthly backup reminder', keywords: 'backup nudge reminder month' },
   { id: 'backup-now', section: 'backups', label: 'Back up now', keywords: 'backup copy drive volume export' },
   { id: 'backup-restore', section: 'backups', label: 'Restore from a backup', keywords: 'restore backup recover' },
@@ -146,6 +153,7 @@ export function searchSettings(q: string): SettingHit[] {
   if (!words.length) return [];
   const out: SettingHit[] = [];
   SETTINGS.forEach((entry, order) => {
+    if (entry.native && (typeof document === 'undefined' || document.documentElement.dataset.native !== '1')) return;
     const section = SETTINGS_SECTIONS.find((s) => s.id === entry.section);
     if (!section) return;
     const label = norm(entry.label);

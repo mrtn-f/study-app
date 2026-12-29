@@ -1,0 +1,15 @@
+/* Summary or exercises: the window and the notes for what is being written (components/Writer.tsx) */
+.wr-modal { width: min(540px, 100%); }
+.wr-kind { display: inline-flex; }
+.wr-modal .cq-opts { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.wr-modal .cq-opts input { width: 100%; min-width: 0; }
+.wr-jobs { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 8400; display: flex; flex-direction: column; gap: 8px; width: min(330px, calc(100vw - 32px)); }
+.wr-job { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 14px; background: var(--panel-solid); color: var(--text); box-shadow: 0 14px 40px -16px #000a, inset 0 0 0 1px var(--line); }
+.wr-job > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wr-job b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-job small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.wr-job.bad small { color: var(--warn); }
+.wr-job > svg { flex: none; color: var(--accent); }
+.wr-spin { animation: wrPulse 1.2s ease-in-out infinite; }
+@keyframes wrPulse { 50% { opacity: 0.35; transform: scale(0.8) rotate(20deg); } }
+@media (prefers-reduced-motion: reduce) { .wr-spin { animation: none; } }

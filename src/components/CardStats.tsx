@@ -8,7 +8,9 @@ import { setAside } from '../lib/reviewEnd';
 import { openSetAside } from './SetAside';
 import { cardStats, dayPlus, rate, type CardStats as Stats, type Stage } from '../lib/cardStats';
 import { cardFace } from '../lib/cardFormat';
+import { fmtMinutes, type FocusStats } from '../lib/focus';
 import { Md } from './CardView';
+import { HiddenPicture } from './HiddenPicture';
 import '../styles/stats.css';
 
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(x * 100)} %`);
@@ -31,7 +33,14 @@ export function CardStats({ data, groupId, onSet, onCard }: { data: Dataset; gro
     return () => window.removeEventListener('scroll', hide, true);
   }, [groupId]);
   const total = Object.values(s.stages).reduce((a, b) => a + b, 0);
-  if (!total) return <p className="pl-none">No cards here yet.</p>;
+  const focus = s.focus?.total ? <Focus f={s.focus} /> : null;
+  if (!total)
+    return (
+      <>
+        <p className="pl-none">No cards here yet.</p>
+        {focus && <div className="st">{focus}</div>}
+      </>
+    );
   const answered = s.days.some((d) => d.answers) || s.best > 0;
   const now = rate(s.recall);
   const then = rate(s.before);
@@ -87,6 +96,7 @@ export function CardStats({ data, groupId, onSet, onCard }: { data: Dataset; gro
             {s.hard.map((c) => (
               <li key={c.id}>
                 <button onClick={() => onCard(c.deckId, c.id)}>
+                  {c.hide && <HiddenPicture hide={c.hide} small />}
                   <Md inline src={cardFace(c)} />
                   <span>{c.srs.lapses}×</span>
                 </button>
@@ -97,6 +107,7 @@ export function CardStats({ data, groupId, onSet, onCard }: { data: Dataset; gro
           <p className="pl-none">No card forgotten more than once.</p>
         )}
       </Panel>
+      {focus}
       <Panel title="Sets" sub="The shakiest first, last 90 days" wide>
         <table className="st-sets">
           <thead>
@@ -134,6 +145,24 @@ export function CardStats({ data, groupId, onSet, onCard }: { data: Dataset; gro
         </div>
       )}
     </div>
+  );
+}
+
+function Focus({ f }: { f: FocusStats }) {
+  return (
+    <Panel title="Focus time" sub={`${fmtMinutes(f.week)} this week, ${fmtMinutes(f.total)} in all`} wide>
+      <div className="st-focus">
+        <Bars format={fmtMinutes} bars={f.days.map((d) => ({ v: d.minutes, label: new Date(d.day).toLocaleDateString('en-GB', { weekday: 'short' }), tip: `${dateLabel(d.day)}: ${d.minutes ? fmtMinutes(d.minutes) : 'no focus time'}` }))} />
+        <ul className="st-lectures" aria-label="Per lecture">
+          {f.lectures.slice(0, 6).map((l) => (
+            <li key={l.key}>
+              <span>{l.title}</span>
+              <b>{fmtMinutes(l.minutes)}</b>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Panel>
   );
 }
 

@@ -33,6 +33,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { APP_SUPPORT_DIR, DATA_DIR, DATA_FILE } from './paths';
 import { dataTrouble, filePath, keepDaily, putFile, saveFile, saveThumb, thumbPath, update, withLock } from './store';
+import { recordVersions } from './versions';
 import { emptied, merge3 } from '../src/lib/merge';
 import { fileIdsOf } from '../src/lib/files';
 import { crossDeviceOn, downloadMode, planFiles, storageCounts, storageMode, thumbFiles, thumbId, type DownloadMode, type StorageMode } from '../src/lib/storageModes';
@@ -319,6 +320,7 @@ async function roundNow(log: (m: string) => void, force = false) {
       keepDaily((cur?.doc ?? null) as Parameters<typeof keepDaily>[0]);
       // the cloud's content with this Mac's own interface state (sidebars, theme, …) kept
       putFile(JSON.stringify({ ...withDevice(doc, cur?.doc), rev }, null, 1));
+      recordVersions(cur?.doc as Parameters<typeof recordVersions>[0], doc as Parameters<typeof recordVersions>[1], 'sync');
       state.local = rev;
       state.remote = Number(doc.rev ?? 0);
       saveBase(doc);

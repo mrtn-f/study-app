@@ -50,13 +50,20 @@ import { newNote } from './notes';
 import { openQuickNote, pickSidebarNote, pinToSidebar } from '../components/notes/QuickNote';
 import { openCollectionList } from '../components/notes/Collections';
 import { openNoteExport } from '../components/notes/ExportDialog';
+import { openVersions } from '../components/Versions';
 import { openNoteImport } from '../components/notes/ImportNotes';
 import { clearNoteSelection, toggleSelectMode } from '../components/notes/Selection';
 import { openNotebookExport } from '../components/NotebookExport';
 import { openPdfExport } from '../components/PdfExport';
 import { openSetAside } from '../components/SetAside';
+import { openExamDialog } from '../components/ExamDialog';
+import { lectureOf } from './lectures';
+import { focusRunning, startFocus, stopFocus } from '../components/FocusTimer';
 import { openStudyOptions } from '../components/StudyOptions';
+import { SPEAK_EVENT } from './speech';
+import { openCardFromSelection } from '../components/CardFromText';
 import { openCardExport } from '../components/CardExport';
+import { openHideParts } from '../components/HideParts';
 import { canShareFiles } from './notebookExport';
 
 const addNote = (c: ActionCtx, patch: Parameters<typeof newNote>[0] = {}) => {
@@ -70,7 +77,9 @@ import { SETTINGS_CATS, SETTINGS_SECTIONS, requestSettings } from './settingsInd
 import { commentOnSelection } from '../components/Comments';
 import { startSpotComment } from '../components/Pins';
 import { askAboutSelection, askFromContext } from '../components/AskClaude';
-import { askAboutPicture, commentOnPicture, copyPicture, pickedPicture } from '../components/PictureMenu';
+import { askAboutPicture, commentOnPicture, copyPicture, hidePictureParts, pickedPicture } from '../components/PictureMenu';
+import { openWriter } from '../components/Writer';
+import { openLibraryAsk } from '../components/LibraryAsk';
 import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
 import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, toolboxKey, type BarKind } from './toolbox';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
@@ -111,6 +120,9 @@ const pdfFocused = (c: ActionCtx) => {
   const id = focusedItem(c);
   return !!id && c.data.items.find((i) => i.id === id)?.kind === 'pdf';
 };
+
+/** the document open in front, for the focus timer */
+export const openDocumentId = (c: ActionCtx): string | undefined => linkTarget(c) || undefined;
 
 const focusedItem = (c: ActionCtx): string | undefined => {
   const { ws } = c.ws;
@@ -274,7 +286,22 @@ const themeActions: Action[] = THEMES.map((t) => ({
 
 export const ACTIONS: Action[] = [
   { id: 'review-edit-card', title: 'Edit the card in review', hint: 'While a flashcard review is open', icon: 'edit', keywords: 'flashcard edit current card fix typo', run: () => void window.dispatchEvent(new CustomEvent(EDIT_CARD_EVENT)) },
+  { id: 'card-read-aloud', title: 'Read the card aloud', hint: 'While a card with a recognised language is open (S)', icon: 'sound', keywords: 'speak voice pronounce listen chinese spanish text to speech audio', run: () => void window.dispatchEvent(new Event(SPEAK_EVENT)) },
+  { id: 'read-aloud-options', title: 'Read aloud and pinyin: options', hint: 'Which sides are spoken, the language, pinyin above Chinese', icon: 'sound', keywords: 'speak voice language pinyin chinese spanish review options', run: () => openStudyOptions('root') },
   { id: 'review-undo', title: 'Take back the last rating', hint: 'While a flashcard review is open: the card comes back as it was', icon: 'undo', keywords: 'undo wrong rating again hard good easy flashcard mistake', keys: '⌘Z', run: () => void window.dispatchEvent(new CustomEvent(UNDO_RATING_EVENT)) },
+  {
+    id: 'hide-parts',
+    title: 'Hide parts of a picture',
+    hint: 'Cards from the labels: the picture you clicked or have open, else choose one',
+    icon: 'cards',
+    keywords: 'image occlusion diagram label boxes cover flashcard picture card',
+    run: (c) => {
+      const img = pickedPicture();
+      if (img) return hidePictureParts(img);
+      const open = c.nav.page === 'library' ? c.data.items.find((i) => i.id === focusedItem(c) && i.kind === 'image') : undefined;
+      openHideParts(open ? { fileId: open.fileId, source: { itemId: open.id, title: open.title }, title: open.title } : {});
+    },
+  },
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
   { id: 'sidebar-add', title: 'Add a note to the sidebar', hint: 'Search any note to keep in the ⌘N sidebar (numbered, switch with a click)', icon: 'pin', keywords: 'sidebar side window quick note pin add keep switch numbered', run: () => pickSidebarNote() },
   { id: 'sidebar-pin-this', title: 'Pin this note to the sidebar', hint: 'The note you have open joins the ⌘N sidebar', icon: 'pin', keywords: 'sidebar side window quick note pin add keep', when: (c) => !!openNoteId(c), run: (c) => pinToSidebar(openNoteId(c)) },
@@ -516,6 +543,15 @@ export const ACTIONS: Action[] = [
       if (backlinksOf(c.data, id).length) showBacklinks(id);
       else toast('Nothing links here yet');
     },
+  },
+  {
+    id: 'note-versions',
+    title: 'Earlier versions of this note',
+    hint: 'How the open note looked before: see the changes, restore one or open it as a new note',
+    icon: 'undo',
+    keywords: 'history version restore revert undo yesterday last week older previous changes claude',
+    when: (c) => !!openNoteId(c),
+    run: (c) => openVersions(openNoteId(c)),
   },
   {
     id: 'doc-export',
@@ -813,6 +849,25 @@ export const ACTIONS: Action[] = [
       openCreateQuiz();
     },
   },
+  { id: 'new-exam', title: 'Plan an exam', hint: 'Its day, what it covers, and a portion for every day until then', icon: 'calendar', keywords: 'exam plan klausur prüfung test midterm final prepare schedule study days', run: () => openExamDialog() },
+  {
+    id: 'exam-plan',
+    title: 'Open the exam plan',
+    hint: 'How far each lecture is, and what to do today',
+    icon: 'calendar',
+    keywords: 'exam klausur prüfung today portion ready lectures',
+    when: (c) => !!c.data.exams?.length,
+    run: (c) => c.nav.openStudy('exam', ''),
+  },
+  {
+    id: 'lecture-page',
+    title: 'Lecture page of this document',
+    hint: 'Slides, notes, cards, quiz and summary in one place, and what is still open',
+    icon: 'layers',
+    keywords: 'lecture overview slides notes cards quiz summary open course read mark',
+    when: (c) => !!lectureOf(c.data, focusedItem(c) ?? ''),
+    run: (c) => c.nav.openStudy('lecture', focusedItem(c)!),
+  },
   {
     id: 'new-superset',
     title: 'New flashcard superset',
@@ -959,6 +1014,9 @@ export const ACTIONS: Action[] = [
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: navKeyLabel('library'), run: (c) => c.nav.go('library') },
   { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
+  { id: 'focus-start', title: 'Start focus timer', hint: '25 minutes on one lecture', icon: 'clock', keywords: 'pomodoro study time session concentrate clock countdown', run: () => startFocus() },
+  { id: 'focus-stop', title: 'Stop focus timer', icon: 'clock', keywords: 'pomodoro end quit timer', when: () => focusRunning(), run: () => stopFocus() },
+  { id: 'habit-counts', title: 'MyCalendar habit: count any studying, or only due cards', hint: 'What ticks the habit chosen in Settings', icon: 'check', keywords: 'habit tick streak quiz focus read reviews', when: (c) => !!c.data.settings.reviewHabitId, run: (c) => { const any = c.data.settings.habitCounts !== 'any'; c.update((d) => ({ ...d, settings: { ...d.settings, habitCounts: any ? 'any' : 'cards' } })); toast(any ? 'The habit counts when you studied anything' : 'The habit counts when every due card is done'); } },
   { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: navKeyLabel('flashcards'), run: (c) => c.nav.go('flashcards') },
   { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: navKeyLabel('quizzes'), run: (c) => c.nav.go('quizzes') },
   { id: 'go-settings', title: 'Open Settings', icon: 'settings', keywords: 'preferences options', keys: navKeyLabel('settings'), run: (c) => c.nav.go('settings') },
@@ -1133,6 +1191,24 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'ask-library',
+    title: 'Ask your library',
+    hint: 'A question across all documents and cards, answered with its sources',
+    icon: 'sparkle',
+    keywords: 'claude question search everything frag bibliothek',
+    run: () => openLibraryAsk(),
+  },
+  ...(['summary', 'exercises'] as const).map(
+    (kind): Action => ({
+      id: `write-${kind}`,
+      title: kind === 'summary' ? 'Write a summary with Claude' : 'Write exercises with Claude',
+      hint: kind === 'summary' ? 'One page, with links to the sources' : 'Practice problems with hidden solutions',
+      icon: 'sparkle',
+      keywords: kind === 'summary' ? 'summarise summarize zusammenfassung overview recap' : 'practice problems solutions übungen aufgaben train',
+      run: (c) => openWriter({ kind, itemIds: [linkTarget(c)].filter(Boolean) }),
+    }),
+  ),
+  {
     id: 'ask-claude',
     title: 'Ask Claude about this',
     hint: 'A question about the flashcard, quiz question, note, page or PDF on screen (or the words selected in it)',
@@ -1186,6 +1262,16 @@ export const ACTIONS: Action[] = [
     keywords: 'ask claude ai question explain selected words text marked highlight',
     run: () => {
       if (!askAboutSelection()) toast('Select some words in a note, page or PDF first, then run it again');
+    },
+  },
+  {
+    id: 'card-from-selection',
+    title: 'Card from the selected text',
+    hint: 'A flashcard from the words selected in a note or PDF, linked to that place',
+    icon: 'cards',
+    keywords: 'flashcard new card selection selected words sentence gap cloze question',
+    run: () => {
+      if (!openCardFromSelection()) toast('Select some words in a note or PDF first, then run it again');
     },
   },
   {

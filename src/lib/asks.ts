@@ -7,6 +7,7 @@
  *   quiz      → QuizSet.questions[n].asks        (a question of a quiz Claude made from documents)
  *   item      → Item.asks                       (a note, Library page or PDF: boxes below its top bar)
  */
+import { hiddenTitle } from './hideParts';
 import type { AskNote, AskTurn, Card, Dataset, QuizQuestion } from '../types';
 
 export type AskTarget = { kind: 'card'; id: string } | { kind: 'quiz'; quizId: string; id: string } | { kind: 'item'; id: string };
@@ -65,11 +66,11 @@ export function historyFor(turns: Turn[], max = 24_000): Turn[] {
 }
 
 /** a flashcard / quiz question written out for Claude: type, question, the right answer, explanation */
-export function cardText(c: Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint'> | QuizQuestion): string {
+export function cardText(c: Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint' | 'hide'> | QuizQuestion): string {
   const l: string[] = [];
   const kind = { basic: 'question card', mc: 'multiple choice', gap: 'gap text (the {{…}} parts are the gaps the student fills in)', tf: 'true / false statement' }[c.type];
   l.push(`Type: ${kind}`);
-  l.push(`${c.type === 'tf' ? 'Statement' : c.type === 'gap' ? 'Text' : 'Question'}: ${c.front}`);
+  l.push(`${c.type === 'tf' ? 'Statement' : c.type === 'gap' ? 'Text' : 'Question'}: ${'hide' in c && c.hide ? `${hiddenTitle(c)} (a label of a picture, covered by a box)` : c.front}`);
   if (c.type === 'basic' && c.back) l.push(`Answer: ${c.back}`);
   if (c.type === 'mc') l.push('Options:', ...(c.options ?? []).map((o) => `- [${o.correct ? 'x' : ' '}] ${o.text}`), '(x = correct)');
   if (c.type === 'tf') l.push(`Correct answer: ${c.truth ? 'true' : 'false'}`);

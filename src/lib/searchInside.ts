@@ -6,6 +6,7 @@
  * document that changed is read again. A passage matches when it has the whole query, or all of its words close
  * together; capitals and accents don't count. The text of PDFs comes from lib/pdfText.ts.
  */
+import { hiddenTitle } from './hideParts';
 import type { Card, Dataset, Item } from '../types';
 import { headingsOf } from './ids';
 import { stripDiagrams } from './mermaidMd';
@@ -123,10 +124,10 @@ const pagesOf = (texts: string[]) => {
 };
 
 const cardPassages = new WeakMap<Card, Passage>();
-const cardText = (c: Card) => {
+export const cardText = (c: Card) => {
   let p = cardPassages.get(c);
   if (!p) {
-    const parts = [c.front, c.back, ...(c.options ?? []).map((o) => o.text), c.explanation, c.hint];
+    const parts = [c.hide ? hiddenTitle(c) : c.front, c.back, ...(c.options ?? []).map((o) => o.text), c.explanation, c.hint];
     p = passage(parts.filter(Boolean).map((t) => noteLines(t!.replace(/\[sound:[^\]]*\]/g, '')).map((l) => l.text).join(' ')).filter(Boolean).join(' · '));
     cardPassages.set(c, p);
   }

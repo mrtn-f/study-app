@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { sectionOf, useNav, type Page } from '../nav';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
+import { FocusPill } from '../components/FocusTimer';
 import { useSpotlight } from '../components/Search';
 import { queueFor } from '../lib/derived';
 import { NATIVE } from './platform';
@@ -98,6 +99,7 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
       <button className="phone-search" onClick={open} aria-label="Search">
         <Icon name="search" size={22} stroke={2} />
       </button>
+      <FocusPill place="phone" />
       </div>
       {more && (
         <div className="phone-more" onClick={() => setMore(false)}>

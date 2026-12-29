@@ -1,0 +1,35 @@
+/* "New card" from selected words (components/CardFromText.tsx) */
+.fp-pop:has(> .cft) { padding: 16px; border-radius: 20px; max-height: calc(100vh - 16px); overflow-y: auto; }
+/* it is a card being written: the card's surface and inks (cream in Espresso) */
+.fp-pop:has(> .cft) { background: var(--card-bg); color: var(--card-ink); --text: var(--card-ink); --muted: var(--card-muted); --btn-bg: var(--card-soft); --line: var(--card-line); --input-bg: var(--card-soft); --accent: var(--card-ink); }
+.cft .seg-pick button.on { background: var(--primary-bg); color: var(--primary-ink); }
+.cft { display: flex; flex-direction: column; gap: 10px; }
+.cft-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cft-head h3 { margin: 0; font-size: 17px; }
+.cft-field { display: flex; flex-direction: column; gap: 4px; }
+.cft-field > span { font-size: 12px; color: var(--muted); }
+.cft-field textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: 12px; background: var(--input-bg, var(--btn-bg)); color: var(--text); border: 1px solid var(--line); font: inherit; font-size: 14px; line-height: 1.45; outline: none; }
+.cft-field textarea:focus { border-color: var(--accent); }
+.cft-gap { align-self: flex-start; background: var(--card-soft); color: var(--card-ink); border-color: var(--card-line); box-shadow: none; }
+/* the iPhone's sheet has the title already */
+.sheet .cft-head { justify-content: flex-end; }
+.sheet .cft-head h3 { display: none; }
+/* the selection menu wraps instead of leaving a narrow screen */
+@media (max-width: 600px) {
+  .rt-bubble { left: 50% !important; width: max-content; max-width: calc(100vw - 12px); }
+  .rt-bubble .rt-row { flex-wrap: wrap; justify-content: center; }
+  .rt-bubble .rt-sep { display: none; }
+}
+.cft-sets .fp-list { max-height: 150px; }
+.cft-sets .fp-row { flex: none; }
+.cft-sets .fp-row > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cft-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 2px; }
+.cft-foot p { margin: 0; min-width: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.cft-set { font: inherit; font-weight: 600; color: var(--text); text-align: left; padding: 0; text-decoration: underline dotted; text-underline-offset: 3px; }
+.cft-foot .btn.primary { flex: none; }
+@media (pointer: coarse) {
+  .cft-field textarea, .cft-sets input { font-size: 16px; }
+  .cft-set { padding: 6px 0; }
+}
+::highlight(card-pick) { background-color: #8886; }
+::highlight(card-quote) { background-color: var(--cm-strong); text-decoration: underline 2px var(--cm); }

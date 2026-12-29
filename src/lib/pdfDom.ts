@@ -7,6 +7,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { InkStroke, PageRect } from '../types';
 import { inkPaths } from './inkRender';
 import { lineRects } from './pdfWorkspace';
+import type { TextRun } from './hideParts';
 
 const num = (el: HTMLElement, k: string) => Number(el.dataset[k]);
 
@@ -167,6 +168,19 @@ export async function cutOut(doc: PDFDocumentProxy, pageNo: number, rect: PageRe
       }
     }
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The picture could not be made'))), 'image/png'));
+}
+
+/** the page's text runs where they lie, in page coordinates (picture cards read their answers from them) */
+export async function pageRuns(doc: PDFDocumentProxy, pageNo: number): Promise<TextRun[]> {
+  const page = await doc.getPage(pageNo);
+  const v = page.getViewport({ scale: 1 });
+  const tc = await page.getTextContent();
+  return tc.items.flatMap((t) => {
+    if (!('str' in t) || !t.str.trim()) return [];
+    const [x, y] = v.convertToViewportPoint(t.transform[4], t.transform[5]);
+    const h = Math.abs(t.height || 12);
+    return [{ str: t.str, r: [x / v.width, (y - h) / v.height, t.width / v.width, h / v.height] as PageRect }];
+  });
 }
 
 /** where words appear in a PDF: one range per hit line (for folding everything else away) */

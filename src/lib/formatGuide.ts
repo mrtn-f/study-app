@@ -42,11 +42,16 @@ The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ(t)}}.
 @source [[Note title#Section heading]]   link to where the answer is explained — the card gets a "Show in notes" button
 @source [[#Section heading]]             the same, in the set's default source note
 @source [[Script.pdf#p12]]               a PDF page
+@quote the roots of the polynomial        the words there the card is about (after @source): they are marked when opened
 @hint short hint shown on request
 @tags definition, proof
 @ask Why is it called "eigen"?           a question asked Claude about the card and saved (shown as a box beside the card)
 @answer German for "own": …               its answer, one @answer line per line (export asks whether to include them)
 @followup And "eigenvalue"?              a follow-up question asked after it, with its own @answer lines below
+@hide file:<id> 0.75 2                   a picture card (made in the app: boxes over a picture's labels, one card per box):
+@box 62,18,20,6 Outer membrane           height/width, the box this card asks for, "only" = cover just that one; then one
+                                         line per box (left,top,width,height in percent, label). The question may be empty
+                                         and "A:" is the asked box's label. Keep these lines exactly; never invent them
 
 ## Inline formatting (front, answers, options, explanations)
 ==key words==            highlight — sweeps in like a marker (left to right, with a shimmer) the first time the card is seen

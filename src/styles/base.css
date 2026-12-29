@@ -2014,7 +2014,8 @@ body.resizing * {
   font-size: 13px;
   max-width: 520px;
 }
-.set-row input[type='number'] {
+.set-inline { display: flex; align-items: center; gap: 12px; }
+.set-row input:is([type='number'], [type='time']) {
   width: 90px;
 }
 .key-field {

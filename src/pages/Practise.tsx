@@ -17,7 +17,8 @@ import { QuizzesHome } from './Quizzes';
 import { CommentGlyph, useCommentsShown } from '../components/Comments';
 import { Review, type ReviewStep } from '../components/Review';
 import { Md } from '../components/CardView';
-import { stripSounds } from '../lib/sounds';
+import { HiddenPicture } from '../components/HiddenPicture';
+import { cardFace } from '../lib/cardFormat';
 import { Quiz } from '../components/Quiz';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
@@ -28,10 +29,11 @@ import { resolveWiki, sourceAnchor } from '../components/WindowManager';
 /** set before switching to this page to start a session at once ("Start review" on the start page).
  *  deckId = a review scope ('' / 'sel' / 'g:<superset>' / set id) or, for quizzes, a set id or 'qz:<quiz id>' */
 export const pendingSession: {
-  v: { kind: 'review' | 'quiz'; deckId: string } | null;
+  v: Session | null;
 } = { v: null };
 
 export function PractisePage({ mode }: { mode: 'flashcards' | 'quizzes' }) {
+  const nav = useNav();
   const [session, setSession] = useState<Session | null>(() => pendingSession.v);
   useEffect(() => {
     pendingSession.v = null;
@@ -52,7 +54,7 @@ export function PractisePage({ mode }: { mode: 'flashcards' | 'quizzes' }) {
     setRunning(session);
     return () => setRunning(null);
   }, [session]);
-  if (session) return <SessionView session={session} onClose={() => setSession(null)} />;
+  if (session) return <SessionView session={session} onClose={() => (session.back ? nav.openStudy(session.back.page, session.back.id) : setSession(null))} />;
   return mode === 'flashcards' ? <FlashcardsHome start={setSession} /> : <QuizzesHome start={setSession} />;
 }
 
@@ -171,7 +173,8 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
             return (
               c && (
                 <div key={id + n} className="sn-row">
-                  <Md inline src={stripSounds(c.front).replace(/\{\{.*?\}\}/g, '…').split('\n')[0]} />
+                  {c.hide && <HiddenPicture hide={c.hide} small />}
+                  <Md inline src={cardFace(c).split('\n')[0]} />
                   <span>{data.decks.find((k) => k.id === c.deckId)?.title}</span>
                 </div>
               )
@@ -507,7 +510,7 @@ export function CreateQuizDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** a small file explorer over the Library (like the system's file picker): open folders, tick folders or documents */
-function LibraryPicker({
+export function LibraryPicker({
   start,
   focus,
   items,

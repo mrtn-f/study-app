@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { openHideParts } from './HideParts';
 import { ContextMenu, type MenuItem } from './FolderPicker';
 import { Icon } from './Icon';
 import { galleryPicAt } from './GalleryViewer';
@@ -127,6 +128,14 @@ export function askAboutPicture(img: HTMLImageElement): boolean {
   return true;
 }
 
+/** cards from the picture's labels (components/HideParts.tsx), linked to the document it is in */
+export function hidePictureParts(img: HTMLImageElement) {
+  const fig = img.closest('figure.g-item') as HTMLElement | null;
+  const own = fig?.dataset.src ?? img.dataset.src;
+  const id = itemOf(img);
+  openHideParts({ src: own?.startsWith('file:') ? own : img.currentSrc || img.src, source: id ? { itemId: id } : undefined, title: fig?.dataset.head || img.alt || '' });
+}
+
 /** a comment beside the picture, like on words (only where the document shows comments) */
 export function commentOnPicture(img: HTMLImageElement): boolean {
   const f = pictureCommenter(img);
@@ -151,6 +160,7 @@ export function pictureMenuItems(img: HTMLImageElement): MenuItem[] {
   items.push({ label: 'Copy', icon: 'copy', run: () => void copyPicture(img) });
   if (ed) items.push({ label: 'Cut', icon: 'scissors', run: () => void cutPicture(img) });
   if (pictureCommenter(img)) items.push({ label: 'Comment', icon: 'comment', run: () => commentOnPicture(img) });
+  items.push({ label: 'Hide parts', icon: 'cards', run: () => hidePictureParts(img) });
   if (itemOf(img)) items.push({ label: 'Ask Claude', icon: 'sparkle', run: () => askAboutPicture(img) });
   if (ed) {
     items.push(...(ed.extra?.(img) ?? []));

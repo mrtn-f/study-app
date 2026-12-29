@@ -4,13 +4,18 @@ import { useEffect, useState } from 'react';
 interface ToastMsg {
   id: number;
   text: string;
-  action?: { label: string; run: () => void };
+  action?: ToastAction | ToastAction[];
+  ms: number;
+}
+interface ToastAction {
+  label: string;
+  run: () => void;
 }
 let next = 1;
 const listeners = new Set<(t: ToastMsg) => void>();
 
-export function toast(text: string, action?: ToastMsg['action']) {
-  const t = { id: next++, text, action };
+export function toast(text: string, action?: ToastMsg['action'], ms = 6000) {
+  const t = { id: next++, text, action, ms };
   listeners.forEach((l) => l(t));
 }
 
@@ -19,7 +24,7 @@ export function ToastHost() {
   useEffect(() => {
     const add = (t: ToastMsg) => {
       setList((l) => [...l.slice(-2), t]);
-      window.setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), 6000);
+      window.setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), t.ms);
     };
     listeners.add(add);
     return () => void listeners.delete(add);
@@ -29,16 +34,17 @@ export function ToastHost() {
       {list.map((t) => (
         <div key={t.id} className="toast">
           <span>{t.text}</span>
-          {t.action && (
+          {[t.action ?? []].flat().map((a) => (
             <button
+              key={a.label}
               onClick={() => {
-                t.action!.run();
+                a.run();
                 setList((l) => l.filter((x) => x.id !== t.id));
               }}
             >
-              {t.action.label}
+              {a.label}
             </button>
-          )}
+          ))}
         </div>
       ))}
     </div>

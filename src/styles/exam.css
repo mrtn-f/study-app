@@ -1,0 +1,128 @@
+/*
+ * Exam plan and lecture page (pages/Exam.tsx, Lecture.tsx), the exam window and the exam lines on Home. Layout only, the
+ * colours are the theme's; the light card on the right is a flash card (--card-*).
+ */
+.xp { container: xp / inline-size; }
+.xp-head { align-items: flex-end; }
+.xp-head h1 { overflow-wrap: anywhere; }
+.xp-sub { margin: 10px 0 0; display: flex; align-items: center; gap: 8px; font-size: 16px; color: var(--muted); }
+.xp-sub .icon-btn { margin: -6px 0; color: var(--muted); }
+.xp-left { text-align: right; color: var(--muted); font-size: 14.5px; }
+.xp-left b { display: block; margin-bottom: 6px; font-family: var(--fat, var(--font)); font-size: clamp(38px, 4vw, 56px); line-height: 1; letter-spacing: -0.03em; color: var(--text); font-variant-numeric: lining-nums; }
+:root[data-design='bold'] .xp-left b { font-weight: 400; }
+.xp-left b.word { margin: 0; }
+.xp-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 376px); gap: 40px; align-items: start; padding-top: 18px; }
+.xp-main { min-width: 0; }
+.xp-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; font-size: 16px; color: var(--muted); }
+
+/* ------------------------------------------------------------------ lectures */
+.xp-tr { display: grid; grid-template-columns: minmax(0, 1fr) 84px minmax(130px, 220px) 74px; align-items: center; gap: 14px; min-height: 58px; border-top: 1px solid var(--line); font-size: 15.5px; }
+.xp-th { min-height: 0; padding-bottom: 11px; border: 0; font-size: 13.5px; color: var(--muted); }
+.xp-name { min-height: 44px; text-align: left; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; align-content: center; }
+.xp-name:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.xp-read { min-height: 40px; padding: 0 10px; margin-left: -10px; border-radius: 10px; font-size: 14px; color: var(--muted); display: inline-flex; align-items: center; }
+.xp-read.on { color: var(--text); }
+.xp-read:hover { background: var(--btn-bg); }
+.xp-known { display: flex; align-items: center; gap: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.xp-bar { flex: 1; max-width: 150px; min-width: 40px; height: 8px; border-radius: 4px; background: var(--btn-bg); overflow: hidden; display: block; }
+.xp-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--text); }
+.xp-tr .muted { font-size: 14px; }
+
+/* ------------------------------------------------------------------ cards a day */
+.xp-ahead { border-top: 1px solid var(--line); padding-top: 22px; }
+.xp-ahead > header { display: flex; justify-content: space-between; gap: 16px; font-size: 13.5px; color: var(--muted); }
+.xp-bars { display: flex; gap: 8px; margin-top: 14px; }
+.xp-bars > div { flex: 1; min-width: 0; height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 7px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.xp-bars i { width: 100%; max-width: 18px; height: 3px; flex: 0 1 auto; border-radius: 5px; background: color-mix(in srgb, var(--text) 30%, transparent); }
+.xp-bars .now { color: var(--text); }
+.xp-bars .now i { background: var(--text); }
+
+/* ------------------------------------------------------------------ the card on the right */
+.xp-side { position: sticky; top: 0; }
+.xp-card { padding: 26px; border-radius: 26px; background: var(--card-bg); box-shadow: var(--card-shadow); color: var(--card-ink); }
+:root[data-design='ribbed'] .xp-card { border-radius: 16px; }
+.xp-card h2 { margin: 0; font-size: 24px; line-height: 1.2; letter-spacing: -0.01em; color: inherit; }
+.xp-card > p { margin: 5px 0 0; font-size: 15px; line-height: 1.4; color: var(--card-muted); }
+.xp-card > p:empty { display: none; }
+.xp-step { width: 100%; min-height: 60px; padding: 11px 0; display: flex; align-items: center; gap: 14px; text-align: left; color: inherit; border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent); }
+.xp-step:first-of-type { margin-top: 18px; }
+.xp-step > svg { flex: none; color: var(--card-muted); }
+.xp-step > span { min-width: 0; }
+.xp-step b { display: block; font-size: 16px; font-weight: 600; line-height: 1.3; }
+.xp-step b + span { display: block; margin-top: 2px; font-size: 14px; color: var(--card-muted); }
+.xp-step:not(:disabled):hover b { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.xp-step:disabled { cursor: default; opacity: 0.62; }
+.xp-start { width: 100%; justify-content: center; min-height: 50px; margin-top: 14px; border-radius: 25px; font-size: 16px; }
+.xp-note { margin: 18px 8px 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+
+/* ------------------------------------------------------------------ a lecture */
+.lec-docs { display: flex; gap: 22px; overflow-x: auto; padding: 4px 4px 12px; margin: -4px; scrollbar-width: none; }
+.lec-doc { flex: none; width: 210px; text-align: left; color: var(--text); }
+.lec-sheet { position: relative; display: block; height: 240px; border-radius: 10px; overflow: hidden; background: var(--paper, #fff); }
+.lec-sheet .pv { height: 100%; border-radius: inherit; }
+.lec-doc b { display: block; margin-top: 11px; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lec-doc > span:last-child { font-size: 13px; color: var(--muted); }
+.lec-rows { margin-top: 26px; }
+.lec-row { min-height: 60px; display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--line); }
+.lec-row > svg { flex: none; color: var(--muted); }
+.lec-t { flex: 1; min-width: 0; padding: 8px 0; text-align: left; color: var(--text); }
+.lec-t b { display: block; font-size: 15.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.lec-t > span { font-size: 13.5px; color: var(--muted); }
+.lec-t .muted { font-weight: 400; }
+button.lec-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.lec-row .xp-bar { flex: 0 1 150px; }
+.lec-links { margin-top: 30px; }
+.lec-links h2 { margin: 0 0 8px; font-size: 17px; }
+
+/* ------------------------------------------------------------------ the exam window */
+.ex-modal .fp-k { display: block; margin: 16px 0 6px; }
+.ex-event { width: 100%; min-height: 42px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 11px; text-align: left; font-size: 14.5px; color: var(--text); }
+.ex-event:hover { background: var(--btn-bg); }
+.ex-event.on { background: var(--btn-bg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ex-event b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-event span { flex: none; font-size: 13.5px; color: var(--muted); }
+.ex-two { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 12px; }
+.ex-two input { width: 100%; box-sizing: border-box; }
+.ex-folders { max-height: 190px; overflow-y: auto; border-radius: 12px; background: var(--btn-bg); padding: 5px; }
+.ex-folders label { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: 8px; font-size: 14.5px; }
+.ex-folders label:hover { background: var(--btn-hover); }
+.ex-folders .in { color: var(--muted); }
+.ex-folders input { accent-color: var(--accent); }
+.ex-lectures { margin-top: 8px; }
+.ex-lectures summary { padding: 6px 2px; font-size: 14px; color: var(--muted); cursor: pointer; }
+.ex-week { display: flex; flex-wrap: wrap; gap: 6px; }
+.ex-week button { min-width: 50px; min-height: 36px; border-radius: 10px; background: var(--btn-bg); font-size: 14px; color: var(--muted); }
+.ex-week button.on { background: var(--accent); color: var(--accent-ink, var(--primary-ink)); }
+
+/* ------------------------------------------------------------------ Home */
+.ex-line { width: 100%; min-height: 46px; margin-top: 16px; padding: 0 2px; display: flex; align-items: center; gap: 14px; text-align: left; font-size: 14.5px; color: var(--muted); border-block: 1px solid var(--line); }
+.ex-line + .ex-line { margin-top: 0; border-top: 0; }
+.ex-line b { font-weight: 600; font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-line > span { white-space: nowrap; }
+.ex-line > svg { flex: none; }
+.ex-line .xp-bar { margin-left: auto; }
+.ex-line:hover { color: var(--text); }
+
+@container xp (max-width: 920px) {
+  .xp-body { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .xp-side { position: static; grid-row: 1; }
+}
+@container xp (max-width: 560px) {
+  .xp-th { display: none; }
+  .xp-tr { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 14px; padding: 8px 0; }
+  .xp-name { grid-column: 1 / -1; min-height: 32px; }
+  .xp-tr .xp-quiz { min-width: 44px; text-align: right; }
+  .xp-tr > .xp-known { grid-row: 2; grid-column: 1; }
+  .xp-tr > span:nth-child(2) { grid-row: 2; grid-column: 2; }
+  .xp-tr > .xp-quiz { grid-row: 2; grid-column: 3; }
+  .xp-bars { gap: 4px; }
+  .lec-row .xp-bar { display: none; }
+  .lec-doc { width: 150px; }
+  .lec-sheet { height: 180px; }
+}
+@media (max-width: 560px) {
+  .xp-left { text-align: left; }
+  .ex-line { flex-wrap: wrap; gap: 2px 10px; padding: 9px 0; }
+  .ex-line .xp-bar { display: none; }
+  .ex-two { grid-template-columns: minmax(0, 1fr); }
+}

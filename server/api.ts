@@ -4,15 +4,21 @@
  *   GET/PUT /api/data            the dataset (PUT {baseRev, data} → 409 when Claude/the connector saved in between)
  *                                503 {trouble: damaged | missing} while the data file can't be read (server/store.ts)
  *   GET     /api/data/rev        cheap change check (the app polls it)
+ *   GET     /api/versions/<itemId>[/<versionId>]  earlier versions of a note;  POST keeps a state before a restore
  *   POST    /api/files?id=…      upload bytes of an imported file;  GET /api/files/<id> serves it
  *   GET     /api/calendar/today  MyCalendar's appointments + habits for today
+ *   GET     /api/calendar/exams  appointments ahead that look like exams (exam plan)
  *   POST    /api/calendar/tick   tick the chosen review habit in MyCalendar
  *   GET     /api/calendar/uni    ticks the uni tasks whose linked files were reviewed, then MyCalendar's uni tasks
+ *   (PUT /api/data and the minute timer also write finished focus rounds to MyCalendar, server/calendar.ts)
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
  *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
+ *   POST    /api/claude/write    a summary / exercises from documents → { markdown } (claudeWrite.ts)
+ *   POST    /api/claude/library/words, /api/claude/library   Ask your library: search words, then the answer
  *   POST    /api/claude/ask      Ask Claude about a card / quiz question / document / selection → { answer }
  *   POST    /api/claude/ask/summary   a shorter question + answer for saving → { question, answer }
+ *   POST    /api/claude/labels   a picture and boxes on it → { labels } (server/labels.ts)
  *   GET     /api/info            data folder + connector path (Settings)
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
  *   GET     /api/image-proxy?url=…  a web picture for a paste (no CORS on the server), local only
@@ -30,11 +36,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
+import { readLabels, type LabelsRequest } from './labels';
+import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswerBody } from './claudeLibrary';
+import { writePrompt, type WriteRequestBody } from './claudeWrite';
 import { parseSummary } from '../src/lib/asks';
-import { calendarToday, syncUniTasks, tickHabit } from './calendar';
-import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, writeData } from './store';
+import { calendarExams, calendarToday, syncFocus, syncUniTasks, tickHabit } from './calendar';
+import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
 import { emptyDataset } from '../src/types';
 import { resolve } from 'node:path';
+import { keepState, versionList } from './versions';
+import { versionsReply } from '../src/lib/versionsApi';
 import { DATA_DIR, DATA_FILE } from './paths';
 import { backupNow, chooseFolder, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
 import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncAfterRecovery, syncStatus } from './sync';
@@ -45,6 +56,7 @@ startSync();
 setInterval(() => {
   try {
     if (existsSync(DATA_FILE)) syncUniTasks(readData().items);
+    syncFocus();
   } catch {
     /* next time */
   }
@@ -116,7 +128,25 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const r = saveFrom(baseRev, data);
     if ('newer' in r) return json(res, r.newer, 409);
     if (r.healed) syncAfterRecovery();
+    // a focus round that just ended goes to MyCalendar right after this save
+    if ((data.focus as { eventId?: string }[] | undefined)?.some((x) => !x.eventId))
+      setImmediate(() => {
+        try {
+          syncFocus();
+        } catch {
+          /* the minute timer tries again */
+        }
+      });
     return json(res, { rev: r.rev });
+  }
+
+  if (path.startsWith('/api/versions/')) {
+    const r = await versionsReply(path, req.method, async () => (await readBody(req)).toString('utf8'), {
+      list: versionList,
+      // under the data file's lock like every other version write
+      keep: (id, s) => withLock(() => keepState(id, s, 'restore')),
+    });
+    return json(res, r.body, r.status);
   }
 
   if (path === '/api/files' && req.method === 'POST') {
@@ -163,6 +193,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
   if (path === '/api/info')
     return json(res, { dataDir: DATA_DIR, mcp: resolve(process.cwd(), 'mcp/study-mcp.mjs'), node: process.execPath, mcpBuilt: existsSync(resolve(process.cwd(), 'mcp/study-mcp.mjs')) });
   if (path === '/api/calendar/today') return json(res, calendarToday());
+  if (path === '/api/calendar/exams') return json(res, calendarExams());
   if (path === '/api/calendar/uni') {
     const r = syncUniTasks(existsSync(DATA_FILE) ? readData().items : []);
     return json(res, r ? { connected: true, tasks: r.tasks } : { connected: false, tasks: [] });
@@ -219,6 +250,27 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
       return json(res, { error: (e as Error).message }, 502);
     }
   }
+  if (path === '/api/claude/write' && req.method === 'POST') {
+    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as WriteRequestBody;
+    const { system, prompt } = writePrompt(r);
+    try {
+      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt)) });
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 502);
+    }
+  }
+  if ((path === '/api/claude/library/words' || path === '/api/claude/library') && req.method === 'POST') {
+    const r = JSON.parse((await readBody(req, 4 * 1024 * 1024)).toString('utf8')) as LibraryAnswerBody;
+    if (!r.question?.trim()) return json(res, { error: 'Write a question first.' }, 400);
+    try {
+      const words = path.endsWith('words');
+      const { system, prompt } = words ? libraryWordsPrompt(r) : libraryAnswerPrompt(r);
+      const out = await askClaude(system, prompt);
+      return json(res, words ? { words: parseWords(out) } : { answer: out.trim() });
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 502);
+    }
+  }
   if (path === '/api/claude/ask' && req.method === 'POST') {
     const r = JSON.parse((await readBody(req, 40 * 1024 * 1024)).toString('utf8')) as AskRequestBody;
     if (!r.question?.trim()) return json(res, { error: 'Write a question first.' }, 400);
@@ -235,6 +287,14 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     try {
       const s = parseSummary(await askClaude(system, prompt));
       return s ? json(res, { question: s.q, answer: s.a }) : json(res, { error: 'Claude’s summary could not be read. Try again.' }, 502);
+    } catch (e) {
+      return json(res, { error: (e as Error).message }, 502);
+    }
+  }
+  if (path === '/api/claude/labels' && req.method === 'POST') {
+    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as LabelsRequest;
+    try {
+      return json(res, { labels: await readLabels(r) });
     } catch (e) {
       return json(res, { error: (e as Error).message }, 502);
     }

@@ -657,9 +657,50 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   **Deck Tailor** (Claude upgrades a CSV / Anki / text file: highlights, MC / gap cards, links into a note; then import
   or download).
 
+## Picture cards (hide parts of a picture)
+
+A window over the page (`components/HideParts.tsx`): draw a box over each label (mouse, finger, Pencil), move it, resize it
+by its corners, delete it (key or button, asks first). Each box is one card; the answers stand in the list beside the
+picture. "Hide all labels, ask one" (default) or "Hide only the one asked". Opened from the picture menu in notes, a
+Library picture, a PDF cut-out ("Hide parts"; answers are read from the page's text), a set's New menu (choose or paste a
+picture) and ⌘K. On the Mac, other pictures get "Read the labels" (Claude, `server/labels.ts`). "Edit the boxes" on such a
+card opens all cards of the picture: kept boxes keep their schedule, new boxes add cards, deleted boxes delete theirs.
+Deleting one card takes its box off the others. Card Markdown, CSV, `.mystudy` and Anki keep them (Anki: the picture with
+the covers laid over it in the card's HTML).
+
+## Earlier versions of a note
+
+Note menu, a Library page's document menu or ⌘K "Earlier versions of this note": the list on the left ("Today 14:05",
+"Yesterday 18:30", "Mon 21 Dec", first words, length), the note as it was on the right. **Show changes** marks the lines and
+words added and removed since. **Restore this version** keeps the present text as a version first (toast with Undo);
+**Open as a new note** makes a copy. ↑ ↓ walk the list, Esc closes.
+
+- A version = title, text, free pictures and drawing, as they were **before** a change. Kept when the last one is more than
+  10 minutes old, when much text goes at once, before every change by the connector or a restore, and before changes
+  arriving by sync (one per 10 minutes while another device keeps typing). Identical and empty texts are skipped.
+- Thinned to: all of the last 24 hours, one a day for 30 days, one a week for a year; at most 4 MB per note and 150 MB
+  in all (40 MB on the iPad / iPhone).
+- Not part of the dataset and not synced: `<data dir>/versions/<itemId>.json` on the Mac, `MyStudy/versions/` on the device.
+  Not in backups. A note in the Bin keeps them; deleting it for good removes them. Pictures they show are not cleaned up.
+- A version that can't be written (full disk) is skipped; saving the notes never depends on it.
+
 ## Feature status
 
 `docs/FEATURE_STATUS.md`: what the app shows but doesn't (fully) do yet. Keep it current.
+## Card from selected text
+
+- Select words in a note (Notes and Library) or a PDF → **Card** in the selection menu, or ⌘K "Card from the selected text".
+  A "New card" window opens by the words (a sheet on the iPhone), coloured like a flashcard.
+- **Question:** Back = the selected words (formulas stay `$…$`), Front empty. **Gap:** the sentence with the words as
+  `{{gap}}`; when a whole sentence was selected, pick words in the field and press Make gap (⌘G, again = gap off).
+  PDF words lose their line-break hyphens.
+- Set: the one used last for this document, else the set made from it, else the one holding its cards, else a new one
+  named after it (Library folder, `sourceItemId`). The name opens a searchable chooser.
+- ⌘↵ adds (toast with Undo), Esc closes and asks only when something was written. The selection stays.
+- The card's source keeps heading or page plus `quote`; opening it scrolls to the words and marks them for a moment
+  (`aimQuote`), else the section / page as before.
+- Code: `lib/textCard.ts` (pure), `lib/textCardDom.ts`, `components/CardFromText.tsx`, `styles/cardText.css`.
+
 ## Flashcard supersets + active sets
 
 - `Deck.groupId` → `DeckGroup` (`data.deckGroups`, nested via `parentId`), helpers in `src/lib/supersets.ts`. Every level
@@ -798,7 +839,11 @@ arrives. A failed one keeps its reason and "Try again". Without sync the device 
 ## MyCalendar link
 
 `server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`) for today's appointments and habits
-on the start page, and ticks the one habit picked in Settings when today's reviews are done. Nothing else is written.
+on the start page. Written: the habit picked in Settings, uni tasks of reviewed files, finished focus rounds (below).
+- **The habit** (`lib/habit.ts` decides, `components/HabitTick.tsx` is the only place that ticks): Settings → MyCalendar →
+  "The habit counts": when every due card is done (default) or when anything was studied that day (that, a finished quiz, a
+  lecture marked read, a focus round). Only on the Mac, also for studying that synced from the iPad / iPhone, today only,
+  never in demo mode, once a day (unticked in MyCalendar, it stays open).
 
 ## Small fixes (pictures, line generator, backups, deletions, iOS)
 
@@ -809,3 +854,72 @@ on the start page, and ticks the one habit picked in Settings when today's revie
 - **Deletions always ask first** (standing rule, CLAUDE.md).
 - **iPhone / iPad: swipe from the left edge** goes back: closes a dialog, then an open file → file list (iPhone), else the previous page (`native/swipeBack.ts`, `nav.back`).
 - **Gallery tiles:** the filler beside a picture ("Past the edges") takes the same click, double click and right click as the picture (`galleryPicAt`).
+
+## Exam plan
+
+`src/pages/Exam.tsx`, pure logic in `src/lib/examPlan.ts` (`tests/lectures.test.ts`). An `Exam` stores its day, folders, left
+out documents (`skip`) and days off (`restDays`); the plan is worked out fresh every time, so a missed day is spread by itself.
+
+- **Made** with New → Exam plan on Home or ⌘K "Plan an exam". Exams in MyCalendar (`/api/calendar/exams`: single appointments
+  whose title names an exam / Klausur / Prüfung) are offered; the folder whose name is in the title is ticked. Moving the
+  appointment moves the exam (`followCalendar`), with a toast.
+- **Lectures**: documents of a folder with the same lecture number are one (`lib/lectures.ts`). A card is *known* with an
+  interval of 7 days or more that isn't overdue. Read = the tick (`Item.readAt`) or a done uni task.
+- **Today**: due cards of the exam, new cards (all are introduced before the last fifth of the days, at most 10 days), one
+  quiz (unfinished, else the due one of the weakest read lecture) and the next lecture to read (all read within 60 % of the
+  days). Start opens the first open part; closing a review or quiz leads back here (`Session.back`). Finished parts are ticked
+  and the portion doesn't grow back the same day. A flashcard day starts at 3 am, like reviews.
+- **Cards a day** simulates two weeks as if every card were rated Good.
+- Home shows a line for each of the next two exams. ⋯ has Edit, the other exams and Delete (asks, with Undo).
+
+## Lecture page
+
+`src/pages/Lecture.tsx`: the documents of one lecture as previews, its cards (Review = scope `l:<document id>`), quizzes, summary
+and exercises, "Linked from", and **Still open** (not read, cards to review, quiz not taken / unfinished / due, open comments,
+marked for review). Opened from the exam plan, the ⋯ menu of a document and ⌘K "Lecture page of this document".
+
+## Summaries and exercises
+
+A document's menu → "Summary or exercises…" (⌘K: "Write a summary / exercises with Claude") has Claude write a one-page
+summary or practice problems with worked solutions from notes and PDFs. The note lands beside the lecture as
+"Summary: …" / "Exercises: …" (`Item.made`). Every point and problem links to its section or PDF page: Claude only names
+numbered places, the app makes the links, and no link, picture or HTML written by the model is kept. Solutions are folded
+and locked (the arrow beside "Solution" opens one). Writing the same again asks: replace (old text to the Bin) or keep
+both. On iPad / iPhone it waits for the Mac.
+
+## Ask your library
+
+⌘K (the last row for a longer input, or "Ask your library"): a question across all documents and cards. Claude first
+turns it into search words (German and English), the app searches and picks the best 24 passages (`pickPassages`, at
+most 8 per document, 30 000 signs), and Claude answers from those only. [1], [2] … and the source list open the page,
+section or card. Citations of passages that don't exist are dropped, and no link or HTML of the model is kept. Asking
+again in the same window is a follow-up. Earlier questions are listed and can be deleted. Summaries and exercises are
+not searched (they repeat the documents). On iPad / iPhone the question waits for the Mac.
+
+## Focus timer
+
+- ⌘K "Start focus timer" (or `startFocus({ itemId?, title? })`, `components/FocusTimer.tsx`): 15 / 25 / 45 / own minutes and
+  the lecture (the open document). The pill (time left + title) sits in each frame's own bar (rail, Bold bar, Ribbed
+  sidebar, iPad bar, above the iPhone tab bar), only while there is something to show. A click: pause, +5 min, stop.
+- Wall-clock time (`lib/focus.ts`), the running timer in localStorage: one per device, apart in demo mode. At the end a
+  soft Web Audio sound (switch in the start window and in Settings → Focus timer), a notice with "5 min break" / "Another
+  round"; the pill says Done until closed. A break is never logged. Stopped early: logged from 5 minutes. A round that
+  ended while the app was closed is logged with its planned length.
+- Logged in `Dataset.focus`; Flashcards → Stats (all sets) has "Focus time": this week per day, minutes per lecture.
+- **MyCalendar** (Mac, `syncFocus` in `server/calendar.ts`): each round of the last 14 days, also synced ones, becomes an
+  appointment (`study-focus-<id>`, category uni) once; `FocusLog.eventId` and `focus-written.json` in the data folder keep
+  a deleted one from coming back. Settings → MyCalendar → "Write focus time to MyCalendar" (`focusToCalendar`, on).
+
+## Spoken cards and pinyin
+
+- The device's own voices (Web Speech API), no recordings. Review and quiz cards get a Read pill (like Replay; S, ⌘K "Read
+  the card aloud") on a side with a recognised language and a voice for it. A side with a recording keeps the recording.
+- **Words** (`lib/speech.ts`): no Markdown marks, formulas, code, pictures, or text in brackets (hints, pinyin); a gap is
+  said only after turning; multiple choice says the right options. A mixed side reads only the card language's part.
+- **Language:** by the writing (Chinese, traditional = zh-TW; Japanese, Korean, Cyrillic = Russian, Greek, Arabic). Latin
+  letters only with a chosen language or strong signs of Spanish (¿ ¡ ñ or words), never a clearly German / English side.
+- **Voice:** the right region first (zh-CN unless traditional), then Premium / Enhanced, then local. Long texts go in
+  pieces. Turning, the next card, leaving or starting a recording stops it.
+- **Review options → Read aloud** (inherited like the rest): when (`speak`: button, front, back, both, off), `speakLang`,
+  `pinyin` (never, with the answer, always; `lib/pinyin.ts`, pinyin-pro loaded when needed, `<ruby>` that stays out of a
+  selection). The window names a missing voice and where to get one.

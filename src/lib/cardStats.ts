@@ -5,8 +5,10 @@
  * "Remembered" = the first answer to a card on a day, for cards seen on an earlier day, was not "Again". Repeats within
  * a day and the first time a card is shown say nothing about memory, so they only count as activity.
  */
+import { hiddenTitle } from './hideParts';
 import type { Card, Dataset, Deck } from '../types';
 import { queueFor } from './derived';
+import { fmtMinutes, focusStats, type FocusStats } from './focus';
 import { startOfDay, studyDay } from './ids';
 import { isNew } from './srs';
 import { decksInGroup } from './supersets';
@@ -60,6 +62,8 @@ export interface CardStats {
   sets: SetStat[];
   /** forgotten most often */
   hard: Card[];
+  /** focus timer rounds; only for all sets */
+  focus?: FocusStats;
 }
 
 /** the local midnight `n` days away (daylight saving changes don't shift it) */
@@ -161,11 +165,16 @@ export function cardStats(d: Dataset, groupId = '', now = Date.now(), span = { w
     ahead,
     hours,
     sets,
+    ...(groupId ? {} : { focus: focusStats(d, now) }),
     hard: cards.filter((c) => c.srs.lapses > 1).sort((a, b) => b.srs.lapses - a.srs.lapses || a.srs.ease - b.srs.ease).slice(0, 5),
   };
 }
 
 const pct = (r: Recall) => (r.asked ? `${Math.round((r.right / r.asked) * 100)} % of ${r.asked}` : 'no reviews yet');
+/** focus minutes in words, for the connector */
+export const focusText = (f: FocusStats) =>
+  `Today ${fmtMinutes(f.today)}, this week ${fmtMinutes(f.week)}, ${fmtMinutes(f.total)} in all. Per lecture: ${f.lectures.slice(0, 12).map((l) => `${l.title} ${fmtMinutes(l.minutes)}`).join(', ')}`;
+
 /** the stats in words, for the connector */
 export function statsText(s: CardStats, of: string): string {
   const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -179,8 +188,9 @@ export function statsText(s: CardStats, of: string): string {
     '',
     '## Sets, weakest first (last 90 days)',
     ...s.sets.map((x) => `- ${x.deck.title} (${x.deck.id}): remembered ${pct(x.recall)} · ${x.learned}/${x.total} learned · ${x.deck.inactive ? 'inactive' : `${x.due} due`}`),
+    ...(s.focus?.total ? ['', '## Focus time (focus timer)', focusText(s.focus)] : []),
     '',
     '## Hardest cards',
-    ...(s.hard.length ? s.hard.map((c) => `- ${c.front.replace(/\s+/g, ' ').slice(0, 140)} (${c.id}, set ${c.deckId}): forgotten ${c.srs.lapses}×`) : ['(none forgotten more than once)']),
+    ...(s.hard.length ? s.hard.map((c) => `- ${hiddenTitle(c).replace(/\s+/g, ' ').slice(0, 140)} (${c.id}, set ${c.deckId}): forgotten ${c.srs.lapses}×`) : ['(none forgotten more than once)']),
   ].join('\n');
 }

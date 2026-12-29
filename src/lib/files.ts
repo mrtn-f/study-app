@@ -4,7 +4,7 @@
  * and by both sync engines (server/sync.ts, src/native/sync.ts). Pure.
  */
 type ItemLike = { fileId?: string; content?: string; floats?: { src: string }[]; excerpts?: { fileId?: string }[]; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
-type CardLike = { front?: string; back?: string; explanation?: string; options?: { text?: string }[] };
+type CardLike = { hide?: { fileId?: string }; front?: string; back?: string; explanation?: string; options?: { text?: string }[] };
 type DocLike = { wishes?: { quiz?: { context?: { fileId?: string }[] } }[]; items?: ItemLike[]; cards?: CardLike[]; quizSets?: { questions?: CardLike[] }[]; bin?: { items?: ItemLike[]; cards?: CardLike[]; quizSets?: { questions?: CardLike[] }[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
 
 export function fileIdsOf(d: DocLike): Set<string> {
@@ -27,7 +27,7 @@ export function fileIdsOf(d: DocLike): Set<string> {
   // flashcards and quiz questions keep pictures (e.g. from Anki packages) as 'file:<id>' in their text
   const all = [d, ...(d.bin ?? [])];
   for (const c of [...all.flatMap((e) => e.cards ?? []), ...all.flatMap((e) => e.quizSets ?? []).flatMap((z) => z.questions ?? [])])
-    for (const t of [c.front, c.back, c.explanation, ...(c.options ?? []).map((o) => o.text)])
+    for (const t of [c.front, c.back, c.explanation, c.hide && `file:${c.hide.fileId}`, ...(c.options ?? []).map((o) => o.text)])
       if (t) for (const m of t.matchAll(/file:([A-Za-z0-9_-]{4,64})/g)) ids.add(m[1]);
   return ids;
 }

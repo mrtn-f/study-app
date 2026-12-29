@@ -1,7 +1,8 @@
 # MyStudy — file map
 
 React 18 + TS + Vite, no UI libraries. Find code with this map instead of exploring; behaviour details per feature
-are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and FEATURES.md with every change.**
+are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and FEATURES.md with every change**
+(`tests/map.test.ts` fails when a source file is missing here or a file named here is gone).
 
 ## Commands
 
@@ -10,7 +11,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Dev / preview | `npm run dev` → :5183, `npm run preview` → :4183 (fixed ports) |
 | Check | `npx tsc --noEmit -p .`, `npm test` (vitest, `tests/`), `npm run build` |
 | Browser demo (no server) | `npm run build:demo` → `dist-demo/` (`src/demo.ts` fakes the API; previews start in Espresso) |
-| Mac app (Electron) | `npm run app:release` (build + install to /Applications; run on the Mac), `app:dev` = dev window. `docs/MACOS_APP.md` |
+| Mac app (Electron) | `npm run app:release` (build + install to /Applications with `scripts/install-app.sh`; run on the Mac), `app:dev` = dev window. `docs/MACOS_APP.md` |
 | iPad / iPhone (Capacitor) | `npm run ios:open` → Xcode ▶; `ios:preview` = native build in a browser (:5184). `docs/IOS_APP.md` |
 | Connector bundle | `npm run build:mcp` → `mcp/study-mcp.mjs` (+ `sql-wasm.wasm`) |
 | Azure backend | `npm run azure:deploy` (`azure/functions/src/index.ts`) |
@@ -38,20 +39,22 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 | Area | Files |
 |---|---|
-| Entry, shells per design, hosts | `src/main.tsx`, `src/App.tsx`, `src/nav.tsx` (page nav, `lastOther`, view transitions) |
+| Entry, shells per design, hosts | `src/main.tsx`, `src/polyfills.ts` (older iOS), `src/App.tsx`, `src/nav.tsx` (page nav, `lastOther`, view transitions) |
 | Types | `src/types.ts` |
 | Store (load / save / rev polling / 409 / normalise / demo) | `src/store.tsx` |
 | Local API (Vite middleware + Mac app) | `server/api.ts` (`ownPage`: who may call it), `server/store.ts` (file I/O, lock, damaged file, daily copies, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
-| Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/ids.ts` |
+| Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/pickFiles.ts` (the system's file window), `src/lib/ids.ts` |
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
 | Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts` (`SCALE_SETS` = 203 placeholder sets), `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
 | Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts` (+ `mergeText.ts`, also used by the store on 409), `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |
+| Earlier versions of a note (per device, not synced; taken wherever the data file is written) | `lib/versions.ts` (pure: when kept, thinning, changes), `server/versions.ts`, `native/versions.ts`, `lib/versionsApi.ts` + `versionsClient.ts`, `demoVersions.ts`, `components/Versions.tsx`, `styles/versions.css`, `mcp/versions.ts` |
 | Bin (documents, folders, sets, quizzes) | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx`, `DataTrouble.tsx` (data file can't be read), `src/native/copies.ts` (iPad copies) |
 | MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
 | Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
 | Electron | `electron/main.ts`, `electron/preload.ts` (unsaved → closing waits), `electron/appIcon.ts` |
-| iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
+| Widget "Cards due" + daily reminder (iPhone, iPad) | `lib/widget.ts` (pure: cards per day), `src/native/widget.tsx`, `ios/App/App/WidgetBridge.swift`, `ios/App/Widget/CardsDueWidget.swift` (WidgetKit target `MyStudyWidget`), Settings → Flashcards → Daily reminder |
+| iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges), `AppDelegate.swift` |
 
 ## Pages and shell
 
@@ -60,6 +63,10 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Home (three layouts for every design, previews in Settings) | `src/pages/Home.tsx`, `lib/home.ts` (pure), `styles/home.css`, `components/PagePreview.tsx` |
 | Design B · Bold (one bar that collapses, fat type, accents / metal) | `components/BoldShell.tsx`, `lib/bold.ts`, `components/KindWord.tsx`, `Liquid.tsx`, `styles/bold.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `components/Liquid.tsx`, `styles/ribbed.css` |
+| Exam plan (page, line on Home, window to plan one) | `src/pages/Exam.tsx`, `components/ExamDialog.tsx` (`openExamDialog`, `useCalendarExams`), `lib/examPlan.ts` (pure: portions, forecast, review scopes `x:` / `l:`), `styles/exam.css`, `lib/demoExam.ts`, `mcp/study.ts`, exams from MyCalendar: `server/calendar.ts` |
+| Lecture page (documents, cards, quiz, summary, still open) | `src/pages/Lecture.tsx`, `lib/lectures.ts` (pure: which documents are one lecture, known cards, read), `styles/exam.css`; open with `nav.openStudy('lecture', itemId)` |
+| Focus timer (pill in every frame's bar, stats, MyCalendar write) | `components/FocusTimer.tsx`, `lib/focus.ts` (pure), `styles/focus.css`, `syncFocus` in `server/calendar.ts` |
+| MyCalendar habit (what earns it, the one place that ticks) | `lib/habit.ts` (pure), `components/HabitTick.tsx` |
 | Library (navigator + windows) | `src/pages/Library.tsx`, `components/LibraryRecent.tsx`, `lib/homePrefs.ts` (Recent + Notes page prefs), `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` (+ `FileShapes.tsx`, `styles/shapes.css`: folders and pages in its icon / preview views) + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
 | Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/tabOrder.ts`, `lib/windowUi.ts` (what each window keeps for itself) |
 | Share button + document menu of Library documents, Export… (one window per kind) | `components/DocButtons.tsx`, `DocMenu.tsx`, `notes/ShareMenu.tsx`, `openExport.ts`, `lib/reveal.ts` (Show in navigator) |
@@ -120,13 +127,18 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 |---|---|
 | Card format (Card Markdown, CSV) | `lib/cardFormat.ts`, `lib/importers.ts`, `lib/formatGuide.ts`, `docs/CARD_FORMAT.md` |
 | Anki import / export | `lib/anki.ts`, `lib/apkg.ts`, `mcp/anki.ts`, `components/AnkiLayout.tsx`, `CardExport.tsx`, `lib/ankiAudio.ts` |
+| Picture cards (hidden parts of a picture) | `lib/hideParts.ts` (pure, also connector), `components/HideParts.tsx` (window, `openHideParts`), `HiddenPicture.tsx`, `styles/hide.css`, `server/labels.ts` (read the labels) |
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
+| Cards read aloud, pinyin | `lib/speech.ts` (words, language, voice; pure + playing), `lib/pinyin.ts`, `CardView.tsx`, `components/StudyOptions.tsx` |
 | Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
 | SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/fsrs.ts` (newer schedule + test on own ratings), `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
 | Highlight sweep | `components/HighlightSweep.tsx` |
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
+| Summaries + exercises written from documents (`Item.made`) | `components/Writer.tsx` (`openWriter`, `WriterHost`), `lib/writer.ts` (pure: numbered places, links, note), `lib/writerJobs.ts`, `lib/modelText.ts` (no links / HTML from the model), `server/claudeWrite.ts`, `styles/writer.css` |
+| Ask your library | `components/LibraryAsk.tsx` (`openLibraryAsk`), `lib/libraryAsk.ts` (pure: passages, citations, also connector), `lib/libraryJobs.ts`, `server/claudeLibrary.ts`, `styles/libraryAsk.css` |
+| Card from selected text (note / PDF menu, ⌘K); back to the quoted words | `components/CardFromText.tsx`, `lib/textCard.ts` (pure), `lib/textCardDom.ts` (selection, `aimQuote`), `styles/cardText.css` |
 | Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `server/claude.ts` (`askPrompt`, CLI first, else API key in `secrets.json`) |
 | Claude for the iPad / iPhone (questions + quizzes wait for the Mac) | `lib/wishes.ts` (pure), `components/ClaudeWishes.tsx`, `lib/quizJobs.ts` |
 | Connector (`my-study`) | `mcp/launcher.ts` (entry; switches to a new bundle while running), `mcp/server.ts`, `mcp/tools.ts`, `mcp/images.ts` (pictures from paths / web), `docs/CONNECTOR.md` |

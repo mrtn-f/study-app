@@ -4,6 +4,7 @@
  * src/store.tsx), which keeps it in memory only — never saved, synced or seen by the Claude connector — and by the
  * browser preview build (`npm run build:demo`, src/demo.ts). Files uploaded while demo mode is on stay in memory too.
  */
+import { demoExam } from './demoExam';
 import { ensureGroupPath } from './supersets';
 import { seedDataset } from './seed';
 import { parseCardMarkdown } from './cardFormat';
@@ -451,7 +452,7 @@ export function demoDataset(): Dataset {
     const more = importParsed(at.d, parseCardMarkdown(`---\ndeck: ${title}\n---\n\n${qa.map(([f, b]) => `## Q: ${f}\nA: ${b}\n`).join('\n')}`), { groupId: at.id!, origin: 'Workshop' });
     return { ...at.d, decks: [...at.d.decks, { ...more.deck, inactive }], cards: [...at.d.cards, ...more.cards.map((c) => ({ ...c, ...later }))] };
   };
-  const full = MORE_SETS.reduce((d, [path, title, qa]) => add(d, path, title, qa), demoQuizzes(out, la.id, now));
+  const full = MORE_SETS.reduce((d, [path, title, qa]) => add(d, path, title, qa), demoExam(demoQuizzes(out, la.id, now), la.id, now));
   return SCALE_SETS.reduce((d, [path, n, inactive]) => {
     const name = path.split(' / ').pop()!;
     for (let i = 1; i <= n; i++) d = add(d, path, name.length < 10 ? `${name}, set ${i}` : `Set ${i}`, i % 4 ? [['Placeholder', 'Placeholder']] : [], inactive);

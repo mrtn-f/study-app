@@ -3,6 +3,7 @@
  * buttons (DocButtons.tsx): show it in the navigator, rename, duplicate, move, Export… (one window with every format and
  * setting, openExport.ts), mark it for review, link a uni task, close, delete (asks first, to the Bin).
  */
+import { lectureOf } from '../lib/lectures';
 import { useState } from 'react';
 import type { Item } from '../types';
 import { useStore } from '../store';
@@ -14,12 +15,15 @@ import { downloadBlob } from '../lib/notebookExport';
 import { NB_RENDER_ALL } from '../lib/notebook';
 import { FolderList, Popover } from './FolderPicker';
 import { openExport } from './openExport';
+import { openVersions } from './Versions';
 import { openUniLink, toggleReview } from './ReviewStatus';
 import { toReview } from '../lib/uniLinks';
 import { toggleDarkPages } from '../lib/pdfDark';
 import { Icon } from './Icon';
 import { BacklinkList, linkedFrom, useBacklinks } from './Backlinks';
 import { toast } from './Toast';
+import { openWriter } from './Writer';
+import { writable } from '../lib/writer';
 import { confirmDialog } from './Confirm';
 
 /** print a notebook's pages (the system dialog offers "Save as PDF"); every page is rendered first */
@@ -166,10 +170,13 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
       ) : (
         <div className="ctx-menu dm" role="menu">
           {row('folder', 'Show in navigator', done(() => revealInNavigator(item.id, true)))}
+          {lectureOf(data, item.id) && row('layers', 'Lecture page', done(() => nav.openStudy('lecture', item.id)))}
           {row('edit', 'Rename…', () => setStep('rename'))}
           {row('copy', 'Duplicate', done(duplicate))}
           {row('folder', 'Move to…', () => setStep('move'))}
+          {writable(item) && row('sparkle', 'Summary or exercises…', done(() => openWriter({ itemIds: [item.id] })))}
           {row('download', 'Export…', done(() => openExport(item, { root })))}
+          {item.kind === 'note' && row('undo', 'Earlier versions', done(() => openVersions(item.id)))}
           {item.kind !== 'note' && linked.length > 0 && row('layers', `${linkedFrom(linked.length)}…`, () => setStep('links'))}
           {shown && (
             <button role="menuitemcheckbox" aria-checked={!!shown.darkPages} onClick={done(() => toggleDarkPages(update, shown.id))}>

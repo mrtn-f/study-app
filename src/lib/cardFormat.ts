@@ -19,13 +19,16 @@
  *
  *   ## TF: Every 2×2 matrix has a real eigenvalue.
  *   = false
+ *   @hide file:abc123 0.75 2                    ← a picture card (lib/hideParts.ts): picture, height/width, asked box
+ *   @box 60,20,18,6 Outer membrane              ← one line per box, percent of the picture
  *   @ask Why can't a rotation have one?        ← a question asked Claude about the card, saved (optional on export)
  *   @answer A rotation turns every vector …    ← its answer (one @answer line per line)
  *   @followup And a reflection?                ← a follow-up question asked after it, its @answer lines below it
  *
  * Pure TypeScript (no DOM): used by the app, the Claude connector and the tests.
  */
-import type { Card, CardOption, CardSource, CardType, GapMode } from '../types';
+import type { Card, CardOption, CardSource, CardType, GapMode, HiddenParts } from '../types';
+import { hiddenTitle, hideLines, parseHideLines } from './hideParts';
 import { stripSounds } from './sounds';
 
 export interface ParsedSourceRef {
@@ -34,6 +37,8 @@ export interface ParsedSourceRef {
   /** section text after # */
   section?: string;
   page?: number;
+  /** @quote: the words the card was made from */
+  quote?: string;
 }
 
 export interface ParsedCard {
@@ -46,6 +51,7 @@ export interface ParsedCard {
   hint?: string;
   tags?: string[];
   sourceRef?: ParsedSourceRef;
+  hide?: HiddenParts;
   /** saved "Ask Claude" questions (@ask / @answer lines) */
   asks?: { q: string; a: string; more?: { q: string; a: string }[] }[];
   /** 1-based line of the card heading */
@@ -166,7 +172,9 @@ export function parseCardMarkdown(text: string): ParseResult {
     const options: CardOption[] = [];
     let inAnswer = false;
     let inExpl = false;
+    let quote = '';
     let fenced = false;
+    const hide: string[] = [];
     for (const raw of b.body) {
       const l = raw.replace(/\s+$/, '');
       if (/^\s*```/.test(l)) fenced = !fenced;
@@ -184,6 +192,11 @@ export function parseCardMarkdown(text: string): ParseResult {
           inExpl = true;
           continue;
         }
+        if (type === 'basic' && /^@(hide|box)\s/i.test(l)) {
+          hide.push(l);
+          inExpl = false;
+          continue;
+        }
         const ak = /^@(ask|answer|followup|follow-up)\b\s?:?\s?(.*)$/i.exec(l);
         if (ak) {
           const asks = (card.asks ??= []);
@@ -199,10 +212,11 @@ export function parseCardMarkdown(text: string): ParseResult {
           inExpl = false;
           continue;
         }
-        const at = /^@(source|src|see|hint|tags|page)\b\s*:?\s*(.*)$/i.exec(l);
+        const at = /^@(source|src|see|hint|tags|page|quote)\b\s*:?\s*(.*)$/i.exec(l);
         if (at) {
           const key = at[1].toLowerCase();
           if (key === 'hint') card.hint = at[2].trim();
+          else if (key === 'quote') quote = at[2].trim();
           else if (key === 'tags') card.tags = parseList(at[2]);
           else if (key === 'page') card.sourceRef = { title: card.sourceRef?.title ?? '', page: Number(at[2]) || undefined };
           else card.sourceRef = parseSourceRef(at[2]);
@@ -241,8 +255,12 @@ export function parseCardMarkdown(text: string): ParseResult {
         card.front = headText;
         card.back = join(plain);
       }
-      if (!card.front) errors.push({ line: b.line, message: 'Question is empty' });
-      if (!card.back) errors.push({ line: b.line, message: 'Answer is empty (write it below the question or after "A:")' });
+      const parts = hide.length ? parseHideLines(hide) : null;
+      if (parts) card.hide = parts;
+      else if (hide.length) errors.push({ line: b.line, message: 'The picture lines can’t be read: "@hide file:<id> <height/width> <box number>", then "@box x,y,w,h label" per box' });
+      // a picture is a question of its own, and its label may be left out
+      if (!card.front && !card.hide) errors.push({ line: b.line, message: 'Question is empty' });
+      if (!card.back && !card.hide) errors.push({ line: b.line, message: 'Answer is empty (write it below the question or after "A:")' });
     } else if (card.type === 'mc') {
       card.front = join([headText, ...plain]);
       card.options = options;
@@ -263,7 +281,8 @@ export function parseCardMarkdown(text: string): ParseResult {
           return { q: x.q, a: x.a.replace(/\s+$/, ''), ...(more.length ? { more } : {}) };
         });
     if (!card.asks?.length) delete card.asks;
-    if (!card.front) continue;
+    if (!card.front && !card.hide) continue;
+    if (quote && card.sourceRef) card.sourceRef.quote = quote;
     cards.push(card);
   }
   if (!cards.length && !errors.length) errors.push({ line: 1, message: 'No cards found' });
@@ -284,7 +303,7 @@ function sourceToRef(s: CardSource | undefined, defaultTitle: string | undefined
 /** cards → Card Markdown (download / export / Deck Tailor round trip) */
 export function toCardMarkdown(
   meta: SetMeta,
-  cards: (Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint' | 'tags' | 'source'> & { asks?: { q: string; a: string; more?: { q: string; a: string }[] }[] })[],
+  cards: (Pick<Card, 'type' | 'front' | 'back' | 'options' | 'truth' | 'explanation' | 'hint' | 'tags' | 'source' | 'hide'> & { asks?: { q: string; a: string; more?: { q: string; a: string }[] }[] })[],
   titleOf: (id: string) => string | undefined = () => undefined,
   /** also write the saved "Ask Claude" questions (@ask / @answer) */
   opts: { asks?: boolean } = {},
@@ -319,9 +338,13 @@ export function toCardMarkdown(
     }
     if (c.explanation) lines.push(...c.explanation.split('\n').map((l) => `? ${l}`));
     if (c.hint) lines.push(`@hint ${c.hint}`);
-    const ref = sourceToRef(c.source, meta.source, titleOf);
+    const q = c.source?.quote?.replace(/\s+/g, ' ').trim();
+    // a quote needs its document named, also the set's default one
+    const ref = sourceToRef(c.source, meta.source, titleOf) ?? (q && meta.source ? `[[${meta.source}]]` : undefined);
     if (ref) lines.push(`@source ${ref}`);
+    if (ref && q) lines.push(`@quote ${q}`);
     if (c.tags?.length) lines.push(`@tags ${c.tags.join(', ')}`);
+    if (c.hide && c.type === 'basic') lines.push(...hideLines(c.hide));
     if (opts.asks)
       for (const a of c.asks ?? [])
         for (const [i, t] of [a, ...(a.more ?? [])].entries())
@@ -438,6 +461,7 @@ export function gapMatches(given: string, answers: string[], modes: GapMode[] = 
 
 /** the question side without its sounds, gaps as "…" */
 export function cardFace(c: Card): string {
+  if (c.hide) return hiddenTitle({ hide: c.hide, front: stripSounds(c.front) });
   const front = stripSounds(c.front);
   return c.type === 'gap' ? splitGaps(front).map((p) => (typeof p === 'string' ? p : '…')).join('').replace(/…\./g, '…') : front;
 }

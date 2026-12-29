@@ -36,7 +36,7 @@ const fpath = (d: Dataset, id: string | null) =>
     .join(' / ');
 
 /** by id, else by (case-insensitive) title; an ambiguous title is an error that lists the ids */
-function pick<T extends { id: string }>(list: T[], ref: string, name: (x: T) => string, what: string): { hit?: T; err?: string } {
+export function pick<T extends { id: string }>(list: T[], ref: string, name: (x: T) => string, what: string): { hit?: T; err?: string } {
   const byId = list.find((x) => x.id === ref.trim());
   if (byId) return { hit: byId };
   const hits = list.filter((x) => lc(name(x)) === lc(ref));

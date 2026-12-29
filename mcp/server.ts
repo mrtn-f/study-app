@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { readData, update } from '../server/store';
 import { listBackups } from '../server/backup';
 import type { Dataset, Item } from '../src/types';
-import { parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
+import { cardFace, parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
 import { askLine } from '../src/lib/asks';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
 import { ankiSounds, ankiToParsed, layoutFor, readAnkiPackage, usedMedia, writeAnkiPackage } from '../src/lib/anki';
@@ -26,11 +26,13 @@ import { SOFT, softOn, settingsFrom, themeOf } from '../src/lib/themes';
 import { HOMES, homeStyle } from '../src/lib/home';
 import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
-import { cardStats, statsText } from '../src/lib/cardStats';
+import { cardStats, focusText, statsText } from '../src/lib/cardStats';
+import { focusStats } from '../src/lib/focus';
 import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
 import { compareSchedules, testText } from '../src/lib/fsrs';
 import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
 import { searchInside } from '../src/lib/searchInside';
+import { pickPassages, searchTerms } from '../src/lib/libraryAsk';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
@@ -43,12 +45,14 @@ import { pullUni } from '../src/lib/uniLinks';
 import { addStudyFile, connectedTo, extrasFor, readStudyFile } from '../src/lib/studyFile';
 import { STUDY_IDS } from '../src/lib/studyIds';
 import { storePicture, storePictures } from './images';
+import { registerVersionTools } from './versions';
 import { sidebarIds } from '../src/lib/sidebarNotes';
 import { commentBody, onWhat } from '../src/lib/comments';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
+import { examSet, examText, lectureText } from './study';
 import { sortPinned } from '../src/lib/notes';
 import { fetchCloudFile, syncStatus } from '../server/sync';
 import { binList, binMove, binRestore, commentsChange, libFolder, libraryOrganize, notesBulk, pageOrganize, pdfCounts, pdfRead, pdfWorkspace, placePictures, quizDelete, quizRead, quizUpdate, reviewNote, supersetManage, TEMP_LABELS, uniChange, type Out, type Picture } from './tools';
@@ -66,6 +70,7 @@ those documents.
 Flashcards and quizzes are written in MyStudy Card Markdown. Call flashcards_format_guide once before writing cards or
 quiz questions, and follow it exactly: "## Q:", "## MC:", "## GAP", "## TF:" headings, ==highlights== only in answers
 and explanations, {{gaps}}, $math$, "@source [[Note#Section]]" links to note sections.
+A "@quote" line under "@source" holds the words the user made the card from: keep it when you rewrite such a card.
 
 Gap texts are typed in by the user, so accept every fair way to write the answer: list variations with a slash,
 "{{20,000/twenty thousand}}", "{{billion/bn}}", "{{USA/United States}}" (the first one is shown as the solution; write
@@ -79,6 +84,10 @@ Audio: a card side can play sounds, written like Anki's "[sound:file:<id>.mp3]" 
 the app shows a play button there, plays a side's audio when it is revealed (or only on request: Settings → Flashcards →
 Audio) and has a Replay button on the card. Keep such tags unchanged when rewriting cards. Anki imports keep their
 sounds; cards imported before that can get them back with flashcards_import_set anki_file + restore_audio: true.
+
+Picture cards: the app can cover the labels of a picture with boxes and make one card per box (Flashcards → a set → New →
+Picture with hidden parts, or from a picture, a PDF cut-out or ⌘K). Card Markdown shows them as "@hide" / "@box" lines;
+keep those lines unchanged when rewriting a set (you can't see or draw the picture; only the person makes these cards).
 
 Anki: flashcards_import_set takes an Anki package on this Mac (anki_file, any Anki version, pictures and sounds included); look at
 it first with anki_preview: true, which lists its note types and fields, and pass anki_layout to choose which fields go
@@ -94,7 +103,7 @@ if missing) to flashcards_import_set, or move sets later with flashcards_organiz
 now can be made inactive (they stay out of "Review all"). The app's Flashcards page lists the sets that are due now on top,
 then the Active or the Inactive sets as piles with a wheel of the supersets beside them (pointing at one fans out what is
 inside; supersets mixing active and inactive sets are skipped there unless the page's Smart filter is off), so keep superset names short; a click on a set lays out its cards for editing. Its Stats button shows how reviewing
-goes; flashcards_stats gives you the same numbers (remembered, streak, stages, weakest sets, hardest cards): use it to
+goes; flashcards_stats gives you the same numbers (remembered, streak, stages, weakest sets, hardest cards, focus time): use it to
 answer "how am I doing?" and to decide which cards to rewrite or quiz on. Quizzes are shown
 by topic = the Library folder of their documents, so link quizzes to their documents. The Quizzes page has two views: Wheel
 (recommended, due next and unfinished quizzes on top, below them the folders) and Lectures (every document in lecture order,
@@ -102,12 +111,18 @@ filled up to the last score; dragging across several mixes them). Its recommenda
 names such as "Lecture 5", so keep the lecture number in quiz or document titles. quiz_read lists the questions that were
 wrong last time.
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
-aside cards forgotten too often, timing, the schedule) live on the Flashcards page in the app, for all sets and for each superset and
+aside cards forgotten too often, reading aloud and pinyin, timing, the schedule) live on the Flashcards page in the app, for all sets and for each superset and
 set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are
 budgets shared by everything below the level that sets them. A flashcard day starts at 3 am: cards due in days and the
 daily limits roll over then, not at midnight. library_search finds words inside notes, comments
 and cards. flashcards_set_aside lists the cards left out of reviews and brings them back. Questions and quizzes asked for on
-the iPad or iPhone wait until MyStudy is open on the Mac; the app answers them by itself. Use study_overview first to see the existing folders,
+the iPad or iPhone wait until MyStudy is open on the Mac; the app answers them by itself. In the app "Ask your library" (⌘K) answers a question from all documents with the places it came from; do the same
+with library_passages (and notes_read for more of a document) and name your sources.
+Summaries and exercises: in the app, a document's menu → "Summary or exercises…" (or ⌘K) has Claude write a one-page
+summary or practice problems with worked solutions as a note beside the lecture ("Summary: …" / "Exercises: …"), each
+point or problem linked to its section or PDF page. When you write one yourself, use notes_import_markdown with "made",
+keep those titles, link sources as [[Title#Section]] or [[Title#p3]] and put each solution under "### Solution".
+Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
@@ -253,6 +268,17 @@ Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a t
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
 
+Exam plan (Home, New → Exam plan): an exam has a day (taken from MyCalendar, or typed), the Library folders it covers and
+days off; the app works out a portion for every day (due and new cards, the quiz of the weakest read lecture, the next
+lecture to read) and spreads what was missed. exam_plan reads it, exam_set makes or changes one. Documents with the same
+lecture number in a folder ("Lecture 4.pdf", "VL 4 notes") are one lecture with a page of its own (⌘K "Lecture page"):
+the "lecture" tool shows its documents, cards, quizzes, summary and exercises, and marks it as read when the user says so.
+Good titles keep this working: put the lecture number in the title of new notes, and give cards and quizzes their source.
+Earlier versions: MyStudy keeps how a note read before (about every 10 minutes while it is edited, and before every change
+made with these tools or arriving from another device). notes_versions lists them, notes_version_read shows one,
+notes_version_restore puts it back (keeping the present text as a version). If a change of yours was wrong, or the user
+wants an older text back, use these; restore only when the user asks. In the app: note or document menu → Earlier versions.
+
 If a tool says the data file is damaged or gone, change nothing: tell the user to open MyStudy and restore a copy there.
 Backups: backups_list shows the backups on this Mac and connected drives, and the automatic copies MyStudy makes before
 the first change of a day (14 days). Restoring replaces all data, so it is never
@@ -286,7 +312,7 @@ const findDeck = (d: Dataset, ref: string) =>
 
 server.registerTool(
   'study_overview',
-  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive), quizzes (documents, last score) the notes on a ⌘1 … ⌘0 shortcut and the notes on the ⌘N sidebar.', inputSchema: {} },
+  { description: 'List what is in MyStudy: Library folders, notes and PDFs (with ids and section headings), Pages, flashcard supersets and sets (card counts, due today, active / inactive), quizzes (documents, last score) the notes on a ⌘1 … ⌘0 shortcut, the notes on the ⌘N sidebar and the minutes studied with the focus timer.', inputSchema: {} },
   async () => {
     const d = readData();
     const folder = (id: string | null) => d.folders.find((f) => f.id === id)?.name ?? '—';
@@ -318,14 +344,16 @@ server.registerTool(
     for (const k of d.decks) {
       const cs = d.cards.filter((c) => c.deckId === k.id);
       const withAudio = cs.filter((c) => soundsIn(c.front).length || soundsIn(c.back).length || soundsIn(c.explanation).length).length;
+      const pictures = cs.filter((c) => c.hide).length;
       lines.push(
-        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''} · ${queueFor(d, k.id).length} due today` +
+        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''}${pictures ? ` (${pictures} picture cards)` : ''} · ${queueFor(d, k.id).length} due today` +
           `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}${opts(k.id)}`,
       );
     }
     const rootOpts = optionsSummary(d, 'root');
     lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
-    if (d.wishes?.length) lines.push('', '## Asked on the iPad / iPhone, waiting for Claude in the open Mac app', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
+    if (d.exams?.length) lines.push('', '## Exams (exam_plan shows the plan)', ...d.exams.map((x) => `- ${x.title} (${x.id}) · ${x.date}`));
+    if (d.wishes?.length) lines.push('', '## Asked on the iPad / iPhone, waiting for Claude in the open Mac app', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : w.write ? `"${w.write.title}"` : w.library ? `question about the library "${w.library.question}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
     const sy = syncStatus();
     lines.push(
       '',
@@ -334,6 +362,8 @@ server.registerTool(
         ? `On (${sy.host}) · files on this Mac: ${{ local: 'all', recent: 'used in the last 30 days', cloud: 'only in the cloud' }[sy.storage]}${sy.storage === 'cloud' ? '' : ` (${sy.download} download)`} · ${sy.files.local} of ${sy.files.total} files here · other devices ${sy.crossDevice ? 'allowed' : 'not allowed'}${sy.lastError ? ` · problem: ${sy.lastError}` : ''}`
         : 'Off (everything only on this Mac)',
     );
+    if (d.settings.reviewHabitId) lines.push('', `A MyCalendar habit is ticked when ${d.settings.habitCounts === 'any' ? 'anything was studied that day (due cards done, a finished quiz, a lecture read or a focus round)' : 'every due card is done'} (Settings → MyCalendar).`);
+    if (d.focus?.length) lines.push('', '## Focus time (focus timer in the app; read-only)', focusText(focusStats(d)));
     lines.push('', '## Quizzes');
     if (!d.quizSets.length) lines.push('(none)');
     for (const z of d.quizSets) {
@@ -368,6 +398,7 @@ server.registerTool(
     lines.push(`Look: design ${look.design === 'ribbed' ? 'C · Ribbed Glass' : look.design === 'bold' ? 'B · Bold' : 'A · Rail'} · Home ${HOMES.find((h) => h.id === homeStyle(look))!.name} · colour theme ${themeOf(look).name}${softOn(themeOf(look).id, look.ui) ? ` (${SOFT[themeOf(look).id].label})` : ''} (the user changes these in Settings → Design)`);
     // Settings → App logo (src/lib/logos.ts ids; none = 'mu-calm', the default; 'classic' = the old book tile)
     lines.push(`App logo: ${d.settings.ui?.['app.logo'] || 'mu-calm'} (changed in Settings → App logo, not from here)`);
+    lines.push('', 'Notes have earlier versions kept on this Mac (notes_versions, notes_version_read, notes_version_restore).');
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);
     return text(lines.join('\n'));
   },
@@ -516,6 +547,10 @@ server.registerTool(
       markdown: z.string(),
       folder: z.string().optional().describe('Library folder: a path like "Uni / Masters / Algebra" (created if missing) or the name of an existing folder; ignored for Pages'),
       space: z.enum(['library', 'pages']).optional().describe('library (default) = course material; pages = a quick note in the Pages section'),
+      made: z
+        .object({ kind: z.enum(['summary', 'exercises']), from: z.array(z.string()).min(1).describe('Titles or ids of the documents it was written from') })
+        .optional()
+        .describe('Set when the note is a summary or exercises you wrote from documents. For exercises put each solution under a "### Solution" heading: those start folded.'),
     },
   },
   async (a) => {
@@ -526,12 +561,27 @@ server.registerTool(
       const { d, id } = pagesSpace ? { d: d0, id: null } : importFolder(d0, a.folder);
       const r = upsertNote(d, a.title, pics.md, id, pagesSpace);
       if (pagesSpace) r.d.items = r.d.items.map((i) => (i.id === r.item.id ? { ...i, space: 'pages' as const } : i));
+      if (a.made) r.d.items = r.d.items.map((i) => (i.id === r.item.id ? { ...i, ...madeFields(r.d, a.made!, pics.md) } : i));
       msg = `Note "${r.item.title}" saved (${r.item.id})${r.item.space === 'pages' ? '' : ` in ${folderPath(r.d, r.item.folderId).map((f) => f.name).join(' / ') || 'the Library top level'}`} with ${headingsOf(a.markdown).length} sections${pics.stored ? ` and ${pics.stored} stored pictures` : ''}.${left(pics.problems)}`;
       return r.d;
     });
     return text(msg);
   },
 );
+
+/** Item.made, and the solutions of exercises folded */
+function madeFields(d: Dataset, m: { kind: 'summary' | 'exercises'; from: string[] }, md: string): Partial<Item> {
+  const from = m.from.map((s) => findItem(d, s)?.id).filter((x): x is string => !!x);
+  const seen = new Map<string, number>();
+  const locks = headingsOf(md)
+    .filter((h) => h.level === 3)
+    .map((h) => {
+      const n = seen.get(h.text) ?? 0;
+      seen.set(h.text, n + 1);
+      return `H3:${h.text.trim()}:${n}`;
+    });
+  return { made: { kind: m.kind, from, at: Date.now() }, ...(m.kind === 'exercises' && locks.length ? { foldLocks: locks } : {}) };
+}
 
 /** which documents link to it (lib/backlinks.ts), listed last */
 const linkedFrom = (d: Dataset, id: string) => {
@@ -699,7 +749,7 @@ server.registerTool(
   'flashcards_review_options',
   {
     description:
-      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
+      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), reading cards aloud (speak, speakLang; a side with a recording keeps it) and pinyin over Chinese, and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
     inputSchema: {
       target: z.string().describe('"all" for all sets, a superset path / title / id, or a set title / id'),
       newPerDay: z.number().int().min(0).nullable().optional().describe('New cards per day'),
@@ -724,6 +774,9 @@ server.registerTool(
         .nullable()
         .optional()
         .describe('Gap texts: differences that still count as right (the whole list; [] = exactly as written). case = capital letters, accents, punct = punctuation / hyphens / spaces, numbers = thousands separators, articles = leading the / der / la, typos = one wrong letter in longer words'),
+      speak: z.enum(['button', 'front', 'back', 'both', 'off']).nullable().optional().describe('Reading cards aloud with the device\'s voices: with the button (default), by itself when a side appears, or never'),
+      speakLang: z.string().nullable().optional().describe('"auto" (default: from the writing; Latin writing only with clear signs) or a language code such as es-ES, fr-FR, zh-CN, ja-JP: set it for a set in Latin letters'),
+      pinyin: z.enum(['off', 'answer', 'always']).nullable().optional().describe('Pinyin above Chinese characters'),
       reset: z.boolean().optional(),
       today_only: z
         .boolean()
@@ -802,7 +855,7 @@ server.registerTool(
     const list = setAside(d, scope);
     if (!bring_back) {
       if (!list.length) return text('No cards are set aside.');
-      return text([`${list.length} ${list.length === 1 ? 'card is' : 'cards are'} set aside:`, ...list.map((c) => `- ${c.front.replace(/\s+/g, ' ').slice(0, 140)} (${c.id}) · ${missed(c)} · set ${d.decks.find((k) => k.id === c.deckId)?.title ?? '?'}`)].join('\n'));
+      return text([`${list.length} ${list.length === 1 ? 'card is' : 'cards are'} set aside:`, ...list.map((c) => `- ${c.hide ? '[picture card] ' : ''}${cardFace(c).replace(/\s+/g, ' ').slice(0, 140)} (${c.id}) · ${missed(c)} · set ${d.decks.find((k) => k.id === c.deckId)?.title ?? '?'}`)].join('\n'));
     }
     const ids = list.filter((c) => bring_back === 'all' || bring_back.includes(c.id)).map((c) => c.id);
     if (ids.length) update((x) => bringBack(x, ids));
@@ -831,6 +884,21 @@ server.registerTool(
         ...(r.cards.length ? ['', '## Flashcards', ...r.cards.slice(0, limit).map((h) => `- ${d.decks.find((k) => k.id === h.deckId)?.title ?? ''} (card ${h.cardId}): ${words(h)}`)] : []),
       ].join('\n'),
     );
+  },
+);
+
+server.registerTool(
+  'library_passages',
+  {
+    description:
+      'The passages of the whole library (notes, typed notebook text, comments, flashcards) that best match several search words, ranked like the app\'s "Ask your library": rare words count more, spread over documents. Give key terms and synonyms, in German and English. Use it to answer a question from the user\'s own material and name the sources. The text of PDFs is only searched in the app. Read-only.',
+    inputSchema: { words: z.array(z.string().min(2)).min(1).max(30), limit: z.number().int().min(1).max(40).optional().describe('At most this many passages (default 20)') },
+  },
+  async ({ words, limit = 20 }) => {
+    const d = readData();
+    const found = pickPassages(d, searchTerms('', words), { limit });
+    if (!found.length) return text(`Nothing mentions ${words.map((w) => `"${w}"`).join(', ')}.`);
+    return text(found.map((p) => `## ${p.n}. ${p.title} (${p.itemId ?? `card ${p.cardId}`})${p.page ? ` · page ${p.page}` : ''}${p.head ? ` · ${p.head}` : ''}\n${p.text}`).join('\n\n'));
   },
 );
 
@@ -1242,6 +1310,37 @@ server.registerTool(
 );
 
 server.registerTool(
+  'exam_plan',
+  { description: "Read the exam plan: days left, every lecture with read / cards known / last quiz, and today's portion (cards, quiz, reading). Without \"exam\" and with several exams it lists them.", inputSchema: { exam: z.string().optional().describe('Title or id of the exam') } },
+  async (a) => text(examText(readData(), a.exam)),
+);
+
+server.registerTool(
+  'exam_set',
+  {
+    description: 'Plan an exam, or change one (pass "exam"). The plan itself is worked out by the app every day: what was missed is spread over the days left. Deleting a plan is done by the user in the app.',
+    inputSchema: {
+      exam: z.string().optional().describe('Title or id of the exam to change; leave out for a new one'),
+      title: z.string().optional(),
+      date: z.string().optional().describe('YYYY-MM-DD'),
+      folders: z.array(z.string()).optional().describe('Library folders it covers (names, paths or ids); sub-folders are included'),
+      leave_out: z.array(z.string()).optional().describe('Documents whose lecture is not part of the exam (titles or ids); replaces the present list'),
+      days_off: z.array(z.number().int().min(0).max(6)).optional().describe('Weekdays without studying, 0 = Sunday'),
+    },
+  },
+  async (a) => change((d) => examSet(d, a)),
+);
+
+server.registerTool(
+  'lecture',
+  {
+    description: 'Everything that belongs to one lecture (slides and notes with the same number in a folder): documents, cards, quizzes, summary and exercises. "read" marks it as read (true) or takes that back (false); only when the user says so.',
+    inputSchema: { document: z.string().describe('Title or id of any document of the lecture'), read: z.boolean().optional() },
+  },
+  async (a) => (a.read === undefined ? text(lectureText(readData(), a.document).msg) : change((d) => lectureText(d, a.document, a.read))),
+);
+
+server.registerTool(
   'bundle_export',
   {
     description:
@@ -1298,5 +1397,7 @@ server.registerTool(
     }
   },
 );
+
+registerVersionTools(server, findItem, text);
 
 await server.connect(new StdioServerTransport());

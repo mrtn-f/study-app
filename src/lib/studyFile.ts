@@ -12,6 +12,7 @@
 import JSZip from 'jszip';
 import type { Card, CardSource, Dataset, Deck, Folder, Item, ItemKind, QuizSet } from '../types';
 import { fileIdsOf } from './files';
+import { validHide } from './hideParts';
 import { asUrl } from './pdfWorkspace';
 import { ensureGroupPath, groupPath } from './supersets';
 
@@ -138,7 +139,9 @@ export async function readStudyFile(bytes: ArrayBuffer | Uint8Array, newId: (kin
   const folders = listOf<Folder>(doc.folders, 'name');
   const decks = listOf<StudyExtras['decks'][number]>(doc.decks, 'title');
   const inDecks = new Set(decks.map((k) => k.id));
-  const cards = listOf<Card>(doc.cards, 'front', 'deckId').filter((c) => CARD_TYPES.includes(c.type) && inDecks.has(c.deckId));
+  // picture data that isn't well-formed would break the review
+  const checked = ({ hide, ...c }: Card): Card => (validHide(hide) ? { ...c, hide } : c);
+  const cards = listOf<Card>(doc.cards, 'front', 'deckId').filter((c) => CARD_TYPES.includes(c.type) && inDecks.has(c.deckId)).map(checked);
   const quizSets = listOf<QuizSet>(doc.quizSets, 'title').filter((z) => Array.isArray(z.sourceItemIds) && Array.isArray(z.questions));
   const questions = quizSets.flatMap((z) => listOf<Card>(z.questions, 'front').filter((q) => CARD_TYPES.includes(q.type)));
   const ids = new Map<string, string>([

@@ -11,6 +11,7 @@ import { bringBack, missed, setAside } from '../lib/reviewEnd';
 import { ownerTitle } from '../lib/studyOptions';
 import { stripSounds } from '../lib/sounds';
 import { Md } from './CardView';
+import { HiddenPicture } from './HiddenPicture';
 import { Icon } from './Icon';
 import { CardForm } from './Workshop';
 
@@ -86,6 +87,7 @@ export function SlipList({ cards, editing, onEdit, onBack, sets }: { cards: Card
             ) : (
               <div className="slip-row">
                 <span className="slip-q">
+                  {c.hide && <HiddenPicture hide={c.hide} small />}
                   <Md inline src={cardFace(c)} />
                 </span>
                 <span className="slip-a">

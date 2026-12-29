@@ -16,6 +16,7 @@
  */
 import type { Card } from '../types';
 import type { ParseResult, ParsedCard } from './cardFormat';
+import { HIDDEN_QUESTION, hiddenHtml } from './hideParts';
 import { splitAnswers } from './cardFormat';
 import { ankiHtmlToMarkdown, parseCsv } from './importers';
 import { audioMime, cardKey } from './sounds';
@@ -553,6 +554,12 @@ export function cardToAnkiFields(c: Card, toHtml: (s: string) => string): { cloz
     parts.push(q, a, e);
     front = q.html;
     back = a.html + (e.html ? `<br><br>${e.html}` : '');
+    // a picture card: the picture covered in front, uncovered behind
+    if (c.hide) {
+      parts.push({ html: '', images: [c.hide.fileId] });
+      front = `${q.html || HIDDEN_QUESTION}<br>${hiddenHtml(c.hide, false)}`;
+      back = `${hiddenHtml(c.hide, true)}<br>${back}`;
+    }
   }
   return { cloze, fields: [front, back], images: [...new Set(parts.flatMap((p) => p.images))] };
 }

@@ -97,6 +97,16 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 - **Per device**: the theme, design, folded sidebars and collections, open panels, views and the iPad's tab bar ↔
   sidebar choice stay on each device; sync carries only content and progress (`src/lib/deviceState.ts`).
 
+- **Widget and reminder** (iOS 17+ for the widget): "Cards due" for the home screen (small) and the lock screen (circle, two
+  lines, one line): cards to review today and the days until the next exam; tapping it starts the review. Settings →
+  Flashcards → **Daily reminder** sends one notification a day at the chosen time, none on days without due cards. The app
+  hands iOS the numbers of the next 14 days whenever they change (`src/lib/widget.ts`, `src/native/widget.tsx`,
+  `ios/App/App/WidgetBridge.swift`), so both go on while the app is closed, but they don't know what was reviewed on the
+  Mac until MyStudy was open on the phone; after 14 days they ask to open it. The widget is a target of its own
+  (`MyStudyWidget`, `ios/App/Widget/`) and shares data through the App Group `group.app.mystudy.personal186389`. When the
+  bundle identifier changes (step 4 below), change it for both targets and the group in both `.entitlements` files,
+  `WidgetBridge.swift` and `CardsDueWidget.swift`.
+
 ### Not on the iPad / iPhone (they run on the Mac)
 
 - **Claude** runs on the Mac (Claude Code or the API key). A question or a quiz asked for on the iPad waits in the sync until

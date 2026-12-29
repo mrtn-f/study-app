@@ -87,11 +87,29 @@ wrong answer "Accept … too" adds what was typed to the card.
 | `@source [[Note#Section]]` | Where the answer is explained. The card gets a **Show in notes** button that opens the note beside the card, scrolled to that heading. |
 | `@source [[#Section]]` | The same, in the set's `source` note. |
 | `@source [[Script.pdf#p12]]` | A page in a PDF from the library. |
+| `@quote words` | Goes with `@source`: the words at that place the card is about, on one line. Opening the source scrolls to them and marks them for a moment; if they are gone, the section or page opens as usual. Cards made from selected text have it; keep it when rewriting a set. |
 | `@hint text` | Hint shown on request. |
 | `@tags a, b` | Tags for this card. |
 | `@ask question` | A question asked Claude about this card and saved with the bookmark (shown as a small box beside the card in reviews and quizzes). Several are allowed. Downloading a set asks whether to include them. |
 | `@answer text` | The answer to the `@ask` (or `@followup`) line above it, one `@answer` line per line of the answer (an empty `@answer` is an empty line). |
 | `@followup question` | A follow-up question asked Claude after the `@ask` above it (in the same conversation), saved with it; its `@answer` lines follow. Several are allowed, in order. |
+
+### Picture cards (hidden parts)
+
+Made in the app (**Picture with hidden parts**): boxes over a picture's labels, one card per box. In text:
+
+```
+## Q: 
+A: Stroma
+@hide file:fabc123 0.75 2 only
+@box 62,18,20,6 Outer membrane
+@box 62,31,20,6 Stroma
+```
+
+`@hide` = the stored picture, its height / width, the number of the box this card asks for, and `only` when just that box
+is covered (else all are). Each `@box` is `left,top,width,height` in percent of the picture, then the label. The question
+after `## Q:` is optional. Keep these lines as they are: the picture only exists where the set was made (a `.mystudy`
+bundle carries it along). In CSV they stand in an extra `hide` column.
 
 Section names are matched forgivingly: the exact heading first, then a heading that starts with the text, then one that
 contains it. `[[#characteristic poly]]` finds "The characteristic polynomial".
