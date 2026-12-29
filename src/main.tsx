@@ -3,6 +3,7 @@ import './demo';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'katex/dist/katex.min.css';
+import './styles/fonts.css';
 import './styles/base.css';
 import './styles/designs.css';
 import './styles/themes.css';

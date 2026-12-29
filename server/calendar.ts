@@ -12,6 +12,8 @@ interface Recurrence {
   freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
   interval: number;
   byWeekday?: number[];
+  /** monthly: 'weekday' = the same weekday of the month ("the second Tuesday"), else the same date */
+  monthlyMode?: 'date' | 'weekday';
   until?: string;
   count?: number;
 }
@@ -87,20 +89,37 @@ function occurrenceOn(e: CalEvent, dayStart: number): number | null {
   if (dayStart < first) return null;
   if (r.until && key(day) > r.until) return null;
   if (e.exdates?.includes(key(day))) return null;
+  if (!repeatsOn(r, s0, day)) return null;
+  // "3 times": skipped days (exdates) count too, like in MyCalendar
+  if (r.count) {
+    let n = 0;
+    for (const d = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate()); d < day; d.setDate(d.getDate() + 1)) if (repeatsOn(r, s0, d) && ++n >= r.count) return null;
+  }
+  return at;
+}
+
+/** does the rule hit this day (on or after the first one)? Same rules as MyCalendar's src/lib/recurrence.ts */
+function repeatsOn(r: Recurrence, s0: Date, day: Date): boolean {
+  const first = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate()).getTime();
+  const dayStart = day.getTime();
   const iv = Math.max(1, r.interval || 1);
   const days = Math.round((dayStart - first) / DAY);
-  let ok = false;
-  if (r.freq === 'daily') ok = days % iv === 0;
-  else if (r.freq === 'weekly') {
+  if (r.freq === 'daily') return days % iv === 0;
+  if (r.freq === 'weekly') {
     const wd = r.byWeekday?.length ? r.byWeekday : [s0.getDay()];
     const monday = (t: number) => t - ((new Date(t).getDay() + 6) % 7) * DAY;
     const weeks = Math.round((monday(dayStart) - monday(first)) / (7 * DAY));
-    ok = wd.includes(day.getDay()) && weeks % iv === 0;
-  } else if (r.freq === 'monthly') {
+    return wd.includes(day.getDay()) && weeks % iv === 0;
+  }
+  if (r.freq === 'monthly') {
     const months = (day.getFullYear() - s0.getFullYear()) * 12 + day.getMonth() - s0.getMonth();
-    ok = day.getDate() === s0.getDate() && months % iv === 0;
-  } else if (r.freq === 'yearly') ok = day.getDate() === s0.getDate() && day.getMonth() === s0.getMonth();
-  return ok ? at : null;
+    if (months % iv) return false;
+    if (r.monthlyMode !== 'weekday') return day.getDate() === s0.getDate();
+    if (day.getDay() !== s0.getDay()) return false;
+    const nth = Math.ceil(s0.getDate() / 7);
+    return nth >= 5 ? new Date(day.getFullYear(), day.getMonth(), day.getDate() + 7).getMonth() !== day.getMonth() : Math.ceil(day.getDate() / 7) === nth;
+  }
+  return day.getDate() === s0.getDate() && day.getMonth() === s0.getMonth() && (day.getFullYear() - s0.getFullYear()) % iv === 0;
 }
 
 export function calendarToday(now = new Date()): CalendarToday {

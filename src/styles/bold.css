@@ -6,9 +6,9 @@
  */
 
 :root[data-design='bold'] {
-  --font: 'Outfit', system-ui, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
-  --fat: 'Archivo Black', 'Arial Black', 'Outfit', system-ui, sans-serif;
+  --font: 'Outfit Variable', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --fat: 'Archivo Black', 'Arial Black', 'Outfit Variable', system-ui, sans-serif;
   --stage-radius: 0;
   --card-radius: 16px;
   --btn-radius: 12px;

@@ -396,6 +396,21 @@ mark.hl-purple {
   gap: 6px;
   align-items: center;
 }
+/* takes back the last rating; quiet, only there once something was rated */
+.review-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.review-undo:hover {
+  background: var(--btn-hover);
+  color: var(--text);
+}
 .review-bar {
   height: 4px;
   border-radius: 3px;

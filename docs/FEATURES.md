@@ -42,8 +42,11 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
   `src/store.tsx` shows the sample library from `src/lib/demoData.ts` (built fresh each time) in memory in that window
   only: never saved, synced, backed up or seen by the connector; a reload goes back to your data. Your data keeps
   loading underneath; `settings` are shared (a setting changed in demo mode is saved for real). Uploads go to blob URLs
-  (`demoState.on` in `lib/api.ts`), the tabs live in `mystudy/workspace-demo`, the habit tick and backup nudge are off. A bar
+  (`demoState.on` in `lib/api.ts`), the tabs live in `mystudy/workspace-demo`, the habit tick and the backup line are off. A bar
   at the top says "Demo" with Reset / My data. The browser preview build (`npm run build:demo`) uses the same sample data.
+- **Fonts** are part of the app (`styles/fonts.css`, npm `@fontsource…`): Outfit (A, B), Geist (C), Archivo Black, JetBrains Mono.
+- **Page names** (Cards, Quizzes, Notes, Library, Bin, Settings) share one heading style: `.page-head h1, .lib-hero h1` in base.css.
+- **Formulas in previews and titles** are plain text (`lib/texText.ts`: `\lambda` → λ, `x^2` → x²); `snippet` / `titleFrom` in lib/notes.ts.
 - Types in `src/types.ts`. UI state (`settings.ui`, per device, never synced) via `useUi(key, default)`.
 - **Settings page** (`src/pages/Settings.tsx`): a menu of categories (Appearance, Notes and documents, Flashcards, Shortcuts,
   Claude, Sync and calendar, Data and backups; `ui['settings.cat']`) with a search bar on top (⌘F or `/`), one category's
@@ -354,13 +357,13 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 
 ## Bin, backups, sync
 
-- **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): tabs Library / Notes / Flashcard decks (`ui['bin.tab']`), list / grid /
+- **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): tabs Library / Notes / Flashcard decks / Quizzes (`ui['bin.tab']`), list / grid /
   large grid with previews (`ui['bin.view']`); Restore all, Empty and Delete now ask first (`components/Confirm.tsx`,
-  `confirmDialog`). Deleting from the navigator asks too. Deleting a page / folder / set moves it to `data.bin` with an Undo toast;
+  `confirmDialog`). Deleting from the navigator asks too. Deleting a page / folder / set / quiz (with its results) moves it to `data.bin` with an Undo toast;
   entries are purged after 14 days (`purgeBin` in the store's normalise) or by Empty the Bin. Unreferenced files in
   `files/` are removed a day later (`gcFiles` in server/store.ts).
-- **Monthly backup** (`components/Backup.tsx`, `server/backup.ts`): a nudge every 30 days (Back up now / Remind me
-  later / Skip this month; off in Settings → Backups). Copies the data file + `files/` into a dated folder in
+- **Monthly backup** (`components/Backup.tsx`, `server/backup.ts`): every 30 days one line on Home (`BackupLine`: Back up now /
+  In a week / Skip this month; off in Settings → Backups), never a window over a page. Copies the data file + `files/` into a dated folder in
   `~/Documents/MyStudy Backups` (override `MYSTUDY_BACKUP_DIR`), on a drive under `/Volumes`, or a typed path.
   `POST /api/backup` is local-only. **Restore** (Settings → Backups and Bin → Restore…, ⌘K "Restore from a backup",
   `RestoreDialog` in Backup.tsx): `GET /api/backup/list?dir=…` (`listBackups`: default folder, `/Volumes/*/MyStudy
@@ -595,6 +598,9 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   A flashcard day starts at **3 am** (`studyDay` in `lib/ids.ts`): cards counted in days are due from 3 am, daily limits and
   "today only" reset then. Rating buttons show only once the card is turned. The pencil in the review header edits the
   current card (`CardForm` from Workshop.tsx). iPhone / iPad: a tap below a basic card turns it.
+- **Take back a rating** (`undo` in `components/Review.tsx`): “Undo “Again”” in the review's top line and at the end, ⌘Z, ⌘K. Goes back
+  rating by rating through the session; the card gets its old schedule, the log entry goes, its answer is shown again. A rating given
+  on another device since then stays. A habit already ticked in MyCalendar stays ticked.
 - **Review options** (no longer in Settings; Settings → Flashcards only points there): Flashcards → "Review options"
   (All sets = `settings.newPerDay` + `settings.study`) and the sliders button on every set / superset (`Deck.study`,
   `DeckGroup.study`), dialog `components/StudyOptions.tsx` (`openStudyOptions(owner)`, owner `'root'` / `'g:<id>'` / set

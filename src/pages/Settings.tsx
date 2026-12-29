@@ -183,7 +183,6 @@ export function SettingsPage() {
     <div className="page settings">
       <header className="page-head">
         <div>
-          <p className="eyebrow">MYSTUDY</p>
           <h1>Settings</h1>
         </div>
       </header>

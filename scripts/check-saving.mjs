@@ -19,7 +19,7 @@ const { chromium, _electron } = require('playwright');
 const APP = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? '.');
 const ELECTRON = process.argv.includes('--electron');
 const root = mkdtempSync(join(tmpdir(), 'mystudy-check-'));
-const P = 20000 + Math.floor(Math.random() * 1500) * 20; // two runs at once don't meet
+const P = 20000 + Math.floor(Math.random() * 600) * 20; // two runs at once don’t meet; below 32768, where the system takes ports for itself
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 15000) => {
   for (const end = Date.now() + ms; ; await wait(100)) {

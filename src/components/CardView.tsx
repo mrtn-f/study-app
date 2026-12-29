@@ -27,6 +27,8 @@ interface Props {
   onWiki?: (target: string) => void;
   /** start already answered (card list previews) */
   showAnswer?: boolean;
+  /** starts as already answered (Review: the card an undo brought back) */
+  answered?: Outcome;
   compact?: boolean;
   /** top right corner of the card (the Ask Claude button) */
   corner?: ReactNode;
@@ -68,14 +70,16 @@ export function sourceLabel(s: CardSource) {
   return [s.title, where].filter(Boolean).join(' › ') || 'Source';
 }
 
-export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, compact, corner, kicker, aside }: Props) {
-  const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : null);
+export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, answered, compact, corner, kicker, aside }: Props) {
+  const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : (answered ?? null));
   const [picked, setPicked] = useState<number[]>([]);
   const [hint, setHint] = useState(false);
   useEffect(() => {
-    setDone(showAnswer ? 'revealed' : null);
+    setDone(showAnswer ? 'revealed' : (answered ?? null));
     setPicked([]);
     setHint(false);
+    // `answered` only says how the card starts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id, showAnswer]);
 
   // "Reveal" highlight style: an invisible cursor lights the highlights up as it reads through each new side

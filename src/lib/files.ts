@@ -5,7 +5,7 @@
  */
 type ItemLike = { fileId?: string; content?: string; floats?: { src: string }[]; excerpts?: { fileId?: string }[]; sheets?: { bg?: { fileId?: string }; images?: { fileId?: string }[] }[] };
 type CardLike = { front?: string; back?: string; explanation?: string; options?: { text?: string }[] };
-type DocLike = { items?: ItemLike[]; cards?: CardLike[]; bin?: { items?: ItemLike[]; cards?: CardLike[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
+type DocLike = { items?: ItemLike[]; cards?: CardLike[]; quizSets?: { questions?: CardLike[] }[]; bin?: { items?: ItemLike[]; cards?: CardLike[]; quizSets?: { questions?: CardLike[] }[] }[]; settings?: { notebook?: { papers?: { fileId?: string }[] } } };
 
 export function fileIdsOf(d: DocLike): Set<string> {
   const ids = new Set<string>();
@@ -22,8 +22,9 @@ export function fileIdsOf(d: DocLike): Set<string> {
     // Notes keep pictures as 'file:<id>' in their text and in their free pictures
     for (const t of [i.content ?? '', ...(i.floats ?? []).map((f) => f.src)]) for (const m of t.matchAll(/file:([A-Za-z0-9_-]{4,64})/g)) ids.add(m[1]);
   }
-  // flashcards keep pictures (e.g. from Anki packages) as 'file:<id>' in their text
-  for (const c of [...(d.cards ?? []), ...(d.bin ?? []).flatMap((e) => e.cards ?? [])])
+  // flashcards and quiz questions keep pictures (e.g. from Anki packages) as 'file:<id>' in their text
+  const all = [d, ...(d.bin ?? [])];
+  for (const c of [...all.flatMap((e) => e.cards ?? []), ...all.flatMap((e) => e.quizSets ?? []).flatMap((z) => z.questions ?? [])])
     for (const t of [c.front, c.back, c.explanation, ...(c.options ?? []).map((o) => o.text)])
       if (t) for (const m of t.matchAll(/file:([A-Za-z0-9_-]{4,64})/g)) ids.add(m[1]);
   return ids;

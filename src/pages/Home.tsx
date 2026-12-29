@@ -17,6 +17,7 @@ import { KindWord } from '../components/KindWord';
 import { isNote } from '../lib/notes';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { openImport } from '../components/ImportDialog';
+import { BackupLine } from '../components/Backup';
 import { Icon, itemIcon } from '../components/Icon';
 import { ACTIONS, importAny } from '../lib/commands';
 import { dayLine, homeNotes, homeStyle, type HomeStyle } from '../lib/home';
@@ -342,6 +343,7 @@ function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
             </button>
           </div>
         </header>
+        {!preview && <BackupLine />}
         {style === 'number' ? number() : style === 'timeline' ? timeline() : panels()}
       </div>
       {menu && <ContextMenu {...menu} items={newItems} onClose={() => setMenu(null)} />}

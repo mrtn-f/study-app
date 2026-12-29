@@ -50,8 +50,7 @@ function LibraryHome() {
     >
       <div className="lib-hero">
         <div>
-          {!bold && <p className="eyebrow">LIBRARY</p>}
-          <h1>{bold ? 'Library' : 'Your library'}</h1>
+          <h1>Library</h1>
         </div>
         <div className="lib-acts">
           {bold && ui[BOLD_METAL] === '1' ? (

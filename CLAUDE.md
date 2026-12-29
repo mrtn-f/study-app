@@ -46,7 +46,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
 | Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts` (`SCALE_SETS` = 203 placeholder sets), `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
 | Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts` (+ `mergeText.ts`, also used by the store on 409), `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |
-| Bin | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
+| Bin (documents, folders, sets, quizzes) | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx`, `DataTrouble.tsx` (data file can't be read), `src/native/copies.ts` (iPad copies) |
 | MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
 | Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
@@ -64,7 +64,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/tabOrder.ts`, `lib/windowUi.ts` (what each window keeps for itself) |
 | Share button + document menu of Library documents, Export… (one window per kind) | `components/DocButtons.tsx`, `DocMenu.tsx`, `notes/ShareMenu.tsx`, `openExport.ts`, `lib/reveal.ts` (Show in navigator) |
 | Button box top right of documents (fold, drag buttons) | `components/ToolBox.tsx`, `lib/toolbox.ts` (every top-bar button id), `styles/toolbox.css` |
-| Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts`, `styles/notes.css` |
+| Notes space | `src/pages/Pages.tsx`, `components/notes/*` (see below), `lib/notes.ts` (previews: formulas as text in `lib/texText.ts`), `styles/notes.css` |
 | Cards page (due now, piles / list, active / inactive, search; look per design in `bold.css`, `ribbed.css`) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css` |
 | Folder wheel on the Cards page (supersets fan out on hover, automatic folders) | `components/CardWheel.tsx`, `folderTree` in `lib/supersets.ts`, `styles/wheel.css` |
 | Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
@@ -76,7 +76,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Themes / designs | `lib/themes.ts` (`THEMES`, `applyTheme`, `settingsFrom`), `lib/palette.ts`, `styles/themes.css`, `styles/designs.css` |
 | Logos / app icon | `lib/logos.ts`, `lib/tintedLogos.ts`, `components/AppLogo.tsx`, `src/assets/logos/`, `build/app-icons/` |
 | Toasts, confirm, icons | `components/Toast.tsx`, `Confirm.tsx` (`confirmDialog`), `notes/Confirm.tsx` (`confirmNote`), `Icon.tsx` |
-| Styles | `styles/base.css`, `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css`, `piles.css`, `wheel.css` |
+| Styles | `styles/fonts.css` (fonts from npm, no internet needed), `styles/base.css` (page headings), `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css`, `piles.css`, `wheel.css` |
 
 ## Documents
 
@@ -129,5 +129,5 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 ## Tests
 
 `tests/<feature>.test.ts` — pure libs are tested by name (find, leftOff, comments, ink, sync, storage, studyOptions,
-supersets, anki, sounds, saving, merge, themes, settingsIndex, connector, …). Run only the failing file while fixing:
+supersets, anki, sounds, saving, merge, smallFixes, themes, settingsIndex, connector, …). Run only the failing file while fixing:
 `npx vitest run tests/<file>`.

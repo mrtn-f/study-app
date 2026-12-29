@@ -1,6 +1,6 @@
 /*
- * The Bin: deleted files, notes, folders and flashcard decks, kept BIN_DAYS days (lib/bin.ts).
- * - Tabs: Library (files + library folders), Notes (the notes space) and Flashcard decks (`ui['bin.tab']`).
+ * The Bin: deleted files, notes, folders, flashcard decks and quizzes, kept BIN_DAYS days (lib/bin.ts).
+ * - Tabs: Library (files + library folders), Notes (the notes space), Flashcard decks and Quizzes (`ui['bin.tab']`).
  * - Views: list, grid, or large grid with a preview of each document (`ui['bin.view']`). Previews: notes show their
  *   first lines, PDFs their first page, images the image, decks their first cards, folders what is inside.
  * - Restore all / Empty the Bin act on the open tab and ask first; deleting one entry for good asks too.
@@ -18,13 +18,14 @@ import { Md } from '../components/CardView';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 
-export type BinTab = 'library' | 'notes' | 'decks';
+export type BinTab = 'library' | 'notes' | 'decks' | 'quizzes';
 export type BinView = 'list' | 'grid' | 'large';
 
 const TABS: { id: BinTab; label: string; icon: string }[] = [
   { id: 'library', label: 'Library', icon: 'folder' },
   { id: 'notes', label: 'Notes', icon: 'page' },
   { id: 'decks', label: 'Flashcard decks', icon: 'cards' },
+  { id: 'quizzes', label: 'Quizzes', icon: 'quiz' },
 ];
 const VIEWS: { id: BinView; label: string; icon: string }[] = [
   { id: 'list', label: 'List', icon: 'menu' },
@@ -35,6 +36,7 @@ const VIEWS: { id: BinView; label: string; icon: string }[] = [
 /** which tab an entry belongs to */
 export function binTabOf(e: BinEntry): BinTab {
   if (e.kind === 'deck') return 'decks';
+  if (e.kind === 'quiz') return 'quizzes';
   const space = e.kind === 'folder' ? e.folders[0]?.space : e.items[0]?.space;
   return space === 'pages' ? 'notes' : 'library';
 }
@@ -46,7 +48,7 @@ export function BinPage() {
   const tab = (TABS.some((t) => t.id === ui['bin.tab']) ? ui['bin.tab'] : 'library') as BinTab;
   const view = (VIEWS.some((v) => v.id === ui['bin.view']) ? ui['bin.view'] : 'list') as BinView;
   const counts = useMemo(() => {
-    const c: Record<BinTab, number> = { library: 0, notes: 0, decks: 0 };
+    const c: Record<BinTab, number> = { library: 0, notes: 0, decks: 0, quizzes: 0 };
     for (const e of bin) c[binTabOf(e)]++;
     return c;
   }, [bin]);
@@ -90,7 +92,6 @@ export function BinPage() {
     <div className="page bin-page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">MYSTUDY</p>
           <h1>Bin</h1>
           <p className="muted">Deleted things stay here for {BIN_DAYS} days, then they are removed for good.</p>
         </div>
@@ -193,16 +194,21 @@ function Left({ e }: { e: BinEntry }) {
   return <span className={`bin-left ${left <= 2 ? 'soon' : ''}`}>{left <= 1 ? 'Gone tomorrow' : `${left} days left`}</span>;
 }
 
+const questionsOf = (e: BinEntry) => (e.quizSets ?? []).flatMap((z) => z.questions);
 const whatOf = (e: BinEntry) => {
   if (e.kind === 'folder') {
     const n = e.items.length + e.decks.length;
     return `Folder · ${n} thing${n === 1 ? '' : 's'} inside`;
   }
   if (e.kind === 'deck') return `Flashcard deck · ${e.cards.length} cards`;
+  if (e.kind === 'quiz') {
+    const [n, r] = [questionsOf(e).length, e.quizzes?.length ?? 0];
+    return `Quiz · ${n} question${n === 1 ? '' : 's'}${r ? `, ${r} result${r === 1 ? '' : 's'}` : ''}`;
+  }
   const i = e.items[0];
   return i?.kind === 'note' ? (i.space === 'pages' ? 'Note' : 'Page') : i?.kind === 'pdf' ? 'PDF' : i?.kind === 'image' ? 'Image' : 'File';
 };
-const iconOf = (e: BinEntry) => (e.kind === 'folder' ? 'folder' : e.kind === 'deck' ? 'cards' : itemIcon(e.items[0]?.kind ?? 'file'));
+const iconOf = (e: BinEntry) => (e.kind === 'folder' ? 'folder' : e.kind === 'deck' ? 'cards' : e.kind === 'quiz' ? 'quiz' : itemIcon(e.items[0]?.kind ?? 'file'));
 
 /** small drawn icons for the view switch (list / grid / large grid) */
 export function ViewIcon({ v }: { v: BinView }) {
@@ -230,11 +236,11 @@ export function ViewIcon({ v }: { v: BinView }) {
 
 /** the preview inside a large tile */
 function Thumb({ e }: { e: BinEntry }) {
-  if (e.kind === 'deck') {
-    const cards = e.cards.slice(0, 3);
+  if (e.kind === 'deck' || e.kind === 'quiz') {
+    const cards = (e.kind === 'quiz' ? questionsOf(e) : e.cards).slice(0, 3);
     return (
       <div className="bt-deck">
-        {cards.length ? cards.map((c) => <Md key={c.id} inline className="bt-card" src={c.front.replace(/\{\{|\}\}/g, '').slice(0, 90)} />) : <span className="muted">No cards</span>}
+        {cards.length ? cards.map((c) => <Md key={c.id} inline className="bt-card" src={c.front.replace(/\{\{|\}\}/g, '').slice(0, 90)} />) : <span className="muted">{e.kind === 'quiz' ? 'No questions' : 'No cards'}</span>}
       </div>
     );
   }

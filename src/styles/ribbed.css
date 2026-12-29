@@ -6,8 +6,8 @@
  */
 
 :root[data-design='ribbed'] {
-  --font: 'Geist', system-ui, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font: 'Geist Variable', system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --stage-radius: 0;
   --card-radius: 14px;
   --btn-radius: 10px;
