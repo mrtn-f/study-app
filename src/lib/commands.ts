@@ -61,6 +61,7 @@ import { lectureOf } from './lectures';
 import { focusRunning, startFocus, stopFocus } from '../components/FocusTimer';
 import { openStudyOptions } from '../components/StudyOptions';
 import { SPEAK_EVENT } from './speech';
+import { openCardFromSelection } from '../components/CardFromText';
 import { openCardExport } from '../components/CardExport';
 import { openHideParts } from '../components/HideParts';
 import { canShareFiles } from './notebookExport';
@@ -1261,6 +1262,16 @@ export const ACTIONS: Action[] = [
     keywords: 'ask claude ai question explain selected words text marked highlight',
     run: () => {
       if (!askAboutSelection()) toast('Select some words in a note, page or PDF first, then run it again');
+    },
+  },
+  {
+    id: 'card-from-selection',
+    title: 'Card from the selected text',
+    hint: 'A flashcard from the words selected in a note or PDF, linked to that place',
+    icon: 'cards',
+    keywords: 'flashcard new card selection selected words sentence gap cloze question',
+    run: () => {
+      if (!openCardFromSelection()) toast('Select some words in a note or PDF first, then run it again');
     },
   },
   {

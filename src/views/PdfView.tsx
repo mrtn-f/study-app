@@ -34,6 +34,7 @@ import { usePinchZoom } from '../lib/pinch';
 import { onPencil } from '../lib/pencil';
 import { ToolBar } from '../components/ToolBox';
 import { useDocButtons } from '../components/DocButtons';
+import { openCardFromSelection } from '../components/CardFromText';
 import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, HistoryToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
 import { AskButton, AskRow, ClaudeMark, askAboutSelection } from '../components/AskClaude';
 import { addComment, patchComment, shown, SHOW_KEY, RESOLVED_KEY, tidyQuote } from '../lib/comments';
@@ -1840,7 +1841,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
       {sel &&
         active &&
         createPortal(
-          <div className={`excerpt-pop ${ghost ? 'held' : ''}`} style={popAt(sel.at, sel.area ? 310 : 262)} role="toolbar" aria-label={sel.area ? 'Cut-out' : 'Selected words'}>
+          <div className={`excerpt-pop ${ghost ? 'held' : ''}`} style={popAt(sel.at, 310)} role="toolbar" aria-label={sel.area ? 'Cut-out' : 'Selected words'}>
             {!sel.area && (
               <span className="dots">
                 {MARK_COLORS.map((c) => (
@@ -1854,6 +1855,11 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
             <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={(e) => (implode(e.currentTarget), addComment_(sel))} title={`Comment  ${COMMENT_KEY}`}>
               <CommentGlyph size={14} /> <span className="lb">Comment</span>
             </button>
+            {!sel.area && (
+              <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={(e) => openCardFromSelection() && implode(e.currentTarget)} title="Card from the selected text">
+                <Icon name="cards" size={14} /> <span className="lb">Card</span>
+              </button>
+            )}
             {openCm && (
               <button className="btn small" onPointerDown={(e) => e.preventDefault()} onClick={(e) => (implode(e.currentTarget), addSpot(openCm, sel))} title={`Put the comment “${openCm.text.slice(0, 60)}” on this passage too`}>
                 + Same comment

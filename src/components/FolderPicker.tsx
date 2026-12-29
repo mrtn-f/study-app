@@ -75,7 +75,10 @@ export function Popover({
   children,
   width = 280,
   sheet,
+  hold,
 }: {
+  /** true while something above it (a question) has the clicks and Esc */
+  hold?: () => boolean;
   at: DOMRect | { left: number; bottom: number; top?: number };
   onClose: () => void;
   children: ReactNode;
@@ -88,7 +91,7 @@ export function Popover({
     const down = (e: PointerEvent) => {
       const t = e.target as Element;
       // the button that opened it toggles it itself (closing here would let its click open it again)
-      if (t.closest?.('[data-pop-toggle]')) return;
+      if (t.closest?.('[data-pop-toggle]') || hold?.()) return;
       if (ref.current && !ref.current.contains(t)) {
         // a tap on a page to close the menu doesn't also draw a dot there
         if (t.closest?.('.nb-sheet, .pdf-page')) e.stopPropagation();
@@ -96,7 +99,7 @@ export function Popover({
       }
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !hold?.()) {
         e.stopPropagation();
         onClose();
       }
@@ -108,7 +111,7 @@ export function Popover({
       document.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key, true);
     };
-  }, [onClose]);
+  }, [onClose, hold]);
   const [drag, setDrag] = useState(0);
   const dragFrom = useRef<number | null>(null);
   if (sheet && phoneSheets())

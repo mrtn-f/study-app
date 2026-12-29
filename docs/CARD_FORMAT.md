@@ -87,6 +87,7 @@ wrong answer "Accept … too" adds what was typed to the card.
 | `@source [[Note#Section]]` | Where the answer is explained. The card gets a **Show in notes** button that opens the note beside the card, scrolled to that heading. |
 | `@source [[#Section]]` | The same, in the set's `source` note. |
 | `@source [[Script.pdf#p12]]` | A page in a PDF from the library. |
+| `@quote words` | Goes with `@source`: the words at that place the card is about, on one line. Opening the source scrolls to them and marks them for a moment; if they are gone, the section or page opens as usual. Cards made from selected text have it; keep it when rewriting a set. |
 | `@hint text` | Hint shown on request. |
 | `@tags a, b` | Tags for this card. |
 | `@ask question` | A question asked Claude about this card and saved with the bookmark (shown as a small box beside the card in reviews and quizzes). Several are allowed. Downloading a set asks whether to include them. |

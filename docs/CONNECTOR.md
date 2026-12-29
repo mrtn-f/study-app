@@ -124,3 +124,5 @@ After changing the tools, run `npm run build:mcp` (`app:release` does it too). C
 the bundle's entry `mcp/launcher.ts` only passes messages on to a child running `mcp/server.ts`, and swaps that child within seconds
 once the bundle on disk is newer (never while a tool is working; a bundle that doesn't start is ignored and the old one stays). Claude doesn't
 have to be restarted. Changed `INSTRUCTIONS` still reach new chats only.
+
+Cards made from selected text carry `@quote` under `@source` (docs/CARD_FORMAT.md); reading and writing sets keeps it.

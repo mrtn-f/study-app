@@ -138,6 +138,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
 | Summaries + exercises written from documents (`Item.made`) | `components/Writer.tsx` (`openWriter`, `WriterHost`), `lib/writer.ts` (pure: numbered places, links, note), `lib/writerJobs.ts`, `lib/modelText.ts` (no links / HTML from the model), `server/claudeWrite.ts`, `styles/writer.css` |
 | Ask your library | `components/LibraryAsk.tsx` (`openLibraryAsk`), `lib/libraryAsk.ts` (pure: passages, citations, also connector), `lib/libraryJobs.ts`, `server/claudeLibrary.ts`, `styles/libraryAsk.css` |
+| Card from selected text (note / PDF menu, ⌘K); back to the quoted words | `components/CardFromText.tsx`, `lib/textCard.ts` (pure), `lib/textCardDom.ts` (selection, `aimQuote`), `styles/cardText.css` |
 | Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `server/claude.ts` (`askPrompt`, CLI first, else API key in `secrets.json`) |
 | Claude for the iPad / iPhone (questions + quizzes wait for the Mac) | `lib/wishes.ts` (pure), `components/ClaudeWishes.tsx`, `lib/quizJobs.ts` |
 | Connector (`my-study`) | `mcp/launcher.ts` (entry; switches to a new bundle while running), `mcp/server.ts`, `mcp/tools.ts`, `mcp/images.ts` (pictures from paths / web), `docs/CONNECTOR.md` |

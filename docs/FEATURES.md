@@ -687,6 +687,20 @@ words added and removed since. **Restore this version** keeps the present text a
 ## Feature status
 
 `docs/FEATURE_STATUS.md`: what the app shows but doesn't (fully) do yet. Keep it current.
+## Card from selected text
+
+- Select words in a note (Notes and Library) or a PDF → **Card** in the selection menu, or ⌘K "Card from the selected text".
+  A "New card" window opens by the words (a sheet on the iPhone), coloured like a flashcard.
+- **Question:** Back = the selected words (formulas stay `$…$`), Front empty. **Gap:** the sentence with the words as
+  `{{gap}}`; when a whole sentence was selected, pick words in the field and press Make gap (⌘G, again = gap off).
+  PDF words lose their line-break hyphens.
+- Set: the one used last for this document, else the set made from it, else the one holding its cards, else a new one
+  named after it (Library folder, `sourceItemId`). The name opens a searchable chooser.
+- ⌘↵ adds (toast with Undo), Esc closes and asks only when something was written. The selection stays.
+- The card's source keeps heading or page plus `quote`; opening it scrolls to the words and marks them for a moment
+  (`aimQuote`), else the section / page as before.
+- Code: `lib/textCard.ts` (pure), `lib/textCardDom.ts`, `components/CardFromText.tsx`, `styles/cardText.css`.
+
 ## Flashcard supersets + active sets
 
 - `Deck.groupId` → `DeckGroup` (`data.deckGroups`, nested via `parentId`), helpers in `src/lib/supersets.ts`. Every level

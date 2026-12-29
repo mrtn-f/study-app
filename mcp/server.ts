@@ -70,6 +70,7 @@ those documents.
 Flashcards and quizzes are written in MyStudy Card Markdown. Call flashcards_format_guide once before writing cards or
 quiz questions, and follow it exactly: "## Q:", "## MC:", "## GAP", "## TF:" headings, ==highlights== only in answers
 and explanations, {{gaps}}, $math$, "@source [[Note#Section]]" links to note sections.
+A "@quote" line under "@source" holds the words the user made the card from: keep it when you rewrite such a card.
 
 Gap texts are typed in by the user, so accept every fair way to write the answer: list variations with a slash,
 "{{20,000/twenty thousand}}", "{{billion/bn}}", "{{USA/United States}}" (the first one is shown as the solution; write

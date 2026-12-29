@@ -17,6 +17,7 @@ import { LineGenDock, type DockEntry } from './LineGenDock';
 import { edgeScroller } from '../lib/edgeScroll';
 import { toast } from './Toast';
 import { codeText, htmlToMarkdown } from '../lib/htmlToMarkdown';
+import { openCardFromSelection } from './CardFromText';
 import { Icon } from './Icon';
 import { MOD } from './Search';
 import { COMMENT_KEY, CommentGlyph } from './Comments';
@@ -3188,6 +3189,7 @@ export function RichEditor({
       <div
         ref={ref}
         className="rt note-md md"
+        data-card-item={selfId}
         contentEditable
         suppressContentEditableWarning
         spellCheck
@@ -3279,6 +3281,11 @@ export function RichEditor({
             {onComment && (
               <button onClick={() => (setBubble(null), onComment())} title={`Comment  ${COMMENT_KEY}`} aria-label="Comment">
                 <CommentGlyph size={15} />
+              </button>
+            )}
+            {selfId && (
+              <button className="rt-card" onClick={() => openCardFromSelection() && setBubble(null)} title="Card from the selected text" aria-label="Card">
+                <Icon name="cards" size={15} /> Card
               </button>
             )}
             {onAsk && (

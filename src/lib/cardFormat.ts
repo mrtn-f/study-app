@@ -37,6 +37,8 @@ export interface ParsedSourceRef {
   /** section text after # */
   section?: string;
   page?: number;
+  /** @quote: the words the card was made from */
+  quote?: string;
 }
 
 export interface ParsedCard {
@@ -170,6 +172,7 @@ export function parseCardMarkdown(text: string): ParseResult {
     const options: CardOption[] = [];
     let inAnswer = false;
     let inExpl = false;
+    let quote = '';
     let fenced = false;
     const hide: string[] = [];
     for (const raw of b.body) {
@@ -209,10 +212,11 @@ export function parseCardMarkdown(text: string): ParseResult {
           inExpl = false;
           continue;
         }
-        const at = /^@(source|src|see|hint|tags|page)\b\s*:?\s*(.*)$/i.exec(l);
+        const at = /^@(source|src|see|hint|tags|page|quote)\b\s*:?\s*(.*)$/i.exec(l);
         if (at) {
           const key = at[1].toLowerCase();
           if (key === 'hint') card.hint = at[2].trim();
+          else if (key === 'quote') quote = at[2].trim();
           else if (key === 'tags') card.tags = parseList(at[2]);
           else if (key === 'page') card.sourceRef = { title: card.sourceRef?.title ?? '', page: Number(at[2]) || undefined };
           else card.sourceRef = parseSourceRef(at[2]);
@@ -278,6 +282,7 @@ export function parseCardMarkdown(text: string): ParseResult {
         });
     if (!card.asks?.length) delete card.asks;
     if (!card.front && !card.hide) continue;
+    if (quote && card.sourceRef) card.sourceRef.quote = quote;
     cards.push(card);
   }
   if (!cards.length && !errors.length) errors.push({ line: 1, message: 'No cards found' });
@@ -333,8 +338,11 @@ export function toCardMarkdown(
     }
     if (c.explanation) lines.push(...c.explanation.split('\n').map((l) => `? ${l}`));
     if (c.hint) lines.push(`@hint ${c.hint}`);
-    const ref = sourceToRef(c.source, meta.source, titleOf);
+    const q = c.source?.quote?.replace(/\s+/g, ' ').trim();
+    // a quote needs its document named, also the set's default one
+    const ref = sourceToRef(c.source, meta.source, titleOf) ?? (q && meta.source ? `[[${meta.source}]]` : undefined);
     if (ref) lines.push(`@source ${ref}`);
+    if (ref && q) lines.push(`@quote ${q}`);
     if (c.tags?.length) lines.push(`@tags ${c.tags.join(', ')}`);
     if (c.hide && c.type === 'basic') lines.push(...hideLines(c.hide));
     if (opts.asks)

@@ -64,6 +64,7 @@ import { FocusHost, FocusPill } from './components/FocusTimer';
 import { HabitTick } from './components/HabitTick';
 import { BacklinksHost } from './components/Backlinks';
 // last, so the layouts of designs B and C come after the pages' own styles
+import { CardFromTextHost } from './components/CardFromText';
 import './styles/ribbed.css';
 import './styles/bold.css';
 
@@ -97,6 +98,7 @@ export function App() {
         <ToastHost />
         <ConfirmHost />
         <AskHost />
+        <CardFromTextHost />
         <ClaudeWishes />
         <WriterHost />
         <LibraryAskHost />

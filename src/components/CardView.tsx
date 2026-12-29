@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import type { Card, CardSource } from '../types';
 import { renderMarkdown } from '../lib/markdown';
 import { gapMatches, setGapAnswers, splitGaps, type Gap } from '../lib/cardFormat';
+import { aimQuote } from '../lib/textCardDom';
 import { Icon } from './Icon';
 import { HiddenPicture } from './HiddenPicture';
 import { useHighlightSweep } from './HighlightSweep';
@@ -261,7 +262,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
   const label = { basic: 'Question', mc: multi ? 'Choose all that apply' : 'Multiple choice', gap: 'Fill the gaps', tf: 'True or false?' }[card.type];
 
   const sourceRow = done && card.source && (card.source.itemId || card.source.title) && (
-    <button className="cv-source" onClick={() => onSource?.(card.source!)} disabled={!card.source.itemId || !onSource}>
+    <button className="cv-source" onClick={() => (aimQuote(card.source!), onSource?.(card.source!))} disabled={!card.source.itemId || !onSource}>
       <Icon name="link" size={15} />
       <span>
         {card.source.itemId ? 'Show in notes' : 'Links to'}: <i>{sourceLabel(card.source)}</i>

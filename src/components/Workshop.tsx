@@ -28,6 +28,7 @@ import { CardView, Md } from './CardView';
 import { HiddenPicture } from './HiddenPicture';
 import { openHideParts } from './HideParts';
 import { deletePictureCard, hideLines, keepBoxIds } from '../lib/hideParts';
+import { aimQuote } from '../lib/textCardDom';
 import { Icon } from './Icon';
 import { ContextMenu, type MenuItem } from './FolderPicker';
 import { openStudyOptions } from './StudyOptions';
@@ -233,7 +234,7 @@ export function DeckEditor({
     const at = { x: e.clientX, y: e.clientY };
     show(at, [
       { label: 'Edit', icon: 'edit', run: () => setEditing(c.id) },
-      !!c.source?.itemId && { label: 'Show in notes', icon: 'link', run: () => openSource(c.source!) },
+      !!c.source?.itemId && { label: 'Show in notes', icon: 'link', run: () => (aimQuote(c.source!), openSource(c.source!)) },
       others.length > 0 && { label: 'Move to…', icon: 'cards', run: () => show(at, others.slice(0, 14).map(({ k }) => ({ label: k.title, run: () => moveCard(c.id, k) }))) },
       { label: 'Delete', icon: 'trash', danger: true, run: () => void deleteCard(c) },
     ]);
@@ -665,6 +666,8 @@ function TextCardForm({ deck, card, onDone, onAdd }: CardFormProps) {
             : srcAnchor
               ? { anchor: srcAnchor, label: heads.find((h) => h.slug === srcAnchor)?.text }
               : {}),
+          // the quoted words stay while the card points at the same place
+          ...(card?.source?.quote && card.source.itemId === srcItem && srcAnchor === (card.source.anchor ?? (card.source.page ? `p${card.source.page}` : '')) ? { quote: card.source.quote } : {}),
         }
       : undefined,
     srs: card?.srs ?? newSrs(),

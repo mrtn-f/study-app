@@ -14,7 +14,7 @@ import { videoMd, videoOfElement } from './video';
 
 const HL = /\bhl-(\w+)\b/;
 
-function inline(node: Node): string {
+export function inline(node: Node): string {
   let out = '';
   node.childNodes.forEach((n) => (out += inlineNode(n)));
   return out;

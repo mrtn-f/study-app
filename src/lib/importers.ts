@@ -225,6 +225,7 @@ export function resolveSource(ref: ParsedSourceRef | undefined, items: Item[], d
   const item = ref.title ? findNote(items, ref.title) : defaultItem;
   const src: CardSource = { itemId: item?.id, title: item?.title ?? (ref.title || defaultItem?.title) };
   if (ref.page) src.page = ref.page;
+  if (ref.quote) src.quote = ref.quote;
   if (ref.section) {
     src.label = ref.section;
     const want = slugify(ref.section);

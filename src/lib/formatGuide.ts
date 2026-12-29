@@ -42,6 +42,7 @@ The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ(t)}}.
 @source [[Note title#Section heading]]   link to where the answer is explained — the card gets a "Show in notes" button
 @source [[#Section heading]]             the same, in the set's default source note
 @source [[Script.pdf#p12]]               a PDF page
+@quote the roots of the polynomial        the words there the card is about (after @source): they are marked when opened
 @hint short hint shown on request
 @tags definition, proof
 @ask Why is it called "eigen"?           a question asked Claude about the card and saved (shown as a box beside the card)
