@@ -300,3 +300,46 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
     },
   };
 }
+
+/**
+ * Where the caret is, before `patchHtml` replaces blocks because someone else changed the text (store.tsx merges both).
+ * Returns the way back: into the same block (found by its text, else its place) at the same letter. Undefined when the
+ * caret isn't in the editor; does nothing when its block wasn't replaced.
+ */
+export function caretPlace(root: HTMLElement): (() => void) | undefined {
+  const sel = window.getSelection();
+  const node = sel?.anchorNode;
+  if (!sel || !node || node === root || !root.contains(node)) return;
+  let block: Node = node;
+  while (block.parentNode && block.parentNode !== root) block = block.parentNode;
+  const at = Array.from(root.childNodes).indexOf(block as ChildNode);
+  const text = block.textContent ?? '';
+  const before = document.createRange();
+  before.setStart(block, 0);
+  before.setEnd(node, sel.anchorOffset);
+  const letters = before.toString().length;
+  return () => {
+    if (root.contains(node)) return;
+    const now = Array.from(root.childNodes);
+    const same = now.map((n, i) => [i, n.textContent] as const).filter(([, t]) => t === text);
+    const i = same.length ? same.reduce((a, b) => (Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a))[0] : Math.min(at, now.length - 1);
+    const target = now[i];
+    if (!target) return;
+    const r = document.createRange();
+    r.selectNodeContents(target);
+    r.collapse(false);
+    let left = letters;
+    const walk = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const len = n.textContent!.length;
+      if (left <= len) {
+        r.setStart(n, left);
+        r.collapse(true);
+        break;
+      }
+      left -= len;
+    }
+    sel.removeAllRanges();
+    sel.addRange(r);
+  };
+}

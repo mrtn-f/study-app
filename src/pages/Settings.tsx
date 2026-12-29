@@ -981,7 +981,7 @@ function BackupSettings() {
         <div>
           <b>Monthly backup reminder</b>
           <p className="muted">
-            Once a month MyStudy offers to copy everything to a folder or an external drive. {last ? `Last backup ${timeAgo(last)}.` : 'No backup yet.'}
+            Once a month MyStudy offers to copy everything to a folder or an external drive. It also keeps a copy of your data by itself every day you use it. {last ? `Last backup ${timeAgo(last)}.` : 'No backup yet.'}
           </p>
         </div>
         <button
@@ -1001,17 +1001,19 @@ function BackupSettings() {
           Back up…
         </button>
       </div>
-      {!NATIVE && (
-        <div className="set-row" data-sid="backup-restore">
-          <div>
-            <b>Restore from a backup</b>
-            <p className="muted">Puts a backup’s pages, PDFs and flashcards back in place. Your current data is saved as a backup first.</p>
-          </div>
-          <button className="btn" onClick={openRestoreDialog}>
-            Restore…
-          </button>
+      <div className="set-row" data-sid="backup-restore">
+        <div>
+          <b>Restore from a backup</b>
+          <p className="muted">
+            {NATIVE
+              ? 'Goes back to an automatic copy of the last 7 days you used MyStudy. What you have now is kept as a copy.'
+              : 'Goes back to a backup or to one of the automatic copies (the last 14 days you used MyStudy). Your current data is saved as a backup first.'}
+          </p>
         </div>
-      )}
+        <button className="btn" onClick={openRestoreDialog}>
+          Restore…
+        </button>
+      </div>
       <div className="set-row" data-sid="bin">
         <div>
           <b>Bin</b>

@@ -2,6 +2,7 @@
  * MyStudy's local API (relative URLs under /api, called by src/lib/api.ts). Mounted by the Vite dev/preview server
  * (vite.config.ts); a Mac app shell would mount the same handler.
  *   GET/PUT /api/data            the dataset (PUT {baseRev, data} → 409 when Claude/the connector saved in between)
+ *                                503 {trouble: damaged | missing} while the data file can't be read (server/store.ts)
  *   GET     /api/data/rev        cheap change check (the app polls it)
  *   POST    /api/files?id=…      upload bytes of an imported file;  GET /api/files/<id> serves it
  *   GET     /api/calendar/today  MyCalendar's appointments + habits for today
@@ -18,22 +19,25 @@
  *   GET     /api/clipboard/rich  text + pictures of the Mac's clipboard (RTFD from Notes, Pages …), Mac only
  *   POST    /api/backup/pick     the Mac's folder window → {path} ('' = cancelled)
  *   GET     /api/backup/list?dir=…  backups found there (+ default folder, drives);  POST /api/backup/restore {path}
+ *   POST    /api/backup/start-empty   only while the data file is damaged or missing: begin with an empty library
  *   GET     /api/sync/status     cloud sync state;  POST /api/sync/config {url?, token?, enabled?};  POST /api/sync/now
  *   GET     /api/thumbs/<id>     preview picture of a document (always local, synced);  POST /api/thumbs?id=… saves one
  *   POST    /api/sync/config     also {storage: local|recent|cloud, download: complete|dynamic, crossDevice (owner
  *                                only), takeRemote};  POST /api/sync/download-all  fetch every file the mode keeps
  *   GET     /api/sync/code       connection code for the iPad / iPhone app (url + token, this Mac only)
+ * Only the app's own page may call it (`ownPage`): a website open in a browser on this Mac can reach 127.0.0.1 too.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
 import { parseSummary } from '../src/lib/asks';
 import { calendarToday, syncUniTasks, tickHabit } from './calendar';
-import { currentRev, filePath, readData, saveFile, saveThumb, thumbPath, writeData } from './store';
+import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, writeData } from './store';
+import { emptyDataset } from '../src/types';
 import { resolve } from 'node:path';
 import { DATA_DIR, DATA_FILE } from './paths';
 import { backupNow, chooseFolder, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
-import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncStatus } from './sync';
+import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncAfterRecovery, syncStatus } from './sync';
 import { readRichClipboard } from './clipboard';
 
 startSync();
@@ -72,10 +76,26 @@ function json(res: ServerResponse, body: unknown, status = 200) {
 
 const isLocal = (req: IncomingMessage) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
 
+/**
+ * The request comes from MyStudy's own page, or from a program without a page (the connector's tests, curl):
+ *   Host             localhost, an IP address or a .local name, never a domain (a website can point its own at 127.0.0.1)
+ *   Origin           sent by every page that writes: must be this server's own
+ *   Sec-Fetch-Site   sent with everything a browser loads: another site's page or picture tag is refused
+ */
+export function ownPage(h: IncomingMessage['headers']): boolean {
+  const host = h.host ?? '';
+  const name = host.replace(/:\d+$/, '').toLowerCase();
+  if (host && !(name === 'localhost' || name.endsWith('.local') || /^\d{1,3}(\.\d{1,3}){3}$/.test(name) || /^\[[0-9a-f:.]+\]$/.test(name))) return false;
+  if (h.origin !== undefined && h.origin !== `http://${host}` && h.origin !== `https://${host}`) return false;
+  const site = h['sec-fetch-site'];
+  return site === undefined || site === 'same-origin' || site === 'none';
+}
+
 export function apiHandler(req: IncomingMessage, res: ServerResponse, next: Next) {
   const url = req.url ?? '';
   if (!url.startsWith('/api/')) return next();
-  void route(req, res, url).catch((e) => json(res, { error: (e as Error).message }, 500));
+  if (!ownPage(req.headers)) return json(res, { error: 'Only MyStudy itself can use this.' }, 403);
+  void route(req, res, url).catch((e) => (e instanceof DataTrouble ? json(res, { error: e.message, trouble: e.kind }, 503) : json(res, { error: (e as Error).message }, 500)));
 }
 
 async function route(req: IncomingMessage, res: ServerResponse, url: string) {
@@ -84,17 +104,19 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
 
   if (path === '/api/data/rev') return json(res, { rev: currentRev() });
   if (path === '/api/data' && req.method === 'GET') {
+    const d = readData(); // throws (→ 503) when the file is damaged or gone
     if (!existsSync(DATA_FILE)) {
       res.statusCode = 204;
       return void res.end();
     }
-    return json(res, readData());
+    return json(res, d);
   }
   if (path === '/api/data' && req.method === 'PUT') {
     const { baseRev, data } = JSON.parse((await readBody(req)).toString('utf8'));
-    const rev = currentRev();
-    if (baseRev !== undefined && rev > baseRev) return json(res, readData(), 409);
-    return json(res, { rev: writeData(data) });
+    const r = saveFrom(baseRev, data);
+    if ('newer' in r) return json(res, r.newer, 409);
+    if (r.healed) syncAfterRecovery();
+    return json(res, { rev: r.rev });
   }
 
   if (path === '/api/files' && req.method === 'POST') {
@@ -245,10 +267,19 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const { path: p } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
     if (typeof p !== 'string' || !p.trim()) return json(res, { error: 'Choose a backup' }, 400);
     try {
-      return json(res, restoreBackup(p));
+      const r = restoreBackup(p);
+      if (r.recovered) syncAfterRecovery();
+      return json(res, r);
     } catch (e) {
       return json(res, { error: (e as Error).message }, 400);
     }
+  }
+  if (path === '/api/backup/start-empty' && req.method === 'POST') {
+    if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
+    if (!dataTrouble()) return json(res, { error: 'Your data is fine, so there is nothing to start over.' }, 400);
+    const rev = writeData(emptyDataset(), { rev: 100_000 });
+    syncAfterRecovery();
+    return json(res, { rev });
   }
   if (path === '/api/sync/status') return json(res, syncStatus());
   if (path === '/api/sync/config' && req.method === 'POST') {

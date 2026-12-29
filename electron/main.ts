@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import { createServer, type Server } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -82,6 +82,21 @@ function loadBounds(): Bounds {
 
 let win: BrowserWindow | null = null;
 
+/* closing or quitting waits until the page has saved its last words (window.mystudySave in src/store.tsx), but only
+ * while it said that something isn't saved yet (electron/preload.ts), and never longer than 5 s */
+let unsaved = false;
+let quitting = false;
+ipcMain.on('unsaved', (_e, on) => (unsaved = on === true));
+app.on('before-quit', () => (quitting = true));
+async function saveThenClose(w: BrowserWindow, saved: () => void) {
+  const save = w.webContents.executeJavaScript('window.mystudySave?.()').catch(() => undefined);
+  await Promise.race([save, new Promise((r) => setTimeout(r, 5000))]);
+  saved();
+  if (w.isDestroyed()) return;
+  if (quitting) app.quit();
+  else w.close();
+}
+
 function createWindow(url: string) {
   const b = loadBounds();
   win = new BrowserWindow({
@@ -94,12 +109,21 @@ function createWindow(url: string) {
     title: 'MyStudy',
     backgroundColor: '#17141f',
     show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, preload: join(__dirname, 'preload.cjs') },
   });
   if (b.maximized) win.maximize();
   win.once('ready-to-show', () => win?.show());
-  win.on('close', () => {
+  unsaved = false;
+  let leaving: 'saving' | 'saved' | null = null; // waits once, whatever the page says afterwards
+  win.on('close', (e) => {
     if (!win) return;
+    if (leaving === 'saving' || (unsaved && !leaving)) {
+      e.preventDefault();
+      if (leaving) return;
+      leaving = 'saving';
+      void saveThenClose(win, () => (leaving = 'saved'));
+      return;
+    }
     try {
       mkdirSync(APP_SUPPORT_DIR, { recursive: true });
       writeFileSync(STATE_FILE, JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() }));

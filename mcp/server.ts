@@ -242,7 +242,9 @@ Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a t
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
 
-Backups: backups_list shows the backups on this Mac and connected drives. Restoring replaces all data, so it is never
+If a tool says the data file is damaged or gone, change nothing: tell the user to open MyStudy and restore a copy there.
+Backups: backups_list shows the backups on this Mac and connected drives, and the automatic copies MyStudy makes before
+the first change of a day (14 days). Restoring replaces all data, so it is never
 done from here: point the user to Settings → Backups and Bin → Restore… (or ⌘K "Restore from a backup"), which saves
 the current data as a backup first.`;
 
@@ -597,7 +599,7 @@ server.registerTool(
   'backups_list',
   {
     description:
-      'List the MyStudy backups on this Mac (default folder ~/Documents/MyStudy Backups, "MyStudy Backups" on connected drives, plus any folder you pass): date, place and what each holds. Read-only; the user restores one in the app (Settings → Backups and Bin → Restore…).',
+      'List the MyStudy backups on this Mac (default folder ~/Documents/MyStudy Backups, "MyStudy Backups" on connected drives, plus any folder you pass) and the automatic daily copies: date, place and what each holds. Read-only; the user restores one in the app (Settings → Backups and Bin → Restore…).',
     inputSchema: { folder: z.string().optional().describe('Another folder to look in') },
   },
   async (a) => {

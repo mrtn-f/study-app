@@ -20,6 +20,21 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
   middleware. `localStorage` is only an offline fallback.
 - `rev` counter like MyCalendar: the app polls `/api/data/rev` every 2.5 s and reloads when the connector changed the
   file; a PUT with an old `baseRev` gets 409 + the server copy (`src/store.tsx`).
+- **Nothing typed or saved gets lost** (`tests/saving.test.ts`, `tests/merge.test.ts`; `node scripts/check-saving.mjs
+  [checkout] [--electron]` does every old way of losing data again in the running app):
+  - *Two saves meet* (connector, sync round, second window): what isn't saved here and the newer copy are merged against
+    the last version both know (`takeNewer` in store.tsx, `merge3` in `src/lib/merge.ts`: field by field, texts line by line
+    in `mergeText.ts`, the later review of a card wins). Text that can't be combined is kept as a copy "… (other version)"
+    (card: tag `other version`). The editor keeps its caret (`caretPlace` in editorHistory.ts).
+  - *Closing right after typing*: editors hand over their last words (`COMMIT` event), then everything is saved. The Mac
+    app waits for that before its window closes (`electron/preload.ts`, at most 5 s); a browser tab leaves its changes in
+    `localStorage` (`mystudy/unsaved/…`) for the next start.
+  - *Damaged or vanished data file*: never taken for an empty library. API and connector refuse to read and write
+    (`DataTrouble` in `server/store.ts`, 503), the file is kept in `data/damaged/`, sync pauses, and the app shows
+    `components/DataTrouble.tsx` with the copies to restore. A window that is still open writes its data back instead.
+  - *App and connector write at once*: `study-data.json.lock` (`withLock`).
+- **Only the app's own page may call the API** (`ownPage` in `server/api.ts`: Host, Origin, Sec-Fetch-Site), else 403: any
+  website open in a browser on the Mac can reach 127.0.0.1.
 - First start (no file) is an **empty** library: the file holds only your own data. Older installs got example pages
   + set on first start (`src/lib/seed.ts`); Settings → Demo mode → "Remove the examples" (`removeExamples`, untouched
   ones only, to the Bin) clears them.
@@ -351,10 +366,14 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   `RestoreDialog` in Backup.tsx): `GET /api/backup/list?dir=…` (`listBackups`: default folder, `/Volumes/*/MyStudy
   Backups`, the last place used, a typed folder), `POST /api/backup/restore {path}` (`restoreBackup`: current data →
   "MyStudy Before restore …" in the default folder, then the backup's `files/` copied in and its data written with a
-  new `rev`). Local-only, Mac only (hidden on the device), refused while demo mode is on. Connector: `backups_list`.
+  new `rev`). Local-only, refused while demo mode is on. Connector: `backups_list`.
+- **Automatic daily copy**: the first save of a day first keeps the data file as it was (`keepDaily` in `server/store.ts`):
+  `data/daily/<date>/`, the 14 newest days, listed in Restore… as "Automatic copy". Files they use aren't cleaned up. On the
+  iPad / iPhone 7 days (`src/native/copies.ts`), restored the same way in Settings; what a restore replaced is kept too.
 - **Azure sync** (`server/sync.ts`, backend `azure/functions`, `npm run azure:deploy`): off by default. Config + token in
   `~/Library/Application Support/MyStudy/sync.json` (0600, never in git or the browser). Pushes local changes every 2 s,
-  polls the cloud every 5 s, ETag-conditional writes, item-wise three-way merge (`src/lib/merge.ts`) on conflict.
+  polls the cloud every 5 s, ETag-conditional writes, three-way merge (`src/lib/merge.ts`) on conflict,
+  uploaded right away. A library that is suddenly empty takes the cloud copy instead of emptying it (`emptied`).
   Other devices get changes through the normal rev polling. Settings → Sync. **Only content syncs**: design, theme,
   `startStyle`, `reviewHabitId` and all of `settings.ui` stay on each device (`src/lib/deviceState.ts`: `cloudCopy` up,
   `withDevice` down, ui-only changes upload nothing; a `ui` key that should sync goes in `SHARED_UI`). **Storage modes** per device

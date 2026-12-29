@@ -5,6 +5,7 @@
  *   /api/files                 PDFs / images on the device (storage.ts), fetched from the cloud when missing
  *   /api/sync/*                cloud sync with the Azure backend (sync.ts), set up with the Mac's connection code
  *   /api/backup                "Back up now" = the share sheet with the data file (save it to Files, AirDrop …)
+ *   /api/backup/list, /restore the automatic copies on the device (copies.ts)
  *   /api/calendar, /api/claude not on the device: answered with "available on your Mac"
  * Installed by main.tsx before the app renders (only in the native build).
  */
@@ -12,7 +13,9 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { IN_SHELL } from './platform';
 import { openDeviceStore, deviceStore } from './storage';
-import { decodeCode, downloadAll, ensureFile, kick, loadSync, localDoc, markSeeded, saveConf, saveLocal, saveThumb, syncStatus, thumbBlob, type Doc } from './sync';
+import { decodeCode, downloadAll, ensureFile, kick, loadSync, localDoc, markSeeded, recoverWith, saveConf, saveLocal, saveThumb, syncStatus, thumbBlob, trouble, type Doc } from './sync';
+import { copies, keepBeforeRestore, readCopy } from './copies';
+import { emptyDataset } from '../types';
 
 const reply = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -51,10 +54,12 @@ export async function installNativeApi() {
       if (path === '/api/data' && method === 'GET') {
         // a fresh device that is already connected: wait for the first download instead of making example pages
         if (!localDoc && syncStatus().enabled) await kick();
+        if (trouble) return reply({ error: 'MyStudy’s data on this device can’t be read. Nothing was changed.', trouble }, 503);
         return localDoc ? reply(localDoc) : new Response(null, { status: 204 });
       }
       if (path === '/api/data' && method === 'PUT') {
         const { baseRev, data } = body() as { baseRev?: number; data: Doc };
+        if (trouble) return reply({ error: 'MyStudy’s data on this device can’t be read. Nothing was changed.', trouble }, 503);
         const cur = Number(localDoc?.rev ?? 0);
         if (localDoc && baseRev !== undefined && cur > baseRev) return reply(localDoc, 409);
         const first = !localDoc;
@@ -90,6 +95,19 @@ export async function installNativeApi() {
       if (path.startsWith('/api/claude/')) return reply({ error: ON_MAC }, 502);
       if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: 'Share sheet (Files, iCloud Drive, AirDrop …)', volumes: [], device: true });
       if (path === '/api/backup' && method === 'POST') return reply(await backupShare());
+      if (path === '/api/backup/list') return reply({ backups: copies() });
+      if (path === '/api/backup/restore' && method === 'POST') {
+        const d = await readCopy(String((body() as { path?: string }).path ?? ''));
+        if (!d) return reply({ error: 'That copy can’t be read. Try another one.' }, 400);
+        if (localDoc) await keepBeforeRestore(localDoc);
+        await recoverWith({ ...(d as Doc), rev: Math.max(Number(localDoc?.rev ?? 0), Number(d.rev ?? 0)) + 1 });
+        return reply({ safety: '' });
+      }
+      if (path === '/api/backup/start-empty' && method === 'POST') {
+        if (!trouble) return reply({ error: 'Your data is fine, so there is nothing to start over.' }, 400);
+        await recoverWith({ ...emptyDataset(), rev: 1 } as unknown as Doc);
+        return reply({ rev: 1 });
+      }
       if (path === '/api/sync/status') return reply(syncStatus());
       if (path === '/api/sync/config' && method === 'POST') {
         const b = body() as { url?: string; token?: string; enabled?: boolean; code?: string; storage?: string; download?: string; takeRemote?: boolean };

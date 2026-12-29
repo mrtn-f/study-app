@@ -23,9 +23,9 @@ import { COMMENT_KEY, CommentGlyph } from './Comments';
 import { ClaudeMark } from './AskClaude';
 import { HeadingFolds } from './HeadingFolds';
 import { indentItems, nextBox, outdentItems, toggleList, unnest, type ListKind } from '../lib/editorLists';
-import { createHistory, patchHtml, revealCaret, scrollPaneOf, type EditorHistory } from '../lib/editorHistory';
+import { caretPlace, createHistory, patchHtml, revealCaret, scrollPaneOf, type EditorHistory } from '../lib/editorHistory';
 import { autocorrectOn, correctionFor } from '../lib/autocorrect';
-import { useUi } from '../store';
+import { COMMIT, useUi } from '../store';
 import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
@@ -299,9 +299,11 @@ export function RichEditor({
     const head = titleRow ? titleRowHtml(row ? titleRowText(row) : titleRow.text, titleRow.placeholder) : '';
     const pane = last.current === null ? null : scrollPaneOf(ref.current);
     const top = pane?.scrollTop ?? 0;
+    const caret = caretPlace(ref.current);
     patchHtml(ref.current, head + (renderMarkdown(value, { editable: true }) || '<p><br></p>'));
     if (pane) pane.scrollTop = top;
     ref.current.querySelectorAll('input[type=checkbox]').forEach((b) => b.removeAttribute('disabled'));
+    caret?.();
     last.current = value;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
@@ -378,6 +380,12 @@ export function RichEditor({
     else timer.current = window.setTimeout(run, 250);
   }, []);
   useEffect(() => () => save(true), [save]);
+  // the window closes, or someone else's version arrives: hand over the last words now (store.tsx)
+  useEffect(() => {
+    const now = () => save(true);
+    window.addEventListener(COMMIT, now);
+    return () => window.removeEventListener(COMMIT, now);
+  }, [save]);
 
   // ⌘Z / ⇧⌘Z: our own history, because lists, to-dos and math are built with the DOM (lib/editorHistory.ts)
   const hist = useRef<EditorHistory | null>(null);
