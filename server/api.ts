@@ -4,6 +4,7 @@
  *   GET/PUT /api/data            the dataset (PUT {baseRev, data} → 409 when Claude/the connector saved in between)
  *                                503 {trouble: damaged | missing} while the data file can't be read (server/store.ts)
  *   GET     /api/data/rev        cheap change check (the app polls it)
+ *   GET     /api/versions/<itemId>[/<versionId>]  earlier versions of a note;  POST keeps a state before a restore
  *   POST    /api/files?id=…      upload bytes of an imported file;  GET /api/files/<id> serves it
  *   GET     /api/calendar/today  MyCalendar's appointments + habits for today
  *   GET     /api/calendar/exams  appointments ahead that look like exams (exam plan)
@@ -39,9 +40,11 @@ import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswer
 import { writePrompt, type WriteRequestBody } from './claudeWrite';
 import { parseSummary } from '../src/lib/asks';
 import { calendarExams, calendarToday, syncUniTasks, tickHabit } from './calendar';
-import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, writeData } from './store';
+import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
 import { emptyDataset } from '../src/types';
 import { resolve } from 'node:path';
+import { keepState, versionList } from './versions';
+import { versionsReply } from '../src/lib/versionsApi';
 import { DATA_DIR, DATA_FILE } from './paths';
 import { backupNow, chooseFolder, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
 import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncAfterRecovery, syncStatus } from './sync';
@@ -124,6 +127,15 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     if ('newer' in r) return json(res, r.newer, 409);
     if (r.healed) syncAfterRecovery();
     return json(res, { rev: r.rev });
+  }
+
+  if (path.startsWith('/api/versions/')) {
+    const r = await versionsReply(path, req.method, async () => (await readBody(req)).toString('utf8'), {
+      list: versionList,
+      // under the data file's lock like every other version write
+      keep: (id, s) => withLock(() => keepState(id, s, 'restore')),
+    });
+    return json(res, r.body, r.status);
   }
 
   if (path === '/api/files' && req.method === 'POST') {

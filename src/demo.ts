@@ -5,6 +5,8 @@
  */
 import { demoDataset, files, SAMPLE_PDFS } from './lib/demoData';
 import { todayKey } from './lib/ids';
+import { demoKeepState, demoVersionList } from './lib/demoVersions';
+import { versionsReply } from './lib/versionsApi';
 import type { Dataset } from './types';
 
 export const DEMO = import.meta.env.VITE_DEMO === '1';
@@ -176,6 +178,11 @@ if (DEMO) {
         /* memory only */
       }
       return reply({ rev });
+    }
+    if (path.startsWith('/api/versions/')) {
+      const note = (id: string) => load().items.find((i) => i.id === id);
+      const r = await versionsReply(path, method, () => String(init?.body ?? ''), { list: (id) => demoVersionList(note(id), id), keep: (id, s) => demoKeepState(note(id), id, s) });
+      return reply(r.body, r.status);
     }
     if (path === '/api/calendar/today') return reply(today());
     if (path === '/api/calendar/exams') return reply({ connected: true, exams: demoExams() });

@@ -16,6 +16,7 @@ import { setSidebar, sidebarIds } from '../../lib/sidebarNotes';
 import { pinToSidebar } from './QuickNote';
 import { ShareMenu, shareText } from './ShareMenu';
 import { openNoteExport } from './ExportDialog';
+import { openVersions } from '../Versions';
 import { pickNote, useNoteSelection } from './Selection';
 import { confirmNote } from './Confirm';
 
@@ -51,6 +52,7 @@ export function useNoteMenu(onOpen: (id: string) => void) {
         { label: 'Copy text', icon: 'copy', run: () => void navigator.clipboard?.writeText(shareText(n)).then(() => toast('Copied. Paste it anywhere'), () => toast('Copying isn’t allowed here')) },
         { label: 'Export…', icon: 'download', run: () => openNoteExport([n.id]) },
         { label: 'Share…', icon: 'upload', run: () => setSub({ kind: 'share', n, at }) },
+        { label: 'Earlier versions', icon: 'undo', run: () => openVersions(n.id) },
         // one entry: pick another collection, or "No collection" to take it out
         ...(coll || others.length ? [{ label: coll ? 'Change collection…' : 'Move to collection…', icon: 'folder', run: () => setSub({ kind: 'move', n, at }) }] : []),
         { label: sel.has(n.id) ? 'Deselect' : 'Select', icon: 'check', run: () => void pickNote({ metaKey: true, ctrlKey: false, shiftKey: false }, n.id, [n.id]) },

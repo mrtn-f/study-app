@@ -12,6 +12,8 @@ import { closeSync, constants, copyFileSync, existsSync, mkdirSync, openSync, re
 import { dirname, join } from 'node:path';
 import { emptyDataset, type Dataset } from '../src/types';
 import { fileIdsOf } from '../src/lib/files';
+import type { VersionBy } from '../src/lib/versions';
+import { recordVersions, versionFileIds } from './versions';
 import { DAILY_DIR, DATA_DIR, DATA_FILE, FILES_DIR, THUMBS_DIR } from './paths';
 
 const KEEP_DAILY = 14;
@@ -143,7 +145,7 @@ export function putFile(text: string) {
 
 /** writes the dataset with rev + 1; returns the new rev. `over`: replaces a damaged or missing file (restoring a copy,
  *  or a window that still has everything) and counts on from that rev */
-export function writeData(data: Dataset, over?: { rev: number }): number {
+export function writeData(data: Dataset, over?: { rev: number }, by?: VersionBy): number {
   return withLock(() => {
     let cur: ReturnType<typeof parseFile> = null;
     try {
@@ -154,6 +156,7 @@ export function writeData(data: Dataset, over?: { rev: number }): number {
     const rev = Math.max(Number(cur?.rev ?? 0), over?.rev ?? 0) + 1;
     keepDaily(cur);
     putFile(JSON.stringify({ ...data, rev }, null, 1));
+    recordVersions(cur, data, by);
     gcFiles(data);
     return rev;
   });
@@ -187,6 +190,11 @@ export function gcFiles(data: Dataset, now = Date.now()) {
     } catch {
       return; // can't tell what it needs: clean up nothing
     }
+  try {
+    for (const id of versionFileIds()) used.add(id);
+  } catch {
+    return;
+  }
   for (const name of readdirSync(FILES_DIR)) {
     const p = join(FILES_DIR, name);
     try {

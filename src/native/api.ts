@@ -15,6 +15,8 @@ import { IN_SHELL } from './platform';
 import { openDeviceStore, deviceStore } from './storage';
 import { decodeCode, downloadAll, ensureFile, kick, loadSync, localDoc, markSeeded, recoverWith, saveConf, saveLocal, saveThumb, syncStatus, thumbBlob, trouble, type Doc } from './sync';
 import { copies, keepBeforeRestore, readCopy } from './copies';
+import { keepState, versionList } from './versions';
+import { versionsReply } from '../lib/versionsApi';
 import { emptyDataset } from '../types';
 
 const reply = (body: unknown, status = 200) =>
@@ -67,6 +69,10 @@ export async function installNativeApi() {
         await saveLocal({ ...data, rev: cur + 1 });
         if (first) markSeeded(cur + 1);
         return reply({ rev: cur + 1 });
+      }
+      if (path.startsWith('/api/versions/')) {
+        const r = await versionsReply(path, method, () => String(init?.body ?? ''), { list: versionList, keep: (id, s) => keepState(id, s, 'restore') });
+        return reply(r.body, r.status);
       }
       if (path === '/api/files' && method === 'POST') {
         const id = q.get('id') ?? '';

@@ -39,7 +39,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 | Area | Files |
 |---|---|
-| Entry, shells per design, hosts | `src/main.tsx`, `src/App.tsx`, `src/nav.tsx` (page nav, `lastOther`, view transitions) |
+| Entry, shells per design, hosts | `src/main.tsx`, `src/polyfills.ts` (older iOS), `src/App.tsx`, `src/nav.tsx` (page nav, `lastOther`, view transitions) |
 | Types | `src/types.ts` |
 | Store (load / save / rev polling / 409 / normalise / demo) | `src/store.tsx` |
 | Local API (Vite middleware + Mac app) | `server/api.ts` (`ownPage`: who may call it), `server/store.ts` (file I/O, lock, damaged file, daily copies, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
@@ -47,13 +47,14 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
 | Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts` (`SCALE_SETS` = 203 placeholder sets), `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
 | Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts` (+ `mergeText.ts`, also used by the store on 409), `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |
+| Earlier versions of a note (per device, not synced; taken wherever the data file is written) | `lib/versions.ts` (pure: when kept, thinning, changes), `server/versions.ts`, `native/versions.ts`, `lib/versionsApi.ts` + `versionsClient.ts`, `demoVersions.ts`, `components/Versions.tsx`, `styles/versions.css`, `mcp/versions.ts` |
 | Bin (documents, folders, sets, quizzes) | `src/lib/bin.ts`, `src/pages/Bin.tsx` |
 | Backups + restore | `server/backup.ts`, `src/components/Backup.tsx`, `DataTrouble.tsx` (data file can't be read), `src/native/copies.ts` (iPad copies) |
 | MyCalendar link (today + habit tick) | `server/calendar.ts`, `src/lib/useCalendar.ts` |
 | Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
 | Electron | `electron/main.ts`, `electron/preload.ts` (unsaved → closing waits), `electron/appIcon.ts` |
-| Widget "Cards due" + daily reminder (iPhone, iPad) | `lib/widget.ts` (pure: cards per day), `src/native/widget.tsx`, `ios/App/App/WidgetBridge.swift`, `ios/App/Widget/` (WidgetKit target `MyStudyWidget`), Settings → Flashcards → Daily reminder |
-| iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges) |
+| Widget "Cards due" + daily reminder (iPhone, iPad) | `lib/widget.ts` (pure: cards per day), `src/native/widget.tsx`, `ios/App/App/WidgetBridge.swift`, `ios/App/Widget/CardsDueWidget.swift` (WidgetKit target `MyStudyWidget`), Settings → Flashcards → Daily reminder |
+| iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges), `AppDelegate.swift` |
 
 ## Pages and shell
 

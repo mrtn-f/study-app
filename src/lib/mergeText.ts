@@ -9,7 +9,7 @@
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** for every line of `a` the line of `b` it matches, or -1 (longest common subsequence) */
-function matches(a: string[], b: string[]): number[] {
+export function matches(a: string[], b: string[]): number[] {
   const out = new Array<number>(a.length).fill(-1);
   let s = 0;
   while (s < a.length && s < b.length && a[s] === b[s]) out[s] = s++;

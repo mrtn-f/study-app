@@ -15,6 +15,7 @@ import { downloadBlob } from '../lib/notebookExport';
 import { NB_RENDER_ALL } from '../lib/notebook';
 import { FolderList, Popover } from './FolderPicker';
 import { openExport } from './openExport';
+import { openVersions } from './Versions';
 import { openUniLink, toggleReview } from './ReviewStatus';
 import { toReview } from '../lib/uniLinks';
 import { toggleDarkPages } from '../lib/pdfDark';
@@ -175,6 +176,7 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
           {row('folder', 'Move to…', () => setStep('move'))}
           {writable(item) && row('sparkle', 'Summary or exercises…', done(() => openWriter({ itemIds: [item.id] })))}
           {row('download', 'Export…', done(() => openExport(item, { root })))}
+          {item.kind === 'note' && row('undo', 'Earlier versions', done(() => openVersions(item.id)))}
           {item.kind !== 'note' && linked.length > 0 && row('layers', `${linkedFrom(linked.length)}…`, () => setStep('links'))}
           {shown && (
             <button role="menuitemcheckbox" aria-checked={!!shown.darkPages} onClick={done(() => toggleDarkPages(update, shown.id))}>

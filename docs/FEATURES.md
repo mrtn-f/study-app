@@ -668,6 +668,22 @@ card opens all cards of the picture: kept boxes keep their schedule, new boxes a
 Deleting one card takes its box off the others. Card Markdown, CSV, `.mystudy` and Anki keep them (Anki: the picture with
 the covers laid over it in the card's HTML).
 
+## Earlier versions of a note
+
+Note menu, a Library page's document menu or ⌘K "Earlier versions of this note": the list on the left ("Today 14:05",
+"Yesterday 18:30", "Mon 21 Dec", first words, length), the note as it was on the right. **Show changes** marks the lines and
+words added and removed since. **Restore this version** keeps the present text as a version first (toast with Undo);
+**Open as a new note** makes a copy. ↑ ↓ walk the list, Esc closes.
+
+- A version = title, text, free pictures and drawing, as they were **before** a change. Kept when the last one is more than
+  10 minutes old, when much text goes at once, before every change by the connector or a restore, and before changes
+  arriving by sync (one per 10 minutes while another device keeps typing). Identical and empty texts are skipped.
+- Thinned to: all of the last 24 hours, one a day for 30 days, one a week for a year; at most 4 MB per note and 150 MB
+  in all (40 MB on the iPad / iPhone).
+- Not part of the dataset and not synced: `<data dir>/versions/<itemId>.json` on the Mac, `MyStudy/versions/` on the device.
+  Not in backups. A note in the Bin keeps them; deleting it for good removes them. Pictures they show are not cleaned up.
+- A version that can't be written (full disk) is skipped; saving the notes never depends on it.
+
 ## Feature status
 
 `docs/FEATURE_STATUS.md`: what the app shows but doesn't (fully) do yet. Keep it current.

@@ -16,6 +16,7 @@ const ROOT = 'MyStudy';
 export interface DeviceStore {
   readText(name: string): Promise<string | null>;
   writeText(name: string, text: string): Promise<void>;
+  removeText(name: string): Promise<void>;
   hasFile(id: string): boolean;
   saveFile(id: string, blob: Blob): Promise<void>;
   fileBlob(id: string): Promise<Blob | null>;
@@ -35,6 +36,7 @@ const blobToBase64 = (b: Blob) =>
 
 async function shellStore(): Promise<DeviceStore> {
   await Filesystem.mkdir({ path: `${ROOT}/files`, directory: DIR, recursive: true }).catch(() => undefined);
+  await Filesystem.mkdir({ path: `${ROOT}/versions`, directory: DIR, recursive: true }).catch(() => undefined);
   const base = (await Filesystem.getUri({ path: ROOT, directory: DIR })).uri;
   const have = new Set<string>();
   try {
@@ -55,6 +57,9 @@ async function shellStore(): Promise<DeviceStore> {
       // write next to it, then swap: a crash mid-write never leaves half a file
       await Filesystem.writeFile({ path: `${ROOT}/${name}.tmp`, directory: DIR, data: text, encoding: Encoding.UTF8 });
       await Filesystem.rename({ from: `${ROOT}/${name}.tmp`, to: `${ROOT}/${name}`, directory: DIR, toDirectory: DIR });
+    },
+    async removeText(name) {
+      await Filesystem.deleteFile({ path: `${ROOT}/${name}`, directory: DIR }).catch(() => undefined);
     },
     hasFile: (id) => have.has(id),
     async saveFile(id, blob) {
@@ -102,6 +107,7 @@ async function browserStore(): Promise<DeviceStore> {
   return {
     readText: async (name) => ((await req(os('text').get(name))) as string | undefined) ?? null,
     writeText: async (name, text) => void (await req(os('text', 'readwrite').put(text, name))),
+    removeText: async (name) => void (await req(os('text', 'readwrite').delete(name))),
     hasFile: (id) => urls.has(id),
     async saveFile(id, blob) {
       if (urls.has(id)) return;

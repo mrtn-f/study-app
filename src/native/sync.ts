@@ -23,6 +23,8 @@ import { emptied, merge3 } from '../lib/merge';
 import { fileIdsOf } from '../lib/files';
 import { crossDeviceOn, downloadMode, planFiles, storageCounts, storageMode, thumbFiles, thumbId, type DownloadMode, type StorageMode } from '../lib/storageModes';
 import { deviceStore } from './storage';
+import { recordVersions } from './versions';
+import type { VersionBy } from '../lib/versions';
 import { copies, keepDaily, loadCopies } from './copies';
 import { cloudCopy, sameContent, withDevice } from '../lib/deviceState';
 
@@ -64,7 +66,7 @@ let base: Doc | undefined;
 /** the local data file: everything on this device goes through these two (api.ts) */
 export let localDoc: Doc | null = null;
 let writing: Promise<void> = Promise.resolve();
-export function saveLocal(doc: Doc): Promise<void> {
+export function saveLocal(doc: Doc, by: VersionBy = 'you'): Promise<void> {
   const before = localDoc;
   localDoc = doc;
   // one after another: the app and a sync round may save at the same time, and the last one must be the one on disk
@@ -73,6 +75,7 @@ export function saveLocal(doc: Doc): Promise<void> {
     await deviceStore().writeText('study-data.json', JSON.stringify(doc));
   });
   writing = write;
+  void write.then(() => recordVersions(before, doc, by)).catch(() => undefined);
   return write;
 }
 
@@ -81,7 +84,7 @@ export function saveLocal(doc: Doc): Promise<void> {
 export let trouble: 'damaged' | 'missing' | null = null;
 /** a copy (or an empty library) was chosen: what the cloud has since then is combined with it, not overwritten */
 export async function recoverWith(doc: Doc) {
-  await saveLocal(doc);
+  await saveLocal(doc, 'restore');
   if (trouble) state = { used: state.used, uploaded: state.uploaded, recover: true };
   trouble = null;
   saveState();
@@ -293,7 +296,7 @@ async function roundNow(force = false) {
   const writeLocal = async (doc: Doc) => {
     const rev = Number(localDoc?.rev ?? 0) + 1;
     // the cloud's content with this device's own interface state (sidebars, theme, …) kept
-    await saveLocal({ ...withDevice(doc, localDoc), rev });
+    await saveLocal({ ...withDevice(doc, localDoc), rev }, 'sync');
     trouble = null;
     state.local = rev;
     state.remote = Number(doc.rev ?? 0);

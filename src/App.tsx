@@ -46,6 +46,7 @@ import { HidePartsHost } from './components/HideParts';
 import { QuickNoteHost } from './components/notes/QuickNote';
 import { NoteSelectionHost } from './components/notes/Selection';
 import { NoteExportHost } from './components/notes/ExportDialog';
+import { VersionsHost } from './components/Versions';
 import { NoteImportHost } from './components/notes/ImportNotes';
 import { queueFor } from './lib/derived';
 import { BundleExportHost } from './components/BundleExport';
@@ -88,6 +89,7 @@ export function App() {
         <BacklinksHost />
         <NoteSelectionHost />
         <NoteExportHost />
+        <VersionsHost />
         <NoteImportHost />
         <FindBar />
         <ToastHost />

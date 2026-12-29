@@ -50,6 +50,7 @@ import { newNote } from './notes';
 import { openQuickNote, pickSidebarNote, pinToSidebar } from '../components/notes/QuickNote';
 import { openCollectionList } from '../components/notes/Collections';
 import { openNoteExport } from '../components/notes/ExportDialog';
+import { openVersions } from '../components/Versions';
 import { openNoteImport } from '../components/notes/ImportNotes';
 import { clearNoteSelection, toggleSelectMode } from '../components/notes/Selection';
 import { openNotebookExport } from '../components/NotebookExport';
@@ -534,6 +535,15 @@ export const ACTIONS: Action[] = [
       if (backlinksOf(c.data, id).length) showBacklinks(id);
       else toast('Nothing links here yet');
     },
+  },
+  {
+    id: 'note-versions',
+    title: 'Earlier versions of this note',
+    hint: 'How the open note looked before: see the changes, restore one or open it as a new note',
+    icon: 'undo',
+    keywords: 'history version restore revert undo yesterday last week older previous changes claude',
+    when: (c) => !!openNoteId(c),
+    run: (c) => openVersions(openNoteId(c)),
   },
   {
     id: 'doc-export',

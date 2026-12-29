@@ -139,7 +139,7 @@ export function restoreBackup(path: string): { safety: string; rev: number; reco
   const recovered = !!dataTrouble();
   const { rev: old, ...data } = d as Dataset & { rev?: number };
   // over a damaged file nobody knows the last rev: jump ahead, so every open window notices
-  const rev = writeData(data as Dataset, recovered ? { rev: (old ?? 0) + 100_000 } : undefined);
+  const rev = writeData(data as Dataset, recovered ? { rev: (old ?? 0) + 100_000 } : undefined, 'restore');
   return { safety, rev, recovered };
 }
 

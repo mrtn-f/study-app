@@ -44,6 +44,7 @@ import { pullUni } from '../src/lib/uniLinks';
 import { addStudyFile, connectedTo, extrasFor, readStudyFile } from '../src/lib/studyFile';
 import { STUDY_IDS } from '../src/lib/studyIds';
 import { storePicture, storePictures } from './images';
+import { registerVersionTools } from './versions';
 import { sidebarIds } from '../src/lib/sidebarNotes';
 import { commentBody, onWhat } from '../src/lib/comments';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -271,6 +272,10 @@ lecture to read) and spreads what was missed. exam_plan reads it, exam_set makes
 lecture number in a folder ("Lecture 4.pdf", "VL 4 notes") are one lecture with a page of its own (⌘K "Lecture page"):
 the "lecture" tool shows its documents, cards, quizzes, summary and exercises, and marks it as read when the user says so.
 Good titles keep this working: put the lecture number in the title of new notes, and give cards and quizzes their source.
+Earlier versions: MyStudy keeps how a note read before (about every 10 minutes while it is edited, and before every change
+made with these tools or arriving from another device). notes_versions lists them, notes_version_read shows one,
+notes_version_restore puts it back (keeping the present text as a version). If a change of yours was wrong, or the user
+wants an older text back, use these; restore only when the user asks. In the app: note or document menu → Earlier versions.
 
 If a tool says the data file is damaged or gone, change nothing: tell the user to open MyStudy and restore a copy there.
 Backups: backups_list shows the backups on this Mac and connected drives, and the automatic copies MyStudy makes before
@@ -389,6 +394,7 @@ server.registerTool(
     lines.push(`Look: design ${look.design === 'ribbed' ? 'C · Ribbed Glass' : look.design === 'bold' ? 'B · Bold' : 'A · Rail'} · Home ${HOMES.find((h) => h.id === homeStyle(look))!.name} · colour theme ${themeOf(look).name}${softOn(themeOf(look).id, look.ui) ? ` (${SOFT[themeOf(look).id].label})` : ''} (the user changes these in Settings → Design)`);
     // Settings → App logo (src/lib/logos.ts ids; none = 'mu-calm', the default; 'classic' = the old book tile)
     lines.push(`App logo: ${d.settings.ui?.['app.logo'] || 'mu-calm'} (changed in Settings → App logo, not from here)`);
+    lines.push('', 'Notes have earlier versions kept on this Mac (notes_versions, notes_version_read, notes_version_restore).');
     if (d.bin.length) lines.push('', `Bin: ${d.bin.length} deleted things (restorable for 14 days; bin_list shows them).`);
     return text(lines.join('\n'));
   },
@@ -1384,5 +1390,7 @@ server.registerTool(
     }
   },
 );
+
+registerVersionTools(server, findItem, text);
 
 await server.connect(new StdioServerTransport());
