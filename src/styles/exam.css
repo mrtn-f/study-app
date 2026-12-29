@@ -121,6 +121,7 @@ button.lec-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .lec-sheet { height: 180px; }
 }
 @media (max-width: 560px) {
+  .xp-left { text-align: left; }
   .ex-line { flex-wrap: wrap; gap: 2px 10px; padding: 9px 0; }
   .ex-line .xp-bar { display: none; }
   .ex-two { grid-template-columns: minmax(0, 1fr); }

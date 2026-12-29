@@ -16,7 +16,7 @@
 .hp-pic.small .hp-cover { font-size: 0; }
 .hp-pic.small .hp-cover.asked { border-width: 1px; }
 .hp-pic.small .hp-cover.found { border-width: 2px; }
-.cv-hp-slot { display: grid; justify-items: center; align-items: center; width: 100%; }
+.cv-hp-slot { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: center; width: 100%; }
 .cv-hp-slot > * { grid-area: 1 / 1; }
 .cv-hp-slot > .gone { visibility: hidden; }
 .card-view .cv-hp-slot.cv-hp-slot > .cv-reveal { margin: 0; }
