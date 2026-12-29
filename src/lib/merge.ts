@@ -16,6 +16,7 @@
  * Interface state (design, theme, `settings.ui`) is taken out before syncing (src/lib/deviceState.ts). Pure.
  */
 import { mergeText } from './mergeText';
+import { sameJson } from './patch';
 
 type Obj = Record<string, unknown> & { id?: string; updatedAt?: number };
 export interface MergeOptions {
@@ -34,7 +35,7 @@ const LATEST = new Set(['updatedAt', 'lastOpenedAt']);
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const key = (o: Obj) => (typeof o.id === 'string' ? o.id : `${o.cardId}@${o.at}`);
-const eq = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const eq = sameJson;
 const lists = (...v: unknown[]) => v.every((x) => x === undefined || Array.isArray(x));
 const every = (v: unknown[], f: (x: unknown) => boolean) => v.every((x) => ((x as unknown[]) ?? []).every(f));
 

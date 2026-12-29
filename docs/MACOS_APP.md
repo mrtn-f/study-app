@@ -29,6 +29,9 @@ Other scripts:
 - Data stays in `~/Library/Application Support/MyStudy/data`, the same folder as `npm run dev`, so both stay in step
   through the usual rev polling. Closing or quitting waits (at most 5 s) while something isn't saved yet
   (`electron/preload.ts` → `saveThenClose` in main.ts). Window size: `window-state.json` next to it. Electron's cache: `shell/`.
+- The package holds only `dist/`, `electron/dist/` and `package.json`, **no `node_modules`**: Vite and esbuild bundle
+  every library. A new dependency of the main process or the connector has to be bundled too (nothing but `electron` is
+  `--external` in `build:electron`).
 - The Claude connector bundle ships inside the app (`Contents/Resources/mcp/study-mcp.mjs`).
 - File menu: Show Data Folder, Show Backups. Links to other sites open in the default browser.
 - Icon: `build/icon.svg` → `build/icon.png` (1024 px; electron-builder makes the `.icns`) = the default logo, Calm μ.

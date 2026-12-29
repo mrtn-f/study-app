@@ -3,6 +3,7 @@
  * static page. Data stays in this browser (localStorage when allowed), files in memory, Claude is not available.
  * Never part of the normal build. The sample library itself is in src/lib/demoData.ts.
  */
+import { applyPatch } from './lib/patch';
 import { demoDataset, files, SAMPLE_PDFS } from './lib/demoData';
 import { todayKey } from './lib/ids';
 import { demoKeepState, demoVersionList } from './lib/demoVersions';
@@ -170,7 +171,7 @@ if (DEMO) {
     if (path === '/api/data' && method === 'GET') return reply(load());
     if (path === '/api/data' && method === 'PUT') {
       const rev = (load().rev ?? 1) + 1;
-      data = { ...(body.data as Dataset), rev };
+      data = { ...(body.patch ? applyPatch({ ...load(), rev: 0 }, body.patch) : (body.data as Dataset)), rev };
       try {
         localStorage.setItem(DEMO_DATA, JSON.stringify(data));
         localStorage.setItem(LS_BUILD, BUILD);

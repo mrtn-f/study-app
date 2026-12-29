@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import type { Item } from '../src/types';
 import { pushUni, uniStates, type CalUni, type UniState } from '../src/lib/uniLinks';
 import { CALENDAR_FILE, DATA_DIR, DATA_FILE } from './paths';
-import { readData, withLock, writeData } from './store';
+import { peekData, withLock, writeData } from './store';
 
 interface Recurrence {
   freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -202,7 +202,7 @@ export const focusEventId = (logId: string) => `study-focus-${logId}`;
 export function syncFocus(now = Date.now()): number {
   if (!existsSync(DATA_FILE)) return 0;
   return withLock(() => {
-    const d = readData();
+    const d = peekData();
     const due = (d.focus ?? []).filter((f) => !f.eventId && f.at >= now - FOCUS_DAYS * DAY);
     if (!due.length || d.settings.focusToCalendar === false) return 0;
     const cal = readCalendar();

@@ -2,7 +2,8 @@
  * Cloud sync on the iPad / iPhone: the same contract and rules as the Mac's engine (server/sync.ts), but running in
  * the app itself and talking to the Azure backend (azure/functions) directly with the connection code.
  *
- *   only here changed   → PUT to the cloud (baseRev = last cloud rev; 409 → merged next round)
+ *   only here changed   → PUT to the cloud (baseRev = last cloud rev; 409 → merged next round), only the changes, compressed
+ *                         (src/lib/cloudData.ts)
  *   only cloud changed  → download, replace the local copy (the store reloads within 2.5 s)
  *   both changed        → merged item by item (src/lib/merge.ts) and uploaded
  *                         (this device's own version is kept as study-data.before-merge.json)
@@ -22,6 +23,8 @@
 import { emptied, merge3 } from '../lib/merge';
 import { fileIdsOf } from '../lib/files';
 import { crossDeviceOn, downloadMode, planFiles, storageCounts, storageMode, thumbFiles, thumbId, type DownloadMode, type StorageMode } from '../lib/storageModes';
+import { getData, sendData, type Cloud } from '../lib/cloudData';
+import { canPack, gzip, keepParts, pack, readDoc, sweepParts, writeDoc } from './dataFiles';
 import { deviceStore } from './storage';
 import { recordVersions } from './versions';
 import type { VersionBy } from '../lib/versions';
@@ -72,7 +75,8 @@ export function saveLocal(doc: Doc, by: VersionBy = 'you'): Promise<void> {
   // one after another: the app and a sync round may save at the same time, and the last one must be the one on disk
   const write = writing.catch(() => undefined).then(async () => {
     await keepDaily(before).catch(() => undefined); // e.g. no space left: saving itself goes on
-    await deviceStore().writeText('study-data.json', JSON.stringify(doc));
+    await writeDoc('study-data.json', doc);
+    await sweepParts().catch(() => undefined);
   });
   writing = write;
   void write.then(() => recordVersions(before, doc, by)).catch(() => undefined);
@@ -91,11 +95,21 @@ export async function recoverWith(doc: Doc) {
   void kick();
 }
 
-const saveState = () => void deviceStore().writeText('sync-state.json', JSON.stringify(state));
+let savedState = '';
+/** written only when it says something new (the time of the last check isn't) */
+const saveState = () => {
+  const text = JSON.stringify({ ...state, lastSync: undefined });
+  if (text === savedState && Date.now() - stateAt < 600_000) return;
+  savedState = text;
+  stateAt = Date.now();
+  void deviceStore().writeText('sync-state.json', JSON.stringify(state));
+};
+let stateAt = 0;
 const saveBase = (doc: Doc) => {
   const d = cloudCopy(doc);
   base = d;
-  void deviceStore().writeText('sync-base.json', JSON.stringify(d));
+  writing = writing.catch(() => undefined).then(() => writeDoc('sync-base.json', d));
+  void writing.catch(() => undefined);
 };
 
 export async function loadSync() {
@@ -108,14 +122,16 @@ export async function loadSync() {
     }
   };
   const raw = await s.readText('study-data.json');
-  localDoc = parse<Doc>(raw);
+  const doc = (file: string, t: string | null) => (t ? (readDoc(file, t) as Promise<Doc | null>).catch(() => null) : null);
+  localDoc = await doc('study-data.json', raw);
   if (localDoc && !Array.isArray(localDoc.items) && typeof localDoc.rev !== 'number') localDoc = null;
   await loadCopies();
   trouble = localDoc ? null : raw !== null ? 'damaged' : copies().length ? 'missing' : null;
   if (raw !== null && trouble) await s.writeText('study-data.damaged.json', raw);
+  keepParts((await s.readText('study-data.damaged.json')) ?? '');
   conf = parse<Conf>(await s.readText('sync.json'));
   state = parse<State>(await s.readText('sync-state.json')) ?? {};
-  base = parse<Doc>(await s.readText('sync-base.json')) ?? undefined;
+  base = (await doc('sync-base.json', await s.readText('sync-base.json'))) ?? undefined;
   if (trouble) state = { used: state.used, uploaded: state.uploaded }; // connected: the first round takes the cloud copy
   window.setInterval(() => void round(), LOCAL_EVERY);
   document.addEventListener('visibilitychange', () => !document.hidden && void kick());
@@ -293,6 +309,8 @@ async function roundNow(force = false) {
   if (!conf?.url || !conf.token || !conf.enabled || busy) return;
   if (!force && document.hidden) return;
   busy = true;
+  /** what the backend understands: asked every round (/api/data/rev) */
+  const cloud: Cloud = { call, delta: false, gzip: canPack() ? gzip : undefined };
   const writeLocal = async (doc: Doc) => {
     const rev = Number(localDoc?.rev ?? 0) + 1;
     // the cloud's content with this device's own interface state (sidebars, theme, …) kept
@@ -349,22 +367,15 @@ async function roundNow(force = false) {
       return;
     }
     await pushFiles(L);
-    const res = await call('/api/data', { method: 'PUT', body: JSON.stringify({ baseRev: state.remote ?? 0, data: cloudCopy(L) }) });
-    if (res.status === 409) return;
-    if (!res.ok) throw new Error(`upload failed (${res.status})`);
-    const { rev } = (await res.json()) as { rev: number };
+    const rev = await sendData(cloud, base, state.remote ?? 0, cloudCopy(L));
+    if (rev === null || rev === 'same') return;
     state.local = Number(L.rev ?? 0);
     state.remote = rev;
     saveBase({ ...L, rev });
   };
-  const fetchRemote = async (): Promise<Doc | null> => {
-    const res = await call('/api/data');
-    if (res.status === 204) return null;
-    if (!res.ok) throw new Error(`download failed (${res.status})`);
-    return (await res.json()) as Doc;
-  };
+  const fetchRemote = () => getData(cloud, base, state.remote) as Promise<Doc | null>;
   const conflict = async (L: Doc, remote: Doc) => {
-    await deviceStore().writeText('study-data.before-merge.json', JSON.stringify(L));
+    await deviceStore().writeText('study-data.before-merge.json', await pack(JSON.stringify(L)));
     const mine = localDoc ?? L; // the app may have saved while the cloud copy was coming
     const merged = merge3(base && !state.recover ? cloudCopy(base) : undefined, cloudCopy(mine), cloudCopy(remote), { tieRemote: state.recover }) as Doc;
     await writeLocal({ ...merged, rev: remote.rev });
@@ -385,7 +396,9 @@ async function roundNow(force = false) {
     lastRemote = Date.now();
     const revRes = await call('/api/data/rev');
     if (!revRes.ok) throw new Error(`check failed (${revRes.status})`);
-    const remoteRev = Number(((await revRes.json()) as { rev: number }).rev ?? 0);
+    const told = (await revRes.json()) as { rev: number; delta?: boolean };
+    cloud.delta = !!told.delta;
+    const remoteRev = Number(told.rev ?? 0);
     const remoteChanged = remoteRev !== (state.remote ?? 0);
     if (first) {
       if (remoteRev === 0) {
@@ -395,7 +408,7 @@ async function roundNow(force = false) {
         if (remote) allowed(remote);
         if (remote && L && state.takeRemote) {
           // joining with "Use the data from the cloud": this device's own copy is kept beside it
-          await deviceStore().writeText('study-data.before-sync.json', JSON.stringify(L));
+          await deviceStore().writeText('study-data.before-sync.json', await pack(JSON.stringify(L)));
           await writeLocal(remote);
         }
         // a fresh device (nothing but the welcome pages) simply takes the cloud copy

@@ -17,6 +17,8 @@ export interface DeviceStore {
   readText(name: string): Promise<string | null>;
   writeText(name: string, text: string): Promise<void>;
   removeText(name: string): Promise<void>;
+  /** names of the texts in a folder */
+  listTexts(dir: string): Promise<string[]>;
   hasFile(id: string): boolean;
   saveFile(id: string, blob: Blob): Promise<void>;
   fileBlob(id: string): Promise<Blob | null>;
@@ -37,6 +39,7 @@ const blobToBase64 = (b: Blob) =>
 async function shellStore(): Promise<DeviceStore> {
   await Filesystem.mkdir({ path: `${ROOT}/files`, directory: DIR, recursive: true }).catch(() => undefined);
   await Filesystem.mkdir({ path: `${ROOT}/versions`, directory: DIR, recursive: true }).catch(() => undefined);
+  await Filesystem.mkdir({ path: `${ROOT}/parts`, directory: DIR, recursive: true }).catch(() => undefined);
   const base = (await Filesystem.getUri({ path: ROOT, directory: DIR })).uri;
   const have = new Set<string>();
   try {
@@ -60,6 +63,10 @@ async function shellStore(): Promise<DeviceStore> {
     },
     async removeText(name) {
       await Filesystem.deleteFile({ path: `${ROOT}/${name}`, directory: DIR }).catch(() => undefined);
+    },
+    async listTexts(dir) {
+      const r = await Filesystem.readdir({ path: `${ROOT}/${dir}`, directory: DIR }).catch(() => ({ files: [] }));
+      return r.files.map((f) => f.name);
     },
     hasFile: (id) => have.has(id),
     async saveFile(id, blob) {
@@ -108,6 +115,7 @@ async function browserStore(): Promise<DeviceStore> {
     readText: async (name) => ((await req(os('text').get(name))) as string | undefined) ?? null,
     writeText: async (name, text) => void (await req(os('text', 'readwrite').put(text, name))),
     removeText: async (name) => void (await req(os('text', 'readwrite').delete(name))),
+    listTexts: async (dir) => ((await req(os('text').getAllKeys())) as string[]).filter((k) => k.startsWith(`${dir}/`)).map((k) => k.slice(dir.length + 1)),
     hasFile: (id) => urls.has(id),
     async saveFile(id, blob) {
       if (urls.has(id)) return;

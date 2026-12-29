@@ -18,6 +18,7 @@
  * Listeners sit on the parent element, so the SVG itself can let clicks and text selection through.
  * Strokes are in page coordinates: x 0..1 of the width, y 0..1 of the height (`ratio` = height / width).
  */
+import { roundStroke } from '../lib/inkSize';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { InkStroke, PenType, ShapeKind } from '../types';
 import { baseWidth, inkPaths, type InkPath } from '../lib/inkRender';
@@ -510,6 +511,7 @@ export function InkSurface({
         s.pts.push(...cur.stab.finish(cur.last[0], cur.last[1], cur.last[2]));
         if (s.pts.length === 1) s = { ...s, pts: [s.pts[0], [s.pts[0][0] + 0.0004, s.pts[0][1] + 0.0004, s.pts[0][2]]] };
       }
+      s = roundStroke(s);
       commit([...p.strokes, s], s);
       p.onGestureEnd?.(cur.kind === 'shape' ? 'shape' : s.tool);
       if (p.opts.tidy && cur.kind === 'draw' && s.tool === 'pen' && !s.shape) {

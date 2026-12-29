@@ -15,8 +15,10 @@ export async function api<T = unknown>(path: string, init?: RequestInit & { json
     headers: json !== undefined ? { 'Content-Type': 'application/json', ...(rest.headers ?? {}) } : rest.headers,
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
-  const text = await res.text();
-  const body = text ? JSON.parse(text) : undefined;
+  // iPad / iPhone: the dataset itself, handed over inside the app (src/native/api.ts)
+  const direct = (res as { direct?: unknown }).direct;
+  const text = direct ? '' : await res.text();
+  const body = direct ?? (text ? JSON.parse(text) : undefined);
   if (!res.ok) {
     const err = new Error((body as { error?: string } | undefined)?.error ?? `HTTP ${res.status}`) as Error & { status: number; body: unknown };
     err.status = res.status;

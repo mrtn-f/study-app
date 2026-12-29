@@ -2,6 +2,7 @@
  * App state: the dataset from /api/data. `update(fn)` changes it locally at once and saves it (debounced) with the rev it
  * was based on; the server answers 409 when the Claude connector (or a sync round, another window) wrote in between, then
  * what isn't saved here yet and the newer copy are merged (`base` = the last version both know, src/lib/merge.ts).
+ * Only the changes travel (src/lib/patch.ts), both when saving and when taking over someone else's version.
  * The app polls /api/data/rev every 2.5 s and takes over what someone else (Claude) saved. Without a server (static
  * build) the data lives in localStorage only.
  *
@@ -27,6 +28,8 @@ import { freshTitle } from './lib/notes';
 import { expirePages } from './lib/spaces';
 import { changedUi, keepUi } from './lib/deviceState';
 import { changesOf, merge3 } from './lib/merge';
+import { applyPatch, diff, PatchMismatch, type Patch } from './lib/patch';
+import { roundInk } from './lib/inkSize';
 import { uid } from './lib/ids';
 import { DataTrouble } from './components/DataTrouble';
 
@@ -68,7 +71,7 @@ function normalise(d: Partial<Dataset> | undefined): Dataset {
       return { ...s, ui: confirmDefault(s.ui, !!(d.items?.length || d.decks?.length)) };
     })(),
     folders: d.folders ?? [],
-    items: (d.items ?? []).map(migratePictureAsks).map(freshTitle),
+    items: (d.items ?? []).map(migratePictureAsks).map(freshTitle).map(roundInk),
     decks: d.decks ?? [],
     deckGroups: d.deckGroups ?? [],
     quizSets: d.quizSets ?? [],
@@ -98,6 +101,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const offlineRef = useRef(false);
   /** the last version that is in the data file, as far as this window knows */
   const base = useRef(real);
+  /** the same version exactly as the server has it (before `normalise`): changes are worked out from it; null = unknown */
+  const onServer = useRef<Dataset | null>(null);
   const [trouble, setTrouble] = useState<'damaged' | 'missing' | null>(null);
   /** interface flags changed here and not saved yet: a reload from outside must not undo them */
   const unsavedUi = useRef<Record<string, string>>({});
@@ -145,9 +150,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
   const leftBehind = useRef<string[]>([]);
 
+  /** the server's version: only what is new since the one this window has, when both still know that one */
+  const fetchData = useCallback(async (): Promise<Dataset | undefined> => {
+    const had = onServer.current;
+    const all = () => api<Dataset | undefined>('/api/data');
+    const got = await (had?.rev ? api<Dataset | { rev: number; patch: Patch } | undefined>(`/api/data?since=${had.rev}`) : all());
+    let d = got as Dataset | undefined;
+    if (got && 'patch' in got)
+      try {
+        d = { ...applyPatch({ ...had!, rev: 0 }, got.patch), rev: got.rev };
+      } catch (e) {
+        if (!(e instanceof PatchMismatch)) throw e;
+        d = await all();
+      }
+    return d;
+  }, []);
+
   const reload = useCallback(async () => {
     try {
-      const d = await api<Dataset | undefined>('/api/data');
+      const d = await fetchData();
+      onServer.current = d ?? null;
       if (!d) {
         // first start: an empty library of your own (sample data lives in demo mode)
         take(emptyDataset(), false);
@@ -171,7 +193,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setLoaded(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, take, takeUnsaved]);
+  }, [loaded, take, takeUnsaved, fetchData]);
 
   const flush = useCallback(async () => {
     if (!dirty.current || saving.current) return;
@@ -185,7 +207,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const snapshot = dataRef.current;
     let wait = 600;
     try {
-      const { rev } = await api<{ rev: number }>('/api/data', { method: 'PUT', json: { baseRev: revRef.current, data: snapshot } });
+      const put = (json: object) => api<{ rev: number }>('/api/data', { method: 'PUT', json: { baseRev: revRef.current, ...json } });
+      const had = onServer.current;
+      const known = !!had && had.rev === revRef.current;
+      const { rev } = await (known
+        ? put({ patch: diff({ ...had, rev: 0 }, { ...snapshot, rev: 0 }) ?? { o: {} } }).catch((e) => {
+            if ((e as { status?: number }).status !== 422) throw e;
+            return put({ data: snapshot }); // the changes don't fit what the server has: everything
+          })
+        : put({ data: snapshot }));
+      onServer.current = { ...snapshot, rev };
       revRef.current = rev;
       base.current = snapshot;
       for (const k of leftBehind.current.splice(0)) localStorage.removeItem(k);
@@ -195,7 +226,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       const err = e as Error & { status?: number; body?: Dataset };
       dirty.current = true; // still to be saved: right away after a merge, else a little later
-      if (err.status === 409 && err.body) takeNewer(normalise(err.body));
+      if (err.status === 409 && err.body) (onServer.current = err.body), takeNewer(normalise(err.body));
       else wait = 3000;
     } finally {
       saving.current = false;
@@ -249,8 +280,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         const { rev } = await api<{ rev: number }>('/api/data/rev');
         if (rev > revRef.current && !dirty.current && !saving.current) {
-          const d = await api<Dataset>('/api/data');
-          if (!saving.current) takeNewer(normalise(d));
+          const d = await fetchData();
+          if (d && !saving.current) (onServer.current = d), takeNewer(normalise(d));
         }
       } catch (e) {
         // the data file broke while this window still has everything: write it back (the server keeps the broken one)
@@ -262,7 +293,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     }, 2500);
     return () => window.clearInterval(t);
-  }, [flush, takeNewer]);
+  }, [flush, takeNewer, fetchData]);
 
   // hidden, closed or quit: save now
   useEffect(() => {

@@ -13,6 +13,7 @@ import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium, _electron } = require('playwright');
@@ -207,8 +208,25 @@ async function websites(b) {
   await own.close();
 }
 
-/* 5: the Mac and an iPad, both real, with a stand-in for the Azure backend */
-async function devices(b) {
+/* 5: the Mac and an iPad, both real, with a stand-in for the Azure backend: one from before Dec 29 2026 that only takes the
+   whole library, and (`port` 7) today's own code (azure/functions/src/data.ts) with its storage in memory */
+async function today() {
+  const out = join(root, 'backend.mjs');
+  await createRequire(join(APP, 'package.json'))('esbuild').build({ entryPoints: [join(APP, 'azure/functions/src/data.ts')], bundle: true, platform: 'node', format: 'esm', outfile: out });
+  const logic = await import(pathToFileURL(out).href);
+  const all = new Map();
+  const blobs = {
+    props: async (n) => all.get(n) ?? null,
+    get: async (n) => all.get(n)?.bytes ?? null,
+    put: async (n, bytes, rev, was) => (was === null ? !all.has(n) : was === undefined || all.get(n)?.etag === was) && !!all.set(n, { bytes, rev, size: bytes.length, etag: String(Math.random()) }),
+    del: async (n) => void all.delete(n),
+  };
+  return (path, q, req, body) => (path === '/api/data/rev' ? logic.getRev(blobs) : req.method === 'GET' ? logic.getData(blobs, Number(q.get('since')) || 0, true) : logic.putData(blobs, body, q.get('gz') === '1', true));
+}
+async function devices(b, port = 3) {
+  const backend = port === 7 ? await today() : null;
+  const with_ = backend ? ' with today’s backend' : '';
+  let sent = 0;
   const TOKEN = 't'.repeat(40);
   const cloud = { rev: 0, data: null, files: new Map() };
   const server = createServer(async (req, res) => {
@@ -219,6 +237,11 @@ async function devices(b) {
     const body = Buffer.concat(parts);
     const send = (s, j) => res.writeHead(s, { ...cors, 'Content-Type': 'application/json' }).end(j === undefined ? undefined : JSON.stringify(j));
     const path = req.url.split('?')[0];
+    if (backend && path.startsWith('/api/data')) {
+      const r = await backend(path, new URL(req.url, 'http://x').searchParams, req, body);
+      sent += body.length;
+      return res.writeHead(r.status, { ...cors, 'Content-Type': 'application/json', ...(r.gzip ? { 'Content-Encoding': 'gzip' } : {}) }).end(r.body);
+    }
     if (path === '/api/data/rev') return send(200, { rev: cloud.rev });
     if (path === '/api/data' && req.method === 'GET') return cloud.data ? send(200, cloud.data) : send(204);
     if (path === '/api/data') {
@@ -230,20 +253,20 @@ async function devices(b) {
     const id = path.split('/').pop();
     if (req.method === 'PUT') return cloud.files.set(id, body), send(200, { ok: true });
     return cloud.files.has(id) ? res.writeHead(200, cors).end(cloud.files.get(id)) : send(404, {});
-  }).listen(P + 13);
-  const conf = { url: `http://localhost:${P + 13}`, token: TOKEN, enabled: true };
-  const m = await mac('devices', P + 3, conf);
+  }).listen(P + 10 + port);
+  const conf = { url: `http://localhost:${P + 10 + port}`, token: TOKEN, enabled: true };
+  const m = await mac(`devices${port}`, P + port, conf);
   await m.post('/api/sync/config', { crossDevice: true });
   await m.post('/api/sync/now');
-  const p = spawn(join(APP, 'node_modules/.bin/vite'), ['--port', String(P + 4), '--strictPort'], { cwd: APP, env: { ...process.env, VITE_NATIVE: '1', HOME: join(root, 'pad') }, stdio: 'ignore' });
+  const p = spawn(join(APP, 'node_modules/.bin/vite'), ['--port', String(P + port + 1), '--strictPort'], { cwd: APP, env: { ...process.env, VITE_NATIVE: '1', HOME: join(root, `pad${port}`) }, stdio: 'ignore' });
   kids.push(p);
-  const padUrl = `http://localhost:${P + 4}`;
+  const padUrl = `http://localhost:${P + port + 1}`;
   await until(async () => (await fetch(padUrl)).ok, 40000);
   const pad = await b.newPage({ viewport: { width: 1100, height: 800 } });
   await pad.goto(padUrl, { timeout: 60000 });
   await wait(2500);
   const api = (path, body, method = 'POST') => pad.evaluate(([u, x, k]) => fetch(u, k === 'GET' ? undefined : { method: k, body: JSON.stringify(x) }).then((r) => (r.status === 204 ? null : r.json())), [path, body, method]);
-  const joined = await api('/api/sync/config', { code: 'mystudy1:' + Buffer.from(JSON.stringify({ url: `http://cloud.test:${P + 13}`, token: TOKEN })).toString('base64') });
+  const joined = await api('/api/sync/config', { code: 'mystudy1:' + Buffer.from(JSON.stringify({ url: `http://cloud.test:${P + 10 + port}`, token: TOKEN })).toString('base64') });
   await until(async () => (await api('/api/data', null, 'GET'))?.cards?.length === 1) || console.log('      the iPad did not get the library', JSON.stringify(joined), JSON.stringify(await api('/api/sync/now', {})));
   // offline on both sides: the cloud answers nobody until both have changed something
   const pull = async () => {
@@ -269,8 +292,16 @@ async function devices(b) {
   await pull();
   const [a, c] = [await m.get(), await api('/api/data', null, 'GET')];
   for (const [who, d] of [['Mac', a], ['iPad', c]]) {
-    check(`A card edited on the Mac and reviewed on the iPad keeps both (seen on the ${who})`, d.cards[0].back === 'Edited on the Mac' && d.cards[0].srs.last === T + 5000, `answer “${d.cards[0].back}”, review ${d.cards[0].srs.last ? 'kept' : 'lost'}`);
-    check(`A note edited in two places keeps both (seen on the ${who})`, text(d) === 'First line, from the Mac.\n\nSecond line, from the iPad.', JSON.stringify(text(d)));
+    check(`A card edited on the Mac and reviewed on the iPad keeps both (seen on the ${who}${with_})`, d.cards[0].back === 'Edited on the Mac' && d.cards[0].srs.last === T + 5000, `answer “${d.cards[0].back}”, review ${d.cards[0].srs.last ? 'kept' : 'lost'}`);
+    check(`A note edited in two places keeps both (seen on the ${who}${with_})`, text(d) === 'First line, from the Mac.\n\nSecond line, from the iPad.', JSON.stringify(text(d)));
+  }
+  if (backend) {
+    // a word more on the Mac: only the word travels
+    sent = 0;
+    const size = JSON.stringify(await m.get()).length;
+    await m.change((d) => Object.assign(d.items[0], { content: d.items[0].content + ' And one more word.', updatedAt: T + 9000 }));
+    await pull();
+    check('A changed note reaches the iPad, and only the change is sent', text(await api('/api/data', null, 'GET')).endsWith('And one more word.') && sent < 500, `${sent} of ${size} bytes`);
   }
   server.close();
   await pad.close();
@@ -305,7 +336,7 @@ async function electron() {
 let failed = 0;
 try {
   const b = await chromium.launch({ args: ['--host-resolver-rules=MAP cloud.test 127.0.0.1'] });
-  const all = [['typing', typing], ['damaged', damaged], ['websites', websites], ['devices', devices], ...(ELECTRON ? [['electron', electron]] : [])];
+  const all = [['typing', typing], ['damaged', damaged], ['websites', websites], ['devices', devices], ...(existsSync(join(APP, 'azure/functions/src/data.ts')) ? [['changes', (b) => devices(b, 7)]] : []), ...(ELECTRON ? [['electron', electron]] : [])];
   const only = process.env.ONLY?.split(',');
   await Promise.all(all.filter(([n]) => !only || only.includes(n)).map(([n, f]) => f(b).catch((e) => check(`${n}: ran to the end`, false, e.message.split('\n').slice(0, 4).join(' ')))));
   await b.close();
