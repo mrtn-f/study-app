@@ -56,7 +56,7 @@ const moveRect = <T extends { x: number; y: number; w: number; h?: number }>(o: 
 };
 
 /** how long after the last stroke the pages go to the app's data; until then only this view knows them */
-const HAND_OVER = 600;
+const HAND_OVER = 1500;
 /** pages far from the view: their strokes aren't on the screen, so they cost nothing */
 const NO_INK: InkStroke[] = [];
 
@@ -545,7 +545,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
           <button className="tb-btn" title="Undo (⌘Z, double tap with two fingers)" aria-label="Undo" onClick={() => undo()}>
             <Icon name="undo" size={16} />
           </button>
-          <button className="tb-btn flip" title="Redo (⇧⌘Z, double tap with three fingers)" aria-label="Redo" onClick={() => redo()}>
+          <button className="tb-btn flip nb-redo" title="Redo (⇧⌘Z, double tap with three fingers)" aria-label="Redo" onClick={() => redo()}>
             <Icon name="undo" size={16} />
           </button>
           <InkToolbar
@@ -624,8 +624,8 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
           </div>
             ) },
             { id: 'add', node: (
-          <button className="btn small primary" onClick={() => (setMenu(null), insertAfter(Math.min(cur, sheets.length - 1), [sheetOf(pp.paper, pp.papers)]))} title="Add a page after this one on the default paper">
-            <Icon name="plus" size={14} /> Page
+          <button className="btn small primary" onClick={() => (setMenu(null), insertAfter(Math.min(cur, sheets.length - 1), [sheetOf(pp.paper, pp.papers)]))} title="Add a page after this one on the default paper" aria-label="Add a page">
+            <Icon name="plus" size={14} /> <span>Page</span>
           </button>
             ) },
             { id: 'pages', node: (

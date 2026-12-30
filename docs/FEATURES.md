@@ -321,7 +321,10 @@ button per kind (`BAR_DEFAULTS`; a new top-bar button needs its id there), the s
 (`ui['toolbox.mode']`: lock = the arrow opens / closes it, `hover` = opens under the pointer, floating over its neighbours) and open
 (`ui['toolbox.open']`, per window). Dragging a button (touch: hold 0.28 s) opens the box with a dashed outline; the others slide
 aside (`tbi-gap` + FLIP) and it lands at any spot in or beside the box; Esc cancels. Tint: `--tbox-bg` / `--tbox-line` in themes.css.
-⌘K: open / close, hover / lock, put the buttons back.
+⌘K: open / close, hover / lock, put the buttons back. **Notebooks** have one row for tools and buttons: outside the box are only picture, paper, + Page,
+share and the three lines; the box opens over them (`floats`) and closes on a press elsewhere. Order key `toolbox.notebook.row` (`toolboxKey`).
+When the row gets too narrow `useFit` in `InkToolbar.tsx` packs it step by step (`data-fit` 0 to 5 on the toolbar, rules in ink.css): fewer colours, widths move
+into the colour window, "Page" loses its word, then hand, shapes, laser, text (last the lasso) go into a "More tools" ⋯ menu. Phones wrap as before.
 
 ## Comments (notes, pages, PDFs, notebooks, pictures)
 
@@ -504,11 +507,11 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, the page held still during any Pencil stroke incl. the eraser: `lib/penGuard.ts`, coalesced
   points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
-  (pure; perfect-freehand outlines per `InkStroke.pen`, the ballpoint's input calmed by `steadyPts`, taps as a round `dotOutline`, shapes / highlighter as lines) — screen and notebook export both
+  (pure; perfect-freehand outlines per `InkStroke.pen`, ballpoint and fineliner = one line of even width along the middle, `evenLine`, their input calmed by `steadyPts`; taps as a round `dotOutline`, only once the pen is lifted; shapes / highlighter as lines) — screen and notebook export both
   use it, so change looks only there. The stroke under the pen is drawn once per frame on one shared canvas (`src/lib/liveInk.ts`, `paintLive`:
-  the same outline as the finished stroke, so nothing changes when the pen lifts), never through React; finished strokes are SVG with `pointer-events: none`
-  (hit-testing them cost more than drawing). `NotebookView` keeps new strokes to itself (`fresh`) and hands them to the store after 0.6 s without
-  writing, on COMMIT and when it closes; saving and sync wait while the pen is busy (`writing()` in penGuard.ts, at most 8 s / 30 s). Tested in `tests/smooth.test.ts`. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
+  the same shape as the finished stroke, so nothing changes when the pen lifts), never through React. Finished strokes stay on a second canvas (`keep`) until the pen rests 1.2 s, then they become SVG together (`land` in InkSurface), and the eraser shows its result once per frame: a full page doesn't slow the pen down. SVG strokes come with `pointer-events: none`
+  (hit-testing them cost more than drawing). `NotebookView` keeps new strokes to itself (`fresh`) and hands them to the store after 1.5 s without
+  writing, on COMMIT and when it closes; saving and sync wait while the pen is busy (`writing()` in penGuard.ts, at most 8 s / 30 s). Tested in `tests/smooth.test.ts`. Geometry (lasso hits, segment eraser, `PenPressure` = samples without a reading keep the last pressure, `trimLift` = no hook where the pen lifts, transforms, shape recognition, stabiliser,
   `tidyWords` + per-letter `beautifyLetters`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
   (`InkToolbar.tsx` tools + colour window + width slider + tool menus, `Selection.tsx` lasso frame, `inkPrefs.ts`:
   `ui['nb.ink']` JSON (per device like all of `ui`), per-device tool + finger drawing in localStorage `mystudy/ink-device`). Touch zoom: pinch +

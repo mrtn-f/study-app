@@ -44,9 +44,11 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
   const out = layout.out.filter((id) => nodes.has(id));
   const inside = layout.box.filter((id) => nodes.has(id));
   const hover = ui[TOOLBOX_MODE] === 'hover';
+  // a notebook's bar is one full row (InkToolbar.tsx): the box always opens over its neighbours, and a press elsewhere closes it
+  const floats = hover || kind === 'notebook';
   const [over, setOver] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const open = !!drag || (hover ? over : ui[TOOLBOX_OPEN] === '1');
+  const open = !!drag || (floats ? over : ui[TOOLBOX_OPEN] === '1');
   // menus of a button in the box may only leave it once it is fully open
   const [settled, setSettled] = useState(open);
   useEffect(() => {
@@ -61,18 +63,18 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
     if (hover && e.pointerType !== 'touch') setOver(true);
   };
   const left = (e: RPointerEvent) => {
-    if (e.pointerType === 'touch') return;
+    if (!hover || e.pointerType === 'touch') return;
     window.clearTimeout(leave.current);
     leave.current = window.setTimeout(() => setOver(false), CLOSE_MS);
   };
   useEffect(() => () => window.clearTimeout(leave.current), []);
   // hover mode by touch: opened with a tap, closed by a tap anywhere else
   useEffect(() => {
-    if (!hover || !over) return;
-    const away = (e: PointerEvent) => e.pointerType === 'touch' && !box.current?.contains(e.target as Node) && setOver(false);
+    if (!floats || !over) return;
+    const away = (e: PointerEvent) => (!hover || e.pointerType === 'touch') && !box.current?.contains(e.target as Node) && setOver(false);
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);
-  }, [hover, over]);
+  }, [hover, floats, over]);
 
   /* ---------------------------------------------------------------- the others slide out of the way */
   const spots = useRef(new Map<string, number>());
@@ -225,7 +227,7 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
   return (
     <div className={`tbar ${drag ? 'dragging' : ''}`} ref={bar}>
       {list('out', out)}
-      <div className={`tbox ${open ? 'open' : ''} ${settled && open ? 'settled' : ''} ${drag ? 'target' : hover ? 'floats' : ''}`} ref={box} role="group" aria-label="Folded buttons" onPointerEnter={enter} onPointerLeave={left}>
+      <div className={`tbox ${open ? 'open' : ''} ${settled && open ? 'settled' : ''} ${drag ? 'target' : floats ? 'floats' : ''}`} ref={box} role="group" aria-label="Folded buttons" onPointerEnter={enter} onPointerLeave={left}>
         <div className="tbox-fold" {...(open ? {} : ({ inert: '' } as object))}>
           <div className="tbox-row">
             {list('box', inside)}
@@ -252,7 +254,7 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
           className="tbox-arrow"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
-            if (!hover) setUi(TOOLBOX_OPEN, open ? '0' : '1');
+            if (!floats) setUi(TOOLBOX_OPEN, open ? '0' : '1');
             else setOver((o) => !o);
           }}
           title={label}

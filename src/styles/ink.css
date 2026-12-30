@@ -1378,10 +1378,50 @@
   }
 }
 
-/* Insert / Paper / + Page stay in the tools' row whenever it fits (a little tighter than other toolbars) */
-.nb-toolbar {
+/* always one row: `data-fit` (InkToolbar.tsx, useFit) says how much of the tools has gone into the colour window and ⋯ */
+.view-toolbar.nb-toolbar {
+  flex-wrap: nowrap;
   column-gap: 8px;
 }
+.nb-toolbar > * {
+  flex: none;
+}
+.nb-toolbar > .tb-group,
+.nb-toolbar .ink-tb,
+.nb-toolbar > .tbar {
+  flex-wrap: nowrap;
+}
+.nb-toolbar[data-fit]:not([data-fit='0']) {
+  & .ink-ctxbox { min-width: 44px; }
+  & .ink-ctx > .nb-sizes:has(.nb-menu-wrap), & .ink-hint { display: none; }
+  & .ink-allcolors {
+    width: 34px;
+    height: 34px;
+    mask: none;
+    -webkit-mask: none;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle, var(--chip) 58%, transparent 60%), conic-gradient(#ff3b30, #ffcc00, #34c759, #00c7be, #0a84ff, #5856d6, #ff2d55, #ff3b30);
+  }
+  & .ink-allcolors i { border-radius: 50%; box-shadow: 0 0 0 1px #8886; }
+}
+.nb-toolbar:is([data-fit='2'], [data-fit='3'], [data-fit='4'], [data-fit='5']) {
+  & .ink-ctx > .ink-swatches .swatch:nth-child(n + 4), & .btn.primary > span { display: none; }
+}
+.nb-toolbar:is([data-fit='3'], [data-fit='4'], [data-fit='5']) :is(.ink-ctx > .ink-swatches, .ink-ctx > .nb-sizes, .chip-btn > span) { display: none; }
+.nb-toolbar:is([data-fit='4'], [data-fit='5']) .ink-tools > .rare { display: none; }
+.nb-toolbar[data-fit='5'] :is(.nb-redo, .ink-tools > .rarer) { display: none; }
+/* the button box covers the document's buttons while it is open */
+.nb-toolbar .tbox.floats { position: static; }
+.nb-toolbar .tbox.floats > .tbox-fold { right: 26px; }
+:root[data-native] .nb-toolbar .tbox.floats > .tbox-fold { right: 34px; }
+.nb-toolbar .tbox.floats.open > .tbox-fold { min-width: calc(100% - 26px); justify-content: end; }
+.nb-toolbar .tbox.floats > .tbox-arrow { position: relative; z-index: 31; }
+.shell.phone .view-toolbar.nb-toolbar { flex-wrap: wrap; }
+.ink-pop.ink-more { min-width: 200px; gap: 2px; padding: 6px; }
+.ink-more button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 14px; text-align: left; }
+.ink-more button.on { background: var(--btn-bg); font-weight: 600; }
+.ink-widths { padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
 .nb-toolbar .btn.small {
   padding: 0 9px;
 }

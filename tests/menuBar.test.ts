@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOCK_KEY, dockOf, DOCKS, nearestDock } from '../src/lib/menuBar';
+import { DOCK_KEY, dockOf, DOCKS, dropDock, flickDock, nearestDock } from '../src/lib/menuBar';
 import { ACTIONS } from '../src/lib/commands';
 import { SETTINGS } from '../src/lib/settingsIndex';
 import { DEVICE_SETTINGS, SHARED_UI } from '../src/lib/deviceState';
@@ -9,6 +9,23 @@ describe('the iPad’s menu bar', () => {
     expect(dockOf({})).toBe('top');
     expect(dockOf({ [DOCK_KEY]: 'left' })).toBe('left');
     expect(dockOf({ [DOCK_KEY]: 'middle' })).toBe('top');
+  });
+  it('flies on in the direction it was flicked', () => {
+    // a short swipe from the top towards the bottom right gets it out of the way
+    expect(flickDock('top', 0.9, 0.8)).toBe('bottom');
+    expect(flickDock('top', 1.2, 0.1)).toBe('right');
+    expect(flickDock('top', -1.2, 0.1)).toBe('left');
+    expect(flickDock('bottom', 0.2, -1)).toBe('top');
+    expect(flickDock('left', 0.8, 0.3)).toBe('right');
+    expect(flickDock('right', 0, 1)).toBe('bottom');
+    expect(flickDock('top', 0.1, -1)).toBe('top');
+    // slow: where it is let go of counts
+    expect(flickDock('top', 0.1, 0.1)).toBeNull();
+  });
+  it('stays at an edge it was carried to, however fast the finger was', () => {
+    expect(dropDock('top', 20, 400, -2, 1, 1194, 834)).toBe('left');
+    expect(dropDock('top', 650, 90, 0.9, 0.8, 1194, 834)).toBe('bottom');
+    expect(dropDock('top', 600, 700, 0, 0, 1194, 834)).toBe('bottom');
   });
   it('goes to the edge it is let go of at', () => {
     for (const [w, h] of [[1194, 834], [834, 1194]]) {

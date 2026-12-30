@@ -69,6 +69,10 @@
 
   /* ---------------------------------------------------------------- the notebook's tools */
   & .nb-sizes button, & .ink-tool { min-width: 44px; min-height: 44px; }
+  & .ink-colors { width: 330px; }
+  & .ink-grid.std { grid-template-columns: repeat(8, 32px); gap: 6px; }
+  & .nb-toolbar[data-fit='5'] { padding-inline: 6px; column-gap: 4px; }
+  & .nb-toolbar[data-fit='5'] .ink-tool { min-width: 38px; }
   & .nb-zoom button { min-width: 44px; height: 44px; font-size: 14px; }
 
   /* ---------------------------------------------------------------- a press is felt at once */
@@ -118,10 +122,15 @@
   & .library-main .wm-group { border-radius: 0; }
   & .tt-side { border-radius: 0; box-shadow: none; border-right: 1px solid var(--line); padding: calc(10px + var(--sat)) 12px max(12px, var(--sab)); }
 
-  /* pages beside the bar */
-  &.dock-top:not(.in-doc) .stage { padding-top: calc(66px + max(0px, var(--sat) - 4px)); }
-  &.dock-left:not(.in-doc) .stage { padding-left: 88px; }
-  &.dock-right:not(.in-doc) .stage { padding-right: 88px; }
+  /* The page always has the whole screen. With the bar at the top it starts right below it and scrolls on beneath it; at the
+     sides the background and the navigator reach the edge and only what is in them keeps clear of the bar */
+  --below: calc(62px + max(0px, 6px - var(--sat)));
+  &.dock-top:not(.in-doc) :is(.hm-in, .stage > .page > .page-head:first-child, .session > .session-main, .lib-home) { padding-top: var(--below); }
+  &.dock-left:not(.in-doc) .stage > :not(.library) { box-sizing: border-box; padding-left: 78px; }
+  &.dock-left:not(.in-doc) .navigator:not(.slim) { width: 322px; padding-left: 84px; }
+  &.dock-left:not(.in-doc) .navigator.slim { width: 88px; padding-left: 71px; }
+  &.dock-right:not(.in-doc) .stage > :not(.library) { box-sizing: border-box; padding-right: 78px; }
+  &.dock-right:not(.in-doc) .library-main { padding-right: 78px; }
   /* at the bottom, long pages run under the bar and end above it */
   &.dock-bottom:not(.in-doc) .stage { padding-bottom: calc(var(--bar-low) + 66px); }
   &.dock-bottom:not(.in-doc) .stage:has(> .start, > .page > .page-body, > .library) { padding-bottom: 0; }
@@ -155,7 +164,8 @@
   view-transition-name: tt-nav;
   transition: scale 0.25s cubic-bezier(0.2, 1.3, 0.4, 1), box-shadow 0.25s;
 }
-.tt-bar.drag { scale: 1.04; z-index: 62; box-shadow: inset 0 0 0 1px var(--line-strong), 0 30px 60px -14px #000d; }
+/* no blur while it moves: the glass would be worked out again for every frame */
+.tt-bar.drag { scale: 1.04; z-index: 62; will-change: transform; background: color-mix(in srgb, var(--panel-solid) 94%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--line-strong), 0 14px 30px -12px #000b; }
 :is(.dock-top, .dock-bottom) > .tt-bar { left: 0; right: 0; width: max-content; max-width: calc(100% - 16px); margin: 0 auto; }
 .dock-top > .tt-bar { top: max(6px, var(--sat)); }
 .dock-bottom > .tt-bar { bottom: var(--bar-low); }
@@ -202,6 +212,11 @@
   :is(.dock-top, .dock-bottom) > .tt-bar .tt-tab:not(.on) > span:not(.tt-badge) { display: none; }
   :is(.dock-top, .dock-bottom) > .tt-bar .tt-tab:not(.on) { padding: 0 11px; }
 }
+/* the navigator reaches the top of the screen too: beside the bar in landscape, below it where the bar is above it */
+@media (max-width: 1100px) {
+  :root[data-native] .shell.tablet.dock-top:not(.in-doc) .navigator:not(.slim) { padding-top: var(--below); }
+}
+:root[data-native] .shell.tablet.dock-top:not(.in-doc):has(.tt-bar .fp-tablet) .navigator:not(.slim) { padding-top: var(--below); }
 /* where it can go, while it is dragged */
 .tt-spot { position: absolute; z-index: 59; border-radius: 30px; border: 2px dashed var(--line-strong); opacity: 0.6; pointer-events: none; transition: opacity 0.2s, background 0.2s, border-color 0.2s; animation: tabFade 0.2s ease-out; }
 .tt-spot.on { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 1; }

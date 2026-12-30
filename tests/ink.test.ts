@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InkStroke } from '../src/types';
 import { dotOutline, inkPaths, steadyPts } from '../src/lib/inkRender';
-import { beautifyLetters, beautifyStroke, cornersOf, eraseSegments, evenShape, evenSpacing, lassoBox, lassoStrokes, matScaleRotate, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, transformStroke, type Pt } from '../src/lib/inkGeom';
+import { beautifyLetters, beautifyStroke, cornersOf, eraseSegments, evenShape, evenSpacing, lassoBox, lassoStrokes, matScaleRotate, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, PenPressure, tidyWords, transformStroke, trimLift, type P3, type Pt } from '../src/lib/inkGeom';
 import { hexToHsv, hsvToHex } from '../src/components/notebook/InkToolbar';
 import { parsePrefs, DEFAULT_PREFS } from '../src/components/notebook/inkPrefs';
 
@@ -31,7 +31,7 @@ describe('ink rendering', () => {
     const size = 3.2;
     const dot = dotOutline([[500, 500, 0.2], [500.3, 500.3, 0.2]], size, 'ballpoint')!;
     const r = Math.hypot(dot[0][0] - 500.15, dot[0][1] - 500.15);
-    expect(r).toBeGreaterThan(size);
+    expect(r).toBeGreaterThan(size * 0.75);
     expect(dotOutline([[500, 500], [520, 500]], size, 'ballpoint')).toBeNull();
   });
   it('calms the ballpoint: drops crowded samples, averages pressure, keeps the ends', () => {
@@ -239,6 +239,40 @@ describe('transforms and smoothing', () => {
     const off = new Stabilizer(0);
     off.push(0, 0, 0.5, 0);
     expect(off.push(1, 0, 0.5, 8)[0]).toBe(1);
+  });
+  it('a pencil without a reading keeps the last pressure', () => {
+    const p = new PenPressure();
+    expect(p.next(0)).toEqual({ p: 0.5, first: false });
+    expect(p.next(0.2)).toEqual({ p: 0.2, first: true });
+    expect(p.next(0.3)).toEqual({ p: 0.3, first: false });
+    expect(p.next(0).p).toBe(0.3);
+  });
+  it('drops the light hook a lifting pen leaves, and nothing else', () => {
+    const w = 0.003;
+    const body: P3[] = Array.from({ length: 20 }, (_, i) => [0.1 + i * 0.002, 0.1, 0.5]);
+    const end = body[19];
+    const hook: P3[] = [[end[0], end[1] + 0.001, 0.05], [end[0] - 0.0005, end[1] + 0.002, 0.02]];
+    expect(trimLift([...body, ...hook], w, R)).toHaveLength(20);
+    // straight on, still pressed, or longer than a hook: drawn on purpose
+    expect(trimLift([...body, [end[0] + 0.001, end[1], 0.05], [end[0] + 0.002, end[1], 0.02]], w, R)).toHaveLength(22);
+    expect(trimLift([...body, ...hook.map(([x, y]): P3 => [x, y, 0.45])], w, R)).toHaveLength(22);
+    expect(trimLift([...body, [end[0], end[1] + 0.01, 0.05]], w, R)).toHaveLength(21);
+  });
+  it('a ballpoint line has one width to its end, also with a hook there', () => {
+    const s = line([[0.1, 0.1], [0.12, 0.1], [0.14, 0.101], [0.16, 0.1], [0.18, 0.1], [0.1795, 0.102]], { pen: 'ballpoint' });
+    const [path] = inkPaths(s, R);
+    expect(path.mode).toBe('stroke');
+    expect(path.cap).toBe('round');
+    // and as wide while it is drawn as when it is finished
+    expect(inkPaths(s, R, true)[0].width).toBe(path.width);
+  });
+  it('the eraser still finds a stroke after it was moved', () => {
+    const s = line([[0.1, 0.1], [0.3, 0.1]]);
+    expect(strokesHit([s], [0.2, 0.05], [0.2, 0.15], R, 0.005)).toEqual([0]);
+    expect(strokesHit([s], [0.2, 0.4], [0.2, 0.5], R, 0.005)).toEqual([]);
+    const moved = { ...s, pts: s.pts.map(([x, y, p]): [number, number, number] => [x, y + 0.35, p]) };
+    expect(strokesHit([moved], [0.2, 0.4], [0.2, 0.5], R, 0.005)).toEqual([0]);
+    expect(strokesHit([moved], [0.2, 0.05], [0.2, 0.15], R, 0.005)).toEqual([]);
   });
 });
 

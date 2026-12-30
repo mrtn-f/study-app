@@ -3,6 +3,10 @@
  * the strokes that are already there (they are one SVG, components/InkSurface.tsx). One canvas for the whole app, as big
  * as the part of the page in view; it moves to the page that is written on. When the pen lifts, the finished stroke joins
  * the SVG and the canvas is cleared in the same frame.
+ *
+ * Finished pen strokes first stay on a second canvas below it ("wet", `keep`): adding a line to the SVG makes the browser
+ * paint that part of the page again, which on a full page takes longer than the pause between two letters. They join the
+ * page together, in a pause (`land` in InkSurface.tsx).
  */
 import type { InkStroke } from '../types';
 import { paintLive } from './inkRender';
@@ -10,6 +14,9 @@ import { paintLive } from './inkRender';
 const VIEWS = '.nb-scroll, .pdf-scroll, .ws-scroll';
 let canvas: HTMLCanvasElement | null = null;
 let grain: HTMLCanvasElement | null = null;
+let wetCanvas: HTMLCanvasElement | null = null;
+/** whose strokes are on the wet canvas */
+let wetOwner: LiveInk | null = null;
 
 /** paper grain for the pencil, as coarse as the SVG filter's (#ink-grain) */
 function noise() {
@@ -41,11 +48,16 @@ export class LiveInk {
   private next: InkStroke | null = null;
   private place: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0];
   private light = true;
-  constructor(private layer: HTMLElement) {}
+  private wet: { s: InkStroke; ratio: number; shade?: (color: string) => string }[] = [];
+  /** `onTaken`: another page needs the canvas, the strokes still on it have to join the page */
+  constructor(private layer: HTMLElement, private onTaken: () => void) {}
 
   /** a stroke starts: put the canvas over the part of the page in view */
   begin(host: HTMLElement, ratio: number, dark: boolean) {
     canvas ??= document.createElement('canvas');
+    wetCanvas ??= document.createElement('canvas');
+    if (wetOwner && wetOwner !== this) wetOwner.onTaken();
+    const was = `${this.place} ${canvas.width} ${canvas.height}`;
     const dpr = window.devicePixelRatio || 1;
     const r = host.getBoundingClientRect();
     const v = host.closest(VIEWS)?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
@@ -54,20 +66,45 @@ export class LiveInk {
     const w = Math.ceil((Math.min(innerWidth, v.right) - x) * dpr), h = Math.ceil((Math.min(innerHeight, v.bottom) - y) * dpr);
     if (w < 1 || h < 1) return;
     // a new size makes a new bitmap, so only when it changed
-    if (canvas.width !== w || canvas.height !== h) (canvas.width = w), (canvas.height = h);
+    for (const c of [canvas, wetCanvas]) if (c.width !== w || c.height !== h) (c.width = w), (c.height = h);
     // the page may be scaled as a whole (the PDF workspace)
     const k = r.width / (host.offsetWidth || r.width);
-    Object.assign(canvas.style, { position: 'absolute', left: `${(x - r.left) / k}px`, top: `${(y - r.top) / k}px`, width: `${w / dpr / k}px`, height: `${h / dpr / k}px` });
-    if (canvas.parentElement !== this.layer) this.layer.appendChild(canvas);
+    for (const c of [wetCanvas, canvas]) Object.assign(c.style, { position: 'absolute', left: `${(x - r.left) / k}px`, top: `${(y - r.top) / k}px`, width: `${w / dpr / k}px`, height: `${h / dpr / k}px` });
+    if (canvas.parentElement !== this.layer || wetCanvas.parentElement !== this.layer) this.layer.append(wetCanvas, canvas);
     this.ctx = canvas.getContext('2d');
     this.place = [(r.width / 1000) * dpr, 0, 0, (r.height / (1000 * ratio)) * dpr, (r.left - x) * dpr, (r.top - y) * dpr];
     this.light = !dark && lum(getComputedStyle(host).backgroundColor) > 0.5;
     this.wipe();
+    // scrolled since the last stroke: the wet ones are drawn again where they are now
+    if (wetOwner !== this || was !== `${this.place} ${w} ${h}`) {
+      wetOwner = this;
+      this.wipe(wetCanvas.getContext('2d'));
+      for (const x of this.wet) this.paintWet(x);
+    }
   }
-  private wipe() {
-    if (!this.ctx) return;
-    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.ctx.clearRect(0, 0, this.ctx.canvas.width, this.ctx.canvas.height);
+  private wipe(c = this.ctx) {
+    if (!c) return;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+  }
+  private paintWet({ s, ratio, shade }: LiveInk['wet'][number]) {
+    const c = wetCanvas!.getContext('2d')!;
+    c.setTransform(...this.place);
+    paintLive(c, s, ratio, shade, false);
+  }
+  /** a finished stroke stays on the canvas for now, as it will look on the page; false = it can't */
+  keep(s: InkStroke, ratio: number, shade?: (color: string) => string) {
+    if (!this.ctx || wetOwner !== this) return false;
+    const x = { s, ratio, shade };
+    this.wet.push(x);
+    this.paintWet(x);
+    this.clear();
+    return true;
+  }
+  /** the wet strokes are part of the page now */
+  dry() {
+    this.wet = [];
+    if (wetOwner === this && wetCanvas) this.wipe(wetCanvas.getContext('2d'));
   }
   /** shows the stroke in the next frame; several calls within one draw once */
   draw(s: InkStroke, ratio: number, shade?: (color: string) => string) {
