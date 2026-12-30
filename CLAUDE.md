@@ -20,6 +20,10 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 
 ## Rules (always)
 
+- **New features: plan first.** Make a plan and show drafts (mockups, screenshots or a short outline), then ask Marten for the
+  go-ahead; implement only after it. Small changes (fixes, wording, small style changes) are done directly.
+- **New features: prove that they work** with tests, run them and report the result, including anything that fails or could not be tested.
+- **Every new feature or change** comes with one or more short demonstration videos that show what changed.
 - **Every deletion asks first** (`confirmDialog` / `confirmNote`): files, folders, flashcards, supersets and whatever else a new feature lets the user delete, even when it goes to the Bin or has Undo.
 - **Every user-facing feature = an action** in `src/lib/commands.ts` (`ACTIONS`) so ⌘K can run it.
 - **Every feature change updates the `my-study` connector** in the same change: `INSTRUCTIONS`, `study_overview`, tools in
