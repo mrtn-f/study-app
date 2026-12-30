@@ -21,7 +21,7 @@ import { setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
 import { addLink, boardOf, boardPatch, CARD_COLORS, endLabel, LINK_COLORS, marksInOrder, membersOf, workspaceMarkdown } from '../src/lib/pdfWorkspace';
 import { DECK_COLORS } from '../src/lib/palette';
 import { placePinned, sortPinned } from '../src/lib/notes';
-import { copyEntries, ensureLibraryPath, findLibraryPath, moveEntries, renameEntry, setStar, type Picked } from '../src/lib/explorer';
+import { copyEntries, ensureLibraryPath, findLibraryPath, moveEntries, renameEntry, setsStay, setStar, type Picked } from '../src/lib/explorer';
 
 export interface Out {
   d: Dataset;
@@ -302,7 +302,7 @@ export function binMove(d: Dataset, kind: BinKind, ref: string): Out {
     if (!hit) return { d, msg: err! };
     const r = binOf(d, 'folder', hit.id);
     const e = r.data.bin[0];
-    return { d: r.data, msg: `${hit.space === 'pages' ? 'Collection' : 'Folder'} "${hit.name}" moved to the Bin with ${e.items.length} item(s) and ${e.decks.length} set(s) (${r.entryId}); restorable for 14 days.` };
+    return { d: r.data, msg: `${hit.space === 'pages' ? 'Collection' : 'Folder'} "${hit.name}" moved to the Bin with ${e.items.length} item(s) (${r.entryId}); restorable for 14 days.${setsStay(d, [hit.id])}` };
   }
   const list = d.items.filter((i) => !i.draft && (kind === 'note' ? i.kind === 'note' : i.kind !== 'note'));
   const { hit, err } = pick(list, ref, (i) => i.title, kind);

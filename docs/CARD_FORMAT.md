@@ -48,7 +48,7 @@ All keys are optional.
 | --- | --- |
 | `deck` | Title of the set. Falls back to the file name. |
 | `description` | One line shown under the title. |
-| `folder` | Library folder. It is created if it does not exist yet. |
+| `folder` | An existing Library folder (optional). A set with a source is filed beside that document; a folder is never created for a set. |
 | `superset` | Where the set sits on the Flashcards page: a path of nested supersets, `Uni / Semester 3 / Algorithms` or `Languages / Spanish` (`›` works too). Missing supersets are created. |
 | `source` | Default note for `[[#Section]]` links (matched by title, case does not matter, `.md` / `.pdf` may be left out). |
 | `tags` | Tags for every card that has no `@tags` line of its own. |

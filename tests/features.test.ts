@@ -22,16 +22,18 @@ const base = (): Dataset => ({
 });
 
 describe('bin', () => {
-  it('moves a folder with everything inside and restores it', () => {
+  it('moves a folder with its documents, not its flashcard sets, and restores it', () => {
     const { data, entryId } = binOf(base(), 'folder', 'f1', 1000);
     expect(data.folders).toEqual([]);
     expect(data.items.map((i) => i.id)).toEqual(['i2']);
-    expect(data.cards).toEqual([]);
+    expect(data.cards).toHaveLength(1);
+    expect(data.decks[0]).toMatchObject({ folderId: null, sourceItemId: undefined });
     expect(data.bin[0]).toMatchObject({ kind: 'folder', title: 'Maths' });
     const back = restoreOf(data, entryId);
     expect(back.folders).toHaveLength(2);
     expect(back.items).toHaveLength(2);
-    expect(back.decks[0].folderId).toBe('f1');
+    expect(back.decks).toHaveLength(1);
+    expect(back.decks[0]).toMatchObject({ folderId: 'f1', sourceItemId: 'i1' });
     expect(back.bin).toEqual([]);
   });
   it('restores into the top level when the old folder is gone', () => {

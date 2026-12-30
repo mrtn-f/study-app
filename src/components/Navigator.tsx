@@ -15,7 +15,7 @@ import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { useWorkspace } from '../workspace';
 import { createFolder, createNote, deleteFolder, deleteItem } from '../lib/actions';
-import { FOLDER_MIME, moveEntries, PICK_MIME, REVEAL_EVENT, trail, type Picked } from '../lib/explorer';
+import { FOLDER_MIME, moveEntries, PICK_MIME, REVEAL_EVENT, setsStay, trail, type Picked } from '../lib/explorer';
 import { DECK_COLORS } from '../lib/palette';
 import { copyToLibrary, inLibrary, inPages, leftLabel } from '../lib/spaces';
 import { Icon, itemIcon } from './Icon';
@@ -202,7 +202,7 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
     const n = countIn(f.id);
     const ok = await ask({
       title: `Delete the folder “${f.name}”?`,
-      body: n ? `Everything inside (${n} file${n === 1 ? '' : 's'}) moves to the Bin with it, for 14 days.` : 'It moves to the Bin, where it stays for 14 days.',
+      body: (n ? `Everything inside (${n} file${n === 1 ? '' : 's'}) moves to the Bin with it, for 14 days.` : 'It moves to the Bin, where it stays for 14 days.') + setsStay(data, [f.id]),
       ok: 'Delete',
       danger: true,
     });

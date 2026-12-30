@@ -9,6 +9,7 @@ import type { Card, CardSource, CardType, Dataset, Deck } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { cardAnswer, cardFace, GAP_MODES, parseCardMarkdown, setGapAnswers, splitGaps, toCardMarkdown, type Gap, type ParseResult } from '../lib/cardFormat';
+import { setFolder } from '../lib/explorer';
 import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS, CSV_HIDE } from '../lib/importers';
 import { deleteDeck } from '../lib/actions';
 import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiLayouts, type AnkiPackage } from '../lib/anki';
@@ -920,7 +921,7 @@ function NewSet() {
     update((d) => {
       const r = importParsed(d, parsed, { ...place, title: title.trim() || undefined, origin: 'Workshop' });
       id = r.deck.id;
-      return { ...d, folders: r.folders, deckGroups: r.deckGroups, decks: [...d.decks, { ...r.deck, groupId: r.deck.groupId ?? (groupId || null) }], cards: [...d.cards, ...r.cards] };
+      return { ...d, deckGroups: r.deckGroups, decks: [...d.decks, { ...r.deck, groupId: r.deck.groupId ?? (groupId || null) }], cards: [...d.cards, ...r.cards] };
     });
     nav.openWorkshop({ panel: 'sets', deckId: id });
   };
@@ -1018,6 +1019,8 @@ function ImportPreview({
     return (t && data.items.find((i) => i.title.toLowerCase() === t)?.id) || '';
   });
   const [into, setInto] = useState('');
+  // where the set goes when no folder is picked: beside its lecture note, never in a new folder
+  const autoFolder = data.folders.find((f) => f.id === setFolder(data, parsed.meta.folder, sourceId || undefined))?.name;
   useEffect(() => setTitle(parsed.meta.deck || initialTitle), [parsed, initialTitle]);
   const counts = parsed.cards.reduce<Record<string, number>>((m, c) => ({ ...m, [c.type]: (m[c.type] ?? 0) + 1 }), {});
   const linked = parsed.cards.filter((c) => c.sourceRef).length;
@@ -1039,7 +1042,7 @@ function ImportPreview({
       const r = importParsed(d, final, { title, folderId: folderId || null, sourceItemId: sourceId || undefined, origin, intoDeckId: into || undefined });
       id = r.deck.id;
       const decks = into ? d.decks.map((k) => (k.id === into ? r.deck : k)) : [...d.decks, r.deck];
-      return { ...d, folders: r.folders, deckGroups: r.deckGroups, decks, cards: [...d.cards, ...r.cards] };
+      return { ...d, deckGroups: r.deckGroups, decks, cards: [...d.cards, ...r.cards] };
     });
     onImported?.();
     nav.openWorkshop({ panel: 'sets', deckId: id });
@@ -1091,7 +1094,7 @@ function ImportPreview({
               <label>
                 Library folder
                 <select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
-                  <option value="">{parsed.meta.folder ? `${parsed.meta.folder} (from the file)` : 'None'}</option>
+                  <option value="">{autoFolder ? `${autoFolder} (automatic)` : 'None'}</option>
                   {data.folders.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.name}

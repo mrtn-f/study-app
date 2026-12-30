@@ -404,7 +404,10 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - **Bin** (`src/lib/bin.ts`, `pages/Bin.tsx`): tabs Library / Notes / Flashcard decks / Quizzes (`ui['bin.tab']`), list / grid /
   large grid with previews (`ui['bin.view']`); Restore all, Empty and Delete now ask first (`components/Confirm.tsx`,
   `confirmDialog`). Deleting from the navigator asks too. Deleting a page / folder / set / quiz (with its results) moves it to `data.bin` with an Undo toast;
-  entries are purged after 14 days (`purgeBin` in the store's normalise) or by Empty the Bin. Unreferenced files in
+  a flashcard set never goes with a folder (the Library doesn't show sets): it stays on the Cards page, the question before deleting says so
+  (`setsStay` in explorer.ts) and restoring files it there again (`setLinks`). Importing a set never makes a folder: it is filed beside its
+  document, else in an existing folder it names, else nowhere (`setFolder`).
+  Entries are purged after 14 days (`purgeBin` in the store's normalise) or by Empty the Bin. Unreferenced files in
   `files/` are removed a day later (`gcFiles` in server/store.ts).
 - **Monthly backup** (`components/Backup.tsx`, `server/backup.ts`): every 30 days one line on Home (`BackupLine`: Back up now /
   In a week / Skip this month; off in Settings → Backups), never a window over a page. Copies the data file + `files/` into a dated folder in

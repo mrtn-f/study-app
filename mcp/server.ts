@@ -39,7 +39,7 @@ import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
 import { exportName, notebookPdf } from '../src/lib/nbExport';
 import { pdfWithWorkspace } from '../src/lib/pdfExport';
 import { itemsWith, packStudyFile, STUDY_EXT } from '../src/lib/studyFile';
-import { importFolder } from '../src/lib/explorer';
+import { importFolder, setFolder } from '../src/lib/explorer';
 import { syncUniTasks } from '../server/calendar';
 import { pullUni } from '../src/lib/uniLinks';
 import { addStudyFile, connectedTo, extrasFor, readStudyFile } from '../src/lib/studyFile';
@@ -266,7 +266,9 @@ open uni task clearly belongs to it, offer to link it. Mark something reviewed o
 Pictures: place them in notes, PDF workspaces and notebooks with images_place, or write ![Header](/full/path.png) in the Markdown of
 a note, card or quiz question; pictures on this Mac are copied into the app and get a "file:<id>" source.
 
-Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a tool takes a Library folder (created by the import tools).
+Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a tool takes a Library folder (made as needed for documents).
+Flashcard sets need no folder: they live on the Cards page (sort them there with supersets) and are linked to their document (source_note /
+source:). The Library doesn't show sets, so never make a folder for them; deleting a folder leaves its sets alone.
 
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
@@ -441,7 +443,7 @@ server.registerTool(
         .optional()
         .describe('With anki_file: import nothing, but give the sounds in this package back to cards imported from it before MyStudy kept audio (matched by their text; only cards without any audio change)'),
       title: z.string().optional().describe('Set title (overrides "deck:" in the front matter)'),
-      folder: z.string().optional().describe('Library folder: a path like "Uni / Masters / Algebra" (created if missing) or the name of an existing folder'),
+      folder: z.string().optional().describe('Library folder for the lecture note imported with "lecture": a path like "Uni / Masters / Algebra" (created if missing). Leave it out for cards alone: a set is filed beside its source document and never needs a folder of its own; a folder that does not exist is not created for it'),
       lecture: z
         .object({ title: z.string(), markdown: z.string().describe('The lecture note in Markdown; use ## headings for the sections the cards link to') })
         .optional()
@@ -513,7 +515,9 @@ server.registerTool(
     const lecture = a.lecture ? await storePictures(a.lecture.markdown) : undefined;
     if (lecture) picProblems.push(...lecture.problems);
     update((d0) => {
-      let { d, id: folderId } = importFolder(d0, a.folder ?? parsed.meta.folder);
+      // only a lecture note may need a new folder, a set never does
+      const place = a.folder ?? parsed.meta.folder;
+      let { d, id: folderId } = a.lecture ? importFolder(d0, place) : { d: d0, id: null as string | null };
       let groupId: string | null = null;
       if (a.superset?.trim()) {
         const g = ensureGroupPath(d, a.superset);
@@ -526,6 +530,7 @@ server.registerTool(
         d = r.d;
         sourceItemId = r.item.id;
       } else if (a.source_note) sourceItemId = findItem(d, a.source_note)?.id;
+      folderId = setFolder(d, place, sourceItemId) ?? folderId;
       const into = a.into_set ? findDeck(d, a.into_set) : undefined;
       const res = importParsed(d, parsed, { title: a.title, folderId, sourceItemId, intoDeckId: into?.id, origin: 'Claude connector', groupId });
       if (a.inactive && !into) res.deck.inactive = true;
@@ -539,7 +544,6 @@ server.registerTool(
         (linked ? ` ${linked} cards link to a note section${unresolved ? ` (${unresolved} section names did not match a heading)` : ''}.` : '');
       return {
         ...d,
-        folders: res.folders,
         deckGroups: res.deckGroups,
         decks: into ? d.decks.map((x) => (x.id === res.deck.id ? res.deck : x)) : [...d.decks, res.deck],
         cards: [...d.cards, ...res.cards],
@@ -1184,7 +1188,7 @@ server.registerTool('bin_list', { description: 'List what is in the Bin (deleted
 server.registerTool(
   'bin_move',
   {
-    description: 'Move something to the Bin, like deleting it in the app: a note (Library or Notes section), a file (PDF, image, notebook), a folder or Notes collection with everything inside it, or a flashcard set with its cards. Restorable for 14 days. Only do this when the user asked for it.',
+    description: 'Move something to the Bin, like deleting it in the app: a note (Library or Notes section), a file (PDF, image, notebook), a folder or Notes collection with the documents inside it (flashcard sets filed there stay), or a flashcard set with its cards. Restorable for 14 days. Only do this when the user asked for it.',
     inputSchema: { kind: z.enum(['note', 'file', 'folder', 'set']), name: z.string().describe('Title / name or id') },
   },
   async (a) => change((d) => binMove(d, a.kind, a.name)),

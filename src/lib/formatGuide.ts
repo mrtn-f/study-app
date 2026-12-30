@@ -9,7 +9,7 @@ A set is one Markdown file: optional front matter, then one card per "## " headi
 ---
 deck: Eigenvalues                     # set title (required when importing as a new set)
 description: Linear Algebra, lecture 4
-folder: Linear Algebra                # library folder (created if missing)
+folder: Linear Algebra                # optional: an existing library folder
 superset: Uni / Semester 3 / Linear Algebra   # where the set sits on the Flashcards page (nested supersets, created if missing)
 source: Lecture 4 – Eigenvalues       # default note for [[#Section]] links
 tags: [linear-algebra, exam]

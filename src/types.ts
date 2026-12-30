@@ -811,6 +811,8 @@ export interface BinEntry {
   /** kind 'quiz': the quiz with its results */
   quizSets?: QuizSet[];
   quizzes?: QuizResult[];
+  /** flashcard sets that stayed although their folder or lecture went: where they belonged, linked again on restoring */
+  setLinks?: { deckId: string; folderId?: string; sourceItemId?: string }[];
 }
 
 export const emptyDataset = (): Dataset => ({

@@ -58,11 +58,10 @@ describe('importParsed', () => {
     });
   });
 
-  it('creates the folder and links [[#Section]] to the default source', () => {
+  it('makes no folder and links [[#Section]] to the default source', () => {
     const parsed = parseAnyCardText('x.cards.md', '---\ndeck: D\nfolder: Maths\nsource: Lecture 4\n---\n## Q: a\nA: b\n@source [[#Definition 4.3]]');
     const out = importParsed(data, parsed);
-    expect(out.folders.map((f) => f.name)).toEqual(['Maths']);
-    expect(out.deck).toMatchObject({ title: 'D', folderId: out.folders[0].id, sourceItemId: 'n1' });
+    expect(out.deck).toMatchObject({ title: 'D', folderId: null, sourceItemId: 'n1' });
     expect(out.cards[0].source).toMatchObject({ itemId: 'n1', anchor: 'definition-4-3' });
     expect(out.cards[0].srs.reps).toBe(0);
   });
