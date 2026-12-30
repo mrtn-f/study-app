@@ -97,3 +97,117 @@
   :root[data-native][data-device='tablet'] :is(.modal-back, .modal, .fp-pop, .nb-pop) { animation: none !important; }
   :root[data-native][data-device='tablet'] :active { scale: none !important; }
 }
+
+/*
+ * The frame (native/TabletShell.tsx): the window fills the screen, the menu bar floats over it at one of the four edges.
+ * Pages keep clear of the bar (their background doesn't); over an open document it is one button in a spot of its own.
+ */
+:root[data-native] .shell.tablet {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --bar-low: max(14px, var(--sab));
+  --stage-radius: 0;
+  --lib-gap: 0;
+  --lib-pad: 0;
+  position: relative;
+  padding: 0;
+  gap: 0;
+
+  & .stage { box-shadow: none; box-sizing: border-box; padding: var(--sat) 0 0; }
+  & .library > .navigator { border-radius: 0; box-shadow: none; border-right: 1px solid var(--line); }
+  & .library-main .wm-group { border-radius: 0; }
+  & .tt-side { border-radius: 0; box-shadow: none; border-right: 1px solid var(--line); padding: calc(10px + var(--sat)) 12px max(12px, var(--sab)); }
+
+  /* pages beside the bar */
+  &.dock-top:not(.in-doc) .stage { padding-top: calc(66px + max(0px, var(--sat) - 4px)); }
+  &.dock-left:not(.in-doc) .stage { padding-left: 88px; }
+  &.dock-right:not(.in-doc) .stage { padding-right: 88px; }
+  /* at the bottom, long pages run under the bar and end above it */
+  &.dock-bottom:not(.in-doc) .stage { padding-bottom: calc(var(--bar-low) + 66px); }
+  &.dock-bottom:not(.in-doc) .stage:has(> .start, > .page > .page-body, > .library) { padding-bottom: 0; }
+  &.dock-bottom:not(.in-doc) :is(.stage > .start, .stage > .page > .page-body:last-child, .lib-home, .ph-scroll, .nav-tree) { padding-bottom: calc(var(--bar-low) + 78px); }
+
+  /* over a document: a spot in the column of the navigator (at the right: the middle of the edge) */
+  &.in-doc.dock-top .navigator { padding-top: 64px; }
+  &.in-doc:is(.dock-left, .dock-bottom) .nav-tree { padding-bottom: 72px; }
+}
+:root[data-native]:has(.dock-bottom > .tt-bar:not(.mini)) .toasts { bottom: calc(92px + env(safe-area-inset-bottom)); }
+:root[data-native]:has(.dock-bottom > .tt-bar:not(.mini)) .demo-bar { bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+.tt-bar {
+  position: absolute;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  padding: 5px;
+  border-radius: 30px;
+  overflow: hidden;
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel-solid) 74%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 1px 0 #ffffff22, 0 16px 38px -14px #000b;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  view-transition-name: tt-nav;
+  transition: scale 0.25s cubic-bezier(0.2, 1.3, 0.4, 1), box-shadow 0.25s;
+}
+.tt-bar.drag { scale: 1.04; z-index: 62; box-shadow: inset 0 0 0 1px var(--line-strong), 0 30px 60px -14px #000d; }
+:is(.dock-top, .dock-bottom) > .tt-bar { left: 0; right: 0; width: max-content; max-width: calc(100% - 16px); margin: 0 auto; }
+.dock-top > .tt-bar { top: max(6px, var(--sat)); }
+.dock-bottom > .tt-bar { bottom: var(--bar-low); }
+:is(.dock-left, .dock-right) > .tt-bar { top: 0; bottom: 0; height: max-content; margin: auto 0; flex-direction: column; }
+.dock-left > .tt-bar { left: 12px; }
+.dock-right > .tt-bar { right: 12px; }
+.shell.tablet > .tt-bar.mini { width: max-content; height: max-content; padding: 3px; border-radius: 26px; }
+.in-doc:not(.dock-right) > .tt-bar.mini { left: 4px; right: auto; margin: 0; }
+.in-doc.dock-top > .tt-bar.mini { top: calc(8px + var(--sat)); }
+.in-doc:is(.dock-left, .dock-bottom) > .tt-bar.mini { top: auto; bottom: var(--bar-low); }
+
+.tt-tab {
+  position: relative;
+  flex: none;
+  height: 46px;
+  min-width: 46px;
+  padding: 0 14px 0 12px;
+  border-radius: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--text);
+  white-space: nowrap;
+}
+.tt-tab.on { background: var(--btn-hover); color: var(--accent); font-weight: 650; box-shadow: inset 0 0 0 1px var(--line); }
+.tt-tab.tool, .mini > .tt-tab { width: 46px; padding: 0; }
+.mini > .tt-tab.on { background: none; box-shadow: none; height: 40px; width: 40px; min-width: 40px; }
+.tt-tab.tt-new { background: var(--primary-bg); color: var(--primary-ink); }
+.tt-tab .tt-badge { margin-left: 0; }
+.tt-line { flex: none; width: 1px; height: 24px; margin: 0 6px; background: var(--line-strong); }
+.tt-bar .fp-tablet { flex: none; margin-right: 2px; }
+.tt-bar .fp-tablet span { display: none; }
+:is(.dock-left, .dock-right) > .tt-bar:not(.mini) {
+  & .tt-tab:not(.tool) { width: 58px; height: 56px; padding: 0; flex-direction: column; gap: 3px; font-size: 10.5px; border-radius: 18px; }
+  & .tt-badge { position: absolute; top: 3px; right: 3px; font-size: 10px; }
+  & .tt-line { width: 24px; height: 1px; margin: 5px 0; }
+  & .fp-tablet { flex-direction: column; width: 58px; height: 46px; padding: 0; gap: 2px; font-size: 12px; border-radius: 16px; margin: 0; justify-content: center; }
+}
+/* portrait, Split View: only the open section has its name */
+@media (max-width: 900px) {
+  :is(.dock-top, .dock-bottom) > .tt-bar .tt-tab:not(.on) > span:not(.tt-badge) { display: none; }
+  :is(.dock-top, .dock-bottom) > .tt-bar .tt-tab:not(.on) { padding: 0 11px; }
+}
+/* where it can go, while it is dragged */
+.tt-spot { position: absolute; z-index: 59; border-radius: 30px; border: 2px dashed var(--line-strong); opacity: 0.6; pointer-events: none; transition: opacity 0.2s, background 0.2s, border-color 0.2s; animation: tabFade 0.2s ease-out; }
+.tt-spot.on { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 1; }
+.tt-spot:is(.s-top, .s-bottom) { left: 50%; width: min(600px, 80%); height: 54px; translate: -50% 0; }
+.tt-spot:is(.s-left, .s-right) { top: 50%; width: 66px; height: min(470px, 70%); translate: 0 -50%; }
+.tt-spot.s-top { top: max(6px, var(--sat)); }
+.tt-spot.s-bottom { bottom: var(--bar-low); }
+.tt-spot.s-left { left: 12px; }
+.tt-spot.s-right { right: 12px; }

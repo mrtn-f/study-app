@@ -41,6 +41,7 @@ import { openCreateQuiz, pendingCreate, pendingSession, REVIEW_SIDE } from '../p
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
+import { DOCK_KEY, dockOf, DOCKS, SIDE_KEY } from './menuBar';
 import { openImport } from '../components/ImportDialog';
 import { newLibraryPage } from '../components/NewFileMenu';
 import { downloadAllFiles, saveSync, syncNow, syncStatus } from './syncClient';
@@ -1583,12 +1584,21 @@ export const ACTIONS: Action[] = [
   {
     id: 'tablet-sidebar',
     title: 'iPad: switch between tab bar and sidebar',
-    hint: 'The sections as a floating tab bar at the top, or as a sidebar on the left',
+    hint: 'The sections as a floating bar, or as a sidebar on the left',
     icon: 'sidebar',
     keywords: 'ipad tab bar tabs sidebar navigation sections layout',
     when: () => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet',
     run: (c) => c.setUi('tablet.sidebar', c.data.settings.ui['tablet.sidebar'] === '1' ? '0' : '1'),
   },
+  ...DOCKS.map((d): Action => ({
+    id: `menu-bar-${d.id}`,
+    title: `iPad: menu bar at the ${d.label.toLowerCase()}`,
+    hint: 'Or drag the bar there',
+    icon: 'dock',
+    keywords: 'ipad menu tab bar move position dock edge top bottom left right side',
+    when: (c) => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet' && (dockOf(c.data.settings.ui) !== d.id || c.data.settings.ui[SIDE_KEY] === '1'),
+    run: (c) => (c.setUi(SIDE_KEY, '0'), c.setUi(DOCK_KEY, d.id)),
+  })),
   {
     id: 'nav-mode',
     title: 'Sidebar: auto minimize',
