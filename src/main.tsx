@@ -22,6 +22,11 @@ import { NATIVE } from './native/platform';
 // iPad / iPhone: answer the app's /api calls on the device before anything loads (src/native/)
 const ready = NATIVE ? import('./native/boot').then((m) => m.bootNative()) : Promise.resolve();
 
+// libraries that aren't part of the start are fetched once the app is up, so their first use doesn't wait
+const preload = () => void import('jszip').catch(() => {});
+if ('requestIdleCallback' in window) requestIdleCallback(preload, { timeout: 5000 });
+else setTimeout(preload, 2000); // Safari
+
 void ready.then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* the stroke of Prism's icons (themes.css) */}

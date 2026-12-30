@@ -33,6 +33,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 - Shared code checks `NATIVE` (`src/native/platform.ts`) only where it must; iOS-only code lives in `src/native/`.
 - Keep `docs/FEATURE_STATUS.md` (shown-but-not-done list) current. Extend the Markdown round-trip test
   (`tests/features.test.ts`) when adding syntax.
+- Never change the dataset in place (server and window share it: `docs/FEATURES.md` "Only what changed").
 - Popovers are portalled to `<body>` (backdrop-filter breaks `position: fixed`).
 
 ## Core / data
@@ -43,6 +44,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Types | `src/types.ts` |
 | Store (load / save / rev polling / 409 / normalise / demo) | `src/store.tsx` |
 | Local API (Vite middleware + Mac app) | `server/api.ts` (`ownPage`: who may call it), `server/store.ts` (file I/O, lock, damaged file, daily copies, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
+| Only changes are sent and stored (patches, handwriting in `data/parts/`, rounded pen points) | `src/lib/patch.ts`, `parts.ts`, `inkSize.ts` (all pure), `cloudData.ts` (both sync engines), `src/native/dataFiles.ts` (iPad disk), `azure/functions/src/data.ts` (backend logic) |
 | Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/pickFiles.ts` (the system's file window), `src/lib/ids.ts` |
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
 | Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts` (`SCALE_SETS` = 203 placeholder sets), `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |

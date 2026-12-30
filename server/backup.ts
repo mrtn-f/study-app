@@ -8,15 +8,16 @@
  * drives and in any folder you name; restoreBackup first saves the current data as "MyStudy Before restore <date>"
  * in the default folder, then copies the backup's files/ in and writes its study-data.json with a new `rev`, so the
  * open app (and the connector, and sync) pick it up like any other change. The automatic daily copies
- * (server/store.ts, data/daily/) are listed too; they hold the data file only, their files are still in files/.
+ * (server/store.ts, data/daily/) are listed too; they hold the data (compressed) only, their files are still in files/.
  */
 import { execFile } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import type { Dataset } from '../src/types';
-import { DAILY_DIR, DATA_FILE, FILES_DIR } from './paths';
-import { dataTrouble, writeData } from './store';
+import { DAILY_DIR, DATA_FILE, FILES_DIR, PARTS_DIR } from './paths';
+import { COPY, dataTrouble, parseText, rawData, writeData } from './store';
 
 export const DEFAULT_BACKUP_DIR = process.env.MYSTUDY_BACKUP_DIR ?? join(homedir(), 'Documents', 'MyStudy Backups');
 
@@ -47,8 +48,14 @@ export function backupNow(dir = DEFAULT_BACKUP_DIR, label = 'MyStudy Backup'): {
   let out = join(target, name);
   for (let n = 2; existsSync(out); n++) out = join(target, `${name} (${n})`);
   mkdirSync(out, { recursive: true });
-  if (existsSync(DATA_FILE)) cpSync(DATA_FILE, join(out, 'study-data.json'));
-  if (existsSync(FILES_DIR)) cpSync(FILES_DIR, join(out, 'files'), { recursive: true });
+  if (existsSync(DATA_FILE)) {
+    if (dataTrouble()) {
+      cpSync(DATA_FILE, join(out, 'study-data.json')); // as it is: it may still be repairable
+      if (existsSync(PARTS_DIR)) cpSync(PARTS_DIR, join(out, 'parts'), { recursive: true });
+    } else writeFileSync(join(out, 'study-data.json'), JSON.stringify(rawData())); // everything in one file
+  }
+  // on the Mac's own disk the copies share their room with the originals until one of them changes
+  if (existsSync(FILES_DIR)) cpSync(FILES_DIR, join(out, 'files'), { recursive: true, mode: constants.COPYFILE_FICLONE });
   return { path: out, at: now.getTime() };
 }
 
@@ -64,16 +71,29 @@ export interface BackupEntry {
   files: number;
 }
 
+const dataFileOf = (dir: string) => [join(dir, 'study-data.json'), join(dir, COPY)].find((p) => existsSync(p));
+
 function readBackupData(dir: string): Partial<Dataset> | null {
   try {
-    const d = JSON.parse(readFileSync(join(dir, 'study-data.json'), 'utf8')) as Partial<Dataset>;
-    return d && typeof d === 'object' && Array.isArray(d.items) ? d : null;
+    const bytes = readFileSync(dataFileOf(dir)!);
+    const d = parseText((bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8'), join(dir, 'parts'));
+    return d && Array.isArray(d.items) ? d : null;
   } catch {
     return null;
   }
 }
 
+/** a backup never changes: read once, however often the list is opened */
+const known = new Map<string, { at: number; entry: BackupEntry | null }>();
 function entryOf(path: string, where: string): BackupEntry | null {
+  const at = statSync(dataFileOf(path) ?? path).mtimeMs;
+  const k = known.get(path);
+  if (k?.at === at) return k.entry && { ...k.entry, where };
+  const entry = readEntry(path, where);
+  known.set(path, { at, entry });
+  return entry;
+}
+function readEntry(path: string, where: string): BackupEntry | null {
   const d = readBackupData(path);
   if (!d) return null;
   let files = 0;
@@ -86,7 +106,7 @@ function entryOf(path: string, where: string): BackupEntry | null {
   return {
     path,
     name: basename(path),
-    at: statSync(join(path, 'study-data.json')).mtimeMs,
+    at: statSync(dataFileOf(path)!).mtimeMs,
     where,
     pages: (d.items ?? []).filter((i) => !i.draft).length,
     sets: (d.decks ?? []).length,
@@ -108,7 +128,7 @@ export function listBackups(extra: string[] = []): BackupEntry[] {
   for (const { dir, where } of places) {
     if (!existsSync(dir)) continue;
     // a typed path may point at one backup folder itself
-    const candidates = existsSync(join(dir, 'study-data.json')) ? [dir] : safeList(dir).map((n) => join(dir, n));
+    const candidates = dataFileOf(dir) ? [dir] : safeList(dir).map((n) => join(dir, n));
     for (const p of candidates) {
       if (seen.has(p)) continue;
       seen.add(p);

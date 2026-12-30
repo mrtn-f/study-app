@@ -7,7 +7,8 @@
  *         token never goes to the browser)
  * State:  …/sync-state.json {local, remote, lastSync, lastError, uploaded}   base: …/sync-base.json
  *
- *   only local changed  → PUT to the cloud (baseRev = remote; 409 → handled next round)
+ *   only local changed  → PUT to the cloud (baseRev = remote; 409 → handled next round). Only the changes since the last
+ *                         synced version travel, compressed (src/lib/cloudData.ts); everything with an older backend
  *   only cloud changed  → download and write the local file (local rev + 1, so open apps reload within 2.5 s)
  *   both changed        → merged item by item (src/lib/merge.ts), written locally and uploaded; the pre-merge local
  *                         file is kept in data/conflicts/
@@ -21,7 +22,7 @@
  *                         opened: GET /api/files/<id> fetches it, `ensureLocal`)
  *   previews            → thumbs/<fileId>, always local, uploaded as files/th_<fileId> and fetched by every device
  * Local changes are checked every 2 s, the cloud every 5 s (one small request) — "live" across devices. Offline,
- * rounds back off to every 10 s; the page also asks for a round as soon as the browser is back online.
+ * rounds back off to every 10 s, and while no window is visible the cloud is asked every 30 s (at once when one is again); the page also asks for a round as soon as the browser is back online.
  *
  * Cross-device sync: the Mac that owns the backend (every Mac unless sync.json says `primary: false`) decides
  * whether other devices may sync (`syncShared.crossDevice` in the dataset, Settings → Sync). A device that is not
@@ -31,9 +32,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { APP_SUPPORT_DIR, DATA_DIR, DATA_FILE } from './paths';
-import { dataTrouble, filePath, keepDaily, putFile, saveFile, saveThumb, thumbPath, update, withLock } from './store';
+import { promisify } from 'node:util';
+import { gzip, gzipSync } from 'node:zlib';
+import { APP_SUPPORT_DIR, BASE_FILE, DATA_DIR } from './paths';
+import { dataTrouble, filePath, keepDaily, parseText, putData, rawData, toText, saveFile, saveThumb, thumbPath, update, withLock } from './store';
 import { recordVersions } from './versions';
+import { getData, sendData, type Cloud } from '../src/lib/cloudData';
 import { emptied, merge3 } from '../src/lib/merge';
 import { fileIdsOf } from '../src/lib/files';
 import { crossDeviceOn, downloadMode, planFiles, storageCounts, storageMode, thumbFiles, thumbId, type DownloadMode, type StorageMode } from '../src/lib/storageModes';
@@ -41,10 +45,11 @@ import { cloudCopy, sameContent, withDevice } from '../src/lib/deviceState';
 
 const CONF_FILE = process.env.MYSTUDY_SYNC_FILE ?? join(APP_SUPPORT_DIR, 'sync.json');
 const STATE_FILE = join(APP_SUPPORT_DIR, 'sync-state.json');
-const BASE_FILE = join(APP_SUPPORT_DIR, 'sync-base.json');
 const LOCAL_EVERY = 2_000;
 const REMOTE_EVERY = 5_000;
 const OFFLINE_EVERY = 10_000;
+/** no window is looking (hidden, closed): showing it again asks the cloud at once (windowSeen) */
+const UNSEEN_EVERY = 30_000;
 const THUMB_RETRY = 10 * 60_000;
 
 interface Conf {
@@ -141,7 +146,42 @@ export function noteUse(id: string) {
 let usedDirty = false;
 
 let state: State = readJSON<State>(STATE_FILE) ?? {};
-const saveState = () => writeAtomic(STATE_FILE, JSON.stringify(state, null, 1));
+let savedState = '';
+let stateAt = 0;
+/** written only when it says something new (the time of the last check isn't) */
+const saveState = () => {
+  const text = JSON.stringify({ ...state, lastSync: undefined });
+  if (text === savedState && Date.now() - stateAt < 600_000) return;
+  savedState = text;
+  stateAt = Date.now();
+  writeAtomic(STATE_FILE, JSON.stringify(state));
+};
+
+/** the version both sides had last; kept in memory, so its unchanged things are the same objects as in the data */
+let base: Doc | null | undefined;
+function readBase(): Doc | null {
+  if (base === undefined)
+    try {
+      base = parseText(readFileSync(BASE_FILE, 'utf8')) as Doc | null;
+    } catch {
+      base = null;
+    }
+  return base;
+}
+function saveBase(doc: Doc) {
+  base = cloudCopy(doc);
+  withLock(() => writeAtomic(BASE_FILE, toText(base!)));
+}
+
+let seen = Date.now();
+/** a window asked for news: after a while without one, look at the cloud right away */
+export function windowSeen() {
+  const away = Date.now() - seen > 15_000;
+  seen = Date.now();
+  if (!away || !timer) return;
+  lastRemote = 0;
+  void round((m) => console.log(m));
+}
 
 export function syncStatus() {
   const c = readSyncConf();
@@ -154,7 +194,7 @@ export function syncStatus() {
   let counts = { total: 0, local: 0, cloudOnly: 0 };
   let crossDevice = false;
   try {
-    const d = existsSync(DATA_FILE) ? (JSON.parse(readFileSync(DATA_FILE, 'utf8')) as Doc) : {};
+    const d = (rawData() ?? {}) as Doc;
     counts = storageCounts(d, (id) => !!filePath(id) && existsSync(filePath(id)!));
     crossDevice = crossDeviceOn(d as { syncShared?: { crossDevice?: boolean } });
   } catch {
@@ -246,7 +286,7 @@ async function drain() {
 export function downloadAll() {
   const conf = readSyncConf();
   if (!conf?.enabled) return 0;
-  const d = existsSync(DATA_FILE) ? (JSON.parse(readFileSync(DATA_FILE, 'utf8')) as Doc) : {};
+  const d = (rawData() ?? {}) as Doc;
   const plan = planFiles(d, { mode: storageMode(conf.storage), download: 'complete', have: (id) => existsSync(filePath(id) ?? ''), uploaded: new Set(state.uploaded ?? []), used: state.used });
   // "all in the cloud" + Download everything = keep them all for now (they leave again after a day unused)
   const ids = storageMode(conf.storage) === 'cloud' ? [...fileIdsOf(d as Parameters<typeof fileIdsOf>[0])].filter((id) => !existsSync(filePath(id) ?? '')) : plan.download;
@@ -300,17 +340,16 @@ async function roundNow(log: (m: string) => void, force = false) {
     throw new Error('cross-device sync is off on the Mac that owns this cloud (Settings → Sync there)');
   };
 
-  const readLocal = (): { rev: number; doc: Doc; raw: string } | null => {
-    if (!existsSync(DATA_FILE)) return null;
+  const readLocal = (): { rev: number; doc: Doc } | null => {
     try {
-      const raw = readFileSync(DATA_FILE, 'utf8');
-      const doc = JSON.parse(raw) as Doc;
-      return { rev: Number(doc.rev ?? 0), doc, raw };
+      const doc = rawData() as Doc | null;
+      return doc && { rev: Number(doc.rev ?? 0), doc };
     } catch {
       return null;
     }
   };
-  const saveBase = (doc: Doc) => writeAtomic(BASE_FILE, JSON.stringify(cloudCopy(doc)));
+  /** what the backend understands: asked every round (/api/data/rev) */
+  const cloud: Cloud = { call, delta: false, gzip: (t) => promisify(gzip)(t) };
   /** `expect`: the local rev this was worked out from; saved in between → not written, the next round merges */
   const writeLocal = (doc: Doc, expect: number | null) =>
     withLock(() => {
@@ -319,7 +358,7 @@ async function roundNow(log: (m: string) => void, force = false) {
       const rev = (cur?.rev ?? 0) + 1;
       keepDaily((cur?.doc ?? null) as Parameters<typeof keepDaily>[0]);
       // the cloud's content with this Mac's own interface state (sidebars, theme, …) kept
-      putFile(JSON.stringify({ ...withDevice(doc, cur?.doc), rev }, null, 1));
+      putData({ ...withDevice(doc, cur?.doc), rev } as Parameters<typeof putData>[0]);
       recordVersions(cur?.doc as Parameters<typeof recordVersions>[0], doc as Parameters<typeof recordVersions>[1], 'sync');
       state.local = rev;
       state.remote = Number(doc.rev ?? 0);
@@ -378,34 +417,27 @@ async function roundNow(log: (m: string) => void, force = false) {
   };
   const push = async (L: { rev: number; doc: Doc }) => {
     // only the interface changed here (a sidebar folded, another theme): nothing to upload
-    const B = readJSON<Doc>(BASE_FILE);
+    const B = readBase();
     if (B && state.remote !== undefined && same(L.doc, B)) {
       state.local = L.rev;
       return;
     }
     await pushFiles(L.doc);
-    const res = await call('/api/data', { method: 'PUT', body: JSON.stringify({ baseRev: state.remote ?? 0, data: cloudCopy(L.doc) }) });
-    if (res.status === 409) return;
-    if (!res.ok) throw new Error(`upload failed (${res.status})`);
-    const { rev } = (await res.json()) as { rev: number };
+    const rev = await sendData(cloud, B, state.remote ?? 0, cloudCopy(L.doc));
+    if (rev === null || rev === 'same') return;
     state.local = L.rev;
     state.remote = rev;
     saveBase({ ...L.doc, rev });
   };
-  const fetchRemote = async (): Promise<Doc | null> => {
-    const res = await call('/api/data');
-    if (res.status === 204) return null;
-    if (!res.ok) throw new Error(`download failed (${res.status})`);
-    return (await res.json()) as Doc;
-  };
-  const keepCopy = (raw: string) => {
+  const fetchRemote = () => getData(cloud, readBase(), state.remote) as Promise<Doc | null>;
+  const keepCopy = (doc: Doc) => {
     const dir = join(DATA_DIR, 'conflicts');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `study-data-${new Date().toISOString().replace(/[:.]/g, '-')}.json`), raw);
+    writeFileSync(join(dir, `study-data-${new Date().toISOString().replace(/[:.]/g, '-')}.json.gz`), gzipSync(JSON.stringify(doc)));
   };
-  const conflict = async (L: { rev: number; raw: string; doc: Doc }, remote: Doc) => {
-    keepCopy(L.raw);
-    const B = state.recover ? null : readJSON<Doc>(BASE_FILE);
+  const conflict = async (L: { rev: number; doc: Doc }, remote: Doc) => {
+    keepCopy(L.doc);
+    const B = state.recover ? null : readBase();
     const merged = merge3(B ? cloudCopy(B) : undefined, cloudCopy(L.doc), cloudCopy(remote), { tieRemote: state.recover }) as Doc;
     if (!writeLocal({ ...merged, rev: remote.rev }, L.rev)) return;
     // the cloud still has `remote`: that is what the next comparison starts from
@@ -420,18 +452,20 @@ async function roundNow(log: (m: string) => void, force = false) {
   try {
     if (dataTrouble()) return; // damaged or gone: wait until it is restored (components/DataTrouble.tsx)
     const L = readLocal();
-    if (L && state.local !== undefined && L.rev !== state.local && emptied(L.doc, readJSON<Doc>(BASE_FILE))) {
+    if (L && state.local !== undefined && L.rev !== state.local && emptied(L.doc, readBase())) {
       log('[sync] the library here is suddenly empty: taking everything from the cloud again');
       state = { used: state.used, uploaded: state.uploaded, recover: true };
     }
     const first = state.local === undefined || state.remote === undefined;
     const localChanged = !!L && (first || L.rev !== state.local);
     const since = Date.now() - lastRemote;
-    if (!force && ((!localChanged && since < REMOTE_EVERY) || (state.lastError && since < OFFLINE_EVERY))) return; // offline: back off
+    if (!force && ((!localChanged && since < (Date.now() - seen > 60_000 ? UNSEEN_EVERY : REMOTE_EVERY)) || (state.lastError && since < OFFLINE_EVERY))) return; // offline: back off
     lastRemote = Date.now();
     const revRes = await call('/api/data/rev');
     if (!revRes.ok) throw new Error(`check failed (${revRes.status})`);
-    const remoteRev = Number(((await revRes.json()) as { rev: number }).rev ?? 0);
+    const told = (await revRes.json()) as { rev: number; delta?: boolean };
+    cloud.delta = !!told.delta;
+    const remoteRev = Number(told.rev ?? 0);
     const remoteChanged = remoteRev !== (state.remote ?? 0);
     if (first) {
       if (remoteRev === 0) {
@@ -441,7 +475,7 @@ async function roundNow(log: (m: string) => void, force = false) {
         if (remote) allowed(remote);
         if (remote && L && state.takeRemote) {
           // joining: this device takes the cloud copy (its own is kept in data/conflicts/)
-          keepCopy(L.raw);
+          keepCopy(L.doc);
           if (!writeLocal(remote, L.rev)) return;
           log('[sync] took the data from the cloud');
         } else if (remote && !L) writeLocal(remote, null);

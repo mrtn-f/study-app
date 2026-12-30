@@ -11,6 +11,15 @@ function localApi(): Plugin {
   };
 }
 
+/** KaTeX's CSS also lists .woff and .ttf files after each .woff2; every system the app runs on reads woff2, so they stay out */
+function woff2Only(): Plugin {
+  return {
+    name: 'mystudy-woff2-only',
+    enforce: 'pre',
+    transform: (code, id) => (/katex(\.min)?\.css$/.test(id) ? { code: code.replace(/,url\([^)]*\) format\(["'](woff|truetype)["']\)/g, ''), map: null } : undefined),
+  };
+}
+
 /** libraries in chunks of their own: smaller main bundle, and they stay cached when only the app code changes */
 const VENDOR: [string, RegExp][] = [
   // the polyfills share React's chunk so they still run before any library code (src/polyfills.ts)
@@ -25,7 +34,7 @@ function manualChunks(id: string) {
 }
 
 export default defineConfig({
-  plugins: [react(), localApi()],
+  plugins: [react(), localApi(), woff2Only()],
   base: './',
   // loaded with the first diagram (lib/mermaid.ts); found up front so the dev server doesn't reload the page then
   optimizeDeps: { include: ['mermaid'] },

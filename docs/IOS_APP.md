@@ -138,7 +138,8 @@ Connect it to your Mac's data (once per device):
 1. On the Mac (once): set up sync if you haven't — `npm run azure:deploy`, then MyStudy → Settings → Sync → switch it on,
    and switch on **Other devices** (cross-device sync).
    The deploy also allows the iPad app to call the backend (CORS for `capacitor://localhost`) — run it again once if
-   your backend was deployed before this version.
+   your backend was deployed before this version. Since Dec 29 2026 the backend can also exchange only the changes: without
+   running it again sync works as before, but sends the whole library each time.
 2. Mac: Settings → Sync → **Copy connection code** (it lands on the iPad's clipboard via Universal Clipboard, or AirDrop
    it to yourself).
 3. iPad / iPhone: More → Settings → Sync → paste into **Connection code** → **Connect**. Your library appears within a

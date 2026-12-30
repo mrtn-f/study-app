@@ -1,8 +1,9 @@
 /*
  * Automatic copies of the data file on the iPad / iPhone, like data/daily/ on the Mac (server/store.ts): the first save
- * of a day keeps the library as it was before. Seven slots (daily-0.json … daily-6.json) and an index (daily.json);
+ * of a day keeps the library as it was before, compressed. Seven slots (daily-0.json … daily-6.json) and an index (daily.json);
  * `before-restore` is what a restore replaced. Settings → Backups and Bin → Restore… lists them (api.ts).
  */
+import { pack, unpack } from './dataFiles';
 import { deviceStore } from './storage';
 import { todayKey } from '../lib/ids';
 import { fileIdsOf } from '../lib/files';
@@ -34,7 +35,7 @@ export const copies = () => [...index].sort((a, b) => b.at - a.at);
 async function put(slot: string, where: string, doc: Doc, now: number) {
   const n = (v?: unknown[]) => v?.length ?? 0;
   // written first: an index entry always has its file
-  await deviceStore().writeText(`${slot}.json`, JSON.stringify(doc));
+  await deviceStore().writeText(`${slot}.json`, await pack(JSON.stringify(doc)));
   index = [...index.filter((c) => c.path !== slot), { path: slot, name: slot, day: todayKey(new Date(now)), at: now, where, pages: n(doc.items), sets: n(doc.decks), cards: n(doc.cards), files: fileIdsOf(doc as never).size }];
   await deviceStore().writeText('daily.json', JSON.stringify(index));
 }
@@ -52,7 +53,7 @@ export const keepBeforeRestore = (doc: Doc) => put('before-restore', 'Before the
 export async function readCopy(path: string): Promise<Doc | null> {
   if (!index.some((c) => c.path === path)) return null;
   try {
-    const d = JSON.parse((await deviceStore().readText(`${path}.json`)) ?? 'null') as Doc | null;
+    const d = JSON.parse(await unpack((await deviceStore().readText(`${path}.json`)) ?? 'null')) as Doc | null;
     return d && Array.isArray(d.items) ? d : null;
   } catch {
     return null;

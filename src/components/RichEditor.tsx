@@ -291,6 +291,9 @@ export function RichEditor({
   const lastTitle = useRef(titleRow?.text ?? '');
   const rowEl = () => (titleRef.current && ref.current ? ref.current.querySelector<HTMLElement>(':scope > .ne-title-row') : null);
 
+  /** how the text reads right after it was drawn: until something is edited there is nothing to save (the same words can be
+   *  written a little differently in Markdown, and a page that was only opened must not count as changed) */
+  const drawn = useRef<string | null>(null);
   // (re)render when the page changes from outside (another view, the connector, undo in Markdown view)
   useLayoutEffect(() => {
     // only blank space at the ends differs (an emptied page comes back as '' instead of '\n'): nothing to draw
@@ -306,6 +309,7 @@ export function RichEditor({
     ref.current.querySelectorAll('input[type=checkbox]').forEach((b) => b.removeAttribute('disabled'));
     caret?.();
     last.current = value;
+    drawn.current = htmlToMarkdown(ref.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   // the title changed from outside (renamed in a menu, undo of a paste …): only the row changes
@@ -363,7 +367,8 @@ export function RichEditor({
     const run = () => {
       if (!ref.current) return;
       const md = htmlToMarkdown(ref.current);
-      if (md !== last.current) {
+      if (md !== last.current && md !== drawn.current) {
+        drawn.current = null;
         last.current = md;
         onChangeRef.current(md);
       }

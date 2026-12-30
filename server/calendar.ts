@@ -11,7 +11,7 @@ import type { Dataset, Settings } from '../src/types';
 import { kindFor, type CalendarCourse } from '../src/lib/projects';
 import { pushUni, uniCarriers, uniStates, type CalUni, type UniState } from '../src/lib/uniLinks';
 import { CALENDAR_FILE, DATA_DIR, DATA_FILE } from './paths';
-import { readData, withLock, writeData } from './store';
+import { peekData, withLock, writeData } from './store';
 
 interface Recurrence {
   freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -74,7 +74,7 @@ export interface CalendarToday {
 
 type Part = 'calendarUni' | 'calendarToday' | 'calendarExams' | 'calendarCourses' | 'focusToCalendar';
 /** the link is on, and this part of it (Settings → MyCalendar); without a data file yet everything is */
-export function linkOn(part?: Part, s: Partial<Settings> | undefined = existsSync(DATA_FILE) ? readData().settings : undefined): boolean {
+export function linkOn(part?: Part, s: Partial<Settings> | undefined = existsSync(DATA_FILE) ? peekData().settings : undefined): boolean {
   return s?.calendarLink !== false && (!part || s?.[part] !== false);
 }
 
@@ -246,7 +246,7 @@ export const focusEventId = (logId: string) => `study-focus-${logId}`;
 export function syncFocus(now = Date.now()): number {
   if (!existsSync(DATA_FILE)) return 0;
   return withLock(() => {
-    const d = readData();
+    const d = peekData();
     const due = (d.focus ?? []).filter((f) => !f.eventId && f.at >= now - FOCUS_DAYS * DAY);
     if (!due.length || !linkOn('focusToCalendar', d.settings)) return 0;
     const cal = readCalendar();

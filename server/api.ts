@@ -1,7 +1,9 @@
 /*
  * MyStudy's local API (relative URLs under /api, called by src/lib/api.ts). Mounted by the Vite dev/preview server
  * (vite.config.ts); a Mac app shell would mount the same handler.
- *   GET/PUT /api/data            the dataset (PUT {baseRev, data} → 409 when Claude/the connector saved in between)
+ *   GET/PUT /api/data            the dataset (PUT {baseRev, patch} → 409 when Claude/the connector saved in between, 422 when
+ *                                the changes don't fit: the window sends {baseRev, data}). GET ?since=<rev> answers
+ *                                {rev, patch} when it still knows that version (src/lib/patch.ts)
  *                                503 {trouble: damaged | missing} while the data file can't be read (server/store.ts)
  *   GET     /api/data/rev        cheap change check (the app polls it)
  *   GET     /api/versions/<itemId>[/<versionId>]  earlier versions of a note;  POST keeps a state before a restore
@@ -41,21 +43,21 @@ import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswer
 import { writePrompt, type WriteRequestBody } from './claudeWrite';
 import { parseSummary } from '../src/lib/asks';
 import { calendarCourses, calendarExams, calendarToday, linkOn, syncFocus, syncUniTasks, tickHabit } from './calendar';
-import { currentRev, dataTrouble, DataTrouble, filePath, readData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
+import { currentRev, dataFor, dataTrouble, DataTrouble, filePath, peekData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
 import { emptyDataset } from '../src/types';
 import { resolve } from 'node:path';
 import { keepState, versionList } from './versions';
 import { versionsReply } from '../src/lib/versionsApi';
 import { DATA_DIR, DATA_FILE } from './paths';
 import { backupNow, chooseFolder, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
-import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncAfterRecovery, syncStatus } from './sync';
+import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncAfterRecovery, syncStatus, windowSeen } from './sync';
 import { readRichClipboard } from './clipboard';
 
 startSync();
 // reviews that arrive from the iPad / iPhone while no window is open still tick their uni tasks
 setInterval(() => {
   try {
-    if (existsSync(DATA_FILE)) syncUniTasks(readData());
+    if (existsSync(DATA_FILE)) syncUniTasks(peekData());
     syncFocus();
   } catch {
     /* next time */
@@ -114,9 +116,12 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
   const path = url.split('?')[0];
   const q = new URLSearchParams(url.split('?')[1] ?? '');
 
-  if (path === '/api/data/rev') return json(res, { rev: currentRev() });
+  if (path === '/api/data/rev') {
+    windowSeen();
+    return json(res, { rev: currentRev() });
+  }
   if (path === '/api/data' && req.method === 'GET') {
-    const d = readData(); // throws (→ 503) when the file is damaged or gone
+    const d = dataFor(Number(q.get('since')) || undefined); // throws (→ 503) when the file is damaged or gone
     if (!existsSync(DATA_FILE)) {
       res.statusCode = 204;
       return void res.end();
@@ -124,12 +129,14 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     return json(res, d);
   }
   if (path === '/api/data' && req.method === 'PUT') {
-    const { baseRev, data } = JSON.parse((await readBody(req)).toString('utf8'));
-    const r = saveFrom(baseRev, data);
-    if ('newer' in r) return json(res, r.newer, 409);
+    const { baseRev, data, patch } = JSON.parse((await readBody(req)).toString('utf8'));
+    const r = saveFrom(baseRev, data ?? null, patch);
+    if ('newer' in r) return json(res, dataFor(), 409);
+    if ('again' in r) return json(res, { error: 'Send everything.' }, 422);
+    dataFor(); // the window has this version now
     if (r.healed) syncAfterRecovery();
     // a focus round that just ended goes to MyCalendar right after this save
-    if ((data.focus as { eventId?: string }[] | undefined)?.some((x) => !x.eventId))
+    if (peekData().focus?.some((x) => !x.eventId))
       setImmediate(() => {
         try {
           syncFocus();
@@ -200,7 +207,7 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
   if (path === '/api/calendar/exams') return json(res, setup || linkOn('calendarExams') ? calendarExams() : { connected: false, exams: [] });
   if (path === '/api/calendar/courses') return json(res, setup || linkOn('calendarCourses') ? calendarCourses() : { connected: false, courses: [] });
   if (path === '/api/calendar/uni') {
-    const r = syncUniTasks(existsSync(DATA_FILE) ? readData() : { items: [] });
+    const r = syncUniTasks(existsSync(DATA_FILE) ? peekData() : { items: [] });
     return json(res, r ? { connected: true, tasks: r.tasks } : { connected: false, tasks: [] });
   }
   if (path === '/api/calendar/tick' && req.method === 'POST') {

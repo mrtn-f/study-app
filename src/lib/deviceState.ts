@@ -11,6 +11,8 @@
  * New `ui` keys are per device automatically. A `ui` key that should follow you to every device goes in SHARED_UI.
  * Pure (tests/deviceState.test.ts).
  */
+import { sameJson } from './patch';
+
 type Doc = Record<string, unknown> & { settings?: Record<string, unknown> & { ui?: Record<string, string> } };
 
 /** top-level settings fields that belong to the device */
@@ -57,5 +59,5 @@ export const keepUi = <T extends { settings: { ui: Record<string, string> } }>(d
 
 /** the two copies hold the same content (rev and interface state ignored) */
 export function sameContent(a: object, b: object): boolean {
-  return JSON.stringify({ ...cloudCopy(a), rev: 0 }) === JSON.stringify({ ...cloudCopy(b), rev: 0 });
+  return sameJson({ ...cloudCopy(a), rev: 0 }, { ...cloudCopy(b), rev: 0 });
 }
