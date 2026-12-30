@@ -399,7 +399,8 @@ Split's preview / Text editor / Notes editor agree), PDFs / notebooks the page, 
 moved (wheel, touch, keys, click), cleared when left within the first screen, never touches `updatedAt`. Drawn as a
 thin yellow line (opaque `--hl-yellow`, one `.lo-shine` glimmer) + bubble portalled into the scroll pane (`.lo-mark`; `.side` = bubble in the left margin when it fits, `.cut` = in a gap masked out of the line), a pill at the pane's edge (`.lo-pill`, portalled
 to `<body>`) jumps there until the line has been in sight; ⌘K "Jump to where you left off" (`jumpToLeftOff`: the
-visible view holding the focus or used last). Settings → Notes → Where you left off (`ui['leftoff.show']`). Used in
+visible view holding the focus or used last), and so does a plain ↓ as the first thing after opening (`arrowJumps`, pure; only while
+the line is further down, not in text fields / menus / windows or when opened at a passage (`landed`); the pane then takes the focus so ↓ scrolls on). Settings → Notes → Where you left off (`ui['leftoff.show']`). Used in
 NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_overview` shows "left off …".
 
 ## Bin, backups, sync

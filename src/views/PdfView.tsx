@@ -1677,7 +1677,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
           <div className="pdf-scroll" ref={scrollPane} onScroll={onScroll}>
             {error && <div className="view-empty">Couldn't open this PDF: {error}</div>}
             {/* a folded PDF has no reliable place to remember */}
-            <LeftOff key={cur.id} item={cur} pane={doc && sizes.length && !folds.length && !sq ? scrollEl : null} mode={{ kind: 'pages', sel: '.pdf-page' }} active={active} />
+            <LeftOff key={cur.id} item={cur} pane={doc && sizes.length && !folds.length && !sq ? scrollEl : null} mode={{ kind: 'pages', sel: '.pdf-page' }} active={active} landed={cur.id === home.id && !!anchor} />
             <div
               className={`pdf-pages ${cur.darkPages ? 'darkpg' : ''}`}
               ref={pagesEl}

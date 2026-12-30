@@ -415,7 +415,7 @@ export function NoteView({
         )}
         {showMap && <PageMinimap key={mode} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}
         {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
-        {leftOff && <LeftOff item={item} pane={mapPane} mode={{ kind: 'text', root: loRoot }} active={active} />}
+        {leftOff && <LeftOff item={item} pane={mapPane} mode={{ kind: 'text', root: loRoot }} active={active} landed={!!anchor} />}
       </div>
     </div>
   );

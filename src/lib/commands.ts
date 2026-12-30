@@ -1310,7 +1310,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'left-off-jump',
     title: 'Jump to where you left off',
-    hint: 'The highlighted line where you stopped reading this document last time',
+    hint: 'The highlighted line where you stopped reading this document last time (also ↓ right after opening it)',
     icon: 'clock',
     keywords: 'left off last position resume continue reading where was i bookmark marker back spot',
     when: () => canJumpToLeftOff(),

@@ -74,7 +74,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'moon-soft', section: 'theme', label: 'Moon Garden in low contrast', hint: 'The lighter wall of its first version (while Moon Garden is on)', keywords: 'moon garden contrast soft old light wall theme' },
   { id: 'pine-light', section: 'theme', label: 'Pine with light green', hint: 'Pale green buttons instead of the deep green (while Pine is on)', keywords: 'pine light green sage accent secondary colour theme' },
   { id: 'logo-pick', section: 'app-logo', label: 'App logo', hint: 'μ logos or the classic book', keywords: 'icon mu μ mew favicon brand dock home screen app icon' },
-  { id: 'left-off', section: 'notes', label: 'Where you left off', hint: 'A line and bubble where you stopped reading a document', keywords: 'left off last position resume reading marker bookmark line bubble jump pdf page' },
+  { id: 'left-off', section: 'notes', label: 'Where you left off', hint: 'A line and bubble where you stopped reading a document', keywords: 'left off last position resume reading marker bookmark line bubble jump pdf page arrow down key' },
   { id: 'autocorrect', section: 'notes', label: 'Automatic corrections', hint: '!= becomes ≠ while you type, Esc takes it back', keywords: 'autocorrect auto correct replace symbols arrow not equal typing math' },
   { id: 'toolbox', section: 'notes', label: 'Button box', hint: 'The box for folded buttons at the top right of a document: hover or locked', keywords: 'toolbar buttons collapse expand arrow hover lock dynamic drag box top right' },
   { id: 'notes-page', section: 'notes', label: 'Notes start page', hint: 'Headlines or text, quick note open, temporary notes, rows', keywords: 'headlines preview body text pinned latest rows temporary quick note wheel home' },

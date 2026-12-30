@@ -2,7 +2,7 @@
  * "Where you left off": a highlighted line across the text / page with a bubble ("You left off here · 2 h ago") at the
  * spot a document was read to when it was last closed, its tab was left or the app went to the background. A pill at
  * the pane's edge ("↓ Where you left off") jumps there while the line is out of sight and hasn't been seen yet; ⌘K
- * "Jump to where you left off" does the same any time. Pure parts in lib/leftOff.ts.
+ * "Jump to where you left off" does the same any time, and so does ↓ as the first thing after opening. Pure parts in lib/leftOff.ts.
  *
  * Saving: only after the reader moved in the document (wheel, touch, keys, a click, a jump), so opening a file and
  * closing it again keeps the old spot; leaving within the first screen clears it.
@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from 'react-dom';
 import type { Item, LeftOff as Spot } from '../types';
 import { useStore, useUi } from '../store';
-import { READ_LINE, ago, blockAt, findBlock, leftOffShown, nearTop, snippet, withLeftOff, within } from '../lib/leftOff';
+import { READ_LINE, ago, arrowJumps, blockAt, findBlock, leftOffShown, nearTop, snippet, withLeftOff, within } from '../lib/leftOff';
 import { Icon } from './Icon';
 
 /** px between the bubble in the margin and the text (keep in step with .lo-mark.side in features.css) */
@@ -39,6 +39,11 @@ function front(): View | null {
 }
 export const canJumpToLeftOff = () => !!front()?.has();
 export const jumpToLeftOff = () => !!front()?.jump();
+
+/** ↓ belongs to something else: a text field, a list or menu that has the focus, an open window or menu */
+const arrowTaken = () =>
+  !!document.activeElement?.closest('input, textarea, select, video, audio, iframe, [contenteditable="true"], [role="menu"], [role="listbox"], [role="slider"], [role="radiogroup"], [role="tablist"]') ||
+  !!document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]');
 
 /* ---------------------------------------------------------------- DOM helpers */
 const topIn = (el: Element, pane: HTMLElement) => el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
@@ -93,7 +98,8 @@ function locate(mode: Mode, pane: HTMLElement, lo: Spot): { y: number; el: HTMLE
 }
 
 /* ---------------------------------------------------------------- the marker */
-export function LeftOff({ item, pane, mode, active = true }: { item: Item; pane: HTMLElement | null; mode: Mode; active?: boolean }) {
+/** `landed`: opened at a passage (a card's source, a link), so ↓ stays an ordinary arrow there */
+export function LeftOff({ item, pane, mode, active = true, landed = false }: { item: Item; pane: HTMLElement | null; mode: Mode; active?: boolean; landed?: boolean }) {
   const { update } = useStore();
   const { ui } = useUi();
   const show = leftOffShown(ui);
@@ -247,6 +253,57 @@ export function LeftOff({ item, pane, mode, active = true }: { item: Item; pane:
     return () => window.clearInterval(t);
   }, []);
 
+  /* ---- ↓ as the first thing after opening jumps to the line, from then on it scrolls as usual */
+  const canArrow = useRef(false);
+  canArrow.current = show && !hidden && !landed;
+  useEffect(() => {
+    if (!pane || !active) return;
+    const since = performance.now();
+    let armed = true, clicked = false, held = false;
+    const off = () => void (armed = false);
+    const down = () => void (clicked = true);
+    // a click alone is fine; a scroll after it (scrollbar, outline, a link) means the reader has gone somewhere
+    const scrolled = () => clicked && off();
+    const up = () => void (held = false);
+    const key = (e: KeyboardEvent) => {
+      // still the press that jumped: keep it from scrolling on past the line
+      if (held && e.key === 'ArrowDown' && e.repeat) return e.preventDefault();
+      // the ↵ that opened the document is still on its way up
+      if (e.timeStamp < since) return;
+      if (!armed || /^(Meta|Control|Alt|Shift)$/.test(e.key) || e.metaKey || e.ctrlKey) return;
+      if (front()?.pane() !== pane) return;
+      const q = st.current.pos;
+      // still loading: not the first press yet
+      if (st.current.lo && !q) return;
+      armed = false;
+      if (!q || !canArrow.current) return;
+      if (!arrowJumps(e, { busy: arrowTaken(), y: q.y, scrollTop: pane.scrollTop, clientHeight: pane.clientHeight, scrollHeight: pane.scrollHeight })) return;
+      e.preventDefault();
+      held = true;
+      jump();
+      // the next ↓ scrolls this pane, wherever the focus was after opening
+      if (!pane.hasAttribute('tabindex')) pane.tabIndex = -1;
+      pane.style.outline = 'none';
+      pane.focus({ preventScroll: true });
+    };
+    const opts = { passive: true } as const;
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', up);
+    window.addEventListener('pointerdown', down, true);
+    pane.addEventListener('scroll', scrolled, opts);
+    pane.addEventListener('wheel', off, opts);
+    pane.addEventListener('touchmove', off, opts);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('pointerdown', down, true);
+      pane.removeEventListener('scroll', scrolled);
+      pane.removeEventListener('wheel', off);
+      pane.removeEventListener('touchmove', off);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pane, active, item.id]);
+
   /* ---- jump: the line to the reading line, then it pulses */
   function jump() {
     const { pane: p } = st.current;
@@ -315,7 +372,7 @@ function JumpPill({ pane, dir, when, onJump, onClose }: { pane: HTMLElement; dir
   const style = { left: box.left + box.width / 2, ...(dir === 'up' ? { top: box.top + 12 } : { top: box.bottom - 50 }) };
   return createPortal(
     <div className={`lo-pill ${dir}`} style={style}>
-      <button className="lo-go" onClick={onJump} title="Jump to where you left off">
+      <button className="lo-go" onClick={onJump} title="Jump to where you left off (↓ right after opening)">
         <span aria-hidden="true">{dir === 'up' ? '↑' : '↓'}</span> Where you left off <span className="lo-when">{when}</span>
       </button>
       <button className="lo-x" aria-label="Dismiss" title="Dismiss" onClick={onClose}>

@@ -50,6 +50,22 @@ export function findBlock(texts: string[], lo: Pick<LeftOff, 'block' | 'text'>):
 /** a spot within the first screen isn't worth marking: leaving there clears the mark */
 export const nearTop = (scrollTop: number, clientHeight: number) => scrollTop < clientHeight * 0.4;
 
+/** ↓ as the first thing after opening goes to the line only when the line is further down than this (px) */
+const WORTH = 40;
+
+/**
+ * Does this key press jump to the line? Only a plain ↓ that nothing else has used, outside text fields and menus,
+ * while the line is still further down; else the arrow does what it always does.
+ */
+export const arrowJumps = (
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'repeat' | 'defaultPrevented'>,
+  at: { busy: boolean; y: number; scrollTop: number; clientHeight: number; scrollHeight: number },
+) =>
+  e.key === 'ArrowDown' &&
+  !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) &&
+  !at.busy &&
+  Math.min(at.y - at.clientHeight * READ_LINE, at.scrollHeight - at.clientHeight) - at.scrollTop > WORTH;
+
 /** "2 h ago" etc. */
 export function ago(at: number, now = Date.now()) {
   const s = (now - at) / 1000;

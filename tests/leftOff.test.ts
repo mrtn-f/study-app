@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, blockAt, describeLeftOff, findBlock, leftOffShown, nearTop, snippet, withLeftOff, within } from '../src/lib/leftOff';
+import { ago, arrowJumps, blockAt, describeLeftOff, findBlock, leftOffShown, nearTop, snippet, withLeftOff, within } from '../src/lib/leftOff';
 import type { Item } from '../src/types';
 
 describe('where you left off', () => {
@@ -64,5 +64,19 @@ describe('where you left off', () => {
   it('shown unless switched off', () => {
     expect(leftOffShown({})).toBe(true);
     expect(leftOffShown({ 'leftoff.show': '0' })).toBe(false);
+  });
+
+  it('↓ jumps only when plain, free and the line is further down', () => {
+    const key = { key: 'ArrowDown', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false, defaultPrevented: false };
+    const at = { busy: false, y: 3000, scrollTop: 0, clientHeight: 900, scrollHeight: 6000 };
+    expect(arrowJumps(key, at)).toBe(true);
+    for (const k of ['metaKey', 'ctrlKey', 'altKey', 'shiftKey', 'repeat', 'defaultPrevented']) expect(arrowJumps({ ...key, [k]: true }, at)).toBe(false);
+    expect(arrowJumps({ ...key, key: 'ArrowUp' }, at)).toBe(false);
+    expect(arrowJumps(key, { ...at, busy: true })).toBe(false);
+    // already there, or the line is above
+    expect(arrowJumps(key, { ...at, scrollTop: 2700 })).toBe(false);
+    expect(arrowJumps(key, { ...at, scrollTop: 4000 })).toBe(false);
+    // the end of the document: it can't get any closer
+    expect(arrowJumps(key, { ...at, y: 5900, scrollTop: 5100 })).toBe(false);
   });
 });
