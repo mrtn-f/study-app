@@ -28,6 +28,10 @@ export const DEFAULT_REVIEW_PROMPT = `Go through the lecture section by section,
 - Explain what it is for, in simple words.
 - Explain every concept so that someone who knows nothing about the topic understands it. Say what each new word means.
 - Use an analogy where it helps.
+- Add slides as pictures where they show something useful, like a visualization, a graph, a diagram or a photo. Not slides that are only text. Pictures that belong together go into a gallery.
+- Draw a diagram (Mermaid) where a process, a structure or a relation is easier to see than to read.
+- Use the other tools of the editor where they help: tables, code blocks, formulas and quotes.
+Highlight what is important, sparingly: yellow = a key statement, green = the bigger goal of a section, pink = a typical trap. Explain the colours in one line at the top. Start a paragraph with *Background* when it goes beyond the slides.
 Don't drop any information from the lecture: every definition, formula, example and detail has its place.
 At the end, write a summary of the whole lecture, then exercises to apply what was learned, each with its solution.`;
 

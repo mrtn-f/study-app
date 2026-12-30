@@ -141,7 +141,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Highlight sweep | `components/HighlightSweep.tsx` |
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
-| Summaries + exercises written from documents (`Item.made`) | `components/Writer.tsx` (`openWriter`, `WriterHost`), `lib/writer.ts` (pure: numbered places, links, note), `lib/writerJobs.ts`, `lib/modelText.ts` (no links / HTML from the model), `server/claudeWrite.ts`, `styles/writer.css` |
+| Summaries + exercises written from documents (`Item.made`) | `components/Writer.tsx` (`openWriter`, `WriterHost`), `lib/writer.ts` (pure: numbered places, links, note), `lib/writerJobs.ts`, `lib/pdfSheets.ts` (PDF pages as pictures for reviews), `lib/modelText.ts` (no links / HTML from the model), `server/claudeWrite.ts`, `styles/writer.css` |
 | Ask your library | `components/LibraryAsk.tsx` (`openLibraryAsk`), `lib/libraryAsk.ts` (pure: passages, citations, also connector), `lib/libraryJobs.ts`, `server/claudeLibrary.ts`, `styles/libraryAsk.css` |
 | Card from selected text (note / PDF menu, ⌘K); back to the quoted words | `components/CardFromText.tsx`, `lib/textCard.ts` (pure), `lib/textCardDom.ts` (selection, `aimQuote`), `styles/cardText.css` |
 | Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `server/claude.ts` (`askPrompt`, CLI first, else API key in `secrets.json`) |

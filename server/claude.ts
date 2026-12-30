@@ -9,7 +9,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
@@ -82,7 +82,7 @@ function runCli(prompt: string, images: ClaudeImage[] = [], limit = TIMEOUT_MS):
   // images: written to a private temp folder that Claude may only Read from
   let dir = '';
   if (images.length) {
-    dir = mkdtempSync(join(tmpdir(), 'mystudy-ctx-'));
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'mystudy-ctx-')));
     const paths = images.map((im, i) => {
       const ext = (im.mime.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'png';
       const p = join(dir, `context-${i + 1}.${ext}`);
@@ -91,10 +91,12 @@ function runCli(prompt: string, images: ClaudeImage[] = [], limit = TIMEOUT_MS):
     });
     prompt += `\n\nThe user also attached these images as context — look at each with the Read tool:\n${paths.map((p) => `- ${p}`).join('\n')}`;
   }
-  const tools = images.length ? ['--tools', 'Read', '--allowedTools', 'Read', '--add-dir', dir] : ['--tools', ''];
+  const tools = images.length ? ['--tools', 'Read', '--allowedTools', `Read(/${dir}/**)`] : ['--tools', ''];
   return new Promise<string>((resolve, reject) => {
     const p = spawn(CLAUDE_BIN, ['-p', '--output-format', 'json', '--model', CLI_MODEL, ...tools, '--permission-mode', 'dontAsk'], {
       stdio: ['pipe', 'pipe', 'pipe'],
+      // the pictures' folder is all it can read: documents could ask for other files
+      ...(dir && { cwd: dir }),
     });
     let out = '';
     let err = '';

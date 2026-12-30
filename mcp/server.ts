@@ -275,7 +275,8 @@ in with its links; in the app: the share button of a document, or several files 
 
 Study projects (Home, New project): one per course, on a Library folder, with its lectures and exercises in order. Dates
 follow courses of MyCalendar's uni tab or are typed in. For each lecture with documents the open Mac app has Claude write
-what the project asks for (review, cards, quiz, exercises, summary); a lecture review follows the project's own prompt. Don't
+what the project asks for (review, cards, quiz, exercises, summary); a lecture review follows the project's own prompt and
+has slides as pictures, diagrams and highlights (yellow = key statement, green = goal of a section, pink = typical trap; the first line explains them). Don't
 write those yourself while project_plan says they are waiting. A lecture is worked through once it was read and all its cards were
 seen. Catch-up mode spreads everything open until a day. project_plan shows the projects, today, the week and what is due;
 project_set makes or changes one; project_lecture adds documents, tasks, ticks a lecture or asks for one text again.

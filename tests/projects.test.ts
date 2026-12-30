@@ -171,7 +171,7 @@ describe('written by itself', () => {
     expect(w({}).title).toBe('Review: Lecture 1');
   });
   it('has a default prompt that covers every point', () => {
-    for (const w of [/section by section/, /main goal/, /what it is for/, /simple words/, /knows nothing about the topic/, /analogy/, /Don't drop any information/, /summary of the whole lecture/, /exercises/]) expect(DEFAULT_REVIEW_PROMPT).toMatch(w);
+    for (const w of [/section by section/, /main goal/, /what it is for/, /simple words/, /knows nothing about the topic/, /analogy/, /Don't drop any information/, /summary of the whole lecture/, /exercises/, /slides as pictures/, /gallery/, /Mermaid/, /yellow = .*green = .*pink = /, /\*Background\*/]) expect(DEFAULT_REVIEW_PROMPT).toMatch(w);
     const p = writePrompt({ kind: 'review', material: '<document>[src 1] Mean</document>', extra: DEFAULT_REVIEW_PROMPT });
     expect(p.prompt).toContain(DEFAULT_REVIEW_PROMPT);
     expect(p.prompt).toContain('[src 1] Mean');
