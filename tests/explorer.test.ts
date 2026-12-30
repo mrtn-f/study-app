@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Card, type Dataset, type Deck, type Item } from '../src/types';
-import { binEntries, copyEntries, isUntouchedNew, moveEntries, renameEntry, setsStay, trail, uniqueName } from '../src/lib/explorer';
+import { binEntries, copyEntries, isUntouchedNew, moveEntries, renameEntry, setsStay, startFolder, trail, uniqueName } from '../src/lib/explorer';
 import { restoreOf } from '../src/lib/bin';
 import { fileIdsOf } from '../src/lib/files';
 import { addPaper, defaultPaper, paperOf, removePaper, setDefaultPaper, sheetOf, validPaper, withPaper } from '../src/lib/papers';
@@ -146,5 +146,15 @@ describe('flashcard sets and folders', () => {
     const old = { id: 'bin1', kind: 'folder' as const, title: 'B', deletedAt: 1, folders: [d.folders.find((f) => f.id === 'b')!], items: [], decks: [d.decks[0]], cards: [d.cards[0]] };
     const now = { ...d, folders: d.folders.filter((f) => f.id !== 'b'), decks: [d.decks[1]], cards: [d.cards[1]], bin: [old] };
     expect(restoreOf(now, 'bin1').decks.map((k) => [k.id, k.folderId])).toEqual([['k2', null], ['k1', 'b']]);
+  });
+});
+
+describe('the folder the explorer opens in', () => {
+  it('is the last one, and the top once that is gone or not in the Library', () => {
+    expect(startFolder(lib(), 'b')).toBe('b');
+    expect(startFolder(lib(), 'gone')).toBeNull();
+    expect(startFolder(lib(), 'n')).toBeNull();
+    expect(startFolder(lib(), '')).toBeNull();
+    expect(startFolder(lib(), undefined)).toBeNull();
   });
 });

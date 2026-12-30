@@ -12,7 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { uid } from './lib/ids';
 import { useStore } from './store';
 import { isUntouchedNew } from './lib/explorer';
-import { placeAt } from './lib/tabOrder';
+import { placeAt, swapTab } from './lib/tabOrder';
 import { windowUiAfter, withoutUi } from './lib/windowUi';
 
 export type TabKind = 'item' | 'review' | 'quiz' | 'deck' | 'home' | 'files';
@@ -160,6 +160,8 @@ interface WorkspaceApi {
   /** open into a specific group (drag a file from the navigator onto a window) */
   openAt: (tab: Omit<Tab, 'id'>, groupId: string, zone: Zone) => void;
   close: (tabId: string) => void;
+  /** the back arrow: close what a tab shows, the Library start page takes its place */
+  back: (tabId: string) => void;
   activate: (groupId: string, tabId: string) => void;
   focusGroup: (groupId: string) => void;
   /** drag & drop: move a tab onto a group (center = into it, edges = split) */
@@ -292,11 +294,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const close = useCallback(
+  /** what has to happen to the data when a tab stops showing its file */
+  const left = useCallback(
     (tabId: string) => {
       const tabs = allGroups(wsRef.current).flatMap((g) => g.tabs);
       const tab = tabs.find((t) => t.id === tabId);
-      setWs((s) => removeTab(s, tabId));
       // a file made with "+ File" and closed untouched (no name, nothing written) is simply removed
       if (tab?.kind === 'item' && !tabs.some((t) => t.id !== tabId && t.kind === 'item' && t.ref === tab.ref))
         update((d) => {
@@ -305,6 +307,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         });
     },
     [update],
+  );
+  const close = useCallback(
+    (tabId: string) => {
+      left(tabId);
+      setWs((s) => removeTab(s, tabId));
+    },
+    [left],
+  );
+  const back = useCallback(
+    (tabId: string) => {
+      left(tabId);
+      setWs((s) => {
+        const hit = findTab(s, tabId);
+        if (!hit) return s;
+        const home: Tab = { id: uid('t'), kind: 'home', ref: '' };
+        return { ...withGroup(s, hit.group.id, (g) => ({ ...g, tabs: swapTab(g.tabs, tabId, home), active: home.id })), focus: hit.group.id };
+      });
+    },
+    [left],
   );
   const activate = useCallback(
     (groupId: string, tabId: string) => setWs((s) => ({ ...withGroup(s, groupId, (g) => ({ ...g, active: tabId })), focus: groupId })),
@@ -456,8 +477,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const followUi = useCallback((key: string) => setWs((s) => allGroups(s).reduce((x, g) => withGroup(x, g.id, (y) => ({ ...y, ui: withoutUi(y.ui, key) })), s)), []);
 
   const value = useMemo(
-    () => ({ ws, open, openAt, close, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi }),
-    [ws, open, openAt, close, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi],
+    () => ({ ws, open, openAt, close, back, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi }),
+    [ws, open, openAt, close, back, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

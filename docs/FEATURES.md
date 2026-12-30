@@ -462,15 +462,18 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   shared with the connector's `library_organize`): one bar: breadcrumb (drop target), search in the middle, sort, view
   and one + (page, notebook, folder, import) at the right; list / icons / previews (`ui['fx.view']`, `fx.sort`; `FileShapes.tsx`, `styles/shapes.css`: folders in
   their colour, sheets with the file's kind; in the previews first pages in their own shape and folders with up to three pages sticking out). One click
-  opens a folder (⌘-click / right-click selects it), a double-click a file. The folder shown is component state, so
-  leaving the Library returns it to the top. The file window has a faint dashed outline (accent while dragging onto it).
+  opens a folder (⌘-click / right-click selects it), a double-click a file. The last folder is kept
+  (`ui['fx.folder']`, per device): coming back to the Library or opening a new tab starts there; a folder that is gone
+  means the top. Two explorers open side by side still move on their own. The file window has a faint dashed outline (accent while dragging onto it).
   Search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V, ⌘D duplicate ("… copy" names), drag
   onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after asking. Files from the computer dropped
   on it are imported into that folder.
 - **Favourites**: the star top right of a file or folder (`starred` on `Item` / `Folder`, `setStar`; synced; copies are
   not starred) lists it in the collapsible Favourites section above the files (`ui['fx.favs']`), from any folder. It also
   stays where it is. Connector: `library_organize` star / unstar.
-- **Start page in tabs**: left of a window's tabs the home button shows the Library start page over them
+- **Start page in tabs**: the back arrow at the far left of a window's tab bar closes what the front tab shows and puts
+  the start page in its place (`back` in workspace.tsx; greyed on the start page; ⌘K "Back to the Library start page").
+  Beside it the home button shows the Library start page over them
   (`Group.active === HOME`), "+" after them opens it as a new tab (kind `home`), and Split right / down opens a new half
   with just the file explorer (kind `files`). What is opened while a `home` / `files` tab is in front takes its place.
   ⌘K: "Library start page", "New tab in the Library".

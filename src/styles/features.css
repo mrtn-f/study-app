@@ -784,7 +784,8 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .wm-content > .lib-home { padding: 26px 26px 30px !important; border-radius: 0; }
 .lib-picker > .fx { margin-top: 0; }
 .wm-home.on { color: var(--text); background: var(--btn-bg); }
-.wm-home { flex: none; }
+.wm-home, .wm-back { flex: none; }
+.wm-back:disabled { opacity: 0.35; pointer-events: none; }
 .wm-new { flex: none; }
 
 /* "+ File" chooser (NewFileMenu.tsx) */

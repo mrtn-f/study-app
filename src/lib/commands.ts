@@ -14,7 +14,7 @@ import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
 import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
-import type { useWorkspace, Group, Node as WsNode } from '../workspace';
+import { allGroups, type useWorkspace, type Group, type Node as WsNode } from '../workspace';
 import { openExport } from '../components/openExport';
 import { showBacklinks } from '../components/Backlinks';
 import { backlinksOf } from './backlinks';
@@ -135,6 +135,14 @@ const focusedItem = (c: ActionCtx): string | undefined => {
     return find(n.a) ?? find(n.b);
   };
   return [ws.root, ...ws.floats.map((f) => f.group)].map(find).find(Boolean);
+};
+
+/** the tab in front of the focused window, if it shows something the back arrow can close */
+const fileTab = (c: ActionCtx): string | undefined => {
+  const { ws } = c.ws;
+  const g = allGroups(ws).find((x) => x.id === ws.focus);
+  const t = g?.tabs.find((x) => x.id === g.active);
+  return t && t.kind !== 'home' && t.kind !== 'files' ? t.id : undefined;
 };
 
 /** the tab in front of the focused window and where "one to the left / right" is, if it can move there */
@@ -739,6 +747,15 @@ export const ACTIONS: Action[] = [
       c.nav.go('library');
       c.ws.showHome();
     },
+  },
+  {
+    id: 'library-back',
+    title: 'Back to the Library start page',
+    hint: 'Closes the file in the current tab; the back arrow left of the tabs does the same',
+    icon: 'arrowLeft',
+    keywords: 'back close file leave start home tab',
+    when: (c) => c.nav.page === 'library' && !!fileTab(c),
+    run: (c) => c.ws.back(fileTab(c)!),
   },
   ...([-1, 1] as const).map((dir): Action => ({
     id: dir < 0 ? 'tab-move-left' : 'tab-move-right',

@@ -6,7 +6,7 @@
  *   reaches to the end of the page and scrolls inside. Design B shows names only, with fat words for the file's kind.
  * - Browse: breadcrumb (every crumb is a drop target), ⌘↑ / the back arrow goes up, one click opens a folder,
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
- *   are in is forgotten when you leave: the explorer always starts at the top.
+ *   were in last is kept: coming back to the Library (or a new tab) opens there (`ui['fx.folder']`).
  * - Favourites: the star on a file or folder lists it in the collapsible section above the others.
  * - Views: list (Name / Kind / Modified, click a column to sort; size only in the sort menu), icons (folders and sheets), previews (first pages;
  *   folders with their pages sticking out): FileShapes.tsx
@@ -29,7 +29,7 @@ import { restore } from '../lib/bin';
 import { itemDetail } from '../lib/derived';
 import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
-import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked } from '../lib/explorer';
+import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder } from '../lib/explorer';
 import { Icon, itemIcon } from './Icon';
 import { KindWord } from './KindWord';
 import { ITEM_MIME } from './WindowManager';
@@ -119,12 +119,14 @@ export function FileExplorer() {
   const box = useRef<HTMLDivElement>(null);
   const view = (VIEWS.some((v) => v.id === ui['fx.view']) ? ui['fx.view'] : 'list') as BinView;
   const sort = (SORTS.some((s) => s.id === ui['fx.sort']) ? ui['fx.sort'] : 'name') as Sort;
-  const [at, setAt] = useState<string | null>(null);
-  const folderId = at && data.folders.some((f) => f.id === at && inLibrary(f)) ? at : null;
+  // each explorer moves on its own; a new one opens where the last move ended (`ui['fx.folder']`)
+  const [at, setAt] = useState<string | null>(() => ui['fx.folder'] || null);
+  const folderId = startFolder(data, at);
   /** the last click opened a folder: a second click of the same double-click must not act on what is now under it */
   const wentIn = useRef(false);
   const go = (id: string | null) => {
     setAt(id);
+    setUi('fx.folder', id ?? '');
     setSel(new Set());
     setQ('');
   };
