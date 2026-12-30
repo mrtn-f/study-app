@@ -23,7 +23,7 @@ export function dropDock(from: Dock, x: number, y: number, vx: number, vy: numbe
 }
 
 /** a flick: faster than this when the finger lifts (px per ms) */
-const FLICK = 0.35;
+const FLICK = 0.2;
 /**
  * The edge a flicked bar flies on to, null when it was moved slowly (then `nearestDock`). `from` = the edge it came from.
  * Away from that edge wins as soon as the finger went that way at all clearly, so a short swipe from the top towards the

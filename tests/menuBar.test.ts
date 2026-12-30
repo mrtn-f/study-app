@@ -13,6 +13,7 @@ describe('the iPad’s menu bar', () => {
   it('flies on in the direction it was flicked', () => {
     // a short swipe from the top towards the bottom right gets it out of the way
     expect(flickDock('top', 0.9, 0.8)).toBe('bottom');
+    expect(flickDock('top', 0.2, 0.17)).toBe('bottom'); // a lazy swipe too
     expect(flickDock('top', 1.2, 0.1)).toBe('right');
     expect(flickDock('top', -1.2, 0.1)).toBe('left');
     expect(flickDock('bottom', 0.2, -1)).toBe('top');
