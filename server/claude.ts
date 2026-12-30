@@ -78,7 +78,7 @@ export interface ClaudeImage {
   data: string;
 }
 
-function runCli(prompt: string, images: ClaudeImage[] = []): Promise<string> {
+function runCli(prompt: string, images: ClaudeImage[] = [], limit = TIMEOUT_MS): Promise<string> {
   // images: written to a private temp folder that Claude may only Read from
   let dir = '';
   if (images.length) {
@@ -101,7 +101,7 @@ function runCli(prompt: string, images: ClaudeImage[] = []): Promise<string> {
     const t = setTimeout(() => {
       p.kill('SIGTERM');
       reject(new Error('Claude took too long (6 min) — try a smaller file.'));
-    }, TIMEOUT_MS);
+    }, limit);
     p.stdout.on('data', (c) => (out += c));
     p.stderr.on('data', (c) => (err += c));
     p.on('error', (e) => {
@@ -151,10 +151,10 @@ async function runApi(system: string, prompt: string, images: ClaudeImage[] = []
   return msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
 }
 
-export async function askClaude(system: string, prompt: string, images: ClaudeImage[] = []): Promise<string> {
+export async function askClaude(system: string, prompt: string, images: ClaudeImage[] = [], limit?: number): Promise<string> {
   const st = await claudeStatus();
   if (!st.available) throw new Error(st.reason);
-  if (st.via === 'cli') return runCli(`${system}\n\n${prompt}`, images);
+  if (st.via === 'cli') return runCli(`${system}\n\n${prompt}`, images, limit);
   return runApi(system, prompt, images);
 }
 
@@ -174,6 +174,8 @@ export interface TailorRequest {
   sourceTitle?: string;
   /** that note's headings, so links point at real sections */
   sourceHeadings?: string[];
+  /** the text is a PDF: [page 3] stands before every page */
+  pages?: boolean;
   language?: string;
   extra?: string;
 }
@@ -192,7 +194,8 @@ ${CARD_FORMAT_GUIDE}`;
     asks.push('Turn cards with one short, clear answer into MC cards (3–4 options, plausible distractors taken from the same topic; keep the original answer as the correct option). Keep cards with long answers as Q cards.');
   if (r.gaps) asks.push('Turn definitions and fact sentences into GAP cards where a key term can be blanked ({{term}}, with a |hint where the gap would be ambiguous).');
   if (r.generate) asks.push('If the input is notes or a lecture text rather than cards, write a good set of cards covering its key ideas (aim for 1 card per important fact, mix Q, MC, GAP and TF).');
-  if (r.sourceTitle) {
+  if (r.sourceTitle && r.pages) asks.push(`Set "source: ${r.sourceTitle}" in the front matter and add "@source [[#p3]]" to each card, with the number of the [page N] that explains the answer.`);
+  else if (r.sourceTitle) {
     asks.push(
       `Set "source: ${r.sourceTitle}" in the front matter and add "@source [[#Section]]" to each card, naming the section that explains the answer.` +
         (r.sourceHeadings?.length ? ` Use exactly these section names: ${r.sourceHeadings.slice(0, 200).join(' | ')}` : ''),

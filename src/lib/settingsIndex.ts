@@ -5,7 +5,7 @@
  * the page, add it here too (tests/settingsIndex.test.ts checks the ids are unique and every entry has a known section).
  */
 
-export type SettingsCat = 'look' | 'notes' | 'cards' | 'shortcuts' | 'claude' | 'connections' | 'data';
+export type SettingsCat = 'look' | 'notes' | 'cards' | 'shortcuts' | 'claude' | 'calendar' | 'connections' | 'data';
 
 export interface SettingsCatDef {
   id: SettingsCat;
@@ -20,7 +20,8 @@ export const SETTINGS_CATS: SettingsCatDef[] = [
   { id: 'cards', label: 'Flashcards', icon: 'cards', blurb: 'Review options moved to the Flashcards page' },
   { id: 'shortcuts', label: 'Shortcuts', icon: 'sliders', blurb: 'Favourite actions and page keys' },
   { id: 'claude', label: 'Claude', icon: 'sparkle', blurb: 'Deck Tailor and the connector' },
-  { id: 'connections', label: 'Sync and calendar', icon: 'calendar', blurb: 'Azure sync and MyCalendar' },
+  { id: 'calendar', label: 'MyCalendar', icon: 'calendar', blurb: 'Uni tasks, habits, timetable, exams and focus time' },
+  { id: 'connections', label: 'Sync', icon: 'loop', blurb: 'Azure sync with your other devices' },
   { id: 'data', label: 'Data and backups', icon: 'download', blurb: 'Backups, Bin, demo mode, data folder' },
 ];
 
@@ -44,7 +45,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'claude', cat: 'claude', label: 'Claude (Deck Tailor)' },
   { id: 'connector', cat: 'claude', label: 'Claude connector' },
   { id: 'sync', cat: 'connections', label: 'Sync' },
-  { id: 'mycalendar', cat: 'connections', label: 'MyCalendar' },
+  { id: 'mycalendar', cat: 'calendar', label: 'MyCalendar' },
   { id: 'backups', cat: 'data', label: 'Backups and Bin' },
   { id: 'demo', cat: 'data', label: 'Demo mode' },
   { id: 'data', cat: 'data', label: 'Data' },
@@ -101,10 +102,13 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'sync-url', section: 'sync', label: 'Backend address', keywords: 'azure function url address server' },
   { id: 'sync-key', section: 'sync', label: 'Access key', keywords: 'azure token key secret' },
   { id: 'reminder', native: true, section: 'flashcards', label: 'Daily reminder', hint: 'iPhone and iPad', keywords: 'notification remind time cards due widget home screen' },
-  { id: 'focus-calendar', section: 'mycalendar', label: 'Write focus time to MyCalendar', keywords: 'focus timer pomodoro appointment calendar study time' },
+  { id: 'focus-calendar', section: 'mycalendar', label: 'Focus time', hint: 'Write finished rounds to MyCalendar as appointments', keywords: 'focus timer pomodoro appointment calendar study time write' },
   { id: 'focus-sound', section: 'focus', label: 'Sound at the end of a round', keywords: 'focus timer pomodoro chime bell mute quiet' },
-  { id: 'calendar-habit', section: 'mycalendar', label: 'Tick a habit when you have studied', keywords: 'mycalendar calendar habit appointments today reviews done' },
-  { id: 'habit-counts', section: 'mycalendar', label: 'The habit counts', keywords: 'habit streak studied anything every due card quiz focus lecture read' },
+  { id: 'calendar-link', section: 'mycalendar', label: 'Link to MyCalendar', hint: 'Everything on or off, and the setup step by step', keywords: 'mycalendar calendar connect connection setup wizard step on off' },
+  { id: 'calendar-uni', section: 'mycalendar', label: 'Uni tasks', hint: 'Check them off when a document is reviewed or a lecture worked through', keywords: 'mycalendar uni tasks tick rework lecture reviewed' },
+  { id: 'calendar-habit', section: 'mycalendar', label: 'Habits', hint: 'Tick a habit when you have studied: due cards, one set, a project, anything', keywords: 'mycalendar habit counts streak studied anything every due card deck set project quiz focus read done tick' },
+  { id: 'calendar-dates', section: 'mycalendar', label: 'Lectures and appointments', hint: 'Projects follow the uni timetable, today on Home', keywords: 'mycalendar courses timetable appointments today lectures exercises schedule' },
+  { id: 'calendar-exams', section: 'mycalendar', label: 'Exams', hint: 'Taken from MyCalendar for projects and exam plans', keywords: 'mycalendar exam klausur test date' },
   { id: 'backup-remind', section: 'backups', label: 'Monthly backup reminder', keywords: 'backup nudge reminder month' },
   { id: 'backup-now', section: 'backups', label: 'Back up now', keywords: 'backup copy drive volume export' },
   { id: 'backup-restore', section: 'backups', label: 'Restore from a backup', keywords: 'restore backup recover' },

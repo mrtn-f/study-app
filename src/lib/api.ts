@@ -82,6 +82,8 @@ export function useFileUrl(fileId: string | undefined, mime?: string): string {
 
 export interface CalendarToday {
   connected: boolean;
+  /** it is there, but turned off in Settings → MyCalendar */
+  off?: boolean;
   reason?: string;
   events: { id: string; title: string; start: number; end: number; allDay: boolean; location?: string; uni?: boolean }[];
   habits: { id: string; name: string; emoji?: string; done: boolean }[];

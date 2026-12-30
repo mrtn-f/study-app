@@ -1,7 +1,7 @@
 /*
  * Settings, in categories (lib/settingsIndex.ts: menu + search): the design (layout: A Rail · B Bold · C
  * Ribbed Glass), the Home page (lib/home.ts) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
- * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the MyCalendar habit, backups.
+ * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the link to MyCalendar (components/CalendarSetup.tsx), backups.
  */
 import { LEFT_OFF_KEY, leftOffShown } from '../lib/leftOff';
 import { LogoSettings } from '../components/AppLogo';
@@ -20,7 +20,6 @@ import { useWorkspace } from '../workspace';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
 import { FOCUS_SOUND } from '../components/FocusTimer';
-import { useCalendarToday } from '../lib/useCalendar';
 import { useNav } from '../nav';
 import { useUi } from '../store';
 import { connectionCode, connectWithCode, downloadAllFiles, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
@@ -44,6 +43,7 @@ import { Icon } from '../components/Icon';
 import { NotesPrefsRows } from '../components/notes/NotesPrefs';
 import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, searchSettings, sectionOf, takeSettingsTarget, type SettingsCat } from '../lib/settingsIndex';
+import { CalendarSettings } from '../components/CalendarSetup';
 import { AUTO_EXCERPT, DOCK_OFF, PINCH_FOLD, THREADS } from '../lib/pdfBus';
 
 const DESIGNS: { id: Design; name: string; letter: string; desc: string }[] = [
@@ -385,69 +385,6 @@ function ReminderRow() {
         <button role="switch" aria-checked={on} className={`switch ${on ? 'on' : ''}`} aria-label="Daily reminder" onClick={() => setUi(REMINDER.on, on ? '' : '1')} />
       </div>
     </div>
-  );
-}
-
-function CalendarSettings() {
-  const { data, update } = useStore();
-  const cal = useCalendarToday();
-  return (
-    <section className="set-group" data-sid="mycalendar">
-      <h2>MyCalendar</h2>
-      <p className="muted">
-        {cal === null
-          ? 'Looking for MyCalendar…'
-          : cal.connected
-            ? 'Connected: today’s appointments show on Home.'
-            : 'MyCalendar’s data file was not found on this Mac (set MYCALENDAR_DATA_FILE if it lives elsewhere).'}
-      </p>
-      <div className="set-row" data-sid="calendar-habit">
-        <div>
-          <b>Tick a habit when you have studied</b>
-          <p className="muted">MyStudy marks this habit as done for today in MyCalendar.</p>
-        </div>
-        <select
-          value={data.settings.reviewHabitId ?? ''}
-          onChange={(e) => update((d) => ({ ...d, settings: { ...d.settings, reviewHabitId: e.target.value } }))}
-          disabled={!cal?.connected}
-          aria-label="Habit to tick"
-        >
-          <option value="">— none —</option>
-          {cal?.habits.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.emoji ? `${h.emoji} ` : ''}
-              {h.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="set-row" data-sid="habit-counts">
-        <div>
-          <b>The habit counts</b>
-        </div>
-        <div className="seg-pick" role="radiogroup" aria-label="The habit counts">
-          {([['cards', 'When every due card is done'], ['any', 'When I studied anything']] as const).map(([v, label]) => (
-            <button key={v} role="radio" aria-checked={(data.settings.habitCounts ?? 'cards') === v} className={(data.settings.habitCounts ?? 'cards') === v ? 'on' : ''} onClick={() => update((d) => ({ ...d, settings: { ...d.settings, habitCounts: v } }))} title={v === 'any' ? 'Due cards done, a finished quiz, a lecture marked read or a focus round' : undefined}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="set-row" data-sid="focus-calendar">
-        <div>
-          <b>Write focus time to MyCalendar</b>
-          <p className="muted">Each finished round of the focus timer becomes an appointment.</p>
-        </div>
-        <button
-          role="switch"
-          aria-checked={data.settings.focusToCalendar !== false}
-          aria-label="Write focus time to MyCalendar"
-          className={`switch ${data.settings.focusToCalendar !== false ? 'on' : ''}`}
-          disabled={!cal?.connected}
-          onClick={() => update((d) => ({ ...d, settings: { ...d.settings, focusToCalendar: d.settings.focusToCalendar === false } }))}
-        />
-      </div>
-    </section>
   );
 }
 
@@ -1226,11 +1163,11 @@ function NoteSettings() {
 /** Settings → Design: which Home (lib/home.ts), each shown as it really looks with your own things and theme */
 function HomeRow() {
   const { data, update } = useStore();
-  const now = homeStyle(data.settings);
+  const now = homeStyle(data.settings, data.projects);
   return (
     <div className="set-block" data-sid="start-page">
       <b>Home</b>
-      <p className="muted">Works in every design. Until you pick another one, Home follows the design.</p>
+      <p className="muted">Works in every design. Until you pick one, Home shows your term as soon as you have a study project, else it follows the design.</p>
       <div className="home-picker" role="radiogroup" aria-label="Home">
         {HOMES.map((h) => (
           <div key={h.id} className={`home-opt ${now === h.id ? 'on' : ''}`}>
@@ -1239,7 +1176,7 @@ function HomeRow() {
               {h.letter} · {h.name}
             </b>
             <span className="muted">{h.desc}</span>
-            <button role="radio" aria-checked={now === h.id} aria-label={`${h.name}. ${h.desc}`} onClick={() => update((d) => ({ ...d, settings: withHome(d.settings, h.id) }))} />
+            <button role="radio" aria-checked={now === h.id} aria-label={`${h.name}. ${h.desc}`} onClick={() => update((d) => ({ ...d, settings: withHome(d.settings, h.id, d.projects) }))} />
           </div>
         ))}
       </div>

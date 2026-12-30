@@ -1,28 +1,34 @@
 /*
- * Home (pages/Home.tsx): three pages, each made for one design but usable in all of them (Settings → Design → Home).
- * Until one is picked, Home follows the design. Per device, like the design itself. Pure (tests/home.test.ts).
+ * Home (pages/Home.tsx): three pages, each made for one design but usable in all of them, and D for study projects
+ * (Settings → Design → Home). Until one is picked, Home is D as soon as there is a project, else it follows the design. Per device, like the design itself. Pure (tests/home.test.ts).
  */
 import type { Dataset, Design, Item, Settings } from '../types';
 import type { CalendarToday } from './api';
 import { isNote, sortPinned } from './notes';
 
-export type HomeStyle = 'panels' | 'number' | 'timeline';
+export type HomeStyle = 'panels' | 'number' | 'timeline' | 'projects';
 
 /** ui key; '' or unset = the design's own page */
 export const HOME_STYLE = 'home.style';
 
-export const HOMES: { id: HomeStyle; letter: string; name: string; desc: string; design: Design }[] = [
+/** ui keys of D: the line by 'time' or by 'sessions', its plan for 'today' or the 'week' */
+export const TERM_VIEW = 'home.term';
+export const TERM_DAYS = 'home.days';
+
+export const HOMES: { id: HomeStyle; letter: string; name: string; desc: string; design?: Design }[] = [
   { id: 'panels', letter: 'A', name: 'Panels', desc: 'Your last pages, big. Below: cards due, pinned notes, up next.', design: 'dusk' },
   { id: 'number', letter: 'B', name: 'Big number', desc: 'How many cards are due, printed large, beside your day.', design: 'bold' },
   { id: 'timeline', letter: 'C', name: 'Day line', desc: 'Your day as a line across the page, then your last pages.', design: 'ribbed' },
+  { id: 'projects', letter: 'D', name: 'Your term', desc: 'Every project’s lectures on one line, today’s plan, and what is due.' },
 ];
 
 export const ownHome = (design: Design): HomeStyle => HOMES.find((h) => h.design === design)?.id ?? 'panels';
-export function homeStyle(s: Pick<Settings, 'design' | 'ui'>): HomeStyle {
-  return HOMES.find((h) => h.id === s.ui[HOME_STYLE])?.id ?? ownHome(s.design);
+const unpicked = (design: Design, projects?: unknown[]): HomeStyle => (projects?.length ? 'projects' : ownHome(design));
+export function homeStyle(s: Pick<Settings, 'design' | 'ui'>, projects?: unknown[]): HomeStyle {
+  return HOMES.find((h) => h.id === s.ui[HOME_STYLE])?.id ?? unpicked(s.design, projects);
 }
-/** pick a Home; the design's own one goes back to following the design */
-export const withHome = (s: Settings, id: HomeStyle): Settings => ({ ...s, ui: { ...s.ui, [HOME_STYLE]: id === ownHome(s.design) ? '' : id } });
+/** pick a Home; the one that would be shown anyway goes back to being unpicked */
+export const withHome = (s: Settings, id: HomeStyle, projects?: unknown[]): Settings => ({ ...s, ui: { ...s.ui, [HOME_STYLE]: id === unpicked(s.design, projects) ? '' : id } });
 
 /** the notes on Home: the pinned ones, or the latest when nothing is pinned */
 export function homeNotes(d: Dataset, max: number): { pinned: boolean; notes: Item[] } {

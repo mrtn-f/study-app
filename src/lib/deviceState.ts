@@ -5,7 +5,7 @@
  * review logs, quizzes and results, comments, the Bin, `newPerDay`, notebook papers (custom papers are files).
  * Per device = the interface: design, colour theme, start page style and everything in `settings.ui` (collapsed
  * sidebars and collections, open sections, views and sorting, the outline / comment panels, the iPad tab bar,
- * logo, highlight style, shortcuts …) plus the MyCalendar habit (MyCalendar only exists on the Mac). Open tabs and
+ * logo, highlight style, shortcuts …) plus everything about the MyCalendar link (MyCalendar only exists on the Mac). Open tabs and
  * windows live in localStorage and never reach the data file at all.
  *
  * New `ui` keys are per device automatically. A `ui` key that should follow you to every device goes in SHARED_UI.
@@ -16,7 +16,7 @@ import { sameJson } from './patch';
 type Doc = Record<string, unknown> & { settings?: Record<string, unknown> & { ui?: Record<string, string> } };
 
 /** top-level settings fields that belong to the device */
-export const DEVICE_SETTINGS = ['design', 'theme', 'startStyle', 'reviewHabitId', 'focusToCalendar', 'habitCounts'] as const;
+export const DEVICE_SETTINGS = ['design', 'theme', 'startStyle', 'reviewHabitId', 'focusToCalendar', 'habitCounts', 'habitLinks', 'calendarLink', 'calendarUni', 'calendarToday', 'calendarExams', 'calendarCourses', 'calendarUniTick'] as const;
 /** `settings.ui` keys that do sync (everything else in `ui` stays on the device) */
 export const SHARED_UI: readonly string[] = [];
 

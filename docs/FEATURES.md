@@ -853,12 +853,44 @@ arrives. A failed one keeps its reason and "Try again". Without sync the device 
 
 ## MyCalendar link
 
-`server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`) for today's appointments and habits
-on the start page. Written: the habit picked in Settings, uni tasks of reviewed files, finished focus rounds (below).
-- **The habit** (`lib/habit.ts` decides, `components/HabitTick.tsx` is the only place that ticks): Settings → MyCalendar →
-  "The habit counts": when every due card is done (default) or when anything was studied that day (that, a finished quiz, a
-  lecture marked read, a focus round). Only on the Mac, also for studying that synced from the iPad / iPhone, today only,
-  never in demo mode, once a day (unticked in MyCalendar, it stays open).
+Settings → **MyCalendar** (its own tab, `components/CalendarSetup.tsx`): what is linked now, one row per part with
+"Change", and **Set up step by step** (also ⌘K "Set up MyCalendar"): slides (`components/Slides.tsx`), one part each: link
+on / off → uni tasks → habits → lectures and appointments → exams → focus time → what is linked. Every answer is saved at once.
+`server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`); written are only the linked habits,
+linked uni tasks and focus rounds. What is off is neither read nor written (`linkOn`). All settings live in `Settings`
+(`calendarLink`, `calendarUni`, `calendarUniTick`, `habitLinks`, `calendarCourses`, `calendarToday`, `calendarExams`, `focusToCalendar`).
+- **Habits** (`lib/habit.ts` decides, `components/HabitTick.tsx` is the only place that ticks): several, each with its own
+  rule: every due card is done, one card set is done, anything was studied, everything planned for today in all projects, or
+  in one project. An older single habit is taken over. Only on the Mac, also for studying that synced from the iPad / iPhone,
+  today only, never in demo mode, once a day (unticked in MyCalendar, it stays open).
+- **Uni tasks**: ticked when a document is marked reviewed and when a project's lecture is worked through (or only the first).
+
+## Study projects
+
+One project per course (`Dataset.projects`; pure rules in `lib/projects.ts`, tested in `tests/projects.test.ts`). It sits on a
+Library folder and has **sessions** (lectures and exercises) with a day, documents and tasks.
+- **New project** (Home, ⌘K; `components/ProjectWizard.tsx`): one slide per action: name + colour, folder, courses of
+  MyCalendar's uni tab, own dates (once or weekly, with tasks), documents, what Claude writes, prompt for the reviews, what
+  Claude should know, exam, catch-up day, overview. Next is the main button, Skip the second one. The same slides change a project.
+- **Dates** follow MyCalendar (`followDates`, on start, focus and every 10 minutes, this term only): a moved lecture keeps its
+  things, a cancelled empty one goes, one with documents stays, nothing is thrown away when a course is gone there.
+- **Documents** go to the lecture whose number is in their name, else to the next empty one that was held (`placeDocs`). PDFs
+  put into the project's folder in any way join by themselves (`settle`), sheets go to "Exercises". Removing a lecture leaves
+  its documents in the Library. An **empty lecture** asks for its slides when it is clicked.
+- **Written by itself**: lecture review, cards, quiz, exercises, summary, as chosen. They wait in `Dataset.wishes` with fixed
+  ids (`pj_<session>_<make>`), so each is written once, on the Mac, one after the other, also after a restart or when the
+  slides were added on the iPad. `ProjectSession.asked` keeps them from being written again. Failed ones show on the project
+  page with "Try again"; a single text is written again from the lecture page. Cards link to the slide's page.
+- **Review prompt**: `DEFAULT_REVIEW_PROMPT` unless the project has its own.
+- **Worked through** = read and every card seen once, or ticked by hand. **Behind** = held and not worked through.
+- **Plan** (`lib/projectPlan.ts`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. In
+  **catch-up mode** everything is spread evenly until the chosen day, days off stay free; otherwise about 45 minutes a day per
+  project. What is due soon comes first.
+- **Home "Your term"** (`components/Term.tsx`, the default once there is a project; Settings → Design → Home brings the
+  others back): one line per project, **Time** (by day, with today and the exam) or **Sessions** (lined up by number); below it
+  today's plan or the week and what is due. "Cards to review" there leaves out new cards of projects, they are in the plan.
+- **Project page** (`pages/Project.tsx`): lectures, exercises, own plan, exam. ⋯: edit, pause, delete (asks; documents, cards and exam plan stay).
+- Demo mode has three projects (`lib/demoProjects.ts`) and stand-in texts instead of Claude.
 
 ## Small fixes (pictures, line generator, backups, deletions, iOS)
 

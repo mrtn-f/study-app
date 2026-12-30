@@ -6,7 +6,9 @@
  * might use). The search picks them up automatically; `when` hides an action that doesn't apply right now.
  */
 import type { Dataset, Design } from '../types';
-import { HOMES, homeStyle, withHome } from './home';
+import { openCalendarSetup } from '../components/CalendarSetup';
+import { HOMES, HOME_STYLE, homeStyle, TERM_DAYS, TERM_VIEW, withHome } from './home';
+import { openCatchUp, openProjectFiles, openProjectWizard } from './projectBus';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
 import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
@@ -231,16 +233,19 @@ const uiSwitch = (id: string, title: string, hint: string, icon: string, keyword
   },
 });
 
-/** the three Home pages (lib/home.ts); 'start-cards' and 'design-glass' keep old ids so ⌘1 … ⌘0 favourites still work */
-const HOME_IDS = { panels: 'start-cards', number: 'design-glass', timeline: 'home-timeline' } as const;
+/** the project that is open, else the first one */
+const currentProject = (c: ActionCtx) => (c.nav.page === 'project' && c.nav.studyId) || c.data.projects?.[0]?.id || '';
+
+/** the four Home pages (lib/home.ts); 'start-cards' and 'design-glass' keep old ids so ⌘1 … ⌘0 favourites still work */
+const HOME_IDS = { panels: 'start-cards', number: 'design-glass', timeline: 'home-timeline', projects: 'home-projects' } as const;
 const homeActions: Action[] = HOMES.map((h) => ({
   id: HOME_IDS[h.id],
   title: `Home ${h.letter}: ${h.name}`,
   hint: h.desc,
   icon: 'home',
-  keywords: 'home start page layout design cards due today notes a b c',
-  when: (c) => homeStyle(c.data.settings) !== h.id,
-  run: (c) => c.update((d) => ({ ...d, settings: withHome(d.settings, h.id) })),
+  keywords: 'home start page layout design cards due today notes term projects a b c d',
+  when: (c) => homeStyle(c.data.settings, c.data.projects) !== h.id,
+  run: (c) => c.update((d) => ({ ...d, settings: withHome(d.settings, h.id, d.projects) })),
 }));
 
 /** open Settings at a category, section or setting (lib/settingsIndex.ts ids); 'search' focuses the settings search */
@@ -849,6 +854,11 @@ export const ACTIONS: Action[] = [
       openCreateQuiz();
     },
   },
+  { id: 'new-project', title: 'New study project', hint: 'A course with its lectures, and what Claude writes for each', icon: 'plus', keywords: 'course uni semester term lectures slides create project study', run: () => openProjectWizard() },
+  { id: 'project-files', title: 'Add slides to a project', hint: 'They join their lecture, and Claude writes what you chose', icon: 'upload', keywords: 'lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
+  { id: 'project-catch', title: 'Catch up in a project', hint: 'Pick a day, everything open is spread until then', icon: 'calendar', keywords: 'behind schedule plan date deadline project', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
+  { id: 'project-week', title: 'Plan for today and the week', hint: 'What your projects have scheduled, day by day', icon: 'calendar', keywords: 'schedule week today list projects plan', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(HOME_STYLE, 'projects'), c.setUi(TERM_DAYS, 'week'), c.nav.go('start')) },
+  { id: 'home-term-view', title: 'Your term: Time / Sessions', hint: 'Lectures by their days, or lined up by their numbers', icon: 'columns', keywords: 'home term time sessions dots projects toggle', when: (c) => !!c.data.projects?.length, run: (c) => c.setUi(TERM_VIEW, c.data.settings.ui[TERM_VIEW] === 'sessions' ? 'time' : 'sessions') },
   { id: 'new-exam', title: 'Plan an exam', hint: 'Its day, what it covers, and a portion for every day until then', icon: 'calendar', keywords: 'exam plan klausur prüfung test midterm final prepare schedule study days', run: () => openExamDialog() },
   {
     id: 'exam-plan',
@@ -1016,7 +1026,8 @@ export const ACTIONS: Action[] = [
   { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
   { id: 'focus-start', title: 'Start focus timer', hint: '25 minutes on one lecture', icon: 'clock', keywords: 'pomodoro study time session concentrate clock countdown', run: () => startFocus() },
   { id: 'focus-stop', title: 'Stop focus timer', icon: 'clock', keywords: 'pomodoro end quit timer', when: () => focusRunning(), run: () => stopFocus() },
-  { id: 'habit-counts', title: 'MyCalendar habit: count any studying, or only due cards', hint: 'What ticks the habit chosen in Settings', icon: 'check', keywords: 'habit tick streak quiz focus read reviews', when: (c) => !!c.data.settings.reviewHabitId, run: (c) => { const any = c.data.settings.habitCounts !== 'any'; c.update((d) => ({ ...d, settings: { ...d.settings, habitCounts: any ? 'any' : 'cards' } })); toast(any ? 'The habit counts when you studied anything' : 'The habit counts when every due card is done'); } },
+  { id: 'habit-counts', title: 'MyCalendar: habits', hint: 'Which habits are ticked when you have studied, and for what', icon: 'check', keywords: 'habit tick streak quiz focus read reviews project deck counts', run: () => openCalendarSetup('habits') },
+  { id: 'calendar-setup', title: 'Set up MyCalendar', hint: 'Uni tasks, habits, timetable, exams and focus time, step by step', icon: 'calendar', keywords: 'mycalendar link connect connection wizard on off', run: () => openCalendarSetup() },
   { id: 'go-cards', title: 'Go to Flashcards', icon: 'cards', keys: navKeyLabel('flashcards'), run: (c) => c.nav.go('flashcards') },
   { id: 'go-quizzes', title: 'Go to Quizzes', icon: 'quiz', keys: navKeyLabel('quizzes'), run: (c) => c.nav.go('quizzes') },
   { id: 'go-settings', title: 'Open Settings', icon: 'settings', keywords: 'preferences options', keys: navKeyLabel('settings'), run: (c) => c.nav.go('settings') },

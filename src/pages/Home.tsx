@@ -1,12 +1,14 @@
 /*
- * Home, in three layouts that work in every design (lib/home.ts, picked in Settings → Design → Home):
+ * Home, in four layouts that work in every design (lib/home.ts, picked in Settings → Design → Home):
  *   panels    A: the last pages as large previews, below them cards due, pinned (else recent) notes and what is up next
  *   number    B: the number of cards due, printed large, beside today's appointments; the last pages as cards
  *   timeline  C: today as a line across the page, the last pages, then cards due and up next as plain lists
+ *   projects  D: every study project's lectures in one line, today's plan, what is due (components/Term.tsx)
  * Files dropped anywhere are imported. With nothing in the app yet it shows the ways to begin. <HomePreview> is the same
  * page, scaled down and inert, for Settings. Layout: styles/home.css.
  */
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { openProjectWizard } from '../lib/projectBus';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { useStartSession } from '../components/SideShell';
@@ -28,6 +30,7 @@ import { quizDue } from '../lib/quizzes';
 import { groupPath } from '../lib/supersets';
 import { timeAgo } from '../lib/actions';
 import type { Item } from '../types';
+import { NewProjectButton, Term } from '../components/Term';
 import { ExamLines } from './Exam';
 import '../styles/home.css';
 
@@ -72,7 +75,7 @@ const Rows = ({ rows }: { rows: Row[] }) => (
 
 export function HomePage() {
   const { data } = useStore();
-  return <Home style={homeStyle(data.settings)} />;
+  return <Home style={homeStyle(data.settings, data.projects)} />;
 }
 
 function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
@@ -135,7 +138,7 @@ function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
       if (a && (!a.when || a.when(ctx))) a.run(ctx);
     },
   });
-  const newItems = [act('new-page', 'Note', 'page'), act('new-notebook', 'Notebook', 'notebook'), act('new-set', 'Card set', 'cards'), act('create-quiz', 'Quiz', 'quiz'), act('new-exam', 'Exam plan', 'calendar')];
+  const newItems = [act('new-project', 'Study project', 'layers'), act('new-page', 'Note', 'page'), act('new-notebook', 'Notebook', 'notebook'), act('new-set', 'Card set', 'cards'), act('create-quiz', 'Quiz', 'quiz'), act('new-exam', 'Exam plan', 'calendar')];
 
   const reviewButton = due > 0 && (
     <MainButton onClick={review} title="Review all active sets" still={preview}>
@@ -206,7 +209,8 @@ function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
       <h2>Start with one of these</h2>
       <Rows
         rows={[
-          { key: 'n', mark: icon('page'), title: 'Write a note', meta: 'With math, code, pictures and links', run: newItems[0].run },
+          { key: 'p', mark: icon('calendar'), title: 'Set up a course', meta: 'Its lectures, slides and exam', run: () => openProjectWizard() },
+          { key: 'n', mark: icon('page'), title: 'Write a note', meta: 'With math, code, pictures and links', run: newItems[1].run },
           { key: 'i', mark: icon('upload'), title: 'Import files', meta: 'Or drop them here', run: () => openImport() },
           { key: 'c', mark: icon('cards'), title: 'Make a card set', meta: 'Write cards or import them', run: () => nav.openWorkshop({ panel: 'new' }) },
           { key: 'q', mark: icon('quiz'), title: 'Take a quiz', meta: 'Claude writes the questions', run: () => nav.go('quizzes') },
@@ -328,7 +332,8 @@ function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
         <header className="hm-head">
           <h1>{greeting(new Date(now))}</h1>
           <div className="lib-acts">
-            <button
+            {style === 'projects' && <NewProjectButton />}
+            {style !== 'projects' && <button
               className="btn"
               data-pop-toggle
               aria-haspopup="menu"
@@ -338,15 +343,15 @@ function Home({ style, preview }: { style: HomeStyle; preview?: boolean }) {
               }}
             >
               <Icon name="plus" size={15} /> New
-            </button>
+            </button>}
             <button className="btn" onClick={() => openImport()} title="Import files, or drop them anywhere here">
               <Icon name="upload" size={15} /> Import
             </button>
           </div>
         </header>
         {!preview && <BackupLine />}
-        {!preview && <ExamLines />}
-        {style === 'number' ? number() : style === 'timeline' ? timeline() : panels()}
+        {!preview && <ExamLines own={style === 'projects'} />}
+        {style === 'projects' ? <Term now={now} preview={preview} /> : style === 'number' ? number() : style === 'timeline' ? timeline() : panels()}
       </div>
       {menu && <ContextMenu {...menu} items={newItems} onClose={() => setMenu(null)} />}
     </div>

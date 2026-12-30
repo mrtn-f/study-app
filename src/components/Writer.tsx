@@ -185,7 +185,7 @@ function Jobs({ onRetry }: { onRetry: (r: WriteRequest) => void }) {
   const { data, update } = useStore();
   const jobs = useSyncExternalStore(writeJobs.subscribe, writeJobs.list);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const waiting = (data.wishes ?? []).filter((w) => w.write && !hidden.has(w.id));
+  const waiting = (data.wishes ?? []).filter((w) => w.write && !w.project && !hidden.has(w.id));
   if (!jobs.length && !waiting.length) return null;
   const remove = async (id: string, title: string) => {
     if (await confirmDialog({ title: `Remove “${title}”?`, body: 'It is not written then.', ok: 'Remove', danger: true })) update((d) => dropWish(d, id));

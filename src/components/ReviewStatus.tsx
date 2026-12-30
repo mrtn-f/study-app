@@ -7,7 +7,7 @@ import type { Dataset, Item, UniTaskRef } from '../types';
 import { useStore } from '../store';
 import { api } from '../lib/api';
 import { NATIVE } from '../native/platform';
-import { linkLabel, linkTask, markForReview, markReviewed, othersOpen, pullUni, toReview, undoReviewed, unlinkTask, type UniState } from '../lib/uniLinks';
+import { linkLabel, linkTask, markForReview, markReviewed, othersOpen, pullUni, toReview, waitingLinks, undoReviewed, unlinkTask, type UniState } from '../lib/uniLinks';
 import { Icon } from './Icon';
 import { toast } from './Toast';
 
@@ -56,7 +56,7 @@ export function ReviewChip({ item, small }: { item: Item; small?: boolean }) {
 export function UniSync() {
   const { data, update, loaded, offline, demo } = useStore();
   const on = loaded && !offline && !demo && !NATIVE;
-  const pending = data.items.flatMap((i) => (i.uniTasks ?? []).filter((l) => l.pending).map((l) => `${i.id}${l.id}${l.pending}${l.done ?? ''}`)).join();
+  const pending = waitingLinks(data);
   useEffect(() => {
     if (!on) return;
     let live = true;

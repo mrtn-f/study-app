@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest';
+import { emptyDataset, type Card, type Dataset, type Item, type Project, type ProjectSession, type QuizSet } from '../src/types';
+import { DAILY, dueList, projectPlan, shownSteps, termLine, todayFinished, weekPlan } from '../src/lib/projectPlan';
+import { habitEarned, habitLinks, ruleText } from '../src/lib/habit';
+import { DUE_SCOPE } from '../src/lib/examPlan';
+import { queueFor } from '../src/lib/derived';
+
+const DAY = 864e5;
+const NOW = new Date(2026, 11, 29, 12).getTime(); // a Tuesday
+const doc = (id: string, x: Partial<Item> = {}): Item => ({ id, kind: 'pdf', title: id, folderId: 'f', pages: 20, createdAt: 0, updatedAt: 0, ...x }); // 30 minutes to read
+const se = (id: string, date?: string, x: Partial<ProjectSession> = {}): ProjectSession => ({ id, kind: 'lecture', ...(date ? { date } : {}), ...x });
+const proj = (x: Partial<Project> = {}): Project => ({ id: 'p', title: 'Statistics', color: '#fff', folderId: 'f', sessions: [], make: [], auto: true, createdAt: 0, updatedAt: 0, ...x });
+const base = (p: Partial<Project> = {}, x: Partial<Dataset> = {}): Dataset => ({ ...emptyDataset(), projects: [proj(p)], ...x });
+const plan = (d: Dataset, now = NOW) => projectPlan(d, d.projects![0], now);
+const lectures = (n: number) => ({ sessions: Array.from({ length: n }, (_, i) => se(`l${i + 1}`, `2026-12-${String(i + 1).padStart(2, '0')}`, { itemIds: [`i${i + 1}`] })), items: Array.from({ length: n }, (_, i) => doc(`i${i + 1}`)) });
+const keys = (d: ReturnType<typeof plan>) => d.days.map((x) => x.steps.map((s) => s.key));
+
+describe('catch-up mode', () => {
+  const { sessions, items } = lectures(10);
+  const d = base({ sessions, catchUp: { until: '2027-01-02', from: '2026-12-29' } }, { items });
+  it('spreads everything over the days until the date, oldest lecture first', () => {
+    const p = plan(d);
+    expect(p.days.map((x) => x.day)).toEqual(['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
+    expect(p.days.map((x) => x.minutes)).toEqual([60, 60, 60, 60, 60]);
+    expect(p.later).toBe(0);
+    expect(keys(p)[0]).toEqual(['l1:read', 'l2:read']);
+  });
+  it('spreads a missed day over the rest', () => {
+    const p = plan(d, NOW + 2 * DAY);
+    expect(p.days).toHaveLength(3);
+    expect(p.days.reduce((n, x) => n + x.minutes, 0)).toBe(300);
+    expect(Math.max(...p.days.map((x) => x.minutes))).toBeLessThanOrEqual(120);
+  });
+  it('keeps days off free, unless every day is one', () => {
+    const p = plan(base({ ...d.projects![0], restDays: [3, 5] }, { items }));
+    expect(p.days.map((x) => [x.rest, x.minutes > 0])).toEqual([[false, true], [true, false], [false, true], [true, false], [false, true]]);
+    expect(p.later).toBe(0);
+    expect(plan(base({ ...d.projects![0], restDays: [0, 1, 2, 3, 4, 5, 6] }, { items })).later).toBe(0);
+  });
+  it('puts everything on today once the day is over', () => {
+    const p = plan(d, NOW + 20 * DAY);
+    expect(p.days).toHaveLength(1);
+    expect(p.days[0].steps).toHaveLength(10);
+  });
+  it('plans a lecture to come on its day, not before', () => {
+    const p = plan(base({ sessions: [se('n', '2026-12-31')], catchUp: { until: '2027-01-02', from: '2026-12-29' } }));
+    expect(keys(p)).toEqual([[], [], ['n:read'], [], []]);
+  });
+  it('ignores lectures after the date', () => {
+    expect(plan(base({ sessions: [se('n', '2027-01-20')], catchUp: { until: '2027-01-02', from: '2026-12-29' } })).open).toBe(0);
+  });
+});
+
+describe('without a date', () => {
+  it('plans about 45 minutes a day and keeps the rest for later', () => {
+    const { sessions, items } = lectures(28);
+    const p = plan(base({ sessions }, { items }));
+    expect(p.days).toHaveLength(14);
+    for (const x of p.days) expect(x.minutes).toBeLessThanOrEqual(DAILY * 1.2);
+    expect(p.later).toBeGreaterThan(0);
+  });
+  it('has nothing to do in a paused project', () => {
+    const { sessions, items } = lectures(3);
+    const d = base({ sessions, paused: true }, { items });
+    expect(plan(d).open).toBe(0);
+    expect(weekPlan(d, NOW).every((x) => !x.steps.length)).toBe(true);
+  });
+  it('asks for missing slides, one line per project however many', () => {
+    const d = base({ sessions: [se('a', '2026-12-01'), se('b', '2026-12-08'), se('c', '2027-01-05')] });
+    const s = plan(d).days[0].steps;
+    expect(s.map((x) => [x.kind, x.title])).toEqual([['upload', 'Add the slides of Lecture 1'], ['upload', 'Add the slides of Lecture 2']]);
+    expect(plan(d).days[0].minutes).toBe(0);
+    expect(shownSteps([...s, { ...s[0], kind: 'read', title: 'Read' }]).map((x) => [x.title, x.more])).toEqual([['Read', undefined], ['Add the slides of 2 lectures', 2]]);
+    expect(shownSteps([s[0], { ...s[1], projectId: 'q' }])).toHaveLength(2);
+  });
+  it('puts what is due soon first', () => {
+    const { sessions, items } = lectures(6);
+    const d = base({ sessions: [...sessions, se('e', '2026-12-30', { kind: 'exercise', itemIds: ['sheet'] })] }, { items: [...items, doc('sheet')] });
+    expect(plan(d).days[0].steps[0].key).toBe('e:ex');
+  });
+  it('shows what was done today as done, yesterday’s not at all', () => {
+    const { sessions, items } = lectures(2);
+    const d = base({ sessions }, { items: [{ ...items[0], readAt: NOW - 3600e3 }, { ...items[1], readAt: NOW - 2 * DAY }] });
+    expect(plan(d).days[0].steps.map((x) => [x.key, x.done !== undefined])).toEqual([['l1:read', true]]);
+    expect(plan(d).days[0].minutes).toBe(0);
+  });
+  it('has reading, cards and the quiz of a lecture in this order', () => {
+    const { sessions, items } = lectures(1);
+    const card = (id: string): Card => ({ id, deckId: 'k', type: 'basic', front: id, back: id, source: { itemId: 'i1' }, createdAt: 0, srs: { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0 } });
+    const quiz: QuizSet = { id: 'q', title: 'q', sourceItemIds: ['i1'], folderId: 'f', questions: [{ id: 'x', type: 'tf', front: 'x', truth: true }], createdAt: 0, updatedAt: 0 };
+    const d = base({ sessions }, { items, decks: [{ id: 'k', title: 'k', folderId: 'f', color: '', createdAt: 0, updatedAt: 0 }], cards: [card('a'), card('b')], quizSets: [quiz] });
+    expect(plan(d).days.flatMap((x) => x.steps.map((s) => s.kind))).toEqual(['read', 'cards', 'quiz']);
+    // Home counts these cards as the lecture's, not as cards to review
+    expect(queueFor(d, DUE_SCOPE, NOW)).toEqual([]);
+    expect(queueFor({ ...d, projects: [] }, DUE_SCOPE, NOW)).toHaveLength(2);
+  });
+});
+
+describe('today and the week', () => {
+  const { sessions, items } = lectures(2);
+  const two = (x: Partial<Dataset> = {}) => ({ ...base({ sessions: [sessions[0]] }, { items, ...x }), projects: [proj({ sessions: [sessions[0]] }), proj({ id: 'q', title: 'Biology', sessions: [sessions[1]] })] });
+  it('puts all projects together for seven days', () => {
+    const w = weekPlan(two(), NOW);
+    expect(w).toHaveLength(7);
+    expect(w[0].steps.map((x) => x.projectId)).toEqual(['p', 'q']);
+    expect(w[0].minutes).toBe(60);
+  });
+  it('is finished once everything planned for today is done', () => {
+    const read = (...ids: string[]) => two({ items: items.map((i) => (ids.includes(i.id) ? { ...i, readAt: NOW - 1000 } : i)) });
+    expect(todayFinished(two(), NOW)).toBe(false);
+    expect(todayFinished(read('i1'), NOW)).toBe(false);
+    expect(todayFinished(read('i1'), NOW, 'p')).toBe(true);
+    expect(todayFinished(read('i1', 'i2'), NOW)).toBe(true);
+    // nothing planned is nothing done
+    expect(todayFinished(base(), NOW)).toBe(false);
+  });
+  it('ticks habits for one project, or for all of them', () => {
+    const d = two({ items: items.map((i) => (i.id === 'i1' ? { ...i, readAt: NOW - 1000 } : i)) });
+    expect(habitEarned(d, { when: 'project', ref: 'p' }, NOW)).toBe(true);
+    expect(habitEarned(d, { when: 'project', ref: 'q' }, NOW)).toBe(false);
+    expect(habitEarned(d, { when: 'project', ref: 'gone' }, NOW)).toBe(false);
+    expect(habitEarned(d, { when: 'projects' }, NOW)).toBe(false);
+    expect(ruleText(d, { id: 'l', habitId: 'h', when: 'project', ref: 'p' })).toContain('Statistics');
+  });
+  it('links no habit while the link is off', () => {
+    const s = { ...emptyDataset().settings, habitLinks: [{ id: 'l', habitId: 'h', when: 'cards' as const }] };
+    expect(habitLinks(s)).toHaveLength(1);
+    expect(habitLinks({ ...s, calendarLink: false })).toEqual([]);
+  });
+});
+
+describe('what is due', () => {
+  it('lists sheets, tasks, uni tasks and exams by day', () => {
+    const d = base(
+      { sessions: [se('e1', '2026-12-31', { kind: 'exercise' }), se('late', '2026-12-20', { kind: 'exercise', itemIds: ['s'] }), se('lost', '2026-12-10', { kind: 'exercise' }), se('done', '2027-01-02', { kind: 'exercise', done: 1 }), se('l', '2027-01-04', { tasks: [{ id: 't', title: 'Essay', due: '2027-01-08' }] }), se('far', '2027-02-20', { kind: 'exercise' })] },
+      { items: [doc('s')], uniTasks: [{ id: 'u', title: 'E-Test', due: '2027-01-03', course: 'Bio' } as never], exams: [{ id: 'x', title: 'Exam', date: '2027-02-12', folderIds: [], projectId: 'p', createdAt: 0, updatedAt: 0 }] },
+    );
+    expect(dueList(d, NOW).map((x) => [x.kind, x.date, x.overdue])).toEqual([['exercise', '2026-12-20', true], ['exercise', '2026-12-31', false], ['uni', '2027-01-03', false], ['task', '2027-01-08', false], ['exam', '2027-02-12', false]]);
+    expect(dueList({ ...d, settings: { ...d.settings, calendarUni: false } }, NOW).some((x) => x.kind === 'uni')).toBe(false);
+  });
+});
+
+describe('the line of the term', () => {
+  it('runs from the first lecture to the exam, with today on it', () => {
+    const d = base({ sessions: [se('a', '2026-11-03'), se('b', '2027-01-26')] }, { exams: [{ id: 'x', title: 'Exam', date: '2027-02-12', folderIds: [], projectId: 'p', createdAt: 0, updatedAt: 0 }] });
+    const t = termLine(d, d.projects!, NOW)!;
+    expect([t.from, t.to]).toEqual(['2026-10-31', '2027-02-15']);
+    expect(t.months.map((m) => m.label)).toEqual(['Nov', 'Dec', 'Jan', 'Feb']);
+    expect(t.at(t.from)).toBe(0);
+    expect(t.at(t.to)).toBe(100);
+    expect(t.today).toBeCloseTo(t.at('2026-12-29'));
+  });
+  it('needs days', () => {
+    expect(termLine(base({ sessions: [se('a')] }), [proj({ sessions: [se('a')] })], NOW)).toBeNull();
+  });
+});

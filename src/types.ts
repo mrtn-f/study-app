@@ -293,8 +293,10 @@ export interface Item {
   /** marked as read on the lecture page / exam plan (lib/lectures.ts), epoch ms */
   readAt?: number;
   /** written by Claude from other documents: a one-page summary, or practice problems with worked solutions */
-  made?: { kind: 'summary' | 'exercises'; from: string[]; at: number };
+  made?: { kind: MadeKind; from: string[]; at: number };
 }
+/** what Claude writes as a note: one page, practice problems, or a whole lecture explained (projects) */
+export type MadeKind = 'summary' | 'exercises' | 'review';
 
 /** an open uni task of MyCalendar */
 export interface UniTaskRef {
@@ -574,8 +576,89 @@ export interface Exam {
   skip?: string[];
   /** weekdays without studying, 0 = Sunday */
   restDays?: number[];
+  /** the study project it belongs to */
+  projectId?: string;
   createdAt: number;
   updatedAt: number;
+}
+
+/* ---------------------------------------------------------------- study projects (lib/projects.ts) */
+
+/** what is written for every lecture of a project */
+export type ProjectMake = 'review' | 'cards' | 'quiz' | 'exercises' | 'summary';
+
+export interface ProjectTask {
+  id: string;
+  title: string;
+  /** YYYY-MM-DD */
+  due?: string;
+  /** when it was ticked (epoch ms) */
+  done?: number;
+}
+
+/** one lecture or one exercise of a project: its day, and the documents once they are there */
+export interface ProjectSession {
+  id: string;
+  kind: 'lecture' | 'exercise';
+  /** YYYY-MM-DD; unset = material without a day */
+  date?: string;
+  /** "10:15" */
+  time?: string;
+  /** its own name; unset = "Lecture 5" by its place in the row */
+  title?: string;
+  /** the course in MyCalendar it comes from: day and time follow it */
+  course?: string;
+  itemIds?: string[];
+  tasks?: ProjectTask[];
+  /** exercise: the day it is handed in (unset = its own day) */
+  due?: string;
+  /** cancelled, or left out by the user */
+  off?: boolean;
+  /** ticked by hand, or in MyCalendar (epoch ms) */
+  done?: number;
+  /** what Claude was already asked to write, so nothing is written twice */
+  asked?: ProjectMake[];
+  /** the uni tasks in MyCalendar that belong to it (lib/uniLinks.ts) */
+  uniTasks?: UniLink[];
+}
+
+export interface Project {
+  id: string;
+  title: string;
+  color: string;
+  /** the Library folder its documents are in; exercise sheets go to a folder "Exercises" inside */
+  folderId: string;
+  /** courses of MyCalendar's uni tab (id = the course's name) */
+  courses?: { id: string; kind: ProjectSession['kind'] }[];
+  sessions: ProjectSession[];
+  /** what is written for every lecture */
+  make: ProjectMake[];
+  /** written by itself as soon as a lecture has its documents */
+  auto: boolean;
+  /** how the lecture reviews are written ('' or unset = DEFAULT_REVIEW_PROMPT) */
+  reviewPrompt?: string;
+  /** what Claude should know about it (added to everything it writes) */
+  about?: string;
+  /** documents in its folder that were taken out of it by hand */
+  skip?: string[];
+  /** everything done by this day, spread from `from` on */
+  catchUp?: { until: string; from: string };
+  /** weekdays without studying, 0 = Sunday */
+  restDays?: number[];
+  /** set aside: no plan, never "behind", nothing written */
+  paused?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** a habit in MyCalendar and what ticks it (lib/habit.ts) */
+export interface HabitLink {
+  id: string;
+  habitId: string;
+  /** all due cards · one set · today's work of all projects · of one project · any studying */
+  when: 'cards' | 'deck' | 'projects' | 'project' | 'any';
+  /** the set or the project */
+  ref?: string;
 }
 
 /** one finished round of the focus timer (components/FocusTimer.tsx) */
@@ -610,6 +693,17 @@ export interface Settings {
   reviewHabitId?: string;
   /** what ticks it: every due card reviewed (default), or any studying: that, a finished quiz, a lecture read or a focus round */
   habitCounts?: 'cards' | 'any';
+  /** habits in MyCalendar and what ticks them; unset = the two fields above, from before there were several */
+  habitLinks?: HabitLink[];
+  /** the link to MyCalendar as a whole; false = nothing is read from it or written to it */
+  calendarLink?: boolean;
+  /** its parts, all on unless false: uni tasks · today's appointments on Home · exams · courses for projects */
+  calendarUni?: boolean;
+  calendarToday?: boolean;
+  calendarExams?: boolean;
+  calendarCourses?: boolean;
+  /** when a project's uni task is ticked there: the lecture is worked through (default), or only by hand */
+  calendarUniTick?: 'worked' | 'hand';
   /** finished focus rounds are written to MyCalendar as appointments (default on) */
   focusToCalendar?: boolean;
   /** new cards per day over all sets (= "All sets" in the Flashcards review options; lib/studyOptions.ts) */
@@ -657,6 +751,7 @@ export interface Dataset {
   /** questions and quizzes that wait for Claude on the Mac */
   wishes?: ClaudeWish[];
   exams?: Exam[];
+  projects?: Project[];
   focus?: FocusLog[];
   libraryAsks?: LibraryAsk[];
   /** cloud sync shared by all devices: cross-device sync on / off (set on the Mac, lib/storageModes.ts) */
@@ -693,8 +788,12 @@ export interface ClaudeWish {
     wanted?: string;
     context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; fileId?: string }[];
   };
-  /** a summary or exercises to write (Item.made) */
-  write?: { kind: 'summary' | 'exercises'; itemIds: string[]; title: string; language: string; extra: string; count?: number; replace?: string };
+  /** written for a project's lecture (lib/projects.ts) */
+  project?: { id: string; sessionId: string; make: ProjectMake };
+  /** flashcards to write from documents, as a set of their own */
+  cards?: { title: string; itemIds: string[]; extra: string; group: string };
+  /** a summary, exercises or a lecture review to write (Item.made) */
+  write?: { kind: MadeKind; itemIds: string[]; title: string; language: string; extra: string; count?: number; replace?: string };
   /** a question about the whole library: `LibraryAsk.id` takes the answer */
   library?: { question: string; saveAs: string; history?: { q: string; a: string }[] };
 }

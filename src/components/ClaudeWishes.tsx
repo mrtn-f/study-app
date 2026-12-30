@@ -1,5 +1,6 @@
 /*
- * Questions and quizzes asked for on the iPad / iPhone (lib/wishes.ts), mounted once in App.
+ * Questions and quizzes asked for on the iPad / iPhone, and what study projects have written for their lectures (lib/wishes.ts),
+ * mounted once in App.
  *   On the Mac: answers the waiting ones, one after the other, as soon as they have synced here and Claude is available.
  *   On the iPad / iPhone: says when an answer has arrived.
  */
@@ -13,9 +14,11 @@ import { pictureData } from '../lib/pictureData';
 import { answerWish, dropWish, failWish, savedTurns, targetExists } from '../lib/wishes';
 import { writeWish } from '../lib/quizJobs';
 import { writeMadeWish, writtenId } from '../lib/writerJobs';
+import { writeCardsWish } from '../lib/projectJobs';
 import { useNav } from '../nav';
 import { answerLibraryWish } from '../lib/libraryJobs';
 import { openLibraryAsk } from './LibraryAsk';
+import { DEMO } from '../demo';
 import { NATIVE } from '../native/platform';
 import { askPayload } from './AskClaude';
 import { toast } from './Toast';
@@ -25,6 +28,7 @@ const RETRY = 60_000;
 async function answer(d: Dataset, w: ClaudeWish): Promise<(d: Dataset) => Dataset> {
   if (w.quiz) return writeWish(d, w);
   if (w.write) return writeMadeWish(d, w);
+  if (w.cards) return writeCardsWish(d, w);
   if (w.library) return answerLibraryWish(d, w);
   const a = w.ask!;
   if (!targetExists(d, a.target)) return (x) => dropWish(x, w.id);
@@ -50,11 +54,14 @@ export function ClaudeWishes() {
       if (busy.current) return;
       busy.current = true;
       try {
-        if (!(await api<ClaudeStatus>('/api/claude/status')).available) return;
+        // the browser preview has stand-ins for what is asked here
+        if (!DEMO && !(await api<ClaudeStatus>('/api/claude/status')).available) return;
         // one after the other, whatever arrives meanwhile
         const tried = new Set<string>();
         for (;;) {
-          const w = now.current.wishes?.find((x) => !x.error && !tried.has(x.id));
+          // a question somebody waits for goes before the texts of a project
+          const left = (now.current.wishes ?? []).filter((x) => !x.error && !tried.has(x.id));
+          const w = left.find((x) => !x.project) ?? left[0];
           if (!w) break;
           tried.add(w.id);
           let change: (d: Dataset) => Dataset;
@@ -83,6 +90,7 @@ export function ClaudeWishes() {
     before.current = data.wishes ?? [];
     if (!NATIVE) return;
     for (const w of old) {
+      if (w.project) continue; // the project's page shows them
       const still = before.current.find((x) => x.id === w.id);
       if (still) {
         const name = w.quiz?.title ?? w.write?.title;
