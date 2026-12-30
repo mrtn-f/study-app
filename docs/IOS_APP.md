@@ -63,7 +63,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   as a `mystudy:pencil` event (`src/lib/pencil.ts`).
 - **Touch in notebooks** (`src/lib/pinch.ts`): one finger scrolls with momentum, two fingers pinch and pan at once
   (the spot under the fingers stays exactly there, no jump on release, soft limits, the page runs on after a flick), two-finger double tap = undo, three-finger double tap = redo. Fingers resting on the page while the Pencil
-  draws neither scroll, zoom nor tap (`inkBusy` in pinch.ts); two of them on a held shape make it even (circle, square). The % pill shows the zoom; tap it for 100 %.
+  draws neither scroll, zoom nor tap (`inkBusy` in pinch.ts); two of them on a held shape make it even (circle, square). No zoom number is shown; ⌘K "Notebook: actual size" goes back to 100 %.
 - **Made for fingers** (`src/styles/tablet.css`, iPad only): buttons, tabs, rows and tools are at least 40 px, mostly 44 px; what can't grow has a larger
   area that takes the touch; everything answers a press at once.
 - **What a tap changes glides** (`src/native/smooth.ts`): folders, sidebars, view switches, pages, things that come or go. One place for all
@@ -84,7 +84,10 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   "open on hover" mode is off on touch screens.
 - **Looks like an iPad / iPhone app**: on the iPad the window reaches every edge of the screen and one menu bar floats over it (sections,
   Search, New (+), More with Bin and Settings). **Drag the bar to the top, bottom, left or right** (a quick flick sends it on in that direction, `flickDock` / `dropDock` in menuBar.ts, else it settles at the nearest edge;
-  also Settings → Appearance → Menu bar, or ⌘K "iPad: menu bar at the …"); at the sides it stands upright. The window keeps its full size under the bar; only the first line of a page starts below it.
+  also Settings → Appearance → Menu bar, or ⌘K "iPad: menu bar at the …"); at the sides it stands upright. The bar lies on top of the page: nothing keeps room for it, so it can cover something at its edge until it is moved.
+  **Files**: the first button in the Library's top row opens the navigator as a floating menu over the left side (`src/native/FilesFloat.tsx`); its + makes files and folders and imports. A tap beside it or on a file closes it.
+  **120 pictures per second**: WebKit draws a web view at most 60 times per second, also on a 120 Hz iPad Pro. `StudyViewController` in SceneDelegate.swift switches that off with a private WebKit setting
+  (`PreferPageRenderingUpdatesNear60FPSEnabled`; not for the App Store; if an iOS no longer has it the app stays at 60). ⌘K "iPad: how often the screen is drawn" shows what is reached.
   **In an open document it is one button** in the navigator's column (right: at the middle of the edge): a tap opens the bar, a tap
   beside it closes it, and it can be dragged too. More → "Show the sidebar" (or ⌘K) shows the sections as a sidebar with labels. Holding a note, file or folder lifts it over a blurred page with a bigger
   iOS-style menu beside it. Dialogs have bigger buttons with Cancel on the left; on the iPhone they slide up as sheets

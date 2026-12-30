@@ -36,6 +36,28 @@ function noise() {
   return grain;
 }
 
+const grains = new Map<string, HTMLCanvasElement>();
+/** a colour with the pencil's grain in it, the same size at every zoom (a canvas pattern; `c` is already in page units) */
+export function grainPaint(c: CanvasRenderingContext2D, color: string): CanvasPattern {
+  let t = grains.get(color);
+  if (!t) {
+    t = document.createElement('canvas');
+    t.width = t.height = 256;
+    const g = t.getContext('2d')!;
+    g.drawImage(noise(), 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, 256, 256);
+    if (grains.size > 24) grains.clear();
+    grains.set(color, t);
+  }
+  const p = c.createPattern(t, 'repeat')!;
+  const m = c.getTransform();
+  // whole pixels, starting at the page's corner: it goes on from tile to tile
+  p.setTransform(new DOMMatrix([1 / m.a, 0, 0, 1 / m.d, 0, 0]));
+  return p;
+}
+
 const lum = (css: string) => {
   const m = css.match(/[\d.]+/g)?.map(Number);
   return !m || m[3] === 0 ? 1 : (0.3 * m[0] + 0.59 * m[1] + 0.11 * m[2]) / 255;
@@ -49,8 +71,9 @@ export class LiveInk {
   private place: [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0];
   private light = true;
   private wet: { s: InkStroke; ratio: number; shade?: (color: string) => string }[] = [];
-  /** `onTaken`: another page needs the canvas, the strokes still on it have to join the page */
-  constructor(private layer: HTMLElement, private onTaken: () => void) {}
+  /** `onTaken`: another page needs the canvas, the strokes still on it have to join the page; `wets` = finished strokes wait
+   *  here (`keep`), pages with tiles don't need that */
+  constructor(private layer: HTMLElement, private onTaken: () => void, private wets = true) {}
 
   /** a stroke starts: put the canvas over the part of the page in view */
   begin(host: HTMLElement, ratio: number, dark: boolean) {
@@ -66,17 +89,19 @@ export class LiveInk {
     const w = Math.ceil((Math.min(innerWidth, v.right) - x) * dpr), h = Math.ceil((Math.min(innerHeight, v.bottom) - y) * dpr);
     if (w < 1 || h < 1) return;
     // a new size makes a new bitmap, so only when it changed
-    for (const c of [canvas, wetCanvas]) if (c.width !== w || c.height !== h) (c.width = w), (c.height = h);
+    const cs = this.wets ? [wetCanvas, canvas] : [canvas];
+    if (!this.wets && wetCanvas.isConnected) wetCanvas.remove();
+    for (const c of cs) if (c.width !== w || c.height !== h) (c.width = w), (c.height = h);
     // the page may be scaled as a whole (the PDF workspace)
     const k = r.width / (host.offsetWidth || r.width);
-    for (const c of [wetCanvas, canvas]) Object.assign(c.style, { position: 'absolute', left: `${(x - r.left) / k}px`, top: `${(y - r.top) / k}px`, width: `${w / dpr / k}px`, height: `${h / dpr / k}px` });
-    if (canvas.parentElement !== this.layer || wetCanvas.parentElement !== this.layer) this.layer.append(wetCanvas, canvas);
+    for (const c of cs) Object.assign(c.style, { position: 'absolute', left: `${(x - r.left) / k}px`, top: `${(y - r.top) / k}px`, width: `${w / dpr / k}px`, height: `${h / dpr / k}px` });
+    if (cs.some((c) => c.parentElement !== this.layer)) this.layer.append(...cs);
     this.ctx = canvas.getContext('2d');
     this.place = [(r.width / 1000) * dpr, 0, 0, (r.height / (1000 * ratio)) * dpr, (r.left - x) * dpr, (r.top - y) * dpr];
     this.light = !dark && lum(getComputedStyle(host).backgroundColor) > 0.5;
     this.wipe();
     // scrolled since the last stroke: the wet ones are drawn again where they are now
-    if (wetOwner !== this || was !== `${this.place} ${w} ${h}`) {
+    if (this.wets && (wetOwner !== this || was !== `${this.place} ${w} ${h}`)) {
       wetOwner = this;
       this.wipe(wetCanvas.getContext('2d'));
       for (const x of this.wet) this.paintWet(x);

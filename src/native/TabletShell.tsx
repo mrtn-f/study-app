@@ -16,7 +16,7 @@ import { useActionCtx, useSpotlight } from '../components/Search';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { ACTIONS } from '../lib/commands';
 import { queueFor } from '../lib/derived';
-import { DOCK_KEY, dockOf, DOCKS, dropDock, nearestDock, SIDE_KEY, type Dock } from '../lib/menuBar';
+import { DOCK_KEY, dockOf, DOCKS, dropDock, nearestDock, SIDE_KEY, SPRING_STEP, springPath, type Dock } from '../lib/menuBar';
 import { NATIVE } from './platform';
 import { useSwipeBack } from './swipeBack';
 
@@ -35,8 +35,61 @@ export function useTablet() {
 /** View Transition where the browser has one, so the tab bar and the sidebar morph into each other */
 function morph(f: () => void) {
   const d = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  if (d.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) d.startViewTransition(() => flushSync(f));
-  else f();
+  if (!d.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return f();
+  // named only now: in a page switch the bar would be a still picture meanwhile
+  const root = document.documentElement;
+  root.dataset.morph = '';
+  const done = () => void delete root.dataset.morph;
+  (d.startViewTransition(() => flushSync(f)) as { finished?: Promise<unknown> }).finished?.then(done, done);
+}
+
+/** what flies right now: the bar's animations and the picture of its old shape */
+let flying: { runs: Animation[]; ghost?: HTMLElement } | null = null;
+function stopFlying() {
+  const f = flying;
+  flying = null;
+  f?.runs.forEach((r) => r.cancel());
+  f?.ghost?.remove();
+}
+/**
+ * From where it was let go of to its new place, on with the finger's speed (`springPath`). Only position, size as a scale
+ * and opacity move, so the browser never lays anything out or blurs on the way. Between lying and standing the old shape
+ * goes along as a picture and fades into the new one.
+ */
+function fly(el: HTMLElement, a: { r: DOMRect; v?: [number, number]; ghost?: HTMLElement; dock?: Dock }, b: DOMRect) {
+  stopFlying();
+  const dx = a.r.x + a.r.width / 2 - b.x - b.width / 2, dy = a.r.y + a.r.height / 2 - b.y - b.height / 2;
+  // a hard flick swings past the edge a little, never off the screen
+  const keep = (v: number, from: number, to: number) => Math.max(-from, Math.min(to, v));
+  const path = springPath(dx, dy, ...(a.v ?? [0, 0])).map(([x, y]) => [keep(x, b.x, innerWidth - b.right), keep(y, b.y, innerHeight - b.bottom)]);
+  const ms = (path.length - 1) * SPRING_STEP;
+  const turned = Math.abs(a.r.width - b.width) > 40 || Math.abs(a.r.height - b.height) > 40;
+  const at = (x: number, y: number, s: number) => `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${s.toFixed(4)})`;
+  const near = (k: number) => 1 - (1 - k) ** 3;
+  const me: { runs: Animation[]; ghost?: HTMLElement } = { runs: [] };
+  flying = me;
+  const last = path.length - 1;
+  me.runs.push(el.animate(path.map(([x, y], i) => ({ transform: at(x, y, turned ? 0.7 + 0.3 * near(i / last) : 1) })), { duration: ms }));
+  if (turned) {
+    me.runs.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 170 }));
+    const g = a.ghost;
+    if (g && el.parentElement) {
+      // in a frame that still has the old edge, so it keeps its looks
+      const box = document.createElement('div');
+      box.className = `tt-ghost dock-${a.dock}`;
+      box.append(g);
+      me.ghost = box;
+      g.classList.add('ghost');
+      g.setAttribute('aria-hidden', 'true');
+      Object.assign(g.style, { transform: '', left: `${b.x + b.width / 2 - a.r.width / 2}px`, top: `${b.y + b.height / 2 - a.r.height / 2}px`, width: `${a.r.width}px`, height: `${a.r.height}px` });
+      el.parentElement.insertBefore(box, el);
+      me.runs.push(g.animate(path.map(([x, y], i) => ({ transform: at(x, y, 1 - 0.3 * near(i / last)) })), { duration: ms }));
+      const out = g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, fill: 'forwards' });
+      me.runs.push(out);
+      out.onfinish = () => box.remove();
+    }
+  }
+  me.runs[0].onfinish = () => flying === me && stopFlying();
 }
 
 /**
@@ -47,7 +100,7 @@ function morph(f: () => void) {
  */
 function useDrag(dock: Dock, onDock: (to: Dock) => void, shape: string) {
   const bar = useRef<HTMLElement>(null);
-  const was = useRef<{ r: DOMRect; shape: string; drag: boolean } | null>(null);
+  const was = useRef<{ r: DOMRect; shape: string; drag: boolean; v?: [number, number]; ghost?: HTMLElement; dock?: Dock } | null>(null);
   const [drag, setDrag] = useState<Dock | null>(null);
   const dragged = useRef(false);
   const stop = useRef<(() => void) | null>(null);
@@ -57,13 +110,12 @@ function useDrag(dock: Dock, onDock: (to: Dock) => void, shape: string) {
     const el = bar.current;
     if (!el) return void (was.current = null);
     if (drag) return void (was.current = { r: el.getBoundingClientRect(), shape, drag: true });
-    const a = was.current, b = el.getBoundingClientRect();
+    const a = was.current;
+    let b = el.getBoundingClientRect();
     if (a && (a.shape !== shape || a.drag) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const dx = a.r.x + a.r.width / 2 - b.x - b.width / 2, dy = a.r.y + a.r.height / 2 - b.y - b.height / 2;
-      const same = Math.abs(a.r.width - b.width) < 40 && Math.abs(a.r.height - b.height) < 40;
-      const size = (r: DOMRect) => (same ? {} : { width: `${r.width}px`, height: `${r.height}px` });
-      el.animate([{ transform: `translate3d(${dx}px, ${dy}px, 0)`, ...size(a.r) }, { transform: 'none', ...size(b) }], { duration: 420, easing: 'cubic-bezier(0.22, 1.08, 0.36, 1)' });
-      if (!same) for (const c of Array.from(el.children)) c.animate([{ opacity: 0 }, {}], { duration: 240, delay: 60, fill: 'backwards' });
+      // caught in flight by another change: on from where it is
+      if (flying) stopFlying(), (b = el.getBoundingClientRect());
+      fly(el, a, b);
     }
     was.current = { r: b, shape, drag: false };
   });
@@ -77,14 +129,17 @@ function useDrag(dock: Dock, onDock: (to: Dock) => void, shape: string) {
     const el = bar.current;
     if (!el || stop.current || (e.pointerType === 'mouse' && e.button)) return;
     const id = e.pointerId, sx = e.clientX, sy = e.clientY;
-    let on = false, raf = 0, ox = 0, oy = 0, x = sx, y = sy;
+    let on = false, raf = 0, ox = 0, oy = 0, x = sx, y = sy, hx = 0, hy = 0;
     let near: Dock | null = null;
     /** where the finger was in the last moments: how fast it goes when it lifts */
     let trace: [number, number, number][] = [[e.timeStamp, sx, sy]];
     dragged.current = false;
     const place = () => {
       raf = 0;
-      el.style.transform = `translate3d(${x - ox}px, ${y - oy}px, 0)`;
+      // the finger can leave the screen, the bar stays on it
+      const [w, h] = [innerWidth - 40, innerHeight - 40];
+      const dx = Math.max(40, Math.min(w, x)) - ox + hx, dy = Math.max(40, Math.min(h, y)) - oy + hy;
+      el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
     };
     const move = (m: PointerEvent) => {
       if (m.pointerId !== id) return;
@@ -94,6 +149,17 @@ function useDrag(dock: Dock, onDock: (to: Dock) => void, shape: string) {
       if (!on) {
         if (Math.hypot(x - sx, y - sy) < 8) return;
         on = dragged.current = true;
+        // still flying: it is taken from where it is
+        const at = el.getBoundingClientRect();
+        stopFlying();
+        const home = el.getBoundingClientRect();
+        (hx = at.x + at.width / 2 - home.x - home.width / 2), (hy = at.y + at.height / 2 - home.y - home.height / 2);
+        // the end of the touch comes here even when the button under the finger is gone by then
+        try {
+          el.setPointerCapture(id);
+        } catch {
+          /* it has ended already */
+        }
         (ox = x), (oy = y);
       }
       raf ||= requestAnimationFrame(place);
@@ -106,11 +172,12 @@ function useDrag(dock: Dock, onDock: (to: Dock) => void, shape: string) {
       const r = el.getBoundingClientRect();
       stop.current?.();
       if (!on) return;
-      was.current = { r, shape, drag: true };
-      if (m.type !== 'pointerup') return;
       const [t, px, py] = trace[0];
       const dt = Math.max(16, m.timeStamp - t);
-      onDock(dropDock(dock, m.clientX, m.clientY, (m.clientX - px) / dt, (m.clientY - py) / dt, window.innerWidth, window.innerHeight));
+      const v: [number, number] = [(m.clientX - px) / dt, (m.clientY - py) / dt];
+      const up = m.type === 'pointerup';
+      was.current = { r, shape, drag: true, v: up ? v : undefined, ghost: el.cloneNode(true) as HTMLElement, dock };
+      if (up) onDock(dropDock(dock, m.clientX, m.clientY, ...v, window.innerWidth, window.innerHeight));
     };
     stop.current = () => {
       stop.current = null;

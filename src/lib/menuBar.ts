@@ -43,3 +43,29 @@ export function nearestDock(x: number, y: number, w: number, h: number): Dock {
   const far: Record<Dock, number> = { top: y / h, bottom: 1 - y / h, left: x / w, right: 1 - x / w };
   return DOCKS.reduce((a, d) => (far[d.id] < far[a] ? d.id : a), 'top' as Dock);
 }
+
+/** ms between two points of `springPath` */
+export const SPRING_STEP = 1000 / 60;
+/**
+ * The way home of something let go of `dx`, `dy` away with a speed (px per ms): a spring that goes on in the direction
+ * the finger had and settles with hardly any overshoot. One point every SPRING_STEP, the last one is [0, 0].
+ */
+export function springPath(dx: number, dy: number, vx: number, vy: number): [number, number][] {
+  const W = 13.5, Z = 0.88; // per second; damping
+  const cap = (v: number) => Math.max(-3.2, Math.min(3.2, v)) * 1000;
+  let [x, y, a, b] = [dx, dy, cap(vx), cap(vy)];
+  const out: [number, number][] = [[x, y]];
+  const h = SPRING_STEP / 1000 / 8;
+  for (let n = 0; n < 60; n++) {
+    for (let k = 0; k < 8; k++) {
+      a += (-W * W * x - 2 * Z * W * a) * h;
+      b += (-W * W * y - 2 * Z * W * b) * h;
+      x += a * h;
+      y += b * h;
+    }
+    if (Math.hypot(x, y) < 0.4 && Math.hypot(a, b) < 12) break;
+    out.push([x, y]);
+  }
+  out.push([0, 0]);
+  return out;
+}

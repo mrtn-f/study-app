@@ -10,7 +10,7 @@ Browser preview with sample data and no server: `npm run build:demo` → `dist-d
 `docs/MACOS_APP.md`.
 **iPad / iPhone app** (Capacitor, `ios/`, `capacitor.config.ts`): `npm run ios:open` → Xcode → ▶ Run (free Apple ID:
 reinstall every 7 days); `npm run ios:preview` runs the native build in a browser. iOS-only code is in `src/native/`
-(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad: full-screen window + floating menu bar at any edge ↔ sidebar `TabletShell.tsx`, `lib/menuBar.ts`, iPhone floating tab bar `PhoneShell.tsx`, iPhone Notes screen `PhoneNotes.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
+(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad: full-screen window + floating menu bar at any edge ↔ sidebar `TabletShell.tsx`, `lib/menuBar.ts` (an overlay: pages keep no room for it), the Library's files as a button + floating menu `FilesFloat.tsx` (first in the top row, one + for new files, folders and import), iPhone floating tab bar `PhoneShell.tsx`, iPhone Notes screen `PhoneNotes.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
 shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Details: **`docs/IOS_APP.md`**.
 
 ## Data
@@ -513,13 +513,18 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
   (pure; perfect-freehand outlines per `InkStroke.pen`, ballpoint and fineliner = one line of even width along the middle, `evenLine`, their input calmed by `steadyPts`; taps as a round `dotOutline`, only once the pen is lifted; shapes / highlighter as lines) — screen and notebook export both
   use it, so change looks only there. The stroke under the pen is drawn once per frame on one shared canvas (`src/lib/liveInk.ts`, `paintLive`:
-  the same shape as the finished stroke, so nothing changes when the pen lifts), never through React. Finished strokes stay on a second canvas (`keep`) until the pen rests 1.2 s, then they become SVG together (`land` in InkSurface), and the eraser shows its result once per frame: a full page doesn't slow the pen down. SVG strokes come with `pointer-events: none`
+  the same shape as the finished stroke, so nothing changes when the pen lifts), never through React. It runs up to 12 ms ahead of the pen (`getPredictedEvents`, only shown, never stored).
+  **Finished strokes of notebook and PDF pages are bitmaps** (`src/lib/inkTiles.ts`, `InkSurface tiles`), not SVG: tiles around the part in view, painted by one shared painter (what is in view
+  first, never while the pen writes). `show(strokes)` compares with the list before: a new stroke is painted on top, an erased one repaints only its own box. The eraser, its ring and the tidying go
+  straight to the tiles, past React. A zoom only stretches the bitmaps (`zooming` in pinch.ts); when it rests, sharp tiles take over together; where there is none a small picture of the whole page shows. What the
+  lasso holds and a page being printed (`NB_RENDER_ALL`) are SVG. Things scaled by CSS (cards of the PDF workspace) stay SVG, there new strokes wait on a canvas (`keep`, `land`).
+  The laser (`src/lib/laser.ts`) has canvases of its own: "stay" only paints the new piece. SVG strokes come with `pointer-events: none`
   (hit-testing them cost more than drawing). `NotebookView` keeps new strokes to itself (`fresh`) and hands them to the store after 1.5 s without
-  writing, on COMMIT and when it closes; saving and sync wait while the pen is busy (`writing()` in penGuard.ts, at most 8 s / 30 s). Tested in `tests/smooth.test.ts`. Geometry (lasso hits, segment eraser, `PenPressure` = samples without a reading keep the last pressure, `trimLift` = no hook where the pen lifts, transforms, shape recognition, stabiliser,
+  writing, on COMMIT and when it closes; saving and sync wait while the pen is busy (`writing()` in penGuard.ts, at most 8 s / 30 s). Tested in `tests/smooth.test.ts`, `tests/inkTiles.test.ts`. Geometry (lasso hits, segment eraser, `PenPressure` = samples without a reading keep the last pressure, `trimLift` = no hook where the pen lifts, transforms, shape recognition, stabiliser,
   `tidyWords` + per-letter `beautifyLetters`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
   (`InkToolbar.tsx` tools + colour window + width slider + tool menus, `Selection.tsx` lasso frame, `inkPrefs.ts`:
   `ui['nb.ink']` JSON (per device like all of `ui`), per-device tool + finger drawing in localStorage `mystudy/ink-device`). Touch zoom: pinch +
-  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`: exact under the fingers, gives way softly past the limits, glides back, the page runs on after a flick, the zoom doesn't; buttons and ⌘-wheel use the same).
+  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`: exact under the fingers, gives way softly past the limits, glides back, the page runs on after a flick, the zoom doesn't; buttons and ⌘-wheel use the same). No zoom display on the iPad / iPhone; the Mac keeps its − 100 % + buttons.
   Tidying after writing is off on the iPad / iPhone until switched on in the pen's options (`tidySet`), on the Mac on. Pencil double-tap:
   `src/lib/pencil.ts` ← `PencilBridge` in `ios/App/App/SceneDelegate.swift`. ⌘K notebook actions go through
   `src/lib/notebookBus.ts`. Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
