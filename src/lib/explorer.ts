@@ -7,6 +7,9 @@ import type { Dataset, Folder, Item } from '../types';
 import { binOf, subtree } from './bin';
 import { uid } from './ids';
 import { inLibrary } from './spaces';
+
+/** the folder the explorer opens in: the one it was in last, or the top once that is gone */
+export const startFolder = (d: Dataset, saved: string | null | undefined): string | null => (saved && d.folders.some((f) => f.id === saved && inLibrary(f)) ? saved : null);
 import { DECK_COLORS } from './palette';
 
 export interface Picked {

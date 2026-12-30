@@ -262,6 +262,16 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
         onDrop={barDrop}
         onDragEnd={() => setMark(null)}
       >
+        <button
+          className="wm-act wm-back"
+          title="Close this file and go to the Library start page"
+          aria-label="Back to the Library start page"
+          disabled={!active || active.kind === 'home' || active.kind === 'files'}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => active && w.back(active.id)}
+        >
+          <Icon name="arrowLeft" size={15} />
+        </button>
         <button className={`wm-act wm-home ${atHome ? 'on' : ''}`} title="Library start page (your tabs stay)" aria-label="Library start page" aria-pressed={atHome} onClick={() => w.showHome(group.id)}>
           <Icon name="home" size={15} />
         </button>
