@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Item } from '../src/types';
-import { importFolder } from '../src/lib/explorer';
+import { importFolder, setFolder } from '../src/lib/explorer';
 import { importParsed } from '../src/lib/importers';
 import { parseCardMarkdown } from '../src/lib/cardFormat';
 import { pictureInfo } from '../mcp/images';
@@ -110,12 +110,12 @@ describe('connector: Bin', () => {
     expect(d.items.some((i) => i.id === 'n1')).toBe(false);
     expect(d.cards.some((c) => c.deckId === 'k1')).toBe(false);
     const f = binMove(d, 'folder', 'Biology');
-    expect(f.msg).toContain('1 set(s)');
+    expect(f.msg).toMatch(/with 0 item\(s\).*The flashcard set filed here stays on the Cards page/);
     d = f.d;
-    expect(d.decks.map((k) => k.id)).toEqual([]);
-    expect(binList(d)).toMatch(/Biology .* folder with 0 item\(s\), 1 set\(s\)/);
+    expect(binList(d)).toMatch(/Biology .* folder with 0 item\(s\), 0 set\(s\)/);
+    expect(d.decks.map((k) => k.id)).toEqual(['k2']);
     d = binRestore(d, 'Sorting').d;
-    expect(d.decks.map((k) => k.id)).toEqual(['k1']);
+    expect(d.decks.map((k) => k.id)).toEqual(['k2', 'k1']);
     expect(d.cards.some((c) => c.deckId === 'k1')).toBe(true);
     expect(binRestore(d, 'nothing').msg).toContain('bin_list');
     expect(binMove(d, 'file', 'Atoms').msg).toContain('No file called');
@@ -228,10 +228,14 @@ describe('connector: folder paths', () => {
     expect(importFolder(r.d, 'ideas').id).not.toBe('ideas');
     expect(importFolder(r.d, ' ')).toEqual({ d: r.d, id: null });
   });
-  it('also for "folder:" in a card file', () => {
-    const r = importParsed(sample(), parseCardMarkdown('---\ndeck: X\nfolder: Uni / Masters\n---\n\n## Q: a\nb\n'), {});
-    expect(r.folders.slice(3).map((f) => f.name)).toEqual(['Uni', 'Masters']);
-    expect(r.deck.folderId).toBe(r.folders[4].id);
+  it('a flashcard set never makes a folder', () => {
+    const d = sample();
+    const place = (head: string) => importParsed(d, parseCardMarkdown(`---\ndeck: X\n${head}\n---\n\n## Q: a\nb\n`), {}).deck;
+    expect(place('folder: Uni / Masters').folderId).toBeNull();
+    expect(place('folder: chemistry').folderId).toBe('chem');
+    // beside its document, whatever else it names
+    expect(place('folder: Flashcards\nsource: Cells')).toMatchObject({ folderId: 'bio', sourceItemId: 'n1' });
+    expect(setFolder(d, 'Biology / New')).toBeNull();
   });
 });
 

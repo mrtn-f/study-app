@@ -29,7 +29,7 @@ import { restore } from '../lib/bin';
 import { itemDetail } from '../lib/derived';
 import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
-import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setStar, trail, type Picked } from '../lib/explorer';
+import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked } from '../lib/explorer';
 import { Icon, itemIcon } from './Icon';
 import { KindWord } from './KindWord';
 import { ITEM_MIME } from './WindowManager';
@@ -201,7 +201,7 @@ export function FileExplorer() {
     const inside = p.folders.reduce((s, id) => s + countInside(data, id), 0);
     const ok = await confirmDialog({
       title: one ? `Delete “${one.name}”?` : `Delete ${n} things?`,
-      body: `${inside ? `Everything inside (${things(inside)}) goes with ${n === 1 ? 'it' : 'them'}. ` : ''}${n === 1 ? 'It moves' : 'They move'} to the Bin, where ${n === 1 ? 'it stays' : 'they stay'} for 14 days.`,
+      body: `${inside ? `Everything inside (${things(inside)}) goes with ${n === 1 ? 'it' : 'them'}. ` : ''}${n === 1 ? 'It moves' : 'They move'} to the Bin, where ${n === 1 ? 'it stays' : 'they stay'} for 14 days.${setsStay(data, p.folders)}`,
       ok: 'Delete',
       danger: true,
     });

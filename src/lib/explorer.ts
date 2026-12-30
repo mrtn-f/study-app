@@ -4,7 +4,7 @@
  * Only the Library space (lib/spaces.ts) — Notes collections are never touched here.
  */
 import type { Dataset, Folder, Item } from '../types';
-import { binOf } from './bin';
+import { binOf, subtree } from './bin';
 import { uid } from './ids';
 import { inLibrary } from './spaces';
 import { DECK_COLORS } from './palette';
@@ -44,6 +44,13 @@ export function trail(d: Dataset, id: string | null): Folder[] {
 export function countInside(d: Dataset, folderId: string): number {
   const sub = d.folders.filter((f) => f.parentId === folderId);
   return d.items.filter((i) => i.folderId === folderId && inLibrary(i)).length + sub.reduce((n, f) => n + 1 + countInside(d, f.id), 0);
+}
+
+/** said before folders are deleted: the flashcard sets filed in them stay ("" = there are none) */
+export function setsStay(d: Dataset, folderIds: string[]): string {
+  const ids = new Set(folderIds.flatMap((id) => [...subtree(d, id)]));
+  const n = d.decks.filter((k) => k.folderId && ids.has(k.folderId)).length;
+  return n ? ` ${n === 1 ? 'The flashcard set' : `The ${n} flashcard sets`} filed here ${n === 1 ? 'stays' : 'stay'} on the Cards page.` : '';
 }
 
 /** "Notes" → "Notes copy", "Notes copy 2", … (Finder style) unless the name is still free */
@@ -132,7 +139,7 @@ export function setStar(d: Dataset, kind: 'item' | 'folder', id: string, on: boo
   return kind === 'folder' ? { ...d, folders: d.folders.map(set) } : { ...d, items: d.items.map(set) };
 }
 
-/** move several things to the Bin at once (one entry each); things inside a binned folder go with it */
+/** move several things to the Bin at once (one entry each); files inside a binned folder go with it, flashcard sets stay */
 export function binEntries(d: Dataset, p: Picked, now = Date.now()): { data: Dataset; entryIds: string[] } {
   let data = d;
   const entryIds: string[] = [];
@@ -204,4 +211,13 @@ export function importFolder(d: Dataset, ref: string | undefined): { d: Dataset;
     if (f) return { d, id: f.id };
   }
   return ensureLibraryPath(d, ref);
+}
+
+/** where a new flashcard set is filed: beside its document, else in the folder it names if that exists. A set never makes a
+ *  folder: the Library doesn't show sets, so it would look empty */
+export function setFolder(d: Dataset, ref: string | undefined, sourceItemId?: string): string | null {
+  const doc = d.items.find((i) => i.id === sourceItemId);
+  if (doc && inLibrary(doc) && doc.folderId) return doc.folderId;
+  const r = importFolder(d, ref);
+  return r.d === d ? r.id : null;
 }

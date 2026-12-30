@@ -34,7 +34,7 @@ export function addCardSet(d: Dataset, w: ClaudeWish, markdown: string, items: I
   const meta = { ...parsed.meta, deck: undefined, superset: undefined, folder: undefined };
   const r = importParsed(g.d, { ...parsed, meta }, { title: c.title, folderId: items[0]?.folderId ?? null, sourceItemId: items[0]?.id, groupId: g.id, origin: 'Claude' });
   const id = cardSetId(w);
-  return { ...g.d, folders: r.folders, deckGroups: r.deckGroups, decks: [...g.d.decks.filter((k) => k.id !== id), { ...r.deck, id }], cards: [...g.d.cards.filter((k) => k.deckId !== id), ...r.cards.map((k) => ({ ...k, deckId: id }))] };
+  return { ...g.d, deckGroups: r.deckGroups, decks: [...g.d.decks.filter((k) => k.id !== id), { ...r.deck, id }], cards: [...g.d.cards.filter((k) => k.deckId !== id), ...r.cards.map((k) => ({ ...k, deckId: id }))] };
 }
 
 export async function writeCardsWish(data: Dataset, w: ClaudeWish): Promise<(d: Dataset) => Dataset> {

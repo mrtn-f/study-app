@@ -7,7 +7,7 @@ import type { Card, CardOption, CardSource, Dataset, Deck, HiddenParts, Item } f
 import { parseCardMarkdown, parseSourceRef, type ParseResult, type ParsedCard, type SetMeta } from './cardFormat';
 import { parseHideLines } from './hideParts';
 import { headingsOf, slugify, uid } from './ids';
-import { importFolder } from './explorer';
+import { setFolder } from './explorer';
 import { ensureGroupPath } from './supersets';
 import { DECK_COLORS } from './palette';
 
@@ -245,7 +245,7 @@ export function importParsed(
   data: Dataset,
   parsed: { meta: SetMeta; cards: ParsedCard[] },
   opts: ImportOptions = {},
-): { deck: Deck; cards: Card[]; folders: Dataset['folders']; deckGroups: Dataset['deckGroups'] } {
+): { deck: Deck; cards: Card[]; deckGroups: Dataset['deckGroups'] } {
   const now = Date.now();
   let deckGroups = data.deckGroups ?? [];
   let groupId = opts.groupId ?? null;
@@ -254,18 +254,12 @@ export function importParsed(
     deckGroups = r.d.deckGroups;
     groupId = r.id;
   }
-  let folders = data.folders;
-  let folderId = opts.folderId ?? null;
-  if (folderId === null && parsed.meta.folder) {
-    const r = importFolder({ ...data, folders }, parsed.meta.folder);
-    folders = r.d.folders;
-    folderId = r.id;
-  }
   const defaultItem = opts.sourceItemId
     ? data.items.find((i) => i.id === opts.sourceItemId)
     : parsed.meta.source
       ? findNote(data.items, parsed.meta.source)
       : undefined;
+  const folderId = opts.folderId ?? setFolder(data, parsed.meta.folder, defaultItem?.id);
   const existing = opts.intoDeckId ? data.decks.find((d) => d.id === opts.intoDeckId) : undefined;
   const deck: Deck = existing ?? {
     id: uid('d'),
@@ -300,5 +294,5 @@ export function importParsed(
     srs: newSrs(),
     createdAt: now + i,
   }));
-  return { deck: { ...deck, updatedAt: now }, cards, folders, deckGroups };
+  return { deck: { ...deck, updatedAt: now }, cards, deckGroups };
 }

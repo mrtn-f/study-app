@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { emptyDataset, type Dataset, type Item } from '../src/types';
-import { binEntries, copyEntries, isUntouchedNew, moveEntries, renameEntry, trail, uniqueName } from '../src/lib/explorer';
+import { emptyDataset, type Card, type Dataset, type Deck, type Item } from '../src/types';
+import { binEntries, copyEntries, isUntouchedNew, moveEntries, renameEntry, setsStay, trail, uniqueName } from '../src/lib/explorer';
+import { restoreOf } from '../src/lib/bin';
 import { fileIdsOf } from '../src/lib/files';
 import { addPaper, defaultPaper, paperOf, removePaper, setDefaultPaper, sheetOf, validPaper, withPaper } from '../src/lib/papers';
 import { libraryOrganize } from '../mcp/tools';
@@ -117,5 +118,33 @@ describe('connector: library_organize', () => {
     r = libraryOrganize(r.d, { action: 'rename', kind: 'file', target: 'Notes', to: 'Lecture notes' });
     expect(r.d.items.find((i) => i.id === 'i2')!.title).toBe('Lecture notes');
     expect(libraryOrganize(r.d, { action: 'move', kind: 'folder', target: 'Uni', to: 'Uni / Algebra' }).msg).toMatch(/itself/);
+  });
+});
+
+describe('flashcard sets and folders', () => {
+  const deck = (id: string, folderId: string | null, x: Partial<Deck> = {}): Deck => ({ id, title: id, folderId, color: '#000', createdAt: 0, updatedAt: 0, ...x });
+  const card = (id: string, deckId: string) => ({ id, deckId, type: 'basic', front: id, back: '', srs: { due: 5, interval: 9, ease: 2.5, reps: 4, lapses: 1 }, createdAt: 0 }) as Card;
+  const d: Dataset = { ...lib(), decks: [deck('k1', 'b', { sourceItemId: 'i1' }), deck('k2', null)], cards: [card('c1', 'k1'), card('c2', 'k2')] };
+  it('deleting a folder keeps its sets and says so', () => {
+    expect(setsStay(d, ['a'])).toBe(' The flashcard set filed here stays on the Cards page.');
+    expect(setsStay({ ...d, decks: [] }, ['a'])).toBe('');
+    const r = binEntries(d, { items: [], folders: ['a'] });
+    expect(r.data.decks.map((k) => [k.id, k.folderId, k.sourceItemId])).toEqual([['k1', null, undefined], ['k2', null, undefined]]);
+    expect(r.data.cards).toBe(d.cards);
+    // restoring files and links them again; the set isn't there twice
+    const back = restoreOf(r.data, r.entryIds[0]);
+    expect(back.decks).toEqual(d.decks);
+    expect(back.cards).toEqual(d.cards);
+  });
+  it('restoring leaves a set alone that was linked to something else meanwhile', () => {
+    const r = binEntries(d, { items: ['i1'], folders: [] });
+    expect(r.data.decks[0]).toMatchObject({ folderId: 'b', sourceItemId: undefined });
+    const moved = { ...r.data, decks: r.data.decks.map((k) => (k.id === 'k1' ? { ...k, sourceItemId: 'i2', folderId: null } : k)) };
+    expect(restoreOf(moved, r.entryIds[0]).decks[0]).toMatchObject({ sourceItemId: 'i2', folderId: null });
+  });
+  it('an entry from before, with the sets inside, still brings them back', () => {
+    const old = { id: 'bin1', kind: 'folder' as const, title: 'B', deletedAt: 1, folders: [d.folders.find((f) => f.id === 'b')!], items: [], decks: [d.decks[0]], cards: [d.cards[0]] };
+    const now = { ...d, folders: d.folders.filter((f) => f.id !== 'b'), decks: [d.decks[1]], cards: [d.cards[1]], bin: [old] };
+    expect(restoreOf(now, 'bin1').decks.map((k) => [k.id, k.folderId])).toEqual([['k2', null], ['k1', 'b']]);
   });
 });
