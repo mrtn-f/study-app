@@ -1169,7 +1169,7 @@ function NoteSettings() {
           <b>Where you left off</b>
           <p className="muted">
             {leftOff
-              ? 'Notes, pages, PDFs and notebooks show a highlighted line with a bubble where you stopped reading when you last closed them or left their tab. ⌘K “Jump to where you left off” takes you there.'
+              ? 'Notes, pages, PDFs and notebooks show a highlighted line with a bubble where you stopped reading when you last closed them or left their tab. ⌘K “Jump to where you left off” takes you there, and so does ↓ as the first key after opening.'
               : 'Hidden. The spot is still remembered, so switching this back on shows it again.'}
           </p>
         </div>
