@@ -31,6 +31,7 @@ import { changesOf, merge3 } from './lib/merge';
 import { applyPatch, diff, PatchMismatch, type Patch } from './lib/patch';
 import { roundInk } from './lib/inkSize';
 import { uid } from './lib/ids';
+import { writing } from './lib/penGuard';
 import { DataTrouble } from './components/DataTrouble';
 
 const LS = 'mystudy/data';
@@ -235,6 +236,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [takeNewer]);
 
+  /** the save that follows a change; between two pen strokes it waits (at most 8 s), so writing never stutters */
+  const flushSoon = useCallback((ms: number, since = performance.now()) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => (writing() && performance.now() - since < 8000 ? flushSoon(250, since) : void flush()), ms);
+  }, [flush]);
+
   const update = useCallback(
     (fn: (d: Dataset) => Dataset) => {
       const demo = demoRef.current;
@@ -255,10 +262,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setData(next);
       dirty.current = true;
       shell()?.unsaved(true);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => void flush(), 400);
+      flushSoon(400);
     },
-    [flush],
+    [flushSoon],
   );
 
   useEffect(() => {
@@ -276,7 +282,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // someone else (the Claude connector) saved → reload
   useEffect(() => {
     const t = window.setInterval(async () => {
-      if (offlineRef.current || saving.current || dirty.current || document.hidden) return;
+      if (offlineRef.current || saving.current || dirty.current || document.hidden || writing()) return;
       try {
         const { rev } = await api<{ rev: number }>('/api/data/rev');
         if (rev > revRef.current && !dirty.current && !saving.current) {

@@ -505,11 +505,15 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, the page held still during any Pencil stroke incl. the eraser: `lib/penGuard.ts`, coalesced
   points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
   (pure; perfect-freehand outlines per `InkStroke.pen`, the ballpoint's input calmed by `steadyPts`, taps as a round `dotOutline`, shapes / highlighter as lines) — screen and notebook export both
-  use it, so change looks only there. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
+  use it, so change looks only there. The stroke under the pen is drawn once per frame on one shared canvas (`src/lib/liveInk.ts`, `paintLive`:
+  the same outline as the finished stroke, so nothing changes when the pen lifts), never through React; finished strokes are SVG with `pointer-events: none`
+  (hit-testing them cost more than drawing). `NotebookView` keeps new strokes to itself (`fresh`) and hands them to the store after 0.6 s without
+  writing, on COMMIT and when it closes; saving and sync wait while the pen is busy (`writing()` in penGuard.ts, at most 8 s / 30 s). Tested in `tests/smooth.test.ts`. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
   `tidyWords` + per-letter `beautifyLetters`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
   (`InkToolbar.tsx` tools + colour window + width slider + tool menus, `Selection.tsx` lasso frame, `inkPrefs.ts`:
   `ui['nb.ink']` JSON (per device like all of `ui`), per-device tool + finger drawing in localStorage `mystudy/ink-device`). Touch zoom: pinch +
-  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`). Pencil double-tap:
+  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`: exact under the fingers, gives way softly past the limits, glides back, the page runs on after a flick, the zoom doesn't; buttons and ⌘-wheel use the same).
+  Tidying after writing is off on the iPad / iPhone until switched on in the pen's options (`tidySet`), on the Mac on. Pencil double-tap:
   `src/lib/pencil.ts` ← `PencilBridge` in `ios/App/App/SceneDelegate.swift`. ⌘K notebook actions go through
   `src/lib/notebookBus.ts`. Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
   file clean-up and both sync engines rely on it, so add new file references there.

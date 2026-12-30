@@ -62,8 +62,13 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   for its setting. The shell sends it from `UIPencilInteraction` in `ios/App/App/SceneDelegate.swift` (`PencilBridge`)
   as a `mystudy:pencil` event (`src/lib/pencil.ts`).
 - **Touch in notebooks** (`src/lib/pinch.ts`): one finger scrolls with momentum, two fingers pinch and pan at once
-  (no jump on release), two-finger double tap = undo, three-finger double tap = redo. Fingers resting on the page while the Pencil
+  (the spot under the fingers stays exactly there, no jump on release, soft limits, the page runs on after a flick), two-finger double tap = undo, three-finger double tap = redo. Fingers resting on the page while the Pencil
   draws neither scroll, zoom nor tap (`inkBusy` in pinch.ts); two of them on a held shape make it even (circle, square). The % pill shows the zoom; tap it for 100 %.
+- **Made for fingers** (`src/styles/tablet.css`, iPad only): buttons, tabs, rows and tools are at least 40 px, mostly 44 px; what can't grow has a larger
+  area that takes the touch; everything answers a press at once.
+- **What a tap changes glides** (`src/native/smooth.ts`): folders, sidebars, view switches, pages, things that come or go. One place for all
+  of it: positions before the tap are compared with those after, only transform / opacity are animated. Off with Reduce Motion;
+  `data-own-motion` on an element leaves its inside alone.
 - **PDF annotation (LiquidText-style)**: the highlighter marks the words a finger or the Pencil drags over; select text →
   drag **Excerpt** onto the workspace; the scissors cut out figures (box or drawn line). Tap the empty workspace twice = note, a card or
   highlight twice = link from it, hold a finger = the + menu. ··· in the tool bubble shows the other tools. Tap a card → its passage, tap the tab beside a

@@ -1,0 +1,99 @@
+/*
+ * iPad app only (loaded by src/native/boot.ts after mobile.css): everything a finger presses is at least 40 px, the main
+ * things 44 px (Apple's size), and answers the touch. Things that can't grow without breaking a layout get a larger area
+ * that takes the touch (::before, ::after). How things move when a list opens or a sidebar goes: src/native/smooth.ts.
+ */
+:root[data-native][data-device='tablet'] {
+  /* ---------------------------------------------------------------- buttons */
+  & .btn { min-height: 44px; padding-inline: 18px; font-size: 15px; }
+  & .btn.small { min-height: 40px; padding-inline: 14px; font-size: 14px; }
+  & .btn.icon-only, & .nb-icon-btn { min-width: 44px; min-height: 44px; padding-inline: 0; justify-content: center; }
+  & .icon-btn, & .ph-round { width: 44px; height: 44px; }
+  & .tb-btn { min-width: 44px; min-height: 44px; border-radius: 12px; }
+  & .tb-btn svg { scale: 1.12; }
+  & .seg { padding: 3px; border-radius: 14px; }
+  & .tb-seg { height: 40px; min-width: 46px; justify-content: center; border-radius: 11px; font-size: 14px; }
+  & .seg-pick button { height: 40px; min-width: 46px; font-size: 14px; border-radius: 11px; }
+  & .seg-pick { border-radius: 14px; }
+  & .more-line { min-height: 44px; padding-right: 14px; font-size: 15px; }
+  & .swatch { width: 32px; height: 32px; }
+
+  /* ---------------------------------------------------------------- the navigator */
+  & .nav-search { height: 44px; font-size: 15px; }
+  & .nav-search input { font-size: 16px; } /* smaller ones make iOS zoom the page */
+  & .nav-collapse { width: 40px; height: 44px; }
+  & .nav-actions button { height: 42px; font-size: 13.5px; border-radius: 12px; }
+  & .tr { min-height: 44px; font-size: 15px; gap: 10px; border-radius: 12px; }
+  & .tr svg { width: 17px; height: 17px; }
+  /* the arrow alone folds a collection open in Notes: a finger needs the whole corner */
+  & .tr-caret { position: relative; }
+  & .tr-caret::after { content: ''; position: absolute; inset: -16px -14px -16px -16px; }
+  & .tr-caret { transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.24, 1); }
+  & .navigator.slim { width: 52px; }
+
+  /* ---------------------------------------------------------------- windows and their tabs */
+  & .wm-tabs { min-height: 52px; }
+  & .wm-tab { height: 42px; padding-left: 14px; font-size: 14px; border-radius: 12px; }
+  & .wm-act { width: 42px; height: 42px; border-radius: 12px; }
+
+  /* ---------------------------------------------------------------- library, cards, quizzes, notes */
+  & .fx-crumb { min-height: 44px; padding-inline: 12px; font-size: 15px; }
+  & .fx-search, & .pl-find { height: 44px; border-radius: 13px; }
+  & .fx-search input, & .pl-find input { font-size: 16px; }
+  & .fx-sort { height: 44px; border-radius: 13px; font-size: 15px; padding-inline: 12px; }
+  & .fx-add { width: 48px; height: 44px; border-radius: 13px; }
+  & .fx-star { width: 44px; height: 44px; }
+  & .fx-tile > .fx-star { top: 0; right: 0; }
+  & .fx-th .fx-col { min-height: 40px; }
+  & .pl-chip, & .pl-smart { min-height: 44px; min-width: 44px; font-size: 14px; }
+  & .qz-n { width: 40px; height: 40px; }
+  & .ph-temp-open { min-height: 44px; align-items: center; }
+  & .set-cat { min-height: 46px; font-size: 15px; }
+  & .set-search input { font-size: 16px; }
+
+  & .ask-btn, & .tbox-mode, & .tbox-arrow { min-width: 44px; min-height: 44px; }
+  & .note-view-switch { min-height: 44px; }
+  & .tb-chip:is(button) { min-height: 40px; padding-inline: 12px; }
+  & .page-input { height: 36px; min-width: 48px; font-size: 16px; }
+  & .pm-list button { min-height: 32px; }
+
+  /* ---------------------------------------------------------------- larger than they look */
+  & :is(.cw-node, .tm-hit, .pj-tick, .shelf-knob, .switch) { touch-action: manipulation; }
+  & :is(.pj-tick, .shelf-knob, .switch, .dk-extra .tb-btn) { position: relative; }
+  & :is(.cw-node, .pj-tick, .shelf-knob, .switch, .dk-extra .tb-btn)::before { content: ''; position: absolute; inset: -10px -6px; }
+  & .nav-actions button { padding-inline: 6px; gap: 5px; }
+  & :is(.ink-swatches .swatch, .ink-allcolors) { position: relative; }
+  & :is(.ink-swatches .swatch, .ink-allcolors)::before { content: ''; position: absolute; inset: -8px -3px; }
+  & .hf-btn::after { content: ''; position: absolute; inset: -11px; }
+  & .wm-tab-x { width: 40px; height: 42px; }
+
+  /* ---------------------------------------------------------------- the notebook's tools */
+  & .nb-sizes button, & .ink-tool { min-width: 44px; min-height: 44px; }
+  & .nb-zoom button { min-width: 44px; height: 44px; font-size: 14px; }
+
+  /* ---------------------------------------------------------------- a press is felt at once */
+  & :is(.btn, .tb-btn, .icon-btn, .ph-round, .tb-seg, .fx-add, .wm-act, .wm-tab, .tt-tab, .tt-round, .tt-toggle, .tt-row, .nav-actions button, .pl-chip, .pl-smart, .set-cat, .swatch) {
+    transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, opacity 0.2s, scale 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  & :is(.btn, .tb-btn, .icon-btn, .ph-round, .tb-seg, .fx-add, .wm-act, .tt-tab, .tt-round, .tt-toggle, .nav-actions button, .pl-chip, .pl-smart, .swatch):active:not(:disabled) { scale: 0.93; transition-duration: 0.08s; }
+  & :is(.tr, .wm-tab, .tt-row, .set-cat, .fx-row:not(.fx-th), .fx-tile, .lib-card, .card-tile):active { scale: 0.985; transition: scale 0.08s; }
+  & :is(.tr, .fx-row, .fx-tile, .lib-card, .card-tile) { transition: background-color 0.2s, color 0.2s, scale 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
+
+  /* ---------------------------------------------------------------- windows, menus and folded parts open softly */
+  & .modal-back { animation: tabFade 0.22s ease-out; }
+  & .modal-back > .modal { animation: tabRise 0.34s cubic-bezier(0.22, 0.9, 0.24, 1); }
+  & .fp-pop, & .nb-pop { animation: tabPop 0.24s cubic-bezier(0.22, 0.9, 0.24, 1); }
+}
+@keyframes tabFade {
+  from { opacity: 0; }
+}
+@keyframes tabRise {
+  from { opacity: 0; transform: translateY(26px) scale(0.97); }
+}
+@keyframes tabPop {
+  from { opacity: 0; scale: 0.94; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-native][data-device='tablet'] :is(.modal-back, .modal, .fp-pop, .nb-pop) { animation: none !important; }
+  :root[data-native][data-device='tablet'] :active { scale: none !important; }
+}

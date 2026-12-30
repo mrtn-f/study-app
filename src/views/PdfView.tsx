@@ -30,7 +30,7 @@ import { clipTooBig, tooBigText } from '../lib/video';
 import { uid } from '../lib/ids';
 import { Icon } from '../components/Icon';
 import { pencilWasSeen, usePencilSeen, type InkOptions, type InkTool } from '../components/InkSurface';
-import { usePinchZoom } from '../lib/pinch';
+import { usePinchZoom, zoomAtCentre } from '../lib/pinch';
 import { onPencil } from '../lib/pencil';
 import { ToolBar } from '../components/ToolBox';
 import { useDocButtons } from '../components/DocButtons';
@@ -841,6 +841,10 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     squeeze.current = { range, H: 1, k: 0 };
     runSqueeze(false, 260);
   };
+  const zoomBy = (d: number) => {
+    const z = Math.max(0.5, Math.min(4, +(zoom + d).toFixed(2)));
+    if (scroller.current && pagesEl.current) zoomAtCentre(scroller.current, pagesEl.current, zoom, z, setZoom, () => lines.current?.update());
+  };
   usePinchZoom(scroller, pagesEl, zoom, setZoom, [doc], 0.5, 4, {
     onLive: () => lines.current?.update(),
     squeeze:
@@ -1594,11 +1598,11 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
               id: 'zoom',
               node: (
                 <>
-                  <button className="tb-btn" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>
+                  <button className="tb-btn" aria-label="Zoom out" onClick={() => zoomBy(-0.15)}>
                     <Icon name="zoomOut" size={16} />
                   </button>
                   <span className="tb-text">{Math.round(zoom * 100)}%</span>
-                  <button className="tb-btn" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, +(z + 0.15).toFixed(2)))}>
+                  <button className="tb-btn" aria-label="Zoom in" onClick={() => zoomBy(0.15)}>
                     <Icon name="zoomIn" size={16} />
                   </button>
                 </>

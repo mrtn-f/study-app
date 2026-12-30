@@ -9,7 +9,9 @@ import { installNativeApi } from './api';
 import { deviceClass, IN_SHELL } from './platform';
 import { kick } from './sync';
 import { installLongPress } from './longPress';
+import { installSmooth } from './smooth';
 import '../styles/mobile.css';
+import '../styles/tablet.css';
 
 export async function bootNative() {
   const html = document.documentElement;
@@ -21,6 +23,7 @@ export async function bootNative() {
   document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
   for (const ev of ['gesturestart', 'gesturechange'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   installLongPress();
+  installSmooth();
   await installNativeApi();
   if (IN_SHELL) {
     void Keyboard.setAccessoryBarVisible({ isVisible: true }).catch(() => undefined);
