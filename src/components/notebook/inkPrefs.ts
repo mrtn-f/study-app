@@ -32,6 +32,8 @@ export interface InkPrefs {
   smoothing: number;
   /** tidy words after writing */
   tidy: boolean;
+  /** the user has set `tidy` themselves; until then it is off on the iPad (ink stays where it was written) */
+  tidySet?: boolean;
   holdToShape: boolean;
   shape: ShapeKind | 'auto';
   shapeFill: boolean;
@@ -83,16 +85,17 @@ function readDevice(): DevicePrefs {
   }
 }
 
-export function parsePrefs(raw: string | undefined): InkPrefs {
+export function parsePrefs(raw: string | undefined, touch = typeof window !== 'undefined' && deviceClass() !== 'desktop'): InkPrefs {
   try {
     const p = { ...DEFAULT_PREFS, ...JSON.parse(raw || '{}') } as InkPrefs;
     if (!Array.isArray(p.penSizes) || p.penSizes.length !== 3) p.penSizes = DEFAULT_PREFS.penSizes;
     if (!Array.isArray(p.markerSizes) || p.markerSizes.length !== 3) p.markerSizes = DEFAULT_PREFS.markerSizes;
     if (!Array.isArray(p.penColors)) p.penColors = DEFAULT_PEN_COLORS;
     if (!Array.isArray(p.markerColors)) p.markerColors = DEFAULT_MARKER_COLORS;
+    if (touch && !p.tidySet) p.tidy = false;
     return p;
   } catch {
-    return DEFAULT_PREFS;
+    return touch ? { ...DEFAULT_PREFS, tidy: false } : DEFAULT_PREFS;
   }
 }
 
@@ -103,7 +106,7 @@ export function useInkPrefs() {
   // merged inside the update, so two quick changes in a row both stick
   const set = useCallback(
     (patch: Partial<InkPrefs>) =>
-      update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, 'nb.ink': JSON.stringify({ ...parsePrefs(d.settings.ui['nb.ink']), ...patch }) } } })),
+      update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, 'nb.ink': JSON.stringify({ ...parsePrefs(d.settings.ui['nb.ink']), ...patch, ...('tidy' in patch ? { tidySet: true } : {}) }) } } })),
     [update],
   );
   const [device, setDeviceState] = useState(readDevice);

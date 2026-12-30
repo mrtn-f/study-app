@@ -57,7 +57,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Review status, files linked to uni tasks | `src/lib/uniLinks.ts` (rules, pure), `components/ReviewStatus.tsx` (chip, link window, `UniSync`), `server/calendar.ts` (`syncUniTasks`) |
 | Electron | `electron/main.ts`, `electron/preload.ts` (unsaved → closing waits), `electron/appIcon.ts` |
 | Widget "Cards due" + daily reminder (iPhone, iPad) | `lib/widget.ts` (pure: cards per day), `src/native/widget.tsx`, `ios/App/App/WidgetBridge.swift`, `ios/App/Widget/CardsDueWidget.swift` (WidgetKit target `MyStudyWidget`), Settings → Flashcards → Daily reminder |
-| iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx`, `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges), `AppDelegate.swift` |
+| iOS native | `src/native/` (`swipeBack.ts`, `boot.ts`, `api.ts`, `storage.ts`, `sync.ts`, `share.ts`, `appIcon.ts`, `longPress.ts`, `TabletShell.tsx` (iPad frame, its menu bar: `lib/menuBar.ts`), `smooth.ts` (what a tap changes glides), `PhoneShell.tsx`, `PhoneNotes.tsx`), `src/styles/mobile.css`, `src/styles/tablet.css` (iPad: frame + menu bar, sizes for fingers, press feedback), `ios/App/App/SceneDelegate.swift` (Pencil + icon bridges), `AppDelegate.swift` |
 
 ## Pages and shell
 
@@ -117,7 +117,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Bundles (documents + their sets and quizzes in one `.mystudy`) | `components/BundleExport.tsx`, `lib/studyFile.ts` (`connectedTo`, `extrasFor`, `addStudyFile`), `lib/studyIds.ts` |
 | Notebooks (ink pages) | `views/NotebookView.tsx`, `lib/notebook.ts`, `lib/papers.ts`, `components/PaperPicker.tsx`, `components/notebook/*`, `lib/notebookBus.ts` |
 | Notebook export | `components/NotebookExport.tsx`, `lib/nbExport.ts` (PDF, also connector), `lib/notebookExport.ts` (images / zip) |
-| Ink | `components/InkSurface.tsx`, `lib/inkRender.ts` (stroke look — change looks only here), `lib/inkGeom.ts`, `lib/pinch.ts`, `lib/penGuard.ts` (no scrolling under the Pencil), `lib/pencil.ts` |
+| Ink | `components/InkSurface.tsx`, `lib/inkRender.ts` (stroke look — change looks only here), `lib/liveInk.ts` (the stroke under the pen, on a canvas), `lib/inkGeom.ts`, `lib/pinch.ts`, `lib/penGuard.ts` (no scrolling under the Pencil, `writing()`: saving waits), `lib/pencil.ts` |
 
 ## Notes space (`src/components/notes/`)
 

@@ -20,7 +20,7 @@ iPad / iPhone app ──HTTPS + key──▶ Azure Function ◀──sync engine
 | Storage | `src/native/storage.ts` | the dataset + PDFs / images in the app's Documents folder (Capacitor Filesystem). iOS never clears it like web storage, and it is in the device backup. Files are shown straight from disk |
 | Sync | `src/native/sync.ts` | the same rules as the Mac's `server/sync.ts`: push / pull every few seconds, item-wise merge (`src/lib/merge.ts`) when both sides changed, files uploaded once and downloaded when needed |
 | Start-up | `src/native/boot.ts` | device class on `<html data-native data-device>`, no page zoom, keyboard, long-press menus |
-| iPad frame | `src/native/TabletShell.tsx`, `src/styles/mobile.css` | floating tab bar at the top (sidebar button turns it into a sidebar, `ui['tablet.sidebar']`), Search, New (+) and More at the top right |
+| iPad frame | `src/native/TabletShell.tsx`, `src/lib/menuBar.ts`, `src/styles/tablet.css` | the window fills the screen; one floating bar with the sections, Search, New (+) and More, dragged to any edge (`ui['tablet.dock']`); More → Show the sidebar turns it into a sidebar (`ui['tablet.sidebar']`) |
 | iPhone frame | `src/native/PhoneShell.tsx`, `src/styles/mobile.css` | floating glass tab bar (Start + the first three sections + More) with a round Search button beside it; shrinks while scrolling down. Library one file at a time |
 | Hold menus | `src/native/longPress.ts` | holding something opens its menu; the held thing lifts over a blurred page and the menu moves beside it |
 
@@ -62,8 +62,13 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   for its setting. The shell sends it from `UIPencilInteraction` in `ios/App/App/SceneDelegate.swift` (`PencilBridge`)
   as a `mystudy:pencil` event (`src/lib/pencil.ts`).
 - **Touch in notebooks** (`src/lib/pinch.ts`): one finger scrolls with momentum, two fingers pinch and pan at once
-  (no jump on release), two-finger double tap = undo, three-finger double tap = redo. Fingers resting on the page while the Pencil
+  (the spot under the fingers stays exactly there, no jump on release, soft limits, the page runs on after a flick), two-finger double tap = undo, three-finger double tap = redo. Fingers resting on the page while the Pencil
   draws neither scroll, zoom nor tap (`inkBusy` in pinch.ts); two of them on a held shape make it even (circle, square). The % pill shows the zoom; tap it for 100 %.
+- **Made for fingers** (`src/styles/tablet.css`, iPad only): buttons, tabs, rows and tools are at least 40 px, mostly 44 px; what can't grow has a larger
+  area that takes the touch; everything answers a press at once.
+- **What a tap changes glides** (`src/native/smooth.ts`): folders, sidebars, view switches, pages, things that come or go. One place for all
+  of it: positions before the tap are compared with those after, only transform / opacity are animated. Off with Reduce Motion;
+  `data-own-motion` on an element leaves its inside alone.
 - **PDF annotation (LiquidText-style)**: the highlighter marks the words a finger or the Pencil drags over; select text →
   drag **Excerpt** onto the workspace; the scissors cut out figures (box or drawn line). Tap the empty workspace twice = note, a card or
   highlight twice = link from it, hold a finger = the + menu. ··· in the tool bubble shows the other tools. Tap a card → its passage, tap the tab beside a
@@ -77,9 +82,11 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   write on. Text boxes with the T tool. Undo / redo.
 - **Touch**: hold a row in the file navigator (or anything with a right-click menu) for its menu; the navigator's
   "open on hover" mode is off on touch screens.
-- **Looks like an iPad / iPhone app**: the iPad has a floating tab bar at the top centre (tap the sidebar button, or ⌘K
-  "iPad: switch between tab bar and sidebar", for a sidebar with labels; the two morph into each other), Search, New (+)
-  and More (Bin, Settings) at the top right. Holding a note, file or folder lifts it over a blurred page with a bigger
+- **Looks like an iPad / iPhone app**: on the iPad the window reaches every edge of the screen and one menu bar floats over it (sections,
+  Search, New (+), More with Bin and Settings). **Drag the bar to the top, bottom, left or right** (it settles at the nearest edge;
+  also Settings → Appearance → Menu bar, or ⌘K "iPad: menu bar at the …"); at the sides it stands upright. Pages keep clear of it.
+  **In an open document it is one button** in the navigator's column (right: at the middle of the edge): a tap opens the bar, a tap
+  beside it closes it, and it can be dragged too. More → "Show the sidebar" (or ⌘K) shows the sections as a sidebar with labels. Holding a note, file or folder lifts it over a blurred page with a bigger
   iOS-style menu beside it. Dialogs have bigger buttons with Cancel on the left; on the iPhone they slide up as sheets
   from the bottom, and a note's **Insert** is a bottom sheet (drag the grabber down to close it). In a card review, swipe
   an answered card left for Again or right for Good; on the iPhone the grade buttons are big and in thumb reach.
@@ -92,10 +99,10 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 - **Touch, not hover**: everything that only appears on hover on the Mac (collection stacks lifting, ⋯ on note cards,
   the New note box peeking, comment tools, heading fold arrows) is either always shown or skipped, so the first tap
   always acts (`@media (hover: hover)` in notes.css, the end of mobile.css). A folded navigator on the iPad is a 48 px
-  bar with the sidebar icon; the iPhone never folds it. In portrait the iPad tab bar sits on the left and scrolls
-  sideways instead of running under Search / New / More.
-- **Per device**: the theme, design, folded sidebars and collections, open panels, views and the iPad's tab bar ↔
-  sidebar choice stay on each device; sync carries only content and progress (`src/lib/deviceState.ts`).
+  bar with the sidebar icon; the iPhone never folds it. In portrait (up to 900 px) only the open section has its name in a
+  horizontal bar.
+- **Per device**: the theme, design, folded sidebars and collections, open panels, views, the place of the iPad's menu bar and its
+  sidebar form stay on each device; sync carries only content and progress (`src/lib/deviceState.ts`).
 
 - **Widget and reminder** (iOS 17+ for the widget): "Cards due" for the home screen (small) and the lock screen (circle, two
   lines, one line): cards to review today and the days until the next exam; tapping it starts the review. Settings →

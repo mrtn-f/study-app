@@ -19,9 +19,10 @@
  */
 import { openPictureViewer } from '../components/GalleryViewer';
 import { LeftOff } from '../components/LeftOff';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import type { InkStroke, Item, PaperTemplate, PlacedImage, Sheet, SheetText } from '../types';
-import { useStore } from '../store';
+import { COMMIT, useStore } from '../store';
+import { writing } from '../lib/penGuard';
 import { useFileUrl } from '../lib/api';
 import { uid } from '../lib/ids';
 import { imageSize, loadPdf, NB_RENDER_ALL, newSheet, paperOf, parsePages, pdfSheets, pickFiles, sheetOf, storeFile, withPaper } from '../lib/notebook';
@@ -54,10 +55,20 @@ const moveRect = <T extends { x: number; y: number; w: number; h?: number }>(o: 
   return { ...o, x: m[0] * o.x + m[2] * o.y * ratio + m[4], y: (m[1] * o.x + m[3] * o.y * ratio + m[5]) / ratio, w: o.w * s, ...(o.h !== undefined ? { h: o.h * s } : {}) };
 };
 
+/** how long after the last stroke the pages go to the app's data; until then only this view knows them */
+const HAND_OVER = 600;
+/** pages far from the view: their strokes aren't on the screen, so they cost nothing */
+const NO_INK: InkStroke[] = [];
+
 export function NotebookView({ item, active }: { item: Item; active: boolean }) {
   const docButtons = useDocButtons();
   const { data, update } = useStore();
-  const sheets = item.sheets ?? [];
+  // strokes just written: the whole app would render again after every one (and stutter), so they are handed over in a
+  // pause. Leaving, hiding or closing hands them over at once (COMMIT, like the text editor)
+  const [fresh, setFresh] = useState<Sheet[] | null>(null);
+  const sheets = fresh ?? item.sheets ?? [];
+  const freshRef = useRef<Sheet[] | null>(null);
+  const handTimer = useRef(0);
   const ink = useInkPrefs();
   const { prefs, set: setPrefs, device, setDevice } = ink;
   const tool = device.tool;
@@ -141,19 +152,41 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   const pageW = Math.max(260, Math.min(width - pins.space - 32, 900)) * zoom;
 
   /* ---------------------------------------------------------------- changes (undoable) */
+  const handOver = useCallback(() => {
+    window.clearTimeout(handTimer.current);
+    const next = freshRef.current;
+    if (!next) return;
+    freshRef.current = null;
+    setFresh(null);
+    update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, sheets: next, updatedAt: Date.now(), lastOpenedAt: Date.now() } : i)) }));
+  }, [item.id, update]);
+  useLayoutEffect(() => {
+    window.addEventListener(COMMIT, handOver);
+    return () => {
+      window.removeEventListener(COMMIT, handOver);
+      handOver();
+    };
+  }, [handOver]);
   const save = useCallback(
-    (next: Sheet[], undoable = true) => {
+    (next: Sheet[], undoable = true, stroke = false) => {
       if (undoable) {
         past.current.push(sheetsRef.current);
         if (past.current.length > 100) past.current.shift();
         future.current = [];
       }
       sheetsRef.current = next;
-      update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, sheets: next, updatedAt: Date.now(), lastOpenedAt: Date.now() } : i)) }));
+      freshRef.current = next;
+      if (!stroke) return handOver();
+      setFresh(next);
+      const wait = () => {
+        window.clearTimeout(handTimer.current);
+        handTimer.current = window.setTimeout(() => (writing(HAND_OVER - 50) ? wait() : handOver()), HAND_OVER);
+      };
+      wait();
     },
-    [item.id, update],
+    [handOver],
   );
-  const edit = (id: string, fn: (s: Sheet) => Sheet, undoable = true) => save(sheetsRef.current.map((s) => (s.id === id ? fn(s) : s)), undoable);
+  const edit = (id: string, fn: (s: Sheet) => Sheet, undoable = true, stroke = false) => save(sheetsRef.current.map((s) => (s.id === id ? fn(s) : s)), undoable, stroke);
   const undo = () => {
     const prev = past.current.pop();
     if (!prev) return;
@@ -436,8 +469,51 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     await askPdf(await storeFile(f), f.name);
   };
 
+  /* ---------------------------------------------------------------- what a page can do (always the latest, so pages needn't render again) */
+  const sheetApi = useRef<SheetApi>(null as unknown as SheetApi);
+  sheetApi.current = {
+    onSel: setSel,
+    onPreview: setPreview,
+    onLasso: lassoOn,
+    onApplySel: applyMat,
+    selActions: { recolor: recolorSel, tidy: tidySel, duplicate: duplicateSel, copy: copySel, cut: () => (copySel(), deleteSel()), del: deleteSel },
+    onInk: (id, next) => edit(id, (x) => ({ ...x, ink: next }), true, true),
+    onGestureEnd: (t) => t === 'eraser' && prefs.eraserAuto && tool === 'eraser' && setTool(device.prev === 'eraser' ? 'pen' : device.prev),
+    onImage: (sheet, id, patch, undoable) => edit(sheet, (x) => ({ ...x, images: (x.images ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)) }), undoable),
+    onText: (sheet, id, patch, undoable) => edit(sheet, (x) => ({ ...x, texts: (x.texts ?? []).map((t) => (t.id === id ? { ...t, ...patch } : t)) }), undoable),
+    onAddText: (sheet, x, y) => {
+      const t: SheetText = { id: uid('t'), x, y, w: 0.5, text: '', color: prefs.penColor, size: 1 };
+      edit(sheet, (sh) => ({ ...sh, texts: [...(sh.texts ?? []), t] }));
+      setSel({ sheet, kind: 'text', id: t.id });
+    },
+    onDropEmptyText: (sheet, id) => edit(sheet, (x) => ({ ...x, texts: (x.texts ?? []).filter((t) => t.id !== id) }), false),
+    onRemoveSel: removeSel,
+    onMenu: (sheet, open) => setMenu(open ? { sheet } : null),
+    onPaper: (sheet, p) => edit(sheet, (x) => withPaper(x, p, pp.papers)),
+    onDefaultPaper: (paper) => pp.setDefault(paper),
+    onDuplicate: (sheet) => {
+      const i = sheetsRef.current.findIndex((x) => x.id === sheet);
+      const s = sheetsRef.current[i];
+      if (s) insertAfter(i, [{ ...s, id: uid('s'), images: s.images?.map((m) => ({ ...m, id: uid('m') })), texts: s.texts?.map((t) => ({ ...t, id: uid('t') })) }]);
+    },
+    onMove: (sheet, d) => {
+      const list = [...sheetsRef.current];
+      const i = list.findIndex((x) => x.id === sheet), j = i + d;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      save(list);
+    },
+    onDelete: (sheet) => {
+      const s = sheetsRef.current.find((x) => x.id === sheet);
+      if (!s) return;
+      if (sheetsRef.current.length === 1) return save([sheetOf(paperOf(s) || pp.paper, pp.papers)]);
+      save(sheetsRef.current.filter((x) => x.id !== sheet));
+      toast('Page deleted', { label: 'Undo', run: () => undo() });
+    },
+  };
+
   const inkTool: InkTool = tool === 'hand' || tool === 'text' ? 'none' : tool;
-  const inkOpts: InkOptions = {
+  const inkOpts = useMemo<InkOptions>(() => ({
     pen: prefs.pen,
     smoothing: prefs.smoothing,
     holdToShape: prefs.holdToShape,
@@ -448,7 +524,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     laserMode: prefs.laserMode,
     fingerDraws: device.finger,
     tidy: prefs.tidy,
-  };
+  }), [prefs, device.finger]);
   const inkColor = tool === 'marker' ? prefs.markerColor : prefs.penColor;
   const inkSize = tool === 'marker' ? prefs.markerSize : prefs.penSize;
   const libraryPdfs = data.items.filter((i) => i.kind === 'pdf' && i.fileId && !i.space);
@@ -583,45 +659,14 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
               color={inkColor}
               size={inkSize}
               sel={sel?.sheet === s.id ? sel : null}
-              onSel={setSel}
               lsel={liveSel?.sheet === s.id ? liveSel : null}
               preview={liveSel?.sheet === s.id ? preview : null}
-              onPreview={setPreview}
-              onLasso={(poly) => lassoOn(s, poly)}
-              onApplySel={applyMat}
               selColors={prefs.penColors}
-              selActions={{ recolor: recolorSel, tidy: tidySel, duplicate: duplicateSel, copy: copySel, cut: () => (copySel(), deleteSel()), del: deleteSel }}
-              onInk={(next) => edit(s.id, (x) => ({ ...x, ink: next }))}
-              onGestureEnd={(t) => t === 'eraser' && prefs.eraserAuto && tool === 'eraser' && setTool(device.prev === 'eraser' ? 'pen' : device.prev)}
-              onImage={(id, patch, undoable) => edit(s.id, (x) => ({ ...x, images: (x.images ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)) }), undoable)}
-              onText={(id, patch, undoable) => edit(s.id, (x) => ({ ...x, texts: (x.texts ?? []).map((t) => (t.id === id ? { ...t, ...patch } : t)) }), undoable)}
-              onAddText={(x, y) => {
-                const t: SheetText = { id: uid('t'), x, y, w: 0.5, text: '', color: prefs.penColor, size: 1 };
-                edit(s.id, (sh) => ({ ...sh, texts: [...(sh.texts ?? []), t] }));
-                setSel({ sheet: s.id, kind: 'text', id: t.id });
-              }}
-              onDropEmptyText={(id) => edit(s.id, (x) => ({ ...x, texts: (x.texts ?? []).filter((t) => t.id !== id) }), false)}
-              onRemoveSel={removeSel}
               menuOpen={typeof menu === 'object' && menu?.sheet === s.id}
-              onMenu={(open) => setMenu(open ? { sheet: s.id } : null)}
               paper={paperOf(s)}
               papers={pp.papers}
-              onPaper={(p) => edit(s.id, (x) => withPaper(x, p, pp.papers))}
-              onDefaultPaper={() => pp.setDefault(paperOf(s))}
               isDefault={paperOf(s) === pp.paper}
-              onDuplicate={() => insertAfter(i, [{ ...s, id: uid('s'), images: s.images?.map((m) => ({ ...m, id: uid('m') })), texts: s.texts?.map((t) => ({ ...t, id: uid('t') })) }])}
-              onMove={(d) => {
-                const list = [...sheetsRef.current];
-                const j = i + d;
-                if (j < 0 || j >= list.length) return;
-                [list[i], list[j]] = [list[j], list[i]];
-                save(list);
-              }}
-              onDelete={() => {
-                if (sheets.length === 1) return save([sheetOf(paperOf(s) || pp.paper, pp.papers)]);
-                save(sheetsRef.current.filter((x) => x.id !== s.id));
-                toast('Page deleted', { label: 'Undo', run: () => undo() });
-              }}
+              api={sheetApi}
             />
           ))}
           <button className="nb-add-end" onClick={() => insertAfter(sheets.length - 1, [sheetOf(pp.paper, pp.papers)])}>
@@ -689,43 +734,27 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
 }
 
 /* ------------------------------------------------------------------ one page */
-function SheetView({
-  pins,
-  index,
-  sheet,
-  width,
-  tool,
-  inkTool,
-  inkOpts,
-  color,
-  size,
-  sel,
-  onSel,
-  lsel,
-  preview,
-  onPreview,
-  onLasso,
-  onApplySel,
-  selColors,
-  selActions,
-  onInk,
-  onGestureEnd,
-  onImage,
-  onText,
-  onAddText,
-  onDropEmptyText,
-  onRemoveSel,
-  menuOpen,
-  onMenu,
-  paper,
-  papers,
-  onPaper,
-  onDefaultPaper,
-  isDefault,
-  onDuplicate,
-  onMove,
-  onDelete,
-}: {
+interface SheetApi {
+  onSel: (s: Sel) => void;
+  onPreview: (m: Mat | null) => void;
+  onLasso: (s: Sheet, poly: Pt[]) => void;
+  onApplySel: (m: Mat) => void;
+  selActions: { recolor: (c: string) => void; tidy: () => void; duplicate: () => void; copy: () => void; cut: () => void; del: () => void };
+  onInk: (sheet: string, next: InkStroke[]) => void;
+  onGestureEnd: (t: InkTool) => void;
+  onImage: (sheet: string, id: string, patch: Partial<PlacedImage>, undoable: boolean) => void;
+  onText: (sheet: string, id: string, patch: Partial<SheetText>, undoable: boolean) => void;
+  onAddText: (sheet: string, x: number, y: number) => void;
+  onDropEmptyText: (sheet: string, id: string) => void;
+  onRemoveSel: () => void;
+  onMenu: (sheet: string, open: boolean) => void;
+  onPaper: (sheet: string, p: string) => void;
+  onDefaultPaper: (p: string) => void;
+  onDuplicate: (sheet: string) => void;
+  onMove: (sheet: string, d: -1 | 1) => void;
+  onDelete: (sheet: string) => void;
+}
+interface SheetProps {
   pins: Pins;
   index: number;
   sheet: Sheet;
@@ -736,32 +765,27 @@ function SheetView({
   color: string;
   size: number;
   sel: Sel;
-  onSel: (s: Sel) => void;
   lsel: LassoSel | null;
   preview: Mat | null;
-  onPreview: (m: Mat | null) => void;
-  onLasso: (poly: Pt[]) => void;
-  onApplySel: (m: Mat) => void;
   selColors: string[];
-  selActions: { recolor: (c: string) => void; tidy: () => void; duplicate: () => void; copy: () => void; cut: () => void; del: () => void };
-  onInk: (next: InkStroke[]) => void;
-  onGestureEnd: (t: InkTool) => void;
-  onImage: (id: string, patch: Partial<PlacedImage>, undoable: boolean) => void;
-  onText: (id: string, patch: Partial<SheetText>, undoable: boolean) => void;
-  onAddText: (x: number, y: number) => void;
-  onDropEmptyText: (id: string) => void;
-  onRemoveSel: () => void;
   menuOpen: boolean;
-  onMenu: (open: boolean) => void;
   paper: string;
-  papers: import('../types').PaperTemplate[];
-  onPaper: (p: string) => void;
-  onDefaultPaper: () => void;
+  papers: PaperTemplate[];
   isDefault: boolean;
-  onDuplicate: () => void;
-  onMove: (d: -1 | 1) => void;
-  onDelete: () => void;
-}) {
+  api: { current: SheetApi };
+}
+/** a page renders again only when something on it changed: after a stroke that is one page, not the whole notebook */
+const noPins = (p: Pins) => !p.placing && !p.list.length && !p.drag;
+const SheetView = memo(SheetViewInner, (a, b) => (Object.keys(b) as (keyof SheetProps)[]).every((k) => a[k] === b[k] || (k === 'pins' && noPins(a.pins) && noPins(b.pins))));
+
+function SheetViewInner({ pins, index, sheet, width, tool, inkTool, inkOpts, color, size, sel, lsel, preview, selColors, menuOpen, paper, papers, isDefault, api }: SheetProps) {
+  const id = sheet.id;
+  const onSel = (x: Sel) => api.current.onSel(x);
+  const onInk = useCallback((next: InkStroke[]) => api.current.onInk(id, next), [api, id]);
+  const onGestureEnd = useCallback((t: InkTool) => api.current.onGestureEnd(t), [api]);
+  const onImage = (m: string, patch: Partial<PlacedImage>, undoable: boolean) => api.current.onImage(id, m, patch, undoable);
+  const onText = (t: string, patch: Partial<SheetText>, undoable: boolean) => api.current.onText(id, t, patch, undoable);
+  const onMenu = (open: boolean) => api.current.onMenu(id, open);
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(index < 3);
   const opts = useMemo(() => ({ ...inkOpts, template: sheet.bg ? undefined : sheet.template }), [inkOpts, sheet.bg, sheet.template]);
@@ -771,7 +795,7 @@ function SheetView({
     const el = box.current;
     if (!el) return;
     let all = false;
-    const io = new IntersectionObserver(([e]) => !all && setVisible(e.isIntersecting), { rootMargin: '800px 0px' });
+    const io = new IntersectionObserver(([e]) => !all && setVisible(e.isIntersecting), { rootMargin: '1200px 0px' });
     io.observe(el);
     // printing: every page shows its paper until the notebook is closed
     const renderAll = () => {
@@ -820,7 +844,7 @@ function SheetView({
     if (tool !== 'text' || e.pointerType === 'pen') return;
     if ((e.target as HTMLElement).closest('.nb-obj, .nb-sheet-menu, .nb-pop, [data-pin], .pin-place')) return;
     const r = box.current!.getBoundingClientRect();
-    onAddText(Math.min(0.9, (e.clientX - r.left) / r.width), Math.min(0.95, (e.clientY - r.top) / r.height));
+    api.current.onAddText(id, Math.min(0.9, (e.clientX - r.left) / r.width), Math.min(0.95, (e.clientY - r.top) / r.height));
   };
 
   return (
@@ -889,7 +913,7 @@ function SheetView({
                 autoFocus={on && !t.text}
                 onFocus={() => onSel({ sheet: sheet.id, kind: 'text', id: t.id })}
                 onChange={(v) => onText(t.id, { text: v }, false)}
-                onBlur={(v) => !v.trim() && onDropEmptyText(t.id)}
+                onBlur={(v) => !v.trim() && api.current.onDropEmptyText(id, t.id)}
               />
               {on && (
                 <span
@@ -901,14 +925,14 @@ function SheetView({
           );
         })}
         <InkSurface
-          strokes={sheet.ink}
+          strokes={visible ? sheet.ink : NO_INK}
           ratio={sheet.ratio}
           tool={inkTool}
           color={color}
           size={size}
           opts={opts}
           onChange={onInk}
-          onLasso={onLasso}
+          onLasso={(poly) => api.current.onLasso(sheet, poly)}
           onGestureEnd={onGestureEnd}
           selected={selSet}
           preview={preview}
@@ -920,20 +944,20 @@ function SheetView({
             width={width}
             host={box.current}
             colors={selColors}
-            onPreview={onPreview}
-            onApply={onApplySel}
-            onRecolor={selActions.recolor}
-            onTidy={selActions.tidy}
-            onDuplicate={selActions.duplicate}
-            onCopy={selActions.copy}
-            onCut={selActions.cut}
-            onDelete={selActions.del}
+            onPreview={(m) => api.current.onPreview(m)}
+            onApply={(m) => api.current.onApplySel(m)}
+            onRecolor={(c) => api.current.selActions.recolor(c)}
+            onTidy={() => api.current.selActions.tidy()}
+            onDuplicate={() => api.current.selActions.duplicate()}
+            onCopy={() => api.current.selActions.copy()}
+            onCut={() => api.current.selActions.cut()}
+            onDelete={() => api.current.selActions.del()}
           />
         )}
         <PinLayer pins={pins} sheet={sheet.id} />
         {sel && (
           <div className="nb-objbar" data-ink-ignore>
-            <button className="btn small" onClick={onRemoveSel}>
+            <button className="btn small" onClick={() => api.current.onRemoveSel()}>
               <Icon name="trash" size={13} /> Delete
             </button>
           </div>
@@ -949,22 +973,22 @@ function SheetView({
             <div className="nb-pop up" role="menu">
               {(!sheet.bg || paper) && (
                 <>
-                  <PaperPicker value={paper} papers={papers} onPick={onPaper} />
-                  <button role="menuitem" disabled={isDefault} onClick={() => (onMenu(false), onDefaultPaper())}>
+                  <PaperPicker value={paper} papers={papers} onPick={(p) => api.current.onPaper(id, p)} />
+                  <button role="menuitem" disabled={isDefault} onClick={() => (onMenu(false), api.current.onDefaultPaper(paper))}>
                     <Icon name="check" size={14} /> {isDefault ? 'This paper is the default' : 'Use this paper for new pages'}
                   </button>
                 </>
               )}
-              <button role="menuitem" onClick={() => (onMenu(false), onDuplicate())}>
+              <button role="menuitem" onClick={() => (onMenu(false), api.current.onDuplicate(id))}>
                 <Icon name="copy" size={14} /> Duplicate page
               </button>
-              <button role="menuitem" onClick={() => (onMenu(false), onMove(-1))}>
+              <button role="menuitem" onClick={() => (onMenu(false), api.current.onMove(id, -1))}>
                 <Icon name="chevronLeft" size={14} className="rot90" /> Move up
               </button>
-              <button role="menuitem" onClick={() => (onMenu(false), onMove(1))}>
+              <button role="menuitem" onClick={() => (onMenu(false), api.current.onMove(id, 1))}>
                 <Icon name="chevronRight" size={14} className="rot90" /> Move down
               </button>
-              <button role="menuitem" className="danger" onClick={() => (onMenu(false), onDelete())}>
+              <button role="menuitem" className="danger" onClick={() => (onMenu(false), api.current.onDelete(id))}>
                 <Icon name="trash" size={14} /> Delete page
               </button>
             </div>
@@ -1007,11 +1031,20 @@ function PdfBg({ fileId, page, width, height }: { fileId: string; page: number; 
         const v1 = p.getViewport({ scale: 1 });
         const vp = p.getViewport({ scale: width / v1.width });
         const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(16e6 / (vp.width * vp.height)));
-        const c = canvas.current;
+        // drawn beside the shown one and then swapped in: after zooming the page sharpens instead of going blank
+        const c = document.createElement('canvas');
         c.width = Math.floor(vp.width * dpr);
         c.height = Math.floor(vp.height * dpr);
         task = p.render({ canvas: c, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
-        task.promise.catch(() => undefined);
+        task.promise
+          .then(() => {
+            const to = canvas.current;
+            if (cancelled || !to) return;
+            to.width = c.width;
+            to.height = c.height;
+            to.getContext('2d')?.drawImage(c, 0, 0);
+          })
+          .catch(() => undefined);
       })
       .catch(() => undefined);
     return () => {

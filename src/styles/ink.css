@@ -7,10 +7,27 @@
   pointer-events: all;
   cursor: cell;
 }
-/* the page takes the touch, not a stroke: one that is rubbed out mid-touch would take its touchmoves with it, and the
-   page would scroll */
-.tool-eraser .ink-surface .stroke {
+/* the page takes the pointer, never a stroke: looking for the stroke under the pen at every move took longer than drawing,
+   and one that is rubbed out mid-touch would take its touchmoves with it (the page would scroll) */
+.ink-layer.ink-surface > g,
+.ink-layer.ink-surface .stroke {
   pointer-events: none;
+}
+
+/* the stroke being drawn (lib/liveInk.ts), and what only shows during a gesture: lasso, laser, eraser ring. Layers of their
+   own, so they never repaint the page's strokes */
+.ink-live,
+.ink-top {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ink-top {
+  will-change: transform;
 }
 
 /* ------------------------------------------------------------------ notebooks */
