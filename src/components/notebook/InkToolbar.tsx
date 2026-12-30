@@ -7,15 +7,17 @@
  *     hex) and a standard palette.
  *   - Three thickness presets; tap the picked one again for a slider (any width in between). The slider changes that
  *     preset, so it stays.
+ *   - The notebook's bar is always one row (`useFit`): the narrower it is, the more goes into the colour button's window
+ *     (which then holds the widths too and shows the pen in hand: its colour and width), at last the rarer tools into ⋯.
  */
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { InkStroke, PenType, ShapeKind } from '../../types';
 import { Icon } from '../Icon';
 import { InkPaths, type LaserMode } from '../InkSurface';
 import { PEN_TYPES, baseWidth } from '../../lib/inkRender';
 import { LASER_COLORS, type InkPrefs, type NbTool } from './inkPrefs';
 
-type PopName = null | 'pen' | 'marker' | 'eraser' | 'shape' | 'laser' | 'colors' | { size: number };
+type PopName = null | 'tools' | 'pen' | 'marker' | 'eraser' | 'shape' | 'laser' | 'colors' | { size: number };
 
 const TOOLS: [NbTool, string, string, string][] = [
   ['hand', 'hand', 'Hand', 'Scroll; move images and text boxes (H)'],
@@ -61,8 +63,43 @@ export const STANDARD_COLORS = [
   '#5c4033',
 ];
 
+/** how big a width's dot is drawn */
+const dot = (z: number) => Math.min(18, 3 + z * 5);
 const SIZE_STEPS = (v: number) => +(0.25 * Math.pow(16, v / 100)).toFixed(3);
 const SIZE_VALUE = (z: number) => Math.round((Math.log(z / 0.25) / Math.log(16)) * 100);
+
+/** 0 everything in the row · 1 widths in the colour window · 2 three quick colours · 3 none · 4 rarer tools in ⋯ · 5 also no redo */
+const FITS = 6;
+/** in ⋯ from 4 on, the lasso from 5 on */
+const RARE: NbTool[] = ['hand', 'shape', 'laser', 'text'];
+/** how much of the tools fits beside the document's buttons, tried out from "everything" down before anything is painted */
+function useFit(root: { current: HTMLElement | null }, deps: unknown) {
+  const [fit, setFit] = useState(0);
+  useLayoutEffect(() => {
+    const bar = root.current?.closest<HTMLElement>('.view-toolbar');
+    if (!bar) return;
+    const measure = () => {
+      if (!bar.clientWidth) return;
+      let k = 0;
+      // the phone has two rows
+      if (bar.closest('.shell.phone')) k = 3;
+      const st = getComputedStyle(bar);
+      const room = bar.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+      for (; k < FITS; k++) {
+        bar.dataset.fit = String(k);
+        const used = Array.from(bar.children).reduce((w, c) => w + (c as HTMLElement).offsetWidth, (bar.children.length - 1) * (parseFloat(st.columnGap) || 0));
+        if (used <= room + 0.5 || k === FITS - 1 || bar.closest('.shell.phone')) break;
+      }
+      setFit(k);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    for (const el of [bar, ...Array.from(bar.children)]) ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deps]);
+  return fit;
+}
 
 export function InkToolbar({
   tool,
@@ -113,6 +150,22 @@ export function InkToolbar({
   const shown = colors.slice(0, 6);
   if (!shown.includes(color)) shown.push(color);
 
+  const fit = useFit(root, `${coloured ? 'c' : tool} ${pasteable} ${shown.length}`);
+  const packed = fit >= 4;
+  const inMore = (t: NbTool) => packed && (RARE.includes(t) || (fit >= 5 && t === 'lasso'));
+  const optionsOf = (t: NbTool) =>
+    pop !== t ? null : t === 'pen' ? (
+      <PenPop prefs={prefs} set={set} finger={finger} onFinger={onFinger} />
+    ) : t === 'marker' ? (
+      <MarkerPop prefs={prefs} set={set} />
+    ) : t === 'eraser' ? (
+      <EraserPop prefs={prefs} set={set} />
+    ) : t === 'shape' ? (
+      <ShapePop prefs={prefs} set={set} />
+    ) : t === 'laser' ? (
+      <LaserPop prefs={prefs} set={set} />
+    ) : null;
+
   const pick = (t: NbTool) => {
     if (t === tool && (t === 'pen' || t === 'marker' || t === 'eraser' || t === 'shape' || t === 'laser')) setPop(pop === t ? null : t);
     else {
@@ -125,7 +178,7 @@ export function InkToolbar({
     <div className="ink-tb" ref={root}>
       <div className="ink-tools" role="toolbar" aria-label="Notebook tools">
         {TOOLS.map(([t, icon, label, title]) => (
-          <div key={t} className="nb-menu-wrap">
+          <div key={t} className={`nb-menu-wrap ${RARE.includes(t) ? 'rare' : t === 'lasso' ? 'rarer' : ''}`}>
             <button
               className={`ink-tool ink-tool-${t} ${tool === t ? 'on' : ''} ${pop === t ? 'open' : ''}`}
               title={title}
@@ -141,39 +194,36 @@ export function InkToolbar({
               <Icon name={icon} size={17} className="ink-tool-ic" />
               {(t === 'pen' || t === 'marker' || t === 'shape' || t === 'laser') && <span className="ink-tool-tip" />}
             </button>
-            {pop === t && t === 'pen' && <PenPop prefs={prefs} set={set} finger={finger} onFinger={onFinger} />}
-            {pop === t && t === 'marker' && <MarkerPop prefs={prefs} set={set} />}
-            {pop === t && t === 'eraser' && <EraserPop prefs={prefs} set={set} />}
-            {pop === t && t === 'shape' && <ShapePop prefs={prefs} set={set} />}
-            {pop === t && t === 'laser' && (
-              <Pop title="Laser pointer" className="nb-pop-laser">
-                <div className="ink-seg">
-                  {LASER_MODES.map(([m, label, hint]) => (
-                    <button key={m} className={prefs.laserMode === m ? 'on' : ''} onClick={() => set({ laserMode: m })}>
-                      <b>{label}</b>
-                      <small>{hint}</small>
-                    </button>
-                  ))}
-                </div>
-                <div className="ink-swatches">
-                  {LASER_COLORS.map((c) => (
-                    <button
-                      key={c}
-                      className={`swatch ${prefs.laserColor === c ? 'on' : ''}`}
-                      style={{ background: c }}
-                      aria-label={`Laser colour ${c}`}
-                      onClick={() => set({ laserColor: c })}
-                    />
-                  ))}
-                </div>
-                <p className="ink-pop-note">For presenting or explaining. Nothing is saved.</p>
-              </Pop>
-            )}
+            {!inMore(t) && optionsOf(t)}
           </div>
         ))}
+        {packed && (
+          <div className="nb-menu-wrap">
+            <button
+              className={`ink-tool ${inMore(tool) ? 'on' : ''} ${pop === 'tools' ? 'open' : ''}`}
+              title="More tools: hand, shapes, laser pointer, text box"
+              aria-label="More tools"
+              aria-expanded={pop === 'tools'}
+              onClick={() => setPop(pop === 'tools' ? null : 'tools')}
+            >
+              <Icon name={inMore(tool) ? TOOLS.find((x) => x[0] === tool)![1] : 'more'} size={17} className="ink-tool-ic" />
+            </button>
+            {pop === 'tools' && (
+              <Pop className="ink-more">
+                {TOOLS.filter((x) => inMore(x[0])).map(([t, icon, label]) => (
+                  <button key={t} className={tool === t ? 'on' : ''} onClick={() => (t === tool ? pick(t) : (onTool(t), setPop(t === 'shape' || t === 'laser' ? t : null)))}>
+                    <Icon name={icon} size={18} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </Pop>
+            )}
+            {inMore(tool) && optionsOf(tool)}
+          </div>
+        )}
       </div>
 
-      {/* a fixed width for what the tool needs, so switching tools never re-wraps the toolbar */}
+      {/* at least as wide as the colour button, so switching tools never moves the others */}
       <div className="ink-ctxbox">
         {coloured && (
           <div className="ink-ctx">
@@ -185,11 +235,16 @@ export function InkToolbar({
             <div className="nb-menu-wrap">
               <button
                 className={`ink-allcolors ${pop === 'colors' ? 'open' : ''}`}
-                title="All colours, your own colours"
-                aria-label="All colours"
+                title={fit && tool !== 'text' ? 'Colours and widths' : 'All colours, your own colours'}
+                aria-label={fit && tool !== 'text' ? 'Colours and widths' : 'All colours'}
+                aria-expanded={pop === 'colors'}
+                // the pen's colour has to stand out from what is behind it
+                style={{ ['--chip' as string]: hexToHsv(color)[2] > 0.6 ? '#2c2c33' : '#fbfaf6' } as CSSProperties}
                 onClick={() => setPop(pop === 'colors' ? null : 'colors')}
-              />
-              {pop === 'colors' && <ColorWindow marker={forMarker} prefs={prefs} set={set} />}
+              >
+                {fit > 0 && <i style={{ background: color, width: dot(size), height: dot(size) }} />}
+              </button>
+              {pop === 'colors' && <ColorWindow marker={forMarker} prefs={prefs} set={set} widths={fit > 0 && tool !== 'text'} />}
             </div>
             {tool !== 'text' && (
               <span className="nb-sizes">
@@ -205,8 +260,8 @@ export function InkToolbar({
                     >
                       <span
                         style={{
-                          width: Math.min(18, 3 + z * 5),
-                          height: Math.min(18, 3 + z * 5),
+                          width: dot(z),
+                          height: dot(z),
                         }}
                       />
                     </button>
@@ -219,17 +274,6 @@ export function InkToolbar({
         )}
         {tool === 'eraser' && (
           <div className="ink-ctx">
-            <button
-              className="chip-btn"
-              onClick={() =>
-                set({
-                  eraserMode: prefs.eraserMode === 'stroke' ? 'segment' : 'stroke',
-                })
-              }
-              title="Switch the eraser mode"
-            >
-              {prefs.eraserMode === 'stroke' ? 'Whole strokes' : 'Segments'}
-            </button>
             <span className="nb-sizes">
               {[0.6, 1.4, 3].map((z) => (
                 <button key={z} className={`nb-size ${Math.abs(prefs.eraserSize - z) < 0.01 ? 'on' : ''}`} onClick={() => set({ eraserSize: z })} aria-label={`Eraser size ${z}`}>
@@ -243,8 +287,8 @@ export function InkToolbar({
           <div className="ink-ctx">
             <span className="ink-hint">Circle ink, images or text</span>
             {pasteable && (
-              <button className="chip-btn" onClick={onPaste}>
-                <Icon name="paste" size={13} /> Paste
+              <button className="chip-btn" aria-label="Paste" onClick={onPaste}>
+                <Icon name="paste" size={13} /> <span>Paste</span>
               </button>
             )}
           </div>
@@ -310,12 +354,25 @@ function LiveSlider({
 }) {
   const [v, setV] = useState(value);
   const held = useRef(false);
+  /** what the slider shows but isn't saved yet: saved when it is let go, rests for a moment, or its menu closes. iOS doesn't
+   *  always say that a finger lifted, and the last move may come together with the lift */
+  const open = useRef<number | null>(null);
+  const timer = useRef(0);
+  const commit = useRef(onCommit);
+  commit.current = onCommit;
+  const flush = useRef(() => {
+    window.clearTimeout(timer.current);
+    const n = open.current;
+    open.current = null;
+    if (n !== null) commit.current(n);
+  }).current;
   useEffect(() => {
     if (!held.current) setV(value);
   }, [value]);
+  useEffect(() => flush, [flush]);
   const done = () => {
     held.current = false;
-    if (v !== value) onCommit(v);
+    flush();
   };
   return (
     <label className="ink-slider">
@@ -331,13 +388,17 @@ function LiveSlider({
         aria-label={label}
         onPointerDown={() => (held.current = true)}
         onPointerUp={done}
+        onPointerCancel={done}
         onKeyUp={done}
         onBlur={done}
         onChange={(e) => {
           const n = Number(e.target.value);
           setV(n);
           onLive?.(n);
-          if (!held.current) onCommit(n);
+          open.current = n;
+          window.clearTimeout(timer.current);
+          if (!held.current) flush();
+          else timer.current = window.setTimeout(flush, 250);
         }}
       />
     </label>
@@ -393,6 +454,33 @@ function PenPop({ prefs, set, finger, onFinger }: { prefs: InkPrefs; set: (p: Pa
       />
       <Toggle on={prefs.holdToShape} onChange={(v) => set({ holdToShape: v })} label="Hold to make a shape" hint="Keep the pen still at the end of a line, circle or box" />
       <Toggle on={finger} onChange={onFinger} label="Draw with a finger" hint="Off: only the Apple Pencil draws, fingers scroll and zoom" />
+    </Pop>
+  );
+}
+
+function LaserPop({ prefs, set }: { prefs: InkPrefs; set: (p: Partial<InkPrefs>) => void }) {
+  return (
+    <Pop title="Laser pointer" className="nb-pop-laser">
+      <div className="ink-seg">
+        {LASER_MODES.map(([m, label, hint]) => (
+          <button key={m} className={prefs.laserMode === m ? 'on' : ''} onClick={() => set({ laserMode: m })}>
+            <b>{label}</b>
+            <small>{hint}</small>
+          </button>
+        ))}
+      </div>
+      <div className="ink-swatches">
+        {LASER_COLORS.map((c) => (
+          <button
+            key={c}
+            className={`swatch ${prefs.laserColor === c ? 'on' : ''}`}
+            style={{ background: c }}
+            aria-label={`Laser colour ${c}`}
+            onClick={() => set({ laserColor: c })}
+          />
+        ))}
+      </div>
+      <p className="ink-pop-note">For presenting or explaining. Nothing is saved.</p>
     </Pop>
   );
 }
@@ -531,7 +619,40 @@ export function hexToHsv(hex: string): [number, number, number] {
   return [(h * 60 + 360) % 360, max ? d / max : 0, max];
 }
 
-function ColorWindow({ marker, prefs, set }: { marker: boolean; prefs: InkPrefs; set: (p: Partial<InkPrefs>) => void }) {
+/** the three widths and the slider for the one in hand, in the colour window while the row has no room for them */
+function Widths({ marker, prefs, set }: { marker: boolean; prefs: InkPrefs; set: (p: Partial<InkPrefs>) => void }) {
+  const sizes = marker ? prefs.markerSizes : prefs.penSizes;
+  const size = marker ? prefs.markerSize : prefs.penSize;
+  const i = sizes.indexOf(size);
+  return (
+    <div className="ink-widths">
+      <div className="ink-colors-h">
+        <p className="ink-pop-h">Width</p>
+        <span className="nb-sizes">
+          {sizes.map((z, k) => (
+            <button key={k} className={`nb-size ${size === z ? 'on' : ''}`} aria-label={`Width ${k + 1}`} onClick={() => set(marker ? { markerSize: z } : { penSize: z })}>
+              <span style={{ width: dot(z), height: dot(z) }} />
+            </button>
+          ))}
+        </span>
+      </div>
+      <LiveSlider
+        label="Any width"
+        value={SIZE_VALUE(size)}
+        min={0}
+        max={100}
+        show={(v) => `${SIZE_STEPS(v).toFixed(2)}×`}
+        onCommit={(v) => {
+          const z = SIZE_STEPS(v);
+          const next = sizes.map((s, k) => (k === i ? z : s));
+          set(marker ? { markerSizes: next, markerSize: z } : { penSizes: next, penSize: z });
+        }}
+      />
+    </div>
+  );
+}
+
+function ColorWindow({ marker, prefs, set, widths }: { marker: boolean; prefs: InkPrefs; set: (p: Partial<InkPrefs>) => void; widths?: boolean }) {
   const list = marker ? prefs.markerColors : prefs.penColors;
   const current = marker ? prefs.markerColor : prefs.penColor;
   const [edit, setEdit] = useState(false);
@@ -571,6 +692,7 @@ function ColorWindow({ marker, prefs, set }: { marker: boolean; prefs: InkPrefs;
   };
   return (
     <Pop className="ink-colors">
+      {widths && <Widths marker={marker} prefs={prefs} set={set} />}
       <div className="ink-colors-h">
         <p className="ink-pop-h">{marker ? 'Highlighter colours' : 'Pen colours'}</p>
         <button className="link-btn" onClick={() => setEdit(!edit)}>

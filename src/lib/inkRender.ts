@@ -47,11 +47,8 @@ function penOptions(s: InkStroke, size: number, simulate: boolean): StrokeOption
       return { ...base, thinning: 0.86, smoothing: 0.7, start: { taper: cs ? 0 : size * 5 }, end: { taper: ce ? 0 : size * 7 } };
     case 'pencil':
       return { ...base, thinning: 0.4, smoothing: 0.5, start: { taper: cs ? 0 : size * 1.5 }, end: { taper: ce ? 0 : size * 1.5 } };
-    case 'fineliner':
-      return { ...base, thinning: 0, simulatePressure: false };
     default:
-      // ballpoint: a nearly even line, calm against the Pencil's pressure noise, round ends
-      return { ...base, thinning: 0.14, smoothing: 0.78, streamline: 0.42, start: { taper: 0, cap: true }, end: { taper: 0, cap: true } };
+      return base; // ballpoint and fineliner: evenLine
   }
 }
 
@@ -83,7 +80,7 @@ export function steadyPts(pts: number[][], size: number): number[][] {
   });
 }
 
-/** a dot (a tap, or a stroke no longer than it is wide): a round blob, clearly bigger than the line is wide */
+/** a dot (a tap, or a stroke no longer than it is wide): a round one, a little bigger than the line is wide. Only once the pen has lifted */
 export function dotOutline(pts: number[][], size: number, pen: PenType | undefined): number[][] | null {
   if (!pts.length) return null;
   let cx = 0, cy = 0;
@@ -92,7 +89,7 @@ export function dotOutline(pts: number[][], size: number, pen: PenType | undefin
   let ext = 0;
   for (const q of pts) ext = Math.max(ext, Math.hypot(q[0] - cx, q[1] - cy));
   if (ext > size * 0.6) return null;
-  const r = Math.max(ext + size * 0.5, size * (pen === 'brush' ? 0.85 : pen === 'fineliner' ? 0.9 : 1.1));
+  const r = Math.max(ext + size * 0.5, size * (pen === 'fineliner' ? 0.62 : 0.84));
   return Array.from({ length: 16 }, (_, i) => [cx + Math.cos((i / 16) * Math.PI * 2) * r, cy + Math.sin((i / 16) * Math.PI * 2) * r]);
 }
 
@@ -153,8 +150,31 @@ function build(s: InkStroke, ratio: number, live: boolean): InkPath[] {
     if (s.shape === 'arrow' && pts.length >= 2) out.push({ d: arrowHead(pts, w * 1.1), mode: 'stroke', color: s.color, width: w * 1.1, opacity: 1, cap: 'round' });
     return out;
   }
+  const even = evenLine(s, pts, live, k);
+  if (even) return [even];
   const outline = penOutline(s, pts, live);
   return [{ d: outlinePath(outline, k), mode: 'fill', color: s.color, opacity: s.pen === 'pencil' ? 0.85 : 1, grain: s.pen === 'pencil' }];
+}
+
+const isEven = (pen: PenType | undefined) => !pen || pen === 'ballpoint' || pen === 'fineliner';
+/** how thick a pen presses for a size, half a line width */
+const evenRadius = (pen: PenType, size: number, p: number) => (pen === 'fineliner' ? size / 2 : size * easeOut(0.5 - 0.14 * (0.5 - p)));
+
+/**
+ * Ballpoint and fineliner: the centre line drawn as wide as the pen (the ballpoint a little by its pressure). An outline
+ * would get a thin neck where a short stroke turns, above all in the small hook a lifting pen leaves, so the line looked
+ * broken with a dot behind it.
+ */
+function evenLine(s: InkStroke, pts: number[][], live: boolean, k: number): InkPath | null {
+  const pen = s.pen ?? 'ballpoint';
+  if (!isEven(pen) || !pts.length) return null;
+  const size = s.width * 1000 * (pen === 'fineliner' ? 0.95 : 1.15);
+  if (!live && dotOutline(pts, size, pen)) return null;
+  let line = steadyPts(pts, size);
+  const p = pts.reduce((a, q) => a + q[2], 0) / pts.length;
+  line = line.map((q, i) => (i === 0 || i === line.length - 1 ? q : [(line[i - 1][0] + 2 * q[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * q[1] + line[i + 1][1]) / 4]));
+  if (line.length === 1) line = [line[0], [line[0][0] + 0.02, line[0][1]]];
+  return { d: linePath(line, true, false, k), mode: 'stroke', color: s.color, width: +(evenRadius(pen, size, p) * 2).toFixed(3), opacity: 1, cap: 'round' };
 }
 
 /** the outline of a pen stroke in the viewBox. While it is drawn it already ends exactly where the finished one will, so
@@ -165,8 +185,13 @@ function penOutline(s: InkStroke, pts: number[][], live: boolean): number[][] {
   const real = s.pts.some((q) => Math.abs(q[2] - p0) > 0.001);
   const pen = s.pen ?? 'ballpoint';
   const size = s.width * 1000 * (pen === 'fineliner' ? 0.95 : 1.15);
-  // while drawing only a lone first point is a dot (a short stroke must not start as a blob)
-  const outline = (live && pts.length > 1 ? null : dotOutline(pts, size, pen)) ?? getStroke(pen === 'ballpoint' ? steadyPts(pts, size) : pts, penOptions(s, size, !real && pen !== 'fineliner'));
+  // the pen just came down: as wide as the line that starts here, never the dot it may become
+  if (live && pts.length === 1) {
+    const o = penOptions(s, size, false);
+    const r = size * (o.easing ?? ((t) => t))(0.5 - (o.thinning ?? 0) * (0.5 - pts[0][2])) * 0.6;
+    return Array.from({ length: 16 }, (_, i) => [pts[0][0] + Math.cos((i / 16) * Math.PI * 2) * r, pts[0][1] + Math.sin((i / 16) * Math.PI * 2) * r]);
+  }
+  const outline = (live ? null : dotOutline(pts, size, pen)) ?? getStroke(pts, penOptions(s, size, !real));
   if (outline.length >= 3) return outline;
   const [x, y] = pts[0] ?? [0, 0];
   return Array.from({ length: 16 }, (_, i) => [x + Math.cos((i / 16) * Math.PI * 2) * size, y + Math.sin((i / 16) * Math.PI * 2) * size]);
@@ -176,11 +201,11 @@ function penOutline(s: InkStroke, pts: number[][], live: boolean): number[][] {
  * The stroke being drawn, straight onto a canvas whose units are the viewBox (lib/liveInk.ts). The same geometry as
  * `inkPaths`; the marker's blending and the pencil's grain are up to the caller.
  */
-export function paintLive(ctx: CanvasRenderingContext2D, s: InkStroke, ratio: number, shade?: (color: string) => string) {
+export function paintLive(ctx: CanvasRenderingContext2D, s: InkStroke, ratio: number, shade?: (color: string) => string, live = true) {
   const color = (c: string, blend?: string) => (shade && !blend ? shade(c) : c);
   ctx.lineJoin = 'round';
-  if (s.tool === 'marker' || s.shape) {
-    for (const p of inkPaths(s, ratio, true)) {
+  if (s.tool === 'marker' || s.shape || isEven(s.pen)) {
+    for (const p of inkPaths(s, ratio, live)) {
       const path = new Path2D(p.d);
       // the canvas as a whole is see-through for the highlighter
       ctx.globalAlpha = p.blend ? 1 : p.opacity;
@@ -195,7 +220,7 @@ export function paintLive(ctx: CanvasRenderingContext2D, s: InkStroke, ratio: nu
     ctx.globalAlpha = 1;
     return;
   }
-  const o = penOutline(s, s.pts.map(([x, y, p]) => [x * 1000, y * 1000 * ratio, p]), true);
+  const o = penOutline(s, s.pts.map(([x, y, p]) => [x * 1000, y * 1000 * ratio, p]), live);
   ctx.beginPath();
   ctx.moveTo(o[0][0], o[0][1]);
   for (let i = 0; i < o.length; i++) {

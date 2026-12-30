@@ -5,7 +5,7 @@
  * document has the whole screen. More → "Show the sidebar" shows the sections as a sidebar instead (`ui['tablet.sidebar']`).
  * Section labels and icons come from RAIL in App.tsx, like the iPhone's tab bar (PhoneShell.tsx). Layout: tablet.css.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { sectionOf, useNav, type Page } from '../nav';
 import { useStore, useUi } from '../store';
@@ -16,7 +16,7 @@ import { useActionCtx, useSpotlight } from '../components/Search';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { ACTIONS } from '../lib/commands';
 import { queueFor } from '../lib/derived';
-import { DOCK_KEY, dockOf, DOCKS, nearestDock, SIDE_KEY, type Dock } from '../lib/menuBar';
+import { DOCK_KEY, dockOf, DOCKS, dropDock, nearestDock, SIDE_KEY, type Dock } from '../lib/menuBar';
 import { NATIVE } from './platform';
 import { useSwipeBack } from './swipeBack';
 
@@ -40,13 +40,15 @@ function morph(f: () => void) {
 }
 
 /**
- * The bar follows the finger once it has moved a little (a tap stays a tap) and settles at the nearest edge. Whenever its
- * shape or place changes (`shape`), it grows from where it was into where it is now.
+ * The bar follows the finger once it has moved a little (a tap stays a tap) and settles at the nearest edge, or flies on to
+ * the edge it was flicked to. While it moves only its own transform changes, once per frame: React hears of the start, of
+ * another edge being nearest, and of the end. Whenever its shape or place changes (`shape`), it grows from where it was
+ * into where it is now.
  */
-function useDrag(onDock: (to: Dock) => void, shape: string) {
+function useDrag(dock: Dock, onDock: (to: Dock) => void, shape: string) {
   const bar = useRef<HTMLElement>(null);
   const was = useRef<{ r: DOMRect; shape: string; drag: boolean } | null>(null);
-  const [drag, setDrag] = useState<{ x: number; y: number; to: Dock } | null>(null);
+  const [drag, setDrag] = useState<Dock | null>(null);
   const dragged = useRef(false);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
@@ -54,14 +56,16 @@ function useDrag(onDock: (to: Dock) => void, shape: string) {
   useLayoutEffect(() => {
     const el = bar.current;
     if (!el) return void (was.current = null);
+    if (drag) return void (was.current = { r: el.getBoundingClientRect(), shape, drag: true });
     const a = was.current, b = el.getBoundingClientRect();
-    if (a && !drag && (a.shape !== shape || a.drag) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (a && (a.shape !== shape || a.drag) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const dx = a.r.x + a.r.width / 2 - b.x - b.width / 2, dy = a.r.y + a.r.height / 2 - b.y - b.height / 2;
-      const size = (r: DOMRect) => ({ width: `${r.width}px`, height: `${r.height}px` });
-      el.animate([{ translate: `${dx}px ${dy}px`, ...size(a.r) }, { translate: '0 0', ...size(b) }], { duration: 440, easing: 'cubic-bezier(0.22, 1.12, 0.32, 1)' });
-      if (a.shape !== shape) for (const c of Array.from(el.children)) c.animate([{ opacity: 0 }, {}], { duration: 260, delay: 80, fill: 'backwards' });
+      const same = Math.abs(a.r.width - b.width) < 40 && Math.abs(a.r.height - b.height) < 40;
+      const size = (r: DOMRect) => (same ? {} : { width: `${r.width}px`, height: `${r.height}px` });
+      el.animate([{ transform: `translate3d(${dx}px, ${dy}px, 0)`, ...size(a.r) }, { transform: 'none', ...size(b) }], { duration: 420, easing: 'cubic-bezier(0.22, 1.08, 0.36, 1)' });
+      if (!same) for (const c of Array.from(el.children)) c.animate([{ opacity: 0 }, {}], { duration: 240, delay: 60, fill: 'backwards' });
     }
-    was.current = { r: b, shape, drag: !!drag };
+    was.current = { r: b, shape, drag: false };
   });
   useEffect(() => {
     const f = () => bar.current && was.current && (was.current.r = bar.current.getBoundingClientRect());
@@ -70,24 +74,48 @@ function useDrag(onDock: (to: Dock) => void, shape: string) {
   }, []);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (stop.current || (e.pointerType === 'mouse' && e.button)) return;
+    const el = bar.current;
+    if (!el || stop.current || (e.pointerType === 'mouse' && e.button)) return;
     const id = e.pointerId, sx = e.clientX, sy = e.clientY;
-    let on = false;
+    let on = false, raf = 0, ox = 0, oy = 0, x = sx, y = sy;
+    let near: Dock | null = null;
+    /** where the finger was in the last moments: how fast it goes when it lifts */
+    let trace: [number, number, number][] = [[e.timeStamp, sx, sy]];
     dragged.current = false;
-    const to = (m: PointerEvent) => nearestDock(m.clientX, m.clientY, window.innerWidth, window.innerHeight);
+    const place = () => {
+      raf = 0;
+      el.style.transform = `translate3d(${x - ox}px, ${y - oy}px, 0)`;
+    };
     const move = (m: PointerEvent) => {
-      if (m.pointerId !== id || (!on && Math.hypot(m.clientX - sx, m.clientY - sy) < 10)) return;
-      on = dragged.current = true;
-      setDrag({ x: m.clientX - sx, y: m.clientY - sy, to: to(m) });
+      if (m.pointerId !== id) return;
+      (x = m.clientX), (y = m.clientY);
+      trace.push([m.timeStamp, x, y]);
+      trace = trace.filter((t) => m.timeStamp - t[0] < 90);
+      if (!on) {
+        if (Math.hypot(x - sx, y - sy) < 8) return;
+        on = dragged.current = true;
+        (ox = x), (oy = y);
+      }
+      raf ||= requestAnimationFrame(place);
+      const to = nearestDock(x, y, window.innerWidth, window.innerHeight);
+      if (to !== near) setDrag((near = to));
     };
     const end = (m: PointerEvent) => {
       if (m.pointerId !== id) return;
+      if (on) place();
+      const r = el.getBoundingClientRect();
       stop.current?.();
       if (!on) return;
-      if (m.type === 'pointerup') onDock(to(m));
+      was.current = { r, shape, drag: true };
+      if (m.type !== 'pointerup') return;
+      const [t, px, py] = trace[0];
+      const dt = Math.max(16, m.timeStamp - t);
+      onDock(dropDock(dock, m.clientX, m.clientY, (m.clientX - px) / dt, (m.clientY - py) / dt, window.innerWidth, window.innerHeight));
     };
     stop.current = () => {
       stop.current = null;
+      cancelAnimationFrame(raf);
+      el.style.transform = '';
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
@@ -110,16 +138,25 @@ export function TabletShell({ rail, children }: { rail: { page: Page; label: str
   const { open: search } = useSpotlight();
   const ctx = useActionCtx();
   const side = ui[SIDE_KEY] === '1';
-  const due = queueFor(data, '').length;
+  const due = useMemo(() => queueFor(data, '').length, [data]);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
-  const dock = dockOf(ui);
+  // it settles first, then the place is saved: saving renders the whole app again
+  const saved = dockOf(ui);
+  const [moved, setMoved] = useState<Dock | null>(null);
+  const dock = moved ?? saved;
+  useEffect(() => {
+    if (!moved) return;
+    const t = window.setTimeout(() => (moved !== saved && setUi(DOCK_KEY, moved), setMoved(null)), 480);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moved]);
   const ws = useWorkspace();
   /** a document has the window: the bar gets out of its way */
   const inDoc = nav.page === 'library' ? groupsOf(ws.ws.root).some((g) => g.active !== HOME) : nav.page === 'pages' && !!nav.pageId;
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [inDoc, nav.page]);
-  const { bar, drag, onPointerDown, wasDragged } = useDrag((to) => setUi(DOCK_KEY, to), `${dock} ${inDoc && !open}`);
+  const { bar, drag, onPointerDown, wasDragged } = useDrag(dock, setMoved, `${dock} ${inDoc && !open}`);
 
   const go = (p: Page) => (setOpen(false), nav.go(p));
   const toggle = () => morph(() => setUi(SIDE_KEY, side ? '0' : '1'));
@@ -205,7 +242,6 @@ export function TabletShell({ rail, children }: { rail: { page: Page; label: str
         <nav
           ref={bar}
           className={`tt-bar ${mini ? 'mini' : ''} ${drag ? 'drag' : ''}`}
-          style={drag ? { translate: `${drag.x}px ${drag.y}px` } : undefined}
           onPointerDown={onPointerDown}
           onClickCapture={(e) => e.detail > 0 && wasDragged() && (e.stopPropagation(), e.preventDefault())}
           aria-label="Sections"
@@ -238,7 +274,7 @@ export function TabletShell({ rail, children }: { rail: { page: Page; label: str
           )}
         </nav>
       )}
-      {drag && DOCKS.map((d) => <i key={d.id} className={`tt-spot s-${d.id} ${drag.to === d.id ? 'on' : ''}`} />)}
+      {drag && DOCKS.map((d) => <i key={d.id} className={`tt-spot s-${d.id} ${drag === d.id ? 'on' : ''}`} />)}
       <main className="stage">{children}</main>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </div>

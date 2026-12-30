@@ -8,6 +8,7 @@
  *   - every pointer sample (getCoalescedEvents: the Pencil reports 240 per second) with pressure, through the
  *     stabiliser ("Smoothing", lib/inkGeom.ts) when it is on;
  *   - the stroke being drawn is on a canvas of its own (lib/liveInk.ts), so writing never waits for React or the page;
+ *     finished pen strokes stay on a canvas too until you pause (`wet`, `LAND_MS`), then the page takes them all at once;
  *   - the look comes from lib/inkRender.ts (pressure-shaped outlines per pen type), so exports match the screen;
  *   - eraser: whole strokes or small segments (`opts.eraser`), one undo step per drag, a ring shows its size;
  *   - shapes: drag a shape, or draw one roughly ("Auto") and it becomes a perfect one; with the pen, holding still at
@@ -25,7 +26,7 @@ import { LiveInk } from '../lib/liveInk';
 import type { InkStroke, PenType, ShapeKind } from '../types';
 import { baseWidth, inkPaths, type InkPath } from '../lib/inkRender';
 import { guardPen, penEnd, penStart } from '../lib/penGuard';
-import { eraseSegments, evenShape, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
+import { eraseSegments, evenShape, recognizeShape, ruledLines, PenPressure, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, trimLift, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
 
 export type LaserMode = 'dot' | 'trail' | 'stay';
 /** the "stay" laser: how long it stays after the pen lifts, then how long it takes to fade (ms) */
@@ -97,6 +98,16 @@ export const strokesNear = (strokes: InkStroke[], x: number, y: number, ratio: n
 export const ERASER_R = 0.008;
 const HOLD_MS = 550;
 const TIDY_MS = 1100;
+/** pen strokes join the page when nothing was drawn for this long */
+const LAND_MS = 1200;
+const WET_MAX = 250;
+
+/** a name for each stroke, so removing one leaves the others on the page alone */
+const names = new WeakMap<InkStroke, number>();
+let nextName = 1;
+const nameOf = (s: InkStroke) => names.get(s) ?? (names.set(s, nextName), nextName++);
+/** `s` takes the place of `old` (moved a little by an animation) */
+const sameName = (s: InkStroke, old: InkStroke) => (names.set(s, nameOf(old)), s);
 
 /** one stroke as SVG elements, the way lib/inkRender.ts describes it (a stroke never changes in place, so it is drawn once) */
 export const InkPaths = memo(function InkPaths({ s, ratio, live = false, className = '', shade }: { s: InkStroke; ratio: number; live?: boolean; className?: string; shade?: (color: string) => string }) {
@@ -121,7 +132,7 @@ export const InkPaths = memo(function InkPaths({ s, ratio, live = false, classNa
 });
 
 type Gesture =
-  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; last: [number, number, number]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
+  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; press: PenPressure; last: [number, number, number]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
   | { kind: 'shape'; id: number; stroke: InkStroke; from: Pt; auto: boolean; at?: Pt }
   | { kind: 'erase'; id: number; prev: Pt; work: InkStroke[]; changed: boolean }
   | { kind: 'lasso'; id: number; poly: Pt[] }
@@ -178,6 +189,17 @@ export function InkSurface({
   const live = useRef<LiveInk | null>(null);
   /** a finished stroke is on its way into the page: the canvas is cleared together with it */
   const landing = useRef(0);
+  /** finished strokes that are still on the canvas, `unseen` = the last one hasn't come back in `strokes` yet */
+  const wet = useRef<{ list: InkStroke[]; unseen: InkStroke | null; timer: number; w: number }>({ list: [], unseen: null, timer: 0, w: 0 });
+  const drying = useRef(false);
+  const [, again] = useState(0);
+  const land = useRef(() => {
+    window.clearTimeout(wet.current.timer);
+    if (!wet.current.list.length) return;
+    wet.current.list = [];
+    drying.current = true;
+    again((n) => n + 1);
+  }).current;
   const [work, setWork] = useState<InkStroke[] | null>(null);
   const [lasso, setLasso] = useState<Pt[] | null>(null);
   const [ring, setRing] = useState<Pt | null>(null);
@@ -197,7 +219,7 @@ export function InkSurface({
     let g: Gesture | null = null;
     let byPen = false;
     let holdTimer = 0;
-    const ink = (live.current = new LiveInk(layer.current));
+    const ink = (live.current = new LiveInk(layer.current, land));
     const show = (s: InkStroke) => ink.draw(s, props.current.ratio, props.current.shade);
     /** the stroke as it would be if the pen lifted now: it reaches the pen's tip. Strong smoothing trails on purpose */
     const showPen = () => {
@@ -210,7 +232,7 @@ export function InkSurface({
     let r = host.getBoundingClientRect();
     const measure = () => void (r = host.getBoundingClientRect());
     const pc = (e: PointerEvent): [number, number, number] => {
-      return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5];
+      return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.pointerType === 'pen' ? e.pressure : 0.5];
     };
     const commit = (next: InkStroke[], added?: InkStroke, removed?: number[]) => {
       const p = props.current;
@@ -256,6 +278,7 @@ export function InkSurface({
       const next = tidyWords(p.strokes, idx, p.ratio, { lines: p.opts.template ? ruledLines(p.opts.template, p.ratio) : undefined });
       if (!next) return;
       const from = p.strokes;
+      next.forEach((s, i) => s !== from[i] && sameName(s, from[i]));
       const t0 = performance.now();
       const step = () => {
         const k = Math.min(1, (performance.now() - t0) / 260);
@@ -268,7 +291,7 @@ export function InkSurface({
         }
         setWork(
           from.map((s, i) =>
-            next[i] === s ? s : { ...next[i], pts: next[i].pts.map((q, j) => [s.pts[j][0] + (q[0] - s.pts[j][0]) * e, s.pts[j][1] + (q[1] - s.pts[j][1]) * e, q[2]] as [number, number, number]) },
+            next[i] === s ? s : sameName({ ...next[i], pts: next[i].pts.map((q, j) => [s.pts[j][0] + (q[0] - s.pts[j][0]) * e, s.pts[j][1] + (q[1] - s.pts[j][1]) * e, q[2]] as [number, number, number]) }, s),
           ),
         );
         anim.current = { raf: requestAnimationFrame(step), to: next };
@@ -349,8 +372,11 @@ export function InkSurface({
       if (t === 'pen' || t === 'marker' || t === 'shape') {
         window.clearTimeout(landing.current);
         landing.current = 0;
+        // the highlighter mixes with what is below it, the pencil has its grain: they draw on the finished page
+        window.clearTimeout(wet.current.timer);
+        if (t === 'marker' || props.current.opts.pen === 'pencil') land();
         ink.begin(host, props.current.ratio, !!props.current.shade);
-      }
+      } else land();
       // a toolbar button keeps the focus otherwise, and a key (Space for even shapes) would show its focus ring
       const fe = document.activeElement as HTMLElement | null;
       if (fe && fe !== document.body && fe.matches('button, [role="button"]')) fe.blur();
@@ -372,7 +398,7 @@ export function InkSurface({
         tick();
       } else if (t === 'shape') {
         const kind = p.opts.shape ?? 'auto';
-        const stroke: InkStroke = { tool: 'pen', pen: 'fineliner', color: p.color, width: baseWidth('pen', 'fineliner', p.size), pts: [pt], t: Date.now() };
+        const stroke: InkStroke = { tool: 'pen', pen: 'fineliner', color: p.color, width: baseWidth('pen', 'fineliner', p.size), pts: [[pt[0], pt[1], 0.5]], t: Date.now() };
         if (kind !== 'auto') {
           stroke.shape = kind;
           if (p.opts.shapeFill) stroke.fill = true;
@@ -383,9 +409,11 @@ export function InkSurface({
         const tl = t as 'pen' | 'marker';
         const pen = tl === 'pen' ? (p.opts.pen ?? 'ballpoint') : undefined;
         const stab = new Stabilizer(p.opts.smoothing ?? 0);
+        const press = new PenPressure();
+        pt[2] = press.next(pt[2]).p;
         const first = stab.push(pt[0], pt[1], pt[2], e.timeStamp);
         const stroke: InkStroke = { tool: tl, color: p.color, width: baseWidth(tl, pen, p.size), pts: [first], ...(pen ? { pen } : {}), t: Date.now() };
-        g = { kind: 'draw', id: e.pointerId, stroke, stab, last: pt, anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
+        g = { kind: 'draw', id: e.pointerId, stroke, stab, press, last: pt, anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
         show(stroke);
         if (p.opts.holdToShape && tl === 'pen') {
           window.clearTimeout(holdTimer);
@@ -394,6 +422,7 @@ export function InkSurface({
       }
     };
 
+    let eraseRaf = 0;
     const eraseTo = (e: PointerEvent) => {
       if (!g || g.kind !== 'erase') return;
       const p = props.current;
@@ -402,18 +431,23 @@ export function InkSurface({
       const segment = er?.mode === 'segment' && !!p.onChange;
       if (segment) {
         const next = eraseSegments(g.work, g.prev, [x, y], p.ratio, eraserR(), er?.markerOnly);
-        if (next) (g.work = next), (g.changed = true), setWork(next);
+        if (next) (g.work = next), (g.changed = true);
       } else {
         const hit = strokesHit(g.work, g.prev, [x, y], p.ratio, eraserR(), er?.markerOnly);
         if (hit.length) {
           const drop = new Set(hit);
           g.work = g.work.filter((_, i) => !drop.has(i));
           g.changed = true;
-          setWork(g.work);
         }
       }
       g.prev = [x, y];
-      setRing([x, y]);
+      // shown once per frame, however many samples it had
+      eraseRaf ||= requestAnimationFrame(() => {
+        eraseRaf = 0;
+        if (!g || g.kind !== 'erase') return;
+        if (g.changed) setWork(g.work);
+        setRing(g.prev);
+      });
     };
 
     const move = (e: PointerEvent) => {
@@ -466,6 +500,12 @@ export function InkSurface({
       let added = false;
       for (const ev of list) {
         const raw = pc(ev);
+        const at = g.press.next(raw[2]);
+        raw[2] = at.p;
+        if (at.first) {
+          for (const q of s.pts) q[2] = at.p;
+          g.stab.pressure(at.p);
+        }
         g.last = raw;
         const q = g.stab.push(raw[0], raw[1], raw[2], ev.timeStamp);
         const last = s.pts[s.pts.length - 1];
@@ -532,9 +572,21 @@ export function InkSurface({
       } else if (!cur.snapped) {
         // catch up with the pen, then a dot if it never moved
         s.pts.push(...cur.stab.finish(cur.last[0], cur.last[1], cur.last[2]));
+        if (cur.pen && e.pointerType === 'pen') s = { ...s, pts: trimLift(s.pts, s.width, p.ratio) };
         if (s.pts.length === 1) s = { ...s, pts: [s.pts[0], [s.pts[0][0] + 0.0004, s.pts[0][1] + 0.0004, s.pts[0][2]]] };
       }
       s = roundStroke(s);
+      // the next letter may come right away: this one stays on the canvas, the page takes it in a pause
+      const w = wet.current;
+      if (s.tool === 'pen' && s.pen !== 'pencil' && w.list.length < WET_MAX && ink.keep(s, p.ratio, p.shade)) {
+        window.clearTimeout(landing.current);
+        landing.current = 0;
+        w.list = [...w.list, s];
+        w.unseen = s;
+        w.w = host.offsetWidth;
+        window.clearTimeout(w.timer);
+        w.timer = window.setTimeout(land, LAND_MS);
+      } else land();
       commit([...p.strokes, s], s);
       p.onGestureEnd?.(cur.kind === 'shape' ? 'shape' : s.tool);
       if (p.opts.tidy && cur.kind === 'draw' && s.tool === 'pen' && !s.shape) {
@@ -592,7 +644,11 @@ export function InkSurface({
     return () => {
       if (g) penEnd();
       window.clearTimeout(landing.current);
+      window.clearTimeout(wet.current.timer);
+      wet.current.list = [];
+      cancelAnimationFrame(eraseRaf);
       ink.clear();
+      ink.dry();
       unguard();
       window.clearTimeout(holdTimer);
       window.clearTimeout(tidy.current.timer);
@@ -619,7 +675,32 @@ export function InkSurface({
     if (tool !== 'eraser') setRing(null);
   }, [tool]);
 
-  const shown = work ?? strokes;
+  // without the strokes that are still on the canvas; when the list changed in any other way (undo, sync), all of it
+  const dry = useRef<InkStroke[]>([]);
+  const waiting = (() => {
+    const w = wet.current;
+    if (!w.list.length || work || selected?.size) return 0;
+    const tail = (n: number) => n <= strokes.length && w.list.slice(0, n).every((s, i) => strokes[strokes.length - n + i] === s);
+    const n = w.list.length;
+    if (tail(n)) return (w.unseen = null), n;
+    return w.unseen && tail(n - 1) ? n - 1 : -1;
+  })();
+  let shown = work ?? strokes;
+  if (waiting > 0) {
+    const rest = strokes.slice(0, strokes.length - waiting);
+    shown = rest.length === dry.current.length && rest.every((s, i) => s === dry.current[i]) ? dry.current : (dry.current = rest);
+  }
+  useLayoutEffect(() => {
+    const w = wet.current;
+    if (drying.current) {
+      drying.current = false;
+      live.current?.dry();
+    } else if (w.list.length && !w.unseen && (waiting <= 0 || svg.current?.parentElement?.offsetWidth !== w.w)) {
+      // no longer what the canvas shows, or the page has another size
+      land();
+    } else if (w.list.length && waiting < 0) land();
+  });
+  useEffect(() => land(), [tool, land]);
   useLayoutEffect(() => {
     if (!landing.current) return;
     window.clearTimeout(landing.current);
@@ -627,7 +708,7 @@ export function InkSurface({
     live.current?.clear();
   }, [shown]);
   const paths = useMemo(
-    () => <g>{shown.map((s, i) => (selected?.has(i) && preview ? null : <InkPaths key={i} s={s} ratio={ratio} shade={shade} className={selected?.has(i) ? 'ink-sel' : ''} />))}</g>,
+    () => <g>{shown.map((s, i) => (selected?.has(i) && preview ? null : <InkPaths key={nameOf(s)} s={s} ratio={ratio} shade={shade} className={selected?.has(i) ? 'ink-sel' : ''} />))}</g>,
     [shown, ratio, selected, preview, shade],
   );
   const vb = (m: Mat) => `matrix(${m[0]} ${m[1]} ${m[2]} ${m[3]} ${m[4] * 1000} ${m[5] * 1000})`;

@@ -7,7 +7,7 @@
 import type { InkStroke, ShapeKind } from '../types';
 
 export type Pt = [number, number];
-type P3 = [number, number, number];
+export type P3 = [number, number, number];
 
 /* ------------------------------------------------------------------ basics */
 
@@ -98,9 +98,13 @@ export function lassoBox(b: Box, poly: Pt[]): boolean {
 export function strokesHit(strokes: InkStroke[], a: Pt, b: Pt, ratio: number, r: number, onlyMarker = false): number[] {
   const A: Pt = [a[0], a[1] * ratio], B: Pt = [b[0], b[1] * ratio];
   const hits: number[] = [];
+  const [x0, x1, y0, y1] = [Math.min(A[0], B[0]), Math.max(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[1], B[1])];
   strokes.forEach((s, i) => {
     if (onlyMarker && s.tool !== 'marker') return;
     const pad = r + s.width / 2;
+    // most strokes are nowhere near: their box says so without looking at every point
+    const b = boundsOf(s);
+    if (b[0] > x1 + pad || b[2] < x0 - pad || b[1] * ratio > y1 + pad || b[3] * ratio < y0 - pad) return;
     const pts = s.pts;
     for (let k = 0; k < pts.length; k++) {
       const p: Pt = [pts[k][0], pts[k][1] * ratio];
@@ -113,6 +117,18 @@ export function strokesHit(strokes: InkStroke[], a: Pt, b: Pt, ratio: number, r:
     }
   });
   return hits;
+}
+
+const bounds = new WeakMap<InkStroke, [number, number, number, number]>();
+/** x0, y0, x1, y1 in page coordinates, looked up once per stroke (a finished stroke never changes in place) */
+function boundsOf(s: InkStroke) {
+  let b = bounds.get(s);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of s.pts) (b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y));
+    bounds.set(s, b);
+  }
+  return b;
 }
 
 /** the length of the small pieces the segment eraser removes (page widths) */
@@ -485,6 +501,10 @@ export class Stabilizer {
     this.p += (p - this.p) * Math.min(1, k * 1.5);
     return [this.x, this.y, this.p];
   }
+  /** the pressure so far was a guess: this is the first real one */
+  pressure(p: number) {
+    this.p = p;
+  }
   /** points that bring the line from where it is to the pen's last position */
   finish(x: number, y: number, p: number): P3[] {
     if (!this.on || this.strength <= 0) return [];
@@ -495,6 +515,47 @@ export class Stabilizer {
     }
     return out;
   }
+}
+
+/**
+ * A pen's pressure, sample by sample. The Pencil says 0 when it has no reading, above all in the last samples as it lifts:
+ * that is no pressure of its own, so the line goes on as it was (taking it for a medium one ended every line in a dot).
+ * `first` is true for the first real reading after samples without one.
+ */
+export class PenPressure {
+  private last = 0;
+  private guessed = false;
+  next(raw: number): { p: number; first: boolean } {
+    if (raw > 0) {
+      const first = this.guessed && !this.last;
+      this.last = raw;
+      return { p: raw, first };
+    }
+    if (!this.last) this.guessed = true;
+    return { p: this.last || 0.5, first: false };
+  }
+}
+
+/**
+ * Without the hook a lifting pen leaves: as the tip comes off the glass it slides a little to the side, with next to no
+ * pressure. Only a short end (at most 1.5 line widths) that is much lighter than the stroke and turns away from it goes.
+ */
+export function trimLift(pts: P3[], width: number, ratio: number): P3[] {
+  if (pts.length < 8) return pts;
+  const usual = pts.map((q) => q[2]).sort((a, b) => a - b)[pts.length >> 1];
+  let k = pts.length - 1;
+  while (k > 4 && pts[k][2] < usual * 0.4) k--;
+  if (k === pts.length - 1) return pts;
+  const to = (a: P3, b: P3): Pt => [b[0] - a[0], (b[1] - a[1]) * ratio];
+  let len = 0;
+  for (let i = k + 1; i < pts.length; i++) len += Math.hypot(...to(pts[i - 1], pts[i]));
+  if (len > width * 1.5) return pts;
+  // the direction it was drawn in, over about two line widths
+  let j = k;
+  while (j > 0 && Math.hypot(...to(pts[j], pts[k])) < width * 2) j--;
+  const a = to(pts[j], pts[k]), b = to(pts[k], pts[pts.length - 1]);
+  const cos = (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(...a) * Math.hypot(...b) || 1);
+  return cos < 0.65 ? pts.slice(0, k + 1) : pts;
 }
 
 /* ------------------------------------------------------------------ tidying words (post-beautify) */

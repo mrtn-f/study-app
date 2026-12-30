@@ -83,8 +83,8 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
 - **Touch**: hold a row in the file navigator (or anything with a right-click menu) for its menu; the navigator's
   "open on hover" mode is off on touch screens.
 - **Looks like an iPad / iPhone app**: on the iPad the window reaches every edge of the screen and one menu bar floats over it (sections,
-  Search, New (+), More with Bin and Settings). **Drag the bar to the top, bottom, left or right** (it settles at the nearest edge;
-  also Settings → Appearance → Menu bar, or ⌘K "iPad: menu bar at the …"); at the sides it stands upright. Pages keep clear of it.
+  Search, New (+), More with Bin and Settings). **Drag the bar to the top, bottom, left or right** (a quick flick sends it on in that direction, `flickDock` / `dropDock` in menuBar.ts, else it settles at the nearest edge;
+  also Settings → Appearance → Menu bar, or ⌘K "iPad: menu bar at the …"); at the sides it stands upright. The window keeps its full size under the bar; only the first line of a page starts below it.
   **In an open document it is one button** in the navigator's column (right: at the middle of the edge): a tap opens the bar, a tap
   beside it closes it, and it can be dragged too. More → "Show the sidebar" (or ⌘K) shows the sections as a sidebar with labels. Holding a note, file or folder lifts it over a blurred page with a bigger
   iOS-style menu beside it. Dialogs have bigger buttons with Cancel on the left; on the iPhone they slide up as sheets

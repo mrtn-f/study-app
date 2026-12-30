@@ -14,7 +14,8 @@ export interface BarLayout {
 
 export const TOOLBOX_MODE = 'toolbox.mode';
 export const TOOLBOX_OPEN = 'toolbox.open';
-export const toolboxKey = (kind: BarKind) => `toolbox.${kind}`;
+/** notebooks start over with the arrangement for their single row (Dec 30) */
+export const toolboxKey = (kind: BarKind) => (kind === 'notebook' ? 'toolbox.notebook.row' : `toolbox.${kind}`);
 
 /** every button of a kind of document ('share' and 'more' come from components/DocButtons.tsx), and where it is until it is dragged: the box starts with what is used least */
 export const BAR_DEFAULTS: Record<BarKind, BarLayout> = {
@@ -25,7 +26,7 @@ export const BAR_DEFAULTS: Record<BarKind, BarLayout> = {
   // Notes (components/notes/NoteEditor.tsx)
   page: { out: ['pin', 'share', 'ask', 'comments', 'insert'], box: ['temp', 'bin', 'history', 'wide'] },
   // notebooks (views/NotebookView.tsx)
-  notebook: { out: ['image', 'paper', 'add', 'pages', 'spot', 'comments', 'share', 'more'], box: ['history'] },
+  notebook: { out: ['image', 'paper', 'add', 'share', 'more'], box: ['pages', 'spot', 'comments', 'history'] },
 };
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);

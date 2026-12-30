@@ -42,10 +42,13 @@ describe('notebook export: helpers', () => {
     expect(parsePages('1-3, 5, 9', 6)).toEqual([1, 2, 3, 5]);
   });
   it('draws pen and marker like the screen', () => {
-    const [pen] = inkPaths({ tool: 'pen', color: '#000', width: 0.0028, pts: [[0.1, 0.1, 0.5], [0.2, 0.2, 0.5]] }, 1.4);
-    // the pen is a filled, pressure-shaped outline from lib/inkRender.ts (the same as on screen)
+    const [pen] = inkPaths({ tool: 'pen', pen: 'fountain', color: '#000', width: 0.0028, pts: [[0.1, 0.1, 0.5], [0.2, 0.2, 0.5]] }, 1.4);
+    // the fountain pen is a filled, pressure-shaped outline from lib/inkRender.ts (the same as on screen)
     expect(pen).toMatchObject({ mode: 'fill', opacity: 1, color: '#000' });
     expect(pen.d.endsWith('Z')).toBe(true);
+    // the ballpoint has one width all along: a line with round ends
+    const [ball] = inkPaths({ tool: 'pen', color: '#000', width: 0.0028, pts: [[0.1, 0.1, 0.5], [0.2, 0.2, 0.5]] }, 1.4);
+    expect(ball).toMatchObject({ mode: 'stroke', opacity: 1, color: '#000', cap: 'round' });
     const [mk] = inkPaths({ tool: 'marker', color: '#ff0', width: 0.018, pts: [[0, 0, 0.5]] }, 1);
     expect(mk).toMatchObject({ opacity: 0.38, blend: 'multiply', cap: 'butt', width: 18 });
   });
