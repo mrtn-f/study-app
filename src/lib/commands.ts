@@ -298,6 +298,27 @@ const themeActions: Action[] = THEMES.map((t) => ({
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, theme: t.id } })),
 }));
 
+const onTablet = () => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet';
+/** the iPad's floating file menu (src/native/FilesFloat.tsx), in the Library */
+const showFiles = (c: ActionCtx) => {
+  if (c.nav.page !== 'library') c.nav.go('library');
+  window.setTimeout(() => window.dispatchEvent(new CustomEvent('mystudy:files')), c.nav.page === 'library' ? 0 : 350);
+};
+/** the middle of about a second of frames */
+const frameRate = () =>
+  new Promise<number>((done) => {
+    const gaps: number[] = [];
+    let last = 0;
+    const next = (t: number) => {
+      if (last) gaps.push(t - last);
+      last = t;
+      if (gaps.length < 90) requestAnimationFrame(next);
+      else done(Math.round(1000 / gaps.sort((a, b) => a - b)[45]));
+    };
+    // after the search window has closed
+    window.setTimeout(() => requestAnimationFrame(next), 400);
+  });
+
 export const ACTIONS: Action[] = [
   { id: 'review-edit-card', title: 'Edit the card in review', hint: 'While a flashcard review is open', icon: 'edit', keywords: 'flashcard edit current card fix typo', run: () => void window.dispatchEvent(new CustomEvent(EDIT_CARD_EVENT)) },
   { id: 'card-read-aloud', title: 'Read the card aloud', hint: 'While a card with a recognised language is open (S)', icon: 'sound', keywords: 'speak voice pronounce listen chinese spanish text to speech audio', run: () => void window.dispatchEvent(new Event(SPEAK_EVENT)) },
@@ -1595,8 +1616,18 @@ export const ACTIONS: Action[] = [
     id: 'nav-toggle',
     title: 'Show or hide the file navigator',
     icon: 'columns',
-    keywords: 'sidebar collapse expand',
-    run: (c) => c.setUi('nav.collapsed', c.data.settings.ui['nav.collapsed'] === '1' ? '0' : '1'),
+    keywords: 'sidebar collapse expand files menu floating',
+    // the iPad has a floating menu of files instead of a column
+    run: (c) => (onTablet() ? showFiles(c) : c.setUi('nav.collapsed', c.data.settings.ui['nav.collapsed'] === '1' ? '0' : '1')),
+  },
+  {
+    id: 'frame-rate',
+    title: 'iPad: how often the screen is drawn',
+    hint: 'Counts the pictures per second: 120 is as smooth as an iPad Pro gets, others do 60',
+    icon: 'info',
+    keywords: 'fps hz hertz frame rate refresh smooth 120 60 promotion speed',
+    when: () => NATIVE,
+    run: () => void frameRate().then((n) => toast(`${n} pictures per second`)),
   },
   {
     id: 'tablet-sidebar',

@@ -121,7 +121,7 @@ export function strokesHit(strokes: InkStroke[], a: Pt, b: Pt, ratio: number, r:
 
 const bounds = new WeakMap<InkStroke, [number, number, number, number]>();
 /** x0, y0, x1, y1 in page coordinates, looked up once per stroke (a finished stroke never changes in place) */
-function boundsOf(s: InkStroke) {
+export function boundsOf(s: InkStroke) {
   let b = bounds.get(s);
   if (!b) {
     b = [Infinity, Infinity, -Infinity, -Infinity];

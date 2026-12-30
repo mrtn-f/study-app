@@ -289,7 +289,7 @@ export const PdfPage = memo(function PdfPage({
               }}
             />
           ))}
-        <InkSurface shade={dark ? inkOnDark : undefined} strokes={ink} ratio={h / w} tool={tool} color={color} opts={inkOpts} onStroke={(s) => onStroke(n, s)} onErase={(idx) => onErase(n, idx)} />
+        <InkSurface tiles shade={dark ? inkOnDark : undefined} strokes={ink} ratio={h / w} tool={tool} color={color} opts={inkOpts} onStroke={(s) => onStroke(n, s)} onErase={(idx) => onErase(n, idx)} />
         {excerpts.map((m) =>
           m.rects?.[0] ? (
             <button key={m.id} className="xmark-tab" data-xtab={m.id} style={{ top: `${m.rects[0][1] * 100}%`, ['--xc' as string]: m.color } as CSSProperties} onClick={(e) => (e.stopPropagation(), onExcerpt(m.id))} title="Show its card on the workspace" aria-label="Show its card on the workspace" />

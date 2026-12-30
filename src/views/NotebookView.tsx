@@ -39,6 +39,7 @@ import { SelectionFrame, selEmpty, type LassoSel } from '../components/notebook/
 import { lassoBox, lassoStrokes, ruledLines, tidyWords, transformStroke, type Mat, type Pt } from '../lib/inkGeom';
 import { useDocButtons } from '../components/DocButtons';
 import { onPencil } from '../lib/pencil';
+import { NATIVE } from '../native/platform';
 import { NB_EVENT, type NbCommand } from '../lib/notebookBus';
 import { PinLayer, usePins, type Pins } from '../components/Pins';
 import { CommentSidebar, CommentsToggle, HistoryToggle } from '../components/Comments';
@@ -98,7 +99,6 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     setScrollEl(el);
   }, []);
   const pagesEl = useRef<HTMLDivElement>(null);
-  const pill = useRef<HTMLButtonElement>(null);
   const past = useRef<Sheet[][]>([]);
   const future = useRef<Sheet[][]>([]);
   const sheetsRef = useRef(sheets);
@@ -119,18 +119,8 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     return () => ro.disconnect();
   }, []);
 
-  /* ---------------------------------------------------------------- zoom: pinch + pan, taps, the % pill */
-  const pillTimer = useRef(0);
-  const showPill = (z: number, done: boolean) => {
-    const el = pill.current;
-    if (!el) return;
-    el.textContent = `${Math.round(z * 100)} %`;
-    el.classList.add('show');
-    window.clearTimeout(pillTimer.current);
-    if (done) pillTimer.current = window.setTimeout(() => el.classList.remove('show'), 1200);
-  };
+  /* ---------------------------------------------------------------- zoom: pinch + pan, taps */
   usePinchZoom(scroller, pagesEl, zoom, setZoom, [], 0.5, 4, {
-    onLive: showPill,
     onTaps: (n) => {
       if (!prefs.taps) return;
       // quietly, like the Pencil apps: the page changing is the feedback
@@ -143,7 +133,6 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
     if (!el || !pg) return;
     const next = Math.max(0.5, Math.min(4, +z.toFixed(3)));
     zoomAtCentre(el, pg, zoom, next, setZoom);
-    showPill(next, true);
   };
   // comments on spots of the pages; their column takes room on the right
   const pins = usePins(item, scrollEl);
@@ -675,7 +664,8 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
         </div>
         {pins.column}
       </div>
-      <div className="nb-zoom">
+      {/* fingers zoom on the iPad, a mouse needs the buttons */}
+      {!NATIVE && <div className="nb-zoom">
         <button aria-label="Zoom out" title="Zoom out" onClick={() => zoomTo(zoom / 1.25)}>
           <Icon name="zoomOut" size={15} />
         </button>
@@ -685,8 +675,7 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
         <button aria-label="Zoom in" title="Zoom in" onClick={() => zoomTo(zoom * 1.25)}>
           <Icon name="zoomIn" size={15} />
         </button>
-      </div>
-      <button ref={pill} className="nb-zoom-pill" onClick={() => zoomTo(1)} aria-hidden tabIndex={-1} />
+      </div>}
       </div>
       {pins.side && <CommentSidebar item={item} />}
       </div>
@@ -788,6 +777,8 @@ function SheetViewInner({ pins, index, sheet, width, tool, inkTool, inkOpts, col
   const onMenu = (open: boolean) => api.current.onMenu(id, open);
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(index < 3);
+  // on paper the strokes are lines, not bitmaps
+  const [print, setPrint] = useState(false);
   const opts = useMemo(() => ({ ...inkOpts, template: sheet.bg ? undefined : sheet.template }), [inkOpts, sheet.bg, sheet.template]);
   const selSet = useMemo(() => (lsel ? new Set(lsel.strokes) : undefined), [lsel]);
   const height = width * sheet.ratio;
@@ -801,6 +792,7 @@ function SheetViewInner({ pins, index, sheet, width, tool, inkTool, inkOpts, col
     const renderAll = () => {
       all = true;
       setVisible(true);
+      setPrint(true);
     };
     window.addEventListener(NB_RENDER_ALL, renderAll);
     return () => {
@@ -936,6 +928,7 @@ function SheetViewInner({ pins, index, sheet, width, tool, inkTool, inkOpts, col
           onGestureEnd={onGestureEnd}
           selected={selSet}
           preview={preview}
+          tiles={!print}
         />
         {lsel && (
           <SelectionFrame

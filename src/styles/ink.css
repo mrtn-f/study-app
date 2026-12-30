@@ -26,6 +26,14 @@
   pointer-events: none;
   overflow: hidden;
 }
+/* the finished strokes as bitmaps (lib/inkTiles.ts) */
+.ink-tiles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
 .ink-top {
   will-change: transform;
 }
@@ -1004,31 +1012,20 @@
     stroke-dashoffset: -11;
   }
 }
-.ink-laser {
-  fill: none;
-  stroke-width: 7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.75;
-}
-.ink-laser-core {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.9;
-}
 .ink-ring {
-  fill: #ffffff55;
-  stroke: #0008;
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
+  position: absolute;
+  left: 0;
+  top: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffffff55;
+  box-shadow: inset 0 0 0 1px #0008;
   pointer-events: none;
+  will-change: transform;
 }
 .nb-sheet.dark .ink-ring {
-  fill: #ffffff22;
-  stroke: #fffa;
+  background: #ffffff22;
+  box-shadow: inset 0 0 0 1px #fffa;
 }
 .nbt-eraser .nb-sheet,
 .nbt-lasso .nb-sheet,
@@ -1198,27 +1195,6 @@
 .nb-zoom-v {
   padding: 0 6px;
 }
-.nb-zoom-pill {
-  position: absolute;
-  left: 50%;
-  top: 64px;
-  z-index: 7;
-  transform: translateX(-50%) scale(0.9);
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: #1f2233e6;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s, transform 0.2s;
-}
-.nb-zoom-pill.show {
-  opacity: 1;
-  transform: translateX(-50%) scale(1);
-}
 :root[data-native][data-device='tablet'] .ink-tool {
   width: 42px;
   height: 40px;
@@ -1231,10 +1207,6 @@
   min-width: 304px;
   display: flex;
   align-items: center;
-}
-.ink-laser-core {
-  stroke: #ffe9e7;
-  stroke-width: 1.8;
 }
 .set-ink {
   max-width: 520px;

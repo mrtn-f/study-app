@@ -46,6 +46,9 @@ function anchorAt(root: HTMLElement, x: number, y: number) {
 /** true while the Pencil (or a drawing pointer) works on a page, see lib/penGuard.ts: touches then neither pinch nor tap */
 export const inkBusy = { pen: false, last: -1e9 };
 
+/** true while the pages are pinched or glide to their place: nothing is painted anew then (lib/inkTiles.ts) */
+export const zooming = { on: false };
+
 /** set the zoom and keep `anchor` under the client point (x, y) — synchronously, before the next paint */
 function zoomKeeping(el: HTMLElement, anchor: Anchor, x: number, y: number, apply: () => void, fallback: { f: number; mx: number; my: number }) {
   const top = el.scrollTop, left = el.scrollLeft;
@@ -95,6 +98,7 @@ const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').match
 function glide(el: HTMLElement, pages: HTMLElement, anchor: Anchor, at: [number, number], to: [number, number], was: number, z: number, before: number, setZoom: (fn: (z: number) => number) => void, ms: number, each?: (done: boolean) => void) {
   const r = el.getBoundingClientRect();
   gliding.get(pages)?.stop();
+  zooming.on = true;
   zoomKeeping(
     el,
     anchor,
@@ -106,11 +110,17 @@ function glide(el: HTMLElement, pages: HTMLElement, anchor: Anchor, at: [number,
     },
     { f: z / before, mx: to[0] - r.left, my: to[1] - r.top },
   );
+  const rest = () => {
+    zooming.on = false;
+    // the painters look again where everything is
+    el.dispatchEvent(new Event('scroll'));
+    each?.(true);
+  };
   const a = anchor?.el.isConnected ? anchor.el.getBoundingClientRect() : null;
-  if (!a || !anchor || calm() || !pages.animate) return each?.(true);
+  if (!a || !anchor || calm() || !pages.animate) return rest();
   const o = pages.getBoundingClientRect();
   const from = startOf([a.left + anchor.fx * a.width - o.left, a.top + anchor.fy * a.height - o.top], [at[0] - o.left, at[1] - o.top], was / z);
-  if (Math.abs(from.x) < 0.5 && Math.abs(from.y) < 0.5 && Math.abs(from.s - 1) < 0.001) return each?.(true);
+  if (Math.abs(from.x) < 0.5 && Math.abs(from.y) < 0.5 && Math.abs(from.s - 1) < 0.001) return rest();
   pages.style.transformOrigin = '0 0';
   const run = pages.animate([{ transform: css(from) }, { transform: css(REST) }], { duration: ms, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)' });
   let raf = 0;
@@ -123,9 +133,9 @@ function glide(el: HTMLElement, pages: HTMLElement, anchor: Anchor, at: [number,
     cancelAnimationFrame(raf);
     if (gliding.get(pages) === me) gliding.delete(pages);
   };
-  const me = { stop: () => (run.cancel(), end()) };
+  const me = { stop: () => (run.cancel(), end(), (zooming.on = false)) };
   gliding.set(pages, me);
-  run.onfinish = () => (end(), each?.(true));
+  run.onfinish = () => (end(), rest());
 }
 
 /** the shift that shows the content point `c` at `at`, scaled by `s` (all measured from the pages' top left corner) */
@@ -189,6 +199,7 @@ export function usePinchZoom(
     /** put the held point at (x, y) with this zoom, exactly */
     const hold = (h: Hold, raw: number, x: number, y: number) => {
       h.now = band(raw, min, max);
+      zooming.on = true;
       h.at = [x, y];
       pages.style.transform = css(startOf(h.c, [x - h.o[0], y - h.o[1]], h.now / h.z));
       o.current.onLive?.(clampZ(h.now), false);
@@ -340,6 +351,7 @@ export function usePinchZoom(
       cancelAnimationFrame(wheelRaf);
       cancelAnimationFrame(raf);
       gliding.get(pages)?.stop();
+      zooming.on = false;
       pages.style.transform = '';
       el.removeEventListener('touchstart', ts);
       el.removeEventListener('touchmove', tm);

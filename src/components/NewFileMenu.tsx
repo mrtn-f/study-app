@@ -38,7 +38,7 @@ export async function importPdfs(update: Update, nav: Nav, folderId: string | nu
   }
 }
 
-export function NewFileMenu({ at, folderId, onClose }: { at: DOMRect; folderId: string | null; onClose: () => void }) {
+export function NewFileMenu({ at, folderId, onClose, onFolder, onMade }: { at: DOMRect; folderId: string | null; onClose: () => void; /** also offers a new folder */ onFolder?: () => void; /** a file is being made */ onMade?: () => void }) {
   const { update } = useStore();
   const nav = useNav();
   const rows = useFolderRows('library');
@@ -50,6 +50,7 @@ export function NewFileMenu({ at, folderId, onClose }: { at: DOMRect; folderId: 
       onClick={() => {
         onClose();
         run();
+        if (key !== 'folder') onMade?.();
       }}
     >
       <span className={`nf-ico k-${key}`}>
@@ -63,10 +64,11 @@ export function NewFileMenu({ at, folderId, onClose }: { at: DOMRect; folderId: 
   );
   return (
     <Popover at={at} onClose={onClose} width={290}>
-      <p className="fp-k">New file{where ? ` in ${where}` : ''}</p>
+      <p className="fp-k">New{onFolder ? '' : ' file'}{where ? ` in ${where}` : ''}</p>
       <div className="nf-menu" role="menu">
         {opt('page', 'Page', 'Typed notes with headings, math and links', () => newLibraryPage(update, nav, folderId), 'note')}
         {opt('notebook', 'Notebook', 'Handwriting on paper, made for the Apple Pencil', () => newLibraryNotebook(update, nav, folderId), 'notebook')}
+        {onFolder && opt('folder', 'Folder', where ? 'Inside the selected folder' : 'For files that belong together', onFolder, 'folder')}
         {opt('pdf', 'Import a PDF', 'Read, highlight and write on it', () => void importPdfs(update, nav, folderId), 'pdf')}
         {opt('upload', 'Import other files…', 'Images, Markdown, folders, card files', () => openImport({ folderId }), 'file')}
       </div>
