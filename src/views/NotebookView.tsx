@@ -1036,6 +1036,7 @@ function PdfBg({ fileId, page, width, height }: { fileId: string; page: number; 
             to.width = c.width;
             to.height = c.height;
             to.getContext('2d')?.drawImage(c, 0, 0);
+            to.dataset.drawn = '1';
           })
           .catch(() => undefined);
       })
