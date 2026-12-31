@@ -163,28 +163,21 @@ class Grid {
     }
     const area: Box = [(x0 - dx) / this.sx, (y0 - dy) / this.sy, (x1 - dx) / this.sx, (y1 - dy) / this.sy];
     const here = strokes.filter((s) => meet(inkBox(s, ratio), area));
-    const w = x1 - x0, h = y1 - y0;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    if (!add) c.clearRect(x0, y0, w, h);
+    if (!add) c.clearRect(x0, y0, x1 - x0, y1 - y0);
     if (!here.length) return;
-    const d = draft(w, h);
-    d.setTransform(this.sx, 0, 0, this.sy, dx - x0, dy - y0);
-    for (const s of here) paint(d, s, ratio, shade);
-    c.drawImage(d.canvas, x0, y0);
+    c.save();
+    if (box && !add) {
+      c.beginPath();
+      c.rect(x0, y0, x1 - x0, y1 - y0);
+      c.clip();
+    }
+    // straight onto the tile: a canvas in between, drawn by the processor, has to be sent to the graphics chip at every step of
+    // the eraser, which held the iPad up
+    c.setTransform(this.sx, 0, 0, this.sy, dx, dy);
+    for (const s of here) paint(c, s, ratio, shade);
+    c.restore();
   }
-}
-
-let sheet: CanvasRenderingContext2D | null = null;
-/**
- * An empty canvas the strokes are drawn on before they are copied to their tile. It is drawn by the processor
- * (`willReadFrequently`), not by the graphics chip: the iPad's leaves wedges and half discs out of thick lines now and then.
- */
-function draft(w: number, h: number): CanvasRenderingContext2D {
-  sheet ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-  // setting the size also wipes it
-  sheet.canvas.width = w;
-  sheet.canvas.height = h;
-  return sheet;
 }
 
 const pages = new Set<InkTiles>();

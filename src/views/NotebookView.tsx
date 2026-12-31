@@ -17,9 +17,11 @@
  *           PDF in the Library, all or a range like "1-3, 5") as pages you write on.
  *   Undo / redo (⌘Z / ⇧⌘Z) for everything.
  */
+import { DocScroll } from '../components/DocScroll';
 import { openPictureViewer } from '../components/GalleryViewer';
 import { LeftOff } from '../components/LeftOff';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { InkStroke, Item, PaperTemplate, PlacedImage, Sheet, SheetText } from '../types';
 import { COMMIT, useStore } from '../store';
 import { writing } from '../lib/penGuard';
@@ -29,7 +31,7 @@ import { imageSize, loadPdf, NB_RENDER_ALL, newSheet, paperOf, parsePages, pdfSh
 import { PaperPicker, usePapers } from '../components/PaperPicker';
 import { usePinchZoom, zoomAtCentre } from '../lib/pinch';
 import { Icon } from '../components/Icon';
-import { ToolBar } from '../components/ToolBox';
+import { BarSlot, ToolBar } from '../components/ToolBox';
 import { inFocusedWindow } from '../lib/windowUi';
 import { InkSurface, type InkOptions, type InkTool } from '../components/InkSurface';
 import { toast } from '../components/Toast';
@@ -37,7 +39,7 @@ import { InkToolbar, fitInView } from '../components/notebook/InkToolbar';
 import { useInkPrefs, type NbTool } from '../components/notebook/inkPrefs';
 import { SelectionFrame, selEmpty, type LassoSel } from '../components/notebook/Selection';
 import { lassoBox, lassoStrokes, ruledLines, tidyWords, transformStroke, type Mat, type Pt } from '../lib/inkGeom';
-import { useDocButtons } from '../components/DocButtons';
+import { useDocButtons, useReviewItem } from '../components/DocButtons';
 import { onPencil } from '../lib/pencil';
 import { NATIVE } from '../native/platform';
 import { NB_EVENT, type NbCommand } from '../lib/notebookBus';
@@ -63,6 +65,8 @@ const NO_INK: InkStroke[] = [];
 
 export function NotebookView({ item, active }: { item: Item; active: boolean }) {
   const docButtons = useDocButtons();
+  const review = useReviewItem();
+  const slot = useContext(BarSlot);
   const { data, update } = useStore();
   // strokes just written: the whole app would render again after every one (and stutter), so they are handed over in a
   // pause. Leaving, hiding or closing hands them over at once (COMMIT, like the text editor)
@@ -518,39 +522,12 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
   const inkSize = tool === 'marker' ? prefs.markerSize : prefs.penSize;
   const libraryPdfs = data.items.filter((i) => i.kind === 'pdf' && i.fileId && !i.space);
 
-  return (
-    <div
-      ref={viewBox}
-      className={`nb-view nbt-${pins.placing ? 'comment' : tool}`}
-      onPointerDown={(e) => {
-        const t = e.target as HTMLElement;
-        if (!t.closest('.nb-obj, .nb-objbar, .nb-pop, .view-toolbar')) setSel(null);
-        // a press anywhere outside an open menu closes it
-        if (menu && !t.closest('.nb-pop, .nb-menu-wrap')) setMenu(null);
-      }}
-    >
-      <div className="view-toolbar nb-toolbar">
-        <div className="tb-group">
-          <button className="tb-btn" title="Undo (⌘Z, double tap with two fingers)" aria-label="Undo" onClick={() => undo()}>
-            <Icon name="undo" size={16} />
-          </button>
-          <button className="tb-btn flip nb-redo" title="Redo (⇧⌘Z, double tap with three fingers)" aria-label="Redo" onClick={() => redo()}>
-            <Icon name="undo" size={16} />
-          </button>
-          <InkToolbar
-            tool={tool}
-            onTool={(t) => (pins.stop(), setTool(t))}
-            prefs={prefs}
-            set={setPrefs}
-            finger={device.finger}
-            onFinger={(v) => setDevice({ finger: v })}
-            pasteable={hasClip}
-            onPaste={paste}
-            signal={signal}
-          />
-        </div>
+  // on the iPhone they stand in the row of the tabs, so the pens have one row for themselves
+  const buttons = (
         <ToolBar
           kind="notebook"
+          row={!!slot}
+          mark={review.mark}
           items={[
             { id: 'image', node: (
           <div className="nb-menu-wrap">
@@ -625,13 +602,48 @@ export function NotebookView({ item, active }: { item: Item; active: boolean }) 
             { id: 'spot', node: pins.button },
             { id: 'comments', node: <CommentsToggle item={item} /> },
             { id: 'history', node: <HistoryToggle /> },
+            review.item,
             ...docButtons,
           ]}
         />
+  );
+  return (
+    <div
+      ref={viewBox}
+      className={`nb-view nbt-${pins.placing ? 'comment' : tool}`}
+      onPointerDown={(e) => {
+        const t = e.target as HTMLElement;
+        if (!t.closest('.nb-obj, .nb-objbar, .nb-pop, .view-toolbar')) setSel(null);
+        // a press anywhere outside an open menu closes it
+        if (menu && !t.closest('.nb-pop, .nb-menu-wrap')) setMenu(null);
+      }}
+    >
+      <div className="view-toolbar nb-toolbar">
+        <div className="tb-group">
+          <button className="tb-btn" title="Undo (⌘Z, double tap with two fingers)" aria-label="Undo" onClick={() => undo()}>
+            <Icon name="undo" size={16} />
+          </button>
+          <button className="tb-btn flip nb-redo" title="Redo (⇧⌘Z, double tap with three fingers)" aria-label="Redo" onClick={() => redo()}>
+            <Icon name="undo" size={16} />
+          </button>
+          <InkToolbar
+            tool={tool}
+            onTool={(t) => (pins.stop(), setTool(t))}
+            prefs={prefs}
+            set={setPrefs}
+            finger={device.finger}
+            onFinger={(v) => setDevice({ finger: v })}
+            pasteable={hasClip}
+            onPaste={paste}
+            signal={signal}
+          />
+        </div>
+        {slot ? slot.el && createPortal(buttons, slot.el) : buttons}
       </div>
 
       <div className="pins-row">
       <div className="pins-stage">
+      <DocScroll pane=".nb-scroll" />
       <div className="nb-scroll pins-host" ref={scrollPane} onScroll={onScroll} onPointerDown={handPan}>
         <LeftOff item={item} pane={scrollEl} mode={{ kind: 'pages', sel: '.nb-sheet-wrap' }} active={active} />
         <div className="nb-pages" ref={pagesEl}>

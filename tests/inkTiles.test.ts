@@ -59,7 +59,7 @@ function fakePage(w: number, h: number) {
     e.remove = () => e.up && (e.up.kids = e.up.kids.filter((x: any) => x !== e));
     e.closest = () => null;
     e.getBoundingClientRect = () => ({ left: 0, top: 0, right: w, bottom: h, width: w, height: h });
-    e.getContext = (_: string, o?: any) => ((e.soft = !!o?.willReadFrequently), (e.ctx ??= new Proxy({ canvas: e } as any, { get: (t, k) => (k in t ? t[k] : k === 'drawImage' ? () => void e.drawn++ : () => {}), set: (t, k, v) => ((t[k] = v), true) })));
+    e.getContext = (_: string, o?: any) => ((e.soft = !!o?.willReadFrequently), (e.ctx ??= new Proxy({ canvas: e } as any, { get: (t, k) => (k in t ? t[k] : k === 'fill' ? () => void e.drawn++ : () => {}), set: (t, k, v) => ((t[k] = v), true) })));
     return e;
   };
   vi.stubGlobal('document', { createElement: el });

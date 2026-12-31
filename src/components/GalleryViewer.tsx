@@ -5,6 +5,7 @@
  * less; Done writes the crop (`"crop:x,y,z"` on the picture's line) and the tile shows exactly that part.
  * Opened imperatively (`openGalleryViewer`), rendered into its own root on <body>.
  */
+import { byTouch, installGalleryHold } from '../native/galleryHold';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { showPictureBar } from './PictureMenu';
@@ -24,6 +25,9 @@ export interface ViewerOpts {
 }
 
 let open: (() => void) | null = null;
+
+/** a held picture in an editor, which opens it itself */
+export const GALLERY_HOLD = 'mystudy:gallery-hold';
 
 export function openGalleryViewer(o: ViewerOpts) {
   open?.();
@@ -349,24 +353,34 @@ export const galleryPicAt = (el: Element | null | undefined) =>
 /** the tile shape of a gallery element (matches .g-frame in features.css) */
 export const galleryAspect = (g: Element | null) => (g?.classList.contains('g-s') ? 1 : 4 / 3);
 
+/** a picture of a read-only gallery, large */
+function openReadOnly(img: HTMLImageElement) {
+  const g = img.closest('.gallery');
+  if (!g) return;
+  const figs = Array.from(g.querySelectorAll('figure.g-item'));
+  const pics = figs.map((f) => ({
+    src: f.querySelector('img')?.getAttribute('src') ?? '',
+    head: f.querySelector('.g-head')?.textContent ?? '',
+    cap: f.querySelector('.g-cap')?.textContent ?? '',
+  }));
+  openGalleryViewer({ pics, index: Math.max(0, figs.indexOf(img.closest('figure')!)), aspect: galleryAspect(g) });
+}
+const editable = (img: HTMLImageElement) => !!img.closest('.gallery.g-edit, [contenteditable="true"]');
+
 /**
  * Read-only galleries (Split's preview, other previews): a click opens the picture large. Installed once; editable
- * galleries are handled by the editor itself (RichEditor), which can also change the cutout.
+ * galleries are handled by the editor itself (RichEditor), which can also change the cutout. Fingers hold a picture
+ * instead (native/galleryHold.ts), in both.
  */
-if (typeof document !== 'undefined')
+if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     const img = galleryPicAt(e.target as HTMLElement | null);
-    const g = img?.closest('.gallery');
-    if (!img || !g || g.classList.contains('g-edit') || g.closest('[contenteditable="true"]')) return;
-    const figs = Array.from(g.querySelectorAll('figure.g-item'));
-    const pics = figs.map((f) => ({
-      src: f.querySelector('img')?.getAttribute('src') ?? '',
-      head: f.querySelector('.g-head')?.textContent ?? '',
-      cap: f.querySelector('.g-cap')?.textContent ?? '',
-    }));
+    if (!img || !img.closest('.gallery') || editable(img) || byTouch()) return;
     e.preventDefault();
-    openGalleryViewer({ pics, index: Math.max(0, figs.indexOf(img.closest('figure')!)), aspect: galleryAspect(g) });
+    openReadOnly(img);
   });
+  installGalleryHold(galleryPicAt, (img) => (editable(img) ? img.dispatchEvent(new CustomEvent(GALLERY_HOLD, { bubbles: true })) : openReadOnly(img)));
+}
 
 /** one picture, large */
 export function openPictureViewer(img: HTMLImageElement) {

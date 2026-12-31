@@ -104,6 +104,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   always acts (`@media (hover: hover)` in notes.css, the end of mobile.css). A folded navigator on the iPad is a 48 px
   bar with the sidebar icon; the iPhone never folds it. In portrait (up to 900 px) only the open section has its name in a
   horizontal bar.
+- **Nothing is cut off**: the keyboard and the iPhone's tab bar lie over the page. An open document has one row at the top (what doesn't fit is in the menu under the arrow) and a scroll bar that shows while it scrolls; hold it to drag. Gallery pictures open when they are held.
 - **Per device**: the theme, design, folded sidebars and collections, open panels, views, the place of the iPad's menu bar and its
   sidebar form stay on each device; sync carries only content and progress (`src/lib/deviceState.ts`).
 

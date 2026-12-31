@@ -84,7 +84,7 @@ import { askAboutPicture, commentOnPicture, copyPicture, hidePictureParts, picke
 import { openWriter } from '../components/Writer';
 import { openLibraryAsk } from '../components/LibraryAsk';
 import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
-import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, toolboxKey, type BarKind } from './toolbox';
+import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, rowKey, toolboxKey, type BarKind } from './toolbox';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 import { findIsOpen, findStep, openFind } from '../components/FindBar';
 import { canJumpToLeftOff, jumpToLeftOff } from '../components/LeftOff';
@@ -422,7 +422,7 @@ export const ACTIONS: Action[] = [
     icon: 'undo',
     keywords: 'button box toolbar reset default order arrange restore',
     run: (c) => {
-      for (const k of Object.keys(BAR_DEFAULTS) as BarKind[]) c.setUi(toolboxKey(k), '');
+      for (const k of Object.keys(BAR_DEFAULTS) as BarKind[]) (c.setUi(toolboxKey(k), ''), c.setUi(rowKey(k), ''));
       toast('The document buttons are back in their usual places');
     },
   },

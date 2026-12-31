@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillLine, inkPaths, steadyPts } from '../src/lib/inkRender';
+import { fillLine, forward, inkPaths, steadyPts } from '../src/lib/inkRender';
 import { aheadOf, Stabilizer, type P3 } from '../src/lib/inkGeom';
 import type { InkStroke } from '../src/types';
 
@@ -104,5 +104,33 @@ describe('what is written stays as it is', () => {
       const tip = pts[n - 1];
       for (const q of at(n)) if (Math.hypot(q[0] - tip[0] * 1000, q[1] - tip[1] * 1400) > 8) expect(distance(end, q[0], q[1])).toBeLessThan(0.8);
     }
+  });
+});
+
+describe('the small steps back of a fast Pencil', () => {
+  /** every fourth sample lies behind the one before, as on the iPad */
+  const steps = (gap: number): P3[] => {
+    const on: P3[] = Array.from({ length: 80 }, (_, i) => [100 + i * gap, 200 + i * gap * 0.4, 0.2 + 0.05 * Math.sin(i / 5)]);
+    return on.map((q, i) => (i % 4 === 0 && i ? [on[i - 1][0] - gap * 0.5, on[i - 1][1] - gap * 0.2, q[2]] : q));
+  };
+  it('are taken out, real turns stay', () => {
+    const out = forward(steps(5));
+    expect(out.every((q, i) => !i || q[0] > out[i - 1][0])).toBe(true);
+    const z = zigzag(80).map(([x, y, p]) => [x * 1000, y * 1000, p]);
+    expect(forward(z)).toEqual(z);
+  });
+  it('never make a line pinch off or bead, whatever the pen', () => {
+    for (const pen of ['fountain', 'brush', 'pencil'] as const)
+      for (const gap of [2, 4, 7]) {
+        const pts = steps(gap).map(([x, y, p]) => [x / 1000, y / 1400, p] as P3);
+        const l = inkPaths({ tool: 'pen', pen, color: '#000', width: 0.0042, pts }, 1.4)[0].line!;
+        const mid = l.slice(Math.floor(l.length * 0.2), Math.floor(l.length * 0.8));
+        for (let i = 1; i < mid.length; i++) {
+          expect(mid[i][0], `${pen} ${gap}`).toBeGreaterThan(mid[i - 1][0]);
+          expect(Math.abs(mid[i][2] / mid[i - 1][2] - 1), `${pen} ${gap}`).toBeLessThan(0.1);
+        }
+        const o = outline(l, 0);
+        for (const [x, y, r] of mid) for (const k of [-0.8, 0, 0.8]) expect(around(o, x - 0.37 * r * k, y + 0.93 * r * k)).not.toBe(0);
+      }
   });
 });

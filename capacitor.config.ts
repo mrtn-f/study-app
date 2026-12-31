@@ -16,7 +16,7 @@ const config: CapacitorConfig = {
     scrollEnabled: false, // pages scroll inside; no rubber-banding of the whole web view
   },
   plugins: {
-    Keyboard: { resize: 'native' },
+    Keyboard: { resize: 'none' }, // it lies over the app (src/native/keyboard.ts keeps the text in sight)
   },
 };
 

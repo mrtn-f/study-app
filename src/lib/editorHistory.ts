@@ -6,6 +6,7 @@
  * editor with a MutationObserver instead: every change, however it was made, is a step (the DOM before it and where the
  * caret was). Typing and deleting in a row are joined into one step, like the browser does.
  */
+import { viewH } from './viewport';
 
 interface Snap {
   html: string;
@@ -107,6 +108,11 @@ export function scrollPaneOf(el: HTMLElement, short = false): HTMLElement | null
   return (document.scrollingElement as HTMLElement | null) ?? null;
 }
 /** scroll the pane just enough to show the caret (nothing when it is in sight) */
+/** the part of the pane above the keyboard */
+const seen = (pane: HTMLElement) => {
+  const r = pane.getBoundingClientRect();
+  return { top: r.top, bottom: Math.min(r.bottom, viewH()) };
+};
 export function revealCaret(pane: HTMLElement) {
   const s = window.getSelection();
   if (!s?.rangeCount) return;
@@ -119,7 +125,7 @@ export function revealCaret(pane: HTMLElement) {
     rect = n.getBoundingClientRect();
   }
   const page = pane === document.scrollingElement;
-  const box = page ? { top: 0, bottom: window.innerHeight } : pane.getBoundingClientRect();
+  const box = page ? { top: 0, bottom: viewH() } : seen(pane);
   const pad = 40;
   if (rect.top < box.top + pad) pane.scrollTop -= box.top + pad - rect.top;
   else if (rect.bottom > box.bottom - pad) pane.scrollTop += rect.bottom - (box.bottom - pad);
@@ -132,7 +138,7 @@ function revealChange(pane: HTMLElement, changed: Node[]) {
   const s = window.getSelection();
   const at = s?.anchorNode ?? null;
   if (!changed.length || changed.some((n) => n.contains(at))) return revealCaret(pane);
-  const box = pane === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : pane.getBoundingClientRect();
+  const box = pane === document.scrollingElement ? { top: 0, bottom: viewH() } : seen(pane);
   const els = changed.filter((n): n is HTMLElement => n.nodeType === 1);
   if (!els.length) return;
   const top = els[0].getBoundingClientRect().top;

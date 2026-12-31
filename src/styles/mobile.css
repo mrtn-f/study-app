@@ -17,6 +17,13 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* held to open it large (native/galleryHold.ts): no iOS menu, no loupe */
+:root[data-native] .gallery .g-frame,
+:root[data-native] .gallery .g-pic {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 /* the frame stays clear of the notch, the home indicator and the iPad's rounded corners */
 :root[data-native] .shell:not(.phone) {
   padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
@@ -145,13 +152,54 @@
 .shell.phone .stage {
   border-radius: 0;
   flex: 1;
-  /* the page ends above the floating bar; the bar floats over the page's own background */
-  padding-bottom: calc(80px + env(safe-area-inset-bottom));
-  transition: padding-bottom 0.3s;
 }
-.shell.phone:has(.phone-dock.mini) .stage {
-  padding-bottom: calc(62px + env(safe-area-inset-bottom));
+/* the page has the whole screen, the bar lies on top of it: only the end of what scrolls can come out from under it */
+.shell.phone {
+  --dock-room: calc(82px + env(safe-area-inset-bottom));
 }
+.shell.phone:has(.phone-dock.mini) {
+  --dock-room: calc(64px + env(safe-area-inset-bottom));
+}
+.shell.phone :is(.start, .page-body, .lib-home, .ph-scroll, .nav-tree, .pn, .note-read, .pdf-scroll, .nb-scroll, .ne-scroll, .tab-scroll, .file-view) {
+  padding-bottom: calc(102px + env(safe-area-inset-bottom)) !important;
+}
+/* a PDF's tools float above the bar */
+.shell.phone .pdf-dock[style*='bottom:'] {
+  margin-bottom: calc(var(--dock-room) - 6px);
+}
+/* the answers of a review or quiz stand at the bottom: they stay above the bar */
+.shell.phone .stage:has(.review, .grade-row) {
+  padding-bottom: var(--dock-room);
+}
+/* nothing of it above the keyboard */
+[data-kb] .phone-dock,
+[data-kb] .dock-bottom > .tt-bar {
+  visibility: hidden;
+}
+
+/* the keyboard lies over the page (native/keyboard.ts): windows keep to what is left above it */
+:root[data-native] :is(.modal-back, .sheet-back, .nc-back) {
+  transition: padding-bottom 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+:root[data-kb] :is(.modal-back, .sheet-back, .nc-back) {
+  box-sizing: border-box;
+  grid-template-rows: minmax(0, 1fr);
+  padding-bottom: calc(var(--kb) + 8px) !important;
+}
+:root[data-kb] .spotlight {
+  box-sizing: border-box;
+  padding-bottom: calc(var(--kb) + 8px);
+}
+:root[data-kb] .spotlight > * {
+  max-height: 100%;
+  overflow: hidden auto;
+}
+:root[data-kb] :is(.modal-back, .nc-back) > *,
+:root[data-kb] .fp-pop.sheet {
+  max-height: 100% !important;
+  overflow-y: auto;
+}
+
 .phone-dock {
   position: absolute;
   left: 12px;
@@ -311,7 +359,8 @@
 /* iPhone Library: the files fill the screen until something is open; then the open file does, and tapping the
    Library tab again lays the files over it (PhoneShell's show-files) */
 .shell.phone .library {
-  --lib-pad: 8px;
+  --lib-pad: 0;
+  --lib-gap: 0;
   position: relative;
 }
 .shell.phone .navigator {
@@ -347,9 +396,43 @@
   right: 8px;
   width: auto !important;
 }
-.shell.phone .view-toolbar {
-  flex-wrap: wrap;
-  row-gap: 6px;
+/* one row: back, the open files, the document's buttons (ViewBar in components/ToolBox.tsx) */
+.shell.phone :is(.wm-home, .wm-new) {
+  display: none;
+}
+.shell.phone .wm-tabs {
+  height: 50px;
+  padding: 0 6px;
+  gap: 4px;
+}
+.shell.phone .wm-back {
+  width: 40px;
+  height: 42px;
+  color: var(--text);
+}
+/* one open file at a time, the others a swipe away */
+.shell.phone .wm-tab {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: none;
+  height: 40px;
+  padding: 0 0 0 12px;
+  font-size: 15px;
+  scroll-snap-align: start;
+}
+
+.shell.phone .wm-tab-title {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+.shell.phone .wm-tablist {
+  scroll-snap-type: x mandatory;
+}
+.shell.phone .wm-tools .tb-btn {
+  width: 40px;
+  height: 42px;
 }
 .shell.phone .note-outline {
   display: none;

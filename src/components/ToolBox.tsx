@@ -5,11 +5,14 @@
  *     open box switches, also Settings → Notes and ⌘K). In hover mode it lies over the buttons beside it, so nothing moves;
  *   - drag any button (touch: hold it first) into the box, out of it, or to another spot. While dragging, the box is open
  *     with a dashed outline and the other buttons make room where it would land. Esc puts it back.
+ * On the iPad and iPhone a Library document has one row at the top: `ViewBar` puts the buttons into the row of the tabs
+ * (WindowManager.tsx gives the place, `BarSlot`). There the box is a menu below the arrow, and what doesn't fit goes into it.
  * A dragged button stays mounted where it was (invisible); a copy follows the pointer and a gap shows the landing spot.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useUi } from '../store';
-import { barLayout, dropIndex, moveButton, toolboxKey, TOOLBOX_MODE, TOOLBOX_OPEN, type Area, type BarKind } from '../lib/toolbox';
+import { barLayout, dropIndex, foldAway, moveButton, rowKey, toolboxKey, TOOLBOX_MODE, TOOLBOX_OPEN, type Area, type BarKind } from '../lib/toolbox';
 import { Icon } from './Icon';
 import '../styles/toolbox.css';
 
@@ -18,6 +21,25 @@ export interface BarItem {
   node: ReactNode;
 }
 
+/** the place for a document's buttons in the row of its tabs; `el` is null for a tab that isn't in front */
+export const BarSlot = createContext<{ el: HTMLElement | null; window: ReactNode } | null>(null);
+
+/** the row above a document, or its buttons in the row of the tabs. `lead` = what stands at its left end, button `leadId` in the shared row */
+export function ViewBar({ kind, items, lead, leadId, mark }: { kind: BarKind; items: (BarItem | false | null | undefined)[]; lead?: ReactNode; leadId?: string; mark?: boolean }) {
+  const slot = useContext(BarSlot);
+  if (!slot)
+    return (
+      <div className="view-toolbar">
+        {lead}
+        <ToolBar kind={kind} items={items} />
+      </div>
+    );
+  if (!slot.el) return null;
+  return createPortal(<ToolBar kind={kind} row mark={mark} items={[leadId && lead ? { id: leadId, node: lead } : null, ...items, { id: 'window', node: slot.window }]} />, slot.el);
+}
+
+/** the tabs keep at least this much of the row */
+const TABS_MIN = { phone: 116, tablet: 190 };
 const HOLD_MS = 280;
 const CLOSE_MS = 280;
 interface Drag {
@@ -35,17 +57,20 @@ const leftIn = (el: HTMLElement, bar: HTMLElement) => {
 };
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | false | null | undefined)[] }) {
+export function ToolBar({ kind, items, row = false, mark = false }: { kind: BarKind; items: (BarItem | false | null | undefined)[]; row?: boolean; mark?: boolean }) {
   const { ui, setUi } = useUi();
   const bar = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const layout = barLayout(kind, ui[toolboxKey(kind)]);
+  const saveKey = row ? rowKey(kind) : toolboxKey(kind);
+  const layout = barLayout(kind, ui[saveKey], row);
   const nodes = new Map(items.flatMap((i) => (i && i.node ? [[i.id, i.node] as const] : [])));
-  const out = layout.out.filter((id) => nodes.has(id));
-  const inside = layout.box.filter((id) => nodes.has(id));
+  const fits = layout.out.filter((id) => nodes.has(id));
+  const [folded, setFolded] = useState<string[]>([]);
+  const out = fits.filter((id) => !folded.includes(id));
+  const inside = [...layout.box.filter((id) => nodes.has(id)), ...fits.filter((id) => folded.includes(id))];
   const hover = ui[TOOLBOX_MODE] === 'hover';
   // a notebook's bar is one full row (InkToolbar.tsx): the box always opens over its neighbours, and a press elsewhere closes it
-  const floats = hover || kind === 'notebook';
+  const floats = hover || row || kind === 'notebook';
   const [over, setOver] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const open = !!drag || (floats ? over : ui[TOOLBOX_OPEN] === '1');
@@ -56,6 +81,32 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
     const t = window.setTimeout(() => setSettled(true), 230);
     return () => window.clearTimeout(t);
   }, [open]);
+
+  /* ---------------------------------------------------------------- one row: what doesn't fit goes into the box */
+  const widths = useRef(new Map<string, number>());
+  const fit = useRef(() => {});
+  fit.current = () => {
+    const b = bar.current;
+    const line = b?.closest<HTMLElement>('.wm-tabs');
+    if (!b || !line || drag) return;
+    for (const el of Array.from(b.querySelectorAll<HTMLElement>(':scope > [data-tbi]'))) widths.current.set(el.dataset.tbi!, el.offsetWidth + 2);
+    const cs = getComputedStyle(line);
+    let room = line.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - TABS_MIN[document.documentElement.dataset.device === 'phone' ? 'phone' : 'tablet'];
+    for (const el of Array.from(line.children) as HTMLElement[]) if (el.offsetWidth && !el.matches('.wm-tablist') && !el.contains(b)) room -= el.offsetWidth + 6;
+    room -= (box.current?.offsetWidth ?? 0) + 12;
+    const next = foldAway(fits, (id) => widths.current.get(id) ?? 46, room);
+    if (next.join() !== folded.join()) setFolded(next);
+  };
+  useLayoutEffect(() => {
+    if (row) fit.current();
+  });
+  useEffect(() => {
+    const line = row && bar.current?.closest('.wm-tabs');
+    if (!line) return;
+    const ro = new ResizeObserver(() => fit.current());
+    ro.observe(line);
+    return () => ro.disconnect();
+  }, [row]);
 
   const leave = useRef(0);
   const enter = (e: RPointerEvent) => {
@@ -121,10 +172,17 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
     let at: Drag | null = null;
     let timer = 0;
 
-    const target = (x: number): Drag => {
+    const target = (x: number, y: number): Drag => {
       const rest = (ids: string[]) => ids.filter((i) => i !== id);
       const br = b.getBoundingClientRect();
       const bx = box.current!.getBoundingClientRect();
+      if (row) {
+        // the box hangs below the row and its buttons can take several lines
+        const area: Area = y > br.bottom + 4 || x >= bx.left - 4 ? 'box' : 'out';
+        const spots = rest(area === 'box' ? live.current.inside : live.current.out).map((i) => b.querySelector(`[data-tbi="${i}"]`)!.getBoundingClientRect());
+        const at = spots.findIndex((s) => (area === 'box' && y < s.top) || (y <= s.bottom && x < s.left + s.width / 2) || (area === 'out' && x < s.left + s.width / 2));
+        return { id, area, index: at < 0 ? spots.length : at, w: r.width };
+      }
       const area: Area = x >= bx.left - 4 && x <= bx.right + 12 ? 'box' : 'out';
       const ids = rest(area === 'box' ? live.current.inside : live.current.out);
       // offsetLeft: where a button is headed, not where its slide is right now; the gap doesn't count
@@ -138,9 +196,9 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
     };
     const place = (x: number, y: number) => {
       const br = b.getBoundingClientRect();
-      const dy = Math.max(-14, Math.min(46, y - y0));
+      const dy = row ? y - y0 : Math.max(-14, Math.min(46, y - y0));
       ghost!.style.transform = `translate(${r.left - br.left + x - x0}px, ${r.top - br.top + dy}px)`;
-      const n = target(x);
+      const n = target(x, y);
       if (!at || n.area !== at.area || n.index !== at.index) setDrag((at = n));
     };
     const begin = (x: number, y: number) => {
@@ -174,7 +232,7 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
       if (drop && at) {
         const l = live.current;
         const next = moveButton(l.layout, id, at.area, at.index, at.area === 'box' ? l.inside : l.out);
-        if (JSON.stringify(next) !== JSON.stringify(l.layout)) l.setUi(toolboxKey(kind), JSON.stringify(next));
+        if (JSON.stringify(next) !== JSON.stringify(l.layout)) l.setUi(saveKey, JSON.stringify(next));
       }
       setDrag(null);
     };
@@ -225,14 +283,14 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
 
   const label = open ? 'Fold these buttons away' : `More buttons${inside.length ? ` (${inside.length})` : ''}`;
   return (
-    <div className={`tbar ${drag ? 'dragging' : ''}`} ref={bar}>
+    <div className={`tbar ${row ? 'in-row' : ''} ${drag ? 'dragging' : ''}`} ref={bar}>
       {list('out', out)}
       <div className={`tbox ${open ? 'open' : ''} ${settled && open ? 'settled' : ''} ${drag ? 'target' : floats ? 'floats' : ''}`} ref={box} role="group" aria-label="Folded buttons" onPointerEnter={enter} onPointerLeave={left}>
         <div className="tbox-fold" {...(open ? {} : ({ inert: '' } as object))}>
           <div className="tbox-row">
             {list('box', inside)}
             {!inside.some((i) => i !== drag?.id) && drag?.area !== 'box' && <span className="tbox-hint">Drag buttons in here</span>}
-            {!drag && (
+            {!drag && !row && (
               <button
                 className="tbox-mode"
                 onMouseDown={(e) => e.preventDefault()}
@@ -262,6 +320,7 @@ export function ToolBar({ kind, items }: { kind: BarKind; items: (BarItem | fals
           aria-expanded={open}
         >
           <Icon name="chevronLeft" size={14} stroke={2.2} />
+          {mark && !open && <i className="tbox-mark" />}
         </button>
       </div>
     </div>

@@ -31,6 +31,8 @@ import { DocBar, DocTab } from './DocButtons';
 import { FileExplorer } from './FileExplorer';
 import { ReviewChip } from './ReviewStatus';
 import { WindowUiCtx } from '../lib/windowUi';
+import { NATIVE } from '../native/platform';
+import { BarSlot } from './ToolBox';
 
 const TAB_MIME = 'application/x-mystudy-tab';
 export const ITEM_MIME = 'application/x-mystudy-item';
@@ -199,6 +201,34 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const active = atHome ? undefined : (group.tabs.find((t) => t.id === group.active) ?? group.tabs[0]);
   const doc = active?.kind === 'item' ? data.items.find((i) => i.id === active.ref) : undefined;
 
+  /* iPad, iPhone: the document's own buttons are in this row too (ViewBar); a notebook's pens keep a row of their own */
+  const phone = document.documentElement.dataset.device === 'phone';
+  const sharesRow = (d?: { kind: string }) => NATIVE && !!d && (phone || d.kind !== 'notebook');
+  const oneRow = sharesRow(doc);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const splits = (
+    <>
+      <button className="wm-act" title="Split right" aria-label="Split right" onClick={() => w.splitGroup(group.id, 'right')}>
+        <Icon name="splitRight" size={15} />
+      </button>
+      <button className="wm-act" title="Split down" aria-label="Split down" onClick={() => w.splitGroup(group.id, 'down')}>
+        <Icon name="splitDown" size={15} />
+      </button>
+    </>
+  );
+  const floatBtn = active && (
+    <button className="wm-act" title="Float (window in window)" aria-label="Float" onClick={() => w.floatTab(active.id)}>
+      <Icon name="float" size={15} />
+    </button>
+  );
+  // one window at a time on the iPhone
+  const inBox = !phone && (
+    <>
+      {splits}
+      {!float && floatBtn}
+    </>
+  );
+
   const docOf = (t: Tab) => {
     const item = t.kind === 'item' ? data.items.find((i) => i.id === t.ref) : undefined;
     return item ? { item, tabId: t.id } : null;
@@ -235,6 +265,24 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   /* the tab bar is for order only: splitting happens when a tab is dropped on the window below it */
   const list = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<number | null>(null);
+  // the open one is in sight, however narrow the row is
+  useEffect(() => {
+    const l = NATIVE && list.current;
+    if (!l) return;
+    let first = true;
+    const show = () => {
+      const on = l.querySelector<HTMLElement>('.wm-tab.on');
+      if (!on) return;
+      const by = on.getBoundingClientRect().left - l.getBoundingClientRect().left;
+      if (by < -1 || by + on.offsetWidth > l.clientWidth + 1) l.scrollBy({ left: by, behavior: first ? 'smooth' : 'auto' });
+      first = false;
+    };
+    show();
+    // the document's buttons take their part of the row a moment later
+    const ro = new ResizeObserver(show);
+    ro.observe(l);
+    return () => ro.disconnect();
+  }, [active?.id, group.tabs.length]);
   const indexAt = (x: number) => dropIndex(Array.from(list.current!.querySelectorAll('.wm-tab'), (el) => el.getBoundingClientRect()), x);
   const barOver = (e: DragEvent) => {
     const tab = e.dataTransfer.types.includes(TAB_MIME);
@@ -315,23 +363,17 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
             <Icon name="plus" size={15} />
           </button>
         </div>
+        {oneRow && <div className="wm-tools" ref={setSlot} />}
         <div className="wm-actions" onPointerDown={(e) => e.stopPropagation()}>
               {/* a page has the chip in its own bar */}
-              {doc && doc.kind !== 'note' && <ReviewChip item={doc} small />}
-              <button className="wm-act" title="Split right" aria-label="Split right" onClick={() => w.splitGroup(group.id, 'right')}>
-                <Icon name="splitRight" size={15} />
-              </button>
-              <button className="wm-act" title="Split down" aria-label="Split down" onClick={() => w.splitGroup(group.id, 'down')}>
-                <Icon name="splitDown" size={15} />
-              </button>
+              {!oneRow && doc && doc.kind !== 'note' && <ReviewChip item={doc} small />}
+              {!oneRow && splits}
               {float ? (
                 <button className="wm-act" title="Dock into the layout" aria-label="Dock" onClick={() => w.dockFloat(float.id)}>
                   <Icon name="dock" size={15} />
                 </button>
               ) : (
-                active && <button className="wm-act" title="Float (window in window)" aria-label="Float" onClick={() => w.floatTab(active.id)}>
-                  <Icon name="float" size={15} />
-                </button>
+                !oneRow && floatBtn
               )}
               {float && (
                 <button className="wm-act" title="Close window" aria-label="Close window" onClick={() => group.tabs.forEach((t) => w.close(t.id))}>
@@ -345,7 +387,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
           <div key={t.id} className="wm-content" data-ref={t.ref} hidden={t.id !== active?.id}>
             <WindowUiCtx.Provider value={own}>
               <DocTab.Provider value={docOf(t)}>
-                <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+                <BarSlot.Provider value={sharesRow(docOf(t)?.item) ? { el: t.id === active?.id ? slot : null, window: inBox } : null}>
+                  <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+                </BarSlot.Provider>
               </DocTab.Provider>
             </WindowUiCtx.Provider>
           </div>
