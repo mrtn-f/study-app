@@ -74,6 +74,13 @@ const REST: Shift = { x: 0, y: 0, s: 1 };
 const css = (m: Shift) => `translate(${m.x}px, ${m.y}px) scale(${m.s})`;
 const gliding = new WeakMap<HTMLElement, { stop: () => void }>();
 
+let arrive: (() => void) | null = null;
+/** the pen comes down while the pages still glide: they are where they were going at once, or the line would be drawn on a moving page */
+export function endGlide() {
+  arrive?.();
+  arrive = null;
+}
+
 /** the shift on the screen right now, also in the middle of a glide */
 function shiftOf(pages: HTMLElement): Shift {
   const t = getComputedStyle(pages).transform;
@@ -135,6 +142,7 @@ function glide(el: HTMLElement, pages: HTMLElement, anchor: Anchor, at: [number,
   };
   const me = { stop: () => (run.cancel(), end(), (zooming.on = false)) };
   gliding.set(pages, me);
+  arrive = () => gliding.get(pages) === me && (me.stop(), rest());
   run.onfinish = () => (end(), rest());
 }
 

@@ -27,6 +27,7 @@ import { InkTiles } from '../lib/inkTiles';
 import { Laser } from '../lib/laser';
 import type { InkStroke, PenType, ShapeKind } from '../types';
 import { baseWidth, inkPaths, type InkPath } from '../lib/inkRender';
+import { endGlide } from '../lib/pinch';
 import { guardPen, penEnd, penStart } from '../lib/penGuard';
 import { eraseSegments, evenShape, recognizeShape, ruledLines, PenPressure, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, trimLift, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
 
@@ -385,6 +386,7 @@ export function InkSurface({
       e.stopPropagation();
       host.setPointerCapture?.(e.pointerId);
       byPen = e.pointerType === 'pen';
+      endGlide();
       measure();
       // a finger that erases can still turn into a two-finger pinch, one that draws can't
       if (byPen || t === 'pen' || t === 'marker' || t === 'shape') penStart(host, byPen);

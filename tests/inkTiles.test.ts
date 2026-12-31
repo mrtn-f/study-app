@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { inkBox, inkDiff, joinBoxes, type Box } from '../src/lib/inkTiles';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { InkTiles, inkBox, inkDiff, joinBoxes, type Box } from '../src/lib/inkTiles';
 import { eraseSegments } from '../src/lib/inkGeom';
 import type { InkStroke } from '../src/types';
 
@@ -47,5 +47,46 @@ describe('boxes', () => {
   it('that touch are painted once', () => {
     expect(joinBoxes([[0, 0, 10, 10], [20, 0, 30, 10], [8, 5, 22, 6]])).toEqual([[0, 0, 30, 10]]);
     expect(joinBoxes([[0, 0, 10, 10], [20, 0, 30, 10]]).length).toBe(2);
+  });
+});
+
+/** as much of a page as the tiles need: canvases that note what was drawn on them */
+function fakePage(w: number, h: number) {
+  const el = (tag = 'div'): any => {
+    const e: any = { tag, style: {}, kids: [] as any[], width: 0, height: 0, offsetWidth: w, offsetHeight: h, drawn: 0 };
+    e.append = (...k: any[]) => k.forEach((x) => ((x.up = e), e.kids.push(x)));
+    e.prepend = e.append;
+    e.remove = () => e.up && (e.up.kids = e.up.kids.filter((x: any) => x !== e));
+    e.closest = () => null;
+    e.getBoundingClientRect = () => ({ left: 0, top: 0, right: w, bottom: h, width: w, height: h });
+    e.getContext = (_: string, o?: any) => ((e.soft = !!o?.willReadFrequently), (e.ctx ??= new Proxy({ canvas: e } as any, { get: (t, k) => (k in t ? t[k] : k === 'drawImage' ? () => void e.drawn++ : () => {}), set: (t, k, v) => ((t[k] = v), true) })));
+    return e;
+  };
+  vi.stubGlobal('document', { createElement: el });
+  vi.stubGlobal('window', { devicePixelRatio: 2, addEventListener() {}, removeEventListener() {}, clearTimeout() {}, setTimeout: () => 0 });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('Path2D', class {});
+  vi.stubGlobal('DOMRect', class { left = 0; top = 0; right = w; bottom = h; });
+  vi.stubGlobal('innerWidth', w);
+  vi.stubGlobal('innerHeight', h);
+  // the shared painter never gets a turn, as while someone writes
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  const canvases = (e: any): any[] => (e.style.visibility === 'hidden' ? [] : [...(e.tag === 'canvas' ? [e] : []), ...e.kids.flatMap(canvases)]);
+  return { root: el(), canvases };
+}
+
+describe('a new stroke is on the page at once, however busy the pen is', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('on an empty page, whose tiles were never painted', () => {
+    const { root, canvases } = fakePage(800, 1120);
+    const t = new InkTiles(root, 1.4);
+    t.show([], 1.4);
+    t.show([line(0.1, 0.1)], 1.4);
+    const seen = canvases(root);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((c) => c.drawn === 1 && !c.soft)).toBe(true);
+    // the second one comes on top, no tile is made twice
+    t.show([line(0.1, 0.1), line(0.1, 0.12)], 1.4);
+    expect(canvases(root).length).toBe(seen.length);
   });
 });
