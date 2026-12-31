@@ -516,6 +516,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   pens; on the iPad that row also has its buttons. On the iPhone the open tab is a button with the number of tabs; a tap lists them all, to open or close one (`TabPicker` in `WindowManager.tsx`; ⌘K "Show open tabs").
   **The keyboard lies over the app** (`resize: 'none'`, `native/keyboard.ts`): the pane that is typed in gets room at its end and scrolls until the caret is in sight, windows rise, small boxes are lifted. Menus ask `viewH()` (`lib/viewport.ts`) instead of `innerHeight`.
   **The iPhone's tab bar lies over the page** (`--dock-room` in mobile.css): only the end of what scrolls has room for it; reviews and quizzes keep their answers above it.
+  **iPhone: pages of text never move sideways** (`.note-read`, `.ne-scroll` in mobile.css); a wide table, formula or code block scrolls in itself, the bar above a gallery wraps.
   **Scroll bar** (`components/DocScroll.tsx`, `lib/docScroll.ts`): slim, fades a second after scrolling, thicker and draggable when held, clear of bars and keyboard.
   **Gallery pictures** open only when held still for 0.38 s (`native/galleryHold.ts`); a tap or a scrolling finger never opens one. The mouse keeps its click. Tested in `tests/iosReading.test.ts`, `tests/toolbox.test.ts`.
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, the page held still during any Pencil stroke incl. the eraser: `lib/penGuard.ts`, coalesced

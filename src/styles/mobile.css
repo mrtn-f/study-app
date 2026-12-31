@@ -163,6 +163,22 @@
 .shell.phone :is(.start, .page-body, .lib-home, .ph-scroll, .nav-tree, .pn, .note-read, .pdf-scroll, .nb-scroll, .ne-scroll, .tab-scroll, .file-view) {
   padding-bottom: calc(102px + env(safe-area-inset-bottom)) !important;
 }
+/* a page of text only goes up and down: what is wider scrolls in itself */
+.shell.phone :is(.note-read, .ne-scroll) {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+.shell.phone :is(.note-read, .ne-scroll) table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.shell.phone .gallery.g-edit .g-bar {
+  flex-wrap: wrap;
+  height: auto;
+}
 /* a PDF's tools float above the bar */
 .shell.phone .pdf-dock[style*='bottom:'] {
   margin-bottom: calc(var(--dock-room) - 6px);
