@@ -27,8 +27,9 @@ import { InkTiles } from '../lib/inkTiles';
 import { Laser } from '../lib/laser';
 import type { InkStroke, PenType, ShapeKind } from '../types';
 import { baseWidth, inkPaths, type InkPath } from '../lib/inkRender';
+import { endGlide } from '../lib/pinch';
 import { guardPen, penEnd, penStart } from '../lib/penGuard';
-import { eraseSegments, evenShape, recognizeShape, ruledLines, PenPressure, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, trimLift, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
+import { aheadOf, eraseSegments, evenShape, recognizeShape, ruledLines, PenPressure, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, trimLift, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
 
 export type { LaserMode } from '../lib/laser';
 import type { LaserMode } from '../lib/laser';
@@ -133,8 +134,12 @@ export const InkPaths = memo(function InkPaths({ s, ratio, live = false, classNa
   );
 });
 
+/** the samples from `i` on came in the order they were made */
+const inOrder = (raw: Sample[], i: number) => raw.every((q, k) => k <= i || q[3] >= raw[k - 1][3]);
+/** what the pen reported: x, y, pressure, time */
+type Sample = [number, number, number, number];
 type Gesture =
-  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; press: PenPressure; last: [number, number, number]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
+  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; press: PenPressure; last: [number, number, number]; raw: Sample[]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
   | { kind: 'shape'; id: number; stroke: InkStroke; from: Pt; auto: boolean; at?: Pt }
   | { kind: 'erase'; id: number; prev: Pt; work: InkStroke[]; changed: boolean }
   | { kind: 'lasso'; id: number; poly: Pt[] }
@@ -251,8 +256,9 @@ export function InkSurface({
     /** where the pen will be when the frame is on the screen, as the system foresees it. Only shown, never kept: the next
      *  event draws it anew */
     const comingPts = (e: PointerEvent) => {
-      const list = e.getPredictedEvents?.() ?? [];
-      return list.filter((q) => q.timeStamp - e.timeStamp <= PREDICT_MS).map(pc);
+      if (g?.kind !== 'draw') return [];
+      const next = (e.getPredictedEvents?.() ?? []).filter((q) => q.timeStamp - e.timeStamp <= PREDICT_MS).map(pc);
+      return aheadOf(g.raw.slice(-12).map(([x, y, , t]) => [x, y, t]), next, g.stroke.width, props.current.ratio);
     };
     const commit = (next: InkStroke[], added?: InkStroke, removed?: number[]) => {
       const p = props.current;
@@ -374,6 +380,9 @@ export function InkSurface({
     };
     const down = (e: PointerEvent) => {
       if (fingerDown(e)) return;
+      // the pen comes down while a stroke of its own is still open: the lift got lost while the page was busy. That stroke ends
+      // where it was, or a line would run from there to the new letter
+      if (g && byPen && e.pointerType === 'pen') up(new PointerEvent('pointerup', { pointerId: g.id, pointerType: 'pen' }));
       if (g || (e.pointerType === 'mouse' && e.button !== 0)) return;
       // selection frames, handles and bars on the page take their own pointer
       if ((e.target as Element | null)?.closest?.('[data-ink-ignore]')) return;
@@ -385,6 +394,7 @@ export function InkSurface({
       e.stopPropagation();
       host.setPointerCapture?.(e.pointerId);
       byPen = e.pointerType === 'pen';
+      endGlide();
       measure();
       // a finger that erases can still turn into a two-finger pinch, one that draws can't
       if (byPen || t === 'pen' || t === 'marker' || t === 'shape') penStart(host, byPen);
@@ -429,7 +439,7 @@ export function InkSurface({
         pt[2] = press.next(pt[2]).p;
         const first = stab.push(pt[0], pt[1], pt[2], e.timeStamp);
         const stroke: InkStroke = { tool: tl, color: p.color, width: baseWidth(tl, pen, p.size), pts: [first], ...(pen ? { pen } : {}), t: Date.now() };
-        g = { kind: 'draw', id: e.pointerId, stroke, stab, press, last: pt, anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
+        g = { kind: 'draw', id: e.pointerId, stroke, stab, press, last: pt, raw: [[pt[0], pt[1], pt[2], e.timeStamp]], anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
         show(stroke);
         if (p.opts.holdToShape && tl === 'pen') {
           window.clearTimeout(holdTimer);
@@ -513,28 +523,42 @@ export function InkSurface({
       // draw
       if (g.snapped) return;
       const s = g.stroke;
+      const cur = g;
       let added = false;
-      for (const ev of list) {
-        const raw = pc(ev);
-        const at = g.press.next(raw[2]);
-        raw[2] = at.p;
-        if (at.first) {
-          for (const q of s.pts) q[2] = at.p;
-          g.stab.pressure(at.p);
-        }
-        g.last = raw;
-        const q = g.stab.push(raw[0], raw[1], raw[2], ev.timeStamp);
+      const put = ([x, y, pr, t]: Sample) => {
+        const q = cur.stab.push(x, y, pr, t);
         const last = s.pts[s.pts.length - 1];
-        if (Math.hypot(q[0] - last[0], (q[1] - last[1]) * p.ratio) < 0.0006) continue;
+        if (last && Math.hypot(q[0] - last[0], (q[1] - last[1]) * p.ratio) < 0.0006) return;
         s.pts.push(q);
         added = true;
-        // a resting Pencil still jitters: only a real move (≈ 3 px) restarts the hold-to-shape timer
-        if (Math.hypot(raw[0] - g.anchor[0], (raw[1] - g.anchor[1]) * p.ratio) > 0.004) {
-          g.anchor = [raw[0], raw[1]];
-          if (p.opts.holdToShape && g.pen) {
-            window.clearTimeout(holdTimer);
-            holdTimer = window.setTimeout(snapHeld, HOLD_MS);
-          }
+      };
+      const seenTo = cur.raw[cur.raw.length - 1][3];
+      const fresh = list.map((ev) => {
+        const raw = pc(ev);
+        const at = cur.press.next(raw[2]);
+        if (at.first) {
+          for (const q of [...s.pts, ...cur.raw]) q[2] = at.p;
+          cur.stab.pressure(at.p);
+        }
+        return [raw[0], raw[1], at.p, ev.timeStamp] as Sample;
+      });
+      cur.raw.push(...fresh);
+      if (inOrder(cur.raw, cur.raw.length - fresh.length - 1)) fresh.forEach(put);
+      else {
+        // samples that come late belong where the pen was then, not behind what is already there
+        cur.raw.sort((a, b) => a[3] - b[3]);
+        cur.stab = new Stabilizer(p.opts.smoothing ?? 0);
+        s.pts.length = 0;
+        cur.raw.forEach(put);
+      }
+      const now = cur.raw[cur.raw.length - 1];
+      cur.last = [now[0], now[1], now[2]];
+      // a resting Pencil still jitters: only a real move (≈ 3 px) restarts the hold-to-shape timer
+      if (added && now[3] >= seenTo && Math.hypot(now[0] - cur.anchor[0], (now[1] - cur.anchor[1]) * p.ratio) > 0.004) {
+        cur.anchor = [now[0], now[1]];
+        if (p.opts.holdToShape && cur.pen) {
+          window.clearTimeout(holdTimer);
+          holdTimer = window.setTimeout(snapHeld, HOLD_MS);
         }
       }
       if (added) showPen(e);

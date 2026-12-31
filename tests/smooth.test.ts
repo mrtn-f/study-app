@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { InkStroke } from '../src/types';
-import { inkPaths, paintLive } from '../src/lib/inkRender';
+import { fillLine, inkPaths, paintLive } from '../src/lib/inkRender';
 import { band, inkBusy, runOn, startOf, unband } from '../src/lib/pinch';
 import { writing } from '../src/lib/penGuard';
 import { compare } from '../src/native/smooth';
@@ -16,13 +16,16 @@ const nums = (d: string) => (d.match(/-?[\d.]+/g) ?? []).map(Number);
 describe('the line under the pen', () => {
   it('is drawn with the same shape as the finished stroke', () => {
     const drawn: number[] = [];
-    // even pens are stroked along their middle as one path
-    vi.stubGlobal('Path2D', class { constructor(d: string) { drawn.push(...nums(d)); } });
+    // even pens are one outline to fill
+    vi.stubGlobal('Path2D', class { moveTo(...n: number[]) { drawn.push(...n); } lineTo(...n: number[]) { drawn.push(...n); } closePath() {} });
     const ctx = new Proxy({}, { get: (_, k) => (k === 'moveTo' || k === 'quadraticCurveTo' ? (...n: number[]) => drawn.push(...n) : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
     for (const pen of ['fountain', 'ballpoint', 'fineliner', 'brush', 'pencil'] as const) {
       drawn.length = 0;
       paintLive(ctx, wave(50, pen), 1.414);
-      const done = nums(inkPaths(wave(50, pen), 1.414)[0].d);
+      const p = inkPaths(wave(50, pen), 1.414)[0];
+      const done = p.line ? [] : nums(p.d);
+      const add = (...n: number[]) => void done.push(...n);
+      if (p.line) fillLine({ moveTo: add, lineTo: add, closePath: () => {} }, p.line, p.width! / 2);
       expect(drawn.length, pen).toBe(done.length);
       expect(Math.max(...done.map((v, i) => Math.abs(v - drawn[i]))), pen).toBeLessThan(0.011); // the path is rounded to 0.01
     }

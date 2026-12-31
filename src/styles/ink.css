@@ -1389,7 +1389,7 @@
 :root[data-native] .nb-toolbar .tbox.floats > .tbox-fold { right: 34px; }
 .nb-toolbar .tbox.floats.open > .tbox-fold { min-width: calc(100% - 26px); justify-content: end; }
 .nb-toolbar .tbox.floats > .tbox-arrow { position: relative; z-index: 31; }
-.shell.phone .view-toolbar.nb-toolbar { flex-wrap: wrap; }
+.shell.phone .nb-toolbar { padding-inline: 6px; column-gap: 2px; }
 .ink-pop.ink-more { min-width: 200px; gap: 2px; padding: 6px; }
 .ink-more button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 14px; text-align: left; }
 .ink-more button.on { background: var(--btn-bg); font-weight: 600; }

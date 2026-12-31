@@ -2,14 +2,20 @@ import UIKit
 import Capacitor
 import WebKit
 
-/// UIScene lifecycle (required by the iOS 27 SDK). The window and its root (Main.storyboard → StudyViewController)
-/// come from UISceneStoryboardFile in Info.plist; URL opens and universal links are forwarded to Capacitor like before.
+/// UIScene lifecycle (required by the iOS 27 SDK). The window comes from Main.storyboard, its root is
+/// made here in code: looked up by name in the storyboard, StudyViewController isn't found (its parent class lives in a
+/// prebuilt framework, so iOS doesn't know the class by name yet) and the app stays black. URL opens and universal links are
+/// forwarded to Capacitor like before.
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        guard scene is UIWindowScene else { return }
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = self.window ?? UIWindow(windowScene: windowScene)
+        window.rootViewController = StudyViewController()
+        self.window = window
+        window.makeKeyAndVisible()
         // Apple Pencil double-tap / squeeze → the web app (src/lib/pencil.ts); the root view exists once the
         // storyboard window is up, so wait a turn of the run loop
         DispatchQueue.main.async { [weak self] in self?.attachPencil() }
@@ -58,7 +64,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// Safari has a switch for that (Settings → Safari → Advanced → Feature Flags), a web view in an app only a private one. It has
 /// to be off before the web view is made. When a later iOS no longer knows it, the app simply stays at 60.
 /// Private, so not for the App Store.
-@objc(StudyViewController)
 final class StudyViewController: CAPBridgeViewController {
     override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
         let configuration = super.webViewConfiguration(for: instanceConfiguration)

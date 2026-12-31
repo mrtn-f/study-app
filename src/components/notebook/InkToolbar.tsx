@@ -81,14 +81,12 @@ function useFit(root: { current: HTMLElement | null }, deps: unknown) {
     const measure = () => {
       if (!bar.clientWidth) return;
       let k = 0;
-      // the phone has two rows
-      if (bar.closest('.shell.phone')) k = 3;
       const st = getComputedStyle(bar);
       const room = bar.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
       for (; k < FITS; k++) {
         bar.dataset.fit = String(k);
         const used = Array.from(bar.children).reduce((w, c) => w + (c as HTMLElement).offsetWidth, (bar.children.length - 1) * (parseFloat(st.columnGap) || 0));
-        if (used <= room + 0.5 || k === FITS - 1 || bar.closest('.shell.phone')) break;
+        if (used <= room + 0.5 || k === FITS - 1) break;
       }
       setFit(k);
     };

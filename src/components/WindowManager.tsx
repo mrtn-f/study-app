@@ -31,6 +31,9 @@ import { DocBar, DocTab } from './DocButtons';
 import { FileExplorer } from './FileExplorer';
 import { ReviewChip } from './ReviewStatus';
 import { WindowUiCtx } from '../lib/windowUi';
+import { NATIVE } from '../native/platform';
+import { BarSlot } from './ToolBox';
+import { Popover } from './FolderPicker';
 
 const TAB_MIME = 'application/x-mystudy-tab';
 export const ITEM_MIME = 'application/x-mystudy-item';
@@ -185,6 +188,61 @@ function SplitView({ split }: { split: Extract<Node, { type: 'split' }> }) {
   );
 }
 
+/** iPhone: the open tab as a button; a tap lists every tab of the window (open one, close some) */
+export function TabPicker({ group, active }: { group: Group; active?: Tab }) {
+  const w = useWorkspace();
+  const { data } = useStore();
+  const [at, setAt] = useState<DOMRect | null>(null);
+  const n = group.tabs.length;
+  useEffect(() => {
+    if (!n) setAt(null);
+  }, [n]);
+  const title = active ? tabTitle(active, data) : 'Library';
+  return (
+    <>
+      <button
+        className={`wm-pick ${at ? 'open' : ''}`}
+        data-pop-toggle
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        aria-label={`${title}, ${n} open ${n === 1 ? 'tab' : 'tabs'}`}
+        disabled={!n}
+        onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}
+      >
+        <Icon name={active ? tabIcon(active, data) : 'home'} size={16} />
+        <span className="wm-tab-title">{title}</span>
+        {n > 1 && <span className="wm-pick-n">{n}</span>}
+        <Icon name="chevronDown" size={14} stroke={2} />
+      </button>
+      {at && (
+        <Popover at={at} width={Math.min(330, window.innerWidth - 24)} onClose={() => setAt(null)}>
+          <div className="wm-pickmenu" role="menu" aria-label="Open tabs">
+            {group.tabs.map((t) => (
+              <div key={t.id} className={`wm-pickrow ${t.id === active?.id ? 'on' : ''}`}>
+                <button
+                  role="menuitemradio"
+                  aria-checked={t.id === active?.id}
+                  onClick={() => {
+                    setAt(null);
+                    w.activate(group.id, t.id);
+                    if (t.kind === 'item') revealInNavigator(t.ref);
+                  }}
+                >
+                  <Icon name={tabIcon(t, data)} size={18} />
+                  <span>{tabTitle(t, data)}</span>
+                </button>
+                <button className="wm-pick-x" aria-label={`Close ${tabTitle(t, data)}`} onClick={() => w.close(t.id)}>
+                  <Icon name="x" size={14} stroke={2.2} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </Popover>
+      )}
+    </>
+  );
+}
+
 function GroupView({ group, float }: { group: Group; float?: Float }) {
   const w = useWorkspace();
   const { data } = useStore();
@@ -198,6 +256,34 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const atHome = group.active === HOME;
   const active = atHome ? undefined : (group.tabs.find((t) => t.id === group.active) ?? group.tabs[0]);
   const doc = active?.kind === 'item' ? data.items.find((i) => i.id === active.ref) : undefined;
+
+  /* iPad, iPhone: the document's own buttons are in this row too (ViewBar); a notebook's pens keep a row of their own */
+  const phone = document.documentElement.dataset.device === 'phone';
+  const sharesRow = (d?: { kind: string }) => NATIVE && !!d && (phone || d.kind !== 'notebook');
+  const oneRow = sharesRow(doc);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const splits = (
+    <>
+      <button className="wm-act" title="Split right" aria-label="Split right" onClick={() => w.splitGroup(group.id, 'right')}>
+        <Icon name="splitRight" size={15} />
+      </button>
+      <button className="wm-act" title="Split down" aria-label="Split down" onClick={() => w.splitGroup(group.id, 'down')}>
+        <Icon name="splitDown" size={15} />
+      </button>
+    </>
+  );
+  const floatBtn = active && (
+    <button className="wm-act" title="Float (window in window)" aria-label="Float" onClick={() => w.floatTab(active.id)}>
+      <Icon name="float" size={15} />
+    </button>
+  );
+  // one window at a time on the iPhone
+  const inBox = !phone && (
+    <>
+      {splits}
+      {!float && floatBtn}
+    </>
+  );
 
   const docOf = (t: Tab) => {
     const item = t.kind === 'item' ? data.items.find((i) => i.id === t.ref) : undefined;
@@ -235,7 +321,25 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   /* the tab bar is for order only: splitting happens when a tab is dropped on the window below it */
   const list = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<number | null>(null);
-  const indexAt = (x: number) => dropIndex(Array.from(list.current!.querySelectorAll('.wm-tab'), (el) => el.getBoundingClientRect()), x);
+  // the open one is in sight, however narrow the row is
+  useEffect(() => {
+    const l = NATIVE && list.current;
+    if (!l) return;
+    let first = true;
+    const show = () => {
+      const on = l.querySelector<HTMLElement>('.wm-tab.on');
+      if (!on) return;
+      const by = on.getBoundingClientRect().left - l.getBoundingClientRect().left;
+      if (by < -1 || by + on.offsetWidth > l.clientWidth + 1) l.scrollBy({ left: by, behavior: first ? 'smooth' : 'auto' });
+      first = false;
+    };
+    show();
+    // the document's buttons take their part of the row a moment later
+    const ro = new ResizeObserver(show);
+    ro.observe(l);
+    return () => ro.disconnect();
+  }, [active?.id, group.tabs.length]);
+  const indexAt = (x: number) => dropIndex(Array.from(list.current?.querySelectorAll('.wm-tab') ?? [], (el) => el.getBoundingClientRect()), x);
   const barOver = (e: DragEvent) => {
     const tab = e.dataTransfer.types.includes(TAB_MIME);
     if (!tab && !e.dataTransfer.types.includes(ITEM_MIME)) return;
@@ -275,63 +379,61 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
         <button className={`wm-act wm-home ${atHome ? 'on' : ''}`} title="Library start page (your tabs stay)" aria-label="Library start page" aria-pressed={atHome} onClick={() => w.showHome(group.id)}>
           <Icon name="home" size={15} />
         </button>
-        <div className="wm-tablist" role="tablist" ref={list}>
-          {group.tabs.map((t, i) => (
-            <div
-              key={t.id}
-              role="tab"
-              aria-selected={t.id === active?.id}
-              className={`wm-tab ${t.id === active?.id ? 'on' : ''} ${mark === i ? 'ins-before' : ''} ${mark === group.tabs.length && i === group.tabs.length - 1 ? 'ins-after' : ''}`}
-              draggable
-              onDragStart={(e) => {
-                draggingKind = 'tab';
-                e.dataTransfer.setData(TAB_MIME, t.id);
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-              onClick={() => {
-                w.activate(group.id, t.id);
-                // show the file in the navigator (its folders fold open)
-                if (t.kind === 'item') revealInNavigator(t.ref);
-              }}
-              onAuxClick={(e) => e.button === 1 && w.close(t.id)}
-              title={tabTitle(t, data)}
-            >
-              <Icon name={tabIcon(t, data)} size={14} />
-              <span className="wm-tab-title">{tabTitle(t, data)}</span>
-              <button
-                className="wm-tab-x"
-                aria-label="Close tab"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  w.close(t.id);
+        {phone ? (
+          <TabPicker group={group} active={active} />
+        ) : (
+          <div className="wm-tablist" role="tablist" ref={list}>
+            {group.tabs.map((t, i) => (
+              <div
+                key={t.id}
+                role="tab"
+                aria-selected={t.id === active?.id}
+                className={`wm-tab ${t.id === active?.id ? 'on' : ''} ${mark === i ? 'ins-before' : ''} ${mark === group.tabs.length && i === group.tabs.length - 1 ? 'ins-after' : ''}`}
+                draggable
+                onDragStart={(e) => {
+                  draggingKind = 'tab';
+                  e.dataTransfer.setData(TAB_MIME, t.id);
+                  e.dataTransfer.effectAllowed = 'move';
                 }}
+                onClick={() => {
+                  w.activate(group.id, t.id);
+                  // show the file in the navigator (its folders fold open)
+                  if (t.kind === 'item') revealInNavigator(t.ref);
+                }}
+                onAuxClick={(e) => e.button === 1 && w.close(t.id)}
+                title={tabTitle(t, data)}
               >
-                <Icon name="x" size={12} stroke={2.2} />
-              </button>
-            </div>
-          ))}
-          <button className="wm-act wm-new" title="New tab" aria-label="New tab" onPointerDown={(e) => e.stopPropagation()} onClick={() => w.newTab(group.id)}>
-            <Icon name="plus" size={15} />
-          </button>
-        </div>
+                <Icon name={tabIcon(t, data)} size={14} />
+                <span className="wm-tab-title">{tabTitle(t, data)}</span>
+                <button
+                  className="wm-tab-x"
+                  aria-label="Close tab"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    w.close(t.id);
+                  }}
+                >
+                  <Icon name="x" size={12} stroke={2.2} />
+                </button>
+              </div>
+            ))}
+            <button className="wm-act wm-new" title="New tab" aria-label="New tab" onPointerDown={(e) => e.stopPropagation()} onClick={() => w.newTab(group.id)}>
+              <Icon name="plus" size={15} />
+            </button>
+          </div>
+        )}
+        {oneRow && <div className="wm-tools" ref={setSlot} />}
         <div className="wm-actions" onPointerDown={(e) => e.stopPropagation()}>
               {/* a page has the chip in its own bar */}
-              {doc && doc.kind !== 'note' && <ReviewChip item={doc} small />}
-              <button className="wm-act" title="Split right" aria-label="Split right" onClick={() => w.splitGroup(group.id, 'right')}>
-                <Icon name="splitRight" size={15} />
-              </button>
-              <button className="wm-act" title="Split down" aria-label="Split down" onClick={() => w.splitGroup(group.id, 'down')}>
-                <Icon name="splitDown" size={15} />
-              </button>
+              {!oneRow && doc && doc.kind !== 'note' && <ReviewChip item={doc} small />}
+              {!oneRow && splits}
               {float ? (
                 <button className="wm-act" title="Dock into the layout" aria-label="Dock" onClick={() => w.dockFloat(float.id)}>
                   <Icon name="dock" size={15} />
                 </button>
               ) : (
-                active && <button className="wm-act" title="Float (window in window)" aria-label="Float" onClick={() => w.floatTab(active.id)}>
-                  <Icon name="float" size={15} />
-                </button>
+                !oneRow && floatBtn
               )}
               {float && (
                 <button className="wm-act" title="Close window" aria-label="Close window" onClick={() => group.tabs.forEach((t) => w.close(t.id))}>
@@ -345,7 +447,9 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
           <div key={t.id} className="wm-content" data-ref={t.ref} hidden={t.id !== active?.id}>
             <WindowUiCtx.Provider value={own}>
               <DocTab.Provider value={docOf(t)}>
-                <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+                <BarSlot.Provider value={sharesRow(docOf(t)?.item) ? { el: t.id === active?.id ? slot : null, window: inBox } : null}>
+                  <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
+                </BarSlot.Provider>
               </DocTab.Provider>
             </WindowUiCtx.Provider>
           </div>

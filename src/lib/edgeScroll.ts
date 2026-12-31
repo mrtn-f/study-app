@@ -4,6 +4,7 @@
  * long note. `onScroll` runs after each step so the drag can measure its drop spot again (the pointer stood still,
  * the text moved under it).
  */
+import { viewH } from './viewport';
 
 /** px per ms for a pointer at `y` in a pane from `top` to `bottom` (negative = up); 0 outside the edge zones */
 export function edgeSpeed(y: number, top: number, bottom: number, zone = 70, max = 1.6): number {
@@ -22,9 +23,9 @@ export function edgeScroller(pane: Element | null, onScroll: () => void) {
   let last = 0;
   let carry = 0;
   const box = () => {
-    if (!pane || pane === document.scrollingElement) return { top: 0, bottom: window.innerHeight };
+    if (!pane || pane === document.scrollingElement) return { top: 0, bottom: viewH() };
     const r = pane.getBoundingClientRect();
-    return { top: Math.max(0, r.top), bottom: Math.min(window.innerHeight, r.bottom) };
+    return { top: Math.max(0, r.top), bottom: Math.min(viewH(), r.bottom) };
   };
   const tick = (t: number) => {
     raf = 0;

@@ -5,6 +5,7 @@
  * Pictures can be pasted or dropped, resized with their corner, or set free and moved anywhere; the drawing lies on
  * top of the page. Everything saves as you type.
  */
+import { DocScroll } from '../DocScroll';
 import { linkPlaces } from '../../lib/links';
 import { Backlinks } from '../Backlinks';
 import { flashRange } from '../Comments';
@@ -424,6 +425,7 @@ export function NoteEditor({
       </div>
       {comments && <AskRow target={{ kind: 'item', id: item.id }} />}
       <div className="ne-row">
+      <DocScroll pane=".ne-scroll" />
       <div className="ne-scroll" ref={scrollRef} onScroll={() => img && setImg(null)}>
         <OverlayScroll target={scrollRef} bar={false} />
         {comments && <TextComments item={item} root={cm.root} host={cm.host} skip=".ne-title-row" pill={false} handle={cmHandle} />}

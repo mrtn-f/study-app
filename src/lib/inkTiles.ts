@@ -8,7 +8,7 @@
  * All pages share one painter (`run`): what is in view first, never while the pen writes, a few milliseconds per frame.
  */
 import type { InkStroke } from '../types';
-import { inkPaths, type InkPath } from './inkRender';
+import { fillLine, inkPaths, type InkPath } from './inkRender';
 import { boundsOf } from './inkGeom';
 import { grainPaint } from './liveInk';
 import { zooming } from './pinch';
@@ -59,7 +59,15 @@ export function joinBoxes(list: Box[]): Box[] {
 }
 
 const shapes = new WeakMap<InkPath, Path2D>();
-const shapeOf = (p: InkPath) => shapes.get(p) ?? (shapes.set(p, new Path2D(p.d)), shapes.get(p)!);
+const shapeOf = (p: InkPath) => {
+  let path = shapes.get(p);
+  if (!path) {
+    path = new Path2D(p.line ? undefined : p.d);
+    if (p.line) fillLine(path, p.line, (p.width ?? 1) / 2);
+    shapes.set(p, path);
+  }
+  return path;
+};
 
 type Shade = ((color: string) => string) | undefined;
 
@@ -69,7 +77,7 @@ function paint(c: CanvasRenderingContext2D, s: InkStroke, ratio: number, shade: 
     const ink = p.grain ? grainPaint(c, color) : color;
     c.globalAlpha = p.opacity;
     c.globalCompositeOperation = p.blend ?? 'source-over';
-    if (p.mode === 'fill') (c.fillStyle = ink), c.fill(shapeOf(p));
+    if (p.mode === 'fill' || p.line) (c.fillStyle = ink), c.fill(shapeOf(p));
     else {
       c.strokeStyle = ink;
       c.lineWidth = p.width ?? 1;
@@ -114,7 +122,7 @@ class Grid {
   cols: number;
   rows: number;
   /** device px per css px, and per page unit */
-  constructor(public w: number, public h: number, public k: number, ratio: number, public side: number, private ox = 0, private oy = 0) {
+  constructor(public w: number, public h: number, public k: number, ratio: number, public side: number, public ox = 0, public oy = 0) {
     this.cols = Math.max(1, Math.ceil((w * k) / side));
     this.rows = Math.max(1, Math.ceil((h * k) / side));
     this.sx = (w * k) / 1000;
@@ -153,17 +161,21 @@ class Grid {
       x1 = Math.min(x1, Math.ceil(box[2] * this.sx + dx)), y1 = Math.min(y1, Math.ceil(box[3] * this.sy + dy));
       if (x1 <= x0 || y1 <= y0) return;
     }
+    const area: Box = [(x0 - dx) / this.sx, (y0 - dy) / this.sy, (x1 - dx) / this.sx, (y1 - dy) / this.sy];
+    const here = strokes.filter((s) => meet(inkBox(s, ratio), area));
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (!add) c.clearRect(x0, y0, x1 - x0, y1 - y0);
+    if (!here.length) return;
     c.save();
-    if (!add) {
-      c.setTransform(1, 0, 0, 1, 0, 0);
+    if (box && !add) {
       c.beginPath();
       c.rect(x0, y0, x1 - x0, y1 - y0);
-      if (box) c.clip();
-      c.clearRect(x0, y0, x1 - x0, y1 - y0);
+      c.clip();
     }
+    // straight onto the tile: a canvas in between, drawn by the processor, has to be sent to the graphics chip at every step of
+    // the eraser, which held the iPad up
     c.setTransform(this.sx, 0, 0, this.sy, dx, dy);
-    const area: Box = [(x0 - dx) / this.sx, (y0 - dy) / this.sy, (x1 - dx) / this.sx, (y1 - dy) / this.sy];
-    for (const s of strokes) if (meet(inkBox(s, ratio), area)) paint(c, s, ratio, shade);
+    for (const s of here) paint(c, s, ratio, shade);
     c.restore();
   }
 }
@@ -237,15 +249,48 @@ export class InkTiles {
       return this.stir();
     }
     if (!strokes.length) return this.wipe();
-    if (!was.length) return this.stir();
     if (was === strokes) return;
-    const { add, dirty } = inkDiff(was, strokes, ratio);
+    if (!was.length) this.stir();
+    const diff = inkDiff(was, strokes, ratio);
+    // the highlighter mixes with what is below it, so its part of the page is painted anew
+    const mixes = diff.add.some((s) => s.tool === 'marker');
+    const add = mixes ? [] : diff.add;
+    const dirty = mixes ? joinBoxes(diff.add.map((s) => inkBox(s, ratio))) : diff.dirty;
+    const on = joinBoxes(add.map((s) => inkBox(s, ratio)));
     for (const g of [this.grid, this.old])
       for (const t of g?.tiles.values() ?? []) {
-        if (add.length) g!.paint(t, add, ratio, shade, null, true);
+        for (const b of on) g!.paint(t, add, ratio, shade, b, true);
         for (const b of dirty) g!.paint(t, strokes, ratio, shade, b);
       }
-    if (this.base) (this.baseDirty = joinBoxes([...(this.baseDirty ?? []), ...dirty, ...add.map((s) => inkBox(s, ratio))])), kick();
+    if (this.base) (this.baseDirty = joinBoxes([...(this.baseDirty ?? []), ...dirty, ...on])), kick();
+    // the shared painter waits while someone writes, a new stroke must not wait with it
+    if (was.length || strokes.length < 20) this.cover([...dirty, ...on]);
+  }
+
+  /** the cells of a grid under a box that have no tile */
+  private bare(g: Grid, box: Box): number[] {
+    const cell = (v: number, s: number, o: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor((v * s + o) / g.side)));
+    const out: number[] = [];
+    for (let y = cell(box[1], g.sy, g.oy, g.rows); y <= cell(box[3], g.sy, g.oy, g.rows); y++)
+      for (let x = cell(box[0], g.sx, g.ox, g.cols); x <= cell(box[2], g.sx, g.ox, g.cols); x++) if (!g.tiles.has(y * g.cols + x)) out.push(y * g.cols + x);
+    return out;
+  }
+  /** no tile there yet (just zoomed or scrolled, an empty page until now): these boxes are painted in this frame all the same */
+  private cover(list: Box[]) {
+    const shown = this.old ?? this.grid;
+    const open = shown ? list.filter((b) => this.bare(shown, b).length) : list;
+    if (!open.length) return;
+    // the small picture shows through there
+    if (!this.base && (this.old || zooming.on)) return void this.workBase();
+    if (this.base) {
+      const now = (this.baseDirty ?? []).filter((b) => open.some((o) => meet(o, b)));
+      this.baseDirty = (this.baseDirty ?? []).filter((b) => !now.includes(b));
+      for (const b of now) this.base.paint(this.base.tiles.get(0)!, this.strokes, this.ratio, this.shade, b);
+      return;
+    }
+    this.look();
+    if (!this.grid) return;
+    for (const b of open) for (const n of this.bare(this.grid, b)) this.put(n);
   }
 
   /** the page has another size (zoom): stretch what is there, in this frame */
@@ -311,11 +356,15 @@ export class InkTiles {
       }
       return false;
     }
+    this.put(n);
+    return true;
+  }
+  private put(n: number) {
+    const g = this.grid!;
     const t = g.add(n);
     g.paint(t, this.strokes, this.ratio, this.shade, null);
     g.el.append(t.c);
     if (!this.old) this.holes();
-    return true;
   }
 
   private full = () => !!this.grid && !this.old && this.grid.tiles.size === this.grid.cols * this.grid.rows;

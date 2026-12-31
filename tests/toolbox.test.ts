@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAR_DEFAULTS, barLayout, dropIndex, moveButton, toolboxKey } from '../src/lib/toolbox';
+import { BAR_DEFAULTS, barLayout, dropIndex, FOLD_ORDER, foldAway, moveButton, rowKey, toolboxKey } from '../src/lib/toolbox';
 import { perWindow, windowUi, windowUiAfter, withoutUi } from '../src/lib/windowUi';
 
 describe('button box', () => {
@@ -53,5 +53,27 @@ describe('windows are independent', () => {
   it('a single window follows the device setting', () => {
     expect(windowUiAfter({ 'comments.show': '0', 'pdf.dock': 'left:0.5' }, 'comments.show', '1', '0', true, 1)).toEqual({ 'pdf.dock': 'left:0.5' });
     expect(withoutUi({ a: '1' }, 'a')).toBeUndefined();
+  });
+});
+
+describe('one row on the iPad and iPhone', () => {
+  it('has every button of the usual arrangement, "To review" and the window buttons in the box', () => {
+    for (const kind of ['note', 'pdf', 'file', 'notebook'] as const) {
+      const row = barLayout(kind, undefined, true);
+      const all = [...row.out, ...row.box];
+      expect(new Set(all).size).toBe(all.length);
+      for (const id of [...BAR_DEFAULTS[kind].out, ...BAR_DEFAULTS[kind].box]) expect(all, kind).toContain(id);
+      expect(row.box[0]).toBe('review');
+      expect(all.every((id) => FOLD_ORDER.includes(id))).toBe(true);
+      expect(rowKey(kind)).not.toBe(toolboxKey('pdf'));
+    }
+  });
+  it('folds only as much as needed, share and the menu last', () => {
+    const w = (id: string) => (id === 'page' ? 90 : 46);
+    const out = ['page', 'comments', 'workspace', 'share', 'more'];
+    expect(foldAway(out, w, 300)).toEqual([]);
+    expect(foldAway(out, w, 200)).toEqual(['page']);
+    expect(foldAway(out, w, 100)).toEqual(['page', 'workspace', 'comments']);
+    expect(foldAway(out, w, 0).at(-1)).toBe('more');
   });
 });

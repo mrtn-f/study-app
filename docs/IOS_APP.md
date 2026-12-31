@@ -87,7 +87,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   also Settings → Appearance → Menu bar, or ⌘K "iPad: menu bar at the …"); at the sides it stands upright. The bar lies on top of the page: nothing keeps room for it, so it can cover something at its edge until it is moved.
   **Files**: the first button in the Library's top row opens the navigator as a floating menu over the left side (`src/native/FilesFloat.tsx`); its + makes files and folders and imports. A tap beside it or on a file closes it.
   **120 pictures per second**: WebKit draws a web view at most 60 times per second, also on a 120 Hz iPad Pro. `StudyViewController` in SceneDelegate.swift switches that off with a private WebKit setting
-  (`PreferPageRenderingUpdatesNear60FPSEnabled`; not for the App Store; if an iOS no longer has it the app stays at 60). ⌘K "iPad: how often the screen is drawn" shows what is reached.
+  (`PreferPageRenderingUpdatesNear60FPSEnabled`; not for the App Store; if an iOS no longer has it the app stays at 60). SceneDelegate makes that controller in code; named in Main.storyboard it isn't found and the screen stays black. ⌘K "iPad: how often the screen is drawn" shows what is reached.
   **In an open document it is one button** in the navigator's column (right: at the middle of the edge): a tap opens the bar, a tap
   beside it closes it, and it can be dragged too. More → "Show the sidebar" (or ⌘K) shows the sections as a sidebar with labels. Holding a note, file or folder lifts it over a blurred page with a bigger
   iOS-style menu beside it. Dialogs have bigger buttons with Cancel on the left; on the iPhone they slide up as sheets
@@ -104,6 +104,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   always acts (`@media (hover: hover)` in notes.css, the end of mobile.css). A folded navigator on the iPad is a 48 px
   bar with the sidebar icon; the iPhone never folds it. In portrait (up to 900 px) only the open section has its name in a
   horizontal bar.
+- **Nothing is cut off**: the keyboard and the iPhone's tab bar lie over the page. An open document has one row at the top (what doesn't fit is in the menu under the arrow; on the iPhone the file's name opens the list of tabs) and a scroll bar that shows while it scrolls; hold it to drag. Gallery pictures open when they are held.
 - **Per device**: the theme, design, folded sidebars and collections, open panels, views, the place of the iPad's menu bar and its
   sidebar form stay on each device; sync carries only content and progress (`src/lib/deviceState.ts`).
 
