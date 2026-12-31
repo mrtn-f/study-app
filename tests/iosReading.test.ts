@@ -1,5 +1,6 @@
 /* iPad / iPhone: the document's scroll bar, and gallery pictures that open only when they are held */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { THUMB_MIN, thumbAt } from '../src/lib/docScroll';
 
 describe('scroll bar of a document', () => {
@@ -50,5 +51,14 @@ describe('a gallery picture under a finger', () => {
     on.scroll({});
     vi.advanceTimersByTime(900);
     expect(opened).toBe(0);
+  });
+});
+
+describe('a page of text on the iPhone', () => {
+  const css = readFileSync('src/styles/mobile.css', 'utf8');
+  const rule = (sel: string) => css.slice(css.indexOf(`\n${sel} {`)).split('}')[0];
+  it('never moves sideways, a wide table scrolls in itself', () => {
+    expect(rule('.shell.phone :is(.note-read, .ne-scroll)')).toContain('overflow-x: hidden');
+    expect(rule('.shell.phone :is(.note-read, .ne-scroll) table')).toContain('overflow-x: auto');
   });
 });
