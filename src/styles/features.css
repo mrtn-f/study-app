@@ -1127,6 +1127,13 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
   border-radius: 0 2px 0 0;
   z-index: -1;
 }
+/* less room between the lines above and below: a flatter bubble, then only a dot at the edge */
+.lo-mark.slim .lo-bubble { padding: 0 2px 0 7px; font-size: 11px; border-radius: 8px; box-shadow: none; }
+.lo-mark.slim .lo-x { width: 16px; height: 16px; }
+.lo-mark.dot .lo-line { left: calc(var(--lo-dx) + 17px); -webkit-mask-image: none; mask-image: none; }
+.lo-mark.dot .lo-bubble { left: var(--lo-dx); }
+.lo-mark.dot .lo-bubble:not(:hover, :focus) { padding: 2px; border-radius: 50%; box-shadow: none; }
+.lo-mark.dot .lo-bubble:not(:hover, :focus) > :not(svg) { display: none; }
 .lo-bubble b { font-weight: 650; }
 .lo-when { opacity: 0.62; font-weight: 500; }
 .lo-x {
