@@ -87,7 +87,7 @@ and they meet in the **Azure backend you already have** (`azure/functions`, the 
   also Settings → Appearance → Menu bar, or ⌘K "iPad: menu bar at the …"); at the sides it stands upright. The bar lies on top of the page: nothing keeps room for it, so it can cover something at its edge until it is moved.
   **Files**: the first button in the Library's top row opens the navigator as a floating menu over the left side (`src/native/FilesFloat.tsx`); its + makes files and folders and imports. A tap beside it or on a file closes it.
   **120 pictures per second**: WebKit draws a web view at most 60 times per second, also on a 120 Hz iPad Pro. `StudyViewController` in SceneDelegate.swift switches that off with a private WebKit setting
-  (`PreferPageRenderingUpdatesNear60FPSEnabled`; not for the App Store; if an iOS no longer has it the app stays at 60). ⌘K "iPad: how often the screen is drawn" shows what is reached.
+  (`PreferPageRenderingUpdatesNear60FPSEnabled`; not for the App Store; if an iOS no longer has it the app stays at 60). SceneDelegate makes that controller in code; named in Main.storyboard it isn't found and the screen stays black. ⌘K "iPad: how often the screen is drawn" shows what is reached.
   **In an open document it is one button** in the navigator's column (right: at the middle of the edge): a tap opens the bar, a tap
   beside it closes it, and it can be dragged too. More → "Show the sidebar" (or ⌘K) shows the sections as a sidebar with labels. Holding a note, file or folder lifts it over a blurred page with a bigger
   iOS-style menu beside it. Dialogs have bigger buttons with Cancel on the left; on the iPhone they slide up as sheets
