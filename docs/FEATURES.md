@@ -397,7 +397,9 @@ never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
 prop from WindowManager) or the app hidden; notes / pages keep the text block (index + first words, `findBlock`, so
 Split's preview / Text editor / Notes editor agree), PDFs / notebooks the page, both + how far down it. Saved only after the reader
 moved (wheel, touch, keys, click), cleared when left within the first screen, never touches `updatedAt`. Drawn as a
-thin yellow line (opaque `--hl-yellow`, one `.lo-shine` glimmer) + bubble portalled into the scroll pane (`.lo-mark`; `.side` = bubble in the left margin when it fits, `.cut` = in a gap masked out of the line), a pill at the pane's edge (`.lo-pill`, portalled
+thin yellow line that never crosses words or pictures: `locate` marks the rows taken near the spot (text lines + `WHOLE`
+elements in notes, the drawn canvas via `busyRows` on PDFs, pen strokes and objects in notebooks) and `freeSpot` (pure) picks the nearest
+free strip, so it sits between lines and before / after tables, pictures, formulas (opaque `--hl-yellow`, one `.lo-shine` glimmer) + bubble portalled into the scroll pane (`.lo-mark`; `.side` = bubble in the left margin when it fits, `.cut` = in a gap masked out of the line; by the strip's height `.slim` = flatter, `.dot` = a round clock at the edge that opens on hover / tap), a pill at the pane's edge (`.lo-pill`, portalled
 to `<body>`) jumps there until the line has been in sight; ⌘K "Jump to where you left off" (`jumpToLeftOff`: the
 visible view holding the focus or used last), and so does a plain ↓ as the first thing after opening (`arrowJumps`, pure; only while
 the line is further down, not in text fields / menus / windows or when opened at a passage (`landed`); the pane then takes the focus so ↓ scrolls on). Settings → Notes → Where you left off (`ui['leftoff.show']`). Used in

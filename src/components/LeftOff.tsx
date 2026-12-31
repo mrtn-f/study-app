@@ -9,9 +9,9 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import type { Item, LeftOff as Spot } from '../types';
+import type { InkStroke, Item, LeftOff as Spot } from '../types';
 import { useStore, useUi } from '../store';
-import { READ_LINE, ago, arrowJumps, blockAt, findBlock, leftOffShown, nearTop, snippet, withLeftOff, within } from '../lib/leftOff';
+import { READ_LINE, SOLID, ago, arrowJumps, blockAt, busyRows, findBlock, freeSpot, leftOffShown, nearTop, snippet, withLeftOff, within } from '../lib/leftOff';
 import { Icon } from './Icon';
 
 /** px between the bubble in the margin and the text (keep in step with .lo-mark.side in features.css) */
@@ -76,25 +76,146 @@ function capture(mode: Mode, pane: HTMLElement): Spot | null {
   return mode.kind === 'pages' ? { at: Date.now(), page: i + 1, f, frac } : { at: Date.now(), block: i, text: snippet(els[i].textContent ?? ''), f, frac };
 }
 
-/** where a spot is now: y in the pane's scroll content + the element it sits on (for the line's width) */
-function locate(mode: Mode, pane: HTMLElement, lo: Spot): { y: number; el: HTMLElement | null } {
-  const els = blocksOf(mode, pane);
-  let i = mode.kind === 'pages' ? (lo.page ? Math.min(lo.page, els.length) - 1 : -1) : findBlock(els.map((e) => e.textContent ?? ''), lo);
-  if (i >= 0 && els[i]) {
-    const b = boxOf(els[i], pane);
-    // text: the line sits in the gap above the paragraph (like a "new messages" divider), so it never crosses words;
-    // only a block taller than half the pane (a long code block, a page) gets it partway down
-    if (mode.kind === 'text' && b.height < pane.clientHeight / 2) {
-      // a paragraph right under its heading: the line goes above the heading
-      if (i > 0 && /^H[1-6]$/.test(els[i - 1].tagName) && boxOf(els[i - 1], pane).height < pane.clientHeight / 4) i -= 1;
-      const top = boxOf(els[i], pane).top;
-      const prev = i > 0 ? boxOf(els[i - 1], pane) : null;
-      const gap = prev ? top - (prev.top + prev.height) : 12;
-      return { y: top - Math.max(4, Math.min(gap, 28)) / 2, el: els[i] };
+/* ---------------------------------------------------------------- where the line fits: never on words or pictures */
+interface Place {
+  y: number;
+  /** the element it sits on, for the line's width */
+  el: HTMLElement | null;
+  /** height of the free strip it is in, for the bubble */
+  gap: number;
+}
+/** the line goes before or after these as a whole */
+const WHOLE = 'table, img, figure, picture, video, audio, iframe, canvas, svg, hr, .gallery, .vid-block, .math-block, .math-atom, mermaid-diagram, .linegen, .katex';
+const HEADING = /^H[1-6]$/;
+
+/** rows taken by words and pictures in `els`, as px from `from` in the pane's scroll content; only near `at` */
+function textRows(els: Element[], pane: HTMLElement, from: number, to: number, at: number): Float64Array {
+  const rows = new Float64Array(Math.max(1, Math.ceil(to - from)));
+  const off = pane.scrollTop - pane.getBoundingClientRect().top - from;
+  const far = pane.clientHeight * 1.5;
+  const take = (top: number, bottom: number) => rows.fill(SOLID, Math.max(0, Math.floor(top + off)), Math.max(0, Math.ceil(bottom + off)));
+  const range = document.createRange();
+  const walk = (el: Element) => {
+    if (el.matches('[data-find-skip], [aria-hidden="true"]') && !el.matches(WHOLE)) return;
+    const r = el.getBoundingClientRect();
+    // a code block is a box too, unless the line goes between two lines of a long one
+    const boxed = el.tagName === 'PRE' && !(at > r.top + off + from + 1 && at < r.bottom + off + from - 1);
+    if (boxed || el.matches(WHOLE)) return void (r.height && take(r.top, r.bottom));
+    // display: contents and the like have no box of their own but still words inside
+    if (r.height && (r.bottom + off + from < at - far || r.top + off + from > at + far)) return void take(r.top, r.bottom);
+    for (const n of Array.from(el.childNodes)) {
+      if (n instanceof Element) walk(n);
+      else if (n.nodeType === Node.TEXT_NODE && n.nodeValue?.trim()) {
+        range.selectNodeContents(n);
+        // the letters are a little lower than the box around them, which can touch the next line's
+        for (const q of Array.from(range.getClientRects())) if (q.width) take(q.top + q.height * 0.1, q.bottom - q.height * 0.08);
+      }
     }
-    return { y: b.top + lo.f * b.height, el: els[i] };
+  };
+  els.forEach(walk);
+  return rows;
+}
+
+function placeInText(els: HTMLElement[], i: number, pane: HTMLElement, f: number): Place {
+  const b = boxOf(els[i], pane);
+  const want = b.top + f * b.height;
+  // the list item, quoted paragraph … it is in
+  let el = els[i];
+  for (;;) {
+    if (el.matches(WHOLE)) break;
+    const inner = Array.from(el.children).find((c): c is HTMLElement => {
+      if (!(c instanceof HTMLElement) || !/^(UL|OL|LI|P|DIV|BLOCKQUOTE|DETAILS|SECTION|FIGURE|TABLE|PRE)$/.test(c.tagName)) return false;
+      const k = boxOf(c, pane);
+      return k.height > 0 && want >= k.top && want <= k.top + k.height;
+    });
+    if (!inner) break;
+    el = inner;
   }
-  return { y: lo.frac * pane.scrollHeight, el: null };
+  const u = boxOf(el, pane);
+  const whole = el.matches(WHOLE) || (!snippet(el.textContent ?? '') && !!el.querySelector(WHOLE));
+  let at = whole ? (want < u.top + u.height / 2 ? u.top : u.top + u.height) : u.height < pane.clientHeight / 2 ? u.top : want;
+  // a paragraph right under its heading: the line goes above the heading
+  let k = i;
+  if (at <= b.top + 1) while (k > 0 && HEADING.test(els[k - 1].tagName) && boxOf(els[k - 1], pane).height < pane.clientHeight / 4) at = boxOf(els[--k], pane).top;
+  const all = Array.from(els[i].parentElement?.children ?? []).filter((c): c is HTMLElement => c instanceof HTMLElement && c.getClientRects().length > 0);
+  const near = all.slice(Math.max(0, all.indexOf(els[k]) - 2), all.indexOf(els[i]) + 3);
+  const first = boxOf(near[0], pane), last = boxOf(near[near.length - 1], pane);
+  const from = Math.max(0, first.top - 14), to = last.top + last.height + 14;
+  const rows = textRows([...near, ...Array.from(pane.querySelectorAll('.nf'))], pane, from, to, at);
+  // never between a heading and what it is about
+  near.forEach((h, n) => {
+    if (!HEADING.test(h.tagName) || !near[n + 1]) return;
+    const q = boxOf(h, pane);
+    rows.fill(SOLID, Math.max(0, Math.floor(q.top + q.height / 2 - from)), Math.max(0, Math.ceil(boxOf(near[n + 1], pane).top - from) + 2));
+  });
+  const spot = freeSpot(rows, at - from);
+  return { y: spot ? from + spot.y : at, el: els[i], gap: spot?.gap ?? 0 };
+}
+
+/** what a drawn page has on its rows, kept until it is drawn again */
+const drawnRows = new WeakMap<HTMLCanvasElement, { key: string; rows: Uint8Array }>();
+function canvasRows(c: HTMLCanvasElement, h: number, fresh: boolean): Uint8Array | null {
+  const key = `${c.width}x${c.height}x${h}`;
+  const had = drawnRows.get(c);
+  if (had && had.key === key && !fresh) return had.rows;
+  if (!c.width || !c.height) return null;
+  try {
+    // a copy at the size on screen; reading the page's own canvas would make it slow
+    const w = Math.max(1, Math.min(c.width, Math.round((h * c.width) / c.height)));
+    const t = document.createElement('canvas');
+    (t.width = w), (t.height = h);
+    const g = t.getContext('2d', { willReadFrequently: true })!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, w, h);
+    g.drawImage(c, 0, 0, w, h);
+    const rows = busyRows(g.getImageData(0, 0, w, h).data, w, h);
+    t.width = t.height = 0;
+    drawnRows.set(c, { key, rows });
+    return rows;
+  } catch {
+    return null;
+  }
+}
+
+function placeOnPage(page: HTMLElement, pane: HTMLElement, f: number, ink: InkStroke[], fresh: boolean): Place {
+  const b = boxOf(page, pane);
+  const raw = b.top + f * b.height;
+  const sheet = page.querySelector<HTMLElement>('.nb-sheet') ?? page;
+  const s = boxOf(sheet, pane);
+  const h = Math.round(s.height);
+  if (h < 1) return { y: raw, el: page, gap: 0 };
+  const at = Math.min(h, Math.max(0, raw - s.top));
+  const rows = new Float64Array(h);
+  const paper = Array.from(sheet.querySelectorAll<HTMLCanvasElement>('canvas')).find((c) => c.parentElement === sheet || c.matches('.nb-bg'));
+  const drawn = paper && canvasRows(paper, h, fresh);
+  if (drawn) for (let r = 0; r < h; r++) if (drawn[r]) rows[r] = SOLID;
+  // handwriting: where the pen went; a filled shape is taken as a whole
+  for (const k of ink) {
+    const pad = Math.max(1, (k.width * sheet.clientWidth) / 2);
+    const ys = k.pts.map((p) => p[1] * h);
+    if (k.fill) rows.fill(SOLID, Math.max(0, Math.floor(Math.min(...ys))), Math.max(0, Math.ceil(Math.max(...ys))));
+    ys.forEach((y, n) => {
+      const y0 = n ? Math.min(y, ys[n - 1]) : y, y1 = n ? Math.max(y, ys[n - 1]) : y;
+      for (let r = Math.max(0, Math.floor(y0 - pad)); r < Math.min(h, y1 + pad); r++) rows[r] += 1;
+    });
+  }
+  for (const o of Array.from(sheet.querySelectorAll('.nb-obj'))) {
+    const q = boxOf(o, pane);
+    rows.fill(SOLID, Math.max(0, Math.floor(q.top - s.top)), Math.max(0, Math.ceil(q.top + q.height - s.top)));
+  }
+  const spot = freeSpot(rows, at, ink.length ? { reach: h * 0.15 } : {});
+  if (spot) return { y: s.top + spot.y, el: page, gap: spot.gap };
+  // one picture from top to bottom: before or after the page
+  return { y: at < h / 2 ? s.top - 4 : s.top + h + 4, el: page, gap: 0 };
+}
+
+/** where a spot is now: y in the pane's scroll content, beside the words and pictures there, never on them */
+function locate(mode: Mode, pane: HTMLElement, lo: Spot, item: Item, fresh = false): Place {
+  const els = blocksOf(mode, pane);
+  const i = mode.kind === 'pages' ? (lo.page ? Math.min(lo.page, els.length) - 1 : -1) : findBlock(els.map((e) => e.textContent ?? ''), lo);
+  if (i < 0 || !els[i]) return { y: lo.frac * pane.scrollHeight, el: null, gap: 0 };
+  if (mode.kind === 'text') return placeInText(els, i, pane, lo.f);
+  return placeOnPage(els[i], pane, lo.f, item.sheets?.[i]?.ink ?? item.ink?.[i + 1] ?? [], fresh);
 }
 
 /* ---------------------------------------------------------------- the marker */
@@ -104,7 +225,7 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
   const { ui } = useUi();
   const show = leftOffShown(ui);
   const lo = item.leftOff;
-  const [pos, setPos] = useState<{ y: number; left: number; width: number } | null>(null);
+  const [pos, setPos] = useState<{ y: number; left: number; width: number; gap: number } | null>(null);
   const [hidden, setHidden] = useState(false);
   const [seen, setSeen] = useState(false);
   const [away, setAway] = useState<'up' | 'down' | null>(null);
@@ -115,7 +236,8 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
   const [bw, setBw] = useState(0);
   useLayoutEffect(() => {
     const w = bubble.current?.offsetWidth ?? 0;
-    if (w && Math.abs(w - bw) > 0.5) setBw(w);
+    // (its full size: not while it is made small to fit between two lines)
+    if (w && !bubble.current?.closest('.slim, .dot') && Math.abs(w - bw) > 0.5) setBw(w);
   });
 
   // latest values for listeners
@@ -125,18 +247,18 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
   const cap = useRef<Spot | null | undefined>(undefined);
 
   /* ---- place the line where the saved spot is now (the text can reflow, pages render, edits move blocks) */
-  const place = () => {
-    const { pane: p, lo: l, mode: m } = st.current;
+  const place = (fresh = false) => {
+    const { pane: p, lo: l, mode: m, item: it } = st.current;
     if (!p || !l) return setPos(null);
     // a tab in the background (display: none) has no layout: keep the last place until it shows again
     if (!p.getClientRects().length) return;
-    const { y, el } = locate(m, p, l);
+    const { y, el, gap } = locate(m, p, l, it, fresh);
     const pr = p.getBoundingClientRect();
     const host = (m.kind === 'text' ? m.root : el) ?? p;
     const r = host.getBoundingClientRect();
     const left = host === p ? 16 : r.left - pr.left + p.scrollLeft;
     const width = host === p ? p.clientWidth - 32 : r.width;
-    setPos((o) => (o && Math.abs(o.y - y) < 0.5 && Math.abs(o.left - left) < 0.5 && Math.abs(o.width - width) < 0.5 ? o : { y, left, width }));
+    setPos((o) => (o && Math.abs(o.y - y) < 0.5 && Math.abs(o.left - left) < 0.5 && Math.abs(o.width - width) < 0.5 && o.gap === gap ? o : { y, left, width, gap }));
   };
   useLayoutEffect(() => {
     place();
@@ -148,17 +270,22 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
   useEffect(() => {
     if (!pane || !lo) return;
     let raf = 0;
+    let fresh = false;
     const later = () => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(place);
+      raf = requestAnimationFrame(() => (place(fresh), (fresh = false)));
     };
     const ro = new ResizeObserver(later);
     ro.observe(pane);
     if (mode.kind === 'text' && mode.root) ro.observe(mode.root);
     else Array.from(pane.children).forEach((c) => ro.observe(c));
-    const mo = new MutationObserver(later);
+    // a PDF page says when it has been drawn: only then is it known where its words are
+    const mo = new MutationObserver((l) => (l.some((m) => m.type === 'attributes') && (fresh = true), later()));
     if (mode.kind === 'text' && mode.root) mo.observe(mode.root, { childList: true, subtree: true, characterData: true });
-    else mo.observe(pane, { childList: true, subtree: false });
+    else {
+      mo.observe(pane, { childList: true, subtree: false });
+      Array.from(pane.children).forEach((c) => mo.observe(c, { subtree: true, attributeFilter: ['data-drawn'] }));
+    }
     return () => {
       ro.disconnect();
       mo.disconnect();
@@ -310,7 +437,7 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
     place();
     const q = st.current.pos;
     if (!p || !st.current.lo) return false;
-    const y = q?.y ?? locate(st.current.mode, p, st.current.lo).y;
+    const y = q?.y ?? locate(st.current.mode, p, st.current.lo, st.current.item).y;
     setHidden(false);
     moved.current = true;
     p.scrollTo({ top: Math.max(0, y - p.clientHeight * READ_LINE), behavior: 'smooth' });
@@ -321,16 +448,18 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
   if (!show || !lo || !pos || !pane || hidden) return null;
   const when = ago(lo.at);
   const side = bw > 0 && pos.left >= bw + SIDE_GAP + 8;
-  const style = { top: pos.y, left: pos.left, width: pos.width, '--lo-bw': `${bw}px` } as CSSProperties;
+  // between two lines of text the bubble has to be smaller, or just a dot at the edge that opens when pointed at / tapped
+  const fit = side || !bw || pos.gap >= 26 ? '' : pos.gap >= 20 ? 'slim' : 'dot';
+  const style = { top: pos.y, left: pos.left, width: pos.width, '--lo-bw': `${bw}px`, '--lo-dx': `${-Math.min(22, Math.max(0, pos.left - 2))}px` } as CSSProperties;
   return (
     <>
       {createPortal(
         // key: a jump remounts it, so the glimmer runs again
-        <div key={flash} className={`lo-mark ${side ? 'side' : 'cut'}`} style={style} data-find-skip>
+        <div key={flash} className={`lo-mark ${side ? 'side' : 'cut'} ${fit}`} style={style} data-find-skip>
           <span className="lo-line" aria-hidden="true">
             <span className="lo-shine" />
           </span>
-          <span className="lo-bubble" role="note" ref={bubble}>
+          <span className="lo-bubble" role="note" ref={bubble} tabIndex={fit === 'dot' ? 0 : undefined} title={fit === 'dot' ? `You left off here · ${when}` : undefined}>
             <Icon name="clock" size={12} />
             <b>You left off here</b>
             <span className="lo-when">{when}</span>
