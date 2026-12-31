@@ -29,7 +29,7 @@ import type { InkStroke, PenType, ShapeKind } from '../types';
 import { baseWidth, inkPaths, type InkPath } from '../lib/inkRender';
 import { endGlide } from '../lib/pinch';
 import { guardPen, penEnd, penStart } from '../lib/penGuard';
-import { eraseSegments, evenShape, recognizeShape, ruledLines, PenPressure, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, trimLift, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
+import { aheadOf, eraseSegments, evenShape, recognizeShape, ruledLines, PenPressure, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, trimLift, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
 
 export type { LaserMode } from '../lib/laser';
 import type { LaserMode } from '../lib/laser';
@@ -135,7 +135,7 @@ export const InkPaths = memo(function InkPaths({ s, ratio, live = false, classNa
 });
 
 type Gesture =
-  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; press: PenPressure; last: [number, number, number]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
+  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; press: PenPressure; last: [number, number, number]; trail: [number, number, number][]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
   | { kind: 'shape'; id: number; stroke: InkStroke; from: Pt; auto: boolean; at?: Pt }
   | { kind: 'erase'; id: number; prev: Pt; work: InkStroke[]; changed: boolean }
   | { kind: 'lasso'; id: number; poly: Pt[] }
@@ -252,8 +252,9 @@ export function InkSurface({
     /** where the pen will be when the frame is on the screen, as the system foresees it. Only shown, never kept: the next
      *  event draws it anew */
     const comingPts = (e: PointerEvent) => {
-      const list = e.getPredictedEvents?.() ?? [];
-      return list.filter((q) => q.timeStamp - e.timeStamp <= PREDICT_MS).map(pc);
+      if (g?.kind !== 'draw') return [];
+      const next = (e.getPredictedEvents?.() ?? []).filter((q) => q.timeStamp - e.timeStamp <= PREDICT_MS).map(pc);
+      return aheadOf(g.trail, next, g.stroke.width, props.current.ratio);
     };
     const commit = (next: InkStroke[], added?: InkStroke, removed?: number[]) => {
       const p = props.current;
@@ -431,7 +432,7 @@ export function InkSurface({
         pt[2] = press.next(pt[2]).p;
         const first = stab.push(pt[0], pt[1], pt[2], e.timeStamp);
         const stroke: InkStroke = { tool: tl, color: p.color, width: baseWidth(tl, pen, p.size), pts: [first], ...(pen ? { pen } : {}), t: Date.now() };
-        g = { kind: 'draw', id: e.pointerId, stroke, stab, press, last: pt, anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
+        g = { kind: 'draw', id: e.pointerId, stroke, stab, press, last: pt, trail: [[pt[0], pt[1], e.timeStamp]], anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
         show(stroke);
         if (p.opts.holdToShape && tl === 'pen') {
           window.clearTimeout(holdTimer);
@@ -525,6 +526,8 @@ export function InkSurface({
           g.stab.pressure(at.p);
         }
         g.last = raw;
+        g.trail.push([raw[0], raw[1], ev.timeStamp]);
+        if (g.trail.length > 12) g.trail.shift();
         const q = g.stab.push(raw[0], raw[1], raw[2], ev.timeStamp);
         const last = s.pts[s.pts.length - 1];
         if (Math.hypot(q[0] - last[0], (q[1] - last[1]) * p.ratio) < 0.0006) continue;

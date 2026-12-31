@@ -65,7 +65,7 @@ function fakePage(w: number, h: number) {
   vi.stubGlobal('document', { createElement: el });
   vi.stubGlobal('window', { devicePixelRatio: 2, addEventListener() {}, removeEventListener() {}, clearTimeout() {}, setTimeout: () => 0 });
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-  vi.stubGlobal('Path2D', class {});
+  vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
   vi.stubGlobal('DOMRect', class { left = 0; top = 0; right = w; bottom = h; });
   vi.stubGlobal('innerWidth', w);
   vi.stubGlobal('innerHeight', h);

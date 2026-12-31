@@ -17,6 +17,8 @@ export interface InkPath {
   opacity: number;
   blend?: 'multiply';
   cap?: 'round' | 'butt';
+  /** the centre line as straight pieces: canvases fill it (`fillLine`) instead of having `d` stroked */
+  line?: number[][];
   /** the pencil's paper grain (screen only: an SVG filter, `#ink-grain`) */
   grain?: boolean;
 }
@@ -55,29 +57,131 @@ function penOptions(s: InkStroke, size: number, simulate: boolean): StrokeOption
 /**
  * The ballpoint's input, calmed: points closer than a third of the line width are dropped (240 Hz Pencil samples are
  * denser than the line is wide, which makes the outline zigzag), pressure is averaged over a few samples and the
- * centre line gets one light smoothing pass. The first and last points stay.
+ * centre line is smoothed without getting smaller (`eased`). The first and last points stay.
  */
 export function steadyPts(pts: number[][], size: number): number[][] {
   if (pts.length < 3) return pts;
   const min = size * 0.33;
   const kept: number[][] = [pts[0]];
+  let from = 0;
   for (let i = 1; i < pts.length - 1; i++) {
     const l = kept[kept.length - 1];
-    if (Math.hypot(pts[i][0] - l[0], pts[i][1] - l[1]) >= min) kept.push(pts[i]);
+    if (Math.hypot(pts[i][0] - l[0], pts[i][1] - l[1]) < min) continue;
+    // where the pen turned around in between: that point is the tip of a letter, it stays
+    const dx = pts[i][0] - l[0], dy = pts[i][1] - l[1], d = Math.hypot(dx, dy) || 1;
+    let far = size * 0.15, tip = 0;
+    for (let j = from + 1; j < i; j++) {
+      const x = pts[j][0] - l[0], y = pts[j][1] - l[1];
+      const along = (x * dx + y * dy) / d;
+      const off = Math.hypot(along < 0 ? along : along > d ? along - d : 0, (x * dy - y * dx) / d);
+      if (off > far) (far = off), (tip = j);
+    }
+    if (tip) kept.push(pts[tip]);
+    kept.push(pts[i]);
+    from = i;
   }
   const last = pts[pts.length - 1];
   const l = kept[kept.length - 1];
   if (kept.length > 1 && Math.hypot(last[0] - l[0], last[1] - l[1]) < min * 0.5) kept[kept.length - 1] = last;
   else kept.push(last);
   const n = kept.length;
-  return kept.map((q, i) => {
+  let calm = kept;
+  for (const by of [0.5, -0.53, 0.5, -0.53]) calm = calm.map((_, i) => eased(calm, i, by));
+  return kept.map((_, i) => {
     let ps = 0, c = 0;
     for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) (ps += kept[j][2] ?? 0.5), c++;
-    const p = ps / c;
-    if (i === 0 || i === n - 1) return [q[0], q[1], p];
-    const a = kept[i - 1], b = kept[i + 1];
-    return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4, p];
+    return [calm[i][0], calm[i][1], ps / c];
   });
+}
+/** point `i` moved towards the line between its neighbours (by half), or away from it again. One after the other they take the
+ *  shake out of a line and leave its loops and tips as big as they were */
+function eased(l: number[][], i: number, by: number): number[] {
+  const q = l[i], a = l[i - 1], b = l[i + 1];
+  if (!a || !b) return [q[0], q[1]];
+  const da = Math.hypot(q[0] - a[0], q[1] - a[1]), db = Math.hypot(q[0] - b[0], q[1] - b[1]);
+  const t = da / (da + db || 1);
+  return [q[0] + (a[0] + (b[0] - a[0]) * t - q[0]) * by, q[1] + (a[1] + (b[1] - a[1]) * t - q[1]) * by];
+}
+
+/** a smooth curve along the points, through the middle of each piece, as [control, control, end]. The next point only changes
+ *  its last piece, and it never swings out beside a turn */
+function curveAlong(p: number[][]): number[][][] {
+  const mid = (u: number[], v: number[], t: number) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+  const n = p.length;
+  if (n < 3) return [[mid(p[0], p[1], 1 / 3), mid(p[0], p[1], 2 / 3), p[1]]];
+  const out: number[][][] = [];
+  let a = p[0];
+  for (let i = 1; i < n - 1; i++) {
+    const e = i === n - 2 ? p[n - 1] : mid(p[i], p[i + 1], 0.5);
+    out.push([mid(a, p[i], 2 / 3), mid(e, p[i], 2 / 3), e]);
+    a = e;
+  }
+  return out;
+}
+/** the curve as straight pieces, at most 0.03 units beside it (a fifth of a pixel on a page zoomed to 400 %) */
+function piecesOf(start: number[], curve: number[][][]): number[][] {
+  const out = [[start[0], start[1]]];
+  let a = start;
+  for (const [c, e, b] of curve) {
+    const bend = Math.max(Math.hypot(a[0] - 2 * c[0] + e[0], a[1] - 2 * c[1] + e[1]), Math.hypot(c[0] - 2 * e[0] + b[0], c[1] - 2 * e[1] + b[1]));
+    const n = Math.min(24, Math.max(1, Math.ceil(Math.sqrt((bend * 0.75) / 0.03))));
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, u = 1 - t;
+      out.push([0, 1].map((k) => u * u * u * a[k] + 3 * u * u * t * c[k] + 3 * u * t * t * e[k] + t * t * t * b[k]));
+    }
+    a = b;
+  }
+  return out;
+}
+
+/**
+ * The outline of a line of even width with round ends, to fill. Canvases take it instead of `ctx.stroke`: where two pieces go on
+ * almost straight, the iPad's now and then lays the round joint the wrong way, and a half disc is missing from the line.
+ * Once around, the same way all along: where the line bends tighter than it is wide the inside goes over the bend's own point,
+ * so no part of it can cancel another.
+ */
+export function fillLine(c: Pick<Path2D, 'moveTo' | 'lineTo' | 'closePath'>, line: number[][], r: number) {
+  const pts: number[][] = [line[0]];
+  for (const q of line) {
+    const l = pts[pts.length - 1];
+    if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 0.004) pts.push(q);
+  }
+  // the right side as it is walked, the left one backwards after it
+  const right: number[] = [], left: number[] = [];
+  const arc = (to: number[], q: number[], from: number, wide: number) => {
+    const n = Math.max(1, Math.ceil(Math.abs(wide) / 0.16));
+    for (let k = 0; k <= n; k++) to.push(q[0] + Math.cos(from + (wide * k) / n) * r, q[1] + Math.sin(from + (wide * k) / n) * r);
+  };
+  const H = Math.PI / 2;
+  const last = pts.length - 1;
+  const at = (i: number) => Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+  const far = (i: number) => Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+  if (!last) arc(right, pts[0], 0, 2 * Math.PI);
+  else {
+    let was = at(0), d0 = far(0);
+    arc(right, pts[0], was + H, Math.PI);
+    for (let i = 1; i < last; i++) {
+      const q = pts[i];
+      const now = at(i), d1 = far(i);
+      let turn = now - was;
+      if (turn > Math.PI) turn -= 2 * Math.PI;
+      else if (turn < -Math.PI) turn += 2 * Math.PI;
+      const [out, inn, side] = turn > 0 ? [right, left, -H] : [left, right, H];
+      if (Math.abs(turn) < 0.12) out.push(q[0] + Math.cos(was + turn / 2 + side) * r, q[1] + Math.sin(was + turn / 2 + side) * r);
+      else arc(out, q, was + side, turn);
+      const t = Math.abs(turn / 2);
+      if (t < 1 && Math.min(d0, d1) > 2 * r * Math.tan(t)) {
+        const m = r / Math.cos(t);
+        inn.push(q[0] + Math.cos(was + turn / 2 - side) * m, q[1] + Math.sin(was + turn / 2 - side) * m);
+      } else inn.push(q[0] + Math.cos(was - side) * r, q[1] + Math.sin(was - side) * r, q[0], q[1], q[0] + Math.cos(now - side) * r, q[1] + Math.sin(now - side) * r);
+      (was = now), (d0 = d1);
+    }
+    arc(right, pts[last], was - H, Math.PI);
+  }
+  c.moveTo(right[0], right[1]);
+  for (let i = 2; i < right.length; i += 2) c.lineTo(right[i], right[i + 1]);
+  for (let i = left.length - 2; i >= 0; i -= 2) c.lineTo(left[i], left[i + 1]);
+  c.closePath();
 }
 
 /** a dot (a tap, or a stroke no longer than it is wide): a round one, a little bigger than the line is wide. Only once the pen has lifted */
@@ -172,9 +276,10 @@ function evenLine(s: InkStroke, pts: number[][], live: boolean, k: number): InkP
   if (!live && dotOutline(pts, size, pen)) return null;
   let line = steadyPts(pts, size);
   const p = pts.reduce((a, q) => a + q[2], 0) / pts.length;
-  line = line.map((q, i) => (i === 0 || i === line.length - 1 ? q : [(line[i - 1][0] + 2 * q[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * q[1] + line[i + 1][1]) / 4]));
   if (line.length === 1) line = [line[0], [line[0][0] + 0.02, line[0][1]]];
-  return { d: linePath(line, true, false, k), mode: 'stroke', color: s.color, width: +(evenRadius(pen, size, p) * 2).toFixed(3), opacity: 1, cap: 'round' };
+  const curve = curveAlong(line);
+  const at = (q: number[]) => `${fmt(q[0], k)} ${fmt(q[1], k)}`;
+  return { d: `M${at(line[0])}${curve.map((q) => `C${q.map(at).join(' ')}`).join('')}`, line: piecesOf(line[0], curve), mode: 'stroke', color: s.color, width: +(evenRadius(pen, size, p) * 2).toFixed(3), opacity: 1, cap: 'round' };
 }
 
 /** the outline of a pen stroke in the viewBox. While it is drawn it already ends exactly where the finished one will, so
@@ -206,10 +311,11 @@ export function paintLive(ctx: CanvasRenderingContext2D, s: InkStroke, ratio: nu
   ctx.lineJoin = 'round';
   if (s.tool === 'marker' || s.shape || isEven(s.pen)) {
     for (const p of inkPaths(s, ratio, live)) {
-      const path = new Path2D(p.d);
+      const path = new Path2D(p.line ? undefined : p.d);
+      if (p.line) fillLine(path, p.line, (p.width ?? 1) / 2);
       // the canvas as a whole is see-through for the highlighter
       ctx.globalAlpha = p.blend ? 1 : p.opacity;
-      if (p.mode === 'fill') (ctx.fillStyle = color(p.color)), ctx.fill(path);
+      if (p.mode === 'fill' || p.line) (ctx.fillStyle = color(p.color)), ctx.fill(path);
       else {
         ctx.strokeStyle = color(p.color, p.blend);
         ctx.lineWidth = p.width ?? 1;

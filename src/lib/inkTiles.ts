@@ -8,7 +8,7 @@
  * All pages share one painter (`run`): what is in view first, never while the pen writes, a few milliseconds per frame.
  */
 import type { InkStroke } from '../types';
-import { inkPaths, type InkPath } from './inkRender';
+import { fillLine, inkPaths, type InkPath } from './inkRender';
 import { boundsOf } from './inkGeom';
 import { grainPaint } from './liveInk';
 import { zooming } from './pinch';
@@ -59,7 +59,15 @@ export function joinBoxes(list: Box[]): Box[] {
 }
 
 const shapes = new WeakMap<InkPath, Path2D>();
-const shapeOf = (p: InkPath) => shapes.get(p) ?? (shapes.set(p, new Path2D(p.d)), shapes.get(p)!);
+const shapeOf = (p: InkPath) => {
+  let path = shapes.get(p);
+  if (!path) {
+    path = new Path2D(p.line ? undefined : p.d);
+    if (p.line) fillLine(path, p.line, (p.width ?? 1) / 2);
+    shapes.set(p, path);
+  }
+  return path;
+};
 
 type Shade = ((color: string) => string) | undefined;
 
@@ -69,7 +77,7 @@ function paint(c: CanvasRenderingContext2D, s: InkStroke, ratio: number, shade: 
     const ink = p.grain ? grainPaint(c, color) : color;
     c.globalAlpha = p.opacity;
     c.globalCompositeOperation = p.blend ?? 'source-over';
-    if (p.mode === 'fill') (c.fillStyle = ink), c.fill(shapeOf(p));
+    if (p.mode === 'fill' || p.line) (c.fillStyle = ink), c.fill(shapeOf(p));
     else {
       c.strokeStyle = ink;
       c.lineWidth = p.width ?? 1;

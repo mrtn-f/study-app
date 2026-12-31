@@ -474,6 +474,64 @@ export const toStrokePts = (pts: Pt[], ratio: number): P3[] => pts.map(([x, y]) 
 
 /* ------------------------------------------------------------------ live smoothing */
 
+/** the pen gets slower or turns: the last 12 ms or so against the 12 ms before */
+function slows(trail: P3[], ratio: number): boolean {
+  const n = trail.length;
+  const z = trail[n - 1];
+  let m = n - 2;
+  while (m > 1 && z[2] - trail[m][2] < 12) m--;
+  let o = m - 1;
+  while (o > 0 && trail[m][2] - trail[o][2] < 12) o--;
+  const v = (a: P3, b: P3): Pt => [(b[0] - a[0]) / Math.max(1, b[2] - a[2]), ((b[1] - a[1]) * ratio) / Math.max(1, b[2] - a[2])];
+  const v0 = v(trail[o], trail[m]), v1 = v(trail[m], z);
+  const s0 = Math.hypot(...v0), s1 = Math.hypot(...v1);
+  return !s0 || !s1 || s1 < s0 * 0.95 || v0[0] * v1[0] + v0[1] * v1[1] < s0 * s1 * 0.9;
+}
+
+/**
+ * The foreseen points that may be shown in front of the pen. Not where it slows down or turns: the system foresees it going
+ * straight on, the line would shoot past the tip of a letter and shrink back. `trail` = the last samples [x, y, time].
+ */
+export function aheadOf(trail: P3[], next: P3[], width: number, ratio: number): P3[] {
+  const n = trail.length;
+  if (n < 2 || !next.length) return [];
+  const z = trail[n - 1];
+  // a stroke that just began only gets faster
+  if (n >= 5 && slows(trail, ratio)) return [];
+  const out: P3[] = [];
+  for (const q of next) {
+    const far = Math.hypot(q[0] - z[0], (q[1] - z[1]) * ratio);
+    if (far > width) {
+      const k = width / far;
+      out.push([z[0] + (q[0] - z[0]) * k, z[1] + (q[1] - z[1]) * k, q[2]]);
+      break;
+    }
+    out.push(q);
+  }
+  return out;
+}
+
+/** sample `i` averaged with up to `reach` samples on both sides, as many on each. A turn stays where the pen made it */
+function calm(raw: P3[], i: number, reach: number): P3 {
+  const q = raw[i];
+  const n = Math.min(reach, i, raw.length - 1 - i);
+  if (!n) return [q[0], q[1], q[2]];
+  const a = raw[i - n], b = raw[i + n];
+  let x = q[0], y = q[1], p = q[2], w = 1;
+  for (let k = 1; k <= n; k++) {
+    const g = 1 - k / (n + 1);
+    for (const s of [raw[i - k], raw[i + k]]) (x += s[0] * g), (y += s[1] * g), (p += s[2] * g), (w += g);
+  }
+  const keep = turnKeep(q[0] - a[0], q[1] - a[1], b[0] - q[0], b[1] - q[1]);
+  return [x / w + (q[0] - x / w) * keep, y / w + (q[1] - y / w) * keep, p / w];
+}
+/** 0 where a line goes on (almost) straight, 1 where it turns sharply: what smoothing must leave alone there */
+function turnKeep(ax: number, ay: number, bx: number, by: number) {
+  const l = Math.hypot(ax, ay) * Math.hypot(bx, by);
+  if (!l) return 0;
+  return Math.max(0, Math.min(1, (0.65 - (ax * bx + ay * by) / l) / 0.5));
+}
+
 /**
  * The stabiliser behind "Smoothing" (like Procreate's StreamLine): the line follows the pen through a short
  * time-based spring, so shaky hands make calm lines. strength 0..1; tau up to 70 ms. On lift the line catches up
@@ -485,8 +543,22 @@ export class Stabilizer {
   private p = 0.5;
   private t = 0;
   private on = false;
-  constructor(private strength: number) {}
+  /** light smoothing: the samples as they came, and how many are smoothed for good */
+  private raw: P3[] = [];
+  private done = 0;
+  private reach: number;
+  /** up to a half, a point is smoothed with the samples around it, a few behind the pen: nothing lags, and what the line
+   *  showed stays (`calm`). Stronger smoothing trails behind the pen on purpose */
+  constructor(private strength: number) {
+    this.reach = strength > 0 && strength <= 0.5 ? Math.max(1, Math.round(strength * 12)) : 0;
+  }
   push(x: number, y: number, p: number, t: number): P3 {
+    if (this.reach) {
+      this.raw.push([x, y, p]);
+      this.on = true;
+      if (this.raw.length > this.reach + 1) this.done++;
+      return calm(this.raw, this.done, this.reach);
+    }
     if (!this.on || this.strength <= 0) {
       this.on = true;
       [this.x, this.y, this.p, this.t] = [x, y, p, t];
@@ -504,10 +576,12 @@ export class Stabilizer {
   /** the pressure so far was a guess: this is the first real one */
   pressure(p: number) {
     this.p = p;
+    for (const q of this.raw) q[2] = p;
   }
   /** points that bring the line from where it is to the pen's last position */
   finish(x: number, y: number, p: number): P3[] {
     if (!this.on || this.strength <= 0) return [];
+    if (this.reach) return this.raw.slice(this.done + 1).map((_, i) => calm(this.raw, this.done + 1 + i, this.reach));
     const out: P3[] = [];
     for (let i = 1; i <= 4; i++) {
       const t = i / 4;
