@@ -513,7 +513,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
 - **iPad / iPhone, an open document:** one row at the top: the window's tabs and the document's own buttons together (`ViewBar`, `BarSlot` in `components/ToolBox.tsx`; the slot is in `WindowManager.tsx`). What doesn't fit is
   folded into the box (`foldAway`, `ROW_DEFAULTS`, `FOLD_ORDER` in `lib/toolbox.ts`), a menu below the arrow that also holds "To review" (a dot on the arrow while a document is to be reviewed) and split / float. Arrangement: `toolbox.<kind>.row`. A notebook keeps one more row for its
-  pens; on the iPad that row also has its buttons. The iPhone shows one tab at a time, the others are a swipe away.
+  pens; on the iPad that row also has its buttons. On the iPhone the open tab is a button with the number of tabs; a tap lists them all, to open or close one (`TabPicker` in `WindowManager.tsx`; ⌘K "Show open tabs").
   **The keyboard lies over the app** (`resize: 'none'`, `native/keyboard.ts`): the pane that is typed in gets room at its end and scrolls until the caret is in sight, windows rise, small boxes are lifted. Menus ask `viewH()` (`lib/viewport.ts`) instead of `innerHeight`.
   **The iPhone's tab bar lies over the page** (`--dock-room` in mobile.css): only the end of what scrolls has room for it; reviews and quizzes keep their answers above it.
   **Scroll bar** (`components/DocScroll.tsx`, `lib/docScroll.ts`): slim, fades a second after scrolling, thicker and draggable when held, clear of bars and keyboard.

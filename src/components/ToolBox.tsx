@@ -38,8 +38,8 @@ export function ViewBar({ kind, items, lead, leadId, mark }: { kind: BarKind; it
   return createPortal(<ToolBar kind={kind} row mark={mark} items={[leadId && lead ? { id: leadId, node: lead } : null, ...items, { id: 'window', node: slot.window }]} />, slot.el);
 }
 
-/** the tabs keep at least this much of the row */
-const TABS_MIN = { phone: 116, tablet: 190 };
+/** the tabs keep at least this much of the row (a notebook on the iPhone less: + Page stays outside the box) */
+const TABS_MIN = { phone: 160, phoneNotebook: 116, tablet: 190 };
 const HOLD_MS = 280;
 const CLOSE_MS = 280;
 interface Drag {
@@ -91,8 +91,8 @@ export function ToolBar({ kind, items, row = false, mark = false }: { kind: BarK
     if (!b || !line || drag) return;
     for (const el of Array.from(b.querySelectorAll<HTMLElement>(':scope > [data-tbi]'))) widths.current.set(el.dataset.tbi!, el.offsetWidth + 2);
     const cs = getComputedStyle(line);
-    let room = line.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - TABS_MIN[document.documentElement.dataset.device === 'phone' ? 'phone' : 'tablet'];
-    for (const el of Array.from(line.children) as HTMLElement[]) if (el.offsetWidth && !el.matches('.wm-tablist') && !el.contains(b)) room -= el.offsetWidth + 6;
+    let room = line.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - TABS_MIN[document.documentElement.dataset.device !== 'phone' ? 'tablet' : kind === 'notebook' ? 'phoneNotebook' : 'phone'];
+    for (const el of Array.from(line.children) as HTMLElement[]) if (el.offsetWidth && !el.matches('.wm-tablist, .wm-pick') && !el.contains(b)) room -= el.offsetWidth + 6;
     room -= (box.current?.offsetWidth ?? 0) + 12;
     const next = foldAway(fits, (id) => widths.current.get(id) ?? 46, room);
     if (next.join() !== folded.join()) setFolded(next);

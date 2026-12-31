@@ -778,6 +778,15 @@ export const ACTIONS: Action[] = [
     when: (c) => c.nav.page === 'library' && !!fileTab(c),
     run: (c) => c.ws.back(fileTab(c)!),
   },
+  {
+    id: 'tabs-show',
+    title: 'Show open tabs',
+    hint: 'On the iPhone: every open file in one list, to switch or close (or tap the name at the top)',
+    icon: 'layers',
+    keywords: 'tabs open files switch list menu close',
+    when: (c) => c.nav.page === 'library' && !!document.querySelector('.wm-pick:not(:disabled)'),
+    run: () => void window.setTimeout(() => document.querySelector<HTMLElement>('.wm-pick')?.click(), 150),
+  },
   ...([-1, 1] as const).map((dir): Action => ({
     id: dir < 0 ? 'tab-move-left' : 'tab-move-right',
     title: dir < 0 ? 'Move tab left' : 'Move tab right',

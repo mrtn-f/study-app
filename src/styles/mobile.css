@@ -410,25 +410,89 @@
   height: 42px;
   color: var(--text);
 }
-/* one open file at a time, the others a swipe away */
-.shell.phone .wm-tab {
-  flex: 0 0 100%;
-  box-sizing: border-box;
+/* the open file; a tap lists all tabs (TabPicker in WindowManager.tsx) */
+.wm-pick {
+  flex: 1;
   min-width: 0;
-  max-width: none;
   height: 40px;
-  padding: 0 0 0 12px;
-  font-size: 15px;
-  scroll-snap-align: start;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  text-align: left;
+  color: var(--text);
+  background: var(--btn-bg);
 }
-
-.shell.phone .wm-tab-title {
+.wm-pick > svg {
+  flex: none;
+  transition: rotate 0.2s;
+}
+.wm-pick > svg:last-child {
+  color: var(--muted);
+}
+.wm-pick.open > svg:last-child {
+  rotate: 180deg;
+}
+.wm-pick .wm-tab-title {
   flex: 1;
   min-width: 0;
   max-width: none;
 }
-.shell.phone .wm-tablist {
-  scroll-snap-type: x mandatory;
+.wm-pick-n {
+  flex: none;
+  min-width: 20px;
+  padding: 1px 5px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.wm-pickmenu {
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wm-pickrow {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+}
+.wm-pickrow.on {
+  background: var(--accent-soft);
+}
+.wm-pickrow > button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 0 4px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  text-align: left;
+  color: var(--text);
+}
+.wm-pickrow > button:first-child > svg {
+  flex: none;
+  color: var(--muted);
+}
+.wm-pickrow > button:first-child > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-pick-x {
+  flex: none;
+  width: 44px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
 }
 .shell.phone .wm-tools .tb-btn {
   width: 40px;
@@ -455,6 +519,8 @@
 /* ------------------------------------------------------------------ menus: bigger rows, icon on the right (iOS) */
 :root[data-native] .fp-pop:has(> .ctx-menu) {
   width: 260px !important;
+}
+:root[data-native] .fp-pop:has(> :is(.ctx-menu, .wm-pickmenu)) {
   padding: 6px;
   border-radius: 18px;
   background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
