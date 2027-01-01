@@ -3,7 +3,9 @@
  *
  * Where a value comes from:
  *   - Daily limits (new cards / reviews per day) are budgets: a limit set on a level caps everything below it together.
- *     "All sets" (settings.newPerDay + settings.study) caps every set without a limit of its own; a superset with its
+ *     "All sets" (settings.newPerDay + settings.study, default 10 new cards) caps every set without a limit of its own,
+ *     but only in sessions opened over all sets (Review all, the quick selection): a set or superset opened on its
+ *     own with no limit on its path brings all its new cards. A superset with its
  *     own limit caps its sets together; a set with its own limit caps only itself. The nearest level with its own
  *     limit decides (higher or lower than the levels above): raising a set's limit gives it more cards even when
  *     "All sets" is used up, and what it studies no longer counts toward the levels above. Raising a limit after the
@@ -26,7 +28,7 @@ export type { StudyOptions };
 export type StudyKey = keyof StudyOptions;
 
 export const STUDY_DEFAULTS: Required<StudyOptions> = {
-  newPerDay: 20,
+  newPerDay: 10,
   reviewsPerDay: 0,
   newOrder: 'added',
   reviewOrder: 'due',
@@ -345,8 +347,11 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
   }
 
   const limitOf = (o: OptionsOwner, key: LimitKey) => limitToday(d, o, key, now);
+  // "All sets" only caps sessions over all sets; a set / superset opened on its own without a limit brings everything
+  const rootCaps = !scope || scope === 'sel';
   const take = (chain: OptionsOwner[], key: 'newPerDay' | 'reviewsPerDay', used: Map<string, number>) => {
     for (const o of chain) {
+      if (o === 'root' && !rootCaps) continue;
       const lim = limitOf(o, key);
       if (lim !== undefined && (used.get(o) ?? 0) >= lim) return false;
     }

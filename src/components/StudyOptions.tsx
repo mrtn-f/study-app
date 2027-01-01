@@ -174,15 +174,17 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
   /** a daily budget: shown with the nearest level above that limits it (a level's own limit replaces it) */
   const limitDesc = (key: 'newPerDay' | 'reviewsPerDay', what: string) => {
     const cap = parents.find((o) => {
+      if (o === 'root') return false; // All sets only caps Review all and the quick selection
       const v = ownOptions(data, o)[key];
       return typeof v === 'number' && (key === 'newPerDay' || v > 0);
     });
     const capV = cap ? (ownOptions(data, cap)[key] as number) : undefined;
     const base =
       owner === 'root'
-        ? `How many ${what} you get each day over all sets without a limit of their own.`
+        ? `How many ${what} Review all and the quick selection bring each day from sets without a limit of their own. A set or superset opened on its own without a limit brings all of them.`
         : `Caps this ${kind}${owner.startsWith('g:') ? ' and everything inside it together' : ''}, higher or lower than the levels above.`;
-    if (isRoot || !cap) return isRoot ? base : `${base} Empty = no own limit.`;
+    if (isRoot) return base;
+    if (!cap) return own[key] !== undefined ? base : `${base} Empty = no limit: all of them when you study it${key === 'newPerDay' ? ` (Review all still stops at All sets’ ${resolveOption(data, 'root', 'newPerDay').value})` : ''}.`;
     return own[key] !== undefined ? `${base} Replaces ${ownerTitle(data, cap)}’s ${capV} a day here.` : `${base} Empty = within ${ownerTitle(data, cap)}’s ${capV} a day.`;
   };
 

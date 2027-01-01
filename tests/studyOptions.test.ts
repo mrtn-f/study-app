@@ -49,9 +49,15 @@ describe('review options', () => {
 
   it('daily new-card limits are budgets on every level', () => {
     let { d, alg } = sample();
-    // root default 20 over all sets: sets take turns
+    // root default 10 over all sets: sets take turns
     let q = studyQueue(d, '', NOW);
-    expect(q).toHaveLength(20);
+    expect(q).toHaveLength(10);
+    expect(q.map((c) => c.id).slice(0, 3)).toEqual(['a1-0', 'a2-0', 't-0']);
+    // a set or superset opened on its own without a limit brings all its new cards
+    expect(studyQueue(d, 't', NOW)).toHaveLength(10);
+    expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(20);
+    d = setOptions(d, 'root', { newPerDay: 20 });
+    expect(studyQueue(d, '', NOW)).toHaveLength(20);
     // a superset with its own 4 caps its two sets together
     d = setOptions(d, `g:${alg}`, { newPerDay: 4 });
     q = studyQueue(d, '', NOW);
@@ -74,6 +80,7 @@ describe('review options', () => {
   it('raising a limit after the day\'s cards are done adds the difference', async () => {
     const { setTodayLimits } = await import('../src/lib/studyOptions');
     let { d } = sample();
+    d = setOptions(d, 'root', { newPerDay: 20 });
     d = { ...d, cards: [...d.cards, ...Array.from({ length: 60 }, (_, i) => fresh(`x-${i}`, 't', 100 + i))] };
     // 20 new cards of t learned today: All sets' 20 is used up
     const learned = d.cards.filter((c) => c.deckId === 't').slice(0, 20);
@@ -83,7 +90,8 @@ describe('review options', () => {
       reviews: learned.map((c, i) => ({ cardId: c.id, deckId: 't', at: studyDayStart(NOW) + 1000 + i, grade: 3 as const })),
       cards: d.cards.map((c) => (ids.has(c.id) ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)),
     };
-    expect(studyQueue(d, 't', NOW)).toHaveLength(0);
+    // t opened on its own has no limit: the other 50
+    expect(studyQueue(d, 't', NOW)).toHaveLength(50);
     expect(studyQueue(d, '', NOW)).toHaveLength(0);
     // 50 for today only → 30 more
     let e = setTodayLimits(d, 't', { newPerDay: 50 }, NOW);
@@ -101,7 +109,7 @@ describe('review options', () => {
 
   it('review limits, order, types and leeches', () => {
     let { d } = sample();
-    d = setOptions(d, 'root', { newPerDay: 0 });
+    d = setOptions(d, 't', { newPerDay: 0 });
     d = {
       ...d,
       cards: [...d.cards, due('old', 't', NOW - 5 * DAY, 2.5), due('hard', 't', NOW - DAY, 1.3), due('leech', 't', NOW - 2 * DAY, 2.5, 5), { ...fresh('gap', 't', 99, 'gap'), srs: { ...due('x', 't', NOW - DAY).srs } }],

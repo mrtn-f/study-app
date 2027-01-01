@@ -834,6 +834,6 @@ export const emptyDataset = (): Dataset => ({
   reviews: [],
   quizzes: [],
   quizSets: [],
-  settings: { design: 'dusk', ui: {}, newPerDay: 20 },
+  settings: { design: 'dusk', ui: {}, newPerDay: 10 },
   bin: [],
 });

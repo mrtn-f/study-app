@@ -713,7 +713,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   `DeckGroup.study`), dialog `components/StudyOptions.tsx` (`openStudyOptions(owner)`, owner `'root'` / `'g:<id>'` / set
   id; also holds the highlight style under "Card look"). Pure logic in `src/lib/studyOptions.ts`: options are inherited
   set → supersets → All sets → `STUDY_DEFAULTS`; `newPerDay` / `reviewsPerDay` are budgets capping everything below the
-  level that sets them; `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
+  level that sets them (All sets' `newPerDay`, default 10, only caps scopes `''` / `'sel'`; a set / superset opened on its own with no limit on its path brings all its new cards); `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
   `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
   `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.
 - **Making and editing sets** (`Workshop.tsx`, part of Flashcards since Dec 2026: nav page `workshop`, `sectionOf()` marks Cards,
