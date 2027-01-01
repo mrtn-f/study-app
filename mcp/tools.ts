@@ -17,7 +17,7 @@ import { folderPath, lastAttempt, openAttempt, quizDue, dueLabel, quizFromMarkdo
 import { uid } from '../src/lib/ids';
 import { linkLabel, linkTask, markForReview, markReviewed, toReview, unlinkTask } from '../src/lib/uniLinks';
 import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
-import { setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
+import { moveSidebar, setSidebar, sidebarIds } from '../src/lib/sidebarNotes';
 import { addLink, boardOf, boardPatch, CARD_COLORS, endLabel, LINK_COLORS, marksInOrder, membersOf, workspaceMarkdown } from '../src/lib/pdfWorkspace';
 import { DECK_COLORS } from '../src/lib/palette';
 import { placePinned, sortPinned } from '../src/lib/notes';
@@ -162,6 +162,8 @@ export interface PageChange {
   pin_position?: number;
   /** add to (true) / take off (false) the ⌘N sidebar */
   sidebar?: boolean;
+  /** place on the ⌘N sidebar, 1 = first (adds the note if needed), like dragging its number in the app */
+  sidebar_position?: number;
   /** one of TEMP_LABELS, or 'keep' to make it permanent */
   temporary?: string;
   collection?: string;
@@ -243,6 +245,11 @@ export function pageOrganize(d0: Dataset, a: PageChange, now = Date.now()): Out 
     const on = sidebarIds(d).includes(page.id);
     if (on !== a.sidebar) d = setSidebar(d, page.id, a.sidebar);
     done.push(a.sidebar ? 'on the ⌘N sidebar' : 'off the ⌘N sidebar');
+  }
+  if (a.sidebar_position !== undefined && a.sidebar !== false) {
+    if (!sidebarIds(d).includes(page.id)) d = setSidebar(d, page.id, true);
+    d = moveSidebar(d, page.id, a.sidebar_position - 1);
+    done.push(`number ${sidebarIds(d).indexOf(page.id) + 1} on the ⌘N sidebar`);
   }
   if (a.temporary !== undefined) {
     if (lc(a.temporary) === 'keep') {

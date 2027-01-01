@@ -257,7 +257,8 @@ note; add one only when the user asks (e.g. "put a line generator under my shopp
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here. It also
 lists the notes on the ⌘N sidebar (numbered notes kept beside the app, switched with a click; a quick note joins it as
 soon as it has text and leaves it when the user ticks it done); notes_organize with sidebar true / false adds a
-Notes-section note there or takes it off (taking a quick note off keeps it as an ordinary note).
+Notes-section note there or takes it off (taking a quick note off keeps it as an ordinary note); sidebar_position sets its
+number (the user can also drag the numbers into a new order).
 The app's look is three separate settings: the design (layout: A · Rail, B · Bold:
 one sidebar edge to edge that can collapse by itself, fat headlines, options for colour accents and moving metal, or C · Ribbed Glass: one sidebar that holds the pages and, below them, the files, notes, card sets or quizzes of the open page), the Home
 page (Panels, Big number or Day line; each design has its own, every design can use all three) and the colour theme (dark: Moon Garden and its Night version, Eclipse, Prism, Midnight, Pine, Bordeaux, Dusk, Amethyst, Ember, Ember Slate, Iris, Ribbed Glass, Espresso; light: Daylight, Sol Studio, Studio Grey, Lilac, Sage; Minimal follows the device; Moon Garden has a low contrast switch, Pine a light green one). study_overview shows both; the user
@@ -1101,13 +1102,14 @@ server.registerTool(
 server.registerTool(
   'notes_organize',
   {
-    description: `Organise a note in the Notes section (quick notes): rename, pin / unpin, add to / take off the ⌘N sidebar, set its place among the pinned notes, move to a collection (created if missing; "" takes it out), make it temporary (${TEMP_LABELS.join(', ')}: it goes to the Bin when the time is up) or "keep" it, or copy it into a Library folder.`,
+    description: `Organise a note in the Notes section (quick notes): rename, pin / unpin, add to / take off the ⌘N sidebar or set its number there, set its place among the pinned notes, move to a collection (created if missing; "" takes it out), make it temporary (${TEMP_LABELS.join(', ')}: it goes to the Bin when the time is up) or "keep" it, or copy it into a Library folder.`,
     inputSchema: {
       note: z.string().describe('Title or id of the note in the Notes section'),
       rename: z.string().optional(),
       pinned: z.boolean().optional(),
       pin_position: z.number().int().min(1).optional().describe('Place among the pinned notes, 1 = first (pins it if needed); only the order changes, not the collection'),
       sidebar: z.boolean().optional().describe('true = add it to the ⌘N sidebar (numbered notes beside the app), false = take it off'),
+      sidebar_position: z.number().int().min(1).optional().describe('Its number on the ⌘N sidebar, 1 = first (adds it if needed); the others move along, like dragging it in the app'),
       collection: z.string().optional().describe('Collection name; "" = no collection'),
       temporary: z.string().optional().describe(`One of ${TEMP_LABELS.map((l) => `"${l}"`).join(', ')}, or "keep"`),
       copy_to_library: z.string().optional().describe('Library folder path, name or id to copy it into ("" = Library top level); the copy is independent'),

@@ -54,6 +54,7 @@ import { DEMO } from '../demo';
 import { HOUR } from './spaces';
 import { newNote } from './notes';
 import { openQuickNote, pickSidebarNote, pinToSidebar } from '../components/notes/QuickNote';
+import { moveSidebar, sidebarIds } from './sidebarNotes';
 import { openCollectionList } from '../components/notes/Collections';
 import { openNoteExport } from '../components/notes/ExportDialog';
 import { openVersions } from '../components/Versions';
@@ -360,6 +361,34 @@ export const ACTIONS: Action[] = [
   },
   { id: 'new-page', title: 'New note', hint: 'Opens in Notes', icon: 'page', keywords: 'create write page document', run: (c) => addNote(c) },
   { id: 'sidebar-add', title: 'Add a note to the sidebar', hint: 'Search any note to keep in the ⌘N sidebar (numbered, switch with a click)', icon: 'pin', keywords: 'sidebar side window quick note pin add keep switch numbered', run: () => pickSidebarNote() },
+  {
+    id: 'sidebar-move-up',
+    title: 'Move this note up on the sidebar',
+    hint: 'One number up on the ⌘N sidebar (or drag its number there)',
+    icon: 'pin',
+    keywords: 'sidebar order reorder number earlier drag quick note',
+    when: (c) => sidebarIds(c.data).indexOf(openNoteId(c)) > 0,
+    run: (c) => {
+      const id = openNoteId(c)!;
+      c.update((d) => moveSidebar(d, id, sidebarIds(d).indexOf(id) - 1));
+    },
+  },
+  {
+    id: 'sidebar-move-down',
+    title: 'Move this note down on the sidebar',
+    hint: 'One number down on the ⌘N sidebar (or drag its number there)',
+    icon: 'pin',
+    keywords: 'sidebar order reorder number later drag quick note',
+    when: (c) => {
+      const l = sidebarIds(c.data);
+      const at = l.indexOf(openNoteId(c));
+      return at >= 0 && at < l.length - 1;
+    },
+    run: (c) => {
+      const id = openNoteId(c)!;
+      c.update((d) => moveSidebar(d, id, sidebarIds(d).indexOf(id) + 1));
+    },
+  },
   { id: 'sidebar-pin-this', title: 'Pin this note to the sidebar', hint: 'The note you have open joins the ⌘N sidebar', icon: 'pin', keywords: 'sidebar side window quick note pin add keep', when: (c) => !!openNoteId(c), run: (c) => pinToSidebar(openNoteId(c)) },
   { id: 'quick-note', title: 'Quick note', hint: 'A note in a window on the right; once you write in it, it joins the ⌘N sidebar (✓ = done, keeps it in Notes). With sidebar notes ⌘N toggles the sidebar; without, on Start and Notes it opens the New note box', icon: 'page', keywords: 'new note page side window scratch jot', keys: '⌘N', run: () => openQuickNote() },
   {

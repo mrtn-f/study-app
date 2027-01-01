@@ -98,21 +98,23 @@
   transition: width 0.22s cubic-bezier(.3,1.2,.5,1), right 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.2s; }
 .qn-tabs.beside { top: 60px; right: calc(min(440px, 100vw - 28px) + 22px); }
 .qn-tabs.edge { top: 50%; translate: 0 -50%; right: 0; border-radius: 14px 0 0 14px; width: 38px; padding: 6px 4px 6px 6px; opacity: 0.85; }
-.qn-tabs:hover { width: 220px; opacity: 1; }
+.qn-tabs:hover { opacity: 1; }
+/* widens only after a second of pointing (QuickNote.tsx `wide`), so a number can be clicked at once */
+.qn-tabs.wide { width: 220px; opacity: 1; }
 .qn-tab { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0; border-radius: 9px; color: var(--text); text-align: left; white-space: nowrap; min-width: 0; }
 .qn-tab:hover { background: var(--btn-hover); }
 .qn-tab-n, .qn-tab.add > svg { flex: none; width: 30px; height: 30px; box-sizing: border-box; display: grid; place-items: center; border-radius: 9px; border: 1.5px solid var(--line-strong); font-size: 12.5px; font-weight: 650; }
 .qn-tab.add > svg { padding: 7px; border-style: dashed; color: var(--muted); }
 .qn-tab.on .qn-tab-n, .qn-tab.add.on > svg { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .qn-tab-lab { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 550; opacity: 0; transition: opacity 0.15s; padding-right: 8px; }
-.qn-tabs:hover .qn-tab-lab { opacity: 1; }
+.qn-tabs.wide .qn-tab-lab { opacity: 1; }
 .qn.side { border-radius: 22px; }
 .qn-tab-row { position: relative; display: flex; align-items: center; min-width: 0; }
 .qn-tab-row .qn-tab { flex: 1; min-width: 0; }
 .qn-tab-x { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
   color: var(--muted); background: var(--btn-bg); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
-.qn-tabs:hover .qn-tab-row:hover .qn-tab-x { opacity: 1; pointer-events: auto; }
-.qn-tabs:hover .qn-tab-row:hover .qn-tab-lab { padding-right: 30px; }
+.qn-tabs.wide .qn-tab-row:hover .qn-tab-x { opacity: 1; pointer-events: auto; }
+.qn-tabs.wide .qn-tab-row:hover .qn-tab-lab { padding-right: 30px; }
 .qn-tab-x:hover { background: var(--bad-soft); color: var(--bad); }
 .qn-num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; border: 1.5px solid var(--accent); color: var(--accent);
   background: var(--accent-soft); font-size: 12px; font-weight: 700; }
@@ -132,7 +134,32 @@
 .ne-insert.icon { width: 32px; padding: 0; justify-content: center; }
 .qn .ne-insert.icon { padding: 0; }
 .qn-open { height: 32px; padding: 0 9px 0 12px; flex: none; }
-@media (prefers-reduced-motion: reduce) { .qn-tabs, .qn-tab-lab { transition: none; } }
+/* drag a number to a new place */
+.qn-tab-row { transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1); touch-action: none; }
+.qn-tab-row.dragging { transition: none; z-index: 2; cursor: grabbing; }
+.qn-tab-row.dragging .qn-tab { background: var(--panel-solid); box-shadow: 0 8px 22px -10px #000a, 0 0 0 1px var(--line-strong); }
+/* the circle that fills during the second before the list widens */
+.qn-hold { position: fixed; left: 0; top: 0; z-index: 9500; width: 24px; height: 24px; display: grid; place-items: center; pointer-events: none;
+  border-radius: 50%; background: var(--panel-solid); border: 1px solid var(--line); box-shadow: 0 4px 12px -4px #0008; animation: qnHoldIn 0.15s ease-out; }
+@keyframes qnHoldIn { from { opacity: 0; scale: 0.6; } }
+.qn-ring { width: 18px; height: 18px; rotate: -90deg; }
+.qn-hold .qn-ring circle { stroke: var(--accent); }
+.qn-ring circle { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; }
+.qn-ring.fill circle { stroke-dashoffset: 1; animation: qnFill 1s linear forwards; }
+@keyframes qnFill { to { stroke-dashoffset: 0; } }
+/* Undo pill at the bottom centre after × */
+.qn-undo-pill { position: fixed; left: 50%; bottom: 28px; translate: -50% 0; z-index: 9400; display: flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 18px 0 10px; border-radius: 999px; background: var(--panel-solid); color: var(--text); border: 1px solid var(--line);
+  font-size: 13.5px; font-weight: 600; box-shadow: var(--panel-shadow, 0 14px 40px -12px #0008); animation: qnPillIn 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.qn-undo-pill:hover { background: var(--btn-hover, var(--panel-solid)); }
+@keyframes qnPillIn { from { opacity: 0; translate: -50% 14px; } }
+.qn-undo-ico { position: relative; display: grid; place-items: center; width: 24px; height: 24px; color: var(--accent); }
+/* the arrow's shape makes a true centre look low: nudge it up a little */
+.qn-undo-ico > svg:first-child { translate: 0 -1px; }
+.qn-ring.drain { position: absolute; inset: 0; width: 100%; height: 100%; }
+.qn-ring.drain circle { stroke: var(--accent); stroke-width: 2.4; animation: qnDrain 4s linear forwards; }
+@keyframes qnDrain { to { stroke-dashoffset: 1; } }
+@media (prefers-reduced-motion: reduce) { .qn-tabs, .qn-tab-lab, .qn-tab-row { transition: none; } .qn-undo-pill, .qn-hold { animation: none; } }
 .qn-head { display: flex; align-items: center; gap: 6px; padding: 12px 12px 4px 16px; }
 .qn-k { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
 .qn-k kbd { font-size: 10.5px; }

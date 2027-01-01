@@ -616,9 +616,13 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   added with the header's search bar ("Add a note…", `SidebarSearch`, suggestions float over the note), the note menu or
   ⌘K "Add a note to the sidebar" (`pickSidebarNote`, focuses that search) / "Pin this note to the sidebar"
   (`pinToSidebar`); `ui['qn.pinned']`, pure helpers `src/lib/sidebarNotes.ts`, also used by the connector's
-  `notes_organize sidebar`. With pinned notes it is a sidebar with a numbered switcher (`.qn-tabs`: dashed + = a new
-  quick note, 1 … n, an × on hover takes that note off with Undo), ⌘N toggles it everywhere and shows `ui['qn.last']`;
-  tucked away the numbers sit at the screen edge and pointing at them opens it as a "peek" that tucks itself away when
+  `notes_organize sidebar` / `sidebar_position`. With pinned notes it is a sidebar with a numbered switcher (`.qn-tabs`: dashed + = a new
+  quick note, 1 … n). Pointing at the list widens it (names, ×) only after 1 s (`WIDEN_MS`) while a small circle top right of
+  the pointer fills (`.qn-hold`, portalled, follows the pointer), so a number can be clicked without widening; drag a number up / down to reorder
+  (`moveSidebar`, the rows make room while dragging; the click ending a drag doesn't switch). × takes that note off and
+  shows an "Attach again" pill (theme colours) at the bottom centre of the window for 4 s (`.qn-undo-pill`, `UNDO_MS`, ring runs out) that puts it back at the same number
+  (`setSidebar(…, at)`, a quick note stays a quick note). ⌘N toggles it everywhere and shows `ui['qn.last']`;
+  tucked away the numbers sit at the screen edge and pointing at them for 1 s opens it as a "peek" that tucks itself away when
   the pointer moves off. In the side window the format bar's Insert is a round + with Open left of it. `confirmNote` (`Confirm.tsx`) is the small
   confirmation dialog.
 - New note box: shows its ghost second line while closed, flows down a little on hover, all the way on click. ⌘N
