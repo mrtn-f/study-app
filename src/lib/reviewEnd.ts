@@ -61,7 +61,7 @@ export function setAside(d: Dataset, scope = ''): Card[] {
   const plan = isPlanScope(scope);
   const decks = scope && !plan ? decksInScope(d, scope) : d.decks;
   const limit = new Map(decks.map((k) => [k.id, effectiveOptions(d, k.id).leechLapses]));
-  return (plan ? planCards(d, scope) : d.cards).filter((c) => isLeech(c, limit.get(c.deckId) ?? 0)).sort((a, b) => b.srs.lapses - a.srs.lapses);
+  return (plan ? planCards(d, scope) : d.cards).filter((c) => !c.off && isLeech(c, limit.get(c.deckId) ?? 0)).sort((a, b) => b.srs.lapses - a.srs.lapses);
 }
 
 /** back into the reviews: only being forgotten that often again sets a card aside once more */
