@@ -1,20 +1,25 @@
 /**
  * Short explanations that type themselves out while the pointer rests on an option. Any element inside `root` with a
- * `data-hint` attribute gets one (the innermost wins, so a button inside a row can say more than the row). The bubble
- * is portalled to <body> and sits under the element's label; touch devices and keyboard users get nothing extra.
+ * `data-hint` attribute gets one (the innermost wins, so a button inside a row can say more than the row). The text
+ * appears in the row itself, on a line under the setting's name (`.so-label`), so the row and its section grow with
+ * it; a section header's hint goes under the header. Touch devices get nothing extra; reduced motion shows it at once.
  */
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 /** letters per second while typing */
 export const HINT_SPEED = 140;
 /** how long the pointer must rest before a hint starts */
 export const HINT_DELAY = 280;
 
-type Shown = { text: string; x: number; y: number; w: number; key: number };
+/** where a hint of this element is written: under the row's name, or under a section header */
+const hostOf = (el: Element): Element | null => {
+  const row = el.closest('.so-row');
+  if (row) return row.querySelector(':scope > .so-label') ?? row;
+  return el.closest('.so-group > header');
+};
 
 export function TypedHints({ root }: { root: HTMLElement | null }) {
-  const [shown, setShown] = useState<Shown | null>(null);
+  const [shown, setShown] = useState<{ text: string; box: HTMLElement } | null>(null);
   const [n, setN] = useState(0);
   const timer = useRef(0);
   const current = useRef<Element | null>(null);
@@ -34,33 +39,40 @@ export function TypedHints({ root }: { root: HTMLElement | null }) {
       current.current = el;
       setShown(null);
       const text = el?.getAttribute('data-hint')?.trim();
-      if (!el || !text) return;
+      const host = el && hostOf(el);
+      if (!el || !text || !host) return;
       timer.current = window.setTimeout(() => {
         if (current.current !== el || !el.isConnected) return;
-        // under the label (or the element itself when it has none), kept inside the window
-        const anchor = (el.querySelector(':scope > .so-label') ?? el).getBoundingClientRect();
-        const box = el.getBoundingClientRect();
-        const w = Math.min(320, window.innerWidth - 24);
-        const x = Math.max(12, Math.min(anchor.left, window.innerWidth - w - 12));
-        const below = box.bottom + 6;
-        const y = below + 60 > window.innerHeight ? box.top - 6 : below;
-        setShown({ text, x, y, w, key: Date.now() });
+        const box = document.createElement('span');
+        box.className = 'typed-hint';
+        box.setAttribute('role', 'note');
+        host.appendChild(box);
+        setShown({ text, box });
       }, HINT_DELAY);
     };
     const leave = () => hide();
-    const down = () => hide();
     root.addEventListener('pointerover', over);
     root.addEventListener('pointerleave', leave);
-    root.addEventListener('pointerdown', down);
-    root.addEventListener('scroll', down, true);
     return () => {
       hide();
       root.removeEventListener('pointerover', over);
       root.removeEventListener('pointerleave', leave);
-      root.removeEventListener('pointerdown', down);
-      root.removeEventListener('scroll', down, true);
     };
   }, [root]);
+
+  // the line goes away with the hint
+  useEffect(() => {
+    if (!shown) return;
+    const box = shown.box;
+    return () => {
+      // fold the line away instead of letting the rows below jump up
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return box.remove();
+      box.style.height = `${box.offsetHeight}px`;
+      void box.offsetHeight;
+      box.classList.add('out');
+      window.setTimeout(() => box.remove(), 180);
+    };
+  }, [shown]);
 
   // type the text out quickly; all at once with reduced motion
   useEffect(() => {
@@ -78,25 +90,16 @@ export function TypedHints({ root }: { root: HTMLElement | null }) {
     return () => cancelAnimationFrame(raf);
   }, [shown]);
 
-  if (!shown) return null;
-  const up = shown.y < (current.current?.getBoundingClientRect().top ?? 0);
-  const typing = n < shown.text.length;
-  return createPortal(
-    <div
-      key={shown.key}
-      className={`typed-hint ${up ? 'up' : ''} ${typing ? 'typing' : ''}`}
-      role="tooltip"
-      style={{ left: shown.x, top: shown.y, maxWidth: shown.w }}
-    >
-      {/* the full text holds the size, so the bubble doesn't grow line by line */}
-      <span className="th-full" aria-hidden>
-        {shown.text}
-      </span>
-      <span className="th-typed">
-        {shown.text.slice(0, n)}
-        <i className="th-caret" />
-      </span>
-    </div>,
-    document.body,
-  );
+  // written straight into the line (not through React), so the text stays while the line folds away
+  useEffect(() => {
+    if (!shown) return;
+    shown.box.textContent = shown.text.slice(0, n);
+    if (n < shown.text.length) {
+      const caret = document.createElement('i');
+      caret.className = 'th-caret';
+      shown.box.appendChild(caret);
+    }
+  }, [shown, n]);
+
+  return null;
 }

@@ -300,7 +300,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
               </p>
             )}
           </div>
-          <span className="so-today" data-hint="Cards to study today with these options">
+          <span className="so-today" title="Cards to study today with these options">
             <b>{queue.length}</b> today{freshToday ? ` · ${freshToday} new` : ''}
           </span>
           <button className="icon-btn" aria-label="Close" onClick={onClose}>
