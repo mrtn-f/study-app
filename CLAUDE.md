@@ -82,7 +82,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Cards page (due now, piles / list, active / inactive, search; look per design in `bold.css`, `ribbed.css`) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css` |
 | Folder wheel on the Cards page (supersets fan out on hover, automatic folders) | `components/CardWheel.tsx`, `folderTree` in `lib/supersets.ts`, `styles/wheel.css` |
 | Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
-| Quizzes page (wheel with recommendations, lecture shelf, mixes) | `src/pages/Quizzes.tsx`, `lib/quizPage.ts` (pure), `components/CardWheel.tsx`, `styles/quizzes.css`, `lib/demoQuizzes.ts` |
+| Quizzes page (wheel with recommendations, lecture shelf, mixes) | `src/pages/Quizzes.tsx`, `components/QuizSelection.tsx` (multi-select, rename / move / reset / delete), `lib/quizPage.ts` (pure), `components/CardWheel.tsx`, `styles/quizzes.css`, `lib/demoQuizzes.ts` |
 | Review / quiz sessions (column beside the card; quiz: still card with the explanation below, question strip, result) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx` (`Marks`), `CardView.tsx` (`useLargeWords`) |
 | End of a review, cards set aside | `components/ReviewEnd.tsx`, `SetAside.tsx`, `lib/reviewEnd.ts` (pure), `styles/cards.css` |
 | Settings | `src/pages/Settings.tsx`, `src/lib/settingsIndex.ts`; open with `openSettings(c, id)` (commands.ts) |
@@ -140,6 +140,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
 | SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/fsrs.ts` (newer schedule + test on own ratings), `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
+| Card options (☰ in a review, ⇧@ out of rotation, next review date) | `components/CardMenu.tsx`, `lib/cardActions.ts` (pure, also connector), `components/AutoArea.tsx` (growing text boxes) |
 | Highlight sweep | `components/HighlightSweep.tsx` |
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |

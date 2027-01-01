@@ -31,6 +31,7 @@ import { cardStats, focusText, statsText } from '../src/lib/cardStats';
 import { focusStats } from '../src/lib/focus';
 import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
 import { compareSchedules, testText } from '../src/lib/fsrs';
+import { daysTo, resetCards, reviewIn, setCardsOff } from '../src/lib/cardActions';
 import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
 import { searchInside } from '../src/lib/searchInside';
 import { pickPassages, searchTerms } from '../src/lib/libraryAsk';
@@ -127,7 +128,7 @@ Review options (new cards per day, reviews per day, order, which side of questio
 aside cards forgotten too often, reading aloud and pinyin, timing, the schedule) live on the Flashcards page in the app, for all sets and for each superset and
 set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are
 budgets shared by everything below the level that sets them. A flashcard day starts at 3 am: cards due in days and the
-daily limits roll over then, not at midnight. library_search finds words inside notes, comments
+daily limits roll over then, not at midnight. flashcards_card takes single cards out of rotation, sets their next review or resets them. library_search finds words inside notes, comments
 and cards. flashcards_set_aside lists the cards left out of reviews and brings them back. Questions and quizzes asked for on
 the iPad or iPhone wait until MyStudy is open on the Mac; the app answers them by itself. In the app "Ask your library" (⌘K) answers a question from all documents with the places it came from; do the same
 with library_passages (and notes_read for more of a document) and name your sources.
@@ -139,7 +140,8 @@ Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
-questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
+questions, duplicate, reset results: ask first). In the app the same is in a quiz's right-click menu, and several
+quizzes can be selected (⌘-click, ⇧-click or Select) to mix, move, reset or delete them; supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library;
 notes_bulk does the same as selecting several notes in the app: move them to a collection, pin / unpin, move them to
@@ -368,7 +370,7 @@ server.registerTool(
       const withAudio = cs.filter((c) => soundsIn(c.front).length || soundsIn(c.back).length || soundsIn(c.explanation).length).length;
       const pictures = cs.filter((c) => c.hide).length;
       lines.push(
-        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''}${pictures ? ` (${pictures} picture cards)` : ''} · ${queueFor(d, k.id).length} due today` +
+        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''}${pictures ? ` (${pictures} picture cards)` : ''} · ${queueFor(d, k.id).length} due today${cs.some((c) => c.off) ? ` · ${cs.filter((c) => c.off).length} out of rotation (${cs.filter((c) => c.off).map((c) => c.id).join(', ')})` : ''}` +
           `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}${opts(k.id)}`,
       );
     }
@@ -892,6 +894,31 @@ server.registerTool(
 );
 
 server.registerTool(
+  'flashcards_card',
+  {
+    description:
+      'Single cards, as in the ☰ menu of a review: "deactivate" takes them out of rotation (kept in the set, never asked), "activate" puts them back, "review" sets the next review (days from today, or a date), "reset" makes them new again. Card ids come from library_search, flashcards_stats or flashcards_set_aside.',
+    inputSchema: {
+      cards: z.array(z.string()).min(1),
+      action: z.enum(['deactivate', 'activate', 'review', 'reset']),
+      days: z.number().int().min(0).optional().describe('review: due in this many days (0 = today)'),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('review: due on this day, instead of days'),
+    },
+  },
+  async ({ cards, action, days, date }) => {
+    const d = readData();
+    const ids = cards.filter((id) => d.cards.some((c) => c.id === id));
+    if (!ids.length) return text('No card with these ids.');
+    const n = date ? daysTo(date) : days;
+    if (action === 'review' && n === undefined) return text('Say when: days or date.');
+    update((x) => (action === 'review' ? reviewIn(x, ids, n!) : action === 'reset' ? resetCards(x, ids) : setCardsOff(x, ids, action === 'deactivate')));
+    const what = action === 'review' ? `due ${n ? `in ${n} days` : 'today'}` : action === 'reset' ? 'new again' : action === 'deactivate' ? 'out of rotation' : 'back in rotation';
+    const missing = cards.length - ids.length;
+    return text(`${ids.length} ${ids.length === 1 ? 'card is' : 'cards are'} ${what}.${missing ? ` ${missing} not found.` : ''}`);
+  },
+);
+
+server.registerTool(
   'library_search',
   {
     description:
@@ -1031,7 +1058,7 @@ server.registerTool(
 server.registerTool(
   'quiz_update',
   {
-    description: 'Change a quiz: rename it, set its description, file it under another Library folder, relink its documents, add questions or replace all questions (Card Markdown, see flashcards_format_guide). Its past scores are kept.',
+    description: 'Change a quiz: rename it, set its description, file it under another Library folder, relink its documents, add questions or replace all questions (Card Markdown, see flashcards_format_guide), duplicate it, or reset its results. Its past scores are kept unless reset_results.',
     inputSchema: {
       quiz: z.string().describe('Title or id'),
       rename: z.string().optional(),
@@ -1040,6 +1067,8 @@ server.registerTool(
       documents: z.array(z.string()).optional().describe('Titles or ids of the notes / PDFs it covers (replaces the list)'),
       add_questions: z.string().optional().describe('Card Markdown questions to append'),
       replace_questions: z.string().optional().describe('Card Markdown that replaces every question'),
+      duplicate: z.boolean().optional().describe('true = also make a copy of the quiz without its results'),
+      reset_results: z.boolean().optional().describe('true = delete every past attempt, so it counts as not taken yet. Ask the user first'),
     },
   },
   async (a) => {

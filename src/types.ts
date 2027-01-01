@@ -416,6 +416,8 @@ export interface Card {
   tags?: string[];
   srs: Srs;
   createdAt: number;
+  /** out of rotation: no review asks it until it is put back (lib/cardActions.ts) */
+  off?: boolean;
   /** set the first time the card was shown — highlights play their marker animation only before that */
   seenAt?: number;
   /** brought back after it was set aside: how often it had been forgotten by then (lib/reviewEnd.ts) */
