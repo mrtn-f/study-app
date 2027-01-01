@@ -12,6 +12,7 @@ import { FolderList, Popover } from '../FolderPicker';
 import { toast } from '../Toast';
 import { moveToLibrary, splitTitleLine } from '../../lib/notes';
 import { imageSrc, renderMarkdown } from '../../lib/markdown';
+import { embedsAsLinks } from '../../lib/embed';
 import { videosAsLinks } from '../../lib/video';
 import { htmlWithDataUrls, imageFiles } from '../../lib/clipboard';
 import { canShareFiles, fileBytes, shareBlob } from '../../lib/notebookExport';
@@ -20,7 +21,7 @@ import { Glyph } from './glyphs';
 
 /** the note as text for messages: title + its Markdown without pictures */
 export function shareText(item: Item): string {
-  const body = videosAsLinks(splitTitleLine(item.content ?? '', item.title, item.autoTitle).body)
+  const body = embedsAsLinks(videosAsLinks(splitTitleLine(item.content ?? '', item.title, item.autoTitle).body))
     .replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
     .replace(/==(?:\{\w+\})?([\s\S]*?)==/g, '$1')
     .replace(/\[\[[^\]|\n]*\|([^\]\n]+)\]\]/g, '$1')
@@ -55,6 +56,9 @@ export function printNote(page: HTMLElement | null, title: string, addTitle = fa
     .join('\n');
   const clone = page.cloneNode(true) as HTMLElement;
   if (addTitle) clone.prepend(Object.assign(document.createElement('h1'), { className: 'ne-print-title', textContent: title }));
+  // embedded documents print as their title cards
+  clone.querySelectorAll('.emb-layer').forEach((n) => n.remove());
+  clone.querySelectorAll('[data-emb-on]').forEach((n) => n.removeAttribute('data-emb-on'));
   clone.querySelectorAll('[contenteditable]').forEach((n) => n.removeAttribute('contenteditable'));
   // the title row of the editor (lib/titleRow.ts) prints as the title, also when it only shows the ghost title
   clone.querySelectorAll('input.ne-title, .ne-title-row, .rt-code-lang').forEach((n) => n.replaceWith(Object.assign(document.createElement(n.classList.contains('rt-code-lang') ? 'span' : 'h1'), { className: n.classList.contains('rt-code-lang') ? '' : 'ne-print-title', textContent: n.classList.contains('rt-code-lang') ? '' : title })));

@@ -24,7 +24,7 @@ import { MOD } from './Search';
 import { COMMENT_KEY, CommentGlyph } from './Comments';
 import { ClaudeMark } from './AskClaude';
 import { HeadingFolds } from './HeadingFolds';
-import { indentItems, nextBox, outdentItems, toggleList, unnest, type ListKind } from '../lib/editorLists';
+import { indentItems, nextBox, outdentItems, toggleList, unnest, type ListKind, plainAfterMark } from '../lib/editorLists';
 import { caretPlace, createHistory, patchHtml, revealCaret, scrollPaneOf, type EditorHistory } from '../lib/editorHistory';
 import { autocorrectOn, correctionFor } from '../lib/autocorrect';
 import { COMMIT, useUi } from '../store';
@@ -32,8 +32,10 @@ import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
+import { embedHtml, embedMd, embedOfElement, type Embed } from '../lib/embed';
 import { clipTooBig, parseVideo, timeHref, timeLabel, timeLink, tooBigText, videoHtml, videoOfElement, videoUrl, type Video } from '../lib/video';
 import { clipPoster, currentVideo, videoInfo } from '../lib/videoPlayer';
+import { EmbedLayer, EmbedPop } from './EmbedLayer';
 import { VideoLayer, VideoPop } from './VideoLayer';
 import { LinkCard, LinkPop, type LinkTo } from './LinkPop';
 import { linkText, parseWiki, placeOf, webAddress, wikiOf, type LinkPlace } from '../lib/links';
@@ -967,7 +969,7 @@ export function RichEditor({
   const linkTo = (a: HTMLAnchorElement): LinkTo => (a.classList.contains('wiki') ? { wiki: a.dataset.wiki ?? '' } : { url: a.getAttribute('href') ?? '' });
   const linkAt = (n: Node | null): HTMLAnchorElement | null => {
     const a = (n instanceof Element ? n : n?.parentElement)?.closest('a') as HTMLAnchorElement | null;
-    return a && inEditor(a) && !a.closest('.vid-block, .gallery') ? a : null;
+    return a && inEditor(a) && !a.closest('.vid-block, .emb-block, .gallery') ? a : null;
   };
   /** the window for a new link at the caret / around the selected words, or for the link there */
   const openLink = (a = linkAt(window.getSelection()?.anchorNode ?? null)) => {
@@ -1201,6 +1203,7 @@ export function RichEditor({
         },
       },
       { id: 'gallery', label: 'Gallery', hint: 'A grid of pictures with headers and captions', icon: '▦', group: 'Basic blocks', run: () => insertGallery() },
+      { id: 'embed', label: 'Document', hint: 'Show a PDF, note, notebook or picture inside this page', icon: '▤', keys: '![[', group: 'Basic blocks', run: () => openEmbed() },
       { id: 'video', label: 'Video', hint: 'A YouTube or Vimeo link, or a short clip', icon: '▶', group: 'Basic blocks', run: () => openVideo() },
       { id: 'mathi', label: 'Inline math', hint: 'A formula inside the line, or type $x^2$', icon: '√x', keys: `${MOD}⇧M`, group: 'Inline', run: () => openMath(false) },
       {
@@ -1528,6 +1531,7 @@ export function RichEditor({
     else if (c === 'gallery') insertGallery();
     else if (c === 'linegen') insertLineGen();
     else if (c === 'video') openVideo();
+    else if (c === 'embed') openEmbed();
     else if (c === 'mermaid') openDiagram();
     else if (c === 'video-time') insertTimestamp();
     else if (c === 'linegen-jump') {
@@ -1549,6 +1553,36 @@ export function RichEditor({
     const tpl = document.createElement('template');
     tpl.innerHTML = videoHtml(v, imageSrc, true);
     return tpl.content.firstElementChild as HTMLElement;
+  };
+  /* documents inside the text (lib/embed.ts, EmbedLayer.tsx shows them) */
+  const [embedPop, setEmbedPop] = useState<{ x: number; y: number } | null>(null);
+  const embedNode = (e: Embed): HTMLElement => {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = embedHtml(e, true);
+    return tpl.content.firstElementChild as HTMLElement;
+  };
+  const openEmbed = () => {
+    outOfTitle();
+    keepRange();
+    const r = caretRect();
+    setEmbedPop({ x: r?.left ?? 200, y: (r?.bottom ?? 200) + 8 });
+  };
+  const changeEmbed = (block: HTMLElement, next: Embed | null) => {
+    if (!ref.current?.contains(block)) return;
+    hist.current?.cut();
+    if (next) {
+      block.replaceWith(embedNode(next));
+      return save(true);
+    }
+    void confirmDialog({ title: 'Take this document out of the page?', body: 'The document itself stays where it is.', ok: 'Take out', danger: true }).then((yes) => {
+      const root = ref.current;
+      if (!yes || !root?.contains(block)) return;
+      const below = block.nextElementSibling as HTMLElement | null;
+      block.remove();
+      if (!root.childElementCount) root.innerHTML = '<p><br></p>';
+      else if (below) caretIn(below, true);
+      save(true);
+    });
   };
   const openVideo = () => {
     outOfTitle();
@@ -1775,7 +1809,7 @@ export function RichEditor({
     if (!root || !s?.rangeCount || !s.isCollapsed) return false;
     const r = s.getRangeAt(0);
     const back = e.key === 'Backspace';
-    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && (n as HTMLElement).matches('.gallery, .linegen, .vid-block, mermaid-diagram');
+    const isGal = (n: Node | null | undefined): n is HTMLElement => !!n && n.nodeType === 1 && (n as HTMLElement).matches('.gallery, .linegen, .vid-block, .emb-block, mermaid-diagram');
     let gal: HTMLElement | null = null;
     let line: HTMLElement | null = null;
     if (r.startContainer === root) {
@@ -1826,7 +1860,7 @@ export function RichEditor({
   };
   /** the caret on the line above (back) / below a gallery, made when there is none */
   const jumpPast = (gal: HTMLElement, back: boolean) => {
-    const textBlock = (el: Element | null): el is HTMLElement => !!el && !el.matches('.gallery, .linegen, .vid-block, mermaid-diagram') && el.getAttribute('contenteditable') !== 'false' && !el.classList.contains('math-block');
+    const textBlock = (el: Element | null): el is HTMLElement => !!el && !el.matches('.gallery, .linegen, .vid-block, .emb-block, mermaid-diagram') && el.getAttribute('contenteditable') !== 'false' && !el.classList.contains('math-block');
     let to = back ? gal.previousElementSibling : gal.nextElementSibling;
     if (!textBlock(to)) {
       const p = document.createElement('p');
@@ -1872,7 +1906,7 @@ export function RichEditor({
           rr.setEnd(r.endContainer, r.endOffset);
           return rr.intersectsNode(g) && !rr.collapsed;
         });
-      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery, .linegen, .vid-block, mermaid-diagram')).filter(hit);
+      const gals = Array.from(root.querySelectorAll<HTMLElement>('.gallery, .linegen, .vid-block, .emb-block, mermaid-diagram')).filter(hit);
       if (!gals.length) return;
       e.preventDefault();
       const back = !e.inputType.endsWith('Forward');
@@ -2188,6 +2222,8 @@ export function RichEditor({
         const rest = tail.extractContents();
         const nested = Array.from(rest.childNodes).filter((c) => c.nodeType === 1 && /^(UL|OL)$/.test((c as HTMLElement).tagName));
         nested.forEach((c) => rest.removeChild(c));
+        // Enter at the end of highlighted words: no empty highlight in the new to-do
+        rest.querySelectorAll('mark').forEach((m) => !m.textContent?.replace(/\u200b/g, '') && !m.querySelector('img, .math-atom') && m.remove());
         const li2 = document.createElement('li');
         const box = document.createElement('input');
         box.type = 'checkbox';
@@ -2378,6 +2414,7 @@ export function RichEditor({
       if (made || (s?.anchorNode === ref.current && !row.nextElementSibling)) caretInto(row);
     }
     const ev = e.nativeEvent as InputEvent;
+    if (ev.inputType === 'insertParagraph' || ev.inputType === 'insertLineBreak') hist.current?.amend(() => plainAfterMark(ref.current));
     if (ev.inputType === 'insertText' && !ev.isComposing) autocorrect();
     save();
     if (titleRowOf(window.getSelection()?.anchorNode ?? null)) return setSlash(null);
@@ -2405,7 +2442,7 @@ export function RichEditor({
     s?.addRange(r);
     save();
   };
-  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block') || n.matches('.gallery, .linegen, .vid-block, mermaid-diagram'));
+  const STUCK = (n: Element | null) => !!n && (/^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(n.tagName) || n.classList.contains('math-block') || n.matches('.gallery, .linegen, .vid-block, .emb-block, mermaid-diagram'));
   /** a click in the empty space below a code block (or math, table, divider, quote, gallery, line generator) continues
    *  with a text line there */
   const clickBelow = (e: { target: EventTarget | null; clientY: number }): boolean => {
@@ -2864,7 +2901,7 @@ export function RichEditor({
     const range = s.getRangeAt(0);
     const div = document.createElement('div');
     div.appendChild(range.cloneContents());
-    if (!div.querySelector('img, .gallery, .linegen, .vid-block, mermaid-diagram')) return;
+    if (!div.querySelector('img, .gallery, .linegen, .vid-block, .emb-block, mermaid-diagram')) return;
     // galleries go out as plain picture grids (headers, captions, pictures; not their buttons and switches), which
     // MyStudy reads back as galleries (galleryOfElement); line generators stay behind
     div.querySelectorAll<HTMLElement>('.gallery.g-edit').forEach((g) => {
@@ -2879,6 +2916,13 @@ export function RichEditor({
       const tpl = document.createElement('template');
       if (v) tpl.innerHTML = videoHtml(v, imageSrc, false);
       b.replaceWith(tpl.content);
+    });
+    // embedded documents: their title for other apps, their line in the plain text
+    div.querySelectorAll<HTMLElement>('.emb-block').forEach((b) => {
+      const e = embedOfElement(b);
+      const p = document.createElement('p');
+      p.textContent = e ? embedMd(e) : '';
+      b.replaceWith(p);
     });
     // diagrams as their source: a code block for other apps, its fence in the plain text (MyStudy draws it again)
     const plain = div.cloneNode(true) as HTMLElement;
@@ -3220,6 +3264,7 @@ export function RichEditor({
       />
       <HeadingFolds root={rootEl} id={foldId ?? ''} place={foldPlace} />
       <VideoLayer root={rootEl} />
+      <EmbedLayer root={rootEl} self={selfId} onChange={changeEmbed} />
       <LineGenDock root={rootEl} gens={gens} onJump={(g) => jumpToGen(g, 0.75)} />
       {codeTags.map((c, i) => (
         <button
@@ -3404,6 +3449,22 @@ export function RichEditor({
             if (b) videoToLink(b);
           }}
           onClose={() => setVideoPop(null)}
+        />
+      )}
+
+      {embedPop && (
+        <EmbedPop
+          at={popAt(Math.max(12, Math.min(embedPop.x, window.innerWidth - 342)), embedPop.y)}
+          places={pages}
+          self={selfId}
+          onPick={(e) => {
+            setEmbedPop(null);
+            placeBlock(embedNode(e));
+          }}
+          onClose={() => {
+            setEmbedPop(null);
+            if (savedRange.current) restoreRange();
+          }}
         />
       )}
 

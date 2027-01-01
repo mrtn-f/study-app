@@ -102,8 +102,8 @@
 
 /* ------------------------------------------------------------------ rich text editor */
 .rt-wrap { position: relative; }
-.note-rich > * { max-width: 760px; margin-left: auto; margin-right: auto; }
-.note-view.wide .note-rich > * { max-width: none; }
+.note-rich > * { max-width: var(--text-w, 760px); margin-left: auto; margin-right: auto; }
+.note-view.tw-wide .note-rich > * { max-width: none; }
 .rt { outline: none; min-height: 50vh; caret-color: var(--accent); padding-bottom: 30vh; }
 .rt:empty::before, .rt.rt-empty-body > p:only-child::before { content: attr(data-placeholder); color: var(--faint); pointer-events: none; }
 .rt.rt-empty-body > p:only-child::before { content: 'Write, or type “/” for blocks'; position: absolute; }

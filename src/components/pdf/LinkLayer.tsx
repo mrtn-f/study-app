@@ -69,6 +69,8 @@ interface Line {
   mid: [number, number];
   thread?: boolean;
   label?: string;
+  /** the card at one end is being dragged and this line stays with the faded card at its old place */
+  ghost?: boolean;
 }
 
 const PAD = 7;
@@ -124,10 +126,12 @@ export function LinkLayer({
     const wr = ws?.getBoundingClientRect();
     const { docId, homeId } = st.current;
 
-    const boxOf = (e: LinkEnd): Box | null => {
+    /** the one card being dragged on its own: a copy follows the pointer, the card itself waits at its place */
+    const solo = ws?.querySelector<HTMLElement>('[data-solo]') ?? null;
+    const boxOf = (e: LinkEnd, moving = false): Box | null => {
       if ('card' in e) {
         if (!ws || !wr) return null;
-        const el = ws.querySelector<HTMLElement>(`[data-x="${e.card}"]`) ?? ws.querySelector<HTMLElement>(`[data-holds~="${e.card}"]`);
+        const el = moving && solo?.dataset.solo === e.card ? solo : ws.querySelector<HTMLElement>(`[data-x="${e.card}"]`) ?? ws.querySelector<HTMLElement>(`[data-holds~="${e.card}"]`);
         if (!el) return null;
         const r = el.getBoundingClientRect();
         return { l: r.left, t: r.top, r: r.right, b: r.bottom, pane: wr, side: 'ws' };
@@ -184,13 +188,13 @@ export function LinkLayer({
         mid: [(a.x + 3 * c1[0] + 3 * c2[0] + b.x) / 8, (a.y + 3 * c1[1] + 3 * c2[1] + b.y) / 8],
       };
     };
-    return { o, wr, boxOf, attach, curve };
+    return { o, wr, boxOf, attach, curve, solo: solo?.dataset.solo };
   }, [root]);
 
   const compute = useCallback(() => {
     const geo = geometry();
     if (!geo) return;
-    const { boxOf, attach, curve } = geo;
+    const { boxOf, attach, curve, solo } = geo;
     const { links, threads, docId, homeId } = st.current;
     const out: Line[] = [];
     const line = (id: string, A: Box | null, B: Box | null, color: string, extra: Partial<Line> = {}) => {
@@ -202,9 +206,15 @@ export function LinkLayer({
       if (a.off && b.off && (same || extra.thread)) return;
       out.push({ id, color, a, b, ...curve(a, b, swing.current.get(id)), ...extra });
     };
-    for (const e of threads) if (e.page && e.rects?.[0]) line(`t-${e.id}`, boxOf({ card: e.id }), boxOf({ doc: e.doc, page: e.page, x: e.rects[0][0], y: e.rects[0][1] + e.rects[0][3] / 2, rects: e.rects }), e.color, { thread: true });
+    /** while its card is dragged a line is there twice: to the old place, and to the card in the hand */
+    const both = (id: string, a: LinkEnd, b: LinkEnd, color: string, extra: Partial<Line>) => {
+      const held = !!solo && (('card' in a && a.card === solo) || ('card' in b && b.card === solo));
+      line(id, boxOf(a), boxOf(b), color, held ? { ...extra, ghost: true } : extra);
+      if (held) line(`${id}~held`, boxOf(a, true), boxOf(b, true), color, extra);
+    };
+    for (const e of threads) if (e.page && e.rects?.[0]) both(`t-${e.id}`, { card: e.id }, { doc: e.doc, page: e.page, x: e.rects[0][0], y: e.rects[0][1] + e.rects[0][3] / 2, rects: e.rects }, e.color, { thread: true });
     const away = (e: LinkEnd) => !('card' in e) && (e.doc ?? homeId) !== docId;
-    for (const l of links) if (!(away(l.a) && away(l.b))) line(l.id, boxOf(l.a), boxOf(l.b), l.color, { label: l.label });
+    for (const l of links) if (!(away(l.a) && away(l.b))) both(l.id, l.a, l.b, l.color, { label: l.label });
     setLines((old) => (JSON.stringify(old) === JSON.stringify(out) ? old : out));
     for (const [id, t0] of swing.current) if (clock.current - t0 > 900) swing.current.delete(id);
     if (swing.current.size) again.current();
@@ -408,7 +418,7 @@ export function LinkLayer({
     <div className={`lnk-layer ${canPick ? 'pick' : ''}`}>
       <svg aria-hidden>
         {lines.map((l) => (
-          <g key={l.id} className={`lnk ${l.thread ? 'thread' : ''} ${selected === l.id ? 'on' : ''}`} style={{ ['--lc' as string]: l.color } as CSSProperties}>
+          <g key={l.id} className={`lnk ${l.thread ? 'thread' : ''} ${l.ghost ? 'ghost' : ''} ${selected === l.id ? 'on' : ''}`} style={{ ['--lc' as string]: l.color } as CSSProperties}>
             {!l.thread && <path className="hit" d={l.d} data-link={l.id} onClick={() => onSelect(selected === l.id ? null : l.id)} />}
             <path className="ln" d={l.d} />
             {[l.a, l.b].map((e, i) =>
@@ -441,7 +451,7 @@ export function LinkLayer({
         </g>
       </svg>
       {lines.map((l) => l.label && l.id !== selected && (
-        <button key={l.id} className="lnk-label" style={{ left: l.mid[0], top: l.mid[1], ['--lc' as string]: l.color } as CSSProperties} onClick={() => onSelect(l.id)}>
+        <button key={l.id} className={`lnk-label ${l.ghost ? 'ghost' : ''}`} style={{ left: l.mid[0], top: l.mid[1], ['--lc' as string]: l.color } as CSSProperties} onClick={() => onSelect(l.id)}>
           {l.label}
         </button>
       ))}

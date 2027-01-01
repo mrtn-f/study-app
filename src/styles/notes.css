@@ -19,9 +19,10 @@
 .ne-insert.on svg { transform: rotate(45deg); }
 .ne-insert svg { transition: transform 0.2s; }
 .ne-scroll { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
-.ne-page { position: relative; max-width: 780px; margin: 0 auto; padding: 18px 36px 0; }
+.ne { --page-d: 780px; }
+.ne-page { position: relative; max-width: var(--page-w, var(--page-d)); margin: 0 auto; padding: 18px 36px 0; }
 .ne-page { transition: max-width 0.25s ease; }
-.ne-wide .ne-page { max-width: none; }
+.tw-wide .ne-page { max-width: none; }
 .ne-widebtn { margin-right: 2px; }
 .ne-title, .ph-fresh-title, .cv-name input, .cs-new input { box-shadow: none !important; }
 .ne-title { width: 100%; border: 0; background: none; outline: none; color: var(--text); font: inherit; font-size: var(--note-title-size, 32px); font-weight: 650; letter-spacing: -0.02em; padding: 6px 0 10px; }
@@ -61,16 +62,17 @@
 .nf-bar button { height: 26px; padding: 0 9px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; }
 .nf-bar button:hover { background: var(--btn-hover); }
 
-/* insert + share tiles: big squares, a fine symbol and the name */
-.nt-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 2px; }
-.nt-grid.share { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.nt-tile { aspect-ratio: 1; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px;
-  background: var(--btn-bg); box-shadow: var(--btn-shadow); color: var(--text); transition: background 0.15s, transform 0.15s; text-align: center; }
-.nt-tile:hover { background: var(--btn-hover); transform: translateY(-2px); }
-.nt-tile svg { color: var(--accent); }
-:root[data-dark='false'] .nt-tile svg { color: var(--text); }
-.nt-tile span { font-size: 11.5px; font-weight: 600; line-height: 1.15; }
-.nt-tile small { font-size: 10px; color: var(--faint); line-height: 1; margin-top: -3px; }
+/* the Insert menu: the media as large buttons, the rest as rows */
+.ins { max-height: min(70vh, 620px); overflow-y: auto; }
+.ins-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-bottom: 8px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.ins-big { height: 72px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; background: var(--btn-bg); color: var(--text); font-size: 12.5px; font-weight: 600; transition: background 0.15s; }
+.ins-row { width: 100%; height: 34px; border-radius: 9px; padding: 0 10px; display: flex; align-items: center; gap: 11px; color: var(--text); font-size: 13.5px; text-align: left; transition: background 0.12s; }
+:is(.ins-big, .ins-row):hover, .ins-row:focus-visible { background: var(--btn-hover); }
+.ins-row svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
+.ins-row:hover svg { color: var(--text); }
+.ins-row small { margin-left: auto; font-size: 11.5px; color: var(--faint); }
+.ins-row small.key { font-family: var(--mono); letter-spacing: 0.06em; }
+
 
 /* confirm dialog + collection list window */
 .nc-back { position: fixed; inset: 0; z-index: 8000; background: #0006; display: grid; place-items: center; animation: ncFade 0.16s ease-out; backdrop-filter: blur(3px); }
