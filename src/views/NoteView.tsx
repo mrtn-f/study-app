@@ -17,6 +17,7 @@ import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { RichEditor } from '../components/RichEditor';
 import { HeadingFolds } from '../components/HeadingFolds';
+import { EmbedLayer } from '../components/EmbedLayer';
 import { VideoLayer } from '../components/VideoLayer';
 import { parseVideo, timeMd } from '../lib/video';
 import { currentVideo } from '../lib/videoPlayer';
@@ -378,6 +379,7 @@ export function NoteView({
                   else if (c === 'code-lang') return;
                   else if (c === 'gallery') typeInto(ta, s, en, `\n::: gallery m\n![Header](image url) Caption\n:::\n`, s + 17, s + 23);
                   else if (c === 'video') typeInto(ta, s, en, '\n![Video](YouTube or Vimeo link)\n', s + 10, s + 31);
+                  else if (c === 'embed') typeInto(ta, s, en, '\n![[Title of a document]]\n', s + 4, s + 23);
                   else if (c === 'video-time') typeTimestamp(ta);
                   else if (c === 'mermaid') typeInto(ta, en, en, `\n${diagramMd(EXAMPLES[0].src)}\n`, en + 12, en + 12 + EXAMPLES[0].src.length);
                   else if (c === 'linegen') typeInto(ta, en, en, '\n```linegen\n```\n', en + 16, en + 16);
@@ -416,7 +418,7 @@ export function NoteView({
             {leftOff && <Backlinks item={item} />}
           </div>
         )}
-        {showMap && <PageMinimap key={mode} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}
+        {showMap && <PageMinimap key={`map-${mode}`} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}
         {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
         {leftOff && <LeftOff item={item} pane={mapPane} mode={{ kind: 'text', root: loRoot }} active={active} landed={!!anchor} />}
       </div>
@@ -440,6 +442,7 @@ function ReadFolds({ id, children }: { id: string; children: React.ReactNode }) 
     <div className="hf-host" ref={setBox}>
       {children}
       <VideoLayer root={root} />
+      <EmbedLayer root={root} self={id} />
       <HeadingFolds root={root} id={id} />
     </div>
   );

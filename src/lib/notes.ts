@@ -14,6 +14,7 @@ import { uploadFile, fileUrl } from './api';
 import { DEMO } from '../demo';
 import { setImageResolver } from './markdown';
 import { stripLineGens } from './lineGen';
+import { embedsAsLinks } from './embed';
 import { stripDiagrams } from './mermaidMd';
 import { mathToText } from './texText';
 
@@ -74,7 +75,8 @@ export function splitPastedTitle(text: string): { first: string; rest: string } 
 /** text of a note for previews: no title line, no Markdown marks */
 export function snippet(md = '', title = '', len = 160, auto = false): string {
   return showEscapes(
-    hideEscapes(mathToText(stripDiagrams(stripLineGens(splitTitleLine(md, title, auto).body))))
+    hideEscapes(mathToText(embedsAsLinks(stripDiagrams(stripLineGens(splitTitleLine(md, title, auto).body)))))
+      .replace(/\[\[[^\]|\n]*\|([^\]\n]+)\]\]/g, '$1')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
       .replace(/&nbsp;/g, ' ')
       .replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ x]\]\s+)?/gm, '')

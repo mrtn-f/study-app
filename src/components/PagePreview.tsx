@@ -63,7 +63,7 @@ function NotePage({ item, w }: { item: Item; w: number }) {
   );
 }
 
-function PdfPage({ fileId, page, w, onRatio }: { fileId: string; page: number; w: number; onRatio?: (ratio: number) => void }) {
+export function PdfPage({ fileId, page, w, onRatio }: { fileId: string; page: number; w: number; onRatio?: (ratio: number) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<'wait' | 'ok' | 'fail'>('wait');
   // higher than the tile: its top shows; lower: it stands on the title below
@@ -97,7 +97,7 @@ function PdfPage({ fileId, page, w, onRatio }: { fileId: string; page: number; w
   return <canvas ref={ref} className={`pv-pdf ${state} ${tall ? 'tall' : ''}`} />;
 }
 
-function SheetPage({ sheet: s, w }: { sheet: Sheet; w: number }) {
+export function SheetPage({ sheet: s, w }: { sheet: Sheet; w: number }) {
   const h = w * s.ratio;
   return (
     <div className={`nb-sheet pv-sheet paper-${s.bg ? 'none' : s.template} ${s.dark ? 'dark' : ''}`} style={{ width: w, height: h, '--u': `${w / 1000}px` } as CSSProperties}>

@@ -103,6 +103,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Text width of a note / page (menu on the ↔ button) | `components/TextWidth.tsx`, `lib/textWidth.ts` (pure), `styles/textWidth.css` |
 | Gallery / pictures | `lib/gallery.ts`, `components/GalleryViewer.tsx`, `PictureMenu.tsx`, `lib/pictureData.ts` |
 | Videos (YouTube / Vimeo links, short own clips, timestamps) | `lib/video.ts` (pure: links, Markdown, block HTML, `MAX_CLIP_MB`), `lib/videoPlayer.ts` (players, titles, clip pictures), `components/VideoLayer.tsx` (players over the text, add / edit window), `styles/video.css`, `azure/functions/src/player.ts` (page around YouTube's player for iOS) |
+| Documents inside the text (`![[…]]`: window or card) | `lib/embed.ts` (pure: Markdown, block HTML, `sectionOf`), `components/EmbedLayer.tsx` (shows them over the text, `EmbedPop` picks one), `styles/embed.css` |
 | Mermaid diagrams | `lib/mermaidMd.ts` (pure: element, fence, examples), `lib/mermaid.ts` (draws, exports), `DiagramPop` in `RichEditor.tsx`, `styles/mermaid.css` |
 | Line generator | `lib/lineGen.ts`, `components/LineGenDock.tsx` |
 | Heading folds + locks | `components/HeadingFolds.tsx`, `lib/foldLocks.ts` |

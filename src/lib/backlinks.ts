@@ -77,7 +77,8 @@ const CLOSE = '\ue021';
 /** Markdown → the words only (the two signs around the link stay) */
 function plain(md: string): string {
   const escapes: string[] = [];
-  return mathToText(md)
+  // an embedded document counts as a link (lib/embed.ts)
+  return mathToText(md.replace(/^(\s*)!(?=\ue020|\[\[)/gm, '$1'))
     .replace(/\\([!-/:-@[-`{-~])/g, (_, c: string) => `\ue000${escapes.push(c) - 1}\ue001`)
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<\/?[a-zA-Z][^>\n]*>/g, '')
@@ -99,8 +100,8 @@ function plain(md: string): string {
 /** what a [[…]] reads as (as renderMarkdown writes it); an id without text shows the title */
 function labelOf(wiki: string, title = ''): string {
   const bar = wiki.indexOf('|');
-  if (bar >= 0 && wiki.slice(bar + 1).trim()) return wiki.slice(bar + 1).trim();
   const w = parseWiki(wiki);
+  if (bar >= 0 && w.text) return w.text;
   const note = w.id ? title : w.title;
   return note ? (w.section && !w.id ? `${note} › ${w.section}` : note) : (w.section ?? '');
 }

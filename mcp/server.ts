@@ -258,6 +258,10 @@ file in MyStudy ([[Slides.pdf#p12|text]] = page 12 of a PDF). Links made in the 
 working when either side is renamed: leave the part before | exactly as it is, the text may be changed. In the app: ⇧⌘K, or
 rest the mouse on a link to open, change or remove it. Links inside PDFs can be clicked as well.
 
+A document can also be shown inside a note or page: ![[id:<item id>#section|Title]] alone on its line (a window to scroll in; #p12 starts a
+PDF at page 12, a heading shows only that part), with |card at the end as a small card, or |520 for its height in px. ![[Title]] works
+too. Keep such lines as they are; add one only when the user asks for it.
+
 Uni tasks and review status: a document can be "to review" (it then shows in Up next). It can also be linked to a uni task of
 MyCalendar, the user's calendar app: it is to review while the task is active there; "Reviewed" in the app checks the task off (with
 several files on one task, once all are reviewed), and checking the task off in MyCalendar clears the status. Use uni_tasks to list the

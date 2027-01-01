@@ -1,7 +1,7 @@
 /*
  * The Notes editor: always editing (no Split). A slim format bar for the everyday things
  * (headings, bold, italic, underline, strike, lists, to-dos, highlight), and an Insert button top right that opens big
- * menu for the rest (pictures, videos and galleries on top, then by how often they are used).
+ * menu for the rest (pictures, videos and documents on top, then by how often they are used).
  * Pictures can be pasted or dropped, resized with their corner, or set free and moved anywhere; the drawing lies on
  * top of the page. Everything saves as you type.
  */
@@ -326,7 +326,7 @@ export function NoteEditor({
   const tiles: { id: string; label: string; glyph: string; hint?: string; run: () => void }[] = [
     { id: 'img', label: 'Picture', glyph: 'image', run: () => void pickImage().then((f) => f && inlineImage(f)) },
     { id: 'video', label: 'Video', glyph: 'video', run: () => api.current?.run('video') },
-    { id: 'gallery', label: 'Gallery', glyph: 'gallery', run: () => api.current?.run('gallery') },
+    { id: 'embed', label: 'Document', glyph: 'pdf', run: () => api.current?.run('embed') },
     { id: 'link', label: 'Link', glyph: 'link', hint: `${MOD}⇧K`, run: () => api.current?.run('page') },
     { id: 'todo', label: 'To-do list', glyph: 'todo', hint: '[]', run: () => api.current?.run('todo') },
     {
@@ -335,6 +335,7 @@ export function NoteEditor({
       glyph: 'table',
       run: () => api.current?.insertHtml('<table><tbody><tr><th>Column</th><th>Column</th></tr><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>'),
     },
+    { id: 'gallery', label: 'Gallery', glyph: 'gallery', run: () => api.current?.run('gallery') },
     { id: 'draw', label: 'Drawing', glyph: 'draw', hint: 'Pen & marker', run: () => setDrawing(true) },
     { id: 'hr', label: 'Divider', glyph: 'divider', hint: '---', run: () => api.current?.run('hr') },
     { id: 'quote', label: 'Quote', glyph: 'quote', hint: '>', run: () => api.current?.block('blockquote') },

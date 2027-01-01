@@ -85,7 +85,7 @@ interface Place {
   gap: number;
 }
 /** the line goes before or after these as a whole */
-const WHOLE = 'table, img, figure, picture, video, audio, iframe, canvas, svg, hr, .gallery, .vid-block, .math-block, .math-atom, mermaid-diagram, .linegen, .katex';
+const WHOLE = 'table, img, figure, picture, video, audio, iframe, canvas, svg, hr, .gallery, .vid-block, .emb-block, .math-block, .math-atom, mermaid-diagram, .linegen, .katex';
 const HEADING = /^H[1-6]$/;
 
 /** rows taken by words and pictures in `els`, as px from `from` in the pane's scroll content; only near `at` */

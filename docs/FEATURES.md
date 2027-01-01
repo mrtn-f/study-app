@@ -258,6 +258,16 @@ Backspace beside a video never deletes it. Exports show picture + link; Markdown
 in the iOS app the frame loads `/api/player` of the sync backend, which passes the player's messages on (needs `npm run azure:deploy` once and
 a connected device; otherwise the block says so and offers "Open in YouTube"). No overlay on the player and ≥ 200 px high: YouTube's rules.
 
+**Embedded documents** (`lib/embed.ts` pure, `components/EmbedLayer.tsx`): a PDF, note, page, notebook or picture shown inside the text of a note or
+page: `![[id:ITEM#section|Title|size]]` alone on its line. `section` = a heading (only that part shows) or `p12` (the PDF starts there);
+`size` = height in px or `card` (small card, a click opens it); without one it is 420 px, a short note as low as its text. `![[Title#Heading]]` by hand works too. Add: Insert → Document, `/document`, ⌘K;
+`EmbedPop` searches the documents (last opened first) or imports a file from the device into the Library. Like video players they stand in a
+layer over the blocks (`.emb-layer`), never in the editor's DOM; `data-emb-on` on the text gives the blocks their height. PDFs draw only the
+pages near the visible part (with marks and handwriting), notes are live. Header: Card, Open (a PDF opens on the page in view), × (asks;
+the document stays); the grip at the bottom changes the height. What an embedded note embeds itself shows as title cards, so nothing recurses. Without the
+layer (flashcards, previews, print, web page export) the block is its title as a link. It counts for "Linked from". Markdown exports write the
+title instead of the id (`linksByTitle`), text exports the title.
+
 ## PDF annotation (LiquidText-style)
 
 `views/PdfView.tsx` + `components/pdf/*`, pure logic `lib/pdfWorkspace.ts`, all styles in `styles/pdf.css` (theme variables only).
@@ -554,7 +564,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
   opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
 - A note is always editing (`NoteEditor.tsx`, no Split): format bar (H1–H3, B I U S, lists, to-do,
-  highlight) + **Insert** top right (menu: picture, video and gallery as large buttons (`INS_TOP`), then rows from most to least used: link, to-do, table, drawing,
+  highlight) + **Insert** top right (menu: picture, video and document as large buttons (`INS_TOP`), then rows from most to least used: link, to-do, table, gallery, drawing,
   divider, quote, free picture, code, math, inline math, diagram, line generator). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
   as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in

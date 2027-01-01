@@ -52,7 +52,7 @@ export function parseWiki(w: string): { id?: string; title: string; section?: st
   const hash = target.indexOf('#');
   const note = (hash < 0 ? target : target.slice(0, hash)).trim();
   const id = /^id:([\w-]+)$/.exec(note)?.[1];
-  return { id, title: id ? '' : note, section: hash < 0 ? undefined : target.slice(hash + 1).trim() || undefined, text: bar < 0 ? undefined : w.slice(bar + 1).trim() || undefined };
+  return { id, title: id ? '' : note, section: hash < 0 ? undefined : target.slice(hash + 1).trim() || undefined, text: bar < 0 ? undefined : w.slice(bar + 1).replace(/\|(?:card|\d{2,4})\s*$/, '').trim() || undefined };
 }
 
 export const linkPlaces = (items: Item[]): LinkPlace[] =>
@@ -114,13 +114,15 @@ export function placeOf(wiki: string, places: LinkPlace[], self?: string): { pla
 /** for Markdown that leaves the app: ids become titles, [[id:…#slug|Text]] → [[Title#Heading|Text]] */
 export function linksByTitle(md: string, items: Dataset['items']): string {
   if (!md.includes('[[id:')) return md;
-  return md.replace(/\[\[(id:[^\]\n]+)\]\]/g, (_all, w: string) => {
+  return md.replace(/(!?)\[\[(id:[^\]\n]+)\]\]/g, (_all, bang: string, w: string) => {
     const { id, section, text } = parseWiki(w);
     const it = items.find((i) => i.id === id);
     if (!it) return text ?? '';
     const head = section && it.kind === 'note' ? (headingsOf(it.content ?? '').find((h) => h.slug === section)?.text ?? section) : section;
     const name = linkText(it.title);
-    return `[[${name}${head ? `#${linkText(head)}` : ''}${text && text !== name ? `|${text}` : ''}]]`;
+    // an embedded document keeps its height (lib/embed.ts)
+    const size = bang ? (/\|(?:card|\d{2,4})\s*$/.exec(w)?.[0].trim() ?? '') : '';
+    return `${bang}[[${name}${head ? `#${linkText(head)}` : ''}${text && text !== name ? `|${text}` : ''}${size}]]`;
   });
 }
 
