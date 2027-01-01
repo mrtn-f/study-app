@@ -19,6 +19,7 @@ import {
   askForAll, createProject, dayName, daysBetween, DEFAULT_REVIEW_PROMPT, editProject, examOf, kindFor, looseDocs, MAKES, ownSessions, placeAll, plusDays, projectOf, startSessions, thisTerm, unasked, weekdayName,
   type CalendarCourse, type NewProject, type OwnDate,
 } from '../lib/projects';
+import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../lib/studyStyle';
 import { projectPlan } from '../lib/projectPlan';
 import { useCalendarExams } from './ExamDialog';
 import { useFolderRows } from './FolderPicker';
@@ -62,8 +63,15 @@ interface Form extends Omit<NewProject, 'catchUp' | 'courses' | 'own'> {
   examTitle: string;
   examDate: string;
 }
+/** the texts whose prompt can be changed, in the order of their slides */
+const PROMPTS = [
+  { make: 'review', key: 'reviewPrompt', text: DEFAULT_REVIEW_PROMPT, id: 'prompt', title: 'How should the reviews be written?', hint: 'This is what Claude is told for every lecture review. Change it as you like.', label: 'Prompt for the reviews' },
+  { make: 'cards', key: 'cardsPrompt', text: DEFAULT_CARDS_PROMPT, id: 'cards-prompt', title: 'How should the flashcards be?', hint: 'This is what Claude is told for every set. Change it as you like.', label: 'Prompt for the flashcards' },
+  { make: 'quiz', key: 'quizPrompt', text: DEFAULT_QUIZ_PROMPT, id: 'quiz-prompt', title: 'How should the quizzes be?', hint: 'This is what Claude is told for every quiz. It also sees what the flashcards ask.', label: 'Prompt for the quizzes' },
+] as const;
+
 const fromProject = (p: Project, x?: { title: string; date: string; eventId?: string }): Form => ({
-  title: p.title, color: p.color, folderId: p.folderId, courses: p.courses ?? [], own: [], make: p.make, auto: p.auto, reviewPrompt: p.reviewPrompt ?? '', about: p.about ?? '',
+  title: p.title, color: p.color, folderId: p.folderId, courses: p.courses ?? [], own: [], make: p.make, auto: p.auto, reviewPrompt: p.reviewPrompt ?? '', cardsPrompt: p.cardsPrompt ?? '', quizPrompt: p.quizPrompt ?? '', about: p.about ?? '',
   catchUp: p.catchUp?.until ?? '', restDays: p.restDays ?? [], examTitle: x?.title ?? '', examDate: x?.date ?? '', exam: x,
 });
 
@@ -72,7 +80,7 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
   const nav = useNav();
   const old = projectOf(data, id);
   const [f, setF] = useState<Form>(() =>
-    old ? fromProject(old, examOf(data, old)) : { title: '', color: DECK_COLORS[(data.projects?.length ?? 0) % DECK_COLORS.length], courses: [], own: [], make: ['review', 'cards', 'quiz'], auto: true, reviewPrompt: '', about: '', catchUp: '', restDays: [], examTitle: '', examDate: '' },
+    old ? fromProject(old, examOf(data, old)) : { title: '', color: DECK_COLORS[(data.projects?.length ?? 0) % DECK_COLORS.length], courses: [], own: [], make: ['review', 'cards', 'quiz'], auto: true, reviewPrompt: '', cardsPrompt: '', quizPrompt: '', about: '', catchUp: '', restDays: [], examTitle: '', examDate: '' },
   );
   const set = (p: Partial<Form>) => setF((v) => ({ ...v, ...p }));
   const [files, setFiles] = useState<File[]>([]);
@@ -92,9 +100,10 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
   const docs = files.length + loose.length;
   const slideDocs = files.filter((x) => kindFor(x.name) === 'lecture' && /\.(pdf|md|txt)$/i.test(x.name)).length + loose.filter((i) => i.kind !== 'notebook' && kindFor(i.title) === 'lecture').length;
 
+  const own = Object.fromEntries(PROMPTS.map(({ key, text }) => [key, f[key]?.trim() === text ? '' : f[key]]));
   const result = (): NewProject => ({
     title: f.title.trim(), color: f.color, folderId: f.folderId, courses: f.courses, calendar: cal?.courses, own: f.own, make: f.make, auto: f.auto,
-    reviewPrompt: f.reviewPrompt?.trim() === DEFAULT_REVIEW_PROMPT ? '' : f.reviewPrompt, about: f.about, restDays: f.restDays, catchUp: f.catchUp || undefined,
+    ...own, about: f.about, restDays: f.restDays, catchUp: f.catchUp || undefined,
     exam: f.examDate ? { title: f.examTitle.trim() || `${f.title.trim()} exam`, date: f.examDate, eventId: f.exam?.date === f.examDate ? f.exam.eventId : undefined } : undefined,
   });
 
@@ -217,22 +226,25 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
         </div>
       ),
     },
-    f.make.includes('review') && {
-      id: 'prompt',
-      title: 'How should the reviews be written?',
-      text: 'This is what Claude is told for every lecture review. Change it as you like.',
-      skip: () => set({ reviewPrompt: old?.reviewPrompt ?? '' }),
-      body: (
-        <div className="sl-field">
-          <textarea aria-label="Prompt for the reviews" value={f.reviewPrompt || DEFAULT_REVIEW_PROMPT} onChange={(e) => set({ reviewPrompt: e.target.value || ' ' })} />
-          {!!f.reviewPrompt?.trim() && f.reviewPrompt !== DEFAULT_REVIEW_PROMPT && (
-            <button type="button" className="btn sl-add" onClick={() => set({ reviewPrompt: '' })}>
-              Back to the default
-            </button>
-          )}
-        </div>
-      ),
-    },
+    // one slide for each text with a prompt of its own
+    ...PROMPTS.map(({ make, key, text, id: slide, title, hint, label }) =>
+      f.make.includes(make) && {
+        id: slide,
+        title,
+        text: hint,
+        skip: () => set({ [key]: old?.[key] ?? '' }),
+        body: (
+          <div className="sl-field">
+            <textarea aria-label={label} value={f[key] || text} onChange={(e) => set({ [key]: e.target.value || ' ' })} />
+            {!!f[key]?.trim() && f[key] !== text && (
+              <button type="button" className="btn sl-add" onClick={() => set({ [key]: '' })}>
+                Back to the default
+              </button>
+            )}
+          </div>
+        ),
+      },
+    ),
     f.make.length > 0 && {
       id: 'about',
       title: 'Anything Claude should know?',

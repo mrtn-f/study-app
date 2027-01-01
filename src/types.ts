@@ -637,6 +637,9 @@ export interface Project {
   auto: boolean;
   /** how the lecture reviews are written ('' or unset = DEFAULT_REVIEW_PROMPT) */
   reviewPrompt?: string;
+  /** how its flashcards and quizzes are made ('' or unset = lib/studyStyle.ts) */
+  cardsPrompt?: string;
+  quizPrompt?: string;
   /** what Claude should know about it (added to everything it writes) */
   about?: string;
   /** documents in its folder that were taken out of it by hand */
@@ -786,12 +789,14 @@ export interface ClaudeWish {
     language: string;
     extra: string;
     wanted?: string;
+    /** how the quiz is made (a project's prompt); unset = the default */
+    style?: string;
     context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; fileId?: string }[];
   };
   /** written for a project's lecture (lib/projects.ts) */
   project?: { id: string; sessionId: string; make: ProjectMake };
   /** flashcards to write from documents, as a set of their own */
-  cards?: { title: string; itemIds: string[]; extra: string; group: string };
+  cards?: { title: string; itemIds: string[]; extra: string; group: string; style?: string };
   /** a summary, exercises or a lecture review to write (Item.made) */
   write?: { kind: MadeKind; itemIds: string[]; title: string; language: string; extra: string; count?: number; replace?: string };
   /** a question about the whole library: `LibraryAsk.id` takes the answer */

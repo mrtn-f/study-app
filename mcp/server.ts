@@ -19,6 +19,7 @@ import { importParsed, parseCardCsv } from '../src/lib/importers';
 import { ankiSounds, ankiToParsed, layoutFor, readAnkiPackage, usedMedia, writeAnkiPackage } from '../src/lib/anki';
 import { planSoundRestore, soundsIn, withSounds } from '../src/lib/sounds';
 import { readDeps, writeDeps } from './anki';
+import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../src/lib/studyStyle';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
 import { backlinksOf } from '../src/lib/backlinks';
@@ -74,6 +75,15 @@ Flashcards and quizzes are written in MyStudy Card Markdown. Call flashcards_for
 quiz questions, and follow it exactly: "## Q:", "## MC:", "## GAP", "## TF:" headings, ==highlights== only in answers
 and explanations, {{gaps}}, $math$, "@source [[Note#Section]]" links to note sections.
 A "@quote" line under "@source" holds the words the user made the card from: keep it when you rewrite such a card.
+
+How the user wants flashcards and quizzes, always, unless they ask for something else or a study project has its own
+description (project_plan shows it). Flashcards:
+"${DEFAULT_CARDS_PROMPT}"
+Quizzes:
+"${DEFAULT_QUIZ_PROMPT}"
+Link both to the same lecture: pass the lecture's slides or its review as "source_note" of a set (with @source lines on the
+cards) and as the documents of the quiz. That puts them together on the lecture's page and in its study project. Look at the lecture's existing cards
+before writing its quiz.
 
 Gap texts are typed in by the user, so accept every fair way to write the answer: list variations with a slash,
 "{{20,000/twenty thousand}}", "{{billion/bn}}", "{{USA/United States}}" (the first one is shown as the solution; write
@@ -422,7 +432,7 @@ server.registerTool(
 server.registerTool(
   'flashcards_format_guide',
   { description: 'The MyStudy Card Markdown format (card types Q / MC / GAP / TF, ==highlights==, {{gaps}}, math, @source links to note sections, superset in the front matter), the language rule and the CSV alternative. Read this before writing flashcards or quiz questions.', inputSchema: {} },
-  async () => text(CARD_FORMAT_GUIDE),
+  async () => text(`${CARD_FORMAT_GUIDE}\n## What the user wants (a study project can have its own description: project_plan)\nFlashcards:\n${DEFAULT_CARDS_PROMPT}\n\nQuizzes:\n${DEFAULT_QUIZ_PROMPT}\n`),
 );
 
 server.registerTool(
@@ -970,7 +980,7 @@ server.registerTool(
   'quiz_create',
   {
     description:
-      'Create a quiz in MyStudy\'s Quizzes section, written in Card Markdown (mostly MC, some TF / GAP / Q, each with a "? explanation"). Link it to the documents it covers (notes / PDFs by title or id): it is filed under their Library folder and its questions can jump to the source with @source [[Note#Section]] or [[Script.pdf#p12]]. Read the documents first (notes_read) and write the questions in their language.',
+      'Create a quiz in MyStudy\'s Quizzes section, written in Card Markdown (each question with a "? explanation"). It applies what the flashcards teach: examples, practice, calculations (see "How the user wants flashcards and quizzes" and the project\'s own description). Link it to the documents it covers (notes / PDFs by title or id): it is filed under their Library folder and its questions can jump to the source with @source [[Note#Section]] or [[Script.pdf#p12]]. Read the documents first (notes_read) and write the questions in their language.',
     inputSchema: {
       quiz: z.string().describe('The questions in MyStudy Card Markdown (see flashcards_format_guide); "deck:" in the front matter = quiz title'),
       title: z.string().optional(),
@@ -1343,6 +1353,8 @@ server.registerTool(
       make: makeKinds.optional().describe('What is written for every lecture; replaces the present choice'),
       auto: z.boolean().optional().describe('Written by itself when a lecture gets its documents (default true)'),
       review_prompt: z.string().optional().describe('How lecture reviews are written; "" = the default'),
+      cards_prompt: z.string().optional().describe('How its flashcard sets are made; "" = the default'),
+      quiz_prompt: z.string().optional().describe('How its quizzes are made; "" = the default'),
       about: z.string().optional().describe('What Claude should know about the course'),
       catch_up_until: z.string().optional().describe('YYYY-MM-DD: spread everything open until this day; "" turns it off'),
       paused: z.boolean().optional(),

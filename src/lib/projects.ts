@@ -7,6 +7,7 @@
  * Writing goes through the queue the iPad uses too (Dataset.wishes), so it survives a restart and happens once, on the Mac.
  * What to do on which day: lib/projectPlan.ts. Pure (tests/projects.test.ts).
  */
+import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from './studyStyle';
 import type { ClaudeWish, Dataset, Exam, Item, Project, ProjectMake, ProjectSession, ProjectTask, UniLink, UniTaskRef } from '../types';
 import { startOfDay, todayKey, uid } from './ids';
 import { isRead, lectureCards, lectureOfDocs, lectureQuizzes, type Lecture } from './lectures';
@@ -292,8 +293,8 @@ export function askFor(d: Dataset, id: string, sessionId: string, makes?: Projec
   const extra = p.about?.trim() ? `About this course: ${p.about.trim()}` : '';
   const wish = (make: ProjectMake): ClaudeWish => {
     const base = { id: wishId(s.id, make), at: now, project: { id: p.id, sessionId: s.id, make } };
-    if (make === 'cards') return { ...base, cards: { title: `${p.title}: ${name}`, itemIds, extra, group: p.title.replace(/[/›>]/g, ' ') } };
-    if (make === 'quiz') return { ...base, quiz: { title: `${p.title}: ${name}`, itemIds, count: 10, language: '', extra, wanted: `${p.title}: ${name}` } };
+    if (make === 'cards') return { ...base, cards: { title: `${p.title}: ${name}`, itemIds, extra, style: p.cardsPrompt?.trim() || DEFAULT_CARDS_PROMPT, group: p.title.replace(/[/›>]/g, ' ') } };
+    if (make === 'quiz') return { ...base, quiz: { title: `${p.title}: ${name}`, itemIds, count: 10, language: '', extra, style: p.quizPrompt?.trim() || DEFAULT_QUIZ_PROMPT, wanted: `${p.title}: ${name}` } };
     const prompt = make === 'review' ? [p.reviewPrompt?.trim() || DEFAULT_REVIEW_PROMPT, extra].filter(Boolean).join('\n\n') : extra;
     return { ...base, write: { kind: make, itemIds, title: `${make === 'review' ? 'Review' : make === 'exercises' ? 'Exercises' : 'Summary'}: ${name}`, language: '', extra: prompt, count: 5 } };
   };
@@ -457,6 +458,8 @@ export interface NewProject {
   make: ProjectMake[];
   auto: boolean;
   reviewPrompt?: string;
+  cardsPrompt?: string;
+  quizPrompt?: string;
   about?: string;
   exam?: { title: string; date: string; eventId?: string };
   catchUp?: string;
@@ -479,6 +482,8 @@ export function createProject(d: Dataset, o: NewProject, now = Date.now(), id = 
     ...(o.courses?.length ? { courses: o.courses } : {}),
     sessions: startSessions(o, now),
     ...(o.reviewPrompt?.trim() ? { reviewPrompt: o.reviewPrompt.trim() } : {}),
+    ...(o.cardsPrompt?.trim() ? { cardsPrompt: o.cardsPrompt.trim() } : {}),
+    ...(o.quizPrompt?.trim() ? { quizPrompt: o.quizPrompt.trim() } : {}),
     ...(o.about?.trim() ? { about: o.about.trim() } : {}),
     ...(o.catchUp ? { catchUp: { until: o.catchUp, from: todayKey(new Date(now)) } } : {}),
     ...(o.restDays?.length ? { restDays: o.restDays } : {}),
@@ -493,7 +498,7 @@ export function editProject(d: Dataset, id: string, o: NewProject, now = Date.no
   const kept = p.sessions.filter((s) => !s.course || courses.some((c) => c.id === s.course) || s.itemIds?.length || s.tasks?.length || s.done);
   const next: Project = {
     ...p, title: o.title, color: o.color, make: o.make, auto: o.auto, courses: courses.length ? courses : undefined,
-    reviewPrompt: o.reviewPrompt?.trim() || undefined, about: o.about?.trim() || undefined, restDays: o.restDays?.length ? o.restDays : undefined,
+    reviewPrompt: o.reviewPrompt?.trim() || undefined, cardsPrompt: o.cardsPrompt?.trim() || undefined, quizPrompt: o.quizPrompt?.trim() || undefined, about: o.about?.trim() || undefined, restDays: o.restDays?.length ? o.restDays : undefined,
     catchUp: o.catchUp ? (p.catchUp?.until === o.catchUp ? p.catchUp : { until: o.catchUp, from: todayKey(new Date(now)) }) : undefined,
     sessions: [...kept, ...(o.own ?? []).flatMap(ownSessions)], updatedAt: now,
   };

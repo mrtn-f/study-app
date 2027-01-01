@@ -130,7 +130,7 @@ Works in questions, answers, options and explanations.
 
 ## Writing good cards
 
-- One fact per card. Pick the type that fits the fact instead of writing two cards about it.
+- One thing per card; the overview of a concept or algorithm (its steps) is one card. Pick the type that fits the fact instead of writing two cards about it.
 - GAP for definitions and formulas, MC for "which of these", TF for common misconceptions, Q for explanations.
 - Highlight only the 1–3 words that matter. Never highlight inside MC options, TF statements or gaps: it gives the answer away.
 - MC: 3–4 options, plausible distractors from the same topic.

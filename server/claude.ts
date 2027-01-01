@@ -12,6 +12,7 @@ import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../src/lib/studyStyle';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { SECRETS_FILE } from './paths';
 
@@ -180,7 +181,11 @@ export interface TailorRequest {
   pages?: boolean;
   language?: string;
   extra?: string;
+  /** how a set made from a lecture should be (a project's prompt): the text is material, never cards */
+  style?: string;
 }
+
+const described = (what: string, style: string) => `The student describes the ${what} they want like this:\n"""\n${style.trim().slice(0, 6000)}\n"""`;
 
 export function tailorPrompt(r: TailorRequest): { system: string; prompt: string } {
   const system = `You are the Deck Tailor inside MyStudy, a study app. You turn flashcard-like data into excellent flashcards
@@ -190,12 +195,13 @@ commentary, no code fences around the whole document.
 ${CARD_FORMAT_GUIDE}`;
   const asks: string[] = [];
   asks.push('Keep every fact of the input. Keep the language of the input' + (r.language ? ` (${r.language})` : '') + '.');
-  asks.push('Make ONE card per fact: pick the best card type for it instead of adding a second card about the same fact.');
+  if (r.style) asks.push(`Write a set of flashcards from this lecture. ${described('flashcards', r.style)}`, 'An overview card may have a list of steps as its answer. Never ask for the same thing twice.');
+  else asks.push('Make ONE card per fact: pick the best card type for it instead of adding a second card about the same fact.');
   if (r.highlights) asks.push('Mark the one to three key words of each answer or explanation with ==highlight== (never whole sentences, never inside MC options or gaps — that would give the answer away).');
-  if (r.choice)
+  if (r.choice && !r.style)
     asks.push('Turn cards with one short, clear answer into MC cards (3–4 options, plausible distractors taken from the same topic; keep the original answer as the correct option). Keep cards with long answers as Q cards.');
-  if (r.gaps) asks.push('Turn definitions and fact sentences into GAP cards where a key term can be blanked ({{term}}, with a |hint where the gap would be ambiguous).');
-  if (r.generate) asks.push('If the input is notes or a lecture text rather than cards, write a good set of cards covering its key ideas (aim for 1 card per important fact, mix Q, MC, GAP and TF).');
+  if (r.gaps && !r.style) asks.push('Turn definitions and fact sentences into GAP cards where a key term can be blanked ({{term}}, with a |hint where the gap would be ambiguous).');
+  if (r.generate && !r.style) asks.push(`If the input is notes or a lecture text rather than cards, write a set of cards from it instead, and the description decides, not the lines about single facts and card types above. ${described('flashcards', DEFAULT_CARDS_PROMPT)}`);
   if (r.sourceTitle && r.pages) asks.push(`Set "source: ${r.sourceTitle}" in the front matter and add "@source [[#p3]]" to each card, with the number of the [page N] that explains the answer.`);
   else if (r.sourceTitle) {
     asks.push(
@@ -205,7 +211,7 @@ ${CARD_FORMAT_GUIDE}`;
   }
   asks.push('Add a short "? explanation" line where it helps understanding. Give the deck a short title in the front matter.');
   if (r.extra?.trim()) asks.push(`The user adds: "${r.extra.trim().slice(0, 1500)}"`);
-  const prompt = `Upgrade this ${r.fileName ? `file (${r.fileName})` : 'text'}:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n<input>\n${r.text.slice(0, 180_000)}\n</input>`;
+  const prompt = `${r.style ? 'Make flashcards from' : 'Upgrade'} this ${r.fileName ? `file (${r.fileName})` : 'text'}:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n<input>\n${r.text.slice(0, 180_000)}\n</input>`;
   return { system, prompt };
 }
 
@@ -224,6 +230,10 @@ export interface QuizRequestBody {
   language?: string;
   extra?: string;
   title?: string;
+  /** how the quiz should be (a project's prompt); unset = the default */
+  style?: string;
+  /** questions the student's flashcards on these documents already ask */
+  cards?: string[];
   /** extra material dropped into Create quiz: example questions to imitate, or facts the quiz should use */
   context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; data?: string }[];
 }
@@ -237,22 +247,25 @@ export const quizImages = (r: QuizRequestBody): ClaudeImage[] =>
 export function quizPrompt(r: QuizRequestBody): { system: string; prompt: string } {
   const n = Math.min(40, Math.max(3, Math.round(r.count ?? 10)));
   const system = `You write exam-style quizzes inside MyStudy, a study app. You get one or more documents (lecture notes,
-slides, scripts) and write a quiz that checks real understanding of them. Answer with ONLY the finished quiz in MyStudy
+slides, scripts) and write a quiz that makes the student use what they teach. Answer with ONLY the finished quiz in MyStudy
 Card Markdown (front matter + questions), no commentary, no code fences around the whole document.
 
 ${CARD_FORMAT_GUIDE}`;
   const single = r.docs.length === 1 ? r.docs[0] : undefined;
   const asks = [
     `Write exactly ${n} questions covering the most important ideas of ALL the documents (spread them fairly).`,
-    'Mix the types: mostly MC (4 options, plausible distractors from the same topic), some TF and GAP, and a few Q cards for explanations. Every question must be answerable from the documents.',
+    described('quiz', r.style?.trim() || DEFAULT_QUIZ_PROMPT),
+    'Pick the type that fits each question: MC (4 options, distractors that come from typical mistakes), GAP for a result to work out and type in, Q for longer solutions, TF seldom. Your own examples, numbers and cases are welcome, but what it takes to solve them must be taught in the documents. Check every calculation and that exactly the marked options are right.',
     r.language?.trim() ? `Write the quiz in ${r.language.trim()}.` : 'Write the quiz in the language of the documents.',
-    'Add a short "? explanation" to every question saying why the answer is right.',
+    'Add a short "? explanation" to every question saying why the answer is right, with the steps when something was worked out.',
     `Put "deck: <a short quiz title>" in the front matter${r.title ? ` (use: ${r.title})` : ''}.`,
     single
       ? `Set "source: ${single.title}" and add "@source [[#Section]]" (a heading of the note) or "@source [[${single.title}#pN]]" (a PDF page, from the [page N] markers) where the answer is explained.`
       : 'Add "@source [[Document title#Section]]" (or #pN for PDF pages, from the [page N] markers) where the answer is explained.',
     'Do not use ==highlights== in questions or options.',
   ];
+  const cards = (r.cards ?? []).filter((c) => typeof c === 'string').slice(0, 120);
+  if (cards.length) asks.push('The student learns with the flashcards listed in <flashcards>. Build on them and do not just ask the same again.');
   const ctx = r.context ?? [];
   if (ctx.length)
     asks.push(
@@ -263,7 +276,8 @@ ${CARD_FORMAT_GUIDE}`;
     .filter((c) => c.kind === 'text' && c.text?.trim())
     .map((c) => `<context name="${c.name.replace(/"/g, "'")}">\n${c.text!.slice(0, 40_000)}\n</context>`)
     .join('\n\n');
-  const docs = (ctxText ? ctxText + '\n\n' : '') + r.docs.map((d) => `<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${d.text}\n</document>`).join('\n\n');
+  const known = cards.length ? `<flashcards>\n${cards.map((c) => `- ${c.replace(/<\/?flashcards/gi, '').slice(0, 200)}`).join('\n')}\n</flashcards>\n\n` : '';
+  const docs = known + (ctxText ? ctxText + '\n\n' : '') + r.docs.map((d) => `<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${d.text}\n</document>`).join('\n\n');
   return { system, prompt: `Make a quiz:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n${docs.slice(0, 200_000)}` };
 }
 

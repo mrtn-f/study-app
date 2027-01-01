@@ -77,16 +77,22 @@ export function lectureOf(d: Dataset, itemId: string): Lecture | undefined {
   return group(d.items.filter((i) => isDoc(i) && (i.folderId === item.folderId || !!mates?.includes(i.id))), d).find((l) => l.docs.some((i) => i.id === itemId));
 }
 
+/** its documents and what was written from them alone (review, summary): cards and quizzes made from those are the lecture's too */
+const idsOf = (l: Lecture) => {
+  const ids = new Set(l.docs.map((i) => i.id));
+  return new Set([...ids, ...l.made.filter((i) => i.made!.from.every((x) => ids.has(x))).map((i) => i.id)]);
+};
+
 /** cards with their source in one of the documents, or in a set that belongs to one */
 export function lectureCards(d: Dataset, l: Lecture): Card[] {
-  const ids = new Set(l.docs.map((i) => i.id));
+  const ids = idsOf(l);
   const decks = new Set(d.decks.filter((k) => k.sourceItemId && ids.has(k.sourceItemId)).map((k) => k.id));
   return d.cards.filter((c) => (c.source?.itemId ? ids.has(c.source.itemId) : decks.has(c.deckId)));
 }
 
 /** quizzes about this lecture only; one over several lectures counts for none of them */
 export function lectureQuizzes(d: Dataset, l: Lecture): QuizSet[] {
-  const ids = new Set(l.docs.map((i) => i.id));
+  const ids = idsOf(l);
   return d.quizSets.filter((z) => z.sourceItemIds.length > 0 && z.sourceItemIds.every((id) => ids.has(id) || !d.items.some((i) => i.id === id)) && z.sourceItemIds.some((id) => ids.has(id)));
 }
 
