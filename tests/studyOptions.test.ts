@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Card, type Dataset, type Deck } from '../src/types';
 import { ensureGroupPath } from '../src/lib/supersets';
 import { newSrs } from '../src/lib/importers';
-import { NO_LIMIT, askedSide, effectiveOptions, optionsSummary, resetOptions, resolveOption, sanitizeOptions, setOptions, studyQueue } from '../src/lib/studyOptions';
+import { NO_LIMIT, askedSide, dropDefaults, dropUsualToday, ownOptions, setTodayLimits, todayLimits, effectiveOptions, optionsSummary, resetOptions, resolveOption, sanitizeOptions, setOptions, studyQueue } from '../src/lib/studyOptions';
 import { isDue, schedule } from '../src/lib/srs';
 import { DAY, startOfDay, studyDayStart } from '../src/lib/ids';
 
@@ -253,5 +253,53 @@ describe('flashcard days start at 3 am', () => {
     const card = due('c', 't', at('2026-12-19T04:00:00'));
     expect(isDue(card, at('2026-12-19T03:00:00'))).toBe(true);
     expect(isDue(card, at('2026-12-19T02:00:00'))).toBe(false);
+  });
+});
+
+describe('choosing the default again removes the level’s own value', () => {
+  it('drops values equal to what the level would inherit', () => {
+    const { d: d0, alg } = sample();
+    const set = 'a1';
+    // a set that picks Random, then As added again (the inherited value)
+    let d = setOptions(d0, set, dropDefaults(d0, set, { newOrder: 'random' }));
+    expect(ownOptions(d, set).newOrder).toBe('random');
+    d = setOptions(d, set, dropDefaults(d, set, { newOrder: 'added' }));
+    expect(ownOptions(d, set).newOrder).toBeUndefined();
+    // inherited from the superset: picking the superset's value again is no value of its own
+    d = setOptions(d, `g:${alg}`, { reviewOrder: 'hardest' });
+    d = setOptions(d, set, dropDefaults(d, set, { reviewOrder: 'random' }));
+    d = setOptions(d, set, dropDefaults(d, set, { reviewOrder: 'hardest' }));
+    expect(ownOptions(d, set).reviewOrder).toBeUndefined();
+    // lists in another order are the same
+    d = setOptions(d, set, dropDefaults(d, set, { types: ['tf', 'gap', 'mc', 'basic'] }));
+    expect(ownOptions(d, set).types).toBeUndefined();
+  });
+
+  it('limits: a set typing the general limit, root going back to 10, "no limit" spelled either way', () => {
+    const { d: d0, uni } = sample();
+    const set = 'a1';
+    let d = setOptions(d0, set, dropDefaults(d0, set, { newPerDay: 15 }));
+    expect(ownOptions(d, set).newPerDay).toBe(15);
+    d = setOptions(d, set, dropDefaults(d, set, { newPerDay: 10 }));
+    expect(ownOptions(d, set).newPerDay).toBeUndefined();
+    // reviews: 0 and -1 both mean no limit, the default
+    d = setOptions(d, set, dropDefaults(d, set, { reviewsPerDay: NO_LIMIT }));
+    expect(ownOptions(d, set).reviewsPerDay).toBeUndefined();
+    d = setOptions(d, 'root', dropDefaults(d, 'root', { newPerDay: 20 }));
+    d = setOptions(d, 'root', dropDefaults(d, 'root', { newPerDay: 10 }));
+    expect(ownOptions(d, 'root').newPerDay).toBe(10); // root always keeps a number; the window shows no ↺ for 10
+    // a superset's limit stays its own even when it equals what its sets add up to
+    const g = `g:${uni}`;
+    d = setOptions(d, g, dropDefaults(d, g, { newPerDay: 20 }));
+    expect(ownOptions(d, g).newPerDay).toBe(20);
+  });
+
+  it('today only: the usual limit again is no change for today', () => {
+    const { d: d0 } = sample();
+    const set = 'a1';
+    let d = setTodayLimits(d0, set, dropUsualToday(d0, set, { newPerDay: 25 }, NOW), NOW);
+    expect(todayLimits(d, set, NOW).newPerDay).toBe(25);
+    d = setTodayLimits(d, set, dropUsualToday(d, set, { newPerDay: 10 }, NOW), NOW);
+    expect(todayLimits(d, set, NOW).newPerDay).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@
  * cards (ui 'cards.hl*', HighlightSweep.tsx).
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { TypedHints } from './TypedHints';
 import { createPortal } from 'react-dom';
 import type { Card, CardType, Dataset, Deck, StudyOptions } from '../types';
 import { useStore, useUi } from '../store';
@@ -22,6 +23,8 @@ import {
   sanitizeOptions,
   setOptions,
   setTodayLimits,
+  dropDefaults,
+  dropUsualToday,
   generalLimit,
   isNoLimit,
   limitFor,
@@ -94,7 +97,10 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
 
   const own = ownOptions(data, owner);
   const isRoot = owner === 'root';
-  const set = (patch: Partial<Record<StudyKey, unknown>>) => update((d) => setOptions(d, owner, sanitizeOptions(patch)));
+  // a value equal to what the level would have anyway is not kept, so choosing the default again removes the ↺
+  const set = (patch: Partial<Record<StudyKey, unknown>>) => update((d) => setOptions(d, owner, dropDefaults(d, owner, sanitizeOptions(patch))));
+  const setToday = (patch: Partial<Record<LimitKey, number | undefined>>) => update((d) => setTodayLimits(d, owner, dropUsualToday(d, owner, patch)));
+  const [modal, setModal] = useState<HTMLDivElement | null>(null);
   const chain = ownerChain(data, owner);
   const parents = chain.slice(1);
   const scope = isRoot ? '' : owner;
@@ -107,14 +113,14 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
     if (key === 'newPerDay' || key === 'reviewsPerDay') return isRoot ? '' : isGroup ? 'No limit of its own: its sets bring theirs' : 'The general limit';
     const r = resolveOption(data, owner, key);
     if (r.from === owner) return '';
-    return r.from ? `From ${ownerTitle(data, r.from)}` : 'Default';
+    return r.from ? `From ${ownerTitle(data, r.from)}` : '';
   };
   const isGroup = owner.startsWith('g:');
   /** a level's own value, removable with the ↺ beside it */
   const mineOf = (key: StudyKey) => own[key] !== undefined && !(isRoot && key === 'newPerDay' && own.newPerDay === STUDY_DEFAULTS.newPerDay);
   const reset = (key: StudyKey, onReset = () => set({ [key]: undefined })) =>
     mineOf(key) ? (
-      <button className="so-reset" title={isRoot ? 'Back to the default' : 'Use the inherited value'} aria-label="Reset" onClick={onReset}>
+      <button className="so-reset" data-hint={isRoot ? 'Back to the default' : 'Back to the inherited value'} aria-label="Reset" onClick={onReset}>
         <Icon name="undo" size={13} />
       </button>
     ) : (
@@ -128,8 +134,8 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
   const row = (key: StudyKey, title: string, hint: string, control: ReactNode, extra?: ReactNode) => {
     const from = own[key] === undefined ? fromLabel(key) : '';
     return (
-      <div className="so-row" key={key}>
-        <span className="so-label" title={[hint, from].filter(Boolean).join(' · ')}>
+      <div className="so-row" key={key} data-hint={[hint, from].filter(Boolean).join(' · ')}>
+        <span className="so-label">
           {title}
           {extra}
         </span>
@@ -183,7 +189,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
             <button
               key={c.v}
               aria-pressed={on}
-              title={c.hint}
+              data-hint={c.hint}
               className={on ? (mine ? 'on' : 'on inh') : ''}
               onClick={() => {
                 const next = on ? cur.filter((x) => x !== c.v) : [...cur, c.v];
@@ -219,20 +225,20 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
     const mine = today[key];
     const usual = own[key] !== undefined ? limitText(key, own[key] as number) || '–' : ghost(key);
     return (
-      <div className="so-row" key={key}>
-        <span className="so-label" title="Only for today; tomorrow the usual limit again">
+      <div className="so-row" key={key} data-hint="Only for today; tomorrow the usual limit is back. – = no limit.">
+        <span className="so-label">
           {title}
           <span className="so-tag">today</span>
         </span>
         <span className="so-ctl">
           {mine !== undefined ? (
-            <button className="so-reset" title="Back to the usual limit" aria-label="Reset" onClick={() => update((d) => setTodayLimits(d, owner, { [key]: undefined }))}>
+            <button className="so-reset" data-hint="Back to the usual limit" aria-label="Reset" onClick={() => setToday({ [key]: undefined })}>
               <Icon name="undo" size={13} />
             </button>
           ) : (
             <span className="so-reset-gap" />
           )}
-          <LimitField limit={key} value={mine} ghost={usual} label={`${title} today`} onChange={(v) => update((d) => setTodayLimits(d, owner, { [key]: v }))} />
+          <LimitField limit={key} value={mine} ghost={usual} label={`${title} today`} onChange={(v) => setToday({ [key]: v })} />
         </span>
       </div>
     );
@@ -272,7 +278,8 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal so-modal" role="dialog" aria-label="Review options">
+      <div className="modal so-modal" role="dialog" aria-label="Review options" ref={setModal}>
+        <TypedHints root={modal} />
         <div className="so-head">
           <div>
             <p className="eyebrow">{isRoot ? 'REVIEW OPTIONS · DEFAULT FOR EVERY SET' : 'REVIEW OPTIONS'}</p>
@@ -308,7 +315,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
               {limitRow('newPerDay', 'New cards')}
               {limitRow('reviewsPerDay', 'Reviews')}
             </>,
-            <div className="seg-pick so-scope" role="radiogroup" aria-label="Change limits for">
+            <div className="seg-pick so-scope" role="radiogroup" aria-label="Change limits for" data-hint="Every day: the usual limits. Only today: more or fewer cards just for today; tomorrow the usual limits are back.">
               <button role="radio" aria-checked={limitScope === 'general'} className={limitScope === 'general' ? 'on' : ''} onClick={() => setLimitScope('general')}>
                 Every day
               </button>
@@ -321,17 +328,17 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
           {section(
             'Order',
             <>
-              {row('newOrder', 'New cards', 'As added, or a new shuffle each day', seg('newOrder', [
+              {row('newOrder', 'New cards', 'As added: in the order you made them. Random: a new shuffle every day.', seg('newOrder', [
                 { v: 'added', label: 'As added' },
                 { v: 'random', label: 'Random' },
               ]))}
-              {row('reviewOrder', 'Reviews', 'Oldest due first, shuffled, lowest ease first, or one set after the other', seg('reviewOrder', [
+              {row('reviewOrder', 'Reviews', 'Due: the longest waiting first. Hardest: the cards you struggle with most first. By set: one set after the other.', seg('reviewOrder', [
                 { v: 'due', label: 'Due' },
                 { v: 'random', label: 'Random' },
                 { v: 'hardest', label: 'Hardest' },
                 { v: 'set', label: 'By set' },
               ]))}
-              {row('newMix', 'New cards come', 'After the reviews, before them, or spread between them', seg('newMix', [
+              {row('newMix', 'New cards come', 'Where the new cards go in a session: after the reviews, before them, or spread between them.', seg('newMix', [
                 { v: 'after', label: 'After' },
                 { v: 'before', label: 'Before' },
                 { v: 'mixed', label: 'Mixed' },
@@ -342,13 +349,13 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
           {section(
             'Cards',
             <>
-              {row('direction', 'Question cards', 'Which side is asked; Both picks per card each day', seg('direction', [
+              {row('direction', 'Question cards', 'Which side is asked. Both: a side is picked for every card each day.', seg('direction', [
                 { v: 'front', label: 'Front → back' },
                 { v: 'back', label: 'Back → front' },
                 { v: 'both', label: 'Both' },
               ]))}
-              {row('types', 'Card types', 'Only these are studied', multi('types', (['basic', 'mc', 'gap', 'tf'] as CardType[]).map((t) => ({ v: t, label: TYPE_LABEL[t] })), 1))}
-              {row('gapModes', 'Gaps accept', 'Differences that don’t count as mistakes', multi('gapModes', GAP_MODES.map((m) => ({ v: m.id, label: m.label, hint: m.hint }))))}
+              {row('types', 'Card types', 'Only cards of these types come up in reviews.', multi('types', (['basic', 'mc', 'gap', 'tf'] as CardType[]).map((t) => ({ v: t, label: TYPE_LABEL[t] })), 1))}
+              {row('gapModes', 'Gaps accept', 'Differences in a typed gap answer that don’t count as mistakes.', multi('gapModes', GAP_MODES.map((m) => ({ v: m.id, label: m.label, hint: m.hint }))))}
               {row(
                 'leechLapses',
                 'Set aside after',
@@ -366,7 +373,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
           {section(
             'Read aloud',
             <>
-              {row('speak', 'Read aloud', 'With the device’s voices (button or S)', seg('speak', [
+              {row('speak', 'Read aloud', 'Read cards with the device’s voices: on the button (or S), or on their own when a side appears.', seg('speak', [
                 { v: 'button', label: 'Button' },
                 { v: 'front', label: 'Front' },
                 { v: 'back', label: 'Back' },
@@ -376,10 +383,10 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
               {row(
                 'speakLang',
                 'Language',
-                'Automatic goes by the writing',
+                'Automatic picks the language from the writing on each card.',
                 <MenuField value={lang} inherited={own.speakLang === undefined} label="Language" opts={[{ v: 'auto', label: 'Automatic' }, ...SPEECH_LANGS.map((l) => ({ v: l.id, label: l.name }))]} onChange={(v) => set({ speakLang: v })} />,
               )}
-              {row('pinyin', 'Pinyin', 'Above Chinese characters', seg('pinyin', [
+              {row('pinyin', 'Pinyin', 'Pinyin above Chinese characters.', seg('pinyin', [
                 { v: 'off', label: 'Never' },
                 { v: 'answer', label: 'With answer' },
                 { v: 'always', label: 'Always' },
@@ -405,12 +412,12 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
                   { v: true, label: 'On' },
                   { v: false, label: 'Off' },
                 ]))}
-                {row('againMinutes', '“Again” back after', 'Within the same session', num('againMinutes', [1, 5, 10, 15, 30], 'min'))}
-                {row('hardMinutes', '“Hard” on a new card', 'Back after', num('hardMinutes', [5, 8, 10, 15, 30], 'min'))}
-                {!fsrs && row('graduatingDays', '“Good” on a new card', 'Due again after', num('graduatingDays', [1, 2, 3], 'days'))}
-                {!fsrs && row('easyDays', '“Easy” on a new card', 'Due again after', num('easyDays', [3, 4, 5, 7], 'days'))}
-                {!fsrs && row('intervalPercent', 'Interval strength', 'Below 100 % more often (before an exam), above less often', num('intervalPercent', [80, 90, 100, 110, 125, 150], '%'))}
-                {row('maxDays', 'Longest interval', 'No card waits longer', num('maxDays', [180, 365, 730, 1825, 3650], 'days'))}
+                {row('againMinutes', '“Again” back after', 'A card you pressed “Again” on comes back this many minutes later, in the same session.', num('againMinutes', [1, 5, 10, 15, 30], 'min'))}
+                {row('hardMinutes', '“Hard” on a new card', 'A new card you pressed “Hard” on comes back after this long.', num('hardMinutes', [5, 8, 10, 15, 30], 'min'))}
+                {!fsrs && row('graduatingDays', '“Good” on a new card', 'A new card you pressed “Good” on is due again after this many days.', num('graduatingDays', [1, 2, 3], 'days'))}
+                {!fsrs && row('easyDays', '“Easy” on a new card', 'A new card you pressed “Easy” on is due again after this many days.', num('easyDays', [3, 4, 5, 7], 'days'))}
+                {!fsrs && row('intervalPercent', 'Interval strength', 'Below 100 % cards come back sooner (before an exam), above 100 % later.', num('intervalPercent', [80, 90, 100, 110, 125, 150], '%'))}
+                {row('maxDays', 'Longest interval', 'No card waits longer than this between reviews.', num('maxDays', [180, 365, 730, 1825, 3650], 'days'))}
                 <p className="so-note">
                   A new card now: {(['Again', 'Hard', 'Good', 'Easy'] as const).map((w, i) => `${w} ${cardLabel(sample.d, sample.c, (i + 1) as Grade)}`).join(' · ')}
                 </p>
@@ -464,8 +471,8 @@ function CardLookRows() {
   const { ui, setUi } = useUi();
   const { style, stretch, speed } = useHighlightPrefs();
   const line = (title: string, hint: string, control: ReactNode) => (
-    <div className="so-row">
-      <span className="so-label" title={hint}>
+    <div className="so-row" data-hint={hint}>
+      <span className="so-label">
         {title}
       </span>
       <span className="so-ctl">

@@ -242,4 +242,8 @@
 .gv-row input { flex: 1; min-width: 150px; padding: 5px 9px; font-size: 13.5px; }
 .gv-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; background: var(--btn-bg); color: var(--btn-ink); }
 .gv-note { margin: 0; font-size: 12.5px; color: var(--muted); }
-.gap-accept { display: inline-flex; align-items: center; gap: 7px; margin: 0 8px 0 0; padding: 7px 12px; border-radius: 10px; background: var(--btn-bg); color: inherit; font-size: 14px; }
+.gap-accepts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+/* in a review: centred in the card's bottom row, level with ✎ and ☰, plain text */
+.card-view.has-foot .gap-accepts { position: absolute; left: 96px; right: 96px; bottom: 12px; min-height: 30px; align-items: center; }
+.gap-accept { display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; background: none; border: 0; color: var(--card-ink, inherit); opacity: 0.6; font-size: 13px; }
+.gap-accept:hover { opacity: 1; }

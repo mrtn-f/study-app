@@ -333,12 +333,13 @@ export function AskHost() {
   const followRef = useRef(false);
   followRef.current = turns.length > 0;
   useLayoutEffect(() => {
-    const el = popRef.current;
+    const el = popRef.current?.querySelector<HTMLElement>('.ask-bubble');
     if (el && turns.length > 1) el.scrollTop = el.scrollHeight;
   }, [o, turns.length, phase.k]);
   // …and kept there while a follow-up's answer types itself in (the field sits below it)
   useEffect(() => {
-    const el = popRef.current;
+    // the answer bubble is what scrolls (the pop itself never does)
+    const el = popRef.current?.querySelector<HTMLElement>('.ask-bubble');
     const inner = el?.querySelector('.ask-bubble-in');
     if (!el || !inner) return;
     const ro = new ResizeObserver(() => {

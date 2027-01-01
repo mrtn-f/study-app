@@ -294,6 +294,51 @@ export const isNoLimit = (key: LimitKey, v: number) => v < 0 || (key === 'review
 /** the value stored for "–" (no limit) */
 export const NO_LIMIT = -1;
 
+/** two option values that mean the same (limits: every "no limit" alike; lists: the same items in any order) */
+function sameValue(key: StudyKey, a: unknown, b: unknown): boolean {
+  if ((key === 'newPerDay' || key === 'reviewsPerDay') && typeof a === 'number' && typeof b === 'number') {
+    const n = (v: number) => (!Number.isFinite(v) || isNoLimit(key, v) ? NO_LIMIT : v);
+    return n(a) === n(b);
+  }
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
+  return a === b;
+}
+
+/**
+ * A change with every value that equals what the level would have without it turned into "not set", so picking the
+ * default again takes the level's own value away (and its ↺ with it). A superset's limit is always its own: a number
+ * there decides over its sets even when it matches what they add up to.
+ */
+export function dropDefaults(d: Dataset, owner: OptionsOwner, patch: Partial<Record<StudyKey, unknown>>): Partial<Record<StudyKey, unknown>> {
+  const out = { ...patch };
+  for (const [k, v] of Object.entries(patch) as [StudyKey, unknown][]) {
+    if (v === undefined) continue;
+    if ((k === 'newPerDay' || k === 'reviewsPerDay') && owner.startsWith('g:')) continue;
+    const without = resolveOption(setOptions(d, owner, { [k]: undefined }), owner, k).value;
+    if (sameValue(k, v, without)) out[k] = undefined;
+  }
+  return out;
+}
+
+/** a level's usual limit (without today's change): its own, else the general one; a superset without one has none */
+export function usualLimit(d: Dataset, owner: OptionsOwner, key: LimitKey, now = Date.now()): number | undefined {
+  const own = ownOptions(d, owner)[key];
+  if (typeof own === 'number') return own;
+  if (owner === 'root') return STUDY_DEFAULTS[key];
+  return owner.startsWith('g:') ? undefined : generalLimit(d, key, now);
+}
+
+/** a today-only change that equals the usual limit is no change */
+export function dropUsualToday(d: Dataset, owner: OptionsOwner, patch: Partial<Record<LimitKey, number | undefined>>, now = Date.now()): Partial<Record<LimitKey, number | undefined>> {
+  const out = { ...patch };
+  for (const k of Object.keys(patch) as LimitKey[]) {
+    const v = patch[k];
+    const usual = usualLimit(d, owner, k, now);
+    if (v !== undefined && usual !== undefined && sameValue(k, v, usual)) out[k] = undefined;
+  }
+  return out;
+}
+
 /** the general limit in force today: what every set without a limit of its own gets (Infinity = no limit) */
 export function generalLimit(d: Dataset, key: LimitKey, now = Date.now()): number {
   const t = todayLimits(d, 'root', now)[key];
