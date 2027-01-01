@@ -12,7 +12,7 @@
  * at a number shows an × that takes that note off the sidebar (it stays in Notes). ⌘N then toggles
  * the sidebar everywhere and shows the entry used last (`qn.last`). Pointing at the list widens it (names, ×) only after
  * 1 s while a small circle fills, so a number can be clicked at once; drag a number up / down to reorder (`moveSidebar`);
- * × leaves an Undo in the note's place for 4 s that puts it back at the same number. Tucked away, the numbers stay at
+ * × shows an Undo pill at the bottom centre of the window for 4 s that puts the note back at the same number. Tucked away, the numbers stay at
  * the right edge of the screen; pointing at them for 1 s opens the sidebar ("peek": it tucks itself away again when the pointer moves off, unless
  * you clicked into it). Pinned ids: `settings.ui['qn.pinned']` (`sidebarIds` / `setSidebar` in lib/sidebarNotes.ts).
  *   ✓     (a quick note) done: it leaves the sidebar and stays in Notes as an ordinary note
@@ -21,6 +21,7 @@
  *   Open  (beside + in the format bar) continue in Notes / open it full size
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Item } from '../../types';
 import { useStore, useUi } from '../../store';
 import { useNav } from '../../nav';
@@ -50,7 +51,7 @@ const PANEL = 440;
 const ANIM = 260;
 /** pointing at the numbers widens the list (names, ×) only after this long, so a number can be clicked right away */
 const WIDEN_MS = 1000;
-/** how long the Undo in the list stays after a note was taken off */
+/** how long the Undo pill stays after a note was taken off */
 const UNDO_MS = 4000;
 
 type Undo = { id: string; at: number; title: string; wasDraft: boolean; key: number };
@@ -91,13 +92,21 @@ export function QuickNoteHost() {
   const draft = draftStored ?? (ghost && ghost.id === draftId ? ghost : undefined);
   const item = view ? notesById.get(view) : draft;
   const isDraft = !!item?.draft;
-  /** a note just taken off the sidebar: its Undo sits in its old place for UNDO_MS */
+  /** a note just taken off the sidebar: an Undo pill at the bottom centre for UNDO_MS */
   const [undo, setUndo] = useState<Undo | null>(null);
-  const sidebar = pinned.length > 0 || !!undo;
+  const sidebar = pinned.length > 0;
   /** pointing at the list: `arming` while the circle fills, `wide` once WIDEN_MS have passed */
   const [arming, setArming] = useState(false);
   const [wide, setWide] = useState(false);
   const widenT = useRef(0);
+  /** the filling circle follows the pointer, top right of it */
+  const holdRef = useRef<HTMLSpanElement>(null);
+  const holdAt = useRef({ x: -100, y: -100 });
+  const placeHold = (e: { clientX: number; clientY: number }) => {
+    holdAt.current = { x: e.clientX, y: e.clientY };
+    const el = holdRef.current;
+    if (el) el.style.transform = `translate(${e.clientX + 12}px, ${e.clientY - 28}px)`;
+  };
   /** a number being dragged to a new place */
   const [drag, setDrag] = useState<{ id: string; from: number; dy: number; row: number } | null>(null);
   const dragged = useRef(false);
@@ -365,7 +374,8 @@ export function QuickNoteHost() {
   };
 
   // pointing at the list: the circle fills for WIDEN_MS, then the list widens (and, tucked away, the sidebar peeks)
-  const enterList = () => {
+  const enterList = (e: React.PointerEvent) => {
+    placeHold(e);
     window.clearTimeout(widenT.current);
     setArming(true);
     widenT.current = window.setTimeout(() => {
@@ -445,29 +455,12 @@ export function QuickNoteHost() {
       </button>
     </div>
   ));
-  // the Undo sits where the note was
-  if (undo) {
-    rows.splice(
-      Math.min(undo.at, rows.length),
-      0,
-      <div key={`undo-${undo.key}`} className="qn-tab-row undo">
-        <button className="qn-tab qn-undo" onClick={reattach} title={`Put “${undo.title}” back on the sidebar`} aria-label={`Undo: put “${undo.title}” back on the sidebar`}>
-          <span className="qn-tab-n">
-            <Icon name="undo" size={14} stroke={2.2} />
-            <svg className="qn-ring drain" viewBox="0 0 32 32" aria-hidden="true">
-              <circle cx="16" cy="16" r="14" pathLength={1} />
-            </svg>
-          </span>
-          <span className="qn-tab-lab">Undo · {undo.title}</span>
-        </button>
-      </div>,
-    );
-  }
   const tabs = sidebar && (
     <nav
-      className={`qn-tabs ${shown && !closing ? 'beside' : 'edge'} ${wide || drag ? 'wide' : ''} ${undo ? 'has-undo' : ''}`}
+      className={`qn-tabs ${shown && !closing ? 'beside' : 'edge'} ${wide || drag ? 'wide' : ''}`}
       aria-label="Sidebar notes"
       onPointerEnter={enterList}
+      onPointerMove={placeHold}
       onPointerLeave={leaveList}
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -476,14 +469,43 @@ export function QuickNoteHost() {
         <span className="qn-tab-lab">New note</span>
       </button>
       {rows}
-      {/* fills while pointing, the list widens when it is full */}
-      <span className={`qn-hold ${arming && !drag ? 'on' : ''}`} aria-hidden="true">
+    </nav>
+  );
+  // fills beside the pointer while pointing at the list; the list widens when it is full
+  const hold =
+    arming &&
+    !drag &&
+    createPortal(
+      <span
+        ref={holdRef}
+        className="qn-hold"
+        style={{ transform: `translate(${holdAt.current.x + 12}px, ${holdAt.current.y - 28}px)` }}
+        aria-hidden="true"
+      >
         <svg className="qn-ring fill" viewBox="0 0 32 32">
           <circle cx="16" cy="16" r="12" pathLength={1} />
         </svg>
-      </span>
-    </nav>
-  );
+      </span>,
+      document.body,
+    );
+  // the Undo pill at the bottom centre, with a circle that runs out in UNDO_MS
+  const undoPill =
+    undo &&
+    createPortal(
+      <div key={undo.key} className="qn-undo-pill" role="status">
+        <span className="qn-undo-text">“{undo.title}” taken off the sidebar</span>
+        <button className="qn-undo" onClick={reattach} aria-label={`Undo: put “${undo.title}” back on the sidebar`}>
+          <span className="qn-undo-ico">
+            <Icon name="undo" size={13} stroke={2.2} />
+            <svg className="qn-ring drain" viewBox="0 0 32 32" aria-hidden="true">
+              <circle cx="16" cy="16" r="14" pathLength={1} />
+            </svg>
+          </span>
+          Undo
+        </button>
+      </div>,
+      document.body,
+    );
 
   const openBtn = item && (
     <button className="qn-btn qn-open" onClick={toNotes} title={isDraft ? 'Continue in Notes' : 'Open it full size'}>
@@ -496,6 +518,8 @@ export function QuickNoteHost() {
       <ConfirmHost />
       <CollectionListHost />
       {tabs}
+      {hold}
+      {undoPill}
       {item && shown && (
         <aside
           ref={boxRef}
