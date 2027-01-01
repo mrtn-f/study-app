@@ -71,7 +71,8 @@ $x^2$ inline math, $$\\int_0^1 f(x)\\,dx$$ display math (KaTeX / LaTeX)
 - Highlight only the 1–3 words that matter, never whole sentences.
 - Don't highlight inside MC options, TF statements or gaps (it would give the answer away); highlight in answers and explanations.
 - MC: 3–4 options, plausible distractors from the same topic, at least one [x].
-- Keep each card about one fact. Prefer GAP for definitions, MC for "which of these", Q for explanations.
+- Keep each card about one thing. The overview of a concept or algorithm is one thing: its steps belong on one card.
+- Prefer Q where the user should recall something unaided; MC, GAP and TF where they fit better (numbers, names, terms).
 - Give a gap its accepted variations with "/" whenever a right answer can be written in more than one way.
 
 ## CSV alternative (one card per row, header required)

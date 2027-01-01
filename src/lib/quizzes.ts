@@ -107,3 +107,29 @@ export function quizFromMarkdown(d: Dataset, markdown: string, opts: { sources: 
   return { quiz, errors: parsed.errors };
 }
 
+
+/* ------------------------------------------------------------------ changes from the Quizzes page (and the connector) */
+
+export function renameQuiz(d: Dataset, id: string, title: string): Dataset {
+  const t = title.trim();
+  return t ? { ...d, quizSets: d.quizSets.map((z) => (z.id === id ? { ...z, title: t, updatedAt: Date.now() } : z)) } : d;
+}
+
+export function moveQuizzes(d: Dataset, ids: string[], folderId: string | null): Dataset {
+  return { ...d, quizSets: d.quizSets.map((z) => (ids.includes(z.id) && z.folderId !== folderId ? { ...z, folderId, updatedAt: Date.now() } : z)) };
+}
+
+/** a copy of the questions as a new quiz that has not been taken yet */
+export function duplicateQuiz(d: Dataset, id: string): { data: Dataset; copy?: QuizSet } {
+  const z = d.quizSets.find((x) => x.id === id);
+  if (!z) return { data: d };
+  const now = Date.now();
+  const copy: QuizSet = { ...z, id: uid('qz'), title: `${z.title} copy`, questions: z.questions.map((q) => ({ ...q, id: uid('qq') })), createdAt: now, updatedAt: now };
+  return { data: { ...d, quizSets: [...d.quizSets, copy] }, copy };
+}
+
+/** forgets every attempt of these quizzes (scores, marks, when they are due); `removed` brings them back */
+export function resetResults(d: Dataset, ids: string[]): { data: Dataset; removed: QuizResult[] } {
+  const removed = d.quizzes.filter((q) => q.quizId && ids.includes(q.quizId));
+  return { data: removed.length ? { ...d, quizzes: d.quizzes.filter((q) => !removed.includes(q)) } : d, removed };
+}

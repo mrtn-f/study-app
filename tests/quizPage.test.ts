@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset, QuizResult, QuizSet } from '../src/types';
 import { attemptMarks, lectureNo, mixQuestions, mixSize, questionMarks, quizRow, quizTree, quizzesIn, shelfRows, wayToFolder } from '../src/lib/quizPage';
+import { duplicateQuiz, moveQuizzes, renameQuiz, resetResults } from '../src/lib/quizzes';
 
 const DAY = 864e5;
 const NOW = new Date(2026, 11, 27, 12).getTime();
@@ -91,5 +92,28 @@ describe('a mix', () => {
     expect(l).toHaveLength(mixSize(d, ['a', 'b', 'c']));
     expect(new Set(l).size).toBe(10);
     expect(l).toEqual(expect.arrayContaining(['a6', 'a7', 'c0']));
+  });
+});
+
+describe('changing quizzes', () => {
+  const base = () =>
+    ({
+      quizSets: [{ id: 'z', title: 'A', sourceItemIds: [], folderId: null, questions: [{ id: 'q1', type: 'basic', front: 'f', back: 'b' }], createdAt: 1, updatedAt: 1 }],
+      quizzes: [
+        { id: 'r', quizId: 'z', deckId: '', at: 1, total: 1, correct: 1, answered: 1, cardIds: ['q1'] },
+        { id: 'o', deckId: 'd', at: 1, total: 1, correct: 1, answered: 1, cardIds: [] },
+      ],
+    }) as unknown as Dataset;
+  it('renames, moves, duplicates and resets without touching other results', () => {
+    expect(renameQuiz(base(), 'z', '  B ').quizSets[0].title).toBe('B');
+    expect(renameQuiz(base(), 'z', ' ').quizSets[0].title).toBe('A');
+    expect(moveQuizzes(base(), ['z'], 'f').quizSets[0].folderId).toBe('f');
+    const dup = duplicateQuiz(base(), 'z');
+    expect(dup.copy!.title).toBe('A copy');
+    expect(dup.copy!.questions[0].id).not.toBe('q1');
+    expect(dup.data.quizzes).toHaveLength(2);
+    const r = resetResults(base(), ['z']);
+    expect(r.removed.map((x) => x.id)).toEqual(['r']);
+    expect(r.data.quizzes.map((x) => x.id)).toEqual(['o']);
   });
 });

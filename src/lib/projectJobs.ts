@@ -7,6 +7,7 @@ import { headingsOf } from './ids';
 import { importParsed } from './importers';
 import { allPdfTexts } from './pdfText';
 import { ensureGroupPath } from './supersets';
+import { DEFAULT_CARDS_PROMPT } from './studyStyle';
 import { dropWish } from './wishes';
 import { writable } from './writer';
 
@@ -45,7 +46,7 @@ export async function writeCardsWish(data: Dataset, w: ClaudeWish): Promise<(d: 
   const main = items[0];
   const r = await api<{ markdown?: string; error?: string }>('/api/claude/tailor', {
     method: 'POST',
-    json: { text, highlights: true, choice: true, gaps: true, generate: true, sourceTitle: main.title, ...(main.kind === 'pdf' ? { pages: true } : { sourceHeadings: headingsOf(main.content ?? '').map((h) => h.text) }), extra: w.cards!.extra },
+    json: { text, highlights: true, choice: true, gaps: true, generate: true, sourceTitle: main.title, ...(main.kind === 'pdf' ? { pages: true } : { sourceHeadings: headingsOf(main.content ?? '').map((h) => h.text) }), extra: w.cards!.extra, style: w.cards!.style || DEFAULT_CARDS_PROMPT },
   });
   if (!r.markdown) throw new Error(r.error || 'Claude sent no cards.');
   addCardSet(data, w, r.markdown, items); // an answer without cards fails here, before anything is changed

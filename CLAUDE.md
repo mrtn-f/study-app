@@ -67,6 +67,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Design B · Bold (one bar that collapses, fat type, accents / metal) | `components/BoldShell.tsx`, `lib/bold.ts`, `components/KindWord.tsx`, `Liquid.tsx`, `styles/bold.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `components/Liquid.tsx`, `styles/ribbed.css` |
 | Study projects: rules | `lib/projects.ts` (pure: lectures, dates, placing documents, asking Claude, `settle`), `lib/projectPlan.ts` (pure: catch-up, today, week, due, term line), `lib/demoProjects.ts`, `mcp/projects.ts` |
+| How flashcards and quizzes are made (default prompts for projects, Create quiz, Deck Tailor, connector) | `lib/studyStyle.ts` (pure) |
 | Study projects: screens | `components/ProjectWizard.tsx` (new / edit, `openProjectWizard`), `ProjectHost.tsx` (keeps them in step, asks for slides, catch-up window), `Term.tsx` (Home), `ProjectSteps.tsx` (plan card), `src/pages/Project.tsx`, `styles/projects.css`, `lib/projectBus.ts` (events), `lib/projectFiles.ts` (upload), `lib/projectJobs.ts` (cards written by Claude) |
 | Exam plan (page, line on Home, window to plan one) | `src/pages/Exam.tsx`, `components/ExamDialog.tsx` (`openExamDialog`, `useCalendarExams`), `lib/examPlan.ts` (pure: portions, forecast, review scopes `x:` / `l:`), `styles/exam.css`, `lib/demoExam.ts`, `mcp/study.ts`, exams from MyCalendar: `server/calendar.ts` |
 | Lecture page (documents, cards, quiz, summary, still open) | `src/pages/Lecture.tsx`, `lib/lectures.ts` (pure: which documents are one lecture, known cards, read), `styles/exam.css`; open with `nav.openStudy('lecture', itemId)` |
@@ -81,7 +82,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Cards page (due now, piles / list, active / inactive, search; look per design in `bold.css`, `ribbed.css`) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css` |
 | Folder wheel on the Cards page (supersets fan out on hover, automatic folders) | `components/CardWheel.tsx`, `folderTree` in `lib/supersets.ts`, `styles/wheel.css` |
 | Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
-| Quizzes page (wheel with recommendations, lecture shelf, mixes) | `src/pages/Quizzes.tsx`, `lib/quizPage.ts` (pure), `components/CardWheel.tsx`, `styles/quizzes.css`, `lib/demoQuizzes.ts` |
+| Quizzes page (wheel with recommendations, lecture shelf, mixes) | `src/pages/Quizzes.tsx`, `components/QuizSelection.tsx` (multi-select, rename / move / reset / delete), `lib/quizPage.ts` (pure), `components/CardWheel.tsx`, `styles/quizzes.css`, `lib/demoQuizzes.ts` |
 | Review / quiz sessions (column beside the card; quiz: still card with the explanation below, question strip, result) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx` (`Marks`), `CardView.tsx` (`useLargeWords`) |
 | End of a review, cards set aside | `components/ReviewEnd.tsx`, `SetAside.tsx`, `lib/reviewEnd.ts` (pure), `styles/cards.css` |
 | Settings | `src/pages/Settings.tsx`, `src/lib/settingsIndex.ts`; open with `openSettings(c, id)` (commands.ts) |
@@ -143,7 +144,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Highlight sweep | `components/HighlightSweep.tsx` |
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
-| Summaries + exercises written from documents (`Item.made`) | `components/Writer.tsx` (`openWriter`, `WriterHost`), `lib/writer.ts` (pure: numbered places, links, note), `lib/writerJobs.ts`, `lib/modelText.ts` (no links / HTML from the model), `server/claudeWrite.ts`, `styles/writer.css` |
+| Summaries + exercises written from documents (`Item.made`) | `components/Writer.tsx` (`openWriter`, `WriterHost`), `lib/writer.ts` (pure: numbered places, links, note), `lib/writerJobs.ts`, `lib/pdfSheets.ts` (PDF pages as pictures for reviews), `lib/modelText.ts` (no links / HTML from the model), `server/claudeWrite.ts`, `styles/writer.css` |
 | Ask your library | `components/LibraryAsk.tsx` (`openLibraryAsk`), `lib/libraryAsk.ts` (pure: passages, citations, also connector), `lib/libraryJobs.ts`, `server/claudeLibrary.ts`, `styles/libraryAsk.css` |
 | Card from selected text (note / PDF menu, ⌘K); back to the quoted words | `components/CardFromText.tsx`, `lib/textCard.ts` (pure), `lib/textCardDom.ts` (selection, `aimQuote`), `styles/cardText.css` |
 | Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `server/claude.ts` (`askPrompt`, CLI first, else API key in `secrets.json`) |

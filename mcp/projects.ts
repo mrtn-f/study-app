@@ -4,6 +4,7 @@ import { todayKey } from '../src/lib/ids';
 import { DECK_COLORS } from '../src/lib/palette';
 import { addDocs, askAgain, createProject, DEFAULT_REVIEW_PROMPT, examOf, MAKES, patchProject, patchSession, placeAll, projectOf, projectState, sessionStates, setSessionDone, standing, type SessionState } from '../src/lib/projects';
 import { dueList, projectPlan, weekPlan, type PlanDay } from '../src/lib/projectPlan';
+import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../src/lib/studyStyle';
 import { libFolder, pick, type Out } from './tools';
 
 const nameOf = (d: Dataset, ref: string) => pick(d.projects ?? [], ref, (p) => p.title, 'project');
@@ -33,6 +34,8 @@ export function projectText(d: Dataset, ref?: string, now = Date.now()): string 
     `${standing(p, projectState(d, p, now))}${p.catchUp ? ` · catch-up mode until ${p.catchUp.until}` : ''}${x ? ` · exam ${x.date}` : ''}${p.courses?.length ? ` · follows ${p.courses.map((c) => c.id).join(', ')} in MyCalendar` : ''}`,
     `Written for each lecture${p.auto ? ' by itself' : ' (only on request)'}: ${p.make.join(', ') || 'nothing'}`,
     `Prompt for lecture reviews${p.reviewPrompt ? '' : ' (the default)'}:\n${p.reviewPrompt ?? DEFAULT_REVIEW_PROMPT}`,
+    `Description of its flashcards${p.cardsPrompt ? '' : ' (the default)'}:\n${p.cardsPrompt ?? DEFAULT_CARDS_PROMPT}`,
+    `Description of its quizzes${p.quizPrompt ? '' : ' (the default)'}:\n${p.quizPrompt ?? DEFAULT_QUIZ_PROMPT}`,
     p.about ? `About the course: ${p.about}` : '',
     '', 'Lectures and exercises:', ...sessionStates(d, p, now).map(line),
     '', 'Plan:', ...dayText(d, plan.days.slice(0, 7), true),
@@ -46,6 +49,8 @@ export interface ProjectChange {
   make?: ProjectMake[];
   auto?: boolean;
   review_prompt?: string;
+  cards_prompt?: string;
+  quiz_prompt?: string;
   about?: string;
   catch_up_until?: string;
   paused?: boolean;
@@ -58,14 +63,15 @@ export function projectSet(d: Dataset, a: ProjectChange, now = Date.now()): Out 
     if (d.projects?.some((p) => p.title.toLowerCase() === a.title!.trim().toLowerCase())) return { d, msg: `There is a project "${a.title}" already. Pass it as "project" to change it.` };
     const f = a.folder ? libFolder(d, a.folder) : undefined;
     if (f && !f.hit) return { d, msg: `Nothing changed. ${f.err}` };
-    const r = createProject(d, { title: a.title.trim(), color: DECK_COLORS[(d.projects?.length ?? 0) % DECK_COLORS.length], folderId: f?.hit?.id, make: make ?? ['review', 'cards', 'quiz'], auto: a.auto ?? true, reviewPrompt: a.review_prompt, about: a.about, catchUp: a.catch_up_until || undefined }, now);
+    const r = createProject(d, { title: a.title.trim(), color: DECK_COLORS[(d.projects?.length ?? 0) % DECK_COLORS.length], folderId: f?.hit?.id, make: make ?? ['review', 'cards', 'quiz'], auto: a.auto ?? true, reviewPrompt: a.review_prompt, cardsPrompt: a.cards_prompt, quizPrompt: a.quiz_prompt, about: a.about, catchUp: a.catch_up_until || undefined }, now);
     return { d: r.data, msg: `Project made. Its dates (MyCalendar courses or weekly ones) are added in the app: Edit project.\n\n${projectText(r.data, r.id, now)}` };
   }
   const { hit: p, err } = nameOf(d, a.project);
   if (!p) return { d, msg: err! };
   const out = patchProject(d, p.id, {
     ...(a.title?.trim() ? { title: a.title.trim() } : {}), ...(make ? { make } : {}), ...(a.auto !== undefined ? { auto: a.auto } : {}),
-    ...(a.review_prompt !== undefined ? { reviewPrompt: a.review_prompt.trim() || undefined } : {}), ...(a.about !== undefined ? { about: a.about.trim() || undefined } : {}),
+    ...(a.review_prompt !== undefined ? { reviewPrompt: a.review_prompt.trim() || undefined } : {}), ...(a.cards_prompt !== undefined ? { cardsPrompt: a.cards_prompt.trim() || undefined } : {}),
+    ...(a.quiz_prompt !== undefined ? { quizPrompt: a.quiz_prompt.trim() || undefined } : {}), ...(a.about !== undefined ? { about: a.about.trim() || undefined } : {}),
     ...(a.catch_up_until !== undefined ? { catchUp: a.catch_up_until ? { until: a.catch_up_until, from: p.catchUp?.from ?? todayKey(new Date(now)) } : undefined } : {}),
     ...(a.paused !== undefined ? { paused: a.paused || undefined } : {}),
   }, now);
