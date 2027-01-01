@@ -548,3 +548,21 @@ describe('scrolling while dragging', () => {
     expect(edgeSpeed(5000, 0, 800)).toBe(edgeSpeed(900, 0, 800));
   });
 });
+
+import { moveSidebar, setSidebar as setSide, sidebarIds as sideIds } from '../src/lib/sidebarNotes';
+describe('⌘N sidebar order', () => {
+  const ds = () => {
+    const d = emptyDataset();
+    const notes = ['a', 'b', 'c'].map((id) => ({ id, kind: 'note' as const, title: id, folderId: null, createdAt: 0, updatedAt: 0, space: 'pages' as const, content: '' }));
+    return { ...d, items: notes, settings: { ...d.settings, ui: { ...d.settings.ui, 'qn.pinned': JSON.stringify(['a', 'b', 'c']) } } } as Dataset;
+  };
+  it('moves a note to a new number', () => {
+    expect(sideIds(moveSidebar(ds(), 'c', 0))).toEqual(['c', 'a', 'b']);
+    expect(sideIds(moveSidebar(ds(), 'a', 9))).toEqual(['b', 'c', 'a']);
+  });
+  it('undo puts a note back at its old number', () => {
+    const off = setSide(ds(), 'b', false);
+    expect(sideIds(off)).toEqual(['a', 'c']);
+    expect(sideIds(setSide(off, 'b', true, 1))).toEqual(['a', 'b', 'c']);
+  });
+});

@@ -23,12 +23,25 @@ export function sidebarIds(d: Dataset): string[] {
 
 /** pure: pin (add) or unpin (remove) a note on the ⌘N sidebar. A quick note (draft) stays a draft while it is on the
  *  sidebar; taking it off keeps it as an ordinary note */
-export function setSidebar(d: Dataset, id: string, on: boolean): Dataset {
+export function setSidebar(d: Dataset, id: string, on: boolean, at?: number): Dataset {
   const cur = sidebarIds(d);
-  const next = on ? (cur.includes(id) ? cur : [...cur, id]) : cur.filter((x) => x !== id);
+  // `at` (0-based) puts it back where it was (undo after taking it off)
+  const add = (l: string[]) => (at === undefined ? [...l, id] : [...l.slice(0, at), id, ...l.slice(at)]);
+  const next = on ? (cur.includes(id) ? cur : add(cur)) : cur.filter((x) => x !== id);
   return {
     ...d,
     items: on ? d.items : d.items.map((i) => (i.id === id && i.draft ? { ...i, draft: undefined } : i)),
     settings: { ...d.settings, ui: { ...d.settings.ui, [SIDEBAR_KEY]: JSON.stringify(next) } },
   };
+}
+
+/** pure: move a note on the ⌘N sidebar to place `to` (0-based), like dragging its number in the app */
+export function moveSidebar(d: Dataset, id: string, to: number): Dataset {
+  const cur = sidebarIds(d);
+  if (!cur.includes(id)) return d;
+  const rest = cur.filter((x) => x !== id);
+  const at = Math.max(0, Math.min(rest.length, Math.round(to)));
+  const next = [...rest.slice(0, at), id, ...rest.slice(at)];
+  if (next.join() === cur.join()) return d;
+  return { ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [SIDEBAR_KEY]: JSON.stringify(next) } } };
 }

@@ -9,9 +9,11 @@
  * as the next number; deleting all its text takes it out again (undo brings it back, same note, same place). Any other
  * note can be added with the search bar in the window's header ("Add a note…") or ⌘K. With at least one pinned note
  * the window is a sidebar with a numbered switcher beside it: a dashed + (a new quick note) and 1, 2, 3 … ; pointing
- * at a number shows an × that takes that note off the sidebar (it stays in Notes, Undo in the toast). ⌘N then toggles
- * the sidebar everywhere and shows the entry used last (`qn.last`). Tucked away, the numbers stay at the right edge of
- * the screen; pointing at them opens the sidebar ("peek": it tucks itself away again when the pointer moves off, unless
+ * at a number shows an × that takes that note off the sidebar (it stays in Notes). ⌘N then toggles
+ * the sidebar everywhere and shows the entry used last (`qn.last`). Pointing at the list widens it (names, ×) only after
+ * 1 s while a small circle fills, so a number can be clicked at once; drag a number up / down to reorder (`moveSidebar`);
+ * × leaves an Undo in the note's place for 4 s that puts it back at the same number. Tucked away, the numbers stay at
+ * the right edge of the screen; pointing at them for 1 s opens the sidebar ("peek": it tucks itself away again when the pointer moves off, unless
  * you clicked into it). Pinned ids: `settings.ui['qn.pinned']` (`sidebarIds` / `setSidebar` in lib/sidebarNotes.ts).
  *   ✓     (a quick note) done: it leaves the sidebar and stays in Notes as an ordinary note
  *   ✕     (a quick note) discard it: deleted from Notes too (asks first when something was written)
@@ -26,7 +28,7 @@ import { Icon } from '../Icon';
 import { toast } from '../Toast';
 import { MOD } from '../Search';
 import { dropEmptyDrafts, isEmptyNote, newNote, uncreate } from '../../lib/notes';
-import { setSidebar, sidebarIds, SIDEBAR_LAST } from '../../lib/sidebarNotes';
+import { moveSidebar, setSidebar, sidebarIds, SIDEBAR_LAST } from '../../lib/sidebarNotes';
 import { NoteEditor } from './NoteEditor';
 import { caretInto } from '../../lib/titleRow';
 import { ConfirmHost, confirmNote } from './Confirm';
@@ -46,6 +48,12 @@ export const pinToSidebar = (id: string) => window.dispatchEvent(new CustomEvent
 
 const PANEL = 440;
 const ANIM = 260;
+/** pointing at the numbers widens the list (names, ×) only after this long, so a number can be clicked right away */
+const WIDEN_MS = 1000;
+/** how long the Undo in the list stays after a note was taken off */
+const UNDO_MS = 4000;
+
+type Undo = { id: string; at: number; title: string; wasDraft: boolean; key: number };
 
 export function QuickNoteHost() {
   const { data, update } = useStore();
@@ -83,7 +91,16 @@ export function QuickNoteHost() {
   const draft = draftStored ?? (ghost && ghost.id === draftId ? ghost : undefined);
   const item = view ? notesById.get(view) : draft;
   const isDraft = !!item?.draft;
-  const sidebar = pinned.length > 0;
+  /** a note just taken off the sidebar: its Undo sits in its old place for UNDO_MS */
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const sidebar = pinned.length > 0 || !!undo;
+  /** pointing at the list: `arming` while the circle fills, `wide` once WIDEN_MS have passed */
+  const [arming, setArming] = useState(false);
+  const [wide, setWide] = useState(false);
+  const widenT = useRef(0);
+  /** a number being dragged to a new place */
+  const [drag, setDrag] = useState<{ id: string; from: number; dy: number; row: number } | null>(null);
+  const dragged = useRef(false);
   const lastRef = useRef(ui[SIDEBAR_LAST] ?? '');
   lastRef.current = ui[SIDEBAR_LAST] ?? '';
   const viewRef = useRef(view);
@@ -322,48 +339,149 @@ export function QuickNoteHost() {
     switchTo(id);
     show();
   };
-  /** × beside a number: take that note off the sidebar (it stays in Notes) */
+  /** × beside a number: take that note off the sidebar (it stays in Notes); an Undo takes its place for 4 s */
   const detach = (id: string) => {
     const note = notesById.get(id);
-    const wasDraft = !!note?.draft;
+    const at = pinned.indexOf(id);
     if (view === id) leave(id);
     update((d) => setSidebar(d, id, false));
-    toast(`“${note?.title || 'Untitled note'}” is off the sidebar`, {
-      label: 'Undo',
-      run: () => update((d) => {
-        const back = setSidebar(d, id, true);
-        return wasDraft ? { ...back, items: back.items.map((i) => (i.id === id ? { ...i, draft: true } : i)) } : back;
-      }),
+    setUndo({ id, at, title: note?.title || 'Untitled note', wasDraft: !!note?.draft, key: Date.now() });
+  };
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo((u) => (u?.key === undo.key ? null : u)), UNDO_MS);
+    return () => window.clearTimeout(t);
+  }, [undo]);
+  /** Undo: the note goes back to its old number (a quick note is a quick note again) */
+  const reattach = () => {
+    if (!undo) return;
+    const { id, at, wasDraft } = undo;
+    setUndo(null);
+    update((d) => {
+      if (!d.items.some((i) => i.id === id)) return d;
+      const back = setSidebar(d, id, true, at);
+      return wasDraft ? { ...back, items: back.items.map((i) => (i.id === id ? { ...i, draft: true } : i)) } : back;
     });
   };
 
+  // pointing at the list: the circle fills for WIDEN_MS, then the list widens (and, tucked away, the sidebar peeks)
+  const enterList = () => {
+    window.clearTimeout(widenT.current);
+    setArming(true);
+    widenT.current = window.setTimeout(() => {
+      setArming(false);
+      setWide(true);
+      if (!shownRef.current) {
+        const last = lastRef.current;
+        switchTo(last && last !== '+' && pinnedRef.current.includes(last) ? last : '');
+        show(true);
+      }
+    }, WIDEN_MS);
+  };
+  const leaveList = () => {
+    if (drag) return;
+    window.clearTimeout(widenT.current);
+    setArming(false);
+    setWide(false);
+  };
+  useEffect(() => () => window.clearTimeout(widenT.current), []);
+
+  /** drag a number up or down to give the notes a new order */
+  const startDrag = (e: React.PointerEvent, id: string, from: number) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.qn-tab-x')) return;
+    const y0 = e.clientY;
+    const row = (e.currentTarget as HTMLElement).offsetHeight + 4;
+    let on = false;
+    dragged.current = false;
+    const move = (ev: PointerEvent) => {
+      const dy = ev.clientY - y0;
+      if (!on && Math.abs(dy) < 5) return;
+      on = true;
+      dragged.current = true;
+      setDrag({ id, from, dy, row });
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!on) return;
+      const to = from + Math.round((ev.clientY - y0) / row);
+      setDrag(null);
+      if (to !== from) update((d) => moveSidebar(d, id, to));
+      // the click that ends a drag doesn't switch notes
+      window.setTimeout(() => (dragged.current = false), 0);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+  /** where a row sits while another one is dragged */
+  const shiftOf = (n: number): number => {
+    if (!drag) return 0;
+    const to = Math.max(0, Math.min(pinned.length - 1, drag.from + Math.round(drag.dy / drag.row)));
+    if (n === drag.from) return drag.dy;
+    if (drag.from < to && n > drag.from && n <= to) return -drag.row;
+    if (drag.from > to && n < drag.from && n >= to) return drag.row;
+    return 0;
+  };
+
+  const rows = pinned.map((p, n) => (
+    <div
+      key={p}
+      className={`qn-tab-row ${drag?.id === p ? 'dragging' : ''}`}
+      style={drag ? { transform: `translateY(${shiftOf(n)}px)` } : undefined}
+      onPointerDown={(e) => startDrag(e, p, n)}
+    >
+      <button
+        className={`qn-tab ${shown && view === p ? 'on' : ''}`}
+        onClick={() => !dragged.current && (switchTo(p), show())}
+        title={`${notesById.get(p)?.title || 'Untitled note'} (drag to move it)`}
+      >
+        <span className="qn-tab-n">{n + 1}</span>
+        <span className="qn-tab-lab">{notesById.get(p)?.title || 'Untitled note'}</span>
+      </button>
+      <button className="qn-tab-x" onClick={() => detach(p)} title="Take it off the sidebar" aria-label={`Take “${notesById.get(p)?.title || 'Untitled note'}” off the sidebar`}>
+        <Icon name="x" size={12} stroke={2.4} />
+      </button>
+    </div>
+  ));
+  // the Undo sits where the note was
+  if (undo) {
+    rows.splice(
+      Math.min(undo.at, rows.length),
+      0,
+      <div key={`undo-${undo.key}`} className="qn-tab-row undo">
+        <button className="qn-tab qn-undo" onClick={reattach} title={`Put “${undo.title}” back on the sidebar`} aria-label={`Undo: put “${undo.title}” back on the sidebar`}>
+          <span className="qn-tab-n">
+            <Icon name="undo" size={14} stroke={2.2} />
+            <svg className="qn-ring drain" viewBox="0 0 32 32" aria-hidden="true">
+              <circle cx="16" cy="16" r="14" pathLength={1} />
+            </svg>
+          </span>
+          <span className="qn-tab-lab">Undo · {undo.title}</span>
+        </button>
+      </div>,
+    );
+  }
   const tabs = sidebar && (
     <nav
-      className={`qn-tabs ${shown && !closing ? 'beside' : 'edge'}`}
+      className={`qn-tabs ${shown && !closing ? 'beside' : 'edge'} ${wide || drag ? 'wide' : ''} ${undo ? 'has-undo' : ''}`}
       aria-label="Sidebar notes"
-      onPointerEnter={() => {
-        if (shownRef.current) return;
-        const last = lastRef.current;
-        switchTo(last && last !== '+' && pinned.includes(last) ? last : '');
-        show(true);
-      }}
+      onPointerEnter={enterList}
+      onPointerLeave={leaveList}
       onMouseDown={(e) => e.preventDefault()}
     >
       <button className={`qn-tab add ${shown && !view ? 'on' : ''}`} onClick={() => (switchTo(''), show(), focusTitle())} title={`New quick note  ${MOD}N`} aria-label="New quick note">
         <Icon name="plus" size={14} stroke={2.4} />
         <span className="qn-tab-lab">New note</span>
       </button>
-      {pinned.map((p, n) => (
-        <div key={p} className="qn-tab-row">
-          <button className={`qn-tab ${shown && view === p ? 'on' : ''}`} onClick={() => (switchTo(p), show())} title={notesById.get(p)?.title}>
-            <span className="qn-tab-n">{n + 1}</span>
-            <span className="qn-tab-lab">{notesById.get(p)?.title || 'Untitled note'}</span>
-          </button>
-          <button className="qn-tab-x" onClick={() => detach(p)} title="Take it off the sidebar" aria-label={`Take “${notesById.get(p)?.title || 'Untitled note'}” off the sidebar`}>
-            <Icon name="x" size={12} stroke={2.4} />
-          </button>
-        </div>
-      ))}
+      {rows}
+      {/* fills while pointing, the list widens when it is full */}
+      <span className={`qn-hold ${arming && !drag ? 'on' : ''}`} aria-hidden="true">
+        <svg className="qn-ring fill" viewBox="0 0 32 32">
+          <circle cx="16" cy="16" r="12" pathLength={1} />
+        </svg>
+      </span>
     </nav>
   );
 
