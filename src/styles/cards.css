@@ -378,6 +378,10 @@ mark.hl-purple {
 .review.embedded .card-view {
   padding: 22px 24px;
 }
+/* beside the notes: keep the room for ✎ ☰ under the Show answer button */
+.review.embedded .card-view.has-foot {
+  padding-bottom: 60px;
+}
 .review.embedded .cv-front {
   font-size: 18px;
 }
