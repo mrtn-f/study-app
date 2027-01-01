@@ -11,6 +11,7 @@ import { noteLines } from './searchInside';
 import { lectureOf } from './lectures';
 import { commonFolder } from './quizzes';
 import { binEntries } from './explorer';
+import { galleryMarkdown, wholeCrop, type GalleryPic } from './gallery';
 
 export type { MadeKind };
 export const KIND_NAME: Record<MadeKind, string> = { summary: 'Summary', exercises: 'Exercises', review: 'Review' };
@@ -29,8 +30,9 @@ export const writable = (i: Item | undefined): i is Item => !!i && (i.kind === '
 
 const bare = (t: string) => t.replace(/\.(pdf|md)$/i, '');
 
-/** every section / page with text, numbered across the documents; each document gets its share of `budget` signs */
-export function placesOf(items: Item[], pdf: ReadonlyMap<string, string[]>, budget = 150_000): Place[] {
+/** every section / page with text, numbered across the documents; each document gets its share of `budget` signs.
+ *  `seen`: Claude also sees the pages, so a PDF page without text (only a picture) is a place too */
+export function placesOf(items: Item[], pdf: ReadonlyMap<string, string[]>, budget = 150_000, seen = false): Place[] {
   const out: Place[] = [];
   const each = Math.max(6_000, Math.floor(budget / Math.max(1, items.length)));
   for (const i of items) {
@@ -41,7 +43,7 @@ export function placesOf(items: Item[], pdf: ReadonlyMap<string, string[]>, budg
       room -= t.length;
       out.push({ n: out.length + 1, itemId: i.id, doc: i.title, section, label, text: t });
     };
-    if (i.kind === 'pdf') (pdf.get(i.fileId ?? '') ?? []).forEach((t, p) => add(`p${p + 1}`, `p. ${p + 1}`, t));
+    if (i.kind === 'pdf') (pdf.get(i.fileId ?? '') ?? []).forEach((t, p) => add(`p${p + 1}`, `p. ${p + 1}`, t.trim() || (seen ? '(no text, only a picture)' : '')));
     else {
       // the Markdown itself (formulas and lists matter), cut at its headings
       const lines = (i.content ?? '').split('\n');
@@ -73,8 +75,8 @@ const MARK = /[ \t]*[[(]\s*src[\s.:]*(\d+(?:\s*(?:,|;|and|-)?\s*(?:src\s*)?\d+)*
 const HELD = /\u0001([\d,]*)\u0001/g;
 
 /** Claude's text made safe, with its citations held aside */
-const held = (md: string) =>
-  safeMarkdown(md.replace(/\u0001/g, '').replace(MARK, (_, list: string) => `\u0001${(list.match(/\d+/g) ?? []).join(',')}\u0001`));
+const held = (md: string, diagrams = false) =>
+  safeMarkdown(md.replace(/\u0001/g, '').replace(MARK, (_, list: string) => `\u0001${(list.match(/\d+/g) ?? []).join(',')}\u0001`), diagrams);
 
 function linksFor(nums: number[], places: Place[]): string {
   const several = new Set(places.map((p) => p.itemId)).size > 1;
@@ -93,10 +95,10 @@ function linksFor(nums: number[], places: Place[]): string {
 const nums = (s: string) => [...s.matchAll(HELD)].flatMap((m) => m[1].split(',').map(Number));
 
 /** every line that cites ends with its links */
-export function buildSummary(raw: string, places: Place[]): { content: string; foldLocks: string[] } {
+export function buildSummary(raw: string, places: Place[], diagrams = false): { content: string; foldLocks: string[] } {
   let fence = false;
   const out: string[] = [];
-  for (const line of held(raw.replace(/^\s*#\s+.*\n/, '')).split('\n')) {
+  for (const line of held(raw.replace(/^\s*#\s+.*\n/, ''), diagrams).split('\n')) {
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
     const links = fence ? '' : linksFor(nums(line), places);
     const rest = line.replace(HELD, '').replace(/[ \t]+$/, '');
@@ -110,9 +112,39 @@ export function buildSummary(raw: string, places: Place[]): { content: string; f
   return { content: content + '\n', foldLocks: [] };
 }
 
-/** a lecture review: like a summary, with the solutions of its exercises folded away */
-export function buildReview(raw: string, places: Place[]): { content: string; foldLocks: string[] } {
-  const { content } = buildSummary(raw, places);
+/** a line on which Claude asks for a page as a picture: [picture 12 | Header | Caption] */
+const PICTURE = /^[ \t]*(?:[-*][ \t]+)?\[picture[ \t]+(?:src[ \t]*)?(\d+)[ \t]*(?:\|([^|\n]*))?(?:\|([^\n]*))?\][ \t]*$/gim;
+/** the PDF pages a review wants to show, each once */
+export function picturedPlaces(raw: string, places: Place[]): Place[] {
+  const wanted = new Set([...raw.matchAll(PICTURE)].map((m) => Number(m[1])));
+  return places.filter((p) => wanted.has(p.n) && /^p\d+$/.test(p.section));
+}
+/** a header or caption: plain words, nothing that could be read as a link or HTML */
+const words = (s: string | undefined) => (s ?? '').replace(HELD, '').replace(/[[\]<>`\\*_|=]/g, '').replace(/:\/\/|\bwww\./gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+
+/** a lecture review: like a summary, with diagrams, pages as pictures (`files`: place number → stored picture and its height / width) and the
+ *  solutions of its exercises folded away */
+export function buildReview(raw: string, places: Place[], files: ReadonlyMap<number, { id: string; ratio: number }> = new Map()): { content: string; foldLocks: string[] } {
+  const pics: GalleryPic[] = [];
+  const used = new Set<number>();
+  const text = raw.replace(/\u0002/g, '').replace(PICTURE, (_, no: string, head?: string, cap?: string) => {
+    const n = Number(no);
+    const file = files.get(n);
+    const p = places.find((x) => x.n === n);
+    if (!file || !p || used.has(n)) return '';
+    used.add(n);
+    pics.push({ src: `file:${file.id}`, crop: wholeCrop(file.ratio), head: words(head), cap: `${words(cap)} (${p.label})`.trim() });
+    return `\u0002${pics.length - 1}\u0002`;
+  });
+  // a slide alone is shown whole with its caption below, slides right after each other become one gallery
+  const content = buildSummary(text, places, true)
+    .content.replace(/(?:^[ \t]*\u0002\d+\u0002[ \t]*(?:\n\s*|(?![\s\S])))+/gm, (run) => {
+      const list = [...run.matchAll(/\u0002(\d+)\u0002/g)].map((m) => pics[Number(m[1])]);
+      const [p] = list;
+      return `\n${list.length > 1 ? galleryMarkdown({ size: 'm', pics: list }) : `![${p.head || 'Slide'}](${p.src})\n\n*${p.cap}*`}\n\n`;
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trim() + '\n';
   const seen = new Map<string, number>();
   const foldLocks: string[] = [];
   // the keys of HeadingFolds: level, words, and which one of the same name it is

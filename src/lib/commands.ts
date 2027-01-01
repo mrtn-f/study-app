@@ -39,6 +39,7 @@ import { pendingImport } from '../components/Workshop';
 import { audioMode } from './sounds';
 import { restoreSoundsFromFile } from './ankiAudio';
 import { openCardStats } from '../pages/Flashcards';
+import { pendingSelect, SELECT_EVENT } from '../components/QuizSelection';
 import { openCreateQuiz, pendingCreate, pendingSession, REVIEW_SIDE } from '../pages/Practise';
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
@@ -201,6 +202,8 @@ export { pickFiles };
 
 /** ⌘K → the review on screen edits its current card (components/Review.tsx) */
 export const EDIT_CARD_EVENT = 'mystudy:edit-card';
+/** ⌘K → the review on screen takes its card out of rotation */
+export const CARD_OFF_EVENT = 'mystudy:card-off';
 /** ⌘K → the review on screen takes back the last rating */
 export const UNDO_RATING_EVENT = 'mystudy:undo-rating';
 
@@ -338,6 +341,7 @@ const frameRate = () =>
 
 export const ACTIONS: Action[] = [
   { id: 'review-edit-card', title: 'Edit the card in review', hint: 'While a flashcard review is open', icon: 'edit', keywords: 'flashcard edit current card fix typo', run: () => void window.dispatchEvent(new CustomEvent(EDIT_CARD_EVENT)) },
+  { id: 'review-card-off', title: 'Take the card out of rotation', hint: 'While a flashcard review is open: it stays in its set and is not asked again', icon: 'eye', keywords: 'suspend deactivate skip forever flashcard exclude', keys: '⇧@', run: () => void window.dispatchEvent(new CustomEvent(CARD_OFF_EVENT)) },
   { id: 'card-read-aloud', title: 'Read the card aloud', hint: 'While a card with a recognised language is open (S)', icon: 'sound', keywords: 'speak voice pronounce listen chinese spanish text to speech audio', run: () => void window.dispatchEvent(new Event(SPEAK_EVENT)) },
   { id: 'read-aloud-options', title: 'Read aloud and pinyin: options', hint: 'Which sides are spoken, the language, pinyin above Chinese', icon: 'sound', keywords: 'speak voice language pinyin chinese spanish review options', run: () => openStudyOptions('root') },
   { id: 'review-undo', title: 'Take back the last rating', hint: 'While a flashcard review is open: the card comes back as it was', icon: 'undo', keywords: 'undo wrong rating again hard good easy flashcard mistake', keys: '⌘Z', run: () => void window.dispatchEvent(new CustomEvent(UNDO_RATING_EVENT)) },
@@ -908,6 +912,18 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'select-quizzes',
+    title: 'Select quizzes',
+    hint: 'Pick several to mix, move, reset or delete them (also ⌘-click / ⇧-click)',
+    icon: 'check',
+    keywords: 'quiz multi select several rename move delete reset bulk',
+    run: (c) => {
+      pendingSelect.v = true;
+      c.nav.go('quizzes');
+      window.dispatchEvent(new Event(SELECT_EVENT));
+    },
+  },
+  {
     id: 'create-quiz',
     title: 'Create a quiz',
     hint: 'Claude writes one from documents or a folder',
@@ -920,6 +936,7 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'new-project', title: 'New study project', hint: 'A course with its lectures, and what Claude writes for each', icon: 'plus', keywords: 'course uni semester term lectures slides create project study', run: () => openProjectWizard() },
+  { id: 'project-prompts', title: 'How a project writes flashcards and quizzes', hint: 'The prompts for its reviews, flashcards and quizzes', icon: 'sparkle', keywords: 'prompt style description claude review flashcards quiz default project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'make') },
   { id: 'project-files', title: 'Add slides to a project', hint: 'They join their lecture, and Claude writes what you chose', icon: 'upload', keywords: 'lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
   { id: 'project-catch', title: 'Catch up in a project', hint: 'Pick a day, everything open is spread until then', icon: 'calendar', keywords: 'behind schedule plan date deadline project', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
   { id: 'project-week', title: 'Plan for today and the week', hint: 'What your projects have scheduled, day by day', icon: 'calendar', keywords: 'schedule week today list projects plan', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROFILE, ''), c.setUi(HOME_STYLE, 'projects'), c.setUi(TERM_DAYS, 'week'), c.nav.go('start')) },
@@ -956,7 +973,7 @@ export const ACTIONS: Action[] = [
       c.nav.go('flashcards');
     },
   },
-  { id: 'cards-aside', title: 'Cards set aside', hint: 'Forgotten so often that they are left out of reviews: edit them or bring them back', icon: 'cards', keywords: 'leech slipping missed forgotten hard suspended bring back flashcards', run: () => openSetAside() },
+  { id: 'cards-aside', title: 'Cards set aside and out of rotation', hint: 'Forgotten so often that they are left out of reviews: edit them or bring them back', icon: 'cards', keywords: 'out of rotation deactivated put back leech slipping missed forgotten hard suspended bring back flashcards', run: () => openSetAside() },
   {
     id: 'schedule-test',
     title: 'Compare the review schedules',

@@ -77,7 +77,7 @@ function sampleQuiz(docs0: { title: string; text: string }[], context: { name: s
 function sampleWrite(b: { kind?: string; count?: number; material?: string }): string {
   const places = [...String(b.material ?? '').matchAll(/^\[src (\d+)\] (.+)$/gm)].map((m) => ({ n: m[1], name: m[2] }));
   if (b.kind === 'review')
-    return `${places.slice(0, 5).map((p) => `## ${p.name.replace(/^.*[›>] /, '')}\n**Main goal:** what this part wants to show, in one sentence (sample from the browser preview). [src ${p.n}]\n\n**What it is for:** the purpose in simple words, with an analogy where it helps. [src ${p.n}]`).join('\n\n')}\n\n## Summary\nThe whole lecture once more in a few lines. [src ${places[0]?.n ?? 1}]\n\n## Exercises\n### Exercise 1\nApply the main idea to an example of your own. [src ${places[0]?.n ?? 1}]\n### Solution\nA sample solution: in the app, Claude works it out step by step.`;
+    return `${places.slice(0, 5).map((p) => `## ${p.name.replace(/^.*[›>] /, '')}\n**Main goal:** what this part wants to show, in one sentence (sample from the browser preview). [src ${p.n}]\n\n[picture ${p.n} | ${p.name.replace(/^.*[›>] /, '')} | What this page shows, in one sentence.]\n\n**What it is for:** the purpose in simple words, with an analogy where it helps. [src ${p.n}]`).join('\n\n')}\n\n## Summary\nThe whole lecture once more in a few lines. [src ${places[0]?.n ?? 1}]\n\n## Exercises\n### Exercise 1\nApply the main idea to an example of your own. [src ${places[0]?.n ?? 1}]\n### Solution\nA sample solution: in the app, Claude works it out step by step.`;
   if (b.kind === 'exercises')
     return Array.from({ length: Math.min(b.count ?? 3, places.length || 1) }, (_, i) => {
       const p = places[i] ?? { n: '1', name: 'the document' };

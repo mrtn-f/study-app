@@ -6,15 +6,16 @@
  *     the Library folders that hold quizzes, and beside it the open folder: its folders, then its quizzes as small sheets
  *     with one line per question (ui 'quiz.folder'). A click on a quiz, also on the wheel, starts it.
  *   - Lectures: folder by folder every quiz and every document without one, in lecture order. A tile is filled up to the
- *     last score; one without a quiz lets Claude write it. Dragging across several quizzes (or "Add to a mix" in their menu)
- *     mixes them into one.
+ *     last score; one without a quiz lets Claude write it. Dragging across several quizzes selects them
+ *     (components/QuizSelection.tsx), to mix, move, reset or delete them.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Dataset, Item, QuizResult, QuizSet } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
-import { dueLabel, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
-import { attemptMarks, MIX, mixSize, questionMarks, quizRow, quizTree, quizzesIn, scoreOf, shelfRows, wayToFolder, type QuizFolder, type ShelfRow, type ShelfTile } from '../lib/quizPage';
+import { dueLabel, duplicateQuiz, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
+import { QuizSelectionBar, useQuizSelection, type QuizSelection } from '../components/QuizSelection';
+import { attemptMarks, MIX, questionMarks, quizRow, quizTree, quizzesIn, scoreOf, shelfRows, wayToFolder, type QuizFolder, type ShelfRow, type ShelfTile } from '../lib/quizPage';
 import { NATIVE } from '../native/platform';
 import { dropWish } from '../lib/wishes';
 import { createQuiz, quizJobs, wishJobs, type QuizJob } from '../lib/quizJobs';
@@ -24,9 +25,8 @@ import { transition } from '../lib/transition';
 import { timeAgo } from '../lib/actions';
 import { CardWheel, type WheelItem, type WheelNode } from '../components/CardWheel';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
-import { confirmDialog } from '../components/Confirm';
-import { BIN_DAYS, moveToBin, restore } from '../lib/bin';
 import { Icon } from '../components/Icon';
+import { SelectMark } from '../components/notes/Selection';
 import { Marks } from '../components/Quiz';
 import { toast } from '../components/Toast';
 import { CREATE_EVENT, CreateQuizDialog, pendingCreate } from './Practise';
@@ -35,7 +35,7 @@ import '../styles/shapes.css';
 import '../styles/quizzes.css';
 
 type WheelQuiz = { id: string; title: string; color: string; quiz: QuizSet };
-type Menu = (e: MouseEvent, items: (MenuItem | false)[]) => void;
+type Menu = (e: MouseEvent, items: () => (MenuItem | false)[]) => void;
 
 /** ends a job's tile: a failed one, or a quiz that waits for the Mac */
 const dropJob = { current: (_id: string): void => undefined };
@@ -80,26 +80,51 @@ export function QuizzesHome({ start }: { start: (s: Session) => void }) {
 
   /* ---------------------------------------------------------------- menus */
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  // where the menu was opened: the windows it opens (rename, move) appear there too
+  const menuAt = useRef({ left: 0, top: 0, bottom: 0 });
   const show: Menu = (e, items) => {
     e.preventDefault();
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
-    setMenu({ ...(e.type === 'contextmenu' ? { x: e.clientX, y: e.clientY } : { x: Math.max(8, r.right - 200), y: r.bottom + 6 }), items: items.filter((m): m is MenuItem => !!m) });
+    const { x, y } = e.type === 'contextmenu' ? { x: e.clientX, y: e.clientY } : { x: Math.max(8, r.right - 200), y: r.bottom + 6 };
+    menuAt.current = { left: x, top: y, bottom: y };
+    setMenu({ x, y, items: items().filter((m): m is MenuItem => !!m) });
   };
-  const remove = (z: QuizSet) =>
-    void confirmDialog({ title: `Delete the quiz “${z.title}”?`, body: `The quiz and its results go to the Bin for ${BIN_DAYS} days.`, ok: 'Delete', danger: true }).then((ok) => {
-      if (!ok) return;
-      const entry = moveToBin(update, 'quiz', z.id);
-      toast(`“${z.title}” is in the Bin`, { label: 'Undo', run: () => restore(update, entry) });
-    });
-  const itemsFor = (z: QuizSet): MenuItem[] => [
-    { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('quiz', `qz:${z.id}`, { where: 'right' }) },
-    ...z.sourceItemIds
-      .flatMap((id) => data.items.find((i) => i.id === id) ?? [])
-      .slice(0, 5)
-      .map((i) => ({ label: `Open “${i.title}”`, icon: i.kind === 'pdf' ? 'pdf' : 'page', run: () => nav.openItem(i.id) })),
-    { label: 'Delete', icon: 'trash', danger: true, run: () => remove(z) },
-  ];
+  const sel = useQuizSelection();
+  /** the menu of a quiz; on one of several selected quizzes it acts on all of them */
+  const itemsFor = (z: QuizSet): MenuItem[] => {
+    const at = menuAt.current;
+    if (sel.has(z.id) && sel.ids.length > 1) {
+      const n = sel.ids.length;
+      return [
+        { label: `Mix ${n} quizzes`, icon: 'layers', run: () => mix(sel.ids) },
+        { label: `Move ${n} quizzes to…`, icon: 'folder', run: () => sel.move({ at, ids: sel.ids }) },
+        ...(sel.taken(sel.ids) ? [{ label: 'Reset results', icon: 'undo', run: () => void sel.reset(sel.ids) }] : []),
+        { label: 'Take out of the selection', icon: 'x', run: () => sel.toggle(z.id) },
+        { label: `Delete ${n} quizzes`, icon: 'trash', danger: true, run: () => void sel.remove(sel.ids) },
+      ];
+    }
+    return [
+      { label: 'Rename…', icon: 'edit', run: () => sel.rename({ at, quiz: z }) },
+      { label: 'Move to…', icon: 'folder', run: () => sel.move({ at, ids: [z.id] }) },
+      {
+        label: 'Duplicate',
+        icon: 'copy',
+        run: () => {
+          update((d) => duplicateQuiz(d, z.id).data);
+          toast(`Made a copy of “${z.title}”`);
+        },
+      },
+      { label: sel.has(z.id) ? 'Take out of the selection' : 'Select', icon: 'check', run: () => sel.toggle(z.id) },
+      { label: 'Open beside notes', icon: 'columns', run: () => nav.openTab('quiz', `qz:${z.id}`, { where: 'right' }) },
+      ...z.sourceItemIds
+        .flatMap((id) => data.items.find((i) => i.id === id) ?? [])
+        .slice(0, 5)
+        .map((i) => ({ label: `Open “${i.title}”`, icon: i.kind === 'pdf' ? 'pdf' : 'page', run: () => nav.openItem(i.id) })),
+      ...(sel.taken([z.id]) ? [{ label: 'Reset results', icon: 'undo', run: () => void sel.reset([z.id]) }] : []),
+      { label: 'Delete', icon: 'trash', danger: true, run: () => void sel.remove([z.id]) },
+    ];
+  };
 
   const empty = !data.quizSets.length && !jobs.length;
   const page = useRef<HTMLDivElement>(null);
@@ -110,10 +135,10 @@ export function QuizzesHome({ start }: { start: (s: Session) => void }) {
     return () => ro.disconnect();
   }, []);
   const narrow = width < 720;
-  const shared = { data, now, jobs, run, mix, show, itemsFor, narrow };
+  const shared = { data, now, jobs, run, mix, show, itemsFor, narrow, sel };
 
   return (
-    <div ref={page} className={`page practise flashcards quizzes ${narrow ? 'narrow' : ''}`}>
+    <div ref={page} className={`page practise flashcards quizzes ${narrow ? 'narrow' : ''} ${sel.active ? 'picking' : ''}`}>
       <header className="page-head">
         <h1>Quizzes</h1>
         {!empty && (
@@ -125,6 +150,9 @@ export function QuizzesHome({ start }: { start: (s: Session) => void }) {
                 </button>
               ))}
             </div>
+            <button className={`btn ghost small ${sel.active ? 'on' : ''}`} onClick={() => (sel.active ? sel.clear() : sel.start())} title="Select several quizzes (or ⌘-click / ⇧-click them)">
+              <Icon name={sel.active ? 'x' : 'check'} size={13} /> {sel.active ? 'Done' : 'Select'}
+            </button>
             <button className="btn" onClick={() => setCreating(true)}>
               <Icon name="plus" size={15} /> New quiz
             </button>
@@ -149,6 +177,8 @@ export function QuizzesHome({ start }: { start: (s: Session) => void }) {
         <PastResults data={data} start={start} />
       </div>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {sel.windows}
+      <QuizSelectionBar sel={sel} mix={mix} />
       {creating && <CreateQuizDialog onClose={() => setCreating(false)} />}
     </div>
   );
@@ -163,11 +193,12 @@ interface ViewProps {
   show: Menu;
   itemsFor: (z: QuizSet) => MenuItem[];
   narrow: boolean;
+  sel: QuizSelection;
 }
 
 /* ================================================================== the wheel */
 
-function WheelView({ data, now, jobs, run, mix, show, itemsFor, narrow, ui, setUi }: ViewProps & { ui: Record<string, string>; setUi: (k: string, v: string) => void }) {
+function WheelView({ data, now, jobs, run, mix, show, itemsFor, narrow, sel, ui, setUi }: ViewProps & { ui: Record<string, string>; setUi: (k: string, v: string) => void }) {
   const [q, setQ] = useState('');
   const row = useMemo(() => quizRow(data, now), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const tree = useMemo(() => quizTree(data), [data]);
@@ -212,7 +243,7 @@ function WheelView({ data, now, jobs, run, mix, show, itemsFor, narrow, ui, setU
 
   return (
     <>
-      <TopRow data={data} now={now} row={row} run={run} onMenu={(e, z) => show(e, itemsFor(z))} />
+      <TopRow data={data} now={now} row={row} run={run} sel={sel} onMenu={(e, z) => show(e, () => itemsFor(z))} />
       <nav className="pl-bar" aria-label="Folders">
         <div className="pl-way">
           {here && (
@@ -262,14 +293,14 @@ function WheelView({ data, now, jobs, run, mix, show, itemsFor, narrow, ui, setU
               setPopped(false);
             }}
             onSet={(k) => run(k.quiz)}
-            onGroupMenu={(e, g) => show(e, folderItems(g.id))}
-            onSetMenu={(e, k) => show(e, itemsFor(k.quiz))}
+            onGroupMenu={(e, g) => show(e, () => folderItems(g.id))}
+            onSetMenu={(e, k) => show(e, () => itemsFor(k.quiz))}
           />
         )}
         <div className="pl-sets" key={here?.folder.id ?? ''}>
           <div className="pl-grid qz-grid">
             {folders.map((n) => (
-              <FolderTile key={n.folder.id} data={data} node={n} due={inFolder.get(n.folder.id)!.filter(isDue).length} onOpen={() => open(n.folder.id)} onMenu={(e) => show(e, folderItems(n.folder.id))} />
+              <FolderTile key={n.folder.id} data={data} node={n} due={inFolder.get(n.folder.id)!.filter(isDue).length} onOpen={() => open(n.folder.id)} onMenu={(e) => show(e, () => folderItems(n.folder.id))} />
             ))}
             {running.map((j) => (
               <JobTile key={j.id} job={j} />
@@ -277,9 +308,10 @@ function WheelView({ data, now, jobs, run, mix, show, itemsFor, narrow, ui, setU
             {quizzes.map((z) => {
               const a = about(data, z, now);
               return (
-                <button key={z.id} className="qz-sheet" onClick={() => run(z)} onContextMenu={(e) => show(e, itemsFor(z))} title={z.title}>
+                <button key={z.id} data-quiz={z.id} className={`qz-sheet ${sel.has(z.id) ? 'picked' : ''}`} aria-pressed={sel.active ? sel.has(z.id) : undefined} onClick={(e) => sel.pick(e, z.id) || run(z)} onContextMenu={(e) => show(e, () => itemsFor(z))} title={z.title}>
                   <SheetLines quiz={z} marks={a.marks} />
                   <QuizMark done={!!a.last} open={a.open} />
+                  {sel.active && <SelectMark on={sel.has(z.id)} />}
                   <b>{z.title}</b>
                   <small>{[a.score !== undefined && `${a.score}%`, a.open || !a.last ? a.when.toLowerCase() : a.due ? 'due now' : whenWord(a.when)].filter(Boolean).join(', ')}</small>
                 </button>
@@ -378,12 +410,13 @@ function JobTile({ job }: { job: QuizJob }) {
 
 /* ------------------------------------------------------------------ the row on top */
 
-function TopRow({ data, now, row, run, onMenu }: { data: Dataset; now: number; row: ReturnType<typeof quizRow>; run: (z: QuizSet) => void; onMenu: (e: MouseEvent, z: QuizSet) => void }) {
+function TopRow({ data, now, row, run, sel, onMenu }: { data: Dataset; now: number; row: ReturnType<typeof quizRow>; run: (z: QuizSet) => void; sel: QuizSelection; onMenu: (e: MouseEvent, z: QuizSet) => void }) {
   const mark = (z: QuizSet) => <QuizMark done={!!lastAttempt(data, z.id)} open={openAttempt(data, z.id)} />;
   const card = (z: QuizSet, why: string, r?: QuizResult) => (
-    <button key={z.id} className="qz-card" onClick={() => run(z)} onContextMenu={(e) => onMenu(e, z)}>
+    <button key={z.id} data-quiz={z.id} className={`qz-card ${sel.has(z.id) ? 'picked' : ''}`} aria-pressed={sel.active ? sel.has(z.id) : undefined} onClick={(e) => sel.pick(e, z.id) || run(z)} onContextMenu={(e) => onMenu(e, z)}>
       <b>{z.title}</b>
       {mark(z)}
+      {sel.active && <SelectMark on={sel.has(z.id)} />}
       <span className="qz-why">{why}</span>
       <Marks marks={questionMarks(z, r)} />
       <span className="qz-foot">
@@ -393,7 +426,7 @@ function TopRow({ data, now, row, run, onMenu }: { data: Dataset; now: number; r
     </button>
   );
   const strip = (z: QuizSet, why: string, n: string) => (
-    <button className="qz-strip-card" onClick={() => run(z)} onContextMenu={(e) => onMenu(e, z)} title={z.title}>
+    <button data-quiz={z.id} className={`qz-strip-card ${sel.has(z.id) ? 'picked' : ''}`} aria-pressed={sel.active ? sel.has(z.id) : undefined} onClick={(e) => sel.pick(e, z.id) || run(z)} onContextMenu={(e) => onMenu(e, z)} title={z.title}>
       <span>
         <b>{z.title}</b>
         <small>{why}</small>
@@ -492,15 +525,11 @@ function Stack({ title, cards }: { title: string; cards: { id: string; el: React
 
 /* ================================================================== the lecture shelf */
 
-function LectureShelf({ data, now, jobs, run, mix, show, itemsFor, write }: ViewProps & { write: (doc: Item) => void }) {
+function LectureShelf({ data, now, jobs, run, show, itemsFor, sel, write }: ViewProps & { write: (doc: Item) => void }) {
   const rows = useMemo(() => shelfRows(data), [data]);
   const withQuiz = rows.filter((r) => r.tiles.some((t) => t.quiz));
   const without = rows.filter((r) => !r.tiles.some((t) => t.quiz));
   const [all, setAll] = useState(false);
-  const [sel, setSel] = useState<string[]>([]);
-  const picked = sel.filter((id) => data.quizSets.some((z) => z.id === id));
-  const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-
   // dragging the mouse across tiles picks them; a finger scrolls the row, its way is the menu
   const drag = useRef<{ from: string; on: boolean } | null>(null);
   const swallow = useRef(false);
@@ -516,17 +545,12 @@ function LectureShelf({ data, now, jobs, run, mix, show, itemsFor, write }: View
     if (!id || (id === g.from && !g.on)) return;
     g.on = true;
     swallow.current = true;
-    setSel((s) => [...new Set([...s, g.from, id])]);
+    sel.add([g.from, id]);
   };
   useEffect(() => {
     const up = () => (drag.current = null);
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setSel([]);
     window.addEventListener('pointerup', up);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('keydown', key);
-    };
+    return () => window.removeEventListener('pointerup', up);
   }, []);
 
   const tile = (t: ShelfTile) => {
@@ -552,17 +576,17 @@ function LectureShelf({ data, now, jobs, run, mix, show, itemsFor, write }: View
     }
     const z = t.quiz;
     const a = about(data, z, now);
-    const on = picked.includes(z.id);
+    const on = sel.has(z.id);
     return (
       <button
         key={t.id}
         data-quiz={z.id}
         className={`qs-tile ${on ? 'sel' : ''}`}
-        aria-pressed={picked.length ? on : undefined}
+        aria-pressed={sel.active ? on : undefined}
         title={z.title}
         style={{ '--h': `${a.score ?? 0}%` } as CSSProperties}
-        onClick={() => (swallow.current ? (swallow.current = false) : picked.length ? toggle(z.id) : run(z))}
-        onContextMenu={(e) => show(e, [{ label: on ? 'Take out of the mix' : 'Add to a mix', icon: 'layers', run: () => toggle(z.id) }, ...itemsFor(z)])}
+        onClick={(e) => (swallow.current ? (swallow.current = false) : sel.pick(e, z.id) || run(z))}
+        onContextMenu={(e) => show(e, () => itemsFor(z))}
       >
         {!!a.score && (
           <span className="qs-fill" aria-hidden="true">
@@ -617,19 +641,7 @@ function LectureShelf({ data, now, jobs, run, mix, show, itemsFor, write }: View
         </button>
       )}
       {all && without.map(line)}
-      {picked.length > 0 ? (
-        <div className="qs-mix">
-          <span>{picked.length === 1 ? 'Pick another one' : `${picked.length} quizzes, ${mixSize(data, picked)} questions`}</span>
-          <button className="btn" onClick={() => setSel([])}>
-            Clear
-          </button>
-          <button className="btn primary" disabled={picked.length < 2} onClick={() => mix(picked)}>
-            Start the mix
-          </button>
-        </div>
-      ) : (
-        <p className="qs-hint">Drag across several quizzes to mix them into one.</p>
-      )}
+      {!sel.active && <p className="qs-hint">Drag across several quizzes, or ⌘-click them, to mix, move or delete them together.</p>}
     </div>
   );
 }

@@ -684,8 +684,11 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
 - SRS: SM-2 variant in `src/lib/srs.ts` (`schedule(…, options)`). Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
   A flashcard day starts at **3 am** (`studyDay` in `lib/ids.ts`): cards counted in days are due from 3 am, daily limits and
-  "today only" reset then. Rating buttons show only once the card is turned. The pencil in the review header edits the
-  current card (`CardForm` from Workshop.tsx). iPhone / iPad: a tap below a basic card turns it.
+  "today only" reset then. Rating buttons show only once the card is turned. Pencil and ☰ sit at the card's bottom right; the pencil edits the
+  current card (`CardForm` from Workshop.tsx; the text boxes grow with their text, the preview shows both sides). ☰
+  (`CardMenu.tsx`): out of rotation (also ⇧@: `card.off`, kept in its set, never queued; back via the set's card menu or
+  ⌘K "Cards set aside and out of rotation"), next review (quick days or a date), skip, start over, move, duplicate,
+  delete. iPhone / iPad: a tap below a basic card turns it.
 - **Take back a rating** (`undo` in `components/Review.tsx`): “Undo “Again”” in the review's top line and at the end, ⌘Z, ⌘K. Goes back
   rating by rating through the session; the card gets its old schedule, the log entry goes, its answer is shown again. A rating given
   on another device since then stays. A habit already ticked in MyCalendar stays ticked.
@@ -816,12 +819,16 @@ words added and removed since. **Restore this version** keeps the present text a
     the wheel, starts it; a folder's menu mixes its quizzes. The wheel's button hides it (ui `quiz.wheel`).
   - **Lectures** (`shelfRows`): a row per folder in lecture order (`lectureNo` reads "Lecture 5", "VL 3", "02 …"). A tile is filled
     up to the last score; a document without its own quiz is outlined and a click lets Claude write one. Dragging across quizzes
-    (or "Add to a mix" in their menu) picks them for a mix.
+    selects them (to mix, move, reset or delete).
 - Mix (`'mix:<id>,<id>'`, `mixQuestions`): 10–20 questions in turns, wrong ones first. A mix and "Repeat the wrong ones" are
   practice: no result is saved.
 - Taking a quiz: right / wrong is kept per question (`QuizResult.marks`; older attempts don't have it, their boxes stay faint). The
   strip at the bottom leads back to answered questions, answering never moves or resizes the card: the result and explanation slide out below it, centred (`CardView aside`; only when a small window has no room there, the stage scrolls just far enough).
-- Right-click on a quiz: beside notes, its documents, delete (asks first). **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
+- Right-click on a quiz (also on the wheel): rename, move to a Library folder, duplicate (without results), select, beside notes,
+  its documents, reset results, delete (reset and delete ask first; both have Undo).
+- Several at once (`components/QuizSelection.tsx`, like notes): ⌘-click, ⇧-click for a range in page order, **Select** in the
+  page head (also ⌘K "Select quizzes"), or dragging across the Lectures view. A bar at the bottom mixes, moves, resets or
+  deletes them; right-clicking one of several selected does the same. Esc or ✕ ends it. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
   `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
   in the background; running / failed jobs show in the grid and on the shelf. The demo build answers with a sample quiz.
 - Create quiz: a search over Library folders + documents (an arrow on a result opens `LibraryPicker`, a small file
@@ -926,6 +933,14 @@ Library folder and has **sessions** (lectures and exercises) with a day, documen
   slides were added on the iPad. `ProjectSession.asked` keeps them from being written again. Failed ones show on the project
   page with "Try again"; a single text is written again from the lecture page. Cards link to the slide's page.
 - **Review prompt**: `DEFAULT_REVIEW_PROMPT` unless the project has its own.
+- **Flashcard and quiz prompts** (`cardsPrompt`, `quizPrompt`; defaults in `src/lib/studyStyle.ts`): one slide each, when that text is chosen.
+  They travel in the wish as `style` and replace the general rules about card types in `tailorPrompt` / `quizPrompt`. The same defaults are used
+  by Create quiz, the Deck Tailor when it writes cards from notes, and the connector. A quiz is also told what the flashcards on its
+  documents ask (`cardsAbout`), so it adds to them. Cards and quizzes made from a lecture's review count for the lecture too (`idsOf` in `lib/lectures.ts`).
+- **Pictures in reviews**: Claude sees the pages of the PDFs (up to 90, six small ones on a sheet, `lib/pdfSheets.ts`) beside their text and names
+  the ones worth showing on a line `[picture 12 | Header | Caption]`; the app draws those pages sharp, stores them and puts them in whole, one
+  alone with its caption below, several as a gallery (`buildReview` in writer.ts), so nothing but real pages gets in. Mermaid diagrams are kept without links, clicks and colours, one with
+  a mistake is dropped (`workingDiagrams`). Highlights: yellow = key statement, green = goal of a section, pink = typical trap.
 - **Worked through** = read and every card seen once, or ticked by hand. **Behind** = held and not worked through.
 - **Plan** (`lib/projectPlan.ts`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. In
   **catch-up mode** everything is spread evenly until the chosen day, days off stay free; otherwise about 45 minutes a day per
@@ -1014,3 +1029,5 @@ not searched (they repeat the documents). On iPad / iPhone the question waits fo
 - **Review options → Read aloud** (inherited like the rest): when (`speak`: button, front, back, both, off), `speakLang`,
   `pinyin` (never, with the answer, always; `lib/pinyin.ts`, pinyin-pro loaded when needed, `<ruby>` that stays out of a
   selection). The window names a missing voice and where to get one.
+
+- **Menus stay on screen:** a popover that would pass the bottom edge moves up (right-click menus never flip above the pointer); one taller than the window scrolls, 8 px from the edges (`Popover` in FolderPicker.tsx).
