@@ -501,7 +501,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   Search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V, ⌘D duplicate ("… copy" names), drag
   onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after asking. Files from the computer dropped
   on it are imported into that folder. A drag (own files or from the computer) resting on a folder (in the breadcrumb, or a
-  folder row / tile; not one being dragged itself) blinks it and after 0.8 s opens it (`spring` in lib/explorer.ts), so the drop can go anywhere in there. A folder row or tile rests 0.8 s before it
+  folder row / tile; not one being dragged itself) blinks it and after 0.6 s opens it (`spring` in lib/explorer.ts), so the drop can go anywhere in there. A folder row or tile rests 0.6 s before it
   starts blinking, so passing over the list stays calm; the breadcrumb blinks at once. The picture under the pointer is only the icon
   and name (`.fx-ghost`, "+n" for more selected things).
 - **Favourites**: the star top right of a file or folder (`starred` on `Item` / `Folder`, `setStar`; synced; copies are

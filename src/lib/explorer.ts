@@ -226,9 +226,9 @@ export function setFolder(d: Dataset, ref: string | undefined, sourceItemId?: st
 }
 
 /** how long a drag rests on a folder in the path bar before the folder opens */
-export const SPRING_MS = 800;
+export const SPRING_MS = 600;
 /** and how long it rests on a folder row or tile before that folder starts to blink at all */
-export const SPRING_DELAY_MS = 800;
+export const SPRING_DELAY_MS = 600;
 
 /** spring-loaded folders: `hover` starts the wait for `key` (staying on it doesn't restart it), leaving or dropping ends it.
  *  `holding` says which key blinks (is about to open), null when none does. `delay` rests quietly before the blinking. */
