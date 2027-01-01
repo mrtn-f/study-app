@@ -30,7 +30,7 @@ import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
 import { cardStats, focusText, statsText } from '../src/lib/cardStats';
 import { focusStats } from '../src/lib/focus';
-import { effectiveOptions, limitFor, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
+import { effectiveOptions, limitFor, optionsSummary, ownOptions, ownerTitle, dropDefaults, dropUsualToday, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
 import { compareSchedules, testText } from '../src/lib/fsrs';
 import { daysTo, resetCards, reviewIn, setCardsOff } from '../src/lib/cardActions';
 import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
@@ -785,7 +785,7 @@ server.registerTool(
   'flashcards_review_options',
   {
     description:
-      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (Daily limits: every set gets the general limit (All sets; new cards default 10, reviews default no limit) unless it sets its own, and changing the general limit changes every set without its own; -1 = no limit. A superset with a limit has the higher say over everything inside: below its sets\' total it takes cards from random sets within their own limits (a set that runs out leaves the rest to the others), above it random sets give more than their own limit until the superset\'s limit is met; a superset without a limit doesn\'t cap. The sampling only applies when that superset (or Review all) is reviewed; a set studied on its own uses its own limit minus what it studied today. Cards already studied today count against a raised limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), reading cards aloud (speak, speakLang; a side with a recording keeps it) and pinyin over Chinese, and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
+      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (Daily limits: every set gets the general limit (All sets; new cards default 10, reviews default no limit) unless it sets its own, and changing the general limit changes every set without its own; -1 = no limit. A superset with a limit has the higher say over everything inside: below its sets\' total it takes cards from random sets within their own limits (a set that runs out leaves the rest to the others), above it random sets give more than their own limit until the superset\'s limit is met; a superset without a limit doesn\'t cap. The sampling only applies when that superset (or Review all) is reviewed; a set studied on its own uses its own limit minus what it studied today. Cards already studied today count against a raised limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), reading cards aloud (speak, speakLang; a side with a recording keeps it) and pinyin over Chinese, and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again (a value equal to the inherited one is not kept either), or reset: true to clear all of the level\'s own options.',
     inputSchema: {
       target: z.string().describe('"all" for all sets, a superset path / title / id, or a set title / id'),
       newPerDay: z.number().int().min(-1).nullable().optional().describe('New cards per day (-1 = no limit; on a set: its own instead of the general limit; null = back to the general limit)'),
@@ -844,9 +844,9 @@ server.registerTool(
       if (today_only) {
         const lim = Object.fromEntries(Object.entries(given).filter(([k]) => k === 'newPerDay' || k === 'reviewsPerDay')) as Record<'newPerDay' | 'reviewsPerDay', number | undefined>;
         for (const k of Object.keys(lim)) delete given[k];
-        if (Object.keys(lim).length) d = setTodayLimits(d, owner, lim);
+        if (Object.keys(lim).length) d = setTodayLimits(d, owner, dropUsualToday(d, owner, lim));
       }
-      if (Object.keys(given).length) d = setOptions(d, owner, sanitizeOptions(given));
+      if (Object.keys(given).length) d = setOptions(d, owner, dropDefaults(d, owner, sanitizeOptions(given)));
       const today = todayLimits(d, owner);
       const own = ownOptions(d, owner);
       const eff = effectiveOptions(d, owner);
