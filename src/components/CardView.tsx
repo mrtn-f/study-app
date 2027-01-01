@@ -508,16 +508,19 @@ function GapText({
           `g${i}`,
         );
       })}
-      {own &&
-        gaps.map(
+      {own && gaps.some((_, i) => vals[i]?.trim() && !fits(i)) && (
+        <div className="gap-accepts">
+        {gaps.map(
           (_, i) =>
             vals[i]?.trim() &&
             !fits(i) && (
               <button key={i} className="gap-accept" onClick={() => accept(i)} title="Adds it to the accepted answers of this gap">
-                <Icon name="check" size={14} /> Accept “{vals[i].trim()}” too
+                <Icon name="check" size={13} /> Accept “{vals[i].trim()}” too
               </button>
             ),
         )}
+        </div>
+      )}
       {!done && (
         <div className="cv-row">
           <button className="btn primary" onClick={check}>

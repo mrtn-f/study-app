@@ -747,7 +747,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   around it, or Review all) is reviewed: a set opened alone, and its count on the Cards page, use its own limit minus what it
   studied today (also inside a superset review), and supersets above the one opened don't cap it. The Cards page ⋯ → Review options always opens All sets (the default every set starts with). The window is one look:
   sections as soft cards, one row each (hint + where an inherited value comes from as a tooltip), segmented choices,
-  `NumField` / `MenuField` for numbers and lists, ↺ beside an own value (choosing the value the level would have anyway clears it, so the ↺ goes: `dropDefaults`, today only: `dropUsualToday`; a superset's limit is always kept), Reset to default at the bottom. Each row explains itself only on hover: its `data-hint` types itself out on a line under the setting's name inside the row, which grows with it (`TypedHints.tsx`, ~140 letters a second after 0.28 s; nothing on touch, all at once with reduced motion). The limit fields (`LimitField.tsx`) show the fallback as a ghost number (a superset: what its sets add up to), open a drop-down of typical values on
+  `NumField` / `MenuField` for numbers and lists, ↺ beside an own value (choosing the value the level would have anyway clears it, so the ↺ goes: `dropDefaults`, today only: `dropUsualToday`; a superset's limit is always kept), Reset to default at the bottom. Each row explains itself only on hover: its `data-hint` types itself out on a line under the setting's name inside the row, which grows with it (the row wraps and its first line keeps its height, so nothing above or beside the hint moves; `TypedHints.tsx`, ~140 letters a second after 0.28 s; nothing on touch, all at once with reduced motion). The limit fields (`LimitField.tsx`) show the fallback as a ghost number (a superset: what its sets add up to), open a drop-down of typical values on
   click ("–" = no limit), take typed values and have no spin arrows; "Only today" uses the same field. `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
   `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
   `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.
@@ -830,7 +830,7 @@ words added and removed since. **Restore this version** keeps the present text a
   3 weeks or more), stages, 26-week activity, recall per week and by time of day (needs 5 answers), reviews due in 14
   days, hardest cards, sets with the shakiest first. One hue (`--accent`), nothing stored. Connector: `flashcards_stats`.
 - **Gap answers** (`gapMatches` in lib/cardFormat.ts): `{{a/b}}` lists accepted answers (`\/` = a real slash), edited in the
-  card's form ("Also accept") or added after a wrong answer with "Accept … too". Modes (review options → "Gap texts accept",
+  card's form ("Also accept") or added after a wrong answer with "Accept … too" (plain text, centred in the card's bottom row beside ✎ and ☰: `.gap-accepts`). Modes (review options → "Gap texts accept",
   `StudyOptions.gapModes`): case, accents, punct, numbers on by default; articles, typos off.
 - Motion: state changes run through `transition()` (`src/lib/transition.ts`, View Transitions + `flushSync`); piles carry
   `view-transition-name` `fcd-<deck>` so moved ones glide; hovering lifts the top card.
@@ -1070,3 +1070,5 @@ not searched (they repeat the documents). On iPad / iPhone the question waits fo
   selection). The window names a missing voice and where to get one.
 
 - **Menus stay on screen:** a popover that would pass the bottom edge moves up (right-click menus never flip above the pointer); one taller than the window scrolls, 8 px from the edges (`Popover` in FolderPicker.tsx).
+
+- **Ask Claude window**: the window itself never scrolls; a long answer / conversation scrolls inside the answer bubble (`.ask-bubble`, its bar inside its rounded box) and new follow-ups scroll it to the end. Scroll bars everywhere are only the slim thumb (`base.css`): don't set `scrollbar-width` / `scrollbar-color` without a transparent track, as Chromium then draws its own bar with a track.

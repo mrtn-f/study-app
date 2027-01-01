@@ -89,8 +89,8 @@
   background: var(--panel-solid);
   color: var(--text);
   box-shadow: 0 24px 60px -14px #000a, 0 0 0 1px var(--line-strong);
-  overflow: auto;
-  scrollbar-width: thin;
+  /* the pop never scrolls as a whole: the answer bubble does, so its bar sits inside it */
+  overflow: hidden;
   font-size: 14px;
   animation: askIn 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
@@ -208,8 +208,11 @@
 
 .ask-bubble {
   position: relative;
-  flex: none;
-  overflow: hidden;
+  /* as tall as the answer until the pop reaches its height, then it scrolls inside (bar within its rounded box) */
+  flex: 0 1 auto;
+  min-height: 48px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
   border-radius: 14px;
   background: color-mix(in srgb, var(--text) 7%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -486,7 +489,6 @@
   border-top: 1px solid var(--line);
   max-height: min(50vh, 420px);
   overflow: auto;
-  scrollbar-width: thin;
   font-size: 13px;
   animation: askBox 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -635,8 +637,8 @@
   color: #d97757;
   background: color-mix(in srgb, #d97757 14%, transparent);
 }
-/* a long conversation scrolls the whole pop instead of squashing its parts */
-.ask-pop > * {
+/* a long conversation scrolls inside the answer bubble; nothing else in the pop is squashed */
+.ask-pop > :not(.ask-bubble) {
   flex-shrink: 0;
 }
 

@@ -141,7 +141,7 @@
 .ht-tabs button:hover { color: var(--text); }
 .ht-tabs button.on { background: var(--btn-bg); color: var(--text); }
 .ht-tabs button:last-child { margin-left: auto; }
-.ht-list { display: flex; gap: 10px; margin: 0 -24px; padding: 0 24px 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.ht-list { display: flex; gap: 10px; margin: 0 -24px; padding: 0 24px 4px; overflow-x: auto; overscroll-behavior-x: contain; }
 .ht-add, .ht-pre { flex: none; height: 84px; box-sizing: border-box; padding: 11px 14px; border-radius: 15px; background: var(--btn-bg); color: var(--text); text-align: left; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .ht-add { width: 186px; cursor: grab; touch-action: pan-x; }
 :is(.ht-add, .ht-pre):hover { background: var(--btn-hover); }

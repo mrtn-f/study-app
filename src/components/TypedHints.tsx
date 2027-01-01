@@ -1,8 +1,8 @@
 /**
  * Short explanations that type themselves out while the pointer rests on an option. Any element inside `root` with a
  * `data-hint` attribute gets one (the innermost wins, so a button inside a row can say more than the row). The text
- * appears in the row itself, on a line under the setting's name (`.so-label`), so the row and its section grow with
- * it; a section header's hint goes under the header. Touch devices get nothing extra; reduced motion shows it at once.
+ * appears in the row itself, on its own line under the setting's name and its control (the row wraps), so only what
+ * is below it moves; a section header's hint goes under the header. Touch devices get nothing extra; reduced motion shows it at once.
  */
 import { useEffect, useRef, useState } from 'react';
 
@@ -13,9 +13,7 @@ export const HINT_DELAY = 280;
 
 /** where a hint of this element is written: under the row's name, or under a section header */
 const hostOf = (el: Element): Element | null => {
-  const row = el.closest('.so-row');
-  if (row) return row.querySelector(':scope > .so-label') ?? row;
-  return el.closest('.so-group > header');
+  return el.closest('.so-row') ?? el.closest('.so-group > header');
 };
 
 export function TypedHints({ root }: { root: HTMLElement | null }) {
