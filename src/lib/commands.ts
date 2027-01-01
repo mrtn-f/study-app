@@ -919,6 +919,7 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'new-project', title: 'New study project', hint: 'A course with its lectures, and what Claude writes for each', icon: 'plus', keywords: 'course uni semester term lectures slides create project study', run: () => openProjectWizard() },
+  { id: 'project-prompts', title: 'How a project writes flashcards and quizzes', hint: 'The prompts for its reviews, flashcards and quizzes', icon: 'sparkle', keywords: 'prompt style description claude review flashcards quiz default project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'make') },
   { id: 'project-files', title: 'Add slides to a project', hint: 'They join their lecture, and Claude writes what you chose', icon: 'upload', keywords: 'lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
   { id: 'project-catch', title: 'Catch up in a project', hint: 'Pick a day, everything open is spread until then', icon: 'calendar', keywords: 'behind schedule plan date deadline project', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
   { id: 'project-week', title: 'Plan for today and the week', hint: 'What your projects have scheduled, day by day', icon: 'calendar', keywords: 'schedule week today list projects plan', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(HOME_STYLE, 'projects'), c.setUi(TERM_DAYS, 'week'), c.nav.go('start')) },

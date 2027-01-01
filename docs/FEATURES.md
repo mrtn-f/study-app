@@ -920,6 +920,14 @@ Library folder and has **sessions** (lectures and exercises) with a day, documen
   slides were added on the iPad. `ProjectSession.asked` keeps them from being written again. Failed ones show on the project
   page with "Try again"; a single text is written again from the lecture page. Cards link to the slide's page.
 - **Review prompt**: `DEFAULT_REVIEW_PROMPT` unless the project has its own.
+- **Flashcard and quiz prompts** (`cardsPrompt`, `quizPrompt`; defaults in `src/lib/studyStyle.ts`): one slide each, when that text is chosen.
+  They travel in the wish as `style` and replace the general rules about card types in `tailorPrompt` / `quizPrompt`. The same defaults are used
+  by Create quiz, the Deck Tailor when it writes cards from notes, and the connector. A quiz is also told what the flashcards on its
+  documents ask (`cardsAbout`), so it adds to them. Cards and quizzes made from a lecture's review count for the lecture too (`idsOf` in `lib/lectures.ts`).
+- **Pictures in reviews**: Claude sees the pages of the PDFs (up to 90, six small ones on a sheet, `lib/pdfSheets.ts`) beside their text and names
+  the ones worth showing on a line `[picture 12 | Header | Caption]`; the app draws those pages sharp, stores them and puts them in whole, one
+  alone with its caption below, several as a gallery (`buildReview` in writer.ts), so nothing but real pages gets in. Mermaid diagrams are kept without links, clicks and colours, one with
+  a mistake is dropped (`workingDiagrams`). Highlights: yellow = key statement, green = goal of a section, pink = typical trap.
 - **Worked through** = read and every card seen once, or ticked by hand. **Behind** = held and not worked through.
 - **Plan** (`lib/projectPlan.ts`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. In
   **catch-up mode** everything is spread evenly until the chosen day, days off stay free; otherwise about 45 minutes a day per

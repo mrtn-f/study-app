@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Item } from '../src/types';
 import { safeMarkdown } from '../src/lib/modelText';
 import { renderMarkdown } from '../src/lib/markdown';
-import { addMade, buildExercises, buildSummary, madeFor, material, placesOf } from '../src/lib/writer';
-import { writePrompt } from '../server/claudeWrite';
+import { addMade, buildExercises, buildReview, buildSummary, madeFor, material, picturedPlaces, placesOf } from '../src/lib/writer';
+import { writeImages, writePrompt } from '../server/claudeWrite';
 
 const item = (patch: Partial<Item>): Item => ({ id: 'n1', kind: 'note', title: 'Lecture 4', folderId: 'f1', createdAt: 1, updatedAt: 1, ...patch });
 const note = item({ content: '# Lecture 4\n\nIntro words.\n\n## Heat $Q$\n\nHeat flows.\n\n## Empty\n\n## Light\n\n- Light is a wave.\n' });
@@ -33,6 +33,42 @@ describe('places', () => {
   it('stays within its budget', () => {
     const big = placesOf([item({ content: `## A\n${'x'.repeat(50_000)}\n## B\n${'y'.repeat(50_000)}` })], new Map(), 20_000);
     expect(big.reduce((n, p) => n + p.text.length, 0)).toBeLessThanOrEqual(20_000);
+  });
+});
+
+describe('review with pictures and diagrams', () => {
+  const raw = '## Heat\nIt ==flows== [src 4]\n\n[picture 4 | A <b>bar</b> chart | What [flows](https://x.example)]\n[picture src 5 | Two]\n\nMore.\n\n[picture 4 | Again | x]\n[picture 2 | A note section | x]\n[picture 99 | Nothing | x]\n\n```mermaid\n%%{init: {"theme":"dark"}}%%\nflowchart TD\n  A["Hot"] --> B["Cold<br/>end"]; click A "https://evil.example/h"\n  style A fill:#f00\n  C["<img src=x>"]\n```\n\n### Exercise 1\nTry.\n### Solution\nDone.';
+  it('knows which pages to make pictures of', () => {
+    expect(picturedPlaces(raw, places).map((p) => p.section)).toEqual(['p1', 'p3']);
+  });
+  it('puts them in as a gallery and keeps the diagram without links and colours', () => {
+    const { content, foldLocks } = buildReview(raw, places, new Map([[4, { id: 'b_a', ratio: 9 / 16 }], [5, { id: 'b_b', ratio: 0.75 }]]));
+    expect(content).toContain('\n\n::: gallery m\n![A bbar/b chart](file:b_a "crop:free,0,-16.67,100,133.33") What flows(https x.example) (p. 1)\n![Two](file:b_b) (p. 3)\n:::\n\nMore.\n\n```mermaid\n');
+    expect(content).not.toMatch(/evil|style A|%%|<img|picture|\u0002/);
+    expect(content).toContain('B["Cold<br/>end"]');
+    expect(content).toContain('==flows==');
+    expect(foldLocks).toEqual(['H3:Solution:0']);
+    const html = renderMarkdown(content);
+    expect(html.match(/class="g-item"/g)).toHaveLength(2);
+    expect(html).toContain('<mermaid-diagram');
+    // one alone is shown whole with its caption; a picture that couldn't be made leaves no trace
+    expect(buildReview(raw, places, new Map([[5, { id: 'b_b', ratio: 0.75 }]])).content).toContain('\n\n![Two](file:b_b)\n\n*(p. 3)*\n\n');
+    expect(buildReview(raw, places).content).not.toMatch(/gallery|picture/);
+  });
+  it('a page that is only a picture counts when Claude sees the pages', () => {
+    const seen = placesOf([pdf], new Map([['file', ['Text', ' ']]]), undefined, true);
+    expect(seen.map((p) => p.text)).toEqual(['Text', '(no text, only a picture)']);
+  });
+  it('explains the pictures only when there are any, and only to reviews', () => {
+    const sheets = [{ mime: 'image/jpeg', data: 'aa' }, { mime: 'text/html', data: 'aa' }];
+    const p = writePrompt({ kind: 'review', material: 'x', sheets });
+    expect(p.prompt).toContain('[picture 12 |');
+    expect(p.prompt).toContain('mermaid');
+    expect(p.prompt).toContain('=={pink}pink==');
+    expect(writeImages({ kind: 'review', material: 'x', sheets })).toHaveLength(1);
+    expect(writePrompt({ kind: 'review', material: 'x' }).prompt).not.toContain('[picture 12 |');
+    expect(writeImages({ kind: 'summary', material: 'x', sheets })).toEqual([]);
+    expect(writePrompt({ kind: 'summary', material: 'x' }).system).toContain('no pictures, no HTML');
   });
 });
 
