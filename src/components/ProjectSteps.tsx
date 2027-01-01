@@ -75,7 +75,7 @@ export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; ope
 }
 
 /** the light card: what is planned for today, or day by day for the week.
- *  `bare`: without the card around it (a widget brings its own); `columns`: that many beside each other, else as many as fit */
+ *  `bare`: without the card around it (a widget brings its own); `columns`: at most that many beside each other (fewer where they would get too narrow to read), else as many as fit */
 export function PlanCard({ project, now, preview, bare, columns }: { project?: Project; now: number; preview?: boolean; bare?: boolean; columns?: number }) {
   const { data } = useStore();
   const { ui, setUi } = useUi();
@@ -147,7 +147,7 @@ export function PlanCard({ project, now, preview, bare, columns }: { project?: P
         </ol>
       ) : (
         <>
-          <div className="pj-steps" style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
+          <div className="pj-steps" style={columns ? { gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(150px, (100% - ${(columns - 1) * 36}px) / ${columns})), 1fr))` } : undefined}>
             {cards > 0 && (
               <div className="pj-step">
                 <span className="pj-ico">

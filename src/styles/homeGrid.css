@@ -196,3 +196,10 @@
 /* the iPad's bar lies over the middle of the header: Customize gets the free corner */
 .shell.tablet.dock-top .hm-head .lib-acts > .hg-open { order: 1; }
 @media (prefers-reduced-motion: reduce) { .hg.on .hw, .hg-ghost { transition: none; } .hm-tray { animation: none; } }
+
+/* a narrow box in a small window: titles only */
+@container hw (max-width: 210px) {
+  .hw:not(.wide) .hm-row .hm-m, .hw:not(.wide) .hw-in > header .hm-m { display: none; }
+  .hw:not(.wide) .hw-in > header h2 { font-size: 18px; }
+  .hw:not(.wide) .hw-in .btn { min-width: 0; padding-inline: 10px; }
+}

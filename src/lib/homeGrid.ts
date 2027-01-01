@@ -56,7 +56,7 @@ interface Kind {
   min: [number, number];
   look?: Look;
 }
-const k = (name: string, desc: string, icon: string, group: WidgetGroup, size: [number, number], min: [number, number] = [3, 6], look?: Look): Kind => ({ name, desc, icon, group, size, min, look });
+const k = (name: string, desc: string, icon: string, group: WidgetGroup, size: [number, number], min: [number, number] = [2, 6], look?: Look): Kind => ({ name, desc, icon, group, size, min, look });
 export const WIDGETS: Record<WidgetType, Kind> = {
   pages: k('Continue', 'Your last pages, large', 'page', 'Files', [12, 10]),
   cards: k('Cards due', 'Sets that wait for you', 'cards', 'Cards', [4, 8]),
@@ -66,7 +66,7 @@ export const WIDGETS: Record<WidgetType, Kind> = {
   day: k('Today', 'Appointments from MyCalendar', 'calendar', 'Day', [4, 8]),
   line: k('Day line', 'Your day as one line', 'calendar', 'Day', [12, 4], [6, 3]),
   term: k('Your term', 'Every course’s lectures in one line', 'chart', 'Courses', [12, 10], [6, 4]),
-  plan: k('Today’s plan', 'What your courses need today', 'check', 'Courses', [6, 10], [4, 5], 'card'),
+  plan: k('Today’s plan', 'What your courses need today', 'check', 'Courses', [6, 10], [2, 5], 'card'),
   due: k('Due', 'Sheets and exams by date', 'clock', 'Courses', [4, 8]),
   exams: k('Exams', 'Days left and how ready you are', 'calendar', 'Courses', [12, 4], [3, 3]),
   one: k('One document', 'A page you choose, always there', 'page', 'Files', [3, 10], [2, 6]),
