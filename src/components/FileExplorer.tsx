@@ -4,7 +4,8 @@
  *
  * - One bar: path, search (centred), sort, view, + (new folder / page / notebook, import). Below it a dashed box that
  *   reaches to the end of the page and scrolls inside. Design B shows names only, with fat words for the file's kind.
- * - Browse: breadcrumb (every crumb is a drop target), ⌘↑ / the back arrow goes up, one click opens a folder,
+ * - Browse: breadcrumb (every crumb is a drop target; holding a drag on one
+ *   blinks it, then opens that folder), ⌘↑ / the back arrow goes up, one click opens a folder,
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
  *   were in last is kept: coming back to the Library (or a new tab) opens there (`ui['fx.folder']`).
  * - Favourites: the star on a file or folder lists it in the collapsible section above the others.
@@ -29,7 +30,7 @@ import { restore } from '../lib/bin';
 import { itemDetail } from '../lib/derived';
 import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
-import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder } from '../lib/explorer';
+import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder, spring } from '../lib/explorer';
 import { Icon, itemIcon } from './Icon';
 import { KindWord } from './KindWord';
 import { ITEM_MIME } from './WindowManager';
@@ -138,6 +139,10 @@ export function FileExplorer() {
   const [moving, setMoving] = useState<{ at: DOMRect | { left: number; bottom: number }; p: Picked } | null>(null);
   const [target, setTarget] = useState<string | null>(null);
   const [, setClipTick] = useState(0);
+  // a drag resting on a folder in the path bar blinks it, then opens it (`spring`)
+  const [holding, setHolding] = useState<string | null>(null);
+  const load = useMemo(() => spring(setHolding), []);
+  useEffect(() => load.cancel, [load]);
 
   const crumbs = trail(data, folderId);
   const list = useMemo(() => sortEntries(entriesOf(data, folderId, q), sort), [data, folderId, q, sort]);
@@ -396,6 +401,7 @@ export function FileExplorer() {
   };
   const dropInto = (e: DragEvent, to: string | null) => {
     setTarget(null);
+    load.cancel();
     const pick = e.dataTransfer.getData(PICK_MIME);
     const item = e.dataTransfer.getData(ITEM_MIME);
     const folder = e.dataTransfer.getData(FOLDER_MIME);
@@ -522,10 +528,18 @@ export function FileExplorer() {
                 <span key={key} className="fx-crumb-wrap">
                   {n > 0 && <Icon name="chevronRight" size={11} stroke={2.2} />}
                   <button
-                    className={`fx-crumb ${f ? '' : 'top'} ${last ? 'on' : ''} ${target === key ? 'drop' : ''}`}
+                    className={`fx-crumb ${f ? '' : 'top'} ${last ? 'on' : ''} ${target === key ? 'drop' : ''} ${holding === key ? 'holding' : ''}`}
                     onClick={() => go(f?.id ?? null)}
-                    onDragOver={(e) => dragOver(e, key)}
-                    onDragLeave={() => target === key && setTarget(null)}
+                    onDragOver={(e) => {
+                      dragOver(e, key);
+                      if (accepts(e) && !last) load.hover(key, () => go(f?.id ?? null));
+                    }}
+                    onDragLeave={(e) => {
+                      // moving between the dot and the name stays on the folder
+                      if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+                      load.leave(key);
+                      if (target === key) setTarget(null);
+                    }}
                     onDrop={(e) => dropInto(e, f?.id ?? null)}
                     aria-current={last ? 'page' : undefined}
                   >

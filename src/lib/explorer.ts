@@ -224,3 +224,32 @@ export function setFolder(d: Dataset, ref: string | undefined, sourceItemId?: st
   const r = importFolder(d, ref);
   return r.d === d ? r.id : null;
 }
+
+/** how long a drag rests on a folder in the path bar before the folder opens */
+export const SPRING_MS = 800;
+
+/** spring-loaded folders: `hover` starts the wait for `key` (staying on it doesn't restart it), leaving or dropping ends it.
+ *  `holding` says which key is waiting (it blinks), null when none is. */
+export function spring(holding: (key: string | null) => void, ms = SPRING_MS) {
+  let at: string | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    clearTimeout(timer);
+    at = null;
+    holding(null);
+  };
+  return {
+    cancel,
+    leave: (key: string) => void (at === key && cancel()),
+    hover(key: string, open: () => void) {
+      if (at === key) return;
+      clearTimeout(timer);
+      at = key;
+      holding(key);
+      timer = setTimeout(() => {
+        cancel();
+        open();
+      }, ms);
+    },
+  };
+}

@@ -469,7 +469,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   means the top. Two explorers open side by side still move on their own. The file window has a faint dashed outline (accent while dragging onto it).
   Search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V, ⌘D duplicate ("… copy" names), drag
   onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after asking. Files from the computer dropped
-  on it are imported into that folder.
+  on it are imported into that folder. A drag (own files or from the computer) resting on a folder in the breadcrumb
+  blinks it and after 0.8 s opens it (`spring` in lib/explorer.ts), so the drop can go anywhere in there.
 - **Favourites**: the star top right of a file or folder (`starred` on `Item` / `Folder`, `setStar`; synced; copies are
   not starred) lists it in the collapsible Favourites section above the files (`ui['fx.favs']`), from any folder. It also
   stays where it is. Connector: `library_organize` star / unstar.
