@@ -32,6 +32,7 @@ import { FileExplorer } from './FileExplorer';
 import { ReviewChip } from './ReviewStatus';
 import { WindowUiCtx } from '../lib/windowUi';
 import { NATIVE } from '../native/platform';
+import { DocLinkCtx, linksSplit, roomForTwo, type OpenDoc } from '../lib/docLinks';
 import { BarSlot } from './ToolBox';
 import { Popover } from './FolderPicker';
 
@@ -507,7 +508,24 @@ function FloatWindow({ f }: { f: Float }) {
   );
 }
 
-function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow: boolean }) {
+function TabContent(p: { tab: Tab; active: boolean; narrow: boolean }) {
+  const { data } = useStore();
+  const w = useWorkspace();
+  const openDoc = useRef<OpenDoc>(() => {});
+  openDoc.current = (id, anchor) => {
+    // a link to another document opens beside this one (Settings → Notes); a card's always does
+    const where = p.tab.kind !== 'item' ? 'right' : id !== p.tab.ref && linksSplit(data.settings.ui) && roomForTwo() ? 'beside' : 'focus';
+    w.open({ kind: 'item', ref: id, anchor }, where);
+  };
+  const [stable] = useState<OpenDoc>(() => (id: string, anchor?: string) => openDoc.current(id, anchor));
+  return (
+    <DocLinkCtx.Provider value={stable}>
+      <TabBody {...p} openDoc={stable} />
+    </DocLinkCtx.Provider>
+  );
+}
+
+function TabBody({ tab, active, narrow, openDoc }: { tab: Tab; active: boolean; narrow: boolean; openDoc: OpenDoc }) {
   const { data, update } = useStore();
   const w = useWorkspace();
   const { openWorkshop } = useNav();
@@ -515,7 +533,7 @@ function TabContent({ tab, active, narrow }: { tab: Tab; active: boolean; narrow
   const onSource = (s: CardSource) => s.itemId && w.open({ kind: 'item', ref: s.itemId, anchor: sourceAnchor(s) }, 'right');
   const onWiki = (target: string, fromItemId?: string) => {
     const r = resolveWiki(data, target, fromItemId);
-    if (r) w.open({ kind: 'item', ref: r.itemId, anchor: r.anchor }, tab.kind === 'item' ? 'focus' : 'right');
+    if (r) openDoc(r.itemId, r.anchor);
   };
 
   if (tab.kind === 'home') return <Home.Consumer>{(home) => home}</Home.Consumer>;

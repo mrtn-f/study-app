@@ -68,7 +68,8 @@ export interface WorkspaceState {
 }
 
 export type Zone = 'center' | 'left' | 'right' | 'top' | 'bottom';
-export type Where = 'focus' | 'right' | 'down' | 'float' | 'new';
+/** 'beside' = 'right', also when its tab is in this window already: then the tab moves over (links between documents) */
+export type Where = 'focus' | 'right' | 'beside' | 'down' | 'float' | 'new';
 
 const LS = 'mystudy/workspace';
 /** demo mode's tabs, kept apart from yours (their items don't exist in your data); cleared when demo mode starts */
@@ -227,7 +228,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const open = useCallback((t: Omit<Tab, 'id'>, where: Where = 'focus') => {
     setWs((s) => {
-      const tab: Tab = { ...t, id: uid('t'), nonce: Date.now() };
+      let tab: Tab = { ...t, id: uid('t'), nonce: Date.now() };
+      if (where === 'beside') {
+        where = 'right';
+        const g = allGroups(s).find((x) => x.id === s.focus);
+        const behind = g?.tabs.find((x) => x.id !== g.active && sameTarget(x, t));
+        if (g && behind) {
+          tab = { ...behind, anchor: t.anchor ?? behind.anchor, nonce: Date.now() };
+          s = withGroup(s, g.id, (gg) => ({ ...gg, tabs: gg.tabs.filter((x) => x.id !== behind.id) }));
+        }
+      }
       // a new tab or a split's file chooser is in front: what is opened takes its place
       if (where === 'focus' && !isChooser(tab)) {
         const g = allGroups(s).find((x) => x.id === s.focus);

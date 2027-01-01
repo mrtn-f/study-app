@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { plainAfterMark } from '../src/lib/editorLists';
 import { htmlToMarkdown } from '../src/lib/htmlToMarkdown';
-import { MIN_TEXT, pickWidth, textWidthOf } from '../src/lib/textWidth';
+import { cloudCopy } from '../src/lib/deviceState';
+import { MIN_TEXT, pickWidth, TEXT_WIDTH, textWidthOf, textWidthValue } from '../src/lib/textWidth';
+import { perWindow } from '../src/lib/windowUi';
 
 describe('text width', () => {
   it('all the way right is full width, at the mark is the default', () => {
@@ -15,10 +17,15 @@ describe('text width', () => {
     expect(pickWidth(1230, 1244, 760, true)).toEqual({ width: 1230 });
     expect(pickWidth(770, 1244, 760, true)).toEqual({ width: 770 });
   });
-  it('full width goes before a width, a broken one counts as none', () => {
-    expect(textWidthOf({ wide: true, width: 500 })).toEqual({ wide: true });
-    expect(textWidthOf({ width: 500 })).toEqual({ width: 500 });
-    expect(textWidthOf({ width: 3 })).toEqual({});
+  it('comes back as it was stored, a broken one counts as none', () => {
+    for (const w of [{ wide: true as const }, { width: 500 }, {}]) expect(textWidthOf({ [TEXT_WIDTH]: textWidthValue(w) })).toEqual(w);
+    expect(textWidthOf({})).toEqual({});
+    expect(textWidthOf({ [TEXT_WIDTH]: '3' })).toEqual({});
+  });
+  it('is one setting of this device and never synced', () => {
+    const doc = { items: [], settings: { ui: { [TEXT_WIDTH]: '900' } } };
+    expect(JSON.stringify(cloudCopy(doc))).not.toContain('900');
+    expect(perWindow(TEXT_WIDTH)).toBe(false);
   });
 });
 

@@ -3,6 +3,7 @@
  * Ribbed Glass), the Home page (lib/home.ts) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
  * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the link to MyCalendar (components/CalendarSetup.tsx), backups.
  */
+import { LINKS_KEY, linksSplit } from '../lib/docLinks';
 import { LEFT_OFF_KEY, leftOffShown } from '../lib/leftOff';
 import { LogoSettings } from '../components/AppLogo';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -1106,6 +1107,7 @@ function NoteSettings() {
   const leftOff = leftOffShown(ui);
   const corrects = autocorrectOn(ui);
   const boxHover = ui[TOOLBOX_MODE] === 'hover';
+  const split = linksSplit(ui);
   return (
     <section className="set-group" data-sid="notes">
       <h2>Notes</h2>
@@ -1146,6 +1148,21 @@ function NoteSettings() {
           {([true, false] as const).map((v) => (
             <button key={String(v)} role="radio" aria-checked={corrects === v} className={corrects === v ? 'on' : ''} onClick={() => setUi(AUTOCORRECT_KEY, v ? '1' : '0')}>
               {v ? 'On' : 'Off'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row" data-sid="doc-links">
+        <div>
+          <b>Links to other documents</b>
+          <p className="muted">
+            {split ? 'A click opens the document in a split window, beside the one you are reading.' : 'A click opens the document in the same window.'}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Links to other documents">
+          {([true, false] as const).map((v) => (
+            <button key={String(v)} role="radio" aria-checked={split === v} className={split === v ? 'on' : ''} onClick={() => setUi(LINKS_KEY, v ? 'split' : 'here')}>
+              {v ? 'Split window' : 'Same window'}
             </button>
           ))}
         </div>

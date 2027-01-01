@@ -2,7 +2,7 @@
  * Links in the Text editor and in Notes (lib/links.ts): the window that makes or changes one (its text and where it
  * leads, apart from each other), and the small card on a link (where it leads, open, change, copy, take away).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { linkHits, placeOf, shortAddress, webAddress, wikiOf, type LinkPlace } from '../lib/links';
 import { Icon, itemIcon } from './Icon';
 import { MOD } from './Search';
@@ -123,6 +123,8 @@ export function LinkCard({
   onRemove,
   onEnter,
   onLeave,
+  up,
+  preview: pv,
 }: {
   at: React.CSSProperties;
   to: LinkTo;
@@ -134,12 +136,17 @@ export function LinkCard({
   onRemove: () => void;
   onEnter: () => void;
   onLeave: () => void;
+  /** the card stands above the link */
+  up?: boolean;
+  /** the linked part of a document (DocLinks.tsx) */
+  preview?: ReactNode;
 }) {
   const place = 'wiki' in to ? placeOf(to.wiki, places, self) : null;
   const gone = 'wiki' in to && !place;
   const name = 'url' in to ? shortAddress(to.url) : (place?.name ?? 'This page isn’t there anymore');
   return (
-    <div className="rt-pop rt-linkcard" role="group" aria-label="Link" style={at} onMouseDown={(e) => e.preventDefault()} onPointerEnter={onEnter} onPointerLeave={onLeave}>
+    <div className={`rt-pop rt-linkcard ${pv ? 'has-pv' : ''} ${up ? 'up' : ''}`} role="group" aria-label="Link" style={at} onMouseDown={(e) => e.preventDefault()} onPointerEnter={onEnter} onPointerLeave={onLeave}>
+      <div className="dl-row">
       <button className="rt-linkcard-to" onClick={onOpen} disabled={gone} title={gone ? undefined : `Open (${MOD}click on the link)`}>
         <Icon name={place ? itemIcon(place.place.kind) : 'link'} size={14} />
         <span>{name}</span>
@@ -154,6 +161,8 @@ export function LinkCard({
       <button onClick={onRemove} title="Remove the link, keep the text" aria-label="Remove the link, keep the text">
         <Icon name="x" size={14} />
       </button>
+      </div>
+      {pv}
     </div>
   );
 }

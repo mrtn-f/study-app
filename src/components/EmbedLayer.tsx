@@ -10,7 +10,7 @@ import { clampH, EMBED_H, embedName, embedOfElement, sectionOf, type Embed } fro
 import { linkHits, resolveWiki, type LinkPlace } from '../lib/links';
 import { loadPdf } from '../lib/notebook';
 import { pickFiles } from '../lib/pickFiles';
-import { useNav } from '../nav';
+import { useOpenDoc } from './DocLinks';
 import { useStore } from '../store';
 import type { Item, PageRect } from '../types';
 import { Md } from './CardView';
@@ -101,7 +101,7 @@ export function EmbedLayer({ root, self, onChange }: { root: HTMLElement | null;
 }
 
 function Shown({ e, item, anchor, block, onChange }: { e: Embed; item?: Item; anchor?: string; block: HTMLElement; onChange?: (block: HTMLElement, next: Embed | null) => void }) {
-  const nav = useNav();
+  const openDoc = useOpenDoc();
   const [at, setAt] = useState<{ page: number; of: number } | null>(null);
   const remove = onChange && (
     <button className="emb-i" onClick={() => onChange(block, null)} title="Take it out of this page" aria-label="Take it out of this page">
@@ -121,7 +121,7 @@ function Shown({ e, item, anchor, block, onChange }: { e: Embed; item?: Item; an
         {remove}
       </div>
     );
-  const open = () => nav.openItem(item.id, item.kind === 'pdf' && at ? `p${at.page}` : anchor);
+  const open = () => openDoc(item.id, item.kind === 'pdf' && at ? `p${at.page}` : anchor);
   const canShow = item.kind !== 'file';
   const pageNo = /^p(\d+)$/.exec(anchor ?? '')?.[1];
   const size = (n: Embed['size']) => onChange?.(block, { ...e, title: item.title, size: n });
@@ -197,7 +197,7 @@ function Shown({ e, item, anchor, block, onChange }: { e: Embed; item?: Item; an
 }
 
 /** the document itself, in a box that scrolls */
-const Inside = memo(function Inside({ item, anchor, onAt, fit }: { item: Item; anchor?: string; onAt: (at: { page: number; of: number } | null) => void; fit?: HTMLElement }) {
+export const Inside = memo(function Inside({ item, anchor, onAt, fit }: { item: Item; anchor?: string; onAt: (at: { page: number; of: number } | null) => void; fit?: HTMLElement }) {
   if (item.kind === 'note') return <NoteIn item={item} anchor={anchor} fit={fit} />;
   if (item.kind === 'pdf' && item.fileId) return <PdfIn item={item} from={Number(/^p(\d+)$/.exec(anchor ?? '')?.[1] ?? 1)} onAt={onAt} />;
   if (item.kind === 'notebook') return <SheetsIn item={item} onAt={onAt} />;
@@ -213,7 +213,7 @@ const Inside = memo(function Inside({ item, anchor, onAt, fit }: { item: Item; a
 /** `fit`: no height was chosen, so a short text makes its block lower */
 function NoteIn({ item, anchor, fit }: { item: Item; anchor?: string; fit?: HTMLElement }) {
   const box = useRef<HTMLDivElement>(null);
-  const nav = useNav();
+  const openDoc = useOpenDoc();
   const { data } = useStore();
   const src = useMemo(() => {
     const md = item.content ?? '';
@@ -240,7 +240,7 @@ function NoteIn({ item, anchor, fit }: { item: Item; anchor?: string; fit?: HTML
           src={src}
           onWiki={(t) => {
             const r = resolveWiki(data, t, item.id);
-            if (r) nav.openItem(r.itemId, r.anchor);
+            if (r) openDoc(r.itemId, r.anchor);
             else toast('The page this link leads to isn’t there anymore');
           }}
         />

@@ -90,7 +90,7 @@ export function NoteView({
 
   const setContent = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, content: v, updatedAt: Date.now() } : i)) }));
   const viewRef = useRef<HTMLDivElement>(null);
-  const tw = useTextWidth(item, viewRef, () => {
+  const tw = useTextWidth(viewRef, () => {
     const pane = viewRef.current?.querySelector<HTMLElement>('.note-read');
     const st = pane && getComputedStyle(pane);
     return { max: pane && st ? pane.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) : 760, base: 760 };

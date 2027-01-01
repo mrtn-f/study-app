@@ -20,6 +20,7 @@ import { useStore, useUi } from '../../store';
 import { RichEditor, type RichApi } from '../RichEditor';
 import { resolveWiki } from '../WindowManager';
 import { useNav } from '../../nav';
+import { useOpenDoc } from '../DocLinks';
 import { useTextWidth } from '../TextWidth';
 import { Popover } from '../FolderPicker';
 import { Icon } from '../Icon';
@@ -106,6 +107,7 @@ export function NoteEditor({
 }) {
   const { data, update } = useStore();
   const nav = useNav();
+  const openDoc = useOpenDoc();
   const api = useRef<RichApi | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const [insert, setInsert] = useState<DOMRect | null>(null);
@@ -153,7 +155,6 @@ export function NoteEditor({
   );
 
   const tw = useTextWidth(
-    item,
     rootRef,
     () => {
       const pane = scrollRef.current;
@@ -529,7 +530,7 @@ export function NoteEditor({
 
   function openWiki(target: string) {
     const r = resolveWiki(data, target, item.id);
-    if (r) nav.openItem(r.itemId, r.anchor);
+    if (r) openDoc(r.itemId, r.anchor);
   }
 }
 

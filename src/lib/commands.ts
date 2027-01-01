@@ -87,6 +87,7 @@ import { askAboutSelection, askFromContext } from '../components/AskClaude';
 import { askAboutPicture, commentOnPicture, copyPicture, hidePictureParts, pickedPicture } from '../components/PictureMenu';
 import { openWriter } from '../components/Writer';
 import { openLibraryAsk } from '../components/LibraryAsk';
+import { LINKS_KEY, linksSplit } from './docLinks';
 import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
 import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, rowKey, toolboxKey, type BarKind } from './toolbox';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
@@ -438,6 +439,18 @@ export const ACTIONS: Action[] = [
       const on = autocorrectOn(c.data.settings.ui);
       c.setUi(AUTOCORRECT_KEY, on ? '0' : '1');
       toast(on ? 'Automatic corrections are off' : 'Automatic corrections are on');
+    },
+  },
+  {
+    id: 'doc-links',
+    title: 'Links open in a split window / the same window',
+    hint: 'What a click on a link to another document does (Settings → Notes)',
+    icon: 'link',
+    keywords: 'link wiki document page open beside split window tab setting',
+    run: (c) => {
+      const split = linksSplit(c.data.settings.ui);
+      c.setUi(LINKS_KEY, split ? 'here' : 'split');
+      toast(split ? 'Links open in the same window' : 'Links open in a split window');
     },
   },
   {
@@ -1517,7 +1530,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'note-wide',
     title: 'Full width page',
-    hint: 'Use the whole width for the open note or page instead of the centred column (switch it back the same way)',
+    hint: 'Use the whole width for all notes and pages instead of the centred column (switch it back the same way)',
     icon: 'columns',
     keywords: 'wide width layout margins padding column stretch full',
     when: () => hasEditor(),
@@ -1528,7 +1541,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'note-width',
     title: 'Text width…',
-    hint: 'How wide the text of the open note or page is: a slider, full width, or back to the default',
+    hint: 'How wide the text of all notes and pages is on this device: a slider, full width, or back to the default',
     icon: 'columns',
     keywords: 'text width slider margins padding narrow wide column default reset',
     when: () => hasEditor(),

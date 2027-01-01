@@ -78,6 +78,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'autocorrect', section: 'notes', label: 'Automatic corrections', hint: '!= becomes ≠ while you type, Esc takes it back', keywords: 'autocorrect auto correct replace symbols arrow not equal typing math' },
   { id: 'toolbox', section: 'notes', label: 'Button box', hint: 'The box for folded buttons at the top right of a document: hover or locked', keywords: 'toolbar buttons collapse expand arrow hover lock dynamic drag box top right' },
   { id: 'notes-page', section: 'notes', label: 'Notes start page', hint: 'Headlines or text, quick note open, temporary notes, rows', keywords: 'headlines preview body text pinned latest rows temporary quick note wheel home' },
+  { id: 'doc-links', section: 'notes', label: 'Links to other documents', hint: 'Open them in a split window or in the same window', keywords: 'link wiki page document open split window beside tab click' },
   { id: 'line-spacing', section: 'notes', label: 'Line spacing', hint: 'Tight or roomy lines in notes', keywords: 'enter paragraph gap spacing editor text' },
   { id: 'comments-confirm', section: 'comments', label: 'Ask before marking a comment done', keywords: 'resolve confirm done tick comments' },
   { id: 'comments-deleted', section: 'comments', label: 'Deleted comments in the history', keywords: 'deleted removed restore comment history' },

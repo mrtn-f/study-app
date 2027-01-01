@@ -180,6 +180,11 @@ inside the app = `[[id:ITEM#section|text]]`, which survives renaming on both sid
 link once edited in the window. Resting the mouse on a link, or a click while editing, shows a card: open, change, copy, take away (the text stays). Pasting an address
 over selected words links them; pasted or typed addresses become links. Exports as Markdown write titles instead of ids (`linksByTitle`), `.mystudy` files get new ids (`renamed`).
 Typing or pasting `[text](address)` makes the link at once (`inlineLinkShortcut`).
+**Links to other documents** (`components/DocLinks.tsx`, `lib/docLinks.ts` pure, `styles/docLinks.css`) are grey (`--muted`), web links keep the link colour. Resting the mouse on one shows
+the linked section / page (`DocPreview`, drawn by `Inside` of EmbedLayer): in an editor inside the link's card, in text that isn't edited (Split's preview, cards, embedded notes) by `LinkHover` in App.
+A click on the preview opens the document there. Opening: `useOpenDoc()` → `DocLinkCtx`, set by each Library window and the open note. Default = a split window (`ui['links.open']`, `here` = the same
+window; Settings → Notes, ⌘K): in the Library the neighbouring window or a new one (`beside` in workspace.tsx: a tab already behind this one moves over), in Notes `SideDoc` beside the note
+(width `notes.side`, gone when another note is opened). On a phone always the same window. A link to a section of the same document just scrolls.
 **Linked from** (`lib/backlinks.ts` pure, `components/Backlinks.tsx`): which other documents link to this one: id links, hand-written `[[Title#Heading]]`
 (as `resolveWiki` finds them) and link cards on a PDF's workspace; not links in code, not links to itself, nothing from the Bin. Notes and Library pages show a quiet
 "Linked from 3 pages" after the last line (only when there are any; in Split at the end of the preview), open / closed kept in `backlinks.open`; each entry has the
@@ -219,8 +224,8 @@ to the next / previous box, Enter or Space ticks it, Esc / → goes back into it
 (or ⌘Z) brings back what was typed. **Enter at the end of a highlight**
 starts a plain line, ⇧Enter too (`plainAfterMark` in editorLists.ts, one undo step with the Enter via `amend` in editorHistory); a highlight split in its middle stays on both halves.
 **Text width** (`components/TextWidth.tsx` `useTextWidth`, `lib/textWidth.ts` pure): the ↔ button of a note or page opens a small menu: a slider
-(360 px … the window; the mark is the default, all the way right is full width), "Full width" and "Default". Kept per document and synced:
-`Item.width` (px of text, as `--text-w` / `--page-w`) and `Item.wide` (class `tw-wide`), stored once when the slider is let go. The default
+(360 px … the window; the mark is the default, all the way right is full width), "Full width" and "Default". One view setting for all notes and pages on this device, never synced and not per window:
+`ui['text.width']` = `full` (class `tw-wide`) or px of text (`--text-w` / `--page-w`), stored once when the slider is let go. The `wide` / `width` of older documents are no longer read. The default
 comes from the design (`--page-d` on `.ne`, 760 px in the Library). ⌘K "Text width…" and "Full width page" (`toggleNoteWide` in editorBus). Not in Split.
 Highlights: every change goes through `execCommand('insertHTML')` with a trailing zero-width space,
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.

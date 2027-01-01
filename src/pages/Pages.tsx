@@ -41,6 +41,8 @@ import { pickNote, SelectButton, SelectMark, useNoteSelection } from '../compone
 import { usePageDrop } from '../components/notes/PageDrop';
 import { NotesPrefsRows } from '../components/notes/NotesPrefs';
 import { notesPrefs } from '../lib/homePrefs';
+import { SideDoc, type Beside } from '../components/DocLinks';
+import { DocLinkCtx, linksSplit, roomForTwo } from '../lib/docLinks';
 import { usePhone } from '../native/PhoneShell';
 import { PhoneNotes } from '../native/PhoneNotes';
 import '../styles/notes.css';
@@ -107,7 +109,14 @@ function PageEditor({ item }: { item: Item }) {
   };
   const acts = usePageActions(item, () => nav.openPage(''));
   const back = sessionStorage.getItem(SS) ? data.folders.find((f) => f.id === sessionStorage.getItem(SS)) : undefined;
+  // a document a link leads to stands beside the note (Settings → Notes); it goes when another note is opened
+  const [beside, setBeside] = useState<Beside | null>(null);
+  useEffect(() => setBeside(null), [item.id]);
+  const two = linksSplit(data.settings.ui) && roomForTwo();
+  const openDoc = (id: string, anchor?: string) => (!two || id === item.id ? nav.openItem(id, anchor) : setBeside({ itemId: id, anchor, nonce: Date.now() }));
   return (
+    <DocLinkCtx.Provider value={openDoc}>
+    <div className="dl-two">
     <div className="wm-group page-pane">
       <div className="page-pane-top">
         <button className="btn ghost small" onClick={() => nav.openPage('')}>
@@ -126,6 +135,9 @@ function PageEditor({ item }: { item: Item }) {
       {acts.menus}
       {pick && <CollectionPicker at={pick} value={item.folderId} onClose={() => setPick(null)} onPick={(id, name) => void moveTo(id, name)} />}
     </div>
+    {beside && <SideDoc at={beside} onOpen={openDoc} onClose={() => setBeside(null)} />}
+    </div>
+    </DocLinkCtx.Provider>
   );
 }
 
