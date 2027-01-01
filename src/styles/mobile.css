@@ -698,16 +698,12 @@
 .fp-pop.sheet .sheet-head + .fp-k {
   display: none;
 }
-.fp-pop.sheet .nt-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.fp-pop.sheet .nt-tile {
-  aspect-ratio: auto;
-  min-height: 92px;
-  border-radius: 20px;
-  font-size: 14px;
-}
+.fp-pop.sheet .ins { max-height: none; }
+.fp-pop.sheet .ins-top { gap: 10px; }
+.fp-pop.sheet .ins-big { height: 88px; border-radius: 20px; font-size: 14px; }
+.fp-pop.sheet .ins-row { height: 48px; border-radius: 14px; font-size: 16px; gap: 14px; }
+.fp-pop.sheet .ins-row svg { width: 21px; height: 21px; }
+.fp-pop.sheet .ins-row small { display: none; }
 
 /* ------------------------------------------------------------------ card review on touch (Review.tsx) */
 :root[data-native] .review-stage {
@@ -760,9 +756,6 @@
 :root[data-native][data-device='phone'] .demo-bar {
   bottom: auto;
   top: max(4px, env(safe-area-inset-top));
-}
-.fp-pop.sheet .nt-tile small {
-  display: none;
 }
 :root[data-native][data-device='phone'] .modal {
   overflow-x: hidden;

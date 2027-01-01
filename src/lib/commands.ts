@@ -1452,6 +1452,18 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'note-width',
+    title: 'Text width…',
+    hint: 'How wide the text of the open note or page is: a slider, full width, or back to the default',
+    icon: 'columns',
+    keywords: 'text width slider margins padding narrow wide column default reset',
+    when: () => hasEditor(),
+    run: () => {
+      // once the search box is gone, so its closing click doesn't close the menu again
+      window.setTimeout(() => toggleNoteWide('menu') || toast('Click into a note or page first, then run it again'), 60);
+    },
+  },
+  {
     id: 'note-split',
     title: 'Split view: Markdown and preview',
     hint: 'Switch the open Library page between Edit and Split (its Markdown with a preview beside it)',

@@ -24,7 +24,7 @@ import { MOD } from './Search';
 import { COMMENT_KEY, CommentGlyph } from './Comments';
 import { ClaudeMark } from './AskClaude';
 import { HeadingFolds } from './HeadingFolds';
-import { indentItems, nextBox, outdentItems, toggleList, unnest, type ListKind } from '../lib/editorLists';
+import { indentItems, nextBox, outdentItems, toggleList, unnest, type ListKind, plainAfterMark } from '../lib/editorLists';
 import { caretPlace, createHistory, patchHtml, revealCaret, scrollPaneOf, type EditorHistory } from '../lib/editorHistory';
 import { autocorrectOn, correctionFor } from '../lib/autocorrect';
 import { COMMIT, useUi } from '../store';
@@ -2188,6 +2188,8 @@ export function RichEditor({
         const rest = tail.extractContents();
         const nested = Array.from(rest.childNodes).filter((c) => c.nodeType === 1 && /^(UL|OL)$/.test((c as HTMLElement).tagName));
         nested.forEach((c) => rest.removeChild(c));
+        // Enter at the end of highlighted words: no empty highlight in the new to-do
+        rest.querySelectorAll('mark').forEach((m) => !m.textContent?.replace(/\u200b/g, '') && !m.querySelector('img, .math-atom') && m.remove());
         const li2 = document.createElement('li');
         const box = document.createElement('input');
         box.type = 'checkbox';
@@ -2378,6 +2380,7 @@ export function RichEditor({
       if (made || (s?.anchorNode === ref.current && !row.nextElementSibling)) caretInto(row);
     }
     const ev = e.nativeEvent as InputEvent;
+    if (ev.inputType === 'insertParagraph' || ev.inputType === 'insertLineBreak') hist.current?.amend(() => plainAfterMark(ref.current));
     if (ev.inputType === 'insertText' && !ev.isComposing) autocorrect();
     save();
     if (titleRowOf(window.getSelection()?.anchorNode ?? null)) return setSlash(null);

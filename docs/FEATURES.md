@@ -198,8 +198,12 @@ empty sub-point goes up a level; saved indented by the marker's width. **To-do b
 to the next / previous box, Enter or Space ticks it, Esc / → goes back into its text; clicking a box focuses it.
 **Automatic corrections** (`src/lib/autocorrect.ts`, `ui['notes.autocorrect']`, on by default, ⌘K, Settings → Notes): `!=` ≠, `<=` ≤,
 `>=` ≥, `~=` ≈, `+-` ±, `->` →, `=>` ⇒, `<->` ↔, `<=>` ⇔, `<- ` ← after a space or at the start of a line, not in code; Esc right after
-(or ⌘Z) brings back what was typed. `Item.wide` = full
-width page (NoteEditor button, NoteView ↔, ⌘K "Full width page" via `toggleNoteWide` in editorBus).
+(or ⌘Z) brings back what was typed. **Enter at the end of a highlight**
+starts a plain line, ⇧Enter too (`plainAfterMark` in editorLists.ts, one undo step with the Enter via `amend` in editorHistory); a highlight split in its middle stays on both halves.
+**Text width** (`components/TextWidth.tsx` `useTextWidth`, `lib/textWidth.ts` pure): the ↔ button of a note or page opens a small menu: a slider
+(360 px … the window; the mark is the default, all the way right is full width), "Full width" and "Default". Kept per document and synced:
+`Item.width` (px of text, as `--text-w` / `--page-w`) and `Item.wide` (class `tw-wide`), stored once when the slider is let go. The default
+comes from the design (`--page-d` on `.ne`, 760 px in the Library). ⌘K "Text width…" and "Full width page" (`toggleNoteWide` in editorBus). Not in Split.
 Highlights: every change goes through `execCommand('insertHTML')` with a trailing zero-width space,
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
 Pictures: pasted image files, or HTML with `<img>` (`pastedHtmlToMarkdown` in `src/lib/clipboard.ts`: own `file:` sources
@@ -550,8 +554,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
   opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
 - A note is always editing (`NoteEditor.tsx`, no Split): format bar (H1–H3, B I U S, lists, to-do,
-  highlight) + **Insert** top right (big tiles: code, math, inline math, picture, free picture, drawing, table, to-do,
-  quote, divider, link). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
+  highlight) + **Insert** top right (menu: picture, video and gallery as large buttons (`INS_TOP`), then rows from most to least used: link, to-do, table, drawing,
+  divider, quote, free picture, code, math, inline math, diagram, line generator). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
   as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.

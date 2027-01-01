@@ -25,15 +25,15 @@ export function runEditorCmd(cmd: EditorCmd): boolean {
 }
 /** the Text / Markdown editor used last, while it is on screen */
 export const activeEditorEl = (): HTMLElement | null => (current?.el.isConnected ? current.el : null);
-/** "Full width" for the note / page the last used editor belongs to (NoteEditor and NoteView listen for it) */
+/** "Full width" for the note / page the last used editor belongs to, or with detail "menu" its text width menu (TextWidth.tsx listens) */
 export const NOTE_WIDE_EVENT = 'mystudy:note-wide';
 /** the open Library page: 'split' switches Edit ↔ Split, 'preview' closes / shows the preview beside the Markdown */
 export const NOTE_VIEW_EVENT = 'mystudy:note-view';
 /** false when no Library page is open (NoteView marks the event as handled) */
 export const switchNoteView = (what: 'split' | 'preview') => !window.dispatchEvent(new CustomEvent(NOTE_VIEW_EVENT, { detail: what, cancelable: true }));
-export function toggleNoteWide(): boolean {
+export function toggleNoteWide(what?: 'menu'): boolean {
   const el = activeEditorEl();
   if (!el) return false;
-  el.dispatchEvent(new CustomEvent(NOTE_WIDE_EVENT, { bubbles: true }));
+  el.dispatchEvent(new CustomEvent(NOTE_WIDE_EVENT, { bubbles: true, detail: what }));
   return true;
 }

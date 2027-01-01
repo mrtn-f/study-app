@@ -452,3 +452,48 @@ export function nextBox(root: HTMLElement, box: HTMLInputElement, back = false, 
   const i = all.indexOf(box);
   return i < 0 || all.length < 2 ? null : all[(i + (back ? -1 : 1) + all.length) % all.length];
 }
+
+/**
+ * Enter at the end of highlighted words: the new line starts plain (the browser carries the highlight over). A highlight
+ * split in its middle stays on both halves.
+ */
+export function plainAfterMark(root: HTMLElement | null) {
+  const s = window.getSelection();
+  const n = s?.anchorNode;
+  const mark = (n instanceof Element ? n : n?.parentElement)?.closest('mark');
+  if (!s || !n || !mark || !root?.contains(mark)) return;
+  const after = document.createRange();
+  after.selectNodeContents(mark);
+  after.setStart(n, s.anchorOffset);
+  if (after.toString().replace(/[\u200b\u00a0]/g, '') || after.cloneContents().querySelector('img, .math-atom')) return;
+  const r = document.createRange();
+  if (!mark.textContent?.replace(/\u200b/g, '') && !mark.querySelector('img, .math-atom')) {
+    // the whole new line: only its place to write stays
+    const br = document.createElement('br');
+    mark.replaceWith(br);
+    r.setStartBefore(br);
+  } else {
+    // ⇧Enter: the break goes behind the highlight
+    const brs = Array.from(mark.querySelectorAll('br')).filter((b) => {
+      const rest = document.createRange();
+      rest.selectNodeContents(mark);
+      rest.setStartAfter(b);
+      return !rest.toString().replace(/\u200b/g, '');
+    });
+    if (!brs.length) return;
+    brs.forEach((b) => b.remove());
+    // the last <br> of a block only holds the line open; words after the highlight do that themselves
+    const tail = document.createRange();
+    const box = mark.parentElement!;
+    tail.selectNodeContents(box);
+    tail.setStartAfter(mark);
+    const words = !!tail.toString().replace(/\u200b/g, '');
+    const br = document.createElement('br');
+    mark.after(br);
+    if (!words) br.after(document.createElement('br'));
+    r.setStartAfter(br);
+  }
+  r.collapse(true);
+  s.removeAllRanges();
+  s.addRange(r);
+}

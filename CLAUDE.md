@@ -100,6 +100,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts` (sub-points, to-do boxes), `lib/autocorrect.ts` (!= → ≠), `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
 | Links (web, pages, sections, files; own text) | `lib/links.ts` (pure, `resolveWiki`), `components/LinkPop.tsx` (window + card on a link), links inside PDFs: `lib/pdfLinks.ts` |
 | "Linked from" (which documents link here) | `lib/backlinks.ts` (pure, also connector), `components/Backlinks.tsx`, `styles/backlinks.css` |
+| Text width of a note / page (menu on the ↔ button) | `components/TextWidth.tsx`, `lib/textWidth.ts` (pure), `styles/textWidth.css` |
 | Gallery / pictures | `lib/gallery.ts`, `components/GalleryViewer.tsx`, `PictureMenu.tsx`, `lib/pictureData.ts` |
 | Videos (YouTube / Vimeo links, short own clips, timestamps) | `lib/video.ts` (pure: links, Markdown, block HTML, `MAX_CLIP_MB`), `lib/videoPlayer.ts` (players, titles, clip pictures), `components/VideoLayer.tsx` (players over the text, add / edit window), `styles/video.css`, `azure/functions/src/player.ts` (page around YouTube's player for iOS) |
 | Mermaid diagrams | `lib/mermaidMd.ts` (pure: element, fence, examples), `lib/mermaid.ts` (draws, exports), `DiagramPop` in `RichEditor.tsx`, `styles/mermaid.css` |

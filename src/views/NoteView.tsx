@@ -22,7 +22,7 @@ import { parseVideo, timeMd } from '../lib/video';
 import { currentVideo } from '../lib/videoPlayer';
 import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
-import { clearActiveEditor, NOTE_VIEW_EVENT, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
+import { clearActiveEditor, NOTE_VIEW_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
 import { PageMinimap } from '../components/PageMinimap';
 import { ViewBar } from '../components/ToolBox';
@@ -31,6 +31,7 @@ import { CommentSidebar, CommentsToggle, HistoryToggle, flashRange, TextComments
 import { ReviewChip } from '../components/ReviewStatus';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
 import { LeftOff } from '../components/LeftOff';
+import { useTextWidth } from '../components/TextWidth';
 
 /** edit = the text editor, split = Markdown + preview, source = Split with its preview closed */
 type Mode = 'edit' | 'split' | 'source';
@@ -87,16 +88,12 @@ export function NoteView({
   const linkedDecks = data.decks.filter((d) => d.sourceItemId === item.id || data.cards.some((c) => c.deckId === d.id && c.source?.itemId === item.id));
 
   const setContent = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, content: v, updatedAt: Date.now() } : i)) }));
-  const toggleWide = () => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, wide: !i.wide || undefined } : i)) }));
   const viewRef = useRef<HTMLDivElement>(null);
-  // ⌘K "Full width": the event comes from this page's editor
-  useEffect(() => {
-    const el = viewRef.current;
-    if (!el) return;
-    const on = () => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, wide: !i.wide || undefined } : i)) }));
-    el.addEventListener(NOTE_WIDE_EVENT, on);
-    return () => el.removeEventListener(NOTE_WIDE_EVENT, on);
-  }, [item.id, update]);
+  const tw = useTextWidth(item, viewRef, () => {
+    const pane = viewRef.current?.querySelector<HTMLElement>('.note-read');
+    const st = pane && getComputedStyle(pane);
+    return { max: pane && st ? pane.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) : 760, base: 760 };
+  }, 0, mode === 'split' ? 'In Split the line in the middle sets the width' : undefined);
   const setTitle = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, title: v, updatedAt: Date.now() } : i)) }));
   const pages = useMemo(
     () => linkPlaces(data.items),
@@ -278,7 +275,8 @@ export function NoteView({
   );
 
   return (
-    <div ref={viewRef} data-ask-item={item.id} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${item.wide ? 'wide' : ''}`}>
+    <div ref={viewRef} data-ask-item={item.id} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${tw.className}`} style={tw.style}>
+      {tw.menu}
         <ViewBar
           kind="note"
           leadId="view"
@@ -311,8 +309,8 @@ export function NoteView({
             { id: 'history', node: <HistoryToggle /> },
             {
               id: 'wide',
-              node: !narrow && (
-                <button className={`tb-btn ${item.wide ? 'on' : ''}`} title={item.wide ? 'Centred page' : 'Full width'} aria-label="Full width" aria-pressed={!!item.wide} onClick={toggleWide}>
+              node: !narrow && textOnly && (
+                <button className={`tb-btn ${tw.changed ? 'on' : ''}`} {...tw.button}>
                   <span aria-hidden="true">↔</span>
                 </button>
               ),
