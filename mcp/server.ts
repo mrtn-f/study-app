@@ -25,6 +25,7 @@ import { headingsOf, uid } from '../src/lib/ids';
 import { backlinksOf } from '../src/lib/backlinks';
 import { SOFT, softOn, settingsFrom, themeOf } from '../src/lib/themes';
 import { HOMES, homeStyle } from '../src/lib/home';
+import { activeProfile, profilesOf } from '../src/lib/homeGrid';
 import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
 import { cardStats, focusText, statsText } from '../src/lib/cardStats';
@@ -427,7 +428,7 @@ server.registerTool(
     lines.push('', `Notebook paper for new pages: ${paperLabel(defaultPaper(d), nb?.papers)}${nb?.papers?.length ? ` · custom papers: ${nb.papers.map((p) => p.name).join(', ')}` : ''}`);
     // look: design (layout) and colour theme are separate settings (Settings → Design, src/lib/themes.ts)
     const look = settingsFrom(d.settings, d.settings);
-    lines.push(`Look: design ${look.design === 'ribbed' ? 'C · Ribbed Glass' : look.design === 'bold' ? 'B · Bold' : 'A · Rail'} · Home ${HOMES.find((h) => h.id === homeStyle(look, d.projects))!.name} · colour theme ${themeOf(look).name}${softOn(themeOf(look).id, look.ui) ? ` (${SOFT[themeOf(look).id].label})` : ''} (the user changes these in Settings → Design)`);
+    lines.push(`Look: design ${look.design === 'ribbed' ? 'C · Ribbed Glass' : look.design === 'bold' ? 'B · Bold' : 'A · Rail'} · Home ${activeProfile(look.ui)?.name ?? HOMES.find((h) => h.id === homeStyle(look, d.projects))!.name}${profilesOf(look.ui).length ? ` (own start screens made of widgets: ${profilesOf(look.ui).map((p) => `“${p.name}”`).join(', ')}; arranged on Home with Customize, not from here)` : ''} · colour theme ${themeOf(look).name}${softOn(themeOf(look).id, look.ui) ? ` (${SOFT[themeOf(look).id].label})` : ''} (the user changes these in Settings → Design)`);
     // Settings → App logo (src/lib/logos.ts ids; none = 'mu-calm', the default; 'classic' = the old book tile)
     lines.push(`App logo: ${d.settings.ui?.['app.logo'] || 'mu-calm'} (changed in Settings → App logo, not from here)`);
     lines.push('', 'Notes have earlier versions kept on this Mac (notes_versions, notes_version_read, notes_version_restore).');

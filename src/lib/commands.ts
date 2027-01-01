@@ -8,6 +8,8 @@
 import type { Dataset, Design } from '../types';
 import { openCalendarSetup } from '../components/CalendarSetup';
 import { HOMES, HOME_STYLE, homeStyle, TERM_DAYS, TERM_VIEW, withHome } from './home';
+import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profilesOf, showFixed } from './homeGrid';
+import { homeBus } from './homeBus';
 import { openCatchUp, openProjectFiles, openProjectWizard } from './projectBus';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
@@ -256,9 +258,24 @@ const homeActions: Action[] = HOMES.map((h) => ({
   hint: h.desc,
   icon: 'home',
   keywords: 'home start page layout design cards due today notes term projects a b c d',
-  when: (c) => homeStyle(c.data.settings, c.data.projects) !== h.id,
-  run: (c) => c.update((d) => ({ ...d, settings: withHome(d.settings, h.id, d.projects) })),
+  when: (c) => !!activeProfile(c.data.settings.ui) || homeStyle(c.data.settings, c.data.projects) !== h.id,
+  run: (c) => c.update((d) => ({ ...d, settings: showFixed(withHome(d.settings, h.id, d.projects)) })),
 }));
+/** own start screens (lib/homeGrid.ts); starred ones get ⌘1 … ⌘0 like any action */
+const ownScreens: Action[] = [
+  { id: 'screen-edit', title: 'Customize the start screen', hint: 'Add, move and resize its widgets', icon: 'edit', keywords: 'home start page widgets arrange layout modular edit own', run: (c) => (c.nav.go('start'), homeBus.ask('edit')) },
+  { id: 'screen-new', title: 'New start screen', hint: `Up to ${MAX_PROFILES}, switched under Customize`, icon: 'plus', keywords: 'home profile front page widgets own another', when: (c) => profilesOf(c.data.settings.ui).length < MAX_PROFILES, run: (c) => (c.nav.go('start'), homeBus.ask('new')) },
+  { id: 'screen-next', title: 'Next start screen', hint: 'The fixed page, then your own ones', icon: 'home', keywords: 'home profile switch front page', when: (c) => profilesOf(c.data.settings.ui).length > 0, run: (c) => (c.update((d) => ({ ...d, settings: nextProfile(d.settings) })), c.nav.go('start')) },
+  ...Array.from({ length: MAX_PROFILES }, (_, n): Action => ({
+    id: `screen-${n + 1}`,
+    title: `Start screen ${n + 1}`,
+    hint: 'One of your own, in the order at the top of Home',
+    icon: 'home',
+    keywords: 'home profile switch front page own',
+    when: (c) => profilesOf(c.data.settings.ui).length > n,
+    run: (c) => (c.update((d) => ({ ...d, settings: pickProfile(d.settings, profilesOf(d.settings.ui)[n]?.id ?? '') })), c.nav.go('start')),
+  })),
+];
 
 /** open Settings at a category, section or setting (lib/settingsIndex.ts ids); 'search' focuses the settings search */
 export function openSettings(c: Pick<ActionCtx, 'nav'>, target: string) {
@@ -922,7 +939,7 @@ export const ACTIONS: Action[] = [
   { id: 'project-prompts', title: 'How a project writes flashcards and quizzes', hint: 'The prompts for its reviews, flashcards and quizzes', icon: 'sparkle', keywords: 'prompt style description claude review flashcards quiz default project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'make') },
   { id: 'project-files', title: 'Add slides to a project', hint: 'They join their lecture, and Claude writes what you chose', icon: 'upload', keywords: 'lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
   { id: 'project-catch', title: 'Catch up in a project', hint: 'Pick a day, everything open is spread until then', icon: 'calendar', keywords: 'behind schedule plan date deadline project', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
-  { id: 'project-week', title: 'Plan for today and the week', hint: 'What your projects have scheduled, day by day', icon: 'calendar', keywords: 'schedule week today list projects plan', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(HOME_STYLE, 'projects'), c.setUi(TERM_DAYS, 'week'), c.nav.go('start')) },
+  { id: 'project-week', title: 'Plan for today and the week', hint: 'What your projects have scheduled, day by day', icon: 'calendar', keywords: 'schedule week today list projects plan', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROFILE, ''), c.setUi(HOME_STYLE, 'projects'), c.setUi(TERM_DAYS, 'week'), c.nav.go('start')) },
   { id: 'home-term-view', title: 'Your term: Time / Sessions', hint: 'Lectures by their days, or lined up by their numbers', icon: 'columns', keywords: 'home term time sessions dots projects toggle', when: (c) => !!c.data.projects?.length, run: (c) => c.setUi(TERM_VIEW, c.data.settings.ui[TERM_VIEW] === 'sessions' ? 'time' : 'sessions') },
   { id: 'new-exam', title: 'Plan an exam', hint: 'Its day, what it covers, and a portion for every day until then', icon: 'calendar', keywords: 'exam plan klausur prüfung test midterm final prepare schedule study days', run: () => openExamDialog() },
   {
@@ -1826,6 +1843,7 @@ export const ACTIONS: Action[] = [
     },
   },
   ...homeActions,
+  ...ownScreens,
   {
     id: 'theme-next',
     title: 'Next colour theme',

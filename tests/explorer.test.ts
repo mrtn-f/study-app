@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { emptyDataset, type Card, type Dataset, type Deck, type Item } from '../src/types';
-import { binEntries, copyEntries, isUntouchedNew, moveEntries, renameEntry, setsStay, startFolder, trail, uniqueName } from '../src/lib/explorer';
+import { binEntries, copyEntries, isUntouchedNew, moveEntries, renameEntry, setsStay, spring, SPRING_MS, SPRING_DELAY_MS, startFolder, trail, uniqueName } from '../src/lib/explorer';
 import { restoreOf } from '../src/lib/bin';
 import { fileIdsOf } from '../src/lib/files';
 import { addPaper, defaultPaper, paperOf, removePaper, setDefaultPaper, sheetOf, validPaper, withPaper } from '../src/lib/papers';
@@ -156,5 +156,57 @@ describe('the folder the explorer opens in', () => {
     expect(startFolder(lib(), 'n')).toBeNull();
     expect(startFolder(lib(), '')).toBeNull();
     expect(startFolder(lib(), undefined)).toBeNull();
+  });
+});
+
+describe('holding a drag on a folder in the path bar', () => {
+  const run = (steps: (s: ReturnType<typeof spring>, open: (k: string) => () => void) => void) => {
+    vi.useFakeTimers();
+    const opened: string[] = [];
+    let blinking: string | null = null;
+    steps(spring((k) => (blinking = k)), (k) => () => void opened.push(k));
+    vi.useRealTimers();
+    return { opened, blinking };
+  };
+  it('blinks, then opens after the wait, even though the drag keeps reporting', () => {
+    const r = run((s, open) => {
+      for (let t = 0; t < SPRING_MS + 100; t += 50) {
+        if (t < SPRING_MS) s.hover('a', open('a'));
+        vi.advanceTimersByTime(50);
+      }
+    });
+    expect(r).toEqual({ opened: ['a'], blinking: null });
+  });
+  it('waits quietly first on a folder in the list, then blinks, then opens', () => {
+    let blinking: string | null = null;
+    const opened: string[] = [];
+    vi.useFakeTimers();
+    const s = spring((k) => (blinking = k));
+    s.hover('a', () => opened.push('a'), SPRING_DELAY_MS);
+    vi.advanceTimersByTime(SPRING_DELAY_MS - 1);
+    expect([blinking, opened]).toEqual([null, []]);
+    vi.advanceTimersByTime(1);
+    expect([blinking, opened]).toEqual(['a', []]);
+    vi.advanceTimersByTime(SPRING_MS);
+    expect([blinking, opened]).toEqual([null, ['a']]);
+    s.hover('b', () => opened.push('b'), SPRING_DELAY_MS);
+    s.leave('b');
+    vi.advanceTimersByTime(SPRING_DELAY_MS + SPRING_MS);
+    expect([blinking, opened]).toEqual([null, ['a']]);
+    vi.useRealTimers();
+  });
+  it('does nothing when the drag leaves or drops first, and starts over on another folder', () => {
+    const r = run((s, open) => {
+      s.hover('a', open('a'));
+      vi.advanceTimersByTime(SPRING_MS - 1);
+      s.leave('a');
+      s.hover('b', open('b'));
+      s.cancel();
+      s.hover('a', open('a'));
+      vi.advanceTimersByTime(SPRING_MS - 1);
+      s.hover('c', open('c'));
+      vi.advanceTimersByTime(SPRING_MS - 1);
+    });
+    expect(r).toEqual({ opened: [], blinking: 'c' });
   });
 });
