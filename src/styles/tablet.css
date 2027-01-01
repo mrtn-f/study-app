@@ -229,3 +229,7 @@
   &.in-doc.dock-top .library .wm-tree > .wm-group > .wm-tabs, &.in-doc.dock-top .library .wm-tree > .wm-split > .wm-pane:first-child .wm-tabs { padding-left: 106px; }
 }
 @media (prefers-reduced-motion: reduce) { .ff-panel { animation: none; } }
+
+/* the Insert menu: rows for fingers */
+:root[data-native][data-device='tablet'] .ins-row { height: 42px; font-size: 15px; }
+:root[data-native][data-device='tablet'] .ins-row small { display: none; }

@@ -1206,6 +1206,16 @@ export const ACTIONS: Action[] = [
     },
   },
   {
+    id: 'embed',
+    title: 'Embed a document',
+    hint: 'Show a PDF, note, notebook or picture inside the open page, as a window or a small card',
+    icon: 'file',
+    keywords: 'embed document pdf file insert inside note notebook picture window card show attach',
+    run: () => {
+      if (!runEditorCmd('embed')) toast('Click into a page you are editing first, then run it again');
+    },
+  },
+  {
     id: 'video-time',
     title: 'Add a timestamp of the video',
     hint: `A link to the moment the video is at, in the text (${isMacPlatform ? '⌥⌘T' : 'Ctrl+Alt+T'})`,
@@ -1483,6 +1493,18 @@ export const ACTIONS: Action[] = [
     when: () => hasEditor(),
     run: () => {
       if (!toggleNoteWide()) toast('Click into a note or page first, then run it again');
+    },
+  },
+  {
+    id: 'note-width',
+    title: 'Text width…',
+    hint: 'How wide the text of the open note or page is: a slider, full width, or back to the default',
+    icon: 'columns',
+    keywords: 'text width slider margins padding narrow wide column default reset',
+    when: () => hasEditor(),
+    run: () => {
+      // once the search box is gone, so its closing click doesn't close the menu again
+      window.setTimeout(() => toggleNoteWide('menu') || toast('Click into a note or page first, then run it again'), 60);
     },
   },
   {

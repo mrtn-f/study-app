@@ -1,0 +1,71 @@
+/* documents inside the text of a note or page (lib/embed.ts, components/EmbedLayer.tsx) */
+.emb-block { margin: 14px 0; user-select: none; }
+/* without the layer over it (flashcards, previews, exports): the title as a small card */
+.emb-face, .md a.emb-face { display: inline-block; max-width: 100%; padding: 10px 14px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-strong); color: inherit; font-weight: 600; text-decoration: none; }
+[data-emb-on] .emb-block { height: var(--h, 420px); }
+[data-emb-on] .emb-block:is(.card, .small) { height: 68px; max-width: 420px; }
+[data-emb-on] .emb-face { visibility: hidden; }
+
+.emb-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; }
+.note-rich .emb-layer { margin: 0; max-width: none; }
+.emb-at { position: absolute; }
+.emb { position: relative; height: 100%; display: flex; border-radius: 14px; overflow: hidden; background: var(--panel); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.emb.win { flex-direction: column; }
+.emb header { flex: none; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 7px 0 14px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.emb header > svg { flex: none; color: var(--muted); }
+.emb header b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emb header small { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.emb header i { flex: 1; }
+.emb header button:not(.emb-i) { flex: none; height: 28px; padding: 0 11px; border-radius: 9px; background: var(--btn-bg); color: var(--text); font-size: 12.5px; font-weight: 600; }
+.emb header button:not(.emb-i):hover { background: var(--btn-hover); }
+.emb-i { flex: none; width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); }
+.emb-i:hover { background: var(--btn-hover); color: var(--text); }
+
+.emb-in { position: relative; flex: 1; min-height: 0; margin: 0 1px 1px; overflow: auto; }
+.emb-in.text { padding: 12px 22px 22px; overflow-x: hidden; }
+.emb-in.text > .md > :first-child { margin-top: 0; }
+.emb-in.pages { padding: 12px 0; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.emb-page { position: relative; margin: 0 auto 12px; background: #fff; border-radius: 4px; overflow: hidden; }
+.emb-page:last-child { margin-bottom: 0; }
+.emb-page .ink-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.emb-mark { position: absolute; opacity: 0.4; mix-blend-mode: multiply; pointer-events: none; }
+.emb-in.pic { display: grid; place-items: center; padding: 12px; }
+.emb-pic { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.emb-in.pic > .emb-pic { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); }
+.emb-empty { margin: auto; padding: 20px; color: var(--muted); font-size: 13.5px; text-align: center; }
+.emb-grip { position: absolute; left: 50%; bottom: 0; width: 90px; height: 14px; margin-left: -45px; cursor: ns-resize; touch-action: none; }
+.emb-grip::after { content: ''; position: absolute; left: 23px; bottom: 4px; width: 44px; height: 4px; border-radius: 2px; background: var(--muted); box-shadow: 0 0 0 1.5px var(--panel); opacity: 0.45; transition: opacity 0.15s; }
+.emb:hover .emb-grip::after, .emb-grip:focus-visible::after { opacity: 0.9; }
+
+.emb.card { align-items: center; gap: 2px; padding-right: 8px; }
+.emb-open { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; text-align: left; color: inherit; }
+.emb-open:hover { background: var(--btn-bg); }
+.emb-th { flex: none; width: 40px; height: 52px; display: grid; place-items: center; border-radius: 6px; overflow: hidden; background: var(--btn-bg); color: var(--muted); }
+.emb-th .pv { width: 40px; height: 52px; }
+.emb-tx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.emb-tx b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emb-tx small { font-size: 12.5px; color: var(--muted); }
+.emb.card.gone { padding-left: 10px; gap: 12px; }
+.emb.card.gone .emb-tx { flex: 1; }
+
+.emb-pop { width: 330px; }
+.emb-up { display: flex; align-items: center; gap: 10px; height: 36px; margin: 0 -6px -4px; padding: 0 8px; border-radius: 8px; color: var(--text); font-size: 13.5px; font-weight: 600; text-align: left; }
+.emb-up:hover { background: var(--btn-bg); }
+
+/* fingers */
+:root[data-native] .emb header { height: 50px; }
+:root[data-native] .emb header button:not(.emb-i) { height: 38px; padding: 0 13px; font-size: 14px; }
+:root[data-native] .emb-i { width: 38px; height: 38px; }
+:root[data-native] .emb-grip { width: 120px; height: 26px; margin-left: -60px; }
+:root[data-native] .emb-grip::after { left: 38px; }
+:root[data-native] .emb-in { -webkit-overflow-scrolling: touch; }
+@media (max-width: 560px) {
+  .emb header small { display: none; }
+  .emb-in.text { padding: 10px 14px 20px; }
+}
+/* on paper: the title card */
+@media print {
+  .emb-layer { display: none; }
+  [data-emb-on] .emb-block { height: auto !important; }
+  [data-emb-on] .emb-face { visibility: visible; }
+}

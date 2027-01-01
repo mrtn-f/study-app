@@ -467,6 +467,7 @@ export function Workspace({
       <div
         key={opts.solo ? 'solo' : c.id}
         data-x={opts.solo ? undefined : c.id}
+        data-solo={opts.solo ? c.id : undefined}
         data-free={opts.inGroup || opts.solo ? undefined : ''}
         {...(tool === 'none' && !lasso ? { 'data-ink-ignore': '' } : {})}
         className={`ws-card k-${c.kind} ${selected.includes(c.id) ? 'sel' : ''} ${opts.solo ? 'dragging' : ''} ${drag?.solo?.id === c.id && !opts.solo ? 'ghost' : ''} ${to ? `snap-${to}` : ''} ${c.color === '#ffffff' ? 'white' : ''}`}
@@ -478,7 +479,7 @@ export function Workspace({
           source={sourceOf(c)}
           editing={editing === c.id && !opts.solo}
           onEdit={() => (onSelect([c.id]), setEditing(c.id))}
-          onDone={(text) => (setEditing((x) => (x === c.id ? null : x)), c.kind === 'note' && !text.trim() && onEmpty(c.id))}
+          onDone={(text, leave) => (setEditing((x) => (x === c.id ? null : x)), leave && onSelect([]), c.kind === 'note' && !text.trim() && onEmpty(c.id))}
           onSave={(p) => onPatch(c.id, p)}
           onJump={() => (onSelect([c.id]), onJump(c))}
           onOpenItem={onOpenItem}

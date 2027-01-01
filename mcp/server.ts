@@ -148,7 +148,8 @@ collections, makes it temporary (it goes to the Bin when the time is up) or keep
 notes_bulk does the same as selecting several notes in the app: move them to a collection, pin / unpin, move them to
 the Bin, or export them as one Markdown / text document. The user can also import Markdown, text, HTML or .zip files as
 notes in the app (Notes → Import, or drop files onto Notes) and export notes there as Markdown, PDF or text.
-Notes and pages can be shown full width (no centred column; "wide" in notes_write_note, "full width" in study_overview).
+Notes and pages can be shown full width (no centred column; "wide" in notes_write_note, "full width" in study_overview)
+or with a text width of their own ("textWidth" in px); the user sets both with the ↔ button.
 
 Storage and sync: with cloud sync on, the user picks per device whether files (PDFs, images, notebook pages) are all
 kept on the Mac, only those used in the last 30 days, or all in the cloud; notes, cards and every list are always
@@ -269,6 +270,10 @@ Links in notes and pages have a text of their own: [text](https://…) for the w
 file in MyStudy ([[Slides.pdf#p12|text]] = page 12 of a PDF). Links made in the app read [[id:<item id>#section|text]] and keep
 working when either side is renamed: leave the part before | exactly as it is, the text may be changed. In the app: ⇧⌘K, or
 rest the mouse on a link to open, change or remove it. Links inside PDFs can be clicked as well.
+
+A document can also be shown inside a note or page: ![[id:<item id>#section|Title]] alone on its line (a window to scroll in; #p12 starts a
+PDF at page 12, a heading shows only that part), with |card at the end as a small card, or |520 for its height in px. ![[Title]] works
+too. Keep such lines as they are; add one only when the user asks for it.
 
 Uni tasks and review status: a document can be "to review" (it then shows in Up next). It can also be linked to a uni task of
 MyCalendar, the user's calendar app: it is to review while the task is active there; "Reviewed" in the app checks the task off (with
@@ -670,7 +675,7 @@ server.registerTool(
   {
     description:
       'Write a note into the Notes section of MyStudy (quick notes, separate from the Library), optionally into a collection (created with a colour if missing). Markdown: headings, lists, - [ ] to-dos, ==highlights==, $math$, code blocks, [[links]] to other notes; a literal dollar sign, asterisk or backslash is escaped (\\$5, \\*, \\\\), as the app saves typed text. Replaces a Notes note with the same title.',
-    inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional(), wide: z.boolean().optional().describe('Full width page instead of the centred column') },
+    inputSchema: { title: z.string(), markdown: z.string(), collection: z.string().optional().describe('Collection name in Notes'), pinned: z.boolean().optional(), wide: z.boolean().optional().describe('Full width page instead of the centred column'), textWidth: z.number().min(360).max(2400).optional().describe('How wide the text is, in px (default about 700); leave out unless asked for') },
   },
   async (a) => {
     let msg = '';
@@ -690,8 +695,8 @@ server.registerTool(
       const now = Date.now();
       const old = d.items.find((i) => i.space === 'pages' && i.title.toLowerCase() === a.title.trim().toLowerCase());
       const item: Item = old
-        ? { ...old, content: pics.md, folderId: cid ?? old.folderId, pinned: a.pinned ?? old.pinned, wide: a.wide ?? old.wide, updatedAt: now }
-        : { id: uid('n'), kind: 'note', space: 'pages', title: a.title.trim(), folderId: cid, content: pics.md, pinned: a.pinned || undefined, wide: a.wide || undefined, createdAt: now, updatedAt: now };
+        ? { ...old, content: pics.md, folderId: cid ?? old.folderId, pinned: a.pinned ?? old.pinned, wide: a.wide ?? (a.textWidth ? undefined : old.wide), width: a.textWidth ?? old.width, updatedAt: now }
+        : { id: uid('n'), kind: 'note', space: 'pages', title: a.title.trim(), folderId: cid, content: pics.md, pinned: a.pinned || undefined, wide: a.wide || undefined, width: a.textWidth, createdAt: now, updatedAt: now };
       msg = `Note "${item.title}" ${old ? 'updated' : 'added'} in Notes${a.collection ? ` (collection ${a.collection.trim()})` : ''}.${left(pics.problems)}`;
       return { ...d, items: old ? d.items.map((i) => (i.id === item.id ? item : i)) : [...d.items, item] };
     });

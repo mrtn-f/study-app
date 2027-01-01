@@ -5,6 +5,7 @@
  *   [[Note#Section]]                       <a class="wiki" data-wiki="Note#Section">
  *   ::: gallery m … :::                    a picture grid (lib/gallery.ts)
  *   ![Title](YouTube / Vimeo link)         alone on its line: a video (lib/video.ts); links to a moment in one: timestamps
+ *   ![[id:ITEM|Title]]                     alone on its line: a document inside the text (lib/embed.ts)
  *   ```mermaid                             a diagram (lib/mermaidMd.ts, drawn by lib/mermaid.ts)
  *   headings get ids = slugify(text) with -2, -3 … for repeats (same as headingsOf in ids.ts, which card links use)
  * The HTML is sanitised (no scripts, event attributes or javascript: links) because imported decks come from anywhere.
@@ -16,6 +17,7 @@ import { highlightCode } from './highlight';
 import { GALLERY_RE, galleryHtml, parseGallery } from './gallery';
 import { LINEGEN, lineGenHtml } from './lineGen';
 import { isMermaidLang, mermaidHtml } from './mermaidMd';
+import { EMBED_LINE, embedHtml, nextEmbedLine, parseEmbed } from './embed';
 import { nextVideoLine, parseVideo, timeLink, VIDEO_LINE, videoHtml, videoUrl } from './video';
 
 let hlIndex = 0;
@@ -100,6 +102,19 @@ const video: TokenizerAndRendererExtension = {
   renderer: (t) => videoHtml(t.video, resolveImage, editable),
 };
 
+/** ![[id:ITEM|Title]] alone on its line: a document inside the text (see lib/embed.ts) */
+const embed: TokenizerAndRendererExtension = {
+  name: 'embed',
+  level: 'block',
+  start: nextEmbedLine,
+  tokenizer(src) {
+    const m = EMBED_LINE.exec(src);
+    const e = m && parseEmbed(m[1]);
+    return m && e ? { type: 'embed', raw: m[0], embed: e } : undefined;
+  },
+  renderer: (t) => embedHtml(t.embed, editable),
+};
+
 const wiki: TokenizerAndRendererExtension = {
   name: 'wiki',
   level: 'inline',
@@ -165,7 +180,7 @@ function tex(src: string, display: boolean) {
 const md = new Marked({
   gfm: true,
   breaks: false,
-  extensions: [gallery, video, mathBlock, mathInline, highlight, wiki, sound],
+  extensions: [gallery, video, embed, mathBlock, mathInline, highlight, wiki, sound],
   renderer: {
     heading(this: { parser: { parseInline: (t: Tokens.Generic[]) => string } }, { tokens, depth, text }: Tokens.Heading) {
       const base = slugify(text) || 'section';

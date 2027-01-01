@@ -1,0 +1,25 @@
+/* the text width menu (components/TextWidth.tsx) */
+.tw { padding: 6px 6px 4px; display: grid; gap: 10px; }
+.tw-head { margin: 0; display: flex; justify-content: space-between; align-items: baseline; font-size: 13.5px; font-weight: 600; }
+.tw-head b { font-weight: 500; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tw-note { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.tw-slide { position: relative; height: 26px; --thumb: 18px; }
+.tw-slide input { appearance: none; -webkit-appearance: none; position: relative; width: 100%; height: 26px; margin: 0; padding: 0; border: 0 !important; box-shadow: none !important; background: none !important; cursor: pointer; }
+.tw-slide input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(var(--accent) 0 0) 0 / calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p)) 100% no-repeat, var(--line-strong); }
+.tw-slide input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: -6px; border-radius: 50%; background: var(--text); box-shadow: 0 1px 4px #0006, 0 0 0 3px var(--panel-solid); }
+.tw-slide input:focus-visible { outline: none; }
+.tw-slide input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent); }
+/* where the default is */
+.tw-tick { position: absolute; left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--d) - 1px); top: 4px; width: 2px; height: 18px; border-radius: 1px; background: var(--muted); opacity: 0.55; }
+.tw-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tw-btns button { height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--btn-bg); color: var(--text); transition: background 0.15s; }
+.tw-btns button:hover { background: var(--btn-hover); }
+.tw-btns button.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.tw-live .ne-page { transition: none; }
+.fp-pop.sheet .tw { gap: 16px; padding: 4px 4px 8px; }
+.fp-pop.sheet .tw-head span { display: none; }
+.fp-pop.sheet .tw-slide { --thumb: 28px; height: 40px; }
+.fp-pop.sheet .tw-slide input { height: 40px; }
+.fp-pop.sheet .tw-slide input::-webkit-slider-thumb { margin-top: -11px; }
+.fp-pop.sheet .tw-tick { top: 11px; }
+.fp-pop.sheet .tw-btns button { height: 48px; border-radius: 14px; font-size: 15px; }
