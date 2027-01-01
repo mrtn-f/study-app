@@ -9,7 +9,7 @@ import { TERM_VIEW } from '../lib/home';
 import { todayKey } from '../lib/ids';
 import { openProjectFiles, openProjectWizard } from '../lib/projectBus';
 import { activeProjects, dayName, examOf, projectState, standing, weekdayName, type SessionState } from '../lib/projects';
-import { dueList, termLine, type DueEntry } from '../lib/projectPlan';
+import { dueList, termLine, termMarks, type DueEntry } from '../lib/projectPlan';
 import { useCalendarExams } from './ExamDialog';
 import { Icon } from './Icon';
 import { PlanCard } from './ProjectSteps';
@@ -79,8 +79,7 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
         </div>
         {!sessions && <div className="tm-now" aria-hidden="true"><i style={{ left: `${line!.today}%` }} /></div>}
         {states.map(({ p, st, exam }) => {
-          const two = st.sessions.some((x) => x.s.kind === 'exercise' && x.look !== 'off');
-          const shown = st.sessions.filter((x) => x.look !== 'off' && (sessions || x.s.date));
+          const { shown, two } = termMarks(st.sessions, sessions);
           return (
             <div key={p.id} className="tm-row">
               <button className="tm-name" onClick={() => nav.openStudy('project', p.id)}>

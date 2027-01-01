@@ -9,11 +9,13 @@
 .hw { position: absolute; container: hw hm / inline-size; }
 /* as wide as the page: what is in it follows the page, exactly like on the fixed ones */
 .hw.wide { container: none; }
-.hw-in { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; box-sizing: border-box; padding: 16px 20px; border-radius: var(--card-radius); background: var(--panel); box-shadow: var(--panel-shadow); }
+/* --bx / --by: the space around the content. What scrolls reaches over it to the edge of the box, so the glow of a button
+   or a mark at the very side is never cut off */
+.hw-in { --bx: 20px; --by: 16px; position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; box-sizing: border-box; padding: var(--by) var(--bx); border-radius: var(--card-radius); background: var(--panel); box-shadow: var(--panel-shadow); }
 .hw:not(.card) > .hw-in { --card-ink: var(--text); --card-muted: var(--muted); }
-.hw.plain > .hw-in { inset: -6px; padding: 6px; border-radius: 0; background: none; box-shadow: none; }
+.hw.plain > .hw-in { --bx: 14px; --by: 14px; inset: -14px; border-radius: 0; background: none; box-shadow: none; }
 .hw.card > .hw-in { background: var(--card-bg); box-shadow: var(--card-shadow); --text: var(--card-ink); --muted: var(--card-muted); --line: color-mix(in srgb, var(--card-ink) 18%, transparent); --line-strong: color-mix(in srgb, var(--card-ink) 40%, transparent); --btn-bg: color-mix(in srgb, var(--card-ink) 10%, transparent); --btn-hover: color-mix(in srgb, var(--card-ink) 17%, transparent); --btn-ink: var(--card-ink); --accent: var(--card-ink); color: var(--card-ink); }
-.hw.flat > .hw-in { padding-block: 0; justify-content: center; }
+.hw.flat > .hw-in { --by: 0px; justify-content: center; }
 .hw-in > :is(p.hm-none) { border-top: 0; }
 
 /* headings and rows */
@@ -22,7 +24,7 @@
 .hm .hw-in .tm h2 { flex: none; }
 .hw .hm-row { height: 46px; }
 .hw-fit { flex: 1; min-height: 0; overflow: hidden; }
-.hw-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.hw-scroll { flex: 1; min-height: 0; margin: calc(-1 * var(--by)) calc(-1 * var(--bx)); padding: var(--by) var(--bx); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .hw-scroll::-webkit-scrollbar { display: none; }
 .hw-due { display: flex; }
 .hw-hid { visibility: hidden; }
@@ -33,7 +35,7 @@
 .hw.wide .hm-pages { gap: 26px; }
 .hw .hm-sheet { min-width: 0; }
 
-.hw-big { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 26px; overflow: hidden; }
+.hw-big { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 26px; }
 .hw-big .hm-num { line-height: 0.78; margin-left: -0.03em; }
 .hw-big h2 { font-size: 28px; line-height: 1; letter-spacing: -0.03em; }
 .hw-big p { margin: 8px 0 14px; }
@@ -56,8 +58,11 @@
 .hw.plain.in .tm-due { padding-left: 28px; }
 .hw:not(.plain) .tm-due { padding: 0; }
 .hw .tm-due > div { min-height: 0; max-height: none; overflow: hidden; }
-.hw .pj-card { margin: 0; padding: 0; }
-.hw:not(.plain) > .hw-in:has(.pj-card) { padding: 26px; border-radius: 26px; }
+.hw .pj-card { flex: 1; min-height: 0; margin: 0; padding: 0; }
+.hw .pj-body { flex: 1; min-height: 0; margin: 0 calc(-1 * var(--bx)) calc(-1 * var(--by)); padding: 0 var(--bx) var(--by); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to top, transparent, black max(var(--by), 20px)); mask-image: linear-gradient(to top, transparent, black max(var(--by), 20px)); }
+.hw .pj-body::-webkit-scrollbar { display: none; }
+.hw .pj-body > * { flex: none; }
+.hw:not(.plain) > .hw-in:has(.pj-card) { --bx: 26px; --by: 26px; border-radius: 26px; }
 :root[data-design='ribbed'] .hw:not(.plain) > .hw-in:has(.pj-card) { border-radius: 16px; }
 .hw:not(.plain) .hw-exams .ex-line:first-child { border-top: 0; }
 .hw:not(.plain) .hw-exams .ex-line:last-child { border-bottom: 0; }
@@ -86,7 +91,7 @@
 .hw-quiz b { max-width: 100%; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hw-quiz .btn { margin-top: auto; }
 
-.hw-focus { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; overflow: hidden; }
+.hw-focus { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .hw-focus > b { font-family: var(--hf); font-weight: var(--hw); font-size: clamp(32px, 20cqw, 58px); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .hw-focus > div { display: flex; gap: 8px; }
 .hw-text { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; padding: 11px 14px; border: 0; border-radius: 12px; background: var(--btn-bg); color: var(--text); font: inherit; font-size: 15.5px; line-height: 1.45; }
@@ -95,7 +100,7 @@
 .hw-tick.on { background: var(--btn-bg); box-shadow: none; }
 .hw-ask { width: 100%; height: 48px; padding: 0 18px; display: flex; align-items: center; gap: 12px; border-radius: 24px; background: var(--btn-bg); color: var(--muted); font-size: 15px; }
 .hw-ask:hover { background: var(--btn-hover); color: var(--text); }
-.hw.flat > .hw-in:has(> .hw-ask) { padding-inline: 6px; }
+.hw.flat > .hw-in:has(> .hw-ask) { --bx: 6px; }
 .hw-make { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; }
 .hw.flat .hw-make { flex: none; height: 48px; }
 .hw-make button { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 13px; background: var(--btn-bg); color: var(--btn-ink); font-size: 13.5px; font-weight: 500; white-space: nowrap; }
@@ -112,7 +117,7 @@
 .hg.on .hw:focus-visible::after { box-shadow: inset 0 0 0 2.5px var(--text); }
 .hg.busy, .hg.busy * { cursor: grabbing !important; }
 .hg.on .hw.moving { z-index: 6; transition: none; filter: drop-shadow(0 22px 26px #0009); }
-.hg.on .hw.moving.plain > .hw-in { background: var(--panel-solid); }
+.hg.on .hw.moving.plain > .hw-in { background: var(--panel-solid); clip-path: inset(9px round var(--card-radius)); }
 .hg.on .hw.moving::after { box-shadow: inset 0 0 0 2px var(--text); }
 .hg-ghost { position: absolute; border-radius: var(--card-radius); border: 1.5px dashed color-mix(in srgb, var(--text) 50%, transparent); background: color-mix(in srgb, var(--text) 9%, transparent); box-sizing: border-box; transition: all 0.18s; }
 .hw-more { position: absolute; z-index: 3; top: -12px; right: -10px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--text); color: var(--stage-solid); box-shadow: 0 3px 10px #0006; }
@@ -178,10 +183,10 @@
   .ht-top input { flex: 1 0 calc(100% - 50px); }
 }
 @container hm (max-width: 640px) { .hw.wide .hm-pages { gap: 16px; } }
-@container hm (max-width: 470px) { .hw.wide:not(.plain) > .hw-in { padding: 14px 16px; } }
+@container hm (max-width: 470px) { .hw.wide:not(.plain) > .hw-in { --bx: 16px; --by: 14px; } }
 @container hw (max-width: 420px) {
   .hw .hm-row .hm-m { max-width: 38%; }
-  .hw-in { padding: 14px 16px; }
+  .hw-in { --bx: 16px; --by: 14px; }
 }
 /* the iPhone's and iPad's floating bar makes room while arranging */
 .shell.phone:has(.hm-edit) .phone-dock { display: none; }

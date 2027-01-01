@@ -24,8 +24,8 @@
 .tm-name:hover b { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .tm-track { position: relative; height: 76px; }
 .tm-hit { position: absolute; top: 50%; width: 28px; height: 32px; margin: -16px 0 0 -14px; display: grid; place-items: center; border-radius: 8px; }
-.tm-track.two .tm-hit { top: 34%; }
-.tm-track.two .tm-hit.ex { top: 70%; }
+.tm-track.two .tm-hit { top: 32%; }
+.tm-track.two .tm-hit.ex { top: 68%; }
 .tm-hit.ex { height: 26px; margin-top: -13px; }
 .tm-hit:hover .tm-dot { transform: scale(1.45); }
 .tm-hit:focus-visible { outline: 2px solid var(--accent); }
@@ -61,6 +61,7 @@ button.tm-line:hover .hm-t { text-decoration: underline; text-underline-offset: 
 .pj-card .seg-pick { background: color-mix(in srgb, var(--card-ink) 10%, transparent); }
 .pj-card .seg-pick button { color: var(--card-muted); }
 .pj-card .seg-pick button.on { background: color-mix(in srgb, var(--card-ink) 16%, transparent); color: var(--card-ink); font-weight: 600; box-shadow: none; }
+.pj-body { display: flex; flex-direction: column; }
 .pj-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0 36px; }
 .pj-step { min-width: 0; min-height: 58px; display: flex; align-items: center; gap: 12px; border-top: 1px solid color-mix(in srgb, var(--card-ink) 18%, transparent); }
 .pj-ico, .pj-tick { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: var(--card-muted); }
@@ -118,6 +119,7 @@ button.tm-line:hover .hm-t { text-decoration: underline; text-underline-offset: 
 /* ------------------------------------------------------------------ a project's page */
 .pg .xp-body { grid-template-columns: minmax(0, 1fr) minmax(330px, 440px); }
 .pg .xp-side { display: grid; gap: 14px; }
+.xp-head .pg-back { display: flex; width: fit-content; margin: 0 0 16px; }
 .pg-say { margin: 0 0 18px; padding: 12px 0; display: flex; align-items: center; gap: 12px; border-block: 1px solid var(--line); font-size: 14.5px; color: var(--muted); }
 .pg-say b { font-weight: 600; color: var(--text); }
 .pg-say > span { flex: 1; min-width: 0; }

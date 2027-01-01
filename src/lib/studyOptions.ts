@@ -19,7 +19,7 @@ import type { Card, Dataset, Deck, DeckGroup, Srs, StudyOptions, TodayLimits } f
 import { DEFAULT_GAP_MODES, GAP_MODES } from './cardFormat';
 import { fsrsDays, logOf } from './fsrs';
 import { dueLabel, schedule, spreadDays, type Grade, isDue, isNew } from './srs';
-import { studyDay, studyDayStart } from './ids';
+import { aboutNow, studyDay, studyDayStart } from './ids';
 import { decksInScope, groupPath, subtreeGroupIds } from './supersets';
 
 export type { StudyOptions };
@@ -380,10 +380,13 @@ export function shareLimits(d: Dataset, decks: Deck[], key: LimitKey, pools: Map
     const sum = nat.reduce((s, v) => s + v, 0);
     const rnd = seeded(`${day}:${key}:${n.id}`);
     const pick = (room: (i: number) => number, times: number) => {
+      const open = n.kids.map((_, i) => i).filter((i) => room(i) > 0);
+      // enough for everyone: no need to draw
+      if (open.reduce((s, i) => s + room(i), 0) <= times) return open.forEach((i) => (share[i] += room(i)));
       for (let t = 0; t < times; t++) {
-        const open = n.kids.map((_, i) => i).filter((i) => room(i) > 0);
-        if (!open.length) return;
-        share[open[Math.floor(rnd() * open.length)]]++;
+        const at = Math.floor(rnd() * open.length);
+        share[open[at]]++;
+        if (room(open[at]) <= 0) open.splice(at, 1);
       }
     };
     if (count <= sum) pick((i) => nat[i] - share[i], count);
@@ -400,22 +403,44 @@ export function shareLimits(d: Dataset, decks: Deck[], key: LimitKey, pools: Map
 /** a card is a leech once it has been forgotten this many times (0 = never), counted anew after the user brought it back; leeches are left out of reviews */
 export const isLeech = (c: Card, lapses: number) => lapses > 0 && c.srs.lapses - (c.keptAt ?? 0) >= lapses;
 
-/**
- * Today's queue for a scope with every set's options: card types, leeches, new / review budgets on every level,
- * orders and where new cards go.
- */
-export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] {
-  const decks = decksInScope(d, scope);
-  if (!decks.length) return [];
+/** when every card was studied first, kept per list of reviews */
+const seen = new WeakMap<Dataset['reviews'], Map<string, number>>();
+function firstSeen(reviews: Dataset['reviews']): Map<string, number> {
+  let m = seen.get(reviews);
+  if (!m) {
+    m = new Map();
+    for (const r of reviews) if (!m.has(r.cardId) || m.get(r.cardId)! > r.at) m.set(r.cardId, r.at);
+    seen.set(reviews, m);
+  }
+  return m;
+}
+/** the cards of every set; kept per list of cards (never changed in place), as Home and the Cards page ask for many queues at once */
+const sorted = new WeakMap<Card[], Map<string, Card[]>>();
+function cardsByDeck(cards: Card[]): Map<string, Card[]> {
+  let m = sorted.get(cards);
+  if (!m) {
+    m = new Map();
+    for (const c of cards) {
+      const l = m.get(c.deckId);
+      if (l) l.push(c);
+      else m.set(c.deckId, [c]);
+    }
+    sorted.set(cards, m);
+  }
+  return m;
+}
+
+type Shared = { pools: Record<LimitKey, Map<string, Card[]>>; take: Record<LimitKey, Map<string, number>> };
+/** the last answers per scope, kept for the dataset and moment they were worked out for (Home and the Cards page ask many times) */
+const lastShare = new WeakMap<Dataset, { now: number; byScope: Map<string, Shared> }>();
+/** what each of these sets could give today, and how many of it it gives; `caps` = the supersets whose limits count */
+function shareOut(d: Dataset, universe: Deck[], now: number, caps: Set<string> | 'all'): Shared {
   const t0 = studyDayStart(now);
   const day = dayOf(now);
 
   // what was already studied today, per set
-  const firstAt = new Map<string, number>();
+  const firstAt = firstSeen(d.reviews);
   const reviewedToday = new Set<string>();
-  for (const r of d.reviews) {
-    if (!firstAt.has(r.cardId) || firstAt.get(r.cardId)! > r.at) firstAt.set(r.cardId, r.at);
-  }
   const used: Record<LimitKey, Map<string, number>> = { newPerDay: new Map(), reviewsPerDay: new Map() };
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
   for (const r of d.reviews) {
@@ -427,20 +452,16 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
     }
   }
 
-  // every set's candidates in its own "next card" order: new cards as the set orders them, reviews oldest due first.
-  // Supersets above the scope cap it too, so the whole active library is shared out and the scope's part is taken.
-  // only what was opened is shared out: a set alone uses its own limit, a superset samples its sets, and supersets
-  // above the one opened don't count (each level shows its own numbers on the Cards page)
-  const universe = decks;
-  const caps: Set<string> | 'all' = !scope || scope === 'sel' ? 'all' : scope.startsWith('g:') ? subtreeGroupIds(d, scope.slice(2)) : new Set();
+  // every set's candidates in its own "next card" order: new cards as the set orders them, reviews oldest due first
   const pools: Record<LimitKey, Map<string, Card[]>> = { newPerDay: new Map(), reviewsPerDay: new Map() };
+  const byDeck = cardsByDeck(d.cards);
   for (const deck of universe) {
     const o = effectiveOptions(d, deck.id);
     const types = new Set(o.types);
     const fresh: { c: Card; key: number }[] = [];
     const due: Card[] = [];
-    for (const c of d.cards) {
-      if (c.deckId !== deck.id || c.off || !types.has(c.type)) continue;
+    for (const c of byDeck.get(deck.id) ?? []) {
+      if (c.off || !types.has(c.type)) continue;
       if (isNew(c)) fresh.push({ c, key: o.newOrder === 'random' ? rand(c.id, day) : c.createdAt });
       else if (isDue(c, now) && !isLeech(c, o.leechLapses)) due.push(c);
     }
@@ -452,6 +473,27 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
     reviewsPerDay: shareLimits(d, universe, 'reviewsPerDay', pools.reviewsPerDay, used.reviewsPerDay, now, caps),
   };
 
+  return { pools, take };
+}
+
+/**
+ * Today's queue for a scope with every set's options: card types, leeches, new / review budgets on every level,
+ * orders and where new cards go.
+ */
+export function studyQueue(d: Dataset, scope: string, now = aboutNow()): Card[] {
+  const decks = decksInScope(d, scope);
+  if (!decks.length) return [];
+  // only what was opened is shared out: a set alone uses its own limit, a superset samples its sets (with its own
+  // limit and those inside it), supersets above the one opened don't count; Review all / the selection: every superset
+  let cache = lastShare.get(d);
+  if (!cache || cache.now !== now) lastShare.set(d, (cache = { now, byScope: new Map() }));
+  let shared = cache.byScope.get(scope);
+  if (!shared) {
+    const caps: Set<string> | 'all' = !scope || scope === 'sel' ? 'all' : scope.startsWith('g:') ? subtreeGroupIds(d, scope.slice(2)) : new Set<string>();
+    shared = shareOut(d, decks, now, caps);
+    cache.byScope.set(scope, shared);
+  }
+  const { pools, take } = shared;
   const deckOrder = new Map(decks.map((k, i) => [k.id, i]));
   const due = decks.flatMap((k) => (pools.reviewsPerDay.get(k.id) ?? []).slice(0, take.reviewsPerDay.get(k.id) ?? 0)).sort((x, y) => x.srs.due - y.srs.due);
   // new cards: the sets take turns
@@ -461,7 +503,7 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
 
   // the session's order comes from what was opened
   const so = effectiveOptions(d, scopeOwner(scope));
-  const ordered = orderReviews(due, so.reviewOrder, deckOrder, day);
+  const ordered = orderReviews(due, so.reviewOrder, deckOrder, dayOf(now));
   if (so.newMix === 'before') return [...fresh, ...ordered];
   if (so.newMix === 'mixed') return interleave(ordered, fresh);
   return [...ordered, ...fresh];

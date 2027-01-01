@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Card, type Dataset, type Item, type Project, type ProjectSession, type QuizSet } from '../src/types';
-import { DAILY, dueList, projectPlan, shownSteps, termLine, todayFinished, weekPlan } from '../src/lib/projectPlan';
+import { DAILY, dueList, projectPlan, shownSteps, termLine, termMarks, todayFinished, weekPlan } from '../src/lib/projectPlan';
 import { habitEarned, habitLinks, ruleText } from '../src/lib/habit';
 import { DUE_SCOPE } from '../src/lib/examPlan';
 import { queueFor } from '../src/lib/derived';
@@ -152,5 +152,18 @@ describe('the line of the term', () => {
   });
   it('needs days', () => {
     expect(termLine(base({ sessions: [se('a')] }), [proj({ sessions: [se('a')] })], NOW)).toBeNull();
+  });
+});
+
+describe('the marks on a line', () => {
+  const mark = (id: string, kind: ProjectSession['kind'], date?: string, look = 'open') => ({ s: { id, kind, date } as ProjectSession, look });
+  it('exercises without a day take no second line in Time, so the lectures stand in the middle', () => {
+    const all = [mark('a', 'lecture', '2026-12-01'), mark('b', 'exercise')];
+    expect(termMarks(all, false)).toEqual({ shown: [all[0]], two: false });
+    expect(termMarks(all, true).two).toBe(true);
+  });
+  it('exercises with a day do, cancelled ones don’t', () => {
+    expect(termMarks([mark('a', 'lecture', '2026-12-01'), mark('b', 'exercise', '2026-12-03')], false).two).toBe(true);
+    expect(termMarks([mark('a', 'lecture', '2026-12-01'), mark('b', 'exercise', '2026-12-03', 'off')], false).two).toBe(false);
   });
 });

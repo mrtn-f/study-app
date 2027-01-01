@@ -3,17 +3,17 @@ import type { Card, Dataset, Deck, Item } from '../types';
 import { isPlanScope, planQueue } from './examPlan';
 import { studyQueue } from './studyOptions';
 import { reviewDay, toReview } from './uniLinks';
-import { startOfDay } from './ids';
+import { aboutNow, startOfDay } from './ids';
 import { decksInGroup } from './supersets';
 
 /** today's queue for a scope: '' = all active sets, 'sel' = the quick selection, 'g:<id>' = a superset, 'x:' / 'l:' = an exam's portion / a lecture (lib/examPlan.ts), else one set
  *  (lib/supersets.ts), with the review options of every set (lib/studyOptions.ts) */
-export function queueFor(d: Dataset, scope: string, now = Date.now()): Card[] {
+export function queueFor(d: Dataset, scope: string, now = aboutNow()): Card[] {
   return isPlanScope(scope) ? planQueue(d, scope, now) : studyQueue(d, scope, now);
 }
 
 /** cards, due and learned counts of a superset (all levels below it) */
-export function groupStats(d: Dataset, groupId: string, now = Date.now()) {
+export function groupStats(d: Dataset, groupId: string, now = aboutNow()) {
   const decks = decksInGroup(d, groupId);
   const ids = new Set(decks.map((k) => k.id));
   const cards = d.cards.filter((c) => ids.has(c.deckId));
@@ -25,7 +25,7 @@ export function groupStats(d: Dataset, groupId: string, now = Date.now()) {
   };
 }
 
-export function deckStats(d: Dataset, deck: Deck, now = Date.now()) {
+export function deckStats(d: Dataset, deck: Deck, now = aboutNow()) {
   const cards = d.cards.filter((c) => c.deckId === deck.id);
   const q = queueFor(d, deck.id, now);
   const fresh = cards.filter((c) => c.srs.reps === 0 && !c.srs.last).length;

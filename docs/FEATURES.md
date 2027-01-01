@@ -93,6 +93,8 @@ Home has no Import button (drop files anywhere, or the Library's Import).
 - **Nothing moves between the modes** (Marten's rule): a widget is drawn the same while arranging (`inert`), the frame, ⋯ and the corner lie outside its box (`.hw-in`), never in its flow. `scripts/check-home.mjs` compares every
   element of every widget in both modes on three screen sizes. Nor does it from a fixed page to its widgets: full-width widgets take the page's own styles (`.hw.wide` is no container), `fitted` gives them the heights
   the parts have on the page (`data-part`), and the fixed pages' steps are multiples of a row (a course's line = 2 rows, previews = 38 n − 118 px). So don't restyle `.tm`, `.pj-card` or `.tm-due` for widgets; the same script checks it.
+- **Today's plan:** ⋯ → Columns (Auto / 1 / 2 / 3, kept in `opt`). The heading with its buttons stays, the steps or the week scroll below it (`.pj-body`).
+- **Nothing cuts off a button's glow:** whatever scrolls in a box reaches over its padding to the edge (`--bx` / `--by`), and nothing else inside clips; the script checks every filled button.
 - **New widget:** an entry in `WIDGETS` (homeGrid.ts) and its body in `DRAW` (HomeWidgets.tsx). Each box is a container `hw` / `hm`, so its content follows the box, not the window. Lists show only whole rows (`Fit`).
 - iPad / iPhone: the menu bar / dock is hidden while arranging; with the iPad's bar at the top Customize stands in the free corner, because the bar lies over the header.
 **Design B · Bold** (`settings.design = 'bold'`, Dec 2026, replaced B · Launcher; layout in `src/styles/bold.css`, comes with Espresso):
@@ -749,6 +751,7 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   click ("–" = no limit), take typed values and have no spin arrows; "Only today" uses the same field. `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
   `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
   `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.
+- **Speed:** sets and supersets asked about at the same moment (`aboutNow`) share one look at the library (`lastShare` in studyOptions.ts, kept per dataset and time; `tests/queueSpeed.test.ts`).
 - **Making and editing sets** (`Workshop.tsx`, part of Flashcards since Dec 2026: nav page `workshop`, `sectionOf()` marks Cards,
   breadcrumb back to the page): New cards = Write (card by card, the first card makes the set; or as Card Markdown) | Import |
   With Claude; the set editor (below); the format guide. Rarely needed fields fold behind `More`. The third way is the
@@ -982,9 +985,9 @@ Library folder and has **sessions** (lectures and exercises) with a day, documen
   **catch-up mode** everything is spread evenly until the chosen day, days off stay free; otherwise about 45 minutes a day per
   project. What is due soon comes first.
 - **Home "Your term"** (`components/Term.tsx`, the default once there is a project; Settings → Design → Home brings the
-  others back): one line per project, **Time** (by day, with today and the exam) or **Sessions** (lined up by number); below it
+  others back): one line per project, **Time** (by day, with today and the exam) or **Sessions** (lined up by number), the marks in the middle of the line; exercises get a second line only when some are shown (`termMarks`); below it
   today's plan or the week and what is due. "Cards to review" there leaves out new cards of projects, they are in the plan.
-- **Project page** (`pages/Project.tsx`): lectures, exercises, own plan, exam. ⋯: edit, pause, delete (asks; documents, cards and exam plan stay).
+- **Project page** (`pages/Project.tsx`): lectures, exercises, own plan, exam. **Back** above the title leads to the screen before (`nav.back`, Home after a reload; ⌘K "Back to the screen before"). ⋯: edit, pause, delete (asks; documents, cards and exam plan stay).
 - Demo mode has three projects (`lib/demoProjects.ts`) and stand-in texts instead of Claude.
 
 ## Small fixes (pictures, line generator, backups, deletions, iOS)
