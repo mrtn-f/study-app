@@ -13,7 +13,7 @@ import { toCardMarkdown } from '../src/lib/cardFormat';
 import { copyToLibrary, leftLabel, TEMP_CHOICES } from '../src/lib/spaces';
 import { decksInGroup, ensureGroupPath, groupPath, moveGroup, pathLabel, removeGroup, setActive } from '../src/lib/supersets';
 import { questionMarks } from '../src/lib/quizPage';
-import { folderPath, lastAttempt, openAttempt, quizDue, dueLabel, quizFromMarkdown } from '../src/lib/quizzes';
+import { folderPath, lastAttempt, openAttempt, quizDue, dueLabel, quizFromMarkdown, duplicateQuiz, resetResults } from '../src/lib/quizzes';
 import { uid } from '../src/lib/ids';
 import { linkLabel, linkTask, markForReview, markReviewed, toReview, unlinkTask } from '../src/lib/uniLinks';
 import { binNotes, exportFiles, moveNotes, pinNotes } from '../src/lib/noteBatch';
@@ -78,6 +78,8 @@ export interface QuizChange {
   documents?: string[];
   add_questions?: string;
   replace_questions?: string;
+  reset_results?: boolean;
+  duplicate?: boolean;
 }
 
 export function quizUpdate(d: Dataset, a: QuizChange): Out {
@@ -121,10 +123,21 @@ export function quizUpdate(d: Dataset, a: QuizChange): Out {
     next.description = a.description.trim() || undefined;
     done.push('description set');
   }
-  if (!done.length) return { d, msg: `Nothing changed.${problems.length ? ` ${problems.join(' ')}` : ''}` };
-  next = { ...next, updatedAt: Date.now() };
+  if (!done.length && !a.reset_results && !a.duplicate) return { d, msg: `Nothing changed.${problems.length ? ` ${problems.join(' ')}` : ''}` };
+  if (done.length) next = { ...next, updatedAt: Date.now() };
+  let out: Dataset = { ...d, quizSets: d.quizSets.map((x) => (x.id === z.id ? next : x)) };
+  if (a.reset_results) {
+    const r = resetResults(out, [z.id]);
+    out = r.data;
+    done.push(`${r.removed.length} past attempt(s) removed`);
+  }
+  if (a.duplicate) {
+    const r = duplicateQuiz(out, z.id);
+    out = r.data;
+    done.push(`duplicated as "${r.copy!.title}"`);
+  }
   return {
-    d: { ...d, quizSets: d.quizSets.map((x) => (x.id === z.id ? next : x)) },
+    d: out,
     msg: `Quiz "${z.title}": ${done.join(', ')}.${problems.length ? `\nProblems:\n${problems.map((p) => `- ${p}`).join('\n')}` : ''}`,
   };
 }
