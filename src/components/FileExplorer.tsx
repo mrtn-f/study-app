@@ -5,7 +5,7 @@
  * - One bar: path, search (centred), sort, view, + (new folder / page / notebook, import). Below it a dashed box that
  *   reaches to the end of the page and scrolls inside. Design B shows names only, with fat words for the file's kind.
  * - Browse: breadcrumb (every crumb is a drop target). Holding a drag on a crumb
- *   or a folder blinks it, then opens that folder. The drag picture is just the icon and name, ⌘↑ / the back arrow goes up, one click opens a folder,
+ *   or a folder blinks it, then opens that folder (a folder in the list waits a moment first). The drag picture is just the icon and name, ⌘↑ / the back arrow goes up, one click opens a folder,
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
  *   were in last is kept: coming back to the Library (or a new tab) opens there (`ui['fx.folder']`).
  * - Favourites: the star on a file or folder lists it in the collapsible section above the others.
@@ -31,7 +31,7 @@ import { restore } from '../lib/bin';
 import { itemDetail } from '../lib/derived';
 import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
-import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder, spring } from '../lib/explorer';
+import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder, spring, SPRING_DELAY_MS } from '../lib/explorer';
 import { Icon, itemIcon } from './Icon';
 import { KindWord } from './KindWord';
 import { ITEM_MIME } from './WindowManager';
@@ -499,7 +499,7 @@ export function FileExplorer() {
             dragOver(e, en.key);
             // a folder that is being dragged itself stays shut
             const own = e.dataTransfer.types.includes(PICK_MIME) && sel.has(en.key);
-            if (accepts(e) && !own) load.hover(en.key, () => go(en.id));
+            if (accepts(e) && !own) load.hover(en.key, () => go(en.id), SPRING_DELAY_MS);
           },
           onDragLeave: (e: DragEvent) => {
             if (e.currentTarget.contains(e.relatedTarget as Node)) return;
