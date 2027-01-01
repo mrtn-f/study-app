@@ -2,6 +2,7 @@
  * Creating a quiz with Claude in the background: reads the chosen notes / PDFs (PDF text via pdf.js), posts them to
  * /api/claude/quiz and adds the QuizSet when the answer arrives. Running / failed jobs show as cards on the Quizzes page.
  */
+import { cardsAbout } from './studyStyle';
 import type { ClaudeWish, Dataset, Item, QuizSet } from '../types';
 import { uid } from './ids';
 import { api, fileUrl, uploadFile, type ClaudeStatus } from './api';
@@ -177,7 +178,7 @@ export async function createQuiz(
     if (!docs.some((x) => x.text.trim()) && !context.length) throw new Error('These documents have no readable text (scanned PDFs need text to make a quiz).');
     const r = await api<{ markdown?: string; error?: string }>('/api/claude/quiz', {
       method: 'POST',
-      json: { docs, context, count: req.count, language: req.language, extra: req.extra, title: req.title },
+      json: { docs, context, count: req.count, language: req.language, extra: req.extra, title: req.title, cards: cardsAbout(data, job.itemIds) },
     });
     if (!r.markdown) throw new Error(r.error || 'Claude sent no quiz.');
     let made: QuizSet | undefined;
@@ -214,7 +215,7 @@ export async function writeWish(data: Dataset, w: ClaudeWish): Promise<(d: Datas
     (q.context ?? []).map(async (c) => (c.fileId ? { name: c.name, kind: c.kind, ...(await pictureData(imageSrc(`file:${c.fileId}`))) } : { name: c.name, kind: c.kind, text: c.text })),
   );
   if (!docs.some((x) => x.text.trim()) && !context.length) throw new Error('These documents have no readable text.');
-  const r = await api<{ markdown?: string; error?: string }>('/api/claude/quiz', { method: 'POST', json: { docs, context, count: q.count, language: q.language, extra: q.extra, title: q.wanted } });
+  const r = await api<{ markdown?: string; error?: string }>('/api/claude/quiz', { method: 'POST', json: { docs, context, count: q.count, language: q.language, extra: q.extra, style: q.style, title: q.wanted, cards: cardsAbout(data, q.itemIds) } });
   if (!r.markdown) throw new Error(r.error || 'Claude sent no quiz.');
   if (!quizFromMarkdown(data, r.markdown, { sources: items }).quiz.questions.length) throw new Error('Claude’s answer had no questions.');
   return (d) => {

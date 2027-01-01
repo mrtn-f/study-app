@@ -4,7 +4,7 @@
  * A MyCalendar habit chosen in Settings is ticked by components/HabitTick.tsx; the end says so.
  * At the end: components/ReviewEnd.tsx. "Repeat the hard ones" is an extra round that changes no schedule.
  * Undo (⌘Z) takes back the ratings of this session one by one: the card is as it was before and shows its answer again.
- * The pencil edits the card in place. On iPhone / iPad a tap below an unturned basic card turns it too.
+ * The pencil at the card's bottom right edits it in place; ☰ beside it: components/CardMenu.tsx (⇧@ = out of rotation). On iPhone / iPad a tap below an unturned basic card turns it too.
  * Touch: once answered, swipe the card left for Again or right for Good (it follows the finger and flies out).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -22,7 +22,11 @@ import { ReviewEnd } from './ReviewEnd';
 import { Icon } from './Icon';
 import { Liquid } from './Liquid';
 import { CardForm } from './Workshop';
-import { EDIT_CARD_EVENT, UNDO_RATING_EVENT } from '../lib/commands';
+import { CardMenu } from './CardMenu';
+import { toast } from './Toast';
+import { isOffKey, setCardsOff } from '../lib/cardActions';
+import { CARD_OFF_EVENT, EDIT_CARD_EVENT, UNDO_RATING_EVENT } from '../lib/commands';
+import { aimQuote } from '../lib/textCardDom';
 import { NATIVE } from '../native/platform';
 import { openStudyOptions } from './StudyOptions';
 import { useNav } from '../nav';
@@ -92,6 +96,8 @@ export function Review({
   const cardDeck = card && data.decks.find((d) => d.id === card.deckId);
   const [editing, setEditing] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  /** the ☰ menu, at its button */
+  const [menu, setMenu] = useState<DOMRect | null>(null);
   // deckId is a scope: one set, 'g:<superset>', 'sel' (quick selection) or '' (all active sets) — lib/supersets.ts
   const deck = deckId && !deckId.startsWith('g:') && deckId !== 'sel' ? data.decks.find((d) => d.id === deckId) : undefined;
   const scopeName = deckId.startsWith('g:') || deckId === 'sel' ? scopeTitle(data, deckId) : isPlanScope(deckId) ? planTitle(data, deckId) : deck?.title;
@@ -116,7 +122,7 @@ export function Review({
   }, [card, pos, queue, data.cards]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => (setOutcome(back?.pos === pos ? back.outcome : null), setEditing(false)), [pos, queue]);
+  useEffect(() => (setOutcome(back?.pos === pos ? back.outcome : null), setEditing(false), setMenu(null)), [pos, queue]);
 
   const answered = !!outcome;
   useEffect(() => {
@@ -149,12 +155,35 @@ export function Review({
     }));
     setRated(rated.slice(0, -1));
     setBack({ pos: r.pos, outcome: r.outcome });
-    setQueue(r.queue);
+    // cards taken out of rotation since then stay out
+    setQueue(r.queue.filter((id) => id === r.card || !data.cards.find((c) => c.id === id)?.off));
     setPos(r.pos);
     setStats(r.stats);
   };
 
   const finished = pos >= queue.length;
+
+  /** the card leaves this session (or, with `keep`, only changes); Undo gives it back as it was */
+  const gone = (message: string, keep = false) => {
+    if (!card) return;
+    const before = card;
+    const was = queue;
+    if (!keep) setQueue((q) => q.filter((id, i) => i < pos || id !== before.id));
+    else setOutcome(null);
+    toast(message, {
+      label: 'Undo',
+      run: () => {
+        update((d) => ({ ...d, cards: d.cards.some((c) => c.id === before.id) ? d.cards.map((c) => (c.id === before.id ? before : c)) : [...d.cards, before] }));
+        if (!keep) setQueue(was);
+      },
+    });
+  };
+  const takeOut = () => {
+    if (!card || editing) return;
+    gone('Out of rotation. It stays in its set.');
+    update((d) => setCardsOff(d, [card.id], true));
+  };
+  const skip = () => setQueue((q) => [...q.slice(0, pos), ...q.slice(pos + 1), q[pos]]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -163,6 +192,10 @@ export function Review({
         if (!rated.length) return;
         e.preventDefault();
         return undo();
+      }
+      if (isOffKey(e)) {
+        e.preventDefault();
+        return takeOut();
       }
       if (e.metaKey || e.ctrlKey) return;
       if (outcome && ['1', '2', '3', '4'].includes(e.key)) {
@@ -190,6 +223,10 @@ export function Review({
   useEffect(() => {
     window.addEventListener(UNDO_RATING_EVENT, undo);
     return () => window.removeEventListener(UNDO_RATING_EVENT, undo);
+  });
+  useEffect(() => {
+    window.addEventListener(CARD_OFF_EVENT, takeOut);
+    return () => window.removeEventListener(CARD_OFF_EVENT, takeOut);
   });
   const undoButton = rated.length > 0 && !editing && (
     <button className="review-undo" onClick={undo} title="Take back the last rating (⌘Z)">
@@ -299,9 +336,6 @@ export function Review({
           </span>
           <span className="flex1" />
           {undoButton}
-          <button className={`icon-btn ${editing ? 'on' : ''}`} onClick={toggleEdit} aria-label="Edit this card" title="Edit this card" aria-pressed={editing}>
-            <Icon name="edit" size={16} />
-          </button>
           <button className="icon-btn" onClick={() => openStudyOptions(deckId && deckId !== 'sel' ? deckId : 'root')} aria-label="Review options" title="Review options">
             <Icon name="sliders" size={17} />
           </button>
@@ -322,9 +356,6 @@ export function Review({
         </span>
         {undoButton}
         <span className="review-left">{left} left</span>
-        <button className={`icon-btn ${editing ? 'on' : ''}`} onClick={toggleEdit} aria-label="Edit this card" title="Edit this card" aria-pressed={editing}>
-          <Icon name="edit" size={16} />
-        </button>
         {onClose && (
           <button className="icon-btn" onClick={onClose} aria-label="Close review">
             <Icon name="x" size={16} />
@@ -357,12 +388,34 @@ export function Review({
               onSource={onSource}
               onWiki={onWiki}
               kicker={glass && !deck ? data.decks.find((d) => d.id === card.deckId)?.title : undefined}
+              foot={
+                <>
+                  <button className="icon-btn" onClick={toggleEdit} aria-label="Edit this card" title="Edit this card">
+                    <Icon name="edit" size={17} />
+                  </button>
+                  <button className="icon-btn" data-pop-toggle onClick={(e) => setMenu(menu ? null : e.currentTarget.getBoundingClientRect())} aria-label="Card options" title="Card options" aria-haspopup="menu" aria-expanded={!!menu}>
+                    <Icon name="menu" size={17} />
+                  </button>
+                </>
+              }
               corner={<AskButton target={{ kind: 'card', id: card.id }} card={asked} label="Ask Claude about this card" />}
             />
           </AskAround>
         </div>
       )}
-      <div className={`grade-row flip-only ${outcome && !editing ? 'show' : ''}`}>
+      {menu && (
+        <CardMenu
+          card={card}
+          at={menu}
+          onClose={() => setMenu(null)}
+          onEdit={toggleEdit}
+          onOff={takeOut}
+          onSkip={skip}
+          onGone={gone}
+          onSource={card.source?.itemId && onSource ? () => (aimQuote(card.source!), onSource(card.source!)) : undefined}
+        />
+      )}
+      <div className={`grade-row flip-only ${outcome && !editing ? 'show' : ''}`} hidden={editing}>
         {GRADES.map(({ g, label, cls }) => (
           <button key={g} className={`grade ${cls} ${suggested === g ? 'suggested' : ''}`} disabled={!outcome} onClick={() => rate(g)}>
             <b>{label}</b>

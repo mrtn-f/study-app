@@ -93,7 +93,7 @@
 .qs-name small { display: block; margin-top: 3px; font-size: 13.5px; color: var(--muted); }
 .qs-tiles { display: flex; gap: 11px; overflow-x: auto; padding: 5px 26px 5px 3px; scrollbar-width: none; user-select: none; -webkit-user-select: none; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
 .qs-tile { position: relative; flex: 0 0 136px; height: 122px; padding: 12px 13px 11px; border-radius: 15px; overflow: hidden; display: flex; flex-direction: column; text-align: left; background: var(--qs-bg); transition: transform 0.18s, box-shadow 0.15s; }
-.qs-row, .qs-mix { --qs-bg: color-mix(in srgb, var(--text) 7%, var(--stage-solid, var(--panel-solid))); }
+.qs-row { --qs-bg: color-mix(in srgb, var(--text) 7%, var(--stage-solid, var(--panel-solid))); }
 .qs-tile:hover:not(:disabled) { transform: translateY(-3px); }
 .qs-tile > * { position: relative; }
 .qs-tile b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 14.5px; line-height: 1.22; font-weight: 600; overflow-wrap: anywhere; }
@@ -127,8 +127,6 @@
 .qs-tile.sel::after { content: ''; position: absolute; inset: 0; border-radius: 15px; box-shadow: inset 0 0 0 3px var(--text); }
 .shelf-view > .more-line { align-self: flex-start; margin-top: 8px; }
 .qs-hint { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
-.qs-mix { position: sticky; bottom: 12px; z-index: 5; align-self: center; display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 8px 8px 8px 20px; border-radius: 18px; background: color-mix(in srgb, var(--text) 13%, var(--stage-solid, var(--panel-solid))); box-shadow: 0 18px 40px -14px rgb(0 0 0 / 0.7); font-weight: 500; animation: plIn 0.2s ease-out; }
-.qs-mix > span { margin-right: 8px; }
 .qs-job { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 10px 0; color: var(--muted); }
 .qs-job b { color: var(--text); font-weight: 600; }
 :root[data-accents='off'] .shell.bold .qs-row { --c: var(--text) !important; }
@@ -212,4 +210,17 @@
   .qz-foot span:last-child { display: none; }
 }
 @media (hover: none) { .qs-hint { display: none; } }
-@media (prefers-reduced-motion: reduce) { .qz-card, .qz-roll > div, .qs-tile, .qs-fill, .qs-fill svg, .quiz-why > *, .qs-mix { animation: none !important; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .qz-card, .qz-roll > div, .qs-tile, .qs-fill, .qs-fill svg, .quiz-why > * { animation: none !important; transition: none; } }
+
+/* selecting several quizzes */
+.qz-card.picked, .qz-strip-card.picked, .qz-sheet.picked .qz-paper { box-shadow: 0 0 0 2.5px var(--stage-solid, var(--panel-solid)), 0 0 0 5px var(--accent); }
+/* the round tick on paper: the paper's ink, whatever the theme's accent is */
+:is(.qz-card, .qz-sheet) > .ns-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--paper-soft); }
+:is(.qz-card, .qz-sheet) > .ns-mark.on { background: var(--paper-ink); color: var(--paper); box-shadow: none; }
+.qz-sheet > .ns-mark { top: 8px; right: 8px; }
+.picking .qz-sheet > .qz-mark, .picking .qz-card > .qz-mark { visibility: hidden; }
+.qz-card > .ns-mark { top: 14px; right: 14px; }
+.picking .qz-card > b { padding-right: 28px; }
+.qz-rename-acts { display: flex; justify-content: flex-end; margin-top: 10px; }
+.picking .pl-sets { padding-bottom: 80px; }
+.picking .shelf-view { padding-bottom: 80px; }

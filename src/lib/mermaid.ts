@@ -68,6 +68,18 @@ export function drawDiagram(src: string): Promise<Drawing> {
   return p;
 }
 
+/** a text without the diagrams that have a mistake (nobody looked at them yet) */
+export async function workingDiagrams(md: string): Promise<string> {
+  let out = md;
+  for (const m of md.matchAll(/^```mermaid[^\n]*\n([\s\S]*?)\n```[ \t]*(?:\n|$)/gm))
+    try {
+      await drawDiagram(m[1]);
+    } catch {
+      out = out.replace(m[0], () => '');
+    }
+  return out;
+}
+
 /** colours on white paper, for everything that leaves the app */
 const PAPER: Record<string, string> = {
   background: '#ffffff', primaryColor: '#eef1fb', mainBkg: '#eef1fb', primaryBorderColor: '#5b6fb5', nodeBorder: '#5b6fb5',

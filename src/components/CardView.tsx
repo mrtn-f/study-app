@@ -38,6 +38,8 @@ interface Props {
   large?: boolean;
   /** top right corner of the card (the Ask Claude button) */
   corner?: ReactNode;
+  /** buttons at the bottom right of the card */
+  foot?: ReactNode;
   /** small line above the question instead of the kind of card */
   kicker?: string;
   /** where the explanation goes instead of inside the card (a quiz shows it below); the card then keeps its size when answered */
@@ -115,7 +117,7 @@ export function sourceLabel(s: CardSource) {
   return [s.title, where].filter(Boolean).join(' › ') || 'Source';
 }
 
-export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, answered, compact, large, corner, kicker, aside }: Props) {
+export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, answered, compact, large, corner, kicker, foot, aside }: Props) {
   const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : (answered ?? null));
   const [picked, setPicked] = useState<number[]>([]);
   const [hint, setHint] = useState(false);
@@ -285,7 +287,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
     </>
   );
   return (
-    <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''} ${corner ? 'has-corner' : ''} ${big ? 'large' : ''}`}>
+    <div ref={rootRef} className={`card-view type-${card.type} ${compact ? 'compact' : ''} ${done ? `done ${done}` : ''} ${corner ? 'has-corner' : ''} ${foot ? 'has-foot' : ''} ${big ? 'large' : ''}`}>
       {corner && <div className="cv-corner">{corner}</div>}
       <div className="cv-kicker">
         <span>{kicker && card.type === 'basic' ? kicker : [kicker, label].filter(Boolean).join(' · ')}</span>
@@ -399,6 +401,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
       )}
 
       {aside ? createPortal(after, aside) : after}
+      {foot && <div className="cv-foot">{foot}</div>}
     </div>
   );
 }

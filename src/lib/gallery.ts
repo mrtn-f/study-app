@@ -49,6 +49,12 @@ export function normCrop(c: GalleryCrop | undefined | null): GalleryCrop | undef
   const n = { x: round(clamp(c.x, 0, 100), 1), y: round(clamp(c.y, 0, 100), 1), z: round(clamp(c.z, 1, Z_MAX), 2) };
   return n.x === 50 && n.y === 50 && n.z === 1 ? undefined : n;
 }
+/** the cutout that shows the whole picture in a 4:3 tile (`ratio` = its height / width), nothing cut off */
+export function wholeCrop(ratio: number): GalleryCrop | undefined {
+  if (!(ratio > 0) || Math.abs(ratio - 0.75) < 0.01) return undefined;
+  const [w, h] = ratio < 0.75 ? [100, 75 / ratio] : [(ratio / 0.75) * 100, 100];
+  return normCrop({ free: true, l: (100 - w) / 2, t: (100 - h) / 2, w, h });
+}
 export const cropText = (c: GalleryCrop) => (c.free ? `free,${c.l},${c.t},${c.w},${c.h}` : `${c.x},${c.y},${c.z}`);
 export function parseCrop(s: string | null | undefined): GalleryCrop | undefined {
   const n = '\\s*(-?[\\d.]+)\\s*';

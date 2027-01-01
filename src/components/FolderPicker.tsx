@@ -4,7 +4,7 @@
  * portalled to <body> so panes with backdrop-filter don't break its fixed position.
  */
 import { viewH } from '../lib/viewport';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Folder } from '../types';
 import { useStore } from '../store';
@@ -77,7 +77,10 @@ export function Popover({
   width = 280,
   sheet,
   hold,
+  down,
 }: {
+  /** never open above the point: move up just far enough to fit (right-click menus) */
+  down?: boolean;
   /** true while something above it (a question) has the clicks and Esc */
   hold?: () => boolean;
   at: DOMRect | { left: number; bottom: number; top?: number };
@@ -113,6 +116,34 @@ export function Popover({
       window.removeEventListener('keydown', key, true);
     };
   }, [onClose, hold]);
+  const [fit, setFit] = useState<{ top: number; max?: number }>();
+  const anchorTop = ('top' in at && at.top) || at.bottom;
+  const anchorBottom = at.bottom;
+  // place it by its real height: pushed into the window, and scrolling when it is taller than the window
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || el.classList.contains('sheet')) return;
+    const place = () => {
+      const h = el.scrollHeight;
+      const view = viewH();
+      const below = anchorBottom + 6;
+      // upwards near the bottom, unless there is even less room above
+      const up = !down && below + h > view - 8 && anchorTop > view - below;
+      const top = Math.max(8, Math.min(up ? anchorTop - 6 - h : below, view - 8 - h));
+      const max = h > view - 16 ? view - 16 : undefined;
+      setFit((f) => (f && f.top === top && f.max === max ? f : { top, max }));
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    for (const c of Array.from(el.children)) ro.observe(c);
+    window.addEventListener('resize', place);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  });
   const [drag, setDrag] = useState(0);
   const dragFrom = useRef<number | null>(null);
   if (sheet && phoneSheets())
@@ -145,11 +176,8 @@ export function Popover({
       document.body,
     );
   const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
-  const below = at.bottom + 6;
-  // upwards near the bottom, unless there is even less room above
-  const up = below > viewH() - 320 && (('top' in at && at.top) || at.bottom) > viewH() - below;
   return createPortal(
-    <div ref={ref} className="fp-pop" style={up ? { left, bottom: window.innerHeight - (('top' in at && at.top) || at.bottom) + 6, width } : { left, top: below, width }} role="dialog">
+    <div ref={ref} className="fp-pop" style={{ left, width, top: fit?.top ?? anchorBottom + 6, ...(fit?.max ? { maxHeight: fit.max, overflowY: 'auto', overscrollBehavior: 'contain' } : {}) }} role="dialog">
       {children}
     </div>,
     document.body,
@@ -214,7 +242,7 @@ export interface MenuItem {
 }
 export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
   return (
-    <Popover at={{ left: x, bottom: y - 6, top: y }} onClose={onClose} width={200}>
+    <Popover at={{ left: x, bottom: y - 6, top: y }} onClose={onClose} width={200} down>
       <div className="ctx-menu" role="menu">
         {items.map((m) => (
           <button
