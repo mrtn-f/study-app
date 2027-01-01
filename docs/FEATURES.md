@@ -1001,3 +1001,5 @@ not searched (they repeat the documents). On iPad / iPhone the question waits fo
 - **Review options → Read aloud** (inherited like the rest): when (`speak`: button, front, back, both, off), `speakLang`,
   `pinyin` (never, with the answer, always; `lib/pinyin.ts`, pinyin-pro loaded when needed, `<ruby>` that stays out of a
   selection). The window names a missing voice and where to get one.
+
+- **Menus stay on screen:** a popover that would pass the bottom edge moves up (right-click menus never flip above the pointer); one taller than the window scrolls, 8 px from the edges (`Popover` in FolderPicker.tsx).
