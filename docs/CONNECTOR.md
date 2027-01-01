@@ -27,7 +27,7 @@ They say that Library pages open in Edit and have one "View" switch: off = Edit,
 They mention locked folded sections (the padlock beside a folded heading keeps it folded whenever the note / page
 opens, `Item.foldLocks`): `study_overview` lists them as "kept folded", and Claude keeps those headings when it
 rewrites a note.
-They mention where the user left off reading (the app's highlighted "You left off here" line, `Item.leftOff`):
+They mention where the user left off reading (the app's highlighted "You left off here" line, reached with ↓ right after opening, `Item.leftOff`):
 `study_overview` shows it per note / page / PDF / notebook as "left off page 12 (middle), 2 h ago" or
 "left off at “first words…”", read-only.
 

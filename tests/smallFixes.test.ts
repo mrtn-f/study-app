@@ -1,6 +1,6 @@
 /* The smaller problems from the review of Dec 29: event counts, formulas as text, quizzes in the Bin, undone ratings. */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { emptyDataset, type Dataset, type Item } from '../src/types';
@@ -94,4 +94,10 @@ it('a rating taken back stays taken back in the sync', () => {
     expect(m.reviews).toEqual([]);
     expect(m.decks).toHaveLength(1);
   }
+});
+
+it('the iPad app makes its first screen in code (a class named in the storyboard was not found: black screen)', () => {
+  const ios = (f: string) => readFileSync(join(__dirname, '../ios/App/App', f), 'utf8');
+  expect(ios('Base.lproj/Main.storyboard')).not.toContain('customClass');
+  expect(ios('SceneDelegate.swift')).toContain('window.rootViewController = StudyViewController()');
 });

@@ -12,6 +12,9 @@ import { inkBusy } from './pinch';
 const SCROLLERS = '.nb-scroll, .pdf-scroll';
 const isStylus = (t: Touch) => (t as Touch & { touchType?: string }).touchType === 'stylus';
 
+/** someone is writing: a stroke is being drawn, or one ended a moment ago and the next is likely. Saving and syncing wait */
+export const writing = (ms = 700) => inkBusy.pen || performance.now() - inkBusy.last < ms;
+
 let users = 0;
 /** touches that were down during a stroke: they stay quiet until they lift */
 const quiet = new Set<number>();
@@ -69,6 +72,7 @@ export function penStart(host: HTMLElement, pen: boolean) {
 }
 
 export function penEnd() {
+  if (inkBusy.pen) inkBusy.last = performance.now();
   inkBusy.pen = false;
   hold?.();
 }

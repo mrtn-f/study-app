@@ -2,10 +2,13 @@
  * Touch zoom and pan for a scrolling column of pages (PDFs, notebooks), GoodNotes-style:
  *   - two fingers pinch AND pan at the same time; the pages follow the fingers live (a GPU transform), with a soft
  *     rubber band past the zoom limits;
- *   - on release the real zoom is set and the scroll position fixed in the same frame (flushSync), so the spot between
- *     the fingers stays exactly where it is: no jump, no flash. The spot is remembered as "x % / y % of page n"
+ *   - on release the real zoom is set and the scroll position fixed in the same frame (flushSync), and what is left between
+ *     the picture under the fingers and its place in the page (past a limit or an edge, a pan with momentum) glides away
+ *     (`glide`, on the compositor). The spot between the fingers is exact: it is remembered as "x % / y % of page n"
  *     (`[data-zoom-anchor]` elements), because gaps and margins between pages don't grow with the zoom;
- *   - ⌃ + wheel (a trackpad pinch on the Mac) zooms smoothly around the pointer, once per frame;
+ *   - a glide can be caught in mid-air by the next pinch, which goes on from what is on the screen;
+ *   - ⌃ + wheel (a trackpad pinch) works the same way: a live transform around the pointer, the real zoom once it rests;
+ *   - the zoom buttons glide too (`zoomAtCentre`);
  *   - optional quick taps: two fingers = undo, three fingers = redo (`onTaps`), like GoodNotes;
  *   - `onLive` reports the zoom while pinching (for a "125 %" pill).
  * One finger keeps the browser's own scrolling with its momentum.
@@ -41,10 +44,13 @@ function anchorAt(root: HTMLElement, x: number, y: number) {
 }
 
 /** true while the Pencil (or a drawing pointer) works on a page, see lib/penGuard.ts: touches then neither pinch nor tap */
-export const inkBusy = { pen: false };
+export const inkBusy = { pen: false, last: -1e9 };
+
+/** true while the pages are pinched or glide to their place: nothing is painted anew then (lib/inkTiles.ts) */
+export const zooming = { on: false };
 
 /** set the zoom and keep `anchor` under the client point (x, y) — synchronously, before the next paint */
-export function zoomKeeping(el: HTMLElement, anchor: ReturnType<typeof anchorAt>, x: number, y: number, apply: () => void, fallback: { f: number; mx: number; my: number }) {
+function zoomKeeping(el: HTMLElement, anchor: Anchor, x: number, y: number, apply: () => void, fallback: { f: number; mx: number; my: number }) {
   const top = el.scrollTop, left = el.scrollLeft;
   flushSync(apply);
   if (anchor && anchor.el.isConnected) {
@@ -55,6 +61,109 @@ export function zoomKeeping(el: HTMLElement, anchor: ReturnType<typeof anchorAt>
     el.scrollTop = (top + fallback.my) * fallback.f - fallback.my;
     el.scrollLeft = (left + fallback.mx) * fallback.f - fallback.mx;
   }
+}
+
+type Anchor = ReturnType<typeof anchorAt>;
+/** what the pages are moved and scaled by on top of their layout (transform-origin 0 0) */
+interface Shift {
+  x: number;
+  y: number;
+  s: number;
+}
+const REST: Shift = { x: 0, y: 0, s: 1 };
+const css = (m: Shift) => `translate(${m.x}px, ${m.y}px) scale(${m.s})`;
+const gliding = new WeakMap<HTMLElement, { stop: () => void }>();
+
+let arrive: (() => void) | null = null;
+/** the pen comes down while the pages still glide: they are where they were going at once, or the line would be drawn on a moving page */
+export function endGlide() {
+  arrive?.();
+  arrive = null;
+}
+
+/** the shift on the screen right now, also in the middle of a glide */
+function shiftOf(pages: HTMLElement): Shift {
+  const t = getComputedStyle(pages).transform;
+  const m = /^matrix\(([^)]+)\)/.exec(t)?.[1].split(',').map(Number);
+  return m ? { x: m[4], y: m[5], s: m[0] } : REST;
+}
+/** stop a glide where it is; what is on the screen doesn't move */
+function catchIt(pages: HTMLElement): Shift {
+  const m = shiftOf(pages);
+  gliding.get(pages)?.stop();
+  pages.style.transformOrigin = '0 0';
+  pages.style.transform = m === REST || (m.x === 0 && m.y === 0 && m.s === 1) ? '' : css(m);
+  return m;
+}
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Give the pages their new zoom and let them glide there from what is on the screen now. `at` = where the anchor is on the
+ * screen, `to` = where it should come to rest (the scroller's edges have the last word), `was` / `z` = the zoom shown now /
+ * the new one.
+ */
+function glide(el: HTMLElement, pages: HTMLElement, anchor: Anchor, at: [number, number], to: [number, number], was: number, z: number, before: number, setZoom: (fn: (z: number) => number) => void, ms: number, each?: (done: boolean) => void) {
+  const r = el.getBoundingClientRect();
+  gliding.get(pages)?.stop();
+  zooming.on = true;
+  zoomKeeping(
+    el,
+    anchor,
+    to[0],
+    to[1],
+    () => {
+      pages.style.transform = '';
+      setZoom(() => z);
+    },
+    { f: z / before, mx: to[0] - r.left, my: to[1] - r.top },
+  );
+  const rest = () => {
+    zooming.on = false;
+    // the painters look again where everything is
+    el.dispatchEvent(new Event('scroll'));
+    each?.(true);
+  };
+  const a = anchor?.el.isConnected ? anchor.el.getBoundingClientRect() : null;
+  if (!a || !anchor || calm() || !pages.animate) return rest();
+  const o = pages.getBoundingClientRect();
+  const from = startOf([a.left + anchor.fx * a.width - o.left, a.top + anchor.fy * a.height - o.top], [at[0] - o.left, at[1] - o.top], was / z);
+  if (Math.abs(from.x) < 0.5 && Math.abs(from.y) < 0.5 && Math.abs(from.s - 1) < 0.001) return rest();
+  pages.style.transformOrigin = '0 0';
+  const run = pages.animate([{ transform: css(from) }, { transform: css(REST) }], { duration: ms, easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)' });
+  let raf = 0;
+  const frame = () => {
+    each?.(false);
+    raf = requestAnimationFrame(frame);
+  };
+  if (each) raf = requestAnimationFrame(frame);
+  const end = () => {
+    cancelAnimationFrame(raf);
+    if (gliding.get(pages) === me) gliding.delete(pages);
+  };
+  const me = { stop: () => (run.cancel(), end(), (zooming.on = false)) };
+  gliding.set(pages, me);
+  arrive = () => gliding.get(pages) === me && (me.stop(), rest());
+  run.onfinish = () => (end(), rest());
+}
+
+/** the shift that shows the content point `c` at `at`, scaled by `s` (all measured from the pages' top left corner) */
+export const startOf = (c: [number, number], at: [number, number], s: number): Shift => ({ s, x: at[0] - s * c[0], y: at[1] - s * c[1] });
+
+/** a soft rubber band past the limits, and back: the finger's zoom for a zoom on the screen */
+export const band = (raw: number, min: number, max: number) => (raw > max ? max * (1 + Math.log(raw / max) * 0.25) : raw < min ? min * (1 - Math.log(min / raw) * 0.25) : raw);
+export const unband = (z: number, min: number, max: number) => (z > max ? max * Math.exp((z / max - 1) * 4) : z < min ? min * Math.exp((z / min - 1) * 4) : z);
+
+/** how far a pan runs on after the fingers left: px, from the last moments of its path ([time, x, y]) */
+export function runOn(path: [number, number, number][], now: number): [number, number] {
+  const p = path.filter((q) => now - q[0] < 90);
+  if (p.length < 2) return [0, 0];
+  const [a, b] = [p[0], p[p.length - 1]];
+  const dt = b[0] - a[0];
+  if (dt < 12 || now - b[0] > 50) return [0, 0];
+  const vx = (b[1] - a[1]) / dt, vy = (b[2] - a[2]) / dt;
+  if (Math.hypot(vx, vy) < 0.25) return [0, 0];
+  const far = (v: number) => Math.max(-900, Math.min(900, v * 260));
+  return [far(vx), far(vy)];
 }
 
 export function usePinchZoom(
@@ -78,9 +187,38 @@ export function usePinchZoom(
     const clampZ = (z: number) => Math.max(min, Math.min(max, z));
 
     /* ---------------------------------------------------------------- pinch + pan */
-    let pinch: { mode?: 'zoom' | 'squeeze'; tall: boolean; ys: [number, number]; d: number; z: number; m0: [number, number]; anchor: ReturnType<typeof anchorAt>; origin: [number, number] } | null = null;
+    /** the pages in hand: `o` their corner without the shift, `c` the point held (in their own px), `z` the layout's zoom */
+    interface Hold {
+      z: number;
+      o: [number, number];
+      c: [number, number];
+      anchor: Anchor;
+      raw: number;
+      at: [number, number];
+      now: number;
+    }
+    const grab = (x: number, y: number): Hold => {
+      const m = catchIt(pages);
+      const r = pages.getBoundingClientRect();
+      const o: [number, number] = [r.left - m.x, r.top - m.y];
+      const z = zoomRef.current;
+      return { z, o, c: [(x - r.left) / m.s, (y - r.top) / m.s], anchor: anchorAt(pages, x, y), raw: unband(z * m.s, min, max), at: [x, y], now: z * m.s };
+    };
+    /** put the held point at (x, y) with this zoom, exactly */
+    const hold = (h: Hold, raw: number, x: number, y: number) => {
+      h.now = band(raw, min, max);
+      zooming.on = true;
+      h.at = [x, y];
+      pages.style.transform = css(startOf(h.c, [x - h.o[0], y - h.o[1]], h.now / h.z));
+      o.current.onLive?.(clampZ(h.now), false);
+    };
+    const release = (h: Hold, z: number, on: [number, number] = [0, 0]) =>
+      glide(el, pages, h.anchor, h.at, [h.at[0] + on[0], h.at[1] + on[1]], h.now, z, h.z, setZoom, on[0] || on[1] ? 560 : 340, (done) => o.current.onLive?.(z, done));
+
+    let pinch: { mode?: 'zoom' | 'squeeze'; tall: boolean; ys: [number, number]; d: number; h: Hold; path: [number, number, number][]; next: [number, number, number] | null } | null = null;
+    let raf = 0;
+    /** how much the last pinch zoomed (a quick tap with two fingers hardly does) */
     let f = 1;
-    let last: [number, number] = [0, 0];
     // quick multi-finger taps; two in a row with the same number of fingers = a double tap
     let tap: { n: number; t: number; start: Map<number, [number, number]>; moved: boolean } | null = null;
     let prevTap: { n: number; t: number } | null = null;
@@ -90,18 +228,36 @@ export function usePinchZoom(
     const mid = (a: Touch, b: Touch): [number, number] => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
 
     const begin = (a: Touch, b: Touch) => {
+      wheelEnd();
       const m0 = mid(a, b);
-      const pr = pages.getBoundingClientRect();
-      pinch = { tall: Math.abs(a.clientY - b.clientY) > 90 && Math.abs(a.clientX - b.clientX) < 0.6 * Math.abs(a.clientY - b.clientY), ys: [Math.min(a.clientY, b.clientY), Math.max(a.clientY, b.clientY)], d: Math.max(1, dist(a, b)), z: zoomRef.current, m0, anchor: anchorAt(pages, m0[0], m0[1]), origin: [m0[0] - pr.left, m0[1] - pr.top] };
+      const d = Math.max(1, dist(a, b));
+      pinch = { tall: Math.abs(a.clientY - b.clientY) > 90 && Math.abs(a.clientX - b.clientX) < 0.6 * Math.abs(a.clientY - b.clientY), ys: [Math.min(a.clientY, b.clientY), Math.max(a.clientY, b.clientY)], d, h: grab(...m0), path: [], next: null };
       f = 1;
-      last = m0;
-      pages.style.transformOrigin = `${pinch.origin[0]}px ${pinch.origin[1]}px`;
+    };
+    /** once per frame, with the fingers' last position */
+    const show = () => {
+      raf = 0;
+      const p = pinch;
+      if (!p?.next) return;
+      const [d, x, y] = p.next;
+      p.next = null;
+      hold(p.h, (p.h.raw * d) / p.d, x, y);
+      f = d / p.d;
+    };
+    /** the pages rest where they are (a third finger, the pen) */
+    const drop = () => {
+      const p = pinch;
+      pinch = null;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (p?.mode === 'squeeze') o.current.squeeze?.end();
+      else if (p) release(p.h, +clampZ(p.h.now).toFixed(3));
     };
     const ts = (e: TouchEvent) => {
       // fingers resting on the page while the Pencil draws are no pinch and no tap
       if (inkBusy.pen) {
         tap = null;
-        pinch = null;
+        if (pinch) drop();
         return;
       }
       const t = fingers(e.touches);
@@ -109,10 +265,7 @@ export function usePinchZoom(
       for (const x of fingers(e.changedTouches)) tap.start.set(x.identifier, [x.clientX, x.clientY]);
       tap.n = Math.max(tap.n, t.length);
       if (t.length === 2) begin(t[0], t[1]);
-      else if (t.length > 2) {
-        if (pinch?.mode === 'squeeze') o.current.squeeze?.end();
-        pinch = null;
-      }
+      else if (t.length > 2 && pinch) drop();
     };
     const tm = (e: TouchEvent) => {
       const t = fingers(e.touches);
@@ -127,23 +280,23 @@ export function usePinchZoom(
       if (!pinch.mode) {
         const by = dist(t[0], t[1]) - pinch.d;
         // wait a moment to see where the fingers go (only when they could squeeze at all)
-        if (o.current.squeeze && pinch.tall && pinch.z <= 1.05 && Math.abs(by) < 9) return;
-        pinch.mode = o.current.squeeze && pinch.tall && pinch.z <= 1.05 && by < 0 && o.current.squeeze.start(...pinch.ys) ? 'squeeze' : 'zoom';
+        if (o.current.squeeze && pinch.tall && pinch.h.now <= 1.05 && Math.abs(by) < 9) return;
+        pinch.mode = o.current.squeeze && pinch.tall && pinch.h.now <= 1.05 && by < 0 && o.current.squeeze.start(...pinch.ys) ? 'squeeze' : 'zoom';
       }
       if (pinch.mode === 'squeeze') return o.current.squeeze?.move(...ys);
-      const raw = (pinch.z * dist(t[0], t[1])) / pinch.d;
-      // a soft rubber band past the limits
-      const z = raw > max ? max * (1 + Math.log(raw / max) * 0.25) : raw < min ? min * (1 - Math.log(min / raw) * 0.25) : raw;
-      f = z / pinch.z;
-      last = mid(t[0], t[1]);
-      const dx = last[0] - pinch.m0[0], dy = last[1] - pinch.m0[1];
-      pages.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${f})`;
-      o.current.onLive?.(clampZ(z), false);
+      const m = mid(t[0], t[1]);
+      pinch.next = [dist(t[0], t[1]), m[0], m[1]];
+      pinch.path.push([e.timeStamp, m[0], m[1]]);
+      if (pinch.path.length > 24) pinch.path.shift();
+      raf ||= requestAnimationFrame(show);
     };
     const te = (e: TouchEvent) => {
       const left = fingers(e.touches).length;
+      let tapped = false;
+      if (raf) (cancelAnimationFrame(raf), show());
       if (tap && left === 0) {
         const quick = e.timeStamp - tap.t < 320 && !tap.moved && Math.abs(f - 1) < 0.04;
+        tapped = quick && tap.n > 1;
         if (quick && (tap.n === 2 || tap.n === 3)) {
           // the second tap must start soon after the first one ended, with as many fingers
           if (prevTap && prevTap.n === tap.n && tap.t - prevTap.t < 380) {
@@ -157,44 +310,43 @@ export function usePinchZoom(
       const p = pinch;
       pinch = null;
       if (p.mode === 'squeeze') return o.current.squeeze?.end();
-      const z = +clampZ(p.z * f).toFixed(3);
-      const [mx, my] = last;
-      const r = el.getBoundingClientRect();
-      zoomKeeping(
-        el,
-        p.anchor,
-        mx,
-        my,
-        () => {
-          pages.style.transform = '';
-          setZoom(() => z);
-        },
-        { f: z / p.z, mx: mx - r.left, my: my - r.top },
-      );
-      o.current.onLive?.(z, true);
+      // a tap that wobbled a little doesn't change the zoom
+      const still = tapped || (e.timeStamp - (tap?.t ?? -1e9) < 320 && tap?.moved === false && Math.abs(f - 1) < 0.04);
+      // the pan runs on like a scroll when both fingers left together; the zoom stays exactly as it was let go
+      release(p.h, +clampZ(still ? p.h.z : p.h.now).toFixed(3), left || still ? undefined : runOn(p.path, e.timeStamp));
       // the remaining finger continues as a normal scroll
     };
 
     /* ---------------------------------------------------------------- ⌃ wheel (trackpad pinch) */
-    let wheelF = 1;
-    let wheelAt: [number, number] = [0, 0];
+    let wheeling: { h: Hold; raw: number } | null = null;
     let wheelRaf = 0;
+    let wheelRest = 0;
+    const wheelEnd = () => {
+      window.clearTimeout(wheelRest);
+      cancelAnimationFrame(wheelRaf);
+      wheelRaf = 0;
+      const w = wheeling;
+      wheeling = null;
+      if (w) release(w.h, +clampZ(w.h.now).toFixed(3));
+    };
     const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
+      if (!e.ctrlKey) return wheelEnd();
       e.preventDefault();
-      wheelF *= Math.exp(-e.deltaY / 160);
-      wheelAt = [e.clientX, e.clientY];
-      if (wheelRaf) return;
-      wheelRaf = requestAnimationFrame(() => {
+      if (pinch) return;
+      const w = (wheeling ??= (() => {
+        const h = grab(e.clientX, e.clientY);
+        return { h, raw: h.raw };
+      })());
+      w.raw *= Math.exp(-e.deltaY / 160);
+      wheelRaf ||= requestAnimationFrame(() => {
         wheelRaf = 0;
-        const z0 = zoomRef.current;
-        const z = +clampZ(z0 * wheelF).toFixed(3);
-        wheelF = 1;
-        if (z === z0) return;
-        const r = el.getBoundingClientRect();
-        zoomKeeping(el, anchorAt(pages, wheelAt[0], wheelAt[1]), wheelAt[0], wheelAt[1], () => setZoom(() => z), { f: z / z0, mx: wheelAt[0] - r.left, my: wheelAt[1] - r.top });
-        o.current.onLive?.(z, true);
+        if (wheeling) hold(wheeling.h, wheeling.raw, ...wheeling.h.at);
       });
+      window.clearTimeout(wheelRest);
+      wheelRest = window.setTimeout(() => {
+        if (wheelRaf && wheeling) hold(wheeling.h, wheeling.raw, ...wheeling.h.at);
+        wheelEnd();
+      }, 130);
     };
 
     el.addEventListener('touchstart', ts, { passive: true });
@@ -203,7 +355,11 @@ export function usePinchZoom(
     el.addEventListener('touchcancel', te);
     el.addEventListener('wheel', wheel, { passive: false });
     return () => {
-      if (wheelRaf) cancelAnimationFrame(wheelRaf);
+      window.clearTimeout(wheelRest);
+      cancelAnimationFrame(wheelRaf);
+      cancelAnimationFrame(raf);
+      gliding.get(pages)?.stop();
+      zooming.on = false;
       pages.style.transform = '';
       el.removeEventListener('touchstart', ts);
       el.removeEventListener('touchmove', tm);
@@ -216,8 +372,9 @@ export function usePinchZoom(
 }
 
 /** zoom by a factor around the middle of the scroller (buttons, ⌘+ / ⌘−) */
-export function zoomAtCentre(el: HTMLElement, pages: HTMLElement, z0: number, z: number, setZoom: (fn: (z: number) => number) => void) {
+export function zoomAtCentre(el: HTMLElement, pages: HTMLElement, z0: number, z: number, setZoom: (fn: (z: number) => number) => void, each?: () => void) {
+  const m = catchIt(pages);
   const r = el.getBoundingClientRect();
-  const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  zoomKeeping(el, anchorAt(pages, x, y), x, y, () => setZoom(() => z), { f: z / z0, mx: r.width / 2, my: r.height / 2 });
+  const c: [number, number] = [r.left + r.width / 2, r.top + r.height / 2];
+  glide(el, pages, anchorAt(pages, ...c), c, c, z0 * m.s, z, z0, setZoom, 320, each);
 }

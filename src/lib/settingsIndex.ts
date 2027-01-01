@@ -59,11 +59,14 @@ export interface SettingEntry {
   keywords?: string;
   /** only on the iPad / iPhone */
   native?: boolean;
+  /** only on the iPad */
+  tablet?: boolean;
 }
 
 export const SETTINGS: SettingEntry[] = [
   { id: 'design-pick', section: 'design', label: 'Design', hint: 'A · Rail, B · Bold or C · Ribbed Glass', keywords: 'layout rail bold launcher ribbed glass sidebar look appearance' },
   { id: 'start-page', section: 'design', label: 'Home', hint: 'Panels, Big number or Day line, in every design', keywords: 'start page home layout cards due today notes timeline preview' },
+  { id: 'menu-bar', tablet: true, section: 'design', label: 'Menu bar', hint: 'Top, bottom, left or right, or drag it there', keywords: 'ipad tab bar position move dock edge floating sidebar full screen' },
   { id: 'bold-collapse', section: 'design', label: 'Auto collapse the sidebar', hint: 'Design B: slim until you point at it, or always open', keywords: 'sidebar static hover minimize slim bold' },
   { id: 'bold-accents', section: 'design', label: 'Colour accents', hint: 'Design B: small touches of colour for folders, collections and files', keywords: 'colour color accent subtle bold tint dots' },
   { id: 'bold-metal', section: 'design', label: 'Moving metal', hint: 'Design B: a metallic shimmer on buttons and selections', keywords: 'metallic animation liquid shimmer bold button selection effect' },
@@ -71,7 +74,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'moon-soft', section: 'theme', label: 'Moon Garden in low contrast', hint: 'The lighter wall of its first version (while Moon Garden is on)', keywords: 'moon garden contrast soft old light wall theme' },
   { id: 'pine-light', section: 'theme', label: 'Pine with light green', hint: 'Pale green buttons instead of the deep green (while Pine is on)', keywords: 'pine light green sage accent secondary colour theme' },
   { id: 'logo-pick', section: 'app-logo', label: 'App logo', hint: 'μ logos or the classic book', keywords: 'icon mu μ mew favicon brand dock home screen app icon' },
-  { id: 'left-off', section: 'notes', label: 'Where you left off', hint: 'A line and bubble where you stopped reading a document', keywords: 'left off last position resume reading marker bookmark line bubble jump pdf page' },
+  { id: 'left-off', section: 'notes', label: 'Where you left off', hint: 'A line and bubble where you stopped reading a document', keywords: 'left off last position resume reading marker bookmark line bubble jump pdf page arrow down key' },
   { id: 'autocorrect', section: 'notes', label: 'Automatic corrections', hint: '!= becomes ≠ while you type, Esc takes it back', keywords: 'autocorrect auto correct replace symbols arrow not equal typing math' },
   { id: 'toolbox', section: 'notes', label: 'Button box', hint: 'The box for folded buttons at the top right of a document: hover or locked', keywords: 'toolbar buttons collapse expand arrow hover lock dynamic drag box top right' },
   { id: 'notes-page', section: 'notes', label: 'Notes start page', hint: 'Headlines or text, quick note open, temporary notes, rows', keywords: 'headlines preview body text pinned latest rows temporary quick note wheel home' },
@@ -158,6 +161,7 @@ export function searchSettings(q: string): SettingHit[] {
   const out: SettingHit[] = [];
   SETTINGS.forEach((entry, order) => {
     if (entry.native && (typeof document === 'undefined' || document.documentElement.dataset.native !== '1')) return;
+    if (entry.tablet && (typeof document === 'undefined' || document.documentElement.dataset.native !== '1' || document.documentElement.dataset.device !== 'tablet')) return;
     const section = SETTINGS_SECTIONS.find((s) => s.id === entry.section);
     if (!section) return;
     const label = norm(entry.label);

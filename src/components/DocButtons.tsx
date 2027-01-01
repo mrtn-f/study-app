@@ -5,7 +5,9 @@
  */
 import { createContext, useContext, useState } from 'react';
 import type { Item } from '../types';
-import type { BarItem } from './ToolBox';
+import { BarSlot, ViewBar, type BarItem } from './ToolBox';
+import { ReviewChip } from './ReviewStatus';
+import { toReview } from '../lib/uniLinks';
 import { DocMenu } from './DocMenu';
 import { ShareMenu } from './notes/ShareMenu';
 import { Icon } from './Icon';
@@ -45,9 +47,18 @@ export function useDocButtons(): BarItem[] {
   ];
 }
 
+/** "To review" as one of the document's buttons (iPad, iPhone: in the box of the shared row; elsewhere it is beside the tabs) */
+export function useReviewItem(): { item: BarItem | null; mark: boolean } {
+  const doc = useContext(DocTab);
+  const slot = useContext(BarSlot);
+  return doc && slot ? { item: { id: 'review', node: <ReviewChip item={doc.item} /> }, mark: toReview(doc.item) } : { item: null, mark: false };
+}
+
 /** the row for documents without buttons of their own (pictures, other files) */
 export function DocBar({ extra = [] }: { extra?: BarItem[] }) {
   const items = [...extra, ...useDocButtons()];
+  const review = useReviewItem();
+  if (useContext(BarSlot)) return <ViewBar kind="file" items={[...items, review.item]} mark={review.mark} />;
   return (
     <div className="view-toolbar">
       <div className="doc-bar">

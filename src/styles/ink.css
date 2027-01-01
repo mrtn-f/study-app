@@ -7,10 +7,35 @@
   pointer-events: all;
   cursor: cell;
 }
-/* the page takes the touch, not a stroke: one that is rubbed out mid-touch would take its touchmoves with it, and the
-   page would scroll */
-.tool-eraser .ink-surface .stroke {
+/* the page takes the pointer, never a stroke: looking for the stroke under the pen at every move took longer than drawing,
+   and one that is rubbed out mid-touch would take its touchmoves with it (the page would scroll) */
+.ink-layer.ink-surface > g,
+.ink-layer.ink-surface .stroke {
   pointer-events: none;
+}
+
+/* the stroke being drawn (lib/liveInk.ts), and what only shows during a gesture: lasso, laser, eraser ring. Layers of their
+   own, so they never repaint the page's strokes */
+.ink-live,
+.ink-top {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+/* the finished strokes as bitmaps (lib/inkTiles.ts) */
+.ink-tiles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ink-top {
+  will-change: transform;
 }
 
 /* ------------------------------------------------------------------ notebooks */
@@ -987,31 +1012,20 @@
     stroke-dashoffset: -11;
   }
 }
-.ink-laser {
-  fill: none;
-  stroke-width: 7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.75;
-}
-.ink-laser-core {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.9;
-}
 .ink-ring {
-  fill: #ffffff55;
-  stroke: #0008;
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
+  position: absolute;
+  left: 0;
+  top: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffffff55;
+  box-shadow: inset 0 0 0 1px #0008;
   pointer-events: none;
+  will-change: transform;
 }
 .nb-sheet.dark .ink-ring {
-  fill: #ffffff22;
-  stroke: #fffa;
+  background: #ffffff22;
+  box-shadow: inset 0 0 0 1px #fffa;
 }
 .nbt-eraser .nb-sheet,
 .nbt-lasso .nb-sheet,
@@ -1181,27 +1195,6 @@
 .nb-zoom-v {
   padding: 0 6px;
 }
-.nb-zoom-pill {
-  position: absolute;
-  left: 50%;
-  top: 64px;
-  z-index: 7;
-  transform: translateX(-50%) scale(0.9);
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: #1f2233e6;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s, transform 0.2s;
-}
-.nb-zoom-pill.show {
-  opacity: 1;
-  transform: translateX(-50%) scale(1);
-}
 :root[data-native][data-device='tablet'] .ink-tool {
   width: 42px;
   height: 40px;
@@ -1214,10 +1207,6 @@
   min-width: 304px;
   display: flex;
   align-items: center;
-}
-.ink-laser-core {
-  stroke: #ffe9e7;
-  stroke-width: 1.8;
 }
 .set-ink {
   max-width: 520px;
@@ -1361,10 +1350,50 @@
   }
 }
 
-/* Insert / Paper / + Page stay in the tools' row whenever it fits (a little tighter than other toolbars) */
-.nb-toolbar {
+/* always one row: `data-fit` (InkToolbar.tsx, useFit) says how much of the tools has gone into the colour window and ⋯ */
+.view-toolbar.nb-toolbar {
+  flex-wrap: nowrap;
   column-gap: 8px;
 }
+.nb-toolbar > * {
+  flex: none;
+}
+.nb-toolbar > .tb-group,
+.nb-toolbar .ink-tb,
+.nb-toolbar > .tbar {
+  flex-wrap: nowrap;
+}
+.nb-toolbar[data-fit]:not([data-fit='0']) {
+  & .ink-ctxbox { min-width: 44px; }
+  & .ink-ctx > .nb-sizes:has(.nb-menu-wrap), & .ink-hint { display: none; }
+  & .ink-allcolors {
+    width: 34px;
+    height: 34px;
+    mask: none;
+    -webkit-mask: none;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle, var(--chip) 58%, transparent 60%), conic-gradient(#ff3b30, #ffcc00, #34c759, #00c7be, #0a84ff, #5856d6, #ff2d55, #ff3b30);
+  }
+  & .ink-allcolors i { border-radius: 50%; box-shadow: 0 0 0 1px #8886; }
+}
+.nb-toolbar:is([data-fit='2'], [data-fit='3'], [data-fit='4'], [data-fit='5']) {
+  & .ink-ctx > .ink-swatches .swatch:nth-child(n + 4), & .btn.primary > span { display: none; }
+}
+.nb-toolbar:is([data-fit='3'], [data-fit='4'], [data-fit='5']) :is(.ink-ctx > .ink-swatches, .ink-ctx > .nb-sizes, .chip-btn > span) { display: none; }
+.nb-toolbar:is([data-fit='4'], [data-fit='5']) .ink-tools > .rare { display: none; }
+.nb-toolbar[data-fit='5'] :is(.nb-redo, .ink-tools > .rarer) { display: none; }
+/* the button box covers the document's buttons while it is open */
+.nb-toolbar .tbox.floats { position: static; }
+.nb-toolbar .tbox.floats > .tbox-fold { right: 26px; }
+:root[data-native] .nb-toolbar .tbox.floats > .tbox-fold { right: 34px; }
+.nb-toolbar .tbox.floats.open > .tbox-fold { min-width: calc(100% - 26px); justify-content: end; }
+.nb-toolbar .tbox.floats > .tbox-arrow { position: relative; z-index: 31; }
+.shell.phone .nb-toolbar { padding-inline: 6px; column-gap: 2px; }
+.ink-pop.ink-more { min-width: 200px; gap: 2px; padding: 6px; }
+.ink-more button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 14px; text-align: left; }
+.ink-more button.on { background: var(--btn-bg); font-weight: 600; }
+.ink-widths { padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
 .nb-toolbar .btn.small {
   padding: 0 9px;
 }

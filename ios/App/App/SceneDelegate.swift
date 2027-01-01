@@ -2,14 +2,20 @@ import UIKit
 import Capacitor
 import WebKit
 
-/// UIScene lifecycle (required by the iOS 27 SDK). The window and its root (Main.storyboard → CAPBridgeViewController)
-/// come from UISceneStoryboardFile in Info.plist; URL opens and universal links are forwarded to Capacitor like before.
+/// UIScene lifecycle (required by the iOS 27 SDK). The window comes from Main.storyboard, its root is
+/// made here in code: looked up by name in the storyboard, StudyViewController isn't found (its parent class lives in a
+/// prebuilt framework, so iOS doesn't know the class by name yet) and the app stays black. URL opens and universal links are
+/// forwarded to Capacitor like before.
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        guard scene is UIWindowScene else { return }
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = self.window ?? UIWindow(windowScene: windowScene)
+        window.rootViewController = StudyViewController()
+        self.window = window
+        window.makeKeyAndVisible()
         // Apple Pencil double-tap / squeeze → the web app (src/lib/pencil.ts); the root view exists once the
         // storyboard window is up, so wait a turn of the run loop
         DispatchQueue.main.async { [weak self] in self?.attachPencil() }
@@ -51,6 +57,35 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
+}
+
+/// The web view's controller. WebKit draws a page at most 60 times per second, also on an iPad whose screen can do 120;
+/// Safari has a switch for that (Settings → Safari → Advanced → Feature Flags), a web view in an app only a private one. It has
+/// to be off before the web view is made. When a later iOS no longer knows it, the app simply stays at 60.
+/// Private, so not for the App Store.
+final class StudyViewController: CAPBridgeViewController {
+    override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
+        let configuration = super.webViewConfiguration(for: instanceConfiguration)
+        if !StudyViewController.fullFrameRate(configuration.preferences) {
+            NSLog("MyStudy: this iOS doesn't let the app draw at the screen's full rate")
+        }
+        return configuration
+    }
+
+    private static func fullFrameRate(_ preferences: WKPreferences) -> Bool {
+        let list = NSSelectorFromString("_features")
+        let set = NSSelectorFromString("_setEnabled:forFeature:")
+        let key = NSSelectorFromString("key")
+        typealias List = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>?
+        typealias SetEnabled = @convention(c) (NSObject, Selector, Bool, NSObject) -> Void
+        guard let lister = class_getClassMethod(WKPreferences.self, list),
+              let setter = class_getInstanceMethod(WKPreferences.self, set),
+              let features = unsafeBitCast(method_getImplementation(lister), to: List.self)(WKPreferences.self, list)?.takeUnretainedValue() as? [NSObject],
+              let feature = features.first(where: { $0.responds(to: key) && ($0.value(forKey: "key") as? String) == "PreferPageRenderingUpdatesNear60FPSEnabled" })
+        else { return false }
+        unsafeBitCast(method_getImplementation(setter), to: SetEnabled.self)(preferences, set, false, feature)
+        return true
     }
 }
 

@@ -177,18 +177,31 @@ export const PdfPage = memo(function PdfPage({
       const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(16e6 / (vp.width * vp.height)));
       const c = canvas.current;
       ready.current = false;
-      c.width = Math.floor(vp.width * dpr);
-      c.height = Math.floor(vp.height * dpr);
+      const [W, H] = [Math.floor(vp.width * dpr), Math.floor(vp.height * dpr)];
       c.style.width = `${vp.width}px`;
       c.style.height = `${vp.height}px`;
       const same = drawn.get(key);
-      if (same && same !== c && same.width === c.width && same.height === c.height) {
+      if (same && same !== c && same.width === W && same.height === H) {
+        (c.width = W), (c.height = H);
         c.getContext('2d')?.drawImage(same, 0, 0);
+        c.dataset.drawn = '1';
         remember(key, c);
         finished();
       } else {
-        task = page.render({ canvas: c, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
-        task.promise.then(() => !cancelled && (remember(key, c), finished())).catch(() => undefined);
+        // zoomed: the old picture stays (stretched) until the sharp one is ready, so the page never goes blank
+        const shown = c.dataset.drawn === '1';
+        const to = shown ? document.createElement('canvas') : c;
+        (to.width = W), (to.height = H);
+        task = page.render({ canvas: to, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined });
+        task.promise
+          .then(() => {
+            if (cancelled) return;
+            if (shown) (c.width = W), (c.height = H), c.getContext('2d')?.drawImage(to, 0, 0);
+            c.dataset.drawn = '1';
+            remember(key, c);
+            finished();
+          })
+          .catch(() => undefined);
       }
       if (textLayer.current) {
         textLayer.current.innerHTML = '';
@@ -276,7 +289,7 @@ export const PdfPage = memo(function PdfPage({
               }}
             />
           ))}
-        <InkSurface shade={dark ? inkOnDark : undefined} strokes={ink} ratio={h / w} tool={tool} color={color} opts={inkOpts} onStroke={(s) => onStroke(n, s)} onErase={(idx) => onErase(n, idx)} />
+        <InkSurface tiles shade={dark ? inkOnDark : undefined} strokes={ink} ratio={h / w} tool={tool} color={color} opts={inkOpts} onStroke={(s) => onStroke(n, s)} onErase={(idx) => onErase(n, idx)} />
         {excerpts.map((m) =>
           m.rects?.[0] ? (
             <button key={m.id} className="xmark-tab" data-xtab={m.id} style={{ top: `${m.rects[0][1] * 100}%`, ['--xc' as string]: m.color } as CSSProperties} onClick={(e) => (e.stopPropagation(), onExcerpt(m.id))} title="Show its card on the workspace" aria-label="Show its card on the workspace" />

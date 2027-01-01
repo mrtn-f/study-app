@@ -10,13 +10,16 @@ import { LiquidButton } from '../components/Liquid';
 import { LibraryRecent } from '../components/LibraryRecent';
 import { openImport } from '../components/ImportDialog';
 import { NewFileMenu } from '../components/NewFileMenu';
+import { FilesFloat } from '../native/FilesFloat';
+import { useTablet } from '../native/TabletShell';
 import { FileExplorer } from '../components/FileExplorer';
 
 export function LibraryPage() {
   const one = useOneSidebar();
+  const tablet = useTablet();
   return (
     <div className="library">
-      {!one && <Navigator />}
+      {tablet ? <FilesFloat /> : !one && <Navigator />}
       <div className="library-main">
         <WindowManager empty={<LibraryHome />} />
       </div>

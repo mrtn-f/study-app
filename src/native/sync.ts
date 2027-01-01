@@ -20,6 +20,7 @@
  * says the connection is back, `online`, or the app comes to the front).
  * A device is never the owner of the cloud: it only syncs while the Mac allows other devices (`syncShared`).
  */
+import { writing as penWriting } from '../lib/penGuard';
 import { emptied, merge3 } from '../lib/merge';
 import { fileIdsOf } from '../lib/files';
 import { crossDeviceOn, downloadMode, planFiles, storageCounts, storageMode, thumbFiles, thumbId, type DownloadMode, type StorageMode } from '../lib/storageModes';
@@ -305,9 +306,19 @@ function round(force = false): Promise<void> {
   return running;
 }
 
+/** a round merges and writes the whole library: not between two pen strokes (but at least every 30 s) */
+let penSince = 0;
+function waitForPen() {
+  if (!penWriting(1500)) return (penSince = 0), false;
+  penSince ||= Date.now();
+  if (Date.now() - penSince < 30_000) return true;
+  penSince = 0;
+  return false;
+}
+
 async function roundNow(force = false) {
   if (!conf?.url || !conf.token || !conf.enabled || busy) return;
-  if (!force && document.hidden) return;
+  if (!force && (document.hidden || waitForPen())) return;
   busy = true;
   /** what the backend understands: asked every round (/api/data/rev) */
   const cloud: Cloud = { call, delta: false, gzip: canPack() ? gzip : undefined };

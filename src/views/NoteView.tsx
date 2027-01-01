@@ -3,6 +3,7 @@
  * preview, which can be closed: 'source'), an outline of its headings, [[links]] to other pages, math and ==highlights==.
  * Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
+import { DocScroll } from '../components/DocScroll';
 import { diagramMd, EXAMPLES } from '../lib/mermaidMd';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Item } from '../types';
@@ -24,8 +25,8 @@ import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_VIEW_EVENT, NOTE_WIDE_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
 import { PageMinimap } from '../components/PageMinimap';
-import { ToolBar } from '../components/ToolBox';
-import { useDocButtons } from '../components/DocButtons';
+import { ViewBar } from '../components/ToolBox';
+import { useDocButtons, useReviewItem } from '../components/DocButtons';
 import { CommentSidebar, CommentsToggle, HistoryToggle, flashRange, TextComments, type CommentHandle } from '../components/Comments';
 import { ReviewChip } from '../components/ReviewStatus';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
@@ -73,6 +74,7 @@ export function NoteView({
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const docButtons = useDocButtons();
+  const review = useReviewItem();
   const [mode, setMode] = useState<Mode>(() => savedMode(ui[`note.mode.${item.id}`]));
   const readRef = useRef<HTMLDivElement | null>(null);
   // "On this page": bars on the right that open on hover, or (pinned) the heading list always open
@@ -277,20 +279,23 @@ export function NoteView({
 
   return (
     <div ref={viewRef} data-ask-item={item.id} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${item.wide ? 'wide' : ''}`}>
-      <div className="view-toolbar">
-        <button
-          className="note-view-switch"
-          role="switch"
-          aria-checked={!textOnly}
-          aria-label="Split view"
-          title={textOnly ? "Split: show the page's Markdown with a preview beside it" : 'Back to editing the page as text'}
-          onClick={() => changeMode(textOnly ? 'split' : 'edit')}
-        >
-          <span>View</span>
-          <span className={`switch ${textOnly ? '' : 'on'}`} aria-hidden="true" />
-        </button>
-        <ToolBar
+        <ViewBar
           kind="note"
+          leadId="view"
+          mark={review.mark}
+          lead={
+            <button
+              className="note-view-switch"
+              role="switch"
+              aria-checked={!textOnly}
+              aria-label="Split view"
+              title={textOnly ? "Split: show the page's Markdown with a preview beside it" : 'Back to editing the page as text'}
+              onClick={() => changeMode(textOnly ? 'split' : 'edit')}
+            >
+              <span>View</span>
+              <span className={`switch ${textOnly ? '' : 'on'}`} aria-hidden="true" />
+            </button>
+          }
           items={[
             {
               id: 'sheet',
@@ -333,9 +338,9 @@ export function NoteView({
             ...docButtons,
           ]}
         />
-      </div>
       <AskRow target={{ kind: 'item', id: item.id }} />
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
+        {(textOnly || mode === 'split') && <DocScroll key={mode} pane=".note-read" />}
         {textOnly && (
           <div className="note-read note-rich" ref={editPane}>
             <div className="note-head">
@@ -415,7 +420,7 @@ export function NoteView({
         )}
         {showMap && <PageMinimap key={mode} scroller={mapPane} rootSel={mode === 'edit' ? '.rt' : '.note-md'} pinned={pinOutline} onJump={jumpTo} onCount={setHeadCount} />}
         {ui['comments.side'] === '1' && !narrow && <CommentSidebar item={item} />}
-        {leftOff && <LeftOff item={item} pane={mapPane} mode={{ kind: 'text', root: loRoot }} active={active} />}
+        {leftOff && <LeftOff item={item} pane={mapPane} mode={{ kind: 'text', root: loRoot }} active={active} landed={!!anchor} />}
       </div>
     </div>
   );

@@ -17,6 +17,13 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* held to open it large (native/galleryHold.ts): no iOS menu, no loupe */
+:root[data-native] .gallery .g-frame,
+:root[data-native] .gallery .g-pic {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 /* the frame stays clear of the notch, the home indicator and the iPad's rounded corners */
 :root[data-native] .shell:not(.phone) {
   padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
@@ -35,52 +42,7 @@
   height: 26px;
 }
 
-/* ------------------------------------------------------------------ iPad: floating tab bar ↔ sidebar (TabletShell) */
-.shell.tablet {
-  position: relative;
-  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-}
-.shell.tablet.with-tabs .stage {
-  margin-top: 62px;
-}
-.tt-bar,
-.tt-round {
-  background: color-mix(in srgb, var(--panel-solid) 74%, transparent);
-  backdrop-filter: blur(22px) saturate(1.6);
-  -webkit-backdrop-filter: blur(22px) saturate(1.6);
-  box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 1px 0 #ffffff22, 0 14px 34px -16px #000a;
-  color: var(--text);
-}
-.tt-bar {
-  position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 999px;
-  view-transition-name: tt-nav;
-}
-.tt-tab {
-  position: relative;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 22px;
-  font-size: 15px;
-  font-weight: 550;
-  color: var(--text);
-  white-space: nowrap;
-  transition: background 0.2s;
-}
-.tt-tab.on {
-  background: var(--btn-hover);
-  color: var(--accent);
-  font-weight: 650;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
+/* ------------------------------------------------------------------ iPad: the sidebar form of the menu (the bar: tablet.css) */
 .tt-toggle {
   width: 44px;
   height: 44px;
@@ -102,12 +64,6 @@
 .tt-tools {
   display: flex;
   gap: 8px;
-}
-.shell.tablet.with-tabs .tt-tools {
-  position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  right: max(14px, env(safe-area-inset-right));
-  z-index: 60;
 }
 .tt-round {
   width: 52px;
@@ -196,13 +152,70 @@
 .shell.phone .stage {
   border-radius: 0;
   flex: 1;
-  /* the page ends above the floating bar; the bar floats over the page's own background */
-  padding-bottom: calc(80px + env(safe-area-inset-bottom));
-  transition: padding-bottom 0.3s;
 }
-.shell.phone:has(.phone-dock.mini) .stage {
-  padding-bottom: calc(62px + env(safe-area-inset-bottom));
+/* the page has the whole screen, the bar lies on top of it: only the end of what scrolls can come out from under it */
+.shell.phone {
+  --dock-room: calc(82px + env(safe-area-inset-bottom));
 }
+.shell.phone:has(.phone-dock.mini) {
+  --dock-room: calc(64px + env(safe-area-inset-bottom));
+}
+.shell.phone :is(.start, .page-body, .lib-home, .ph-scroll, .nav-tree, .pn, .note-read, .pdf-scroll, .nb-scroll, .ne-scroll, .tab-scroll, .file-view) {
+  padding-bottom: calc(102px + env(safe-area-inset-bottom)) !important;
+}
+/* a page of text only goes up and down: what is wider scrolls in itself */
+.shell.phone :is(.note-read, .ne-scroll) {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+.shell.phone :is(.note-read, .ne-scroll) table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.shell.phone .gallery.g-edit .g-bar {
+  flex-wrap: wrap;
+  height: auto;
+}
+/* a PDF's tools float above the bar */
+.shell.phone .pdf-dock[style*='bottom:'] {
+  margin-bottom: calc(var(--dock-room) - 6px);
+}
+/* the answers of a review or quiz stand at the bottom: they stay above the bar */
+.shell.phone .stage:has(.review, .grade-row) {
+  padding-bottom: var(--dock-room);
+}
+/* nothing of it above the keyboard */
+[data-kb] .phone-dock,
+[data-kb] .dock-bottom > .tt-bar {
+  visibility: hidden;
+}
+
+/* the keyboard lies over the page (native/keyboard.ts): windows keep to what is left above it */
+:root[data-native] :is(.modal-back, .sheet-back, .nc-back) {
+  transition: padding-bottom 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+:root[data-kb] :is(.modal-back, .sheet-back, .nc-back) {
+  box-sizing: border-box;
+  grid-template-rows: minmax(0, 1fr);
+  padding-bottom: calc(var(--kb) + 8px) !important;
+}
+:root[data-kb] .spotlight {
+  box-sizing: border-box;
+  padding-bottom: calc(var(--kb) + 8px);
+}
+:root[data-kb] .spotlight > * {
+  max-height: 100%;
+  overflow: hidden auto;
+}
+:root[data-kb] :is(.modal-back, .nc-back) > *,
+:root[data-kb] .fp-pop.sheet {
+  max-height: 100% !important;
+  overflow-y: auto;
+}
+
 .phone-dock {
   position: absolute;
   left: 12px;
@@ -362,7 +375,8 @@
 /* iPhone Library: the files fill the screen until something is open; then the open file does, and tapping the
    Library tab again lays the files over it (PhoneShell's show-files) */
 .shell.phone .library {
-  --lib-pad: 8px;
+  --lib-pad: 0;
+  --lib-gap: 0;
   position: relative;
 }
 .shell.phone .navigator {
@@ -398,9 +412,107 @@
   right: 8px;
   width: auto !important;
 }
-.shell.phone .view-toolbar {
-  flex-wrap: wrap;
-  row-gap: 6px;
+/* one row: back, the open files, the document's buttons (ViewBar in components/ToolBox.tsx) */
+.shell.phone :is(.wm-home, .wm-new) {
+  display: none;
+}
+.shell.phone .wm-tabs {
+  height: 50px;
+  padding: 0 6px;
+  gap: 4px;
+}
+.shell.phone .wm-back {
+  width: 40px;
+  height: 42px;
+  color: var(--text);
+}
+/* the open file; a tap lists all tabs (TabPicker in WindowManager.tsx) */
+.wm-pick {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  text-align: left;
+  color: var(--text);
+  background: var(--btn-bg);
+}
+.wm-pick > svg {
+  flex: none;
+  transition: rotate 0.2s;
+}
+.wm-pick > svg:last-child {
+  color: var(--muted);
+}
+.wm-pick.open > svg:last-child {
+  rotate: 180deg;
+}
+.wm-pick .wm-tab-title {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+.wm-pick-n {
+  flex: none;
+  min-width: 20px;
+  padding: 1px 5px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.wm-pickmenu {
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wm-pickrow {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+}
+.wm-pickrow.on {
+  background: var(--accent-soft);
+}
+.wm-pickrow > button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 0 4px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  text-align: left;
+  color: var(--text);
+}
+.wm-pickrow > button:first-child > svg {
+  flex: none;
+  color: var(--muted);
+}
+.wm-pickrow > button:first-child > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-pick-x {
+  flex: none;
+  width: 44px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.shell.phone .wm-tools .tb-btn {
+  width: 40px;
+  height: 42px;
 }
 .shell.phone .note-outline {
   display: none;
@@ -423,6 +535,8 @@
 /* ------------------------------------------------------------------ menus: bigger rows, icon on the right (iOS) */
 :root[data-native] .fp-pop:has(> .ctx-menu) {
   width: 260px !important;
+}
+:root[data-native] .fp-pop:has(> :is(.ctx-menu, .wm-pickmenu)) {
   padding: 6px;
   border-radius: 18px;
   background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
@@ -1051,20 +1165,3 @@
   }
 }
 
-/* iPad in portrait / Split View: the centred tab bar would run under Search, New and More at the top right; it moves to
-   the left and scrolls sideways when the sections don't fit */
-@media (max-width: 1180px) {
-  .shell.tablet .tt-bar {
-    left: max(14px, env(safe-area-inset-left));
-    transform: none;
-    max-width: calc(100% - 214px - env(safe-area-inset-right));
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .shell.tablet .tt-bar::-webkit-scrollbar {
-    display: none;
-  }
-  .shell.tablet .tt-bar > * {
-    flex: none;
-  }
-}

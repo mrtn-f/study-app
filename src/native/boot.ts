@@ -9,7 +9,10 @@ import { installNativeApi } from './api';
 import { deviceClass, IN_SHELL } from './platform';
 import { kick } from './sync';
 import { installLongPress } from './longPress';
+import { installSmooth } from './smooth';
+import { installKeyboard, setKeyboard } from './keyboard';
 import '../styles/mobile.css';
+import '../styles/tablet.css';
 
 export async function bootNative() {
   const html = document.documentElement;
@@ -21,11 +24,13 @@ export async function bootNative() {
   document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
   for (const ev of ['gesturestart', 'gesturechange'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   installLongPress();
+  installSmooth();
+  installKeyboard();
   await installNativeApi();
   if (IN_SHELL) {
     void Keyboard.setAccessoryBarVisible({ isVisible: true }).catch(() => undefined);
-    Keyboard.addListener('keyboardWillShow', (i) => html.style.setProperty('--kb', `${i.keyboardHeight}px`));
-    Keyboard.addListener('keyboardWillHide', () => html.style.setProperty('--kb', '0px'));
+    void Keyboard.addListener('keyboardWillShow', (i) => setKeyboard(i.keyboardHeight));
+    void Keyboard.addListener('keyboardWillHide', () => setKeyboard(0));
     // back in the app: sync at once
     void CapApp.addListener('appStateChange', (s) => s.isActive && void kick());
   }

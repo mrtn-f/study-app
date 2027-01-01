@@ -7,7 +7,7 @@
  * the menu moves next to it (`lift`); both go when the menu closes.
  */
 const HOLD = 500;
-const SKIP = 'input, textarea, select, [contenteditable], .textLayer, .ink-layer, .nb-sheet, .ws-card, .pdf-page, .tbi';
+const SKIP = 'input, textarea, select, [contenteditable], .textLayer, .ink-layer, .nb-sheet, .ws-card, .pdf-page, .tbi, .gallery .g-frame';
 
 export function installLongPress() {
   let timer = 0;

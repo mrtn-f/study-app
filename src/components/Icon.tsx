@@ -17,6 +17,7 @@ const PATHS: Record<string, string> = {
   float: 'M3 4h18v16H3z M12 11h7v7h-7z',
   dock: 'M3 4h18v16H3z M14 4v16 M7 10l3 2-3 2',
   chevronLeft: 'M15 5l-7 7 7 7',
+  arrowLeft: 'M19 12H5 M11 6l-6 6 6 6',
   chevronRight: 'M9 5l7 7-7 7',
   chevronDown: 'M5 9l7 7 7-7',
   upload: 'M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4',

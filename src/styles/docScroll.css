@@ -1,0 +1,12 @@
+/* The document's scroll bar on the iPad and iPhone (components/DocScroll.tsx) */
+.dscroll-host { scrollbar-width: none; }
+.dscroll-host::-webkit-scrollbar { display: none; }
+.pdf-col, .ne-row { position: relative; }
+.dscroll { position: absolute; z-index: 20; right: 0; width: 0; box-sizing: border-box; pointer-events: none; padding: 6px 0 max(6px, var(--dock-room, 0px), var(--kb, 0px), env(safe-area-inset-bottom, 0px)); opacity: 0; transition: opacity 0.35s ease-out; }
+.dscroll.on { opacity: 1; transition-duration: 0.12s; }
+/* grey with a light edge: it is seen on white paper and on dark pages */
+.dscroll-thumb { position: relative; float: right; width: 4px; margin-right: 3px; border-radius: 4px; background: #7d7d85d9; box-shadow: 0 0 0 0.5px #ffffff59; transition: width 0.2s cubic-bezier(0.2, 1.2, 0.4, 1); touch-action: none; }
+.dscroll.on .dscroll-thumb { pointer-events: auto; }
+.dscroll.held .dscroll-thumb { width: 9px; background: #7d7d85; }
+/* wide enough for a finger */
+.dscroll-thumb::before { content: ''; position: absolute; inset: -8px -3px -8px -22px; }

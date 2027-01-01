@@ -148,7 +148,7 @@ Sections can be folded under their heading in the app; a folded section can be l
 every time the note / page opens ("kept folded" in study_overview). Renaming a heading drops its lock, so keep the
 headings of locked sections when rewriting a note unless the user asks otherwise.
 The app remembers where the user stopped reading each note, page, PDF and notebook (a highlighted "You left off here"
-line when it opens again, ⌘K "Jump to where you left off"); study_overview shows it as "left off …" (a page number or the
+line when it opens again, ↓ as the first key after opening or ⌘K "Jump to where you left off" goes there); study_overview shows it as "left off …" (a page number or the
 first words of the paragraph). Use it to answer "where was I?" or to quiz on what was read so far; it can't be set here.
 Notebooks are handwritten in the app (pens, highlighter, shapes, lasso, segment eraser, laser pointer, tidy handwriting that also beautifies each letter); notes_read shows a notebook's
 typed text boxes and what is on each page (strokes, highlighter, shapes), not the handwriting itself.

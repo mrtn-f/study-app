@@ -25,6 +25,8 @@ import { useUi } from '../store';
 import { connectionCode, connectWithCode, downloadAllFiles, saveSync, syncNow, syncStatus, type SyncStatus } from '../lib/syncClient';
 import { RECENT_DAYS, type StorageMode } from '../lib/storageModes';
 import { NATIVE } from '../native/platform';
+import { useTablet } from '../native/TabletShell';
+import { DOCK_KEY, dockOf, DOCKS, SIDE_KEY } from '../lib/menuBar';
 import { REMINDER } from '../lib/widget';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { timeAgo } from '../lib/actions';
@@ -307,6 +309,7 @@ function DesignSettings() {
           </button>
         ))}
       </div>
+      <MenuBarRow />
       <HomeRow />
       <BoldRows />
     </section>
@@ -367,6 +370,28 @@ function FlashcardSettings() {
         </button>
       </div>
     </section>
+  );
+}
+
+/** iPad: which edge the floating menu bar sits at (native/TabletShell.tsx); dragging it does the same */
+function MenuBarRow() {
+  const { ui, setUi } = useUi();
+  if (!useTablet()) return null;
+  const now = ui[SIDE_KEY] === '1' ? null : dockOf(ui);
+  return (
+    <div className="set-row" data-sid="menu-bar">
+      <div>
+        <b>Menu bar</b>
+        <p className="muted">Drag the bar to any edge, or pick one here. In an open document it is one button, tap it to open the bar.</p>
+      </div>
+      <div className="seg-pick" role="radiogroup" aria-label="Menu bar">
+        {DOCKS.map((d) => (
+          <button key={d.id} role="radio" aria-checked={now === d.id} className={now === d.id ? 'on' : ''} onClick={() => (setUi(SIDE_KEY, '0'), setUi(DOCK_KEY, d.id))}>
+            {d.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1144,7 +1169,7 @@ function NoteSettings() {
           <b>Where you left off</b>
           <p className="muted">
             {leftOff
-              ? 'Notes, pages, PDFs and notebooks show a highlighted line with a bubble where you stopped reading when you last closed them or left their tab. ⌘K “Jump to where you left off” takes you there.'
+              ? 'Notes, pages, PDFs and notebooks show a highlighted line with a bubble where you stopped reading when you last closed them or left their tab. ⌘K “Jump to where you left off” takes you there, and so does ↓ as the first key after opening.'
               : 'Hidden. The spot is still remembered, so switching this back on shows it again.'}
           </p>
         </div>

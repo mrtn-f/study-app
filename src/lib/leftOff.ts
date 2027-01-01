@@ -47,8 +47,84 @@ export function findBlock(texts: string[], lo: Pick<LeftOff, 'block' | 'text'>):
   return at < texts.length ? at : texts.length ? texts.length - 1 : -1;
 }
 
+/** the line keeps this far from what is above / below it when there is room (px) */
+const CLEAR = 14;
+
+/**
+ * Where the line can go: `busy[r]` = how much is drawn in pixel row r (0 = nothing), `at` = the row it wants to be at.
+ * The nearest free strip of at least `min` rows wins, a wider one (between paragraphs) over a slightly nearer narrow
+ * one. `gap` = the strip's height, for the bubble. With `reach` (handwriting, whose lines run into each other) a strip
+ * further away than that loses against the emptiest row nearby; rows of `SOLID` (pictures, text) are never crossed.
+ */
+export const SOLID = 1e6;
+export function freeSpot(busy: ArrayLike<number>, at: number, { min = 3, reach = Infinity } = {}): { y: number; gap: number } | null {
+  let best: { y: number; gap: number } | null = null;
+  let cost = Infinity;
+  for (let r = 0; r < busy.length; ) {
+    if (busy[r] > 0) {
+      r++;
+      continue;
+    }
+    const from = r;
+    while (r < busy.length && !(busy[r] > 0)) r++;
+    const gap = r - from;
+    if (gap < min) continue;
+    const pad = Math.min(gap / 2, CLEAR);
+    const y = Math.min(r - pad, Math.max(from + pad, at));
+    const c = Math.abs(y - at) - Math.min(gap, 24) / 2;
+    if (c < cost) (cost = c), (best = { y, gap });
+  }
+  if (best && Math.abs(best.y - at) <= reach) return best;
+  let low = SOLID;
+  let near: number | null = null;
+  for (let r = Math.max(0, Math.floor(at - reach)); r < Math.min(busy.length, at + reach); r++)
+    if (busy[r] < low || (busy[r] === low && near !== null && Math.abs(r - at) < Math.abs(near - at))) (low = busy[r]), (near = r);
+  return near !== null && reach !== Infinity ? { y: near + 0.5, gap: 1 } : best;
+}
+
+/**
+ * Which rows of a drawn page (RGBA pixels) have something on them: a row in one colour is free. A page with a coloured
+ * band down its side has no such row; there a row that looks like the one above it is free.
+ */
+export function busyRows(px: ArrayLike<number>, w: number, h: number, min = 3, tol = 36): Uint8Array {
+  const out = new Uint8Array(h);
+  const differs = (a: number, b: number) => Math.abs(px[a] - px[b]) > tol || Math.abs(px[a + 1] - px[b + 1]) > tol || Math.abs(px[a + 2] - px[b + 2]) > tol;
+  const mark = (like: (r: number, x: number) => number) => {
+    let run = 0, free = false;
+    for (let r = 0; r < h; r++) {
+      out[r] = 0;
+      for (let x = 0; x < w; x++)
+        if (differs((r * w + x) * 4, like(r, x) * 4)) {
+          out[r] = 1;
+          break;
+        }
+      run = out[r] ? 0 : run + 1;
+      if (run >= min) free = true;
+    }
+    return free;
+  };
+  if (!mark((r) => r * w)) mark((r, x) => Math.max(0, r - 1) * w + x);
+  return out;
+}
+
 /** a spot within the first screen isn't worth marking: leaving there clears the mark */
 export const nearTop = (scrollTop: number, clientHeight: number) => scrollTop < clientHeight * 0.4;
+
+/** ↓ as the first thing after opening goes to the line only when the line is further down than this (px) */
+const WORTH = 40;
+
+/**
+ * Does this key press jump to the line? Only a plain ↓ that nothing else has used, outside text fields and menus,
+ * while the line is still further down; else the arrow does what it always does.
+ */
+export const arrowJumps = (
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'repeat' | 'defaultPrevented'>,
+  at: { busy: boolean; y: number; scrollTop: number; clientHeight: number; scrollHeight: number },
+) =>
+  e.key === 'ArrowDown' &&
+  !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) &&
+  !at.busy &&
+  Math.min(at.y - at.clientHeight * READ_LINE, at.scrollHeight - at.clientHeight) - at.scrollTop > WORTH;
 
 /** "2 h ago" etc. */
 export function ago(at: number, now = Date.now()) {

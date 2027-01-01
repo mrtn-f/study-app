@@ -35,8 +35,9 @@ import { sortPinned } from '../lib/notes';
 
 
 
-/** `embedded`: only the tree, inside the one sidebar of designs B and C (BoldShell.tsx, SideShell.tsx) — that one has the search, New and hiding */
-export function Navigator({ space = 'library', embedded = false }: { space?: Space; embedded?: boolean }) {
+/** `floating`: the panel over the document on the iPad (native/FilesFloat.tsx), with one + for everything new; `onOpened` = a file was opened
+ *  `embedded`: only the tree, inside the one sidebar of designs B and C (BoldShell.tsx, SideShell.tsx) — that one has the search, New and hiding */
+export function Navigator({ space = 'library', embedded = false, floating = false, onOpened }: { space?: Space; embedded?: boolean; floating?: boolean; onOpened?: () => void }) {
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const nav = useNav();
@@ -61,7 +62,7 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
   const prefix = isPages ? 'pnav' : 'nav';
   // the iPhone shows the navigator as a full screen list (or not at all): there is nothing to collapse it into
   const phone = usePhone();
-  const collapsed = ui[`${prefix}.collapsed`] === '1' && !phone;
+  const collapsed = ui[`${prefix}.collapsed`] === '1' && !phone && !floating;
   const open = useMemo(() => new Set((ui[`${prefix}.open`] ?? '').split(',').filter(Boolean)), [ui, prefix]);
   const toggle = (id: string, force?: boolean) => {
     const s = new Set(open);
@@ -164,7 +165,11 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
     if (e.dataTransfer.types.includes(ITEM_MIME) || e.dataTransfer.types.includes(FOLDER_MIME) || (!isPages && e.dataTransfer.types.includes(PICK_MIME))) e.preventDefault();
   };
 
-  const openIt = (i: Item) => (isPages ? nav.openPage(i.id) : nav.openItem(i.id));
+  const openIt = (i: Item) => {
+    if (isPages) nav.openPage(i.id);
+    else nav.openItem(i.id);
+    onOpened?.();
+  };
   const createPage = (title: string, folderId: string | null) => {
     if (!isPages && !title) {
       if (folderId) toggle(folderId, true);
@@ -254,6 +259,7 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
 
   // static: open / closed with the button; hover: the slim bar stretches into the navigator while pointed at
   if (embedded) return full('embedded');
+  if (floating) return full('floating');
   const hoverMode = ui[`${prefix}.mode`] === 'hover' && !NATIVE; // touch screens have no hover
   const busy = asking || !!renaming || !!newPage || !!menu || !!moving || !!copying;
   if (hoverMode) return <LiquidNav hold={busy}>{full('overlay')}</LiquidNav>;
@@ -448,13 +454,18 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
             <Icon name="search" size={14} stroke={2.2} />
             <input placeholder={isPages ? 'Find a note' : 'Find a file or page'} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
-          {!hoverMode && !phone && (
+          {floating && (
+            <button className="ff-new" onClick={(e) => setNewPage(e.currentTarget.getBoundingClientRect())} aria-label="New file, folder or import" title="New">
+              <Icon name="plus" size={20} stroke={2.2} />
+            </button>
+          )}
+          {!hoverMode && !phone && !floating && (
             <button className="nav-collapse" onClick={() => setUi(`${prefix}.collapsed`, '1')} aria-label="Collapse the navigator" title="Collapse">
               <Icon name="chevronLeft" size={14} stroke={2.2} />
             </button>
           )}
         </div>
-        <div className="nav-actions">
+        {!floating && <div className="nav-actions">
           <button
             onClick={(e) => {
               // Notes: a new note opens straight away, the title typed first becomes its name; a collection can be
@@ -474,7 +485,7 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
           <button onClick={() => (isPages ? openNoteImport({ collectionId: selFolder }) : openImport({ folderId: selFolder }))} title={isPages ? 'Import Markdown, text or HTML files as notes' : undefined}>
             <Icon name="upload" size={14} /> Import
           </button>
-        </div>
+        </div>}
         </>
         )}
         <div
@@ -551,7 +562,7 @@ export function Navigator({ space = 'library', embedded = false }: { space?: Spa
           (isPages ? (
             <NewPagePop at={newPage} space={space} folderId={selFolder} onClose={() => setNewPage(null)} onCreate={createPage} />
           ) : (
-            <NewFileMenu at={newPage} folderId={selFolder} onClose={() => setNewPage(null)} />
+            <NewFileMenu at={newPage} folderId={selFolder} onClose={() => setNewPage(null)} onFolder={floating ? () => newFolder(selFolder) : undefined} onMade={onOpened} />
           ))}
         {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
         {moving && (

@@ -15,6 +15,7 @@
  * The text search itself is pure (src/lib/find.ts); views can register a provider (PdfView does) for text that isn't
  * all in the DOM.
  */
+import { viewH } from '../lib/viewport';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
@@ -236,7 +237,7 @@ export function FindBar() {
         const b = tb.getBoundingClientRect();
         if (b.height && b.top - r.top < 90 && b.bottom > y - 4) y = b.bottom + 6;
       }
-    const top = Math.max(8, Math.min(window.innerHeight - 120, y));
+    const top = Math.max(8, Math.min(viewH() - 120, y));
     const right = Math.max(8, window.innerWidth - r.right + 16);
     setPos({ top, right, maxW: Math.max(260, Math.min(r.width - 24, window.innerWidth - 16)) });
   }, []);

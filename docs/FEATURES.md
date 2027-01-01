@@ -10,7 +10,7 @@ Browser preview with sample data and no server: `npm run build:demo` → `dist-d
 `docs/MACOS_APP.md`.
 **iPad / iPhone app** (Capacitor, `ios/`, `capacitor.config.ts`): `npm run ios:open` → Xcode → ▶ Run (free Apple ID:
 reinstall every 7 days); `npm run ios:preview` runs the native build in a browser. iOS-only code is in `src/native/`
-(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad floating tab bar ↔ sidebar `TabletShell.tsx`, iPhone floating tab bar `PhoneShell.tsx`, iPhone Notes screen `PhoneNotes.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
+(on-device `/api`, storage, Azure sync with the Mac's connection code, iPad: full-screen window + floating menu bar at any edge ↔ sidebar `TabletShell.tsx`, `lib/menuBar.ts` (an overlay: pages keep no room for it), the Library's files as a button + floating menu `FilesFloat.tsx` (first in the top row, one + for new files, folders and import), iPhone floating tab bar `PhoneShell.tsx`, iPhone Notes screen `PhoneNotes.tsx`, lifted hold menus `longPress.ts`) + `src/styles/mobile.css`; the
 shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Details: **`docs/IOS_APP.md`**.
 
 ## Data
@@ -321,7 +321,10 @@ button per kind (`BAR_DEFAULTS`; a new top-bar button needs its id there), the s
 (`ui['toolbox.mode']`: lock = the arrow opens / closes it, `hover` = opens under the pointer, floating over its neighbours) and open
 (`ui['toolbox.open']`, per window). Dragging a button (touch: hold 0.28 s) opens the box with a dashed outline; the others slide
 aside (`tbi-gap` + FLIP) and it lands at any spot in or beside the box; Esc cancels. Tint: `--tbox-bg` / `--tbox-line` in themes.css.
-⌘K: open / close, hover / lock, put the buttons back.
+⌘K: open / close, hover / lock, put the buttons back. **Notebooks** have one row for tools and buttons: outside the box are only picture, paper, + Page,
+share and the three lines; the box opens over them (`floats`) and closes on a press elsewhere. Order key `toolbox.notebook.row` (`toolboxKey`).
+When the row gets too narrow `useFit` in `InkToolbar.tsx` packs it step by step (`data-fit` 0 to 5 on the toolbar, rules in ink.css): fewer colours, widths move
+into the colour window, "Page" loses its word, then hand, shapes, laser, text (last the lasso) go into a "More tools" ⋯ menu. Phones wrap as before.
 
 ## Comments (notes, pages, PDFs, notebooks, pictures)
 
@@ -394,9 +397,12 @@ never searched. ⌘K: Find in this file, Find and replace, Find next / previous.
 prop from WindowManager) or the app hidden; notes / pages keep the text block (index + first words, `findBlock`, so
 Split's preview / Text editor / Notes editor agree), PDFs / notebooks the page, both + how far down it. Saved only after the reader
 moved (wheel, touch, keys, click), cleared when left within the first screen, never touches `updatedAt`. Drawn as a
-thin yellow line (opaque `--hl-yellow`, one `.lo-shine` glimmer) + bubble portalled into the scroll pane (`.lo-mark`; `.side` = bubble in the left margin when it fits, `.cut` = in a gap masked out of the line), a pill at the pane's edge (`.lo-pill`, portalled
+thin yellow line that never crosses words or pictures: `locate` marks the rows taken near the spot (text lines + `WHOLE`
+elements in notes, the drawn canvas via `busyRows` on PDFs, pen strokes and objects in notebooks) and `freeSpot` (pure) picks the nearest
+free strip, so it sits between lines and before / after tables, pictures, formulas (opaque `--hl-yellow`, one `.lo-shine` glimmer) + bubble portalled into the scroll pane (`.lo-mark`; `.side` = bubble in the left margin when it fits, `.cut` = in a gap masked out of the line; by the strip's height `.slim` = flatter, `.dot` = a round clock at the edge that opens on hover / tap), a pill at the pane's edge (`.lo-pill`, portalled
 to `<body>`) jumps there until the line has been in sight; ⌘K "Jump to where you left off" (`jumpToLeftOff`: the
-visible view holding the focus or used last). Settings → Notes → Where you left off (`ui['leftoff.show']`). Used in
+visible view holding the focus or used last), and so does a plain ↓ as the first thing after opening (`arrowJumps`, pure; only while
+the line is further down, not in text fields / menus / windows or when opened at a passage (`landed`); the pane then takes the focus so ↓ scrolls on). Settings → Notes → Where you left off (`ui['leftoff.show']`). Used in
 NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_overview` shows "left off …".
 
 ## Bin, backups, sync
@@ -458,15 +464,18 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   shared with the connector's `library_organize`): one bar: breadcrumb (drop target), search in the middle, sort, view
   and one + (page, notebook, folder, import) at the right; list / icons / previews (`ui['fx.view']`, `fx.sort`; `FileShapes.tsx`, `styles/shapes.css`: folders in
   their colour, sheets with the file's kind; in the previews first pages in their own shape and folders with up to three pages sticking out). One click
-  opens a folder (⌘-click / right-click selects it), a double-click a file. The folder shown is component state, so
-  leaving the Library returns it to the top. The file window has a faint dashed outline (accent while dragging onto it).
+  opens a folder (⌘-click / right-click selects it), a double-click a file. The last folder is kept
+  (`ui['fx.folder']`, per device): coming back to the Library or opening a new tab starts there; a folder that is gone
+  means the top. Two explorers open side by side still move on their own. The file window has a faint dashed outline (accent while dragging onto it).
   Search over the whole Library, ⌘/⇧ multi-select, rename (F2), ⌘C / ⌘X / ⌘V, ⌘D duplicate ("… copy" names), drag
   onto folders / crumbs / the navigator (`PICK_MIME`; ⌥ copies), ⌫ deletes after asking. Files from the computer dropped
   on it are imported into that folder.
 - **Favourites**: the star top right of a file or folder (`starred` on `Item` / `Folder`, `setStar`; synced; copies are
   not starred) lists it in the collapsible Favourites section above the files (`ui['fx.favs']`), from any folder. It also
   stays where it is. Connector: `library_organize` star / unstar.
-- **Start page in tabs**: left of a window's tabs the home button shows the Library start page over them
+- **Start page in tabs**: the back arrow at the far left of a window's tab bar closes what the front tab shows and puts
+  the start page in its place (`back` in workspace.tsx; greyed on the start page; ⌘K "Back to the Library start page").
+  Beside it the home button shows the Library start page over them
   (`Group.active === HOME`), "+" after them opens it as a new tab (kind `home`), and Split right / down opens a new half
   with just the file explorer (kind `files`). What is opened while a `home` / `files` tab is in front takes its place.
   ⌘K: "Library start page", "New tab in the Library".
@@ -502,14 +511,33 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   paper via `paperMarks` (keep in step with ink.css), embedded PDF pages, Helvetica text), page images rendered from that
   PDF with pdf.js (`src/lib/notebookExport.ts`, zip with jszip), saved or shared (`src/native/share.ts` on the device).
   Anything new drawn on a page must be added there too. The demo has a sample notebook (`src/lib/demoNotebook.ts`).
+- **iPad / iPhone, an open document:** one row at the top: the window's tabs and the document's own buttons together (`ViewBar`, `BarSlot` in `components/ToolBox.tsx`; the slot is in `WindowManager.tsx`). What doesn't fit is
+  folded into the box (`foldAway`, `ROW_DEFAULTS`, `FOLD_ORDER` in `lib/toolbox.ts`), a menu below the arrow that also holds "To review" (a dot on the arrow while a document is to be reviewed) and split / float. Arrangement: `toolbox.<kind>.row`. A notebook keeps one more row for its
+  pens; on the iPad that row also has its buttons. On the iPhone the open tab is a button with the number of tabs; a tap lists them all, to open or close one (`TabPicker` in `WindowManager.tsx`; ⌘K "Show open tabs").
+  **The keyboard lies over the app** (`resize: 'none'`, `native/keyboard.ts`): the pane that is typed in gets room at its end and scrolls until the caret is in sight, windows rise, small boxes are lifted. Menus ask `viewH()` (`lib/viewport.ts`) instead of `innerHeight`.
+  **The iPhone's tab bar lies over the page** (`--dock-room` in mobile.css): only the end of what scrolls has room for it; reviews and quizzes keep their answers above it.
+  **iPhone: pages of text never move sideways** (`.note-read`, `.ne-scroll` in mobile.css); a wide table, formula or code block scrolls in itself, the bar above a gallery wraps.
+  **Scroll bar** (`components/DocScroll.tsx`, `lib/docScroll.ts`): slim, fades a second after scrolling, thicker and draggable when held, clear of bars and keyboard.
+  **Gallery pictures** open only when held still for 0.38 s (`native/galleryHold.ts`); a tap or a scrolling finger never opens one. The mouse keeps its click. Tested in `tests/iosReading.test.ts`, `tests/toolbox.test.ts`.
 - Ink everywhere goes through `components/InkSurface.tsx` (Apple Pencil always draws, palm rejection, the page held still during any Pencil stroke incl. the eraser: `lib/penGuard.ts`, coalesced
   points, eraser, lasso loop, shapes, laser, tidy timer). **The look of a stroke is `inkPaths` in `src/lib/inkRender.ts`**
-  (pure; perfect-freehand outlines per `InkStroke.pen`, the ballpoint's input calmed by `steadyPts`, taps as a round `dotOutline`, shapes / highlighter as lines) — screen and notebook export both
-  use it, so change looks only there. Geometry (lasso hits, segment eraser, transforms, shape recognition, stabiliser,
+  (pure; every pen is one line along the middle with a width at each point, filled as one outline: `evenLine` for ballpoint and fineliner, `sweptLine` with `NIBS` for fountain pen, brush and pencil. The input is calmed by `steadyPts` (keeps the tips of letters, smooths without shrinking) after `forward` took out small steps back in the line, which make the brush pinch off into beads (that a fast Apple Pencil causes them is inferred from a recording); taps as a round `dotOutline`, only once the pen is lifted; shapes / highlighter as lines) — screen and notebook export both
+  use it, so change looks only there. The stroke under the pen is drawn once per frame on one shared canvas (`src/lib/liveInk.ts`, `paintLive`:
+  the same shape as the finished stroke, so nothing changes when the pen lifts), never through React. It runs up to 12 ms ahead of the pen (`getPredictedEvents`, only shown, never stored), but not where the pen slows down or turns (`aheadOf`: the line would shoot past the tip of a letter and shrink back). Smoothing up to 50 % averages each point with the ones around it, so the line doesn't trail behind the pen (`Stabilizer`, `calm`); above that it trails on purpose.
+  **Finished strokes of notebook and PDF pages are bitmaps** (`src/lib/inkTiles.ts`, `InkSurface tiles`), not SVG: tiles around the part in view, painted by one shared painter (what is in view
+  first, never while the pen writes). `show(strokes)` compares with the list before: a new stroke is painted on top, an erased one repaints only its own box. The eraser, its ring and the tidying go
+  straight to the tiles, past React. A zoom only stretches the bitmaps (`zooming` in pinch.ts); when it rests, sharp tiles take over together; where there is none a small picture of the whole page shows. What the
+  lasso holds and a page being printed (`NB_RENDER_ALL`) are SVG. Things scaled by CSS (cards of the PDF workspace) stay SVG, there new strokes wait on a canvas (`keep`, `land`).
+  **Even lines are never `ctx.stroke`d**: canvases fill their outline (`fillLine`, `InkPath.line`), because the iPad lays a round joint the wrong way now and then, which left half discs missing. SVG and exports still stroke `d`.
+  Strokes are painted straight onto their tile (going through a canvas of the processor first cost a copy per eraser step and made the pen stall after erasing). A stroke in work keeps its samples with their times: ones that arrive late are put in order (`inOrder` in InkSurface.tsx), and a pen that comes down although its last stroke never ended begins a new one, so a stall draws no extra line. The painter waits while someone writes, but a new stroke never does: with no tile there yet (an empty page, just zoomed or scrolled) `cover` paints that spot in the same frame. A pen that comes down while the pages still glide ends the glide (`endGlide`).
+  The laser (`src/lib/laser.ts`) has canvases of its own: "stay" only paints the new piece. SVG strokes come with `pointer-events: none`
+  (hit-testing them cost more than drawing). `NotebookView` keeps new strokes to itself (`fresh`) and hands them to the store after 1.5 s without
+  writing, on COMMIT and when it closes; saving and sync wait while the pen is busy (`writing()` in penGuard.ts, at most 8 s / 30 s). Tested in `tests/smooth.test.ts`, `tests/inkTiles.test.ts`. Geometry (lasso hits, segment eraser, `PenPressure` = samples without a reading keep the last pressure, `trimLift` = no hook where the pen lifts, transforms, shape recognition, stabiliser,
   `tidyWords` + per-letter `beautifyLetters`) is pure in `src/lib/inkGeom.ts`, tested in `tests/ink.test.ts`. Notebook tools: `components/notebook/`
   (`InkToolbar.tsx` tools + colour window + width slider + tool menus, `Selection.tsx` lasso frame, `inkPrefs.ts`:
   `ui['nb.ink']` JSON (per device like all of `ui`), per-device tool + finger drawing in localStorage `mystudy/ink-device`). Touch zoom: pinch +
-  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`). Pencil double-tap:
+  pan, anchored to `[data-zoom-anchor]` pages, `flushSync` on release (`src/lib/pinch.ts`: exact under the fingers, gives way softly past the limits, glides back, the page runs on after a flick, the zoom doesn't; buttons and ⌘-wheel use the same). No zoom display on the iPad / iPhone; the Mac keeps its − 100 % + buttons.
+  Tidying after writing is off on the iPad / iPhone until switched on in the pen's options (`tidySet`), on the Mac on. Pencil double-tap:
   `src/lib/pencil.ts` ← `PencilBridge` in `ios/App/App/SceneDelegate.swift`. ⌘K notebook actions go through
   `src/lib/notebookBus.ts`. Every file a dataset uses (incl. notebook pages) = `fileIdsOf` in `src/lib/files.ts` — the
   file clean-up and both sync engines rely on it, so add new file references there.

@@ -14,7 +14,7 @@ import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
 import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
-import type { useWorkspace, Group, Node as WsNode } from '../workspace';
+import { allGroups, type useWorkspace, type Group, type Node as WsNode } from '../workspace';
 import { openExport } from '../components/openExport';
 import { showBacklinks } from '../components/Backlinks';
 import { backlinksOf } from './backlinks';
@@ -41,6 +41,7 @@ import { openCreateQuiz, pendingCreate, pendingSession, REVIEW_SIDE } from '../p
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
+import { DOCK_KEY, dockOf, DOCKS, SIDE_KEY } from './menuBar';
 import { openImport } from '../components/ImportDialog';
 import { newLibraryPage } from '../components/NewFileMenu';
 import { downloadAllFiles, saveSync, syncNow, syncStatus } from './syncClient';
@@ -83,7 +84,7 @@ import { askAboutPicture, commentOnPicture, copyPicture, hidePictureParts, picke
 import { openWriter } from '../components/Writer';
 import { openLibraryAsk } from '../components/LibraryAsk';
 import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
-import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, toolboxKey, type BarKind } from './toolbox';
+import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, rowKey, toolboxKey, type BarKind } from './toolbox';
 import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 import { findIsOpen, findStep, openFind } from '../components/FindBar';
 import { canJumpToLeftOff, jumpToLeftOff } from '../components/LeftOff';
@@ -134,6 +135,14 @@ const focusedItem = (c: ActionCtx): string | undefined => {
     return find(n.a) ?? find(n.b);
   };
   return [ws.root, ...ws.floats.map((f) => f.group)].map(find).find(Boolean);
+};
+
+/** the tab in front of the focused window, if it shows something the back arrow can close */
+const fileTab = (c: ActionCtx): string | undefined => {
+  const { ws } = c.ws;
+  const g = allGroups(ws).find((x) => x.id === ws.focus);
+  const t = g?.tabs.find((x) => x.id === g.active);
+  return t && t.kind !== 'home' && t.kind !== 'files' ? t.id : undefined;
 };
 
 /** the tab in front of the focused window and where "one to the left / right" is, if it can move there */
@@ -289,6 +298,27 @@ const themeActions: Action[] = THEMES.map((t) => ({
   run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, theme: t.id } })),
 }));
 
+const onTablet = () => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet';
+/** the iPad's floating file menu (src/native/FilesFloat.tsx), in the Library */
+const showFiles = (c: ActionCtx) => {
+  if (c.nav.page !== 'library') c.nav.go('library');
+  window.setTimeout(() => window.dispatchEvent(new CustomEvent('mystudy:files')), c.nav.page === 'library' ? 0 : 350);
+};
+/** the middle of about a second of frames */
+const frameRate = () =>
+  new Promise<number>((done) => {
+    const gaps: number[] = [];
+    let last = 0;
+    const next = (t: number) => {
+      if (last) gaps.push(t - last);
+      last = t;
+      if (gaps.length < 90) requestAnimationFrame(next);
+      else done(Math.round(1000 / gaps.sort((a, b) => a - b)[45]));
+    };
+    // after the search window has closed
+    window.setTimeout(() => requestAnimationFrame(next), 400);
+  });
+
 export const ACTIONS: Action[] = [
   { id: 'review-edit-card', title: 'Edit the card in review', hint: 'While a flashcard review is open', icon: 'edit', keywords: 'flashcard edit current card fix typo', run: () => void window.dispatchEvent(new CustomEvent(EDIT_CARD_EVENT)) },
   { id: 'card-read-aloud', title: 'Read the card aloud', hint: 'While a card with a recognised language is open (S)', icon: 'sound', keywords: 'speak voice pronounce listen chinese spanish text to speech audio', run: () => void window.dispatchEvent(new Event(SPEAK_EVENT)) },
@@ -392,7 +422,7 @@ export const ACTIONS: Action[] = [
     icon: 'undo',
     keywords: 'button box toolbar reset default order arrange restore',
     run: (c) => {
-      for (const k of Object.keys(BAR_DEFAULTS) as BarKind[]) c.setUi(toolboxKey(k), '');
+      for (const k of Object.keys(BAR_DEFAULTS) as BarKind[]) (c.setUi(toolboxKey(k), ''), c.setUi(rowKey(k), ''));
       toast('The document buttons are back in their usual places');
     },
   },
@@ -738,6 +768,24 @@ export const ACTIONS: Action[] = [
       c.nav.go('library');
       c.ws.showHome();
     },
+  },
+  {
+    id: 'library-back',
+    title: 'Back to the Library start page',
+    hint: 'Closes the file in the current tab; the back arrow left of the tabs does the same',
+    icon: 'arrowLeft',
+    keywords: 'back close file leave start home tab',
+    when: (c) => c.nav.page === 'library' && !!fileTab(c),
+    run: (c) => c.ws.back(fileTab(c)!),
+  },
+  {
+    id: 'tabs-show',
+    title: 'Show open tabs',
+    hint: 'On the iPhone: every open file in one list, to switch or close (or tap the name at the top)',
+    icon: 'layers',
+    keywords: 'tabs open files switch list menu close',
+    when: (c) => c.nav.page === 'library' && !!document.querySelector('.wm-pick:not(:disabled)'),
+    run: () => void window.setTimeout(() => document.querySelector<HTMLElement>('.wm-pick')?.click(), 150),
   },
   ...([-1, 1] as const).map((dir): Action => ({
     id: dir < 0 ? 'tab-move-left' : 'tab-move-right',
@@ -1309,7 +1357,7 @@ export const ACTIONS: Action[] = [
   {
     id: 'left-off-jump',
     title: 'Jump to where you left off',
-    hint: 'The highlighted line where you stopped reading this document last time',
+    hint: 'The highlighted line where you stopped reading this document last time (also ↓ right after opening it)',
     icon: 'clock',
     keywords: 'left off last position resume continue reading where was i bookmark marker back spot',
     when: () => canJumpToLeftOff(),
@@ -1577,18 +1625,37 @@ export const ACTIONS: Action[] = [
     id: 'nav-toggle',
     title: 'Show or hide the file navigator',
     icon: 'columns',
-    keywords: 'sidebar collapse expand',
-    run: (c) => c.setUi('nav.collapsed', c.data.settings.ui['nav.collapsed'] === '1' ? '0' : '1'),
+    keywords: 'sidebar collapse expand files menu floating',
+    // the iPad has a floating menu of files instead of a column
+    run: (c) => (onTablet() ? showFiles(c) : c.setUi('nav.collapsed', c.data.settings.ui['nav.collapsed'] === '1' ? '0' : '1')),
+  },
+  {
+    id: 'frame-rate',
+    title: 'iPad: how often the screen is drawn',
+    hint: 'Counts the pictures per second: 120 is as smooth as an iPad Pro gets, others do 60',
+    icon: 'info',
+    keywords: 'fps hz hertz frame rate refresh smooth 120 60 promotion speed',
+    when: () => NATIVE,
+    run: () => void frameRate().then((n) => toast(`${n} pictures per second`)),
   },
   {
     id: 'tablet-sidebar',
     title: 'iPad: switch between tab bar and sidebar',
-    hint: 'The sections as a floating tab bar at the top, or as a sidebar on the left',
+    hint: 'The sections as a floating bar, or as a sidebar on the left',
     icon: 'sidebar',
     keywords: 'ipad tab bar tabs sidebar navigation sections layout',
     when: () => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet',
     run: (c) => c.setUi('tablet.sidebar', c.data.settings.ui['tablet.sidebar'] === '1' ? '0' : '1'),
   },
+  ...DOCKS.map((d): Action => ({
+    id: `menu-bar-${d.id}`,
+    title: `iPad: menu bar at the ${d.label.toLowerCase()}`,
+    hint: 'Or drag the bar there',
+    icon: 'dock',
+    keywords: 'ipad menu tab bar move position dock edge top bottom left right side',
+    when: (c) => document.documentElement.dataset.native === '1' && document.documentElement.dataset.device === 'tablet' && (dockOf(c.data.settings.ui) !== d.id || c.data.settings.ui[SIDE_KEY] === '1'),
+    run: (c) => (c.setUi(SIDE_KEY, '0'), c.setUi(DOCK_KEY, d.id)),
+  })),
   {
     id: 'nav-mode',
     title: 'Sidebar: auto minimize',

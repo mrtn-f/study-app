@@ -14,6 +14,7 @@
  * the same workspace (item.wsDocs, tabs above the page): `cur` is the one on screen, its own marks, ink and comments
  * stay with it; excerpts and link ends from it carry `doc`.
  */
+import { DocScroll } from '../components/DocScroll';
 import { placeOfDest } from '../lib/pdfLinks';
 import { LeftOff } from '../components/LeftOff';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
@@ -30,10 +31,10 @@ import { clipTooBig, tooBigText } from '../lib/video';
 import { uid } from '../lib/ids';
 import { Icon } from '../components/Icon';
 import { pencilWasSeen, usePencilSeen, type InkOptions, type InkTool } from '../components/InkSurface';
-import { usePinchZoom } from '../lib/pinch';
+import { usePinchZoom, zoomAtCentre } from '../lib/pinch';
 import { onPencil } from '../lib/pencil';
-import { ToolBar } from '../components/ToolBox';
-import { useDocButtons } from '../components/DocButtons';
+import { ViewBar } from '../components/ToolBox';
+import { useDocButtons, useReviewItem } from '../components/DocButtons';
 import { openCardFromSelection } from '../components/CardFromText';
 import { COMMENT_KEY, CommentGlyph, CommentSidebar, CommentsToggle, HistoryToggle, isCommentKey, newPdfComment, PageComments, rememberCommentPick } from '../components/Comments';
 import { AskButton, AskRow, ClaudeMark, askAboutSelection } from '../components/AskClaude';
@@ -135,6 +136,7 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
   const { data, update } = useStore();
   const { ui, setUi } = useUi();
   const docButtons = useDocButtons();
+  const review = useReviewItem();
   const nav = useNav();
   const [curId, setCurId] = useState(home.id);
   const docs = useMemo(() => [home, ...(home.wsDocs ?? []).map((id) => data.items.find((i) => i.id === id && i.kind === 'pdf')).filter((i): i is Item => !!i)], [home, data.items]);
@@ -840,6 +842,10 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
     holdTop(y);
     squeeze.current = { range, H: 1, k: 0 };
     runSqueeze(false, 260);
+  };
+  const zoomBy = (d: number) => {
+    const z = Math.max(0.5, Math.min(4, +(zoom + d).toFixed(2)));
+    if (scroller.current && pagesEl.current) zoomAtCentre(scroller.current, pagesEl.current, zoom, z, setZoom, () => lines.current?.update());
   };
   usePinchZoom(scroller, pagesEl, zoom, setZoom, [doc], 0.5, 4, {
     onLive: () => lines.current?.update(),
@@ -1574,31 +1580,34 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
 
   return (
     <div data-ask-item={cur.id} ref={viewEl} className={`pdf-view tool-${tool} ${wsOpen ? 'with-ws' : ''} ${pending ? 'carrying' : ''}`} style={{ ['--cur' as string]: cursor } as CSSProperties}>
-      <div className="view-toolbar">
-        <div className="tb-group">
-          {!dock && (
-            <>
-              {TOOLS.map((t) => toolBtn(t[0]))}
-              {swatches}
-              {cutModes}
-              {undoBtn}
-              {redoBtn}
-            </>
-          )}
-        </div>
-        <ToolBar
+        <ViewBar
           kind="pdf"
+          leadId={dock ? undefined : 'tools'}
+          mark={review.mark}
+          lead={
+            <div className="tb-group">
+              {!dock && (
+                <>
+                  {TOOLS.map((t) => toolBtn(t[0]))}
+                  {swatches}
+                  {cutModes}
+                  {undoBtn}
+                  {redoBtn}
+                </>
+              )}
+            </div>
+          }
           items={[
             { id: 'squeeze', node: !dock && squeezeBtn },
             {
               id: 'zoom',
               node: (
                 <>
-                  <button className="tb-btn" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>
+                  <button className="tb-btn" aria-label="Zoom out" onClick={() => zoomBy(-0.15)}>
                     <Icon name="zoomOut" size={16} />
                   </button>
                   <span className="tb-text">{Math.round(zoom * 100)}%</span>
-                  <button className="tb-btn" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, +(z + 0.15).toFixed(2)))}>
+                  <button className="tb-btn" aria-label="Zoom in" onClick={() => zoomBy(0.15)}>
                     <Icon name="zoomIn" size={16} />
                   </button>
                 </>
@@ -1644,10 +1653,10 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
                 </button>
               ),
             },
+            review.item,
             ...docButtons,
           ]}
         />
-      </div>
       <AskRow target={{ kind: 'item', id: cur.id }} />
       <div className={`pdf-body ${narrow ? 'narrow' : ''} ${dock ? 'has-dock' : ''}`} ref={bodyEl}>
         <div className="pdf-col">
@@ -1670,10 +1679,11 @@ export function PdfView({ item: home, anchor, nonce, active }: { item: Item; anc
               </button>
             </div>
           )}
+          <DocScroll pane=".pdf-scroll" />
           <div className="pdf-scroll" ref={scrollPane} onScroll={onScroll}>
             {error && <div className="view-empty">Couldn't open this PDF: {error}</div>}
             {/* a folded PDF has no reliable place to remember */}
-            <LeftOff key={cur.id} item={cur} pane={doc && sizes.length && !folds.length && !sq ? scrollEl : null} mode={{ kind: 'pages', sel: '.pdf-page' }} active={active} />
+            <LeftOff key={cur.id} item={cur} pane={doc && sizes.length && !folds.length && !sq ? scrollEl : null} mode={{ kind: 'pages', sel: '.pdf-page' }} active={active} landed={cur.id === home.id && !!anchor} />
             <div
               className={`pdf-pages ${cur.darkPages ? 'darkpg' : ''}`}
               ref={pagesEl}

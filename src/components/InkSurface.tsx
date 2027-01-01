@@ -7,6 +7,8 @@
  *     true = draw with a drawing tool; left out = draw until a Pencil shows up (palm rejection);
  *   - every pointer sample (getCoalescedEvents: the Pencil reports 240 per second) with pressure, through the
  *     stabiliser ("Smoothing", lib/inkGeom.ts) when it is on;
+ *   - the stroke being drawn is on a canvas of its own (lib/liveInk.ts), so writing never waits for React or the page;
+ *     finished pen strokes stay on a canvas too until you pause (`wet`, `LAND_MS`), then the page takes them all at once;
  *   - the look comes from lib/inkRender.ts (pressure-shaped outlines per pen type), so exports match the screen;
  *   - eraser: whole strokes or small segments (`opts.eraser`), one undo step per drag, a ring shows its size;
  *   - shapes: drag a shape, or draw one roughly ("Auto") and it becomes a perfect one; with the pen, holding still at
@@ -19,16 +21,18 @@
  * Strokes are in page coordinates: x 0..1 of the width, y 0..1 of the height (`ratio` = height / width).
  */
 import { roundStroke } from '../lib/inkSize';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { LiveInk } from '../lib/liveInk';
+import { InkTiles } from '../lib/inkTiles';
+import { Laser } from '../lib/laser';
 import type { InkStroke, PenType, ShapeKind } from '../types';
 import { baseWidth, inkPaths, type InkPath } from '../lib/inkRender';
+import { endGlide } from '../lib/pinch';
 import { guardPen, penEnd, penStart } from '../lib/penGuard';
-import { eraseSegments, evenShape, recognizeShape, ruledLines, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
+import { aheadOf, eraseSegments, evenShape, recognizeShape, ruledLines, PenPressure, shapeFromDrag, Stabilizer, strokesHit, tidyWords, toStrokePts, trimLift, type Mat, type Pt, type ShapeFit } from '../lib/inkGeom';
 
-export type LaserMode = 'dot' | 'trail' | 'stay';
-/** the "stay" laser: how long it stays after the pen lifts, then how long it takes to fade (ms) */
-export const LASER_HOLD = 1000,
-  LASER_FADE = 1000;
+export type { LaserMode } from '../lib/laser';
+import type { LaserMode } from '../lib/laser';
 
 export type InkTool = 'none' | 'pen' | 'marker' | 'eraser' | 'lasso' | 'shape' | 'laser';
 
@@ -95,9 +99,21 @@ export const strokesNear = (strokes: InkStroke[], x: number, y: number, ratio: n
 export const ERASER_R = 0.008;
 const HOLD_MS = 550;
 const TIDY_MS = 1100;
+/** how far the line runs ahead of the pen's last report (ms) */
+const PREDICT_MS = 12;
+/** pen strokes join the page when nothing was drawn for this long */
+const LAND_MS = 1200;
+const WET_MAX = 250;
 
-/** one stroke as SVG elements, the way lib/inkRender.ts describes it */
-export function InkPaths({ s, ratio, live = false, className = '', shade }: { s: InkStroke; ratio: number; live?: boolean; className?: string; shade?: (color: string) => string }) {
+/** a name for each stroke, so removing one leaves the others on the page alone */
+const names = new WeakMap<InkStroke, number>();
+let nextName = 1;
+const nameOf = (s: InkStroke) => names.get(s) ?? (names.set(s, nextName), nextName++);
+/** `s` takes the place of `old` (moved a little by an animation) */
+const sameName = (s: InkStroke, old: InkStroke) => (names.set(s, nameOf(old)), s);
+
+/** one stroke as SVG elements, the way lib/inkRender.ts describes it (a stroke never changes in place, so it is drawn once) */
+export const InkPaths = memo(function InkPaths({ s, ratio, live = false, className = '', shade }: { s: InkStroke; ratio: number; live?: boolean; className?: string; shade?: (color: string) => string }) {
   const ps = inkPaths(s, ratio, live).map((p) => (shade && !p.blend ? { ...p, color: shade(p.color) } : p));
   return (
     <>
@@ -116,19 +132,18 @@ export function InkPaths({ s, ratio, live = false, className = '', shade }: { s:
       ))}
     </>
   );
-}
+});
 
+/** the samples from `i` on came in the order they were made */
+const inOrder = (raw: Sample[], i: number) => raw.every((q, k) => k <= i || q[3] >= raw[k - 1][3]);
+/** what the pen reported: x, y, pressure, time */
+type Sample = [number, number, number, number];
 type Gesture =
-  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; last: [number, number, number]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
+  | { kind: 'draw'; id: number; stroke: InkStroke; stab: Stabilizer; press: PenPressure; last: [number, number, number]; raw: Sample[]; anchor: Pt; snapped: boolean; pen: boolean; fit?: ShapeFit }
   | { kind: 'shape'; id: number; stroke: InkStroke; from: Pt; auto: boolean; at?: Pt }
   | { kind: 'erase'; id: number; prev: Pt; work: InkStroke[]; changed: boolean }
   | { kind: 'lasso'; id: number; poly: Pt[] }
-  | { kind: 'laser'; id: number; trail: Trail };
-
-interface Trail {
-  pts: [number, number, number][];
-  end?: number;
-}
+  | { kind: 'laser'; id: number };
 
 export function InkSurface({
   strokes,
@@ -146,8 +161,11 @@ export function InkSurface({
   preview,
   className = '',
   shade,
+  tiles = false,
 }: {
   strokes: InkStroke[];
+  /** the strokes are bitmaps (lib/inkTiles.ts) instead of SVG: for whole pages in a scroller, not for things scaled by CSS */
+  tiles?: boolean;
   ratio: number;
   /** 'none' = select / scroll mode: only a pen draws (with the pen, in `color`) */
   tool: InkTool;
@@ -172,30 +190,75 @@ export function InkSurface({
   className?: string;
 }) {
   const svg = useRef<SVGSVGElement>(null);
-  const [live, setLive] = useState<InkStroke | null>(null);
-  const [work, setWork] = useState<InkStroke[] | null>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const live = useRef<LiveInk | null>(null);
+  const tileRoot = useRef<HTMLDivElement>(null);
+  const laserLayer = useRef<HTMLDivElement>(null);
+  const ringEl = useRef<HTMLDivElement>(null);
+  const tiled = useRef<InkTiles | null>(null);
+  /** a finished stroke is on its way into the page: the canvas is cleared together with it */
+  const landing = useRef(0);
+  /** finished strokes that are still on the canvas, `unseen` = the last one hasn't come back in `strokes` yet */
+  const wet = useRef<{ list: InkStroke[]; unseen: InkStroke | null; timer: number; w: number }>({ list: [], unseen: null, timer: 0, w: 0 });
+  const drying = useRef(false);
+  const [, again] = useState(0);
+  const land = useRef(() => {
+    window.clearTimeout(wet.current.timer);
+    if (!wet.current.list.length) return;
+    wet.current.list = [];
+    drying.current = true;
+    again((n) => n + 1);
+  }).current;
+  const [work, setWorkState] = useState<InkStroke[] | null>(null);
+  /** the strokes as they are in the middle of a gesture or animation: straight onto the tiles, past React */
+  const setWork = useRef((w: InkStroke[] | null) => {
+    if (tiled.current) w && tiled.current.show(w, props.current.ratio, props.current.shade);
+    else setWorkState(w);
+  }).current;
   const [lasso, setLasso] = useState<Pt[] | null>(null);
-  const [ring, setRing] = useState<Pt | null>(null);
-  const [lasers, setLasers] = useState<Trail[]>([]);
+  /** the eraser's ring follows the pen past React, it only ever moves */
+  const setRing = useRef((at: Pt | null) => {
+    const el = ringEl.current;
+    if (!el) return;
+    el.style.display = at && props.current.tool === 'eraser' ? '' : 'none';
+    if (at) el.style.transform = `translate3d(${at[0] * el.parentElement!.offsetWidth}px, ${at[1] * el.parentElement!.offsetHeight}px, 0) translate(-50%, -50%)`;
+  }).current;
   const seen = usePencilSeen();
-  const props = useRef({ strokes, ratio, tool, color, size, opts, onChange, onStroke, onErase, onLasso, onGestureEnd });
-  props.current = { strokes, ratio, tool, color, size, opts, onChange, onStroke, onErase, onLasso, onGestureEnd };
+  const props = useRef({ strokes, ratio, tool, color, size, opts, onChange, onStroke, onErase, onLasso, onGestureEnd, shade });
+  props.current = { strokes, ratio, tool, color, size, opts, onChange, onStroke, onErase, onLasso, onGestureEnd, shade };
   const anim = useRef<{ raf: number; to: InkStroke[] } | null>(null);
   const tidy = useRef<{ pending: InkStroke[]; timer: number }>({ pending: [], timer: 0 });
-  const trails = useRef<Trail[]>([]);
-  /** the "stay" laser: when the pen last lifted (null while it is down) */
-  const lift = useRef<number | null>(null);
 
   useEffect(() => {
     const host = svg.current?.parentElement;
-    if (!host) return;
+    if (!host || !layer.current) return;
     let g: Gesture | null = null;
     let byPen = false;
     let holdTimer = 0;
+    const ink = (live.current = new LiveInk(layer.current, land, !tiles));
+    const laser = new Laser(laserLayer.current!);
+    const show = (s: InkStroke) => ink.draw(s, props.current.ratio, props.current.shade);
+    /** the stroke as it would be if the pen lifted now: it reaches the pen's tip. Strong smoothing trails on purpose */
+    const showPen = (e: PointerEvent) => {
+      if (!g || g.kind !== 'draw') return;
+      const s = g.stroke;
+      if ((props.current.opts.smoothing ?? 0) > 0.5) return show(s);
+      const ahead = e.pointerType === 'pen' ? comingPts(e).map((q) => [q[0], q[1], g!.kind === 'draw' ? g!.last[2] : 0.5] as [number, number, number]) : [];
+      show({ ...s, pts: [...s.pts, ...g.stab.finish(...g.last), ...ahead] });
+    };
 
+    // where the page is; measured once per event, a stroke has up to four points per frame
+    let r = host.getBoundingClientRect();
+    const measure = () => void (r = host.getBoundingClientRect());
     const pc = (e: PointerEvent): [number, number, number] => {
-      const r = host.getBoundingClientRect();
-      return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5];
+      return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.pointerType === 'pen' ? e.pressure : 0.5];
+    };
+    /** where the pen will be when the frame is on the screen, as the system foresees it. Only shown, never kept: the next
+     *  event draws it anew */
+    const comingPts = (e: PointerEvent) => {
+      if (g?.kind !== 'draw') return [];
+      const next = (e.getPredictedEvents?.() ?? []).filter((q) => q.timeStamp - e.timeStamp <= PREDICT_MS).map(pc);
+      return aheadOf(g.raw.slice(-12).map(([x, y, , t]) => [x, y, t]), next, g.stroke.width, props.current.ratio);
     };
     const commit = (next: InkStroke[], added?: InkStroke, removed?: number[]) => {
       const p = props.current;
@@ -241,6 +304,7 @@ export function InkSurface({
       const next = tidyWords(p.strokes, idx, p.ratio, { lines: p.opts.template ? ruledLines(p.opts.template, p.ratio) : undefined });
       if (!next) return;
       const from = p.strokes;
+      next.forEach((s, i) => s !== from[i] && sameName(s, from[i]));
       const t0 = performance.now();
       const step = () => {
         const k = Math.min(1, (performance.now() - t0) / 260);
@@ -253,7 +317,7 @@ export function InkSurface({
         }
         setWork(
           from.map((s, i) =>
-            next[i] === s ? s : { ...next[i], pts: next[i].pts.map((q, j) => [s.pts[j][0] + (q[0] - s.pts[j][0]) * e, s.pts[j][1] + (q[1] - s.pts[j][1]) * e, q[2]] as [number, number, number]) },
+            next[i] === s ? s : sameName({ ...next[i], pts: next[i].pts.map((q, j) => [s.pts[j][0] + (q[0] - s.pts[j][0]) * e, s.pts[j][1] + (q[1] - s.pts[j][1]) * e, q[2]] as [number, number, number]) }, s),
           ),
         );
         anim.current = { raf: requestAnimationFrame(step), to: next };
@@ -273,7 +337,7 @@ export function InkSurface({
       g.snapped = true;
       g.fit = fit;
       g.stroke = { ...g.stroke, pen: 'fineliner', shape: fit.kind, pts: toStrokePts(even() ? evenShape(fit.kind, fit.pts) : fit.pts, r) };
-      setLive(g.stroke);
+      show(g.stroke);
     };
 
     /*
@@ -287,7 +351,7 @@ export function InkSurface({
     const evenUp = () => {
       if (!g || g.kind !== 'draw' || !g.snapped || !g.fit) return;
       g.stroke = { ...g.stroke, pts: toStrokePts(evenShape(g.fit.kind, g.fit.pts), props.current.ratio) };
-      setLive(g.stroke);
+      show(g.stroke);
     };
     const fingerDown = (e: PointerEvent) => {
       if (!g || e.pointerType !== 'touch' || e.pointerId === g.id || (g.kind !== 'draw' && g.kind !== 'shape')) return false;
@@ -307,7 +371,7 @@ export function InkSurface({
       else if (!g.auto && g.at) {
         // the dragged shape, even, from where the pointer is now
         g.stroke = { ...g.stroke, pts: toStrokePts(shapeFromDrag(g.stroke.shape!, g.from, g.at, true), props.current.ratio) };
-        setLive(g.stroke);
+        show(g.stroke);
       }
     };
     const fingerUp = (e: PointerEvent) => {
@@ -316,6 +380,9 @@ export function InkSurface({
     };
     const down = (e: PointerEvent) => {
       if (fingerDown(e)) return;
+      // the pen comes down while a stroke of its own is still open: the lift got lost while the page was busy. That stroke ends
+      // where it was, or a line would run from there to the new letter
+      if (g && byPen && e.pointerType === 'pen') up(new PointerEvent('pointerup', { pointerId: g.id, pointerType: 'pen' }));
       if (g || (e.pointerType === 'mouse' && e.button !== 0)) return;
       // selection frames, handles and bars on the page take their own pointer
       if ((e.target as Element | null)?.closest?.('[data-ink-ignore]')) return;
@@ -327,9 +394,19 @@ export function InkSurface({
       e.stopPropagation();
       host.setPointerCapture?.(e.pointerId);
       byPen = e.pointerType === 'pen';
+      endGlide();
+      measure();
       // a finger that erases can still turn into a two-finger pinch, one that draws can't
       if (byPen || t === 'pen' || t === 'marker' || t === 'shape') penStart(host, byPen);
       settleTidy();
+      if (t === 'pen' || t === 'marker' || t === 'shape') {
+        window.clearTimeout(landing.current);
+        landing.current = 0;
+        // the highlighter mixes with what is below it, the pencil has its grain: they draw on the finished page
+        window.clearTimeout(wet.current.timer);
+        if (t === 'marker' || props.current.opts.pen === 'pencil') land();
+        ink.begin(host, props.current.ratio, !!props.current.shade);
+      } else land();
       // a toolbar button keeps the focus otherwise, and a key (Space for even shapes) would show its focus ring
       const fe = document.activeElement as HTMLElement | null;
       if (fe && fe !== document.body && fe.matches('button, [role="button"]')) fe.blur();
@@ -343,29 +420,27 @@ export function InkSurface({
         g = { kind: 'lasso', id: e.pointerId, poly: [[pt[0], pt[1]]] };
         setLasso(g.poly);
       } else if (t === 'laser') {
-        const trail: Trail = { pts: [[pt[0], pt[1], performance.now()]] };
-        // a new stroke of the "stay" laser brings back what is fading; a dot starts fresh
-        lift.current = null;
-        trails.current = [...(p.opts.laserMode === 'dot' ? [] : trails.current), trail];
-        g = { kind: 'laser', id: e.pointerId, trail };
-        tick();
+        g = { kind: 'laser', id: e.pointerId };
+        laser.down(host, p.ratio, p.opts.laserMode ?? 'trail', p.opts.laserColor ?? '#ff3b30', pt[0], pt[1]);
       } else if (t === 'shape') {
         const kind = p.opts.shape ?? 'auto';
-        const stroke: InkStroke = { tool: 'pen', pen: 'fineliner', color: p.color, width: baseWidth('pen', 'fineliner', p.size), pts: [pt], t: Date.now() };
+        const stroke: InkStroke = { tool: 'pen', pen: 'fineliner', color: p.color, width: baseWidth('pen', 'fineliner', p.size), pts: [[pt[0], pt[1], 0.5]], t: Date.now() };
         if (kind !== 'auto') {
           stroke.shape = kind;
           if (p.opts.shapeFill) stroke.fill = true;
         }
         g = { kind: 'shape', id: e.pointerId, stroke, from: [pt[0], pt[1] * p.ratio], auto: kind === 'auto' };
-        setLive(stroke);
+        show(stroke);
       } else {
         const tl = t as 'pen' | 'marker';
         const pen = tl === 'pen' ? (p.opts.pen ?? 'ballpoint') : undefined;
         const stab = new Stabilizer(p.opts.smoothing ?? 0);
+        const press = new PenPressure();
+        pt[2] = press.next(pt[2]).p;
         const first = stab.push(pt[0], pt[1], pt[2], e.timeStamp);
         const stroke: InkStroke = { tool: tl, color: p.color, width: baseWidth(tl, pen, p.size), pts: [first], ...(pen ? { pen } : {}), t: Date.now() };
-        g = { kind: 'draw', id: e.pointerId, stroke, stab, last: pt, anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
-        setLive(stroke);
+        g = { kind: 'draw', id: e.pointerId, stroke, stab, press, last: pt, raw: [[pt[0], pt[1], pt[2], e.timeStamp]], anchor: [pt[0], pt[1]], snapped: false, pen: tl === 'pen' };
+        show(stroke);
         if (p.opts.holdToShape && tl === 'pen') {
           window.clearTimeout(holdTimer);
           holdTimer = window.setTimeout(snapHeld, HOLD_MS);
@@ -373,6 +448,7 @@ export function InkSurface({
       }
     };
 
+    let eraseRaf = 0;
     const eraseTo = (e: PointerEvent) => {
       if (!g || g.kind !== 'erase') return;
       const p = props.current;
@@ -381,22 +457,28 @@ export function InkSurface({
       const segment = er?.mode === 'segment' && !!p.onChange;
       if (segment) {
         const next = eraseSegments(g.work, g.prev, [x, y], p.ratio, eraserR(), er?.markerOnly);
-        if (next) (g.work = next), (g.changed = true), setWork(next);
+        if (next) (g.work = next), (g.changed = true);
       } else {
         const hit = strokesHit(g.work, g.prev, [x, y], p.ratio, eraserR(), er?.markerOnly);
         if (hit.length) {
           const drop = new Set(hit);
           g.work = g.work.filter((_, i) => !drop.has(i));
           g.changed = true;
-          setWork(g.work);
         }
       }
       g.prev = [x, y];
-      setRing([x, y]);
+      // shown once per frame, however many samples it had
+      eraseRaf ||= requestAnimationFrame(() => {
+        eraseRaf = 0;
+        if (!g || g.kind !== 'erase') return;
+        if (g.changed) setWork(g.work);
+        setRing(g.prev);
+      });
     };
 
     const move = (e: PointerEvent) => {
       const p = props.current;
+      measure();
       if (!g) {
         // the eraser's ring follows a hovering Pencil or the mouse
         if (p.tool === 'eraser' && (e.pointerType !== 'touch' || p.opts.fingerDraws)) {
@@ -422,7 +504,7 @@ export function InkSurface({
       if (g.kind === 'laser') {
         for (const ev of list) {
           const [x, y] = pc(ev);
-          g.trail.pts.push([x, y, performance.now()]);
+          laser.move(x, y);
         }
         return;
       }
@@ -435,31 +517,51 @@ export function InkSurface({
           const pts = shapeFromDrag(g.stroke.shape!, g.from, g.at, e.shiftKey || even());
           g.stroke = { ...g.stroke, pts: toStrokePts(pts, p.ratio) };
         }
-        setLive(g.stroke);
+        show(g.stroke);
         return;
       }
       // draw
       if (g.snapped) return;
       const s = g.stroke;
+      const cur = g;
       let added = false;
-      for (const ev of list) {
-        const raw = pc(ev);
-        g.last = raw;
-        const q = g.stab.push(raw[0], raw[1], raw[2], ev.timeStamp);
+      const put = ([x, y, pr, t]: Sample) => {
+        const q = cur.stab.push(x, y, pr, t);
         const last = s.pts[s.pts.length - 1];
-        if (Math.hypot(q[0] - last[0], (q[1] - last[1]) * p.ratio) < 0.0006) continue;
+        if (last && Math.hypot(q[0] - last[0], (q[1] - last[1]) * p.ratio) < 0.0006) return;
         s.pts.push(q);
         added = true;
-        // a resting Pencil still jitters: only a real move (≈ 3 px) restarts the hold-to-shape timer
-        if (Math.hypot(raw[0] - g.anchor[0], (raw[1] - g.anchor[1]) * p.ratio) > 0.004) {
-          g.anchor = [raw[0], raw[1]];
-          if (p.opts.holdToShape && g.pen) {
-            window.clearTimeout(holdTimer);
-            holdTimer = window.setTimeout(snapHeld, HOLD_MS);
-          }
+      };
+      const seenTo = cur.raw[cur.raw.length - 1][3];
+      const fresh = list.map((ev) => {
+        const raw = pc(ev);
+        const at = cur.press.next(raw[2]);
+        if (at.first) {
+          for (const q of [...s.pts, ...cur.raw]) q[2] = at.p;
+          cur.stab.pressure(at.p);
+        }
+        return [raw[0], raw[1], at.p, ev.timeStamp] as Sample;
+      });
+      cur.raw.push(...fresh);
+      if (inOrder(cur.raw, cur.raw.length - fresh.length - 1)) fresh.forEach(put);
+      else {
+        // samples that come late belong where the pen was then, not behind what is already there
+        cur.raw.sort((a, b) => a[3] - b[3]);
+        cur.stab = new Stabilizer(p.opts.smoothing ?? 0);
+        s.pts.length = 0;
+        cur.raw.forEach(put);
+      }
+      const now = cur.raw[cur.raw.length - 1];
+      cur.last = [now[0], now[1], now[2]];
+      // a resting Pencil still jitters: only a real move (≈ 3 px) restarts the hold-to-shape timer
+      if (added && now[3] >= seenTo && Math.hypot(now[0] - cur.anchor[0], (now[1] - cur.anchor[1]) * p.ratio) > 0.004) {
+        cur.anchor = [now[0], now[1]];
+        if (p.opts.holdToShape && cur.pen) {
+          window.clearTimeout(holdTimer);
+          holdTimer = window.setTimeout(snapHeld, HOLD_MS);
         }
       }
-      if (added) setLive({ ...s });
+      if (added) showPen(e);
     };
 
     const up = (e: PointerEvent) => {
@@ -493,11 +595,11 @@ export function InkSurface({
         return;
       }
       if (cur.kind === 'laser') {
-        cur.trail.end = performance.now();
-        lift.current = cur.trail.end;
+        laser.up();
         return;
       }
-      setLive(null);
+      // the canvas goes when the page shows the stroke (below), or right away when there is none
+      landing.current = window.setTimeout(() => ink.clear(), 120);
       let s = cur.stroke;
       if (cur.kind === 'shape') {
         if (cur.auto) {
@@ -505,13 +607,33 @@ export function InkSurface({
           if (fit) s = { ...s, shape: fit.kind, pts: toStrokePts(even() ? evenShape(fit.kind, fit.pts) : fit.pts, p.ratio), ...(p.opts.shapeFill && fit.kind !== 'line' && fit.kind !== 'arrow' ? { fill: true } : {}) };
           else s = { ...s, pen: p.opts.pen ?? 'ballpoint' };
         }
-        if (s.pts.length < 2) return;
+        if (s.pts.length < 2) return ink.clear();
       } else if (!cur.snapped) {
         // catch up with the pen, then a dot if it never moved
         s.pts.push(...cur.stab.finish(cur.last[0], cur.last[1], cur.last[2]));
+        if (cur.pen && e.pointerType === 'pen') s = { ...s, pts: trimLift(s.pts, s.width, p.ratio) };
         if (s.pts.length === 1) s = { ...s, pts: [s.pts[0], [s.pts[0][0] + 0.0004, s.pts[0][1] + 0.0004, s.pts[0][2]]] };
       }
       s = roundStroke(s);
+      if (tiled.current) {
+        // on the page in the same frame as it leaves the pen's canvas
+        window.clearTimeout(landing.current);
+        landing.current = 0;
+        tiled.current.show([...p.strokes, s], p.ratio, p.shade);
+        ink.clear();
+      } else {
+      // the next letter may come right away: this one stays on the canvas, the page takes it in a pause
+      const w = wet.current;
+      if (s.tool === 'pen' && s.pen !== 'pencil' && w.list.length < WET_MAX && ink.keep(s, p.ratio, p.shade)) {
+        window.clearTimeout(landing.current);
+        landing.current = 0;
+        w.list = [...w.list, s];
+        w.unseen = s;
+        w.w = host.offsetWidth;
+        window.clearTimeout(w.timer);
+        w.timer = window.setTimeout(land, LAND_MS);
+        } else land();
+      }
       commit([...p.strokes, s], s);
       p.onGestureEnd?.(cur.kind === 'shape' ? 'shape' : s.tool);
       if (p.opts.tidy && cur.kind === 'draw' && s.tool === 'pen' && !s.shape) {
@@ -519,33 +641,6 @@ export function InkSurface({
         window.clearTimeout(tidy.current.timer);
         tidy.current.timer = window.setTimeout(runTidy, TIDY_MS);
       }
-    };
-
-    /* the laser fades by mode: "trail" points older than 0.45 s drop off and a finished trail fades in 0.6 s; "dot"
-       keeps only the tip, fading in 0.25 s after the lift; "stay" keeps everything until LASER_HOLD after the last lift */
-    let raf = 0;
-    const tick = () => {
-      if (raf) return;
-      const loop = () => {
-        const now = performance.now();
-        const mode = props.current.opts.laserMode ?? 'trail';
-        if (mode === 'stay') {
-          if (lift.current !== null && now - lift.current > LASER_HOLD + LASER_FADE) trails.current = [];
-        } else if (mode === 'dot') {
-          trails.current = trails.current.map((t) => (t.pts.length > 1 ? { ...t, pts: t.pts.slice(-1) } : t)).filter((t) => !t.end || now - t.end < 250);
-        } else {
-          trails.current = trails.current
-            .map((t) => ({ ...t, pts: t.end ? t.pts : t.pts.filter((q, i) => i >= t.pts.length - 2 || now - q[2] < 450) }))
-            .filter((t) => !t.end || now - t.end < 600);
-        }
-        if (g?.kind === 'laser') {
-          const cur = trails.current.find((t) => t.end === undefined);
-          if (cur) g.trail = cur;
-        }
-        setLasers(trails.current.map((t) => ({ ...t })));
-        raf = trails.current.length ? requestAnimationFrame(loop) : 0;
-      };
-      raf = requestAnimationFrame(loop);
     };
 
     const leave = (e: PointerEvent) => {
@@ -568,10 +663,16 @@ export function InkSurface({
     host.addEventListener('touchmove', touch, { passive: false });
     return () => {
       if (g) penEnd();
+      window.clearTimeout(landing.current);
+      window.clearTimeout(wet.current.timer);
+      wet.current.list = [];
+      cancelAnimationFrame(eraseRaf);
+      ink.clear();
+      ink.dry();
       unguard();
       window.clearTimeout(holdTimer);
       window.clearTimeout(tidy.current.timer);
-      if (raf) cancelAnimationFrame(raf);
+      laser.end();
       if (anim.current) cancelAnimationFrame(anim.current.raf);
       window.removeEventListener('keydown', keyDown, true);
       host.removeEventListener('pointerdown', down, true);
@@ -594,27 +695,65 @@ export function InkSurface({
     if (tool !== 'eraser') setRing(null);
   }, [tool]);
 
-  const shown = work ?? strokes;
+  // without the strokes that are still on the canvas; when the list changed in any other way (undo, sync), all of it
+  const dry = useRef<InkStroke[]>([]);
+  const waiting = (() => {
+    const w = wet.current;
+    if (!w.list.length || work || selected?.size) return 0;
+    const tail = (n: number) => n <= strokes.length && w.list.slice(0, n).every((s, i) => strokes[strokes.length - n + i] === s);
+    const n = w.list.length;
+    if (tail(n)) return (w.unseen = null), n;
+    return w.unseen && tail(n - 1) ? n - 1 : -1;
+  })();
+  useLayoutEffect(() => {
+    if (!tiles || !tileRoot.current) return;
+    const t = (tiled.current = new InkTiles(tileRoot.current, props.current.ratio));
+    return () => {
+      tiled.current = null;
+      t.end();
+    };
+  }, [tiles]);
+  // what the lasso holds is drawn above the tiles, it may move
+  useLayoutEffect(() => {
+    tiled.current?.show(selected?.size ? strokes.filter((_, i) => !selected.has(i)) : strokes, ratio, shade);
+  }, [strokes, ratio, shade, selected, tiles]);
+  let shown = work ?? strokes;
+  if (waiting > 0) {
+    const rest = strokes.slice(0, strokes.length - waiting);
+    shown = rest.length === dry.current.length && rest.every((s, i) => s === dry.current[i]) ? dry.current : (dry.current = rest);
+  }
+  useLayoutEffect(() => {
+    const w = wet.current;
+    if (drying.current) {
+      drying.current = false;
+      live.current?.dry();
+    } else if (w.list.length && !w.unseen && (waiting <= 0 || svg.current?.parentElement?.offsetWidth !== w.w)) {
+      // no longer what the canvas shows, or the page has another size
+      land();
+    } else if (w.list.length && waiting < 0) land();
+  });
+  useEffect(() => land(), [tool, land]);
+  useLayoutEffect(() => {
+    if (!landing.current) return;
+    window.clearTimeout(landing.current);
+    landing.current = 0;
+    live.current?.clear();
+  }, [shown]);
   const paths = useMemo(
-    () => shown.map((s, i) => (selected?.has(i) && preview ? null : <InkPaths key={i} s={s} ratio={ratio} shade={shade} className={selected?.has(i) ? 'ink-sel' : ''} />)),
-    [shown, ratio, selected, preview, shade],
+    () => <g>{shown.map((s, i) => ((tiles ? !selected?.has(i) : false) || (selected?.has(i) && preview) ? null : <InkPaths key={nameOf(s)} s={s} ratio={ratio} shade={shade} className={selected?.has(i) ? 'ink-sel' : ''} />))}</g>,
+    [tiles && !selected?.size ? null : shown, ratio, selected, preview, shade, tiles],
   );
   const vb = (m: Mat) => `matrix(${m[0]} ${m[1]} ${m[2]} ${m[3]} ${m[4] * 1000} ${m[5] * 1000})`;
-  const er = ERASER_R * (opts.eraser?.size ?? 1) * 1000;
+  const er = ERASER_R * (opts.eraser?.size ?? 1) * 200;
   return (
+    <>
+    {tiles && <div ref={tileRoot} className="ink-tiles" aria-hidden />}
     <svg ref={svg} data-pen={tool !== 'none' ? '' : undefined} className={`ink-layer ink-surface ${className}`} viewBox={`0 0 1000 ${1000 * ratio}`} preserveAspectRatio="none" aria-hidden>
       <defs>
         <filter id="ink-grain" x="-5%" y="-5%" width="110%" height="110%">
           <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="1" seed="3" result="n" />
           <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.45" result="a" />
           <feComposite in="SourceGraphic" in2="a" operator="in" />
-        </filter>
-        <filter id="ink-glow" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="5" result="b" />
-          <feMerge>
-            <feMergeNode in="b" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
         </filter>
       </defs>
       {paths}
@@ -623,37 +762,15 @@ export function InkSurface({
           {shown.map((s, i) => (selected.has(i) ? <InkPaths key={i} s={s} ratio={ratio} shade={shade} className="ink-sel" /> : null))}
         </g>
       )}
-      {live && <InkPaths s={live} ratio={ratio} live shade={shade} />}
-      {lasso && lasso.length > 1 && (
-        <path className="ink-lasso" d={lasso.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * 1000).toFixed(1)} ${(y * 1000 * ratio).toFixed(1)}`).join('')} />
-      )}
-      {lasers.map((t, k) => {
-        if (!t.pts.length) return null;
-        const mode = opts.laserMode ?? 'trail';
-        const now = performance.now();
-        const fade =
-          mode === 'stay'
-            ? lift.current === null
-              ? 1
-              : Math.max(0, Math.min(1, 1 - (now - lift.current - LASER_HOLD) / LASER_FADE))
-            : t.end
-              ? Math.max(0, 1 - (now - t.end) / (mode === 'dot' ? 250 : 600))
-              : 1;
-        const d = t.pts.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * 1000).toFixed(1)} ${(y * 1000 * ratio).toFixed(1)}`).join('');
-        const [hx, hy] = t.pts[t.pts.length - 1];
-        const c = opts.laserColor ?? '#ff3b30';
-        // the tip only on the line being drawn (or the last one), not on every finished line of a "stay" laser
-        const tip = mode !== 'stay' || !t.end || k === lasers.length - 1;
-        return (
-          <g key={k} opacity={fade} filter="url(#ink-glow)">
-            {mode !== 'dot' && t.pts.length > 1 && <path d={d} className="ink-laser" stroke={c} />}
-            {mode !== 'dot' && t.pts.length > 1 && <path d={d} className="ink-laser-core" />}
-            {tip && <circle cx={hx * 1000} cy={hy * 1000 * ratio} r={mode === 'dot' ? 7 : 5} fill={c} />}
-            {tip && mode === 'dot' && <circle cx={hx * 1000} cy={hy * 1000 * ratio} r={2.6} fill="#fff" opacity={0.85} />}
-          </g>
-        );
-      })}
-      {ring && tool === 'eraser' && <circle className="ink-ring" cx={ring[0] * 1000} cy={ring[1] * 1000 * ratio} r={er} />}
     </svg>
+    <div ref={layer} className="ink-live" aria-hidden />
+    <div ref={laserLayer} className="ink-live" aria-hidden />
+    {tool === 'eraser' && <div className="ink-live" aria-hidden><div ref={ringEl} className="ink-ring" style={{ display: 'none', width: `${er}%` }} /></div>}
+    {lasso && lasso.length > 1 && (
+      <svg className="ink-top" viewBox={`0 0 1000 ${1000 * ratio}`} preserveAspectRatio="none" aria-hidden>
+        <path className="ink-lasso" d={lasso.map(([x, y], i) => `${i ? 'L' : 'M'}${(x * 1000).toFixed(1)} ${(y * 1000 * ratio).toFixed(1)}`).join('')} />
+      </svg>
+    )}
+    </>
   );
 }

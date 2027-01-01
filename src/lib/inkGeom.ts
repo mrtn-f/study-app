@@ -7,7 +7,7 @@
 import type { InkStroke, ShapeKind } from '../types';
 
 export type Pt = [number, number];
-type P3 = [number, number, number];
+export type P3 = [number, number, number];
 
 /* ------------------------------------------------------------------ basics */
 
@@ -98,9 +98,13 @@ export function lassoBox(b: Box, poly: Pt[]): boolean {
 export function strokesHit(strokes: InkStroke[], a: Pt, b: Pt, ratio: number, r: number, onlyMarker = false): number[] {
   const A: Pt = [a[0], a[1] * ratio], B: Pt = [b[0], b[1] * ratio];
   const hits: number[] = [];
+  const [x0, x1, y0, y1] = [Math.min(A[0], B[0]), Math.max(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[1], B[1])];
   strokes.forEach((s, i) => {
     if (onlyMarker && s.tool !== 'marker') return;
     const pad = r + s.width / 2;
+    // most strokes are nowhere near: their box says so without looking at every point
+    const b = boundsOf(s);
+    if (b[0] > x1 + pad || b[2] < x0 - pad || b[1] * ratio > y1 + pad || b[3] * ratio < y0 - pad) return;
     const pts = s.pts;
     for (let k = 0; k < pts.length; k++) {
       const p: Pt = [pts[k][0], pts[k][1] * ratio];
@@ -113,6 +117,18 @@ export function strokesHit(strokes: InkStroke[], a: Pt, b: Pt, ratio: number, r:
     }
   });
   return hits;
+}
+
+const bounds = new WeakMap<InkStroke, [number, number, number, number]>();
+/** x0, y0, x1, y1 in page coordinates, looked up once per stroke (a finished stroke never changes in place) */
+export function boundsOf(s: InkStroke) {
+  let b = bounds.get(s);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of s.pts) (b[0] = Math.min(b[0], x)), (b[1] = Math.min(b[1], y)), (b[2] = Math.max(b[2], x)), (b[3] = Math.max(b[3], y));
+    bounds.set(s, b);
+  }
+  return b;
 }
 
 /** the length of the small pieces the segment eraser removes (page widths) */
@@ -458,6 +474,64 @@ export const toStrokePts = (pts: Pt[], ratio: number): P3[] => pts.map(([x, y]) 
 
 /* ------------------------------------------------------------------ live smoothing */
 
+/** the pen gets slower or turns: the last 12 ms or so against the 12 ms before */
+function slows(trail: P3[], ratio: number): boolean {
+  const n = trail.length;
+  const z = trail[n - 1];
+  let m = n - 2;
+  while (m > 1 && z[2] - trail[m][2] < 12) m--;
+  let o = m - 1;
+  while (o > 0 && trail[m][2] - trail[o][2] < 12) o--;
+  const v = (a: P3, b: P3): Pt => [(b[0] - a[0]) / Math.max(1, b[2] - a[2]), ((b[1] - a[1]) * ratio) / Math.max(1, b[2] - a[2])];
+  const v0 = v(trail[o], trail[m]), v1 = v(trail[m], z);
+  const s0 = Math.hypot(...v0), s1 = Math.hypot(...v1);
+  return !s0 || !s1 || s1 < s0 * 0.95 || v0[0] * v1[0] + v0[1] * v1[1] < s0 * s1 * 0.9;
+}
+
+/**
+ * The foreseen points that may be shown in front of the pen. Not where it slows down or turns: the system foresees it going
+ * straight on, the line would shoot past the tip of a letter and shrink back. `trail` = the last samples [x, y, time].
+ */
+export function aheadOf(trail: P3[], next: P3[], width: number, ratio: number): P3[] {
+  const n = trail.length;
+  if (n < 2 || !next.length) return [];
+  const z = trail[n - 1];
+  // a stroke that just began only gets faster
+  if (n >= 5 && slows(trail, ratio)) return [];
+  const out: P3[] = [];
+  for (const q of next) {
+    const far = Math.hypot(q[0] - z[0], (q[1] - z[1]) * ratio);
+    if (far > width) {
+      const k = width / far;
+      out.push([z[0] + (q[0] - z[0]) * k, z[1] + (q[1] - z[1]) * k, q[2]]);
+      break;
+    }
+    out.push(q);
+  }
+  return out;
+}
+
+/** sample `i` averaged with up to `reach` samples on both sides, as many on each. A turn stays where the pen made it */
+function calm(raw: P3[], i: number, reach: number): P3 {
+  const q = raw[i];
+  const n = Math.min(reach, i, raw.length - 1 - i);
+  if (!n) return [q[0], q[1], q[2]];
+  const a = raw[i - n], b = raw[i + n];
+  let x = q[0], y = q[1], p = q[2], w = 1;
+  for (let k = 1; k <= n; k++) {
+    const g = 1 - k / (n + 1);
+    for (const s of [raw[i - k], raw[i + k]]) (x += s[0] * g), (y += s[1] * g), (p += s[2] * g), (w += g);
+  }
+  const keep = turnKeep(q[0] - a[0], q[1] - a[1], b[0] - q[0], b[1] - q[1]);
+  return [x / w + (q[0] - x / w) * keep, y / w + (q[1] - y / w) * keep, p / w];
+}
+/** 0 where a line goes on (almost) straight, 1 where it turns sharply: what smoothing must leave alone there */
+function turnKeep(ax: number, ay: number, bx: number, by: number) {
+  const l = Math.hypot(ax, ay) * Math.hypot(bx, by);
+  if (!l) return 0;
+  return Math.max(0, Math.min(1, (0.65 - (ax * bx + ay * by) / l) / 0.5));
+}
+
 /**
  * The stabiliser behind "Smoothing" (like Procreate's StreamLine): the line follows the pen through a short
  * time-based spring, so shaky hands make calm lines. strength 0..1; tau up to 70 ms. On lift the line catches up
@@ -469,8 +543,22 @@ export class Stabilizer {
   private p = 0.5;
   private t = 0;
   private on = false;
-  constructor(private strength: number) {}
+  /** light smoothing: the samples as they came, and how many are smoothed for good */
+  private raw: P3[] = [];
+  private done = 0;
+  private reach: number;
+  /** up to a half, a point is smoothed with the samples around it, a few behind the pen: nothing lags, and what the line
+   *  showed stays (`calm`). Stronger smoothing trails behind the pen on purpose */
+  constructor(private strength: number) {
+    this.reach = strength > 0 && strength <= 0.5 ? Math.max(1, Math.round(strength * 12)) : 0;
+  }
   push(x: number, y: number, p: number, t: number): P3 {
+    if (this.reach) {
+      this.raw.push([x, y, p]);
+      this.on = true;
+      if (this.raw.length > this.reach + 1) this.done++;
+      return calm(this.raw, this.done, this.reach);
+    }
     if (!this.on || this.strength <= 0) {
       this.on = true;
       [this.x, this.y, this.p, this.t] = [x, y, p, t];
@@ -485,9 +573,15 @@ export class Stabilizer {
     this.p += (p - this.p) * Math.min(1, k * 1.5);
     return [this.x, this.y, this.p];
   }
+  /** the pressure so far was a guess: this is the first real one */
+  pressure(p: number) {
+    this.p = p;
+    for (const q of this.raw) q[2] = p;
+  }
   /** points that bring the line from where it is to the pen's last position */
   finish(x: number, y: number, p: number): P3[] {
     if (!this.on || this.strength <= 0) return [];
+    if (this.reach) return this.raw.slice(this.done + 1).map((_, i) => calm(this.raw, this.done + 1 + i, this.reach));
     const out: P3[] = [];
     for (let i = 1; i <= 4; i++) {
       const t = i / 4;
@@ -495,6 +589,47 @@ export class Stabilizer {
     }
     return out;
   }
+}
+
+/**
+ * A pen's pressure, sample by sample. The Pencil says 0 when it has no reading, above all in the last samples as it lifts:
+ * that is no pressure of its own, so the line goes on as it was (taking it for a medium one ended every line in a dot).
+ * `first` is true for the first real reading after samples without one.
+ */
+export class PenPressure {
+  private last = 0;
+  private guessed = false;
+  next(raw: number): { p: number; first: boolean } {
+    if (raw > 0) {
+      const first = this.guessed && !this.last;
+      this.last = raw;
+      return { p: raw, first };
+    }
+    if (!this.last) this.guessed = true;
+    return { p: this.last || 0.5, first: false };
+  }
+}
+
+/**
+ * Without the hook a lifting pen leaves: as the tip comes off the glass it slides a little to the side, with next to no
+ * pressure. Only a short end (at most 1.5 line widths) that is much lighter than the stroke and turns away from it goes.
+ */
+export function trimLift(pts: P3[], width: number, ratio: number): P3[] {
+  if (pts.length < 8) return pts;
+  const usual = pts.map((q) => q[2]).sort((a, b) => a - b)[pts.length >> 1];
+  let k = pts.length - 1;
+  while (k > 4 && pts[k][2] < usual * 0.4) k--;
+  if (k === pts.length - 1) return pts;
+  const to = (a: P3, b: P3): Pt => [b[0] - a[0], (b[1] - a[1]) * ratio];
+  let len = 0;
+  for (let i = k + 1; i < pts.length; i++) len += Math.hypot(...to(pts[i - 1], pts[i]));
+  if (len > width * 1.5) return pts;
+  // the direction it was drawn in, over about two line widths
+  let j = k;
+  while (j > 0 && Math.hypot(...to(pts[j], pts[k])) < width * 2) j--;
+  const a = to(pts[j], pts[k]), b = to(pts[k], pts[pts.length - 1]);
+  const cos = (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(...a) * Math.hypot(...b) || 1);
+  return cos < 0.65 ? pts.slice(0, k + 1) : pts;
 }
 
 /* ------------------------------------------------------------------ tidying words (post-beautify) */

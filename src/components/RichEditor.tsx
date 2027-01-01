@@ -8,6 +8,7 @@
  *   videos: paste a YouTube / Vimeo link on an empty line, "/video", or drop a short clip (lib/video.ts, VideoLayer.tsx)
  *   pictures: paste / drop them (also as part of copied HTML), "/gallery" makes a picture grid (lib/gallery.ts)
  */
+import { viewH } from '../lib/viewport';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { plainText, renderMarkdown, renderTex, imageSrc } from '../lib/markdown';
@@ -37,7 +38,8 @@ import { VideoLayer, VideoPop } from './VideoLayer';
 import { LinkCard, LinkPop, type LinkTo } from './LinkPop';
 import { linkText, parseWiki, placeOf, webAddress, wikiOf, type LinkPlace } from '../lib/links';
 import { confirmDialog } from './Confirm';
-import { galleryAspect, galleryPicAt, openGalleryViewer } from './GalleryViewer';
+import { byTouch } from '../native/galleryHold';
+import { GALLERY_HOLD, galleryAspect, galleryPicAt, openGalleryViewer } from './GalleryViewer';
 import { registerPicEditor, showPictureBar } from './PictureMenu';
 import { readRichClipboard, richClipboardAvailable, uploadFile } from '../lib/api';
 import { uid } from '../lib/ids';
@@ -47,7 +49,7 @@ import { dataUrlBlob, fetchBlob, htmlHasImages, imageFiles, imageFilesOf, inline
 type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
 const popAt = (x: number, y: number) =>
-  y > window.innerHeight * 0.58 ? { left: x, bottom: window.innerHeight - y + 38 } : { left: x, top: y };
+  y > viewH() * 0.58 ? { left: x, bottom: window.innerHeight - y + 38 } : { left: x, top: y };
 interface SlashItem {
   id: string;
   label: string;
@@ -1890,7 +1892,7 @@ export function RichEditor({
       jumpPast(back ? gals[0] : gals[gals.length - 1], back);
     }
   };
-  /** a gallery picture large: a click shows it, a double click opens the cutout editor (GalleryViewer.tsx) */
+  /** a gallery picture large: a click (finger: a hold) shows it, a double click opens the cutout editor (GalleryViewer.tsx) */
   const picTimer = useRef(0);
   const dragEnd = useRef(0);
   const openPic = (img: HTMLImageElement, crop: boolean) => {
@@ -1920,7 +1922,8 @@ export function RichEditor({
   };
   const picClick = (img: HTMLImageElement, clicks: number) => {
     window.clearTimeout(picTimer.current);
-    if (Date.now() - dragEnd.current < 300) return;
+    // a finger holds a picture to open it
+    if (Date.now() - dragEnd.current < 300 || byTouch()) return;
     if (clicks >= 2) openPic(img, true);
     else picTimer.current = window.setTimeout(() => openPic(img, false), 250);
   };
@@ -1941,11 +1944,14 @@ export function RichEditor({
   picApi.current = { removePic, openPic, picExtra };
   useEffect(() => {
     if (!rootEl) return;
-    return registerPicEditor(rootEl, {
+    const held = (e: Event) => picApi.current.openPic(e.target as HTMLImageElement, false);
+    rootEl.addEventListener(GALLERY_HOLD, held);
+    const off = registerPicEditor(rootEl, {
       remove: (img) => picApi.current.removePic(img),
       open: (img, crop) => picApi.current.openPic(img, crop),
       extra: (img) => picApi.current.picExtra?.(img) ?? [],
     });
+    return () => (rootEl.removeEventListener(GALLERY_HOLD, held), off());
   }, [rootEl]);
   /** typing in a picture's header / caption: kept in the figure's data attributes, which htmlToMarkdown reads */
   const galleryField = (el: EventTarget | null): HTMLInputElement | HTMLTextAreaElement | null => {
@@ -2930,7 +2936,7 @@ export function RichEditor({
     if (clickedGallery && root?.contains(clickedGallery) && !galleryField(el)) {
       pickGallery(clickedGallery);
       // the keyboard in the editor, so ⌘V reaches it
-      if (document.activeElement !== root) root.focus({ preventScroll: true });
+      if (document.activeElement !== root && e.pointerType !== 'touch') root.focus({ preventScroll: true });
     } else pickGallery(null);
     if (!root || !(el instanceof HTMLImageElement) || e.button !== 0 || e.pointerType === 'touch' || !root.contains(el)) return;
     const fig = el.classList.contains('g-pic') ? (el.closest('figure.g-item') as HTMLElement | null) : null;
@@ -3422,7 +3428,7 @@ export function RichEditor({
       )}
       {card && card.a.isConnected && !link && !bubble && !math && (
         <LinkCard
-          at={{ left: Math.max(12, Math.min(card.x, window.innerWidth - 392)), ...(card.y > window.innerHeight - 70 ? { bottom: window.innerHeight - card.top + 6 } : { top: card.y + 6 }) }}
+          at={{ left: Math.max(12, Math.min(card.x, window.innerWidth - 392)), ...(card.y > viewH() - 70 ? { bottom: window.innerHeight - card.top + 6 } : { top: card.y + 6 }) }}
           to={linkTo(card.a)}
           places={pages}
           self={selfId}
@@ -3562,7 +3568,7 @@ function DiagramPop({ pos, onDone, onCancel }: { pos: { x: number; y: number; sr
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => setTop(Math.max(12, Math.min(pos.y, window.innerHeight - el.offsetHeight - 12)));
+    const fit = () => setTop(Math.max(12, Math.min(pos.y, viewH() - el.offsetHeight - 12)));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -3636,7 +3642,7 @@ function LangMenu({ at, current, onPick, onClose }: { at: { x: number; y: number
     window.addEventListener('pointerdown', away, true);
     return () => window.removeEventListener('pointerdown', away, true);
   }, [onClose]);
-  const top = Math.min(at.y, window.innerHeight - 320);
+  const top = Math.max(8, Math.min(at.y, viewH() - 320));
   return (
     <div ref={box} className="rt-pop rt-lang" style={{ left: Math.max(8, at.x - 200), top }}>
       <input
