@@ -454,6 +454,7 @@ function WidgetMenu({ w, cols, at, data, put, drop, arrange, onClose }: { w: Wid
         })}
         {pick('Look', LOOKS, (l) => l === w.look, (look) => put({ look }))}
         {w.t === 'notes' && pick('Show', [{ id: '', name: 'Pinned' }, { id: 'recent', name: 'Recent' }], (o) => o === (w.opt ?? ''), (o) => put({ opt: o || undefined }))}
+        {w.t === 'plan' && cols > 2 && pick('Columns', ['', '1', '2', '3'].map((n) => ({ id: n, name: n || 'Auto' })), (o) => o === (w.opt ?? ''), (o) => put({ opt: o || undefined }))}
         {w.t === 'focus' && pick('Minutes', ['15', '25', '45'].map((m) => ({ id: m, name: m })), (o) => o === (w.opt ?? '25'), (o) => put({ opt: o }))}
         {w.t === 'one' && choice('Document', 'The last one you opened', data.items.filter((i) => !i.draft).map((i) => ({ id: i.id, name: i.title })))}
         {w.t === 'folder' && choice('Folder', 'The first folder', data.folders.filter((f) => f.space !== 'pages').map((f) => ({ id: f.id, name: folderPath(data, f.id).map((x) => x.name).join(' / ') })))}

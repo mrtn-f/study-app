@@ -1,7 +1,7 @@
 /*
  * Checks own start screens in the running app (sample data, never your library): npm run build:demo, then
  *
- *   node scripts/check-home.mjs [folder for screenshots]
+ *   node scripts/check-home.mjs [folder for screenshots] [only these runs, such as plan,hands]
  *
  * The main ones: switching between arranging and the normal page moves and resizes nothing inside any widget, and
  * "Your term", today's plan and what is due stand exactly where the fixed page has them.
@@ -10,6 +10,7 @@
 import { createRequire } from 'node:module';
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { cpus } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -52,13 +53,13 @@ const clash = (a) => a.some((x, i) => a.some((y, j) => i < j && x.l < y.l + y.w 
 
 async function open(width, height, more = {}) {
   const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(20000);
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   // "5 min ago" must not become "6 min ago" between two looks; the focus timer needs a clock that runs
   if (!more.clock) await page.clock.setFixedTime(new Date());
   await page.goto(url);
-  await page.waitForSelector('.start.hm');
+  await page.waitForSelector('.start.hm', { timeout: 30000 });
   await page.waitForTimeout(700);
   return page;
 }
@@ -153,6 +154,65 @@ async function fixed(name, width, height) {
   await page.context().close();
 }
 
+/** filled buttons with less than 5 px to something that cuts off (their glow reaches over their edge); the box itself may cut */
+const cut = () =>
+  [...document.querySelectorAll('.hg .hw .btn.primary')].filter((e) => e.getClientRects().length).flatMap((e) => {
+    const b = e.getBoundingClientRect();
+    for (let p = e.parentElement; p && !p.matches('.hw'); p = p.parentElement) {
+      if (getComputedStyle(p).overflow === 'visible') continue;
+      const r = p.getBoundingClientRect();
+      const room = Math.round(Math.min(b.left - r.left, r.right - b.right, b.top - r.top));
+      if (room < 5) return [`${e.closest('.hw').dataset.t}: ${e.textContent} in .${p.className} (${room})`];
+    }
+    return [];
+  });
+/** how far each round mark of "Your term" is from the middle of its line; lines with exercises have two marks, one above the other */
+const marks = () =>
+  [...document.querySelectorAll('.start .tm-track')].map((t) => {
+    const r = t.getBoundingClientRect();
+    const ys = [...t.querySelectorAll('.tm-hit')].map((h) => h.getBoundingClientRect()).map((h) => h.top + h.height / 2 - r.top - r.height / 2);
+    return ys.length ? Math.abs(Math.max(...ys) + Math.min(...ys)) / 2 : 0;
+  });
+
+/* today's plan in two columns and small, the marks in the middle of their line, and the way back from a project */
+async function plan() {
+  const page = await open(1440, 900);
+  const off = await page.evaluate(marks);
+  check('the marks of a course stand in the middle of its line', off.length > 2 && Math.max(...off) <= 1, off);
+  await press(page, 'Customize');
+  const w = page.locator('.hw[data-t=plan]');
+  await w.locator('.hw-more').click();
+  await page.getByRole('radio', { name: 'Box' }).click();
+  const columns = () => w.locator('.pj-steps').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+  await page.getByRole('radiogroup', { name: 'Columns' }).getByText('2', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  check("today's plan in two columns", (await columns()) === 2, String(await columns()));
+  await w.focus();
+  for (let i = 0; i < 14; i++) await page.keyboard.press('Shift+ArrowUp');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await still(page);
+  await page.locator('.hm-tray').getByRole('button', { name: 'Done' }).click();
+  await still(page);
+  check('still two when it is made small', (await columns()) === 2);
+  const head = () => w.locator('header').evaluate((e) => e.getBoundingClientRect().top);
+  const top = await head();
+  const at = await w.boundingBox();
+  await page.mouse.move(at.x + 80, at.y + at.height - 30);
+  await page.mouse.wheel(0, 120);
+  await still(page);
+  check('its steps scroll, the heading stays', (await w.locator('.pj-body').evaluate((e) => e.scrollTop)) > 20 && (await head()) === top);
+  check('no button is cut off', !(await page.evaluate(cut)).length, await page.evaluate(cut));
+  await shot(page, 'mac-plan-two-columns');
+
+  await page.locator('.tm-row button').first().click();
+  await page.waitForSelector('.pg-back');
+  await shot(page, 'mac-project-back');
+  await page.locator('.pg-back').click();
+  check('Back leads from a project to where it was opened', (await page.locator('.start.hm').count()) === 1);
+  check('plan: no errors', !page.errors.length, page.errors);
+  await page.context().close();
+}
+
 /* every layout and every widget, on three widths */
 async function looks(name, width, height) {
   const page = await open(width, height);
@@ -166,6 +226,7 @@ async function looks(name, width, height) {
   await page.getByRole('tab', { name: 'All' }).click();
   for (const t of await page.$$eval('.ht-add', (x) => x.map((e) => e.dataset.add))) await page.locator(`[data-add=${t}]`).click();
   await same(page, `${name}, every widget`);
+  check(`${name}: no button is cut off`, !(await page.evaluate(cut)).length, await page.evaluate(cut));
   const all = await page.evaluate(boxes);
   check(`${name}: all 23 widgets, none over another`, all.length === 23 && !clash(all), all.length);
   check(`${name}: the page doesn't scroll sideways`, await page.evaluate(() => document.querySelector('.start').scrollWidth <= document.querySelector('.start').clientWidth));
@@ -298,7 +359,17 @@ async function tools() {
   await page.context().close();
 }
 
-await Promise.all([looks('mac', 1440, 900), looks('ipad', 834, 1112), looks('phone', 390, 844), fixed('mac', 1440, 900), fixed('small window', 1120, 760), fixed('wide', 1900, 1100), fixed('ipad', 834, 1112), fixed('phone', 390, 844), others('panels', 'Panels'), others('timeline', 'Day line'), hands(), tools()].map((p) => p.catch((e) => check('a run stopped', false, e.message))));
+// a few at a time: more pages than the computer has room for only wait for each other
+const runs = {
+  'looks-mac': () => looks('mac', 1440, 900), 'looks-ipad': () => looks('ipad', 834, 1112), 'looks-phone': () => looks('phone', 390, 844),
+  'fixed-mac': () => fixed('mac', 1440, 900), 'fixed-small': () => fixed('small window', 1120, 760), 'fixed-wide': () => fixed('wide', 1900, 1100), 'fixed-ipad': () => fixed('ipad', 834, 1112), 'fixed-phone': () => fixed('phone', 390, 844),
+  panels: () => others('panels', 'Panels'), timeline: () => others('timeline', 'Day line'), hands, tools, plan,
+};
+const queue = Object.keys(runs).filter((n) => !process.argv[3] || process.argv[3].split(',').includes(n));
+const worker = async () => {
+  for (let n; (n = queue.shift()); ) await runs[n]().catch((e) => check(`${n} stopped`, false, e.message.split('\n')[0] + (e.stack.match(/check-home.mjs:\d+/)?.[0] ?? '')));
+};
+await Promise.all(Array.from({ length: Math.max(2, Math.floor(cpus().length / 2)) }, worker));
 await browser.close();
 server.close();
 console.log(failed ? `${failed} failed` : 'all passed');

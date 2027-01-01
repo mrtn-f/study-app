@@ -208,9 +208,14 @@ function Line() {
   return ctx.cal?.connected ? <DayLine {...ctx} /> : <NoCalendar />;
 }
 
-function Courses({ plan }: { plan?: boolean }) {
+/** the heading and its buttons stay, the steps scroll */
+function Plan({ w }: { w: Widget }) {
   const { now, preview } = useContext(HomeCtx);
-  return <div className="hw-scroll">{plan ? <PlanCard now={now} preview={preview} bare /> : <TermLines now={now} preview={preview} />}</div>;
+  return <PlanCard now={now} preview={preview} bare columns={Number(w.opt) || undefined} />;
+}
+function Courses() {
+  const { now, preview } = useContext(HomeCtx);
+  return <div className="hw-scroll"><TermLines now={now} preview={preview} /></div>;
 }
 function Exams() {
   const { data } = useStore();
@@ -495,7 +500,7 @@ function Words({ w }: { w: Widget }) {
 }
 
 const DRAW: Record<WidgetType, (p: { w: Widget }) => ReactNode> = {
-  pages: Pages, cards: Cards, number: BigNumber, notes: Notes, next: Next, day: Day, line: Line, term: () => <Courses />, plan: () => <Courses plan />,
+  pages: Pages, cards: Cards, number: BigNumber, notes: Notes, next: Next, day: Day, line: Line, term: () => <Courses />, plan: Plan,
   due: DueWidget, exams: Exams, one: OneDoc, folder: FolderFiles, streak: Streak, know: Know, focus: Focus, card: OneCard, quiz: QuizToday, quick: Quick, habits: Habits, ask: Ask, make: Make, words: Words,
 };
 function DueWidget({ w }: { w: Widget }) {

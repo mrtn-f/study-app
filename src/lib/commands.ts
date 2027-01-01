@@ -1132,6 +1132,7 @@ export const ACTIONS: Action[] = [
   { id: 'export-cards', title: 'Export flashcards', hint: 'Anki .apkg, Card Markdown or CSV', icon: 'download', keywords: 'anki apkg csv markdown deck sets download save', run: () => openCardExport() },
   { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights workshop', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
+  { id: 'go-back', title: 'Back to the screen before', hint: 'Such as from a project to Home', icon: 'chevronLeft', keywords: 'previous return last page leave project', run: (c) => void (c.nav.back() || c.nav.go('start')) },
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: navKeyLabel('library'), run: (c) => c.nav.go('library') },
   { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },

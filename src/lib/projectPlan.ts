@@ -228,3 +228,9 @@ export function termLine(d: Dataset, projects: Project[], now = Date.now()): Ter
   }
   return { from, to, months, today: at(today), at };
 }
+
+/** the marks on a project's line; `two` = exercises stand on a second line of their own, which only makes sense when some are shown */
+export function termMarks<T extends { s: ProjectSession; look: string }>(all: T[], byNumber: boolean): { shown: T[]; two: boolean } {
+  const shown = all.filter((x) => x.look !== 'off' && (byNumber || x.s.date));
+  return { shown, two: shown.some((x) => x.s.kind === 'exercise') };
+}

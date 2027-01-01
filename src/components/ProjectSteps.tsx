@@ -74,9 +74,9 @@ export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; ope
   );
 }
 
-/** the light card: what is planned for today, or day by day for the week */
-/** `bare`: without the card around it (a widget brings its own) */
-export function PlanCard({ project, now, preview, bare }: { project?: Project; now: number; preview?: boolean; bare?: boolean }) {
+/** the light card: what is planned for today, or day by day for the week.
+ *  `bare`: without the card around it (a widget brings its own); `columns`: that many beside each other, else as many as fit */
+export function PlanCard({ project, now, preview, bare, columns }: { project?: Project; now: number; preview?: boolean; bare?: boolean; columns?: number }) {
   const { data } = useStore();
   const { ui, setUi } = useUi();
   const start = useStartSession();
@@ -115,7 +115,7 @@ export function PlanCard({ project, now, preview, bare }: { project?: Project; n
           </button>
         )}
       </header>
-      {week ? (
+      <div className="pj-body">{week ? (
         <ol className="pj-week">
           {days.map((d) => (
             <li key={d.day}>
@@ -147,7 +147,7 @@ export function PlanCard({ project, now, preview, bare }: { project?: Project; n
         </ol>
       ) : (
         <>
-          <div className="pj-steps">
+          <div className="pj-steps" style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
             {cards > 0 && (
               <div className="pj-step">
                 <span className="pj-ico">
@@ -170,7 +170,7 @@ export function PlanCard({ project, now, preview, bare }: { project?: Project; n
             </button>
           )}
         </>
-      )}
+      )}</div>
     </section>
   );
 }
