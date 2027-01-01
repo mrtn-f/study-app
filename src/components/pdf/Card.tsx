@@ -14,7 +14,7 @@ import { VideoFrame } from '../VideoLayer';
 import { Icon, itemIcon } from '../Icon';
 
 /** a text field as tall as its text */
-function Grow({ value, placeholder, onSave, onDone }: { value: string; placeholder: string; onSave: (v: string) => void; onDone: (v: string) => void }) {
+function Grow({ value, placeholder, onSave, onDone }: { value: string; placeholder: string; onSave: (v: string) => void; onDone: (v: string, leave?: boolean) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [v, setV] = useState(value);
   const last = useRef(value);
@@ -51,7 +51,9 @@ function Grow({ value, placeholder, onSave, onDone }: { value: string; placehold
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) (e.preventDefault(), save(), onDone(v));
+        // ⌘↵ = finished with this card: it isn't picked any more either
+        const leave = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
+        if (e.key === 'Escape' || leave) (e.preventDefault(), save(), onDone(v, leave));
       }}
     />
   );
@@ -152,7 +154,8 @@ export function CardBody({
   editing: boolean;
   onEdit: () => void;
   /** writing ended, with this text */
-  onDone: (text: string) => void;
+  /** `leave`: done with the card altogether (⌘↵), not only with writing */
+  onDone: (text: string, leave?: boolean) => void;
   onSave: (patch: Partial<Excerpt>) => void;
   onJump: () => void;
   onOpenItem: (id: string) => void;
