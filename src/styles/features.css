@@ -1341,3 +1341,11 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .np-drop b { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; }
 .np-drop span { font-size: 15px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .np-drop { animation: none; } }
+/* Review options: daily-limit field (ghost number, drop-down of values) */
+.so-limit input { width: 78px; }
+.so-limit input::placeholder { color: var(--muted); opacity: 0.55; }
+.so-limit-menu { position: fixed; z-index: 8600; display: flex; flex-direction: column; padding: 4px; border-radius: 12px; background: var(--panel-solid); color: var(--text); box-shadow: 0 22px 60px -14px #000a, 0 0 0 1px var(--line-strong); max-height: 280px; overflow-y: auto; animation: fpIn 0.14s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.so-limit-menu button { text-align: left; padding: 6px 10px; border-radius: 7px; font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
+.so-limit-menu button.hi { background: var(--btn-bg); }
+.so-limit-menu button.on { font-weight: 600; }
+.so-limit-menu .muted { font-size: 12px; margin-left: 4px; }

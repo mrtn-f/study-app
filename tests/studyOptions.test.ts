@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Card, type Dataset, type Deck } from '../src/types';
 import { ensureGroupPath } from '../src/lib/supersets';
 import { newSrs } from '../src/lib/importers';
-import { askedSide, effectiveOptions, optionsSummary, resetOptions, resolveOption, sanitizeOptions, setOptions, studyQueue } from '../src/lib/studyOptions';
+import { NO_LIMIT, askedSide, effectiveOptions, optionsSummary, resetOptions, resolveOption, sanitizeOptions, setOptions, studyQueue } from '../src/lib/studyOptions';
 import { isDue, schedule } from '../src/lib/srs';
 import { DAY, startOfDay, studyDayStart } from '../src/lib/ids';
 
@@ -30,6 +30,21 @@ function sample(): { d: Dataset; uni: string; alg: string } {
   return { d, uni, alg: r.id! };
 }
 
+/** n more new cards in every set */
+const more = (d: Dataset, n: number): Dataset => ({ ...d, cards: [...d.cards, ...d.decks.flatMap((k) => Array.from({ length: n }, (_, i) => fresh(`${k.id}-m${i}`, k.id, 100 + i)))] });
+/** cards per set in a queue */
+const count = (q: Card[]): Record<string, number> => q.reduce((m, c) => ({ ...m, [c.deckId]: (m[c.deckId] ?? 0) + 1 }), {} as Record<string, number>);
+/** these new cards were learned today */
+const learn = (d: Dataset, ids: string[]): Dataset => {
+  const set = new Set(ids);
+  const cards = d.cards.filter((c) => set.has(c.id));
+  return {
+    ...d,
+    reviews: [...d.reviews, ...cards.map((c, i) => ({ cardId: c.id, deckId: c.deckId, at: studyDayStart(NOW) + 1000 + i, grade: 3 as const }))],
+    cards: d.cards.map((c) => (set.has(c.id) ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)),
+  };
+};
+
 describe('review options', () => {
   it('inherit from the nearest level that sets them', () => {
     let { d, uni } = sample();
@@ -47,61 +62,88 @@ describe('review options', () => {
     expect(optionsSummary(d, `g:${uni}`)).toContain('back → front');
   });
 
-  it('daily new-card limits are budgets on every level', () => {
-    let { d, alg } = sample();
-    // root default 20 over all sets: sets take turns
-    let q = studyQueue(d, '', NOW);
-    expect(q).toHaveLength(20);
-    // a superset with its own 4 caps its two sets together
-    d = setOptions(d, `g:${alg}`, { newPerDay: 4 });
-    q = studyQueue(d, '', NOW);
-    expect(q.filter((c) => c.deckId !== 't')).toHaveLength(4);
-    expect(q.filter((c) => c.deckId === 't')).toHaveLength(10);
-    // a set with its own limit inside it decides for itself (and no longer uses the superset's budget)
-    d = setOptions(d, 'a1', { newPerDay: 1 });
-    expect(studyQueue(d, 'a1', NOW)).toHaveLength(1);
-    expect(studyQueue(d, `g:${alg}`, NOW).filter((c) => c.deckId === 'a2')).toHaveLength(4);
-    expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(5);
+  it('every set gets the general limit unless it sets its own; "–" = no limit', () => {
+    let { d } = sample();
+    d = more(d, 10); // 20 new cards in every set
+    expect(studyQueue(d, '', NOW)).toHaveLength(30); // 10 from each set
+    expect(studyQueue(d, 't', NOW)).toHaveLength(10);
+    d = setOptions(d, 'root', { newPerDay: 5 });
+    expect(studyQueue(d, '', NOW)).toHaveLength(15);
+    d = setOptions(d, 'a1', { newPerDay: 12 });
+    expect(count(studyQueue(d, '', NOW))).toEqual({ a1: 12, a2: 5, t: 5 });
+    d = setOptions(d, 'a1', { newPerDay: NO_LIMIT });
+    expect(studyQueue(d, 'a1', NOW)).toHaveLength(20);
+    d = setOptions(d, 'root', sanitizeOptions({ newPerDay: '–' }));
+    expect(studyQueue(d, '', NOW)).toHaveLength(60);
+  });
+
+  it('a superset below its sets samples them within their limits', () => {
+    let { d, alg, uni } = sample();
+    d = more(d, 10);
+    d = setOptions(d, `g:${alg}`, { newPerDay: 6 });
+    const q = count(studyQueue(d, `g:${alg}`, NOW));
+    expect(q.a1 + q.a2).toBe(6);
+    expect(q.a1).toBeLessThanOrEqual(6);
+    // the same cards whichever level is opened (and the same again: the sample holds for the day)
+    expect(count(studyQueue(d, 'a1', NOW)).a1 ?? 0).toBe(q.a1 ?? 0);
+    expect(count(studyQueue(d, '', NOW))).toEqual({ ...q, t: 10 });
+    // a set that runs out leaves the rest to the others
+    const e = { ...d, cards: d.cards.filter((c) => c.deckId !== 'a1' || c.id === 'a1-0') };
+    expect(count(studyQueue(e, `g:${alg}`, NOW))).toEqual({ a1: 1, a2: 5 });
+    // a set's own limit still holds below the superset's
+    const f = setOptions(setOptions(d, 'a1', { newPerDay: 1 }), `g:${alg}`, { newPerDay: 8 });
+    expect(count(studyQueue(f, `g:${alg}`, NOW))).toEqual({ a1: 1, a2: 7 });
+    // a superset above caps the supersets inside it
+    const g = setOptions(d, `g:${uni}`, { newPerDay: 3 });
+    expect(studyQueue(g, `g:${uni}`, NOW)).toHaveLength(3);
     // what was learned today counts
-    d = { ...d, reviews: [{ cardId: 'a2-0', deckId: 'a2', at: studyDayStart(NOW) + 1000, grade: 3 }], cards: d.cards.map((c) => (c.id === 'a2-0' ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)) };
-    expect(studyQueue(d, `g:${alg}`, NOW).filter((c) => c.deckId === 'a2')).toHaveLength(3);
-    // the root limit (settings.newPerDay) caps every set without a limit of its own
-    d = setOptions(d, 'root', { newPerDay: 2 });
-    expect(d.settings.newPerDay).toBe(2);
-    expect(studyQueue(d, '', NOW).filter((c) => c.deckId === 't')).toHaveLength(2);
+    const h = learn(d, ['a2-0', 'a2-1', 'a2-2', 'a2-3']);
+    expect(studyQueue(h, `g:${alg}`, NOW)).toHaveLength(2);
+  });
+
+  it('a superset above its sets lets random sets go past their limits', () => {
+    let { d, alg } = sample();
+    d = more(d, 10);
+    d = setOptions(d, `g:${alg}`, { newPerDay: 30 });
+    const q = count(studyQueue(d, `g:${alg}`, NOW));
+    expect(q.a1 + q.a2).toBe(30);
+    expect(Math.min(q.a1, q.a2)).toBeGreaterThanOrEqual(10);
+    // never more than there is
+    d = setOptions(d, `g:${alg}`, { newPerDay: 99 });
+    expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(40);
+  });
+
+  it('reviews follow the same rules', () => {
+    let { d, alg } = sample();
+    d = setOptions(d, 'root', { newPerDay: 0 });
+    d = { ...d, cards: [...d.cards, ...['a1', 'a2'].flatMap((k) => [0, 1, 2].map((i) => due(`${k}-r${i}`, k, NOW - (i + 1) * DAY)))] };
+    expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(6); // no review limit by default
+    d = setOptions(d, `g:${alg}`, { reviewsPerDay: 2 });
+    expect(studyQueue(d, `g:${alg}`, NOW)).toHaveLength(2);
+    d = setOptions(d, 'root', { reviewsPerDay: 1 });
+    d = setOptions(d, `g:${alg}`, { reviewsPerDay: 4 });
+    const q = count(studyQueue(d, `g:${alg}`, NOW));
+    expect(q.a1 + q.a2).toBe(4);
+    expect(Math.min(q.a1, q.a2)).toBeGreaterThanOrEqual(1);
+    // each set takes its oldest due first
+    expect(studyQueue(setOptions(d, `g:${alg}`, { reviewsPerDay: undefined }), 'a1', NOW).map((c) => c.id)).toEqual(['a1-r2']);
   });
 
   it('raising a limit after the day\'s cards are done adds the difference', async () => {
     const { setTodayLimits } = await import('../src/lib/studyOptions');
     let { d } = sample();
     d = { ...d, cards: [...d.cards, ...Array.from({ length: 60 }, (_, i) => fresh(`x-${i}`, 't', 100 + i))] };
-    // 20 new cards of t learned today: All sets' 20 is used up
-    const learned = d.cards.filter((c) => c.deckId === 't').slice(0, 20);
-    const ids = new Set(learned.map((c) => c.id));
-    d = {
-      ...d,
-      reviews: learned.map((c, i) => ({ cardId: c.id, deckId: 't', at: studyDayStart(NOW) + 1000 + i, grade: 3 as const })),
-      cards: d.cards.map((c) => (ids.has(c.id) ? { ...c, srs: schedule(c.srs, 3, NOW) } : c)),
-    };
+    d = learn(d, d.cards.filter((c) => c.deckId === 't').slice(0, 20).map((c) => c.id));
     expect(studyQueue(d, 't', NOW)).toHaveLength(0);
-    expect(studyQueue(d, '', NOW)).toHaveLength(0);
     // 50 for today only → 30 more
-    let e = setTodayLimits(d, 't', { newPerDay: 50 }, NOW);
-    expect(studyQueue(e, 't', NOW)).toHaveLength(30);
-    expect(studyQueue(e, '', NOW).filter((c) => c.deckId === 't')).toHaveLength(30);
-    // the other sets still share All sets' 20 (t's cards no longer count there)
-    expect(studyQueue(e, '', NOW).filter((c) => c.deckId !== 't')).toHaveLength(20);
-    // the same with the general limit
-    e = setOptions(d, 't', { newPerDay: 50 });
-    expect(studyQueue(e, 't', NOW)).toHaveLength(30);
-    // and raising All sets itself
-    e = setTodayLimits(d, 'root', { newPerDay: 50 }, NOW);
-    expect(studyQueue(e, '', NOW)).toHaveLength(30);
+    expect(studyQueue(setTodayLimits(d, 't', { newPerDay: 50 }, NOW), 't', NOW)).toHaveLength(30);
+    expect(studyQueue(setOptions(d, 't', { newPerDay: 50 }), 't', NOW)).toHaveLength(30);
+    expect(studyQueue(setTodayLimits(d, 'root', { newPerDay: 25 }, NOW), 't', NOW)).toHaveLength(5);
   });
 
   it('review limits, order, types and leeches', () => {
     let { d } = sample();
-    d = setOptions(d, 'root', { newPerDay: 0 });
+    d = setOptions(d, 't', { newPerDay: 0 });
     d = {
       ...d,
       cards: [...d.cards, due('old', 't', NOW - 5 * DAY, 2.5), due('hard', 't', NOW - DAY, 1.3), due('leech', 't', NOW - 2 * DAY, 2.5, 5), { ...fresh('gap', 't', 99, 'gap'), srs: { ...due('x', 't', NOW - DAY).srs } }],
@@ -143,7 +185,8 @@ describe('review options', () => {
   });
 
   it('sanitizes values', () => {
-    expect(sanitizeOptions({ newPerDay: -3, intervalPercent: 1000, newOrder: 'nope', types: ['basic', 'x', 'basic'] })).toEqual({ newPerDay: 0, intervalPercent: 300, types: ['basic'] });
+    expect(sanitizeOptions({ newPerDay: '–', reviewsPerDay: -5 })).toEqual({ newPerDay: -1, reviewsPerDay: -1 });
+    expect(sanitizeOptions({ newPerDay: -3, intervalPercent: 1000, newOrder: 'nope', types: ['basic', 'x', 'basic'] })).toEqual({ newPerDay: -1, intervalPercent: 300, types: ['basic'] });
   });
 });
 
@@ -169,8 +212,9 @@ describe('daily limits for today only', () => {
   it('work on All sets and supersets, and 0 reviews today = no limit', async () => {
     const { setTodayLimits } = await import('../src/lib/studyOptions');
     let { d, uni } = sample();
-    d = setTodayLimits(d, 'root', { newPerDay: 25 }, NOW);
-    expect(studyQueue(d, '', NOW)).toHaveLength(25);
+    d = setTodayLimits(d, 'root', { newPerDay: 3 }, NOW);
+    expect(studyQueue(d, '', NOW)).toHaveLength(9);
+    expect(studyQueue(d, '', NOW + DAY)).toHaveLength(30);
     d = setTodayLimits(d, `g:${uni}`, { newPerDay: 4 }, NOW);
     expect(studyQueue(d, `g:${uni}`, NOW)).toHaveLength(4);
     let e = { ...d, cards: [due('r1', 'a1', NOW - DAY), due('r2', 'a1', NOW - DAY), due('r3', 'a1', NOW - DAY)] };

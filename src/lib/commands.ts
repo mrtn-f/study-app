@@ -987,7 +987,7 @@ export const ACTIONS: Action[] = [
     title: 'Flashcard review options',
     hint: 'New cards per day, order, card types, timing — for all sets',
     icon: 'sliders',
-    keywords: 'settings new cards per day limit reviews order random shuffle reverse direction back front types leech interval steps anki deck options fsrs spread',
+    keywords: 'settings general default limit no limit 10 new cards per day limit reviews order random shuffle reverse direction back front types leech interval steps anki deck options fsrs spread',
     run: (c) => {
       c.nav.go('flashcards');
       openStudyOptions('root');

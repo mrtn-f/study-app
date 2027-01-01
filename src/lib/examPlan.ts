@@ -15,7 +15,7 @@ import { lastAttempt, openAttempt, quizDue } from './quizzes';
 import { lectureProject } from './projects';
 import { scoreOf } from './quizPage';
 import { isDue, isNew } from './srs';
-import { effectiveOptions, isLeech, studyQueue } from './studyOptions';
+import { effectiveOptions, generalLimit, isLeech, studyQueue } from './studyOptions';
 
 /** review scopes: 'x:<exam id>' = today's portion of an exam, 'l:<document id>' = the cards of a lecture, 'p:' = everything due
  *  today, without the new cards of study projects (their plan brings them, lecture by lecture) */
@@ -199,7 +199,7 @@ export function planQueue(d: Dataset, scope: string, now = Date.now()): Card[] {
   if (!l) return [];
   const cards = lectureCards(d, l).filter((c) => !c.off && (isNew(c) || !isLeech(c, effectiveOptions(d, c.deckId).leechLapses)));
   const fresh = cards.filter(isNew).sort((a, b) => a.createdAt - b.createdAt);
-  return [...cards.filter((c) => !isNew(c) && isDue(c, now)).sort((a, b) => a.srs.due - b.srs.due), ...(lectureProject(d, id)?.catchUp ? fresh : fresh.slice(0, effectiveOptions(d, 'root').newPerDay))];
+  return [...cards.filter((c) => !isNew(c) && isDue(c, now)).sort((a, b) => a.srs.due - b.srs.due), ...(lectureProject(d, id)?.catchUp ? fresh : fresh.slice(0, Math.min(fresh.length, generalLimit(d, 'newPerDay', now))))];
 }
 /** every card of a plan scope, for counts after a review */
 export function planCards(d: Dataset, scope: string): Card[] {
