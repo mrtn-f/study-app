@@ -492,18 +492,15 @@ export function QuickNoteHost() {
   const undoPill =
     undo &&
     createPortal(
-      <div key={undo.key} className="qn-undo-pill" role="status">
-        <span className="qn-undo-text">“{undo.title}” taken off the sidebar</span>
-        <button className="qn-undo" onClick={reattach} aria-label={`Undo: put “${undo.title}” back on the sidebar`}>
-          <span className="qn-undo-ico">
-            <Icon name="undo" size={13} stroke={2.2} />
-            <svg className="qn-ring drain" viewBox="0 0 32 32" aria-hidden="true">
-              <circle cx="16" cy="16" r="14" pathLength={1} />
-            </svg>
-          </span>
-          Undo
-        </button>
-      </div>,
+      <button key={undo.key} className="qn-undo-pill" onClick={reattach} title={`Put “${undo.title}” back on the sidebar`} aria-label={`Attach “${undo.title}” again`}>
+        <span className="qn-undo-ico">
+          <Icon name="undo" size={13} stroke={2.2} />
+          <svg className="qn-ring drain" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="14" pathLength={1} />
+          </svg>
+        </span>
+        Attach again
+      </button>,
       document.body,
     );
 
