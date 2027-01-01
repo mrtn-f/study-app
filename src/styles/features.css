@@ -1349,3 +1349,47 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .so-limit-menu button.hi { background: var(--btn-bg); }
 .so-limit-menu button.on { font-weight: 600; }
 .so-limit-menu .muted { font-size: 12px; margin-left: 4px; }
+
+/* ---------------------------------------------------------------- Review options window (one look for every row) */
+.so-modal { width: min(620px, 100%); max-height: min(860px, calc(100vh - 32px)); display: flex; flex-direction: column; padding: 22px 22px 16px; }
+.so-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 10px; margin-bottom: 14px; }
+.so-head h2 { margin: 2px 0 0; }
+.so-head .eyebrow { margin: 0; }
+.so-path { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; }
+.so-sep { margin: 0 6px; opacity: 0.6; }
+.so-link { color: var(--muted); }
+.so-link:hover { color: var(--text); text-decoration: none; }
+.so-today { margin: 4px 0 0; padding: 0 10px; height: 28px; display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; background: var(--btn-bg); font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.so-today b { color: var(--text); font-weight: 600; }
+.so-body { overflow-y: auto; margin: 0 -6px; padding: 0 6px; display: flex; flex-direction: column; gap: 12px; }
+.so-group { border-radius: 14px; background: color-mix(in srgb, var(--btn-bg) 55%, transparent); padding: 4px 14px; }
+.so-group > header, .so-fold { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+.so-group h3 { margin: 0; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.so-fold { width: 100%; padding: 0; color: var(--muted); }
+.so-fold h3 { flex: 1; text-align: left; }
+.so-fold svg { transition: transform 0.18s; }
+.so-fold.open svg { transform: rotate(90deg); }
+.so-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 46px; padding: 7px 0; border-top: 1px solid var(--line); }
+.so-row.so-wide { display: block; }
+.so-label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13.5px; font-weight: 500; color: var(--text); cursor: default; }
+.so-tag { font-size: 11px; font-weight: 500; color: var(--muted); padding: 1px 7px; border-radius: 6px; background: var(--btn-bg); }
+.so-tag-link { font-size: 12px; }
+.so-ctl { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.so-reset, .so-reset-gap { width: 24px; height: 24px; flex: none; }
+.so-scope button { height: 26px; padding: 0 11px; font-size: 12px; }
+.so-multi { flex-wrap: wrap; justify-content: flex-end; max-width: 340px; }
+.so-field { display: inline-flex; align-items: center; gap: 6px; }
+.so-field input, .so-menu-btn { width: 84px; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--btn-bg); color: var(--text); font: inherit; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; outline: none; -moz-appearance: textfield; }
+.so-field input:focus, .so-menu-btn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.so-field input::placeholder { color: var(--muted); opacity: 0.6; }
+.so-menu-btn { width: auto; min-width: 130px; display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.so-menu-btn.ghosted { color: var(--muted); }
+.so-unit { width: 34px; font-size: 12px; color: var(--muted); }
+.so-note { margin: 0; padding: 8px 0 10px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.so-test { margin: 0 0 8px; }
+.so-acts { margin-top: 14px; }
+.so-acts .btn svg { margin-right: 2px; }
+.seg-pick.so-multi { background: none; padding: 0; gap: 4px; }
+.seg-pick.so-multi button { box-shadow: inset 0 0 0 1px var(--line); }
+.seg-pick.so-multi button.on { background: var(--panel-solid); box-shadow: 0 1px 3px #0003; }
+.seg-pick.so-multi button.on.inh { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }

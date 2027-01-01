@@ -20,7 +20,7 @@ import { DEFAULT_GAP_MODES, GAP_MODES } from './cardFormat';
 import { fsrsDays, logOf } from './fsrs';
 import { dueLabel, schedule, spreadDays, type Grade, isDue, isNew } from './srs';
 import { aboutNow, studyDay, studyDayStart } from './ids';
-import { decksInScope, groupPath } from './supersets';
+import { decksInScope, groupPath, subtreeGroupIds } from './supersets';
 
 export type { StudyOptions };
 export type StudyKey = keyof StudyOptions;
@@ -329,9 +329,10 @@ type LimitNode = { id: OptionsOwner; kids: LimitNode[]; deck?: string };
  * A superset with a limit has the higher say over everything inside: below the total of its sets it picks the next
  * card from a random set that still has room under its own limit (sets that run out leave the rest to the others);
  * above that total it takes every set's share and then random sets give more than their limit until the superset's
- * limit is met or nothing is left. A superset without a limit gives what its sets give.
+ * limit is met or nothing is left. A superset without a limit gives what its sets give. `caps` = the supersets whose
+ * limits count (the one opened and those inside it); the others give what their sets give.
  */
-export function shareLimits(d: Dataset, decks: Deck[], key: LimitKey, pools: Map<string, Card[]>, used: Map<string, number>, now = Date.now()): Map<string, number> {
+export function shareLimits(d: Dataset, decks: Deck[], key: LimitKey, pools: Map<string, Card[]>, used: Map<string, number>, now = Date.now(), caps: Set<string> | 'all' = 'all'): Map<string, number> {
   const day = dayOf(now);
   // the tree of supersets over these sets
   const root: LimitNode = { id: 'root', kids: [] };
@@ -364,7 +365,7 @@ export function shareLimits(d: Dataset, decks: Deck[], key: LimitKey, pools: Map
     const a = n.kids.reduce((s, k) => s + avail.get(k)!, 0);
     const u = n.kids.reduce((s, k) => s + usedOf.get(k)!, 0);
     const sum = n.kids.reduce((s, k) => s + natural.get(k)!, 0);
-    const lim = n.id === 'root' ? undefined : limitFor(d, n.id, key, now);
+    const lim = n.id === 'root' || (caps !== 'all' && !caps.has(n.id.slice(2))) ? undefined : limitFor(d, n.id, key, now);
     avail.set(n, a);
     usedOf.set(n, u);
     natural.set(n, lim === undefined ? sum : Math.min(a, Math.max(0, lim - u)));
@@ -430,10 +431,10 @@ function cardsByDeck(cards: Card[]): Map<string, Card[]> {
 }
 
 type Shared = { pools: Record<LimitKey, Map<string, Card[]>>; take: Record<LimitKey, Map<string, number>> };
-/** the last answer for the active library: the same for every active set and superset asked about at the same moment */
-const lastShare = new WeakMap<Dataset, Shared & { now: number }>();
-/** what each of these sets could give today, and how many of it it gives */
-function shareOut(d: Dataset, universe: Deck[], now: number): Shared {
+/** the last answers per scope, kept for the dataset and moment they were worked out for (Home and the Cards page ask many times) */
+const lastShare = new WeakMap<Dataset, { now: number; byScope: Map<string, Shared> }>();
+/** what each of these sets could give today, and how many of it it gives; `caps` = the supersets whose limits count */
+function shareOut(d: Dataset, universe: Deck[], now: number, caps: Set<string> | 'all'): Shared {
   const t0 = studyDayStart(now);
   const day = dayOf(now);
 
@@ -468,8 +469,8 @@ function shareOut(d: Dataset, universe: Deck[], now: number): Shared {
     pools.reviewsPerDay.set(deck.id, due.sort((x, y) => x.srs.due - y.srs.due));
   }
   const take: Record<LimitKey, Map<string, number>> = {
-    newPerDay: shareLimits(d, universe, 'newPerDay', pools.newPerDay, used.newPerDay, now),
-    reviewsPerDay: shareLimits(d, universe, 'reviewsPerDay', pools.reviewsPerDay, used.reviewsPerDay, now),
+    newPerDay: shareLimits(d, universe, 'newPerDay', pools.newPerDay, used.newPerDay, now, caps),
+    reviewsPerDay: shareLimits(d, universe, 'reviewsPerDay', pools.reviewsPerDay, used.reviewsPerDay, now, caps),
   };
 
   return { pools, take };
@@ -482,12 +483,15 @@ function shareOut(d: Dataset, universe: Deck[], now: number): Shared {
 export function studyQueue(d: Dataset, scope: string, now = aboutNow()): Card[] {
   const decks = decksInScope(d, scope);
   if (!decks.length) return [];
-  // supersets above the scope cap it too, so the whole active library is shared out and the scope's part is taken
-  const inScope = new Set(decks.map((k) => k.id));
-  let shared = decks.every((k) => !k.inactive) ? lastShare.get(d) : undefined;
-  if (!shared || shared.now !== now) {
-    shared = { now, ...shareOut(d, d.decks.filter((k) => inScope.has(k.id) || !k.inactive), now) };
-    if (decks.every((k) => !k.inactive)) lastShare.set(d, shared);
+  // only what was opened is shared out: a set alone uses its own limit, a superset samples its sets (with its own
+  // limit and those inside it), supersets above the one opened don't count; Review all / the selection: every superset
+  let cache = lastShare.get(d);
+  if (!cache || cache.now !== now) lastShare.set(d, (cache = { now, byScope: new Map() }));
+  let shared = cache.byScope.get(scope);
+  if (!shared) {
+    const caps: Set<string> | 'all' = !scope || scope === 'sel' ? 'all' : scope.startsWith('g:') ? subtreeGroupIds(d, scope.slice(2)) : new Set<string>();
+    shared = shareOut(d, decks, now, caps);
+    cache.byScope.set(scope, shared);
   }
   const { pools, take } = shared;
   const deckOrder = new Map(decks.map((k, i) => [k.id, i]));
@@ -577,7 +581,7 @@ export function optionsSummary(d: Dataset, owner: OptionsOwner): string {
   if (own.speak) bits.push({ button: 'read aloud on request', front: 'front read aloud', back: 'back read aloud', both: 'read aloud', off: 'never read aloud' }[own.speak]);
   if (own.speakLang && own.speakLang !== 'auto') bits.push(`spoken as ${own.speakLang}`);
   if (own.pinyin && own.pinyin !== 'off') bits.push(own.pinyin === 'always' ? 'pinyin' : 'pinyin with the answer');
-  if (own.method) bits.push(own.method === 'fsrs' ? 'newer schedule (FSRS)' : 'present schedule');
+  if (own.method) bits.push(own.method === 'fsrs' ? 'newer schedule (FSRS)' : 'classic schedule');
   const sched = (['againMinutes', 'hardMinutes', 'graduatingDays', 'easyDays', 'maxDays', 'intervalPercent', 'spread', 'keepPercent', 'leechLapses', 'newMix'] as StudyKey[]).filter(
     (k) => own[k] !== undefined,
   ).length;

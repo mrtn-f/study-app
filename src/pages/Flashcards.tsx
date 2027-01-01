@@ -246,7 +246,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   ];
   const moreItems: (MenuItem | false)[] = [
     picked.length > 0 && { label: 'Clear the selection', icon: 'x', run: () => setPicked([]) },
-    { label: 'Review options', icon: 'sliders', run: () => openStudyOptions(openId ? `g:${openId}` : 'root') },
+    { label: 'Review options', icon: 'sliders', run: () => openStudyOptions('root') },
     data.decks.length > 0 && { label: 'Export', icon: 'download', run: () => openCardExport(openId ? decksInGroup(data, openId).map((k) => k.id) : undefined) },
     { label: 'Card format', icon: 'book', run: () => nav.openWorkshop({ panel: 'guide' }) },
   ];

@@ -48,7 +48,7 @@ import { langName, pickVoice, readable, sideWords, SPEECH_LANGS, useVoices } fro
 import { pickFiles } from '../lib/notebook';
 import { ankiLayouts } from './AnkiLayout';
 import { confirmDialog } from './Confirm';
-import { LimitField } from './LimitField';
+import { LimitField, MenuField, NumField, limitText } from './LimitField';
 
 const EVENT = 'mystudy:study-options';
 let handoff: OptionsOwner = 'root';
@@ -74,7 +74,6 @@ export function StudyOptionsHost() {
 
 const TYPE_LABEL: Record<CardType, string> = { basic: 'Question', mc: 'Multiple choice', gap: 'Gaps', tf: 'True / false' };
 
-type Choice<V extends string> = { v: V; label: string };
 
 function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; onOwner: (o: OptionsOwner) => void; onClose: () => void }) {
   const { data, update } = useStore();
@@ -103,387 +102,329 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
   const aside = setAside(data, scope).length;
   const freshToday = queue.filter(isNew).length;
 
-  /** where an inherited value comes from */
+  /** where an inherited value comes from (tooltip on the row) */
   const fromLabel = (key: StudyKey) => {
-    // daily limits: a set falls back on the general limit, a superset without one doesn't cap
-    if (key === 'newPerDay' || key === 'reviewsPerDay') return isRoot ? '' : owner.startsWith('g:') ? 'no cap' : 'general';
+    if (key === 'newPerDay' || key === 'reviewsPerDay') return isRoot ? '' : isGroup ? 'No limit of its own: its sets bring theirs' : 'The general limit';
     const r = resolveOption(data, owner, key);
     if (r.from === owner) return '';
-    return r.from ? `from ${ownerTitle(data, r.from)}` : 'default';
+    return r.from ? `From ${ownerTitle(data, r.from)}` : 'Default';
   };
-  const reset = (key: StudyKey) =>
-    own[key] !== undefined && !(isRoot && key === 'newPerDay' && own.newPerDay === STUDY_DEFAULTS.newPerDay) ? (
-      <button className="so-reset" title={isRoot ? 'Back to the default' : 'Inherit again'} aria-label="Reset" onClick={() => set({ [key]: undefined })}>
+  const isGroup = owner.startsWith('g:');
+  /** a level's own value, removable with the ↺ beside it */
+  const mineOf = (key: StudyKey) => own[key] !== undefined && !(isRoot && key === 'newPerDay' && own.newPerDay === STUDY_DEFAULTS.newPerDay);
+  const reset = (key: StudyKey, onReset = () => set({ [key]: undefined })) =>
+    mineOf(key) ? (
+      <button className="so-reset" title={isRoot ? 'Back to the default' : 'Use the inherited value'} aria-label="Reset" onClick={onReset}>
         <Icon name="undo" size={13} />
       </button>
-    ) : null;
+    ) : (
+      <span className="so-reset-gap" />
+    );
 
   // sets / supersets below that set options themselves (only for supersets and All sets)
   const below = belowWithOptions(data, owner);
 
-  const row = (key: StudyKey, title: string, desc: ReactNode, control: ReactNode) => (
-    <div className="set-row so-row" key={key}>
-      <div>
-        <b>
-          {title}
-          {own[key] === undefined && fromLabel(key) && <span className="so-from">{fromLabel(key)}</span>}
-        </b>
-        <p className="muted">{desc}</p>
-      </div>
-      <span className="so-ctl">
-        {reset(key)}
-        {control}
-      </span>
-    </div>
-  );
-
-  const num = (key: StudyKey, opts: { min: number; max: number; unit?: string; empty?: string }) => {
-    const r = resolveOption(data, owner, key);
-    const mine = own[key] as number | undefined;
+  /** one row: label left (hint + where an inherited value comes from as a tooltip), control right */
+  const row = (key: StudyKey, title: string, hint: string, control: ReactNode, extra?: ReactNode) => {
+    const from = own[key] === undefined ? fromLabel(key) : '';
     return (
-      <span className="so-num">
-        <input
-          type="number"
-          min={opts.min}
-          max={opts.max}
-          value={mine ?? ''}
-          placeholder={opts.empty ?? String(r.value)}
-          onChange={(e) => set({ [key]: e.target.value === '' ? undefined : Number(e.target.value) })}
-          aria-label={key}
-        />
-        {opts.unit && <span className="muted">{opts.unit}</span>}
-      </span>
+      <div className="so-row" key={key}>
+        <span className="so-label" title={[hint, from].filter(Boolean).join(' · ')}>
+          {title}
+          {extra}
+        </span>
+        <span className="so-ctl">
+          {reset(key)}
+          {control}
+        </span>
+      </div>
     );
   };
 
-  const seg = <V extends string>(key: StudyKey, choices: Choice<V>[]) => {
+  const num = (key: StudyKey, choices: number[], unit?: string, optionLabel?: (v: number) => string) => (
+    <NumField
+      value={own[key] as number | undefined}
+      ghost={(() => {
+        const v = resolveOption(data, owner, key).value as number;
+        return optionLabel ? optionLabel(v) : String(v);
+      })()}
+      label={String(key)}
+      choices={choices}
+      unit={unit}
+      optionLabel={optionLabel}
+      text={(v) => (v === undefined ? '' : optionLabel ? optionLabel(v) : String(v))}
+      parse={(t) => (t.trim() === '' ? undefined : /^\d{1,5}$/.test(t.trim()) ? Number(t.trim()) : optionLabel && t.trim().toLowerCase() === optionLabel(0).toLowerCase() ? 0 : null)}
+      onChange={(v) => set({ [key]: v })}
+    />
+  );
+
+  const seg = <V extends string | boolean>(key: StudyKey, choices: { v: V; label: string }[]) => {
     const r = resolveOption(data, owner, key);
     const mine = own[key] !== undefined;
     return (
-      <div className="seg-pick" role="radiogroup" aria-label={key}>
+      <div className="seg-pick" role="radiogroup" aria-label={String(key)}>
         {choices.map((c) => (
-          <button
-            key={c.v}
-            role="radio"
-            aria-checked={r.value === c.v}
-            className={r.value === c.v ? (mine ? 'on' : 'on inh') : ''}
-            onClick={() => set({ [key]: c.v })}
-          >
+          <button key={String(c.v)} role="radio" aria-checked={r.value === c.v} className={r.value === c.v ? (mine ? 'on' : 'on inh') : ''} onClick={() => set({ [key]: c.v })}>
             {c.label}
           </button>
         ))}
       </div>
     );
   };
-
-  /** a daily limit: every set has the general one unless it sets its own; a superset with one decides over its sets */
-  const isGroup = owner.startsWith('g:');
-  const limitWord = (key: LimitKey, v: number | undefined) => (v === undefined || !Number.isFinite(v) || isNoLimit(key, v) ? 'no limit' : `${v} a day`);
-  const limitDesc = (key: LimitKey, what: string) => {
-    if (isRoot) return `Every set without a limit of its own gets this many ${what} a day; changing it changes all of them. – = no limit.`;
-    const cap = parents.find((o) => o !== 'root' && limitFor(data, o, key) !== undefined);
-    const capNote = cap ? ` ${ownerTitle(data, cap)} allows ${limitWord(key, limitFor(data, cap, key))} and has the higher say.` : '';
-    if (isGroup)
-      return `Empty = no cap: every set inside brings its own limit. With a number this superset decides: below its sets’ total it takes ${what} from random sets within their limits, above it random sets give more than their own limit.${capNote}`;
-    return `Empty = the general limit (${limitWord(key, generalLimit(data, key))}). A number here is this set’s own. – = no limit.${capNote}`;
+  /** several at once, same look as the single choices */
+  const multi = <V extends string>(key: StudyKey, choices: { v: V; label: string; hint?: string }[], min = 0) => {
+    const cur = resolveOption(data, owner, key).value as V[];
+    const mine = own[key] !== undefined;
+    return (
+      <div className="seg-pick so-multi" role="group" aria-label={String(key)}>
+        {choices.map((c) => {
+          const on = cur.includes(c.v);
+          return (
+            <button
+              key={c.v}
+              aria-pressed={on}
+              title={c.hint}
+              className={on ? (mine ? 'on' : 'on inh') : ''}
+              onClick={() => {
+                const next = on ? cur.filter((x) => x !== c.v) : [...cur, c.v];
+                if (next.length >= min) set({ [key]: next });
+              }}
+            >
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
+    );
   };
-  /** the faint number an empty field shows */
+
+  /* daily limits: every set has the general one unless it sets its own; a superset with one decides over its sets */
+  const limitWord = (key: LimitKey, v: number | undefined) => (v === undefined || !Number.isFinite(v) || isNoLimit(key, v) ? 'no limit' : `${v}`);
+  /** the faint number an empty field shows: a set's general limit, a superset's what its sets add up to */
   const ghost = (key: LimitKey) => {
-    const v = isGroup ? Infinity : generalLimit(data, key);
+    const v = isGroup ? groupTotal(data, owner.slice(2), key) : generalLimit(data, key);
     return Number.isFinite(v) ? String(v) : '–';
   };
-
-  // "Only today": today's own limits replace the usual ones until midnight
   const today = todayLimits(data, owner);
-  const usualText = (key: LimitKey) => {
-    const v = own[key];
-    if (v !== undefined) return `the usual ${limitWord(key, v)}`;
-    return isGroup ? 'no cap' : `the general ${limitWord(key, generalLimit(data, key))}`;
-  };
-  const limitRow = (key: LimitKey, title: string, what: string) => {
-    if (limitScope === 'general') {
-      const t = today[key];
-      const note = t !== undefined ? ` Today only: ${limitWord(key, t)}.` : '';
-      return row(
-        key,
-        title,
-        limitDesc(key, what) + note,
-        <LimitField limit={key} value={own[key] as number | undefined} ghost={ghost(key)} label={title} onChange={(v) => set({ [key]: v })} />,
-      );
-    }
+  const todaySet = today.newPerDay !== undefined || today.reviewsPerDay !== undefined;
+  const limitHint = (key: LimitKey) =>
+    isRoot
+      ? 'The default for every set and its starting value; sets with their own number keep it. – = no limit.'
+      : isGroup
+        ? 'Empty = what its sets add up to. A number here decides over every set inside. – = no limit.'
+        : `Empty = the general limit (${limitWord(key, generalLimit(data, key))}). – = no limit.`;
+  const limitRow = (key: LimitKey, title: string) => {
+    if (limitScope === 'general')
+      return row(key, title, limitHint(key), <LimitField limit={key} value={own[key] as number | undefined} ghost={ghost(key)} label={title} onChange={(v) => set({ [key]: v })} />, today[key] !== undefined && <span className="so-tag">today {limitWord(key, today[key])}</span>);
     const mine = today[key];
+    const usual = own[key] !== undefined ? limitText(key, own[key] as number) || '–' : ghost(key);
     return (
-      <div className="set-row so-row" key={key}>
-        <div>
-          <b>
-            {title}
-            <span className="so-from">{mine === undefined ? 'as usual' : 'today only'}</span>
-          </b>
-          <p className="muted">Only for today. From tomorrow: {usualText(key)} again. Empty = as usual, – = no limit.</p>
-        </div>
+      <div className="so-row" key={key}>
+        <span className="so-label" title="Only for today; tomorrow the usual limit again">
+          {title}
+          <span className="so-tag">today</span>
+        </span>
         <span className="so-ctl">
-          {mine !== undefined && (
+          {mine !== undefined ? (
             <button className="so-reset" title="Back to the usual limit" aria-label="Reset" onClick={() => update((d) => setTodayLimits(d, owner, { [key]: undefined }))}>
               <Icon name="undo" size={13} />
             </button>
+          ) : (
+            <span className="so-reset-gap" />
           )}
-          <LimitField limit={key} value={mine} ghost={own[key] !== undefined ? (isNoLimit(key, own[key] as number) ? '–' : String(own[key])) : ghost(key)} label={`${title} today`} onChange={(v) => update((d) => setTodayLimits(d, owner, { [key]: v }))} />
+          <LimitField limit={key} value={mine} ghost={usual} label={`${title} today`} onChange={(v) => update((d) => setTodayLimits(d, owner, { [key]: v }))} />
         </span>
       </div>
     );
   };
-  const todaySet = today.newPerDay !== undefined || today.reviewsPerDay !== undefined;
 
   // the languages these cards are read in, and those without a voice here
   const lang = resolveOption(data, owner, 'speakLang').value;
-  const scopeDecks = isRoot ? null : new Set(owner.startsWith('g:') ? decksInGroup(data, owner.slice(2)).map((k) => k.id) : [owner]);
+  const scopeDecks = isRoot ? null : new Set(isGroup ? decksInGroup(data, owner.slice(2)).map((k) => k.id) : [owner]);
   const langs =
     lang !== 'auto'
       ? [lang]
       : [...new Set(data.cards.filter((c) => !scopeDecks || scopeDecks.has(c.deckId)).flatMap((c) => (['front', 'back'] as const).flatMap((s) => readable(sideWords(c, s))?.lang ?? [])))];
   const silent = resolveOption(data, owner, 'speak').value === 'off' ? [] : langs.filter((l) => !pickVoice(voices, l));
 
-  const types = resolveOption(data, owner, 'types');
-  const typesMine = own.types !== undefined;
-  const typeOn = new Set(types.value);
-  const toggleType = (t: CardType) => {
-    const next = typeOn.has(t) ? types.value.filter((x) => x !== t) : [...types.value, t];
-    if (next.length) set({ types: next });
-  };
-
-  const sched = {
-    againMinutes: own.againMinutes,
-    hardMinutes: own.hardMinutes,
-    graduatingDays: own.graduatingDays,
-    easyDays: own.easyDays,
-    maxDays: own.maxDays,
-    intervalPercent: own.intervalPercent,
-    spread: own.spread,
-    method: own.method,
-    keepPercent: own.keepPercent,
-  };
-  const ownCount = Object.keys(own).filter((k) => !(isRoot && k === 'newPerDay')).length;
+  const timingKeys: StudyKey[] = ['method', 'keepPercent', 'spread', 'againMinutes', 'hardMinutes', 'graduatingDays', 'easyDays', 'intervalPercent', 'maxDays'];
+  const ownCount = Object.keys(own).filter((k) => !(isRoot && k === 'newPerDay' && own.newPerDay === STUDY_DEFAULTS.newPerDay)).length + (todaySet ? 1 : 0);
   const fsrs = resolveOption(data, owner, 'method').value === 'fsrs';
-  const spread = resolveOption(data, owner, 'spread').value;
   /** a new card in this set, for the line under Timing */
   const sample = { c: { id: 'sample', deckId: 'sample', srs: newSrs() } as Card, d: { ...data, decks: [{ id: 'sample', study: effectiveOptions(data, owner) } as Deck], cards: [] } };
+  const resetAll = async () => {
+    const ok = await confirmDialog({
+      title: isRoot ? 'Reset to the defaults?' : `Reset “${ownerTitle(data, owner)}” to default?`,
+      body: isRoot ? 'All sets go back to the built-in options (10 new cards a day, no review limit, …). Sets and supersets with options of their own keep them.' : `Its own options go, and it uses ${parents.length > 1 ? `those of ${ownerTitle(data, parents[0])}` : 'the general options'} again.`,
+      ok: 'Reset',
+    });
+    if (ok) update((d) => resetOptions(d, owner));
+  };
+  const section = (title: string, rows: ReactNode, extra?: ReactNode) => (
+    <section className="so-group">
+      <header>
+        <h3>{title}</h3>
+        {extra}
+      </header>
+      {rows}
+    </section>
+  );
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal so-modal" role="dialog" aria-label="Review options">
         <div className="so-head">
           <div>
-            <p className="eyebrow">REVIEW OPTIONS</p>
-            <h2>{ownerTitle(data, owner)}</h2>
+            <p className="eyebrow">{isRoot ? 'REVIEW OPTIONS · DEFAULT FOR EVERY SET' : 'REVIEW OPTIONS'}</p>
+            <h2>{isRoot ? 'All sets' : ownerTitle(data, owner)}</h2>
             {!isRoot && (
-              <p className="so-path muted">
-                Inherits from{' '}
-                {parents.map((o, i) => (
-                  <span key={o}>
-                    {i > 0 && ' › '}
-                    <button className="so-link" onClick={() => onOwner(o)}>
-                      {ownerTitle(data, o)}
-                    </button>
-                  </span>
-                ))}
+              <p className="so-path">
+                {parents
+                  .slice()
+                  .reverse()
+                  .map((o, i) => (
+                    <span key={o}>
+                      {i > 0 && <span className="so-sep">›</span>}
+                      <button className="so-link" onClick={() => onOwner(o)}>
+                        {ownerTitle(data, o)}
+                      </button>
+                    </span>
+                  ))}
               </p>
             )}
-            {isRoot && <p className="so-path muted">Every set uses these unless it or its superset sets its own. Daily limits: each set gets them unless it sets its own.</p>}
           </div>
+          <span className="so-today" title="Cards to study today with these options">
+            <b>{queue.length}</b> today{freshToday ? ` · ${freshToday} new` : ''}
+          </span>
           <button className="icon-btn" aria-label="Close" onClick={onClose}>
             <Icon name="x" size={16} />
           </button>
         </div>
-        <p className="so-today">
-          <Icon name="cards" size={14} /> Today: <b>{queue.length}</b> to study{freshToday ? ` · ${freshToday} new` : ''}
-        </p>
 
-        <div className="so-sec-row">
-          <h3 className="so-sec">Daily limits</h3>
-          <div className="seg-pick so-scope" role="radiogroup" aria-label="Change limits for">
-            <button role="radio" aria-checked={limitScope === 'general'} className={limitScope === 'general' ? 'on' : ''} onClick={() => setLimitScope('general')}>
-              General
-            </button>
-            <button role="radio" aria-checked={limitScope === 'today'} className={limitScope === 'today' ? 'on' : ''} onClick={() => setLimitScope('today')}>
-              Only today{todaySet ? ' •' : ''}
-            </button>
-          </div>
-        </div>
-        {limitRow('newPerDay', 'New cards per day', 'never-seen cards')}
-        {limitRow('reviewsPerDay', 'Reviews per day', 'due reviews')}
-
-        <h3 className="so-sec">Order</h3>
-        {row(
-          'newOrder',
-          'New cards',
-          'In the order they were added, or shuffled (a new shuffle each day).',
-          seg('newOrder', [
-            { v: 'added', label: 'As added' },
-            { v: 'random', label: 'Random' },
-          ]),
-        )}
-        {row(
-          'reviewOrder',
-          'Reviews',
-          'Oldest due first, shuffled, the hardest cards first (lowest ease), or one set after the other.',
-          seg('reviewOrder', [
-            { v: 'due', label: 'Due' },
-            { v: 'random', label: 'Random' },
-            { v: 'hardest', label: 'Hardest' },
-            { v: 'set', label: 'By set' },
-          ]),
-        )}
-        {row(
-          'newMix',
-          'New cards come',
-          'After the reviews, before them, or spread between them.',
-          seg('newMix', [
-            { v: 'after', label: 'After' },
-            { v: 'before', label: 'Before' },
-            { v: 'mixed', label: 'Mixed' },
-          ]),
-        )}
-
-        <h3 className="so-sec">Cards</h3>
-        {row(
-          'direction',
-          'Ask question cards',
-          'Show the front and ask for the back, the other way round, or either side (picked per card each day). Other card types are always asked as written.',
-          seg('direction', [
-            { v: 'front', label: 'Front → back' },
-            { v: 'back', label: 'Back → front' },
-            { v: 'both', label: 'Both' },
-          ]),
-        )}
-        <div className="set-row so-row">
-          <div>
-            <b>
-              Card types{!typesMine && <span className="so-from">{fromLabel('types')}</span>}
-            </b>
-            <p className="muted">Only these types are studied; the others wait.</p>
-          </div>
-          <span className="so-ctl">
-            {reset('types')}
-            <span className="so-chips">
-              {(['basic', 'mc', 'gap', 'tf'] as CardType[]).map((t) => (
-                <button key={t} className={`so-chip ${typeOn.has(t) ? 'on' : ''} ${typesMine ? '' : 'inh'}`} aria-pressed={typeOn.has(t)} onClick={() => toggleType(t)}>
-                  {TYPE_LABEL[t]}
-                </button>
-              ))}
-            </span>
-          </span>
-        </div>
-        {row(
-          'gapModes',
-          'Gap texts accept',
-          'These differences don’t count as mistakes. Other accepted answers are written on the card itself.',
-          <span className="so-chips">
-            {GAP_MODES.map((m) => {
-              const modes = resolveOption(data, owner, 'gapModes').value;
-              const on = modes.includes(m.id);
-              return (
-                <button key={m.id} className={`so-chip ${on ? 'on' : ''} ${own.gapModes ? '' : 'inh'}`} aria-pressed={on} title={m.hint} onClick={() => set({ gapModes: on ? modes.filter((x) => x !== m.id) : [...modes, m.id] })}>
-                  {m.label}
-                </button>
-              );
-            })}
-          </span>,
-        )}
-        {row(
-          'leechLapses',
-          'Set aside hard cards',
-          <>
-            A card forgotten this many times is left out of reviews until you bring it back. 0 = never.
-            {aside > 0 && (
-              <button className="so-link so-aside" onClick={() => openSetAside(isRoot ? '' : owner)}>
-                Show {aside === 1 ? 'the card' : `the ${aside} cards`} set aside
+        <div className="so-body">
+          {section(
+            'Daily limits',
+            <>
+              {limitRow('newPerDay', 'New cards')}
+              {limitRow('reviewsPerDay', 'Reviews')}
+            </>,
+            <div className="seg-pick so-scope" role="radiogroup" aria-label="Change limits for">
+              <button role="radio" aria-checked={limitScope === 'general'} className={limitScope === 'general' ? 'on' : ''} onClick={() => setLimitScope('general')}>
+                Every day
               </button>
-            )}
-          </>,
-          num('leechLapses', { min: 0, max: 99, unit: 'lapses' }),
-        )}
+              <button role="radio" aria-checked={limitScope === 'today'} className={limitScope === 'today' ? 'on' : ''} onClick={() => setLimitScope('today')}>
+                Only today{todaySet ? ' •' : ''}
+              </button>
+            </div>,
+          )}
 
-        <h3 className="so-sec">Read aloud</h3>
-        {row(
-          'speak',
-          'Read cards aloud',
-          <>
-            The device’s own voices (button or S).
-            {silent.length > 0 && (
-              <span className="so-voice">
-                No {silent.map(langName).join(' or ')} voice on this device. Get one in System Settings → Accessibility → Spoken Content.
-              </span>
-            )}
-          </>,
-          seg('speak', [
-            { v: 'button', label: 'Button' },
-            { v: 'front', label: 'Front' },
-            { v: 'back', label: 'Back' },
-            { v: 'both', label: 'Both' },
-            { v: 'off', label: 'Off' },
-          ]),
-        )}
-        {row(
-          'speakLang',
-          'Language',
-          'Automatic goes by the writing. Choose one for a set in Latin letters.',
-          <select className="so-lang" aria-label="speakLang" value={lang} onChange={(e) => set({ speakLang: e.target.value })}>
-            <option value="auto">Automatic</option>
-            {SPEECH_LANGS.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>,
-        )}
-        {row(
-          'pinyin',
-          'Pinyin',
-          'Above Chinese characters.',
-          seg('pinyin', [
-            { v: 'off', label: 'Never' },
-            { v: 'answer', label: 'With the answer' },
-            { v: 'always', label: 'Always' },
-          ]),
-        )}
+          {section(
+            'Order',
+            <>
+              {row('newOrder', 'New cards', 'As added, or a new shuffle each day', seg('newOrder', [
+                { v: 'added', label: 'As added' },
+                { v: 'random', label: 'Random' },
+              ]))}
+              {row('reviewOrder', 'Reviews', 'Oldest due first, shuffled, lowest ease first, or one set after the other', seg('reviewOrder', [
+                { v: 'due', label: 'Due' },
+                { v: 'random', label: 'Random' },
+                { v: 'hardest', label: 'Hardest' },
+                { v: 'set', label: 'By set' },
+              ]))}
+              {row('newMix', 'New cards come', 'After the reviews, before them, or spread between them', seg('newMix', [
+                { v: 'after', label: 'After' },
+                { v: 'before', label: 'Before' },
+                { v: 'mixed', label: 'Mixed' },
+              ]))}
+            </>,
+          )}
 
-        <button className={`so-more ${advanced ? 'open' : ''}`} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
-          <Icon name="chevronRight" size={14} /> Timing{Object.values(sched).some((v) => v !== undefined) ? ' · changed' : ''}
-        </button>
-        {advanced && (
-          <div ref={(el) => { if (el && openTiming) { openTiming = false; el.scrollIntoView({ block: 'start' }); } }}>
-            <MethodRow owner={owner} row={row} seg={seg('method', [
-              { v: 'classic', label: 'Present' },
-              { v: 'fsrs', label: 'Newer (FSRS)' },
-            ])} />
-            {fsrs && row('keepPercent', 'Remember', 'A card comes back when the chance that you still know it has fallen to this. Higher means more reviews.', num('keepPercent', { min: 70, max: 97, unit: '%' }))}
-            {row(
-              'spread',
-              'Spread cards learned together',
-              'Moves each card’s day by a few percent, so a set learned in one go doesn’t come back all at once.',
-              <button role="switch" aria-checked={spread} aria-label="Spread cards learned together" className={`switch ${spread ? 'on' : ''}`} onClick={() => set({ spread: !spread })} />,
-            )}
-            {row('againMinutes', '“Again” brings a card back after', 'Minutes, within the same session.', num('againMinutes', { min: 1, max: 1440, unit: 'min' }))}
-            {row('hardMinutes', '“Hard” on a new card', 'Minutes until it comes back.', num('hardMinutes', { min: 1, max: 1440, unit: 'min' }))}
-            {!fsrs && row('graduatingDays', '“Good” on a new card', 'Days until it is due again.', num('graduatingDays', { min: 1, max: 365, unit: 'days' }))}
-            {!fsrs && row('easyDays', '“Easy” on a new card', 'Days until it is due again.', num('easyDays', { min: 1, max: 365, unit: 'days' }))}
-            {!fsrs && row('intervalPercent', 'Interval strength', 'Every interval is multiplied by this. Below 100 % you see cards more often (before an exam), above less often.', num('intervalPercent', { min: 50, max: 300, unit: '%' }))}
-            {row('maxDays', 'Longest interval', 'No card waits longer than this.', num('maxDays', { min: 1, max: 36500, unit: 'days' }))}
-            <p className="so-preview muted">
-              A new card now: {(['Again', 'Hard', 'Good', 'Easy'] as const).map((w, i) => `${w} ${cardLabel(sample.d, sample.c, (i + 1) as Grade)}`).join(' · ')}
-            </p>
-          </div>
-        )}
+          {section(
+            'Cards',
+            <>
+              {row('direction', 'Question cards', 'Which side is asked; Both picks per card each day', seg('direction', [
+                { v: 'front', label: 'Front → back' },
+                { v: 'back', label: 'Back → front' },
+                { v: 'both', label: 'Both' },
+              ]))}
+              {row('types', 'Card types', 'Only these are studied', multi('types', (['basic', 'mc', 'gap', 'tf'] as CardType[]).map((t) => ({ v: t, label: TYPE_LABEL[t] })), 1))}
+              {row('gapModes', 'Gaps accept', 'Differences that don’t count as mistakes', multi('gapModes', GAP_MODES.map((m) => ({ v: m.id, label: m.label, hint: m.hint }))))}
+              {row(
+                'leechLapses',
+                'Set aside after',
+                'A card forgotten this many times leaves the reviews until you bring it back',
+                num('leechLapses', [0, 4, 6, 8, 12], 'lapses', (v) => (v === 0 ? 'Never' : String(v))),
+                aside > 0 && (
+                  <button className="so-link so-tag-link" onClick={() => openSetAside(isRoot ? '' : owner)}>
+                    {aside} set aside
+                  </button>
+                ),
+              )}
+            </>,
+          )}
 
-        {isRoot && (
-          <>
-            <h3 className="so-sec">Card look</h3>
-            <HighlightSettings />
-            <AudioSettings />
-          </>
-        )}
+          {section(
+            'Read aloud',
+            <>
+              {row('speak', 'Read aloud', 'With the device’s voices (button or S)', seg('speak', [
+                { v: 'button', label: 'Button' },
+                { v: 'front', label: 'Front' },
+                { v: 'back', label: 'Back' },
+                { v: 'both', label: 'Both' },
+                { v: 'off', label: 'Off' },
+              ]))}
+              {row(
+                'speakLang',
+                'Language',
+                'Automatic goes by the writing',
+                <MenuField value={lang} inherited={own.speakLang === undefined} label="Language" opts={[{ v: 'auto', label: 'Automatic' }, ...SPEECH_LANGS.map((l) => ({ v: l.id, label: l.name }))]} onChange={(v) => set({ speakLang: v })} />,
+              )}
+              {row('pinyin', 'Pinyin', 'Above Chinese characters', seg('pinyin', [
+                { v: 'off', label: 'Never' },
+                { v: 'answer', label: 'With answer' },
+                { v: 'always', label: 'Always' },
+              ]))}
+              {silent.length > 0 && <p className="so-note">No {silent.map(langName).join(' or ')} voice on this device: System Settings → Accessibility → Spoken Content.</p>}
+            </>,
+          )}
+
+          <section className="so-group">
+            <button className={`so-fold ${advanced ? 'open' : ''}`} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
+              <h3>Timing</h3>
+              {timingKeys.some((k) => own[k] !== undefined) && <span className="so-tag">changed</span>}
+              <Icon name="chevronRight" size={14} />
+            </button>
+            {advanced && (
+              <div ref={(el) => { if (el && openTiming) { openTiming = false; el.scrollIntoView({ block: 'start' }); } }}>
+                <MethodRow owner={owner} row={row} seg={seg('method', [
+                  { v: 'classic', label: 'Classic' },
+                  { v: 'fsrs', label: 'Newer (FSRS)' },
+                ])} />
+                {fsrs && row('keepPercent', 'Remember', 'A card comes back when the chance you still know it falls to this', num('keepPercent', [80, 85, 90, 95], '%'))}
+                {row('spread', 'Spread cards', 'Moves each due day a little so cards learned together don’t return together', seg('spread', [
+                  { v: true, label: 'On' },
+                  { v: false, label: 'Off' },
+                ]))}
+                {row('againMinutes', '“Again” back after', 'Within the same session', num('againMinutes', [1, 5, 10, 15, 30], 'min'))}
+                {row('hardMinutes', '“Hard” on a new card', 'Back after', num('hardMinutes', [5, 8, 10, 15, 30], 'min'))}
+                {!fsrs && row('graduatingDays', '“Good” on a new card', 'Due again after', num('graduatingDays', [1, 2, 3], 'days'))}
+                {!fsrs && row('easyDays', '“Easy” on a new card', 'Due again after', num('easyDays', [3, 4, 5, 7], 'days'))}
+                {!fsrs && row('intervalPercent', 'Interval strength', 'Below 100 % more often (before an exam), above less often', num('intervalPercent', [80, 90, 100, 110, 125, 150], '%'))}
+                {row('maxDays', 'Longest interval', 'No card waits longer', num('maxDays', [180, 365, 730, 1825, 3650], 'days'))}
+                <p className="so-note">
+                  A new card now: {(['Again', 'Hard', 'Good', 'Easy'] as const).map((w, i) => `${w} ${cardLabel(sample.d, sample.c, (i + 1) as Grade)}`).join(' · ')}
+                </p>
+              </div>
+            )}
+          </section>
+
+          {isRoot && section('Card look', <CardLookRows />)}
+        </div>
 
         <div className="modal-acts so-acts">
+          <button className="btn ghost small" disabled={ownCount === 0} onClick={() => void resetAll()}>
+            <Icon name="undo" size={13} /> Reset to default
+          </button>
           {below.length > 0 && (
             <button
               className="btn ghost small"
@@ -491,18 +432,13 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
               onClick={async () => {
                 const ok = await confirmDialog({
                   title: `Use these options everywhere inside?`,
-                  body: `${below.length} ${below.length === 1 ? 'set or superset' : 'sets and supersets'} inside ${isRoot ? 'your library' : `“${ownerTitle(data, owner)}”`} set${below.length === 1 ? 's' : ''} options of ${below.length === 1 ? 'its' : 'their'} own. They will inherit everything from here instead.`,
+                  body: `${below.length} ${below.length === 1 ? 'set or superset' : 'sets and supersets'} inside ${isRoot ? 'your library' : `“${ownerTitle(data, owner)}”`} set${below.length === 1 ? 's' : ''} options of ${below.length === 1 ? 'its' : 'their'} own. They will use these instead.`,
                   ok: 'Use these everywhere',
                 });
                 if (ok) update((d) => below.reduce((acc, o) => resetOptions(acc, o), d));
               }}
             >
-              Override {below.length} inside
-            </button>
-          )}
-          {ownCount > 0 && (
-            <button className="btn ghost small" onClick={() => update((d) => resetOptions(d, owner))}>
-              {isRoot ? 'Back to defaults' : `Inherit everything`}
+              Apply to {below.length} inside
             </button>
           )}
           <span className="so-spacer" />
@@ -515,8 +451,64 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
   );
 }
 
+/** what a superset without its own limit gives: its sets' limits (and inner supersets' own) added up */
+function groupTotal(d: Dataset, gid: string, key: LimitKey): number {
+  let sum = 0;
+  for (const k of d.decks) if (k.groupId === gid && !k.inactive) sum += limitFor(d, k.id, key) ?? 0;
+  for (const g of d.deckGroups) if (g.parentId === gid) sum += limitFor(d, `g:${g.id}`, key) ?? groupTotal(d, g.id, key);
+  return sum;
+}
+
+/** highlights and audio, only under All sets (per device) */
+function CardLookRows() {
+  const { ui, setUi } = useUi();
+  const { style, stretch, speed } = useHighlightPrefs();
+  const line = (title: string, hint: string, control: ReactNode) => (
+    <div className="so-row">
+      <span className="so-label" title={hint}>
+        {title}
+      </span>
+      <span className="so-ctl">
+        <span className="so-reset-gap" />
+        {control}
+      </span>
+    </div>
+  );
+  const pick = <V extends string>(value: V, set: (v: V) => void, choices: { v: V; label: string }[]) => (
+    <div className="seg-pick" role="radiogroup">
+      {choices.map((c) => (
+        <button key={c.v} role="radio" aria-checked={value === c.v} className={value === c.v ? 'on' : ''} onClick={() => set(c.v)}>
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      {line('Highlights', 'Marker draws them in the first time; Reveal lets a cursor read through and light them', pick(style, (v) => setUi('cards.hlStyle', v), [
+        { v: 'marker', label: 'Marker' },
+        { v: 'reveal', label: 'Reveal' },
+      ]))}
+      {style === 'reveal' && (
+        <>
+          {line('Stretch letters', 'The letter under the cursor springs up', pick(stretch ? 'on' : 'off', (v) => setUi('cards.hlStretch', v === 'on' ? '1' : '0'), [
+            { v: 'on', label: 'On' },
+            { v: 'off', label: 'Off' },
+          ]))}
+          {line('Cursor speed', `${speed} letters a second`, <input className="set-range" type="range" min={15} max={180} step={5} value={speed} onChange={(e) => setUi('cards.hlSpeed', e.target.value)} aria-label="Cursor speed" />)}
+          <div className="so-row so-wide">
+            <HighlightPreview key={`${stretch}-${speed}`} />
+          </div>
+        </>
+      )}
+      {line('Audio', audioModeText(audioMode(ui)), <AudioModePick />)}
+      {line('Sounds of older Anki imports', AUDIO_RESTORE_TEXT, <AudioRestoreButton />)}
+    </>
+  );
+}
+
 /** which schedule, with the test on the user's own ratings before a switch */
-function MethodRow({ owner, row, seg }: { owner: OptionsOwner; row: (k: StudyKey, t: string, d: ReactNode, c: ReactNode) => ReactNode; seg: ReactNode }) {
+function MethodRow({ owner, row, seg }: { owner: OptionsOwner; row: (k: StudyKey, t: string, hint: string, c: ReactNode) => ReactNode; seg: ReactNode }) {
   const { data } = useStore();
   const test = useMemo(() => compareSchedules(data, (id) => effectiveOptions(data, id)), [data]);
   const max = Math.max(test.nowOff, test.fsrsOff, 1);
@@ -528,7 +520,7 @@ function MethodRow({ owner, row, seg }: { owner: OptionsOwner; row: (k: StudyKey
           <div className="so-off">
             {(
               [
-                ['Present', test.nowOff],
+                ['Classic', test.nowOff],
                 ['Newer', test.fsrsOff],
               ] as const
             ).map(([name, off]) => (
@@ -538,7 +530,7 @@ function MethodRow({ owner, row, seg }: { owner: OptionsOwner; row: (k: StudyKey
                 <b>{off.toFixed(1)}</b>
               </div>
             ))}
-            <small>How far each schedule’s expectation was from your real answers, in points of 100. Shorter is better.</small>
+            <small>How far each was from your real answers. Shorter is better.</small>
           </div>
         )}
         <p>{testText(test)}</p>

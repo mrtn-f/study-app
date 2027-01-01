@@ -84,9 +84,17 @@ describe('review options', () => {
     const q = count(studyQueue(d, `g:${alg}`, NOW));
     expect(q.a1 + q.a2).toBe(6);
     expect(q.a1).toBeLessThanOrEqual(6);
-    // the same cards whichever level is opened (and the same again: the sample holds for the day)
-    expect(count(studyQueue(d, 'a1', NOW)).a1 ?? 0).toBe(q.a1 ?? 0);
+    // the same sample again (it holds for the day), and Review all samples the same way
+    expect(count(studyQueue(d, `g:${alg}`, NOW))).toEqual(q);
     expect(count(studyQueue(d, '', NOW))).toEqual({ ...q, t: 10 });
+    // a set opened on its own uses only its own limit; after the superset's review it has what's left of it
+    expect(studyQueue(d, 'a1', NOW)).toHaveLength(10);
+    const done = learn(d, studyQueue(d, `g:${alg}`, NOW).map((c) => c.id));
+    expect(studyQueue(done, `g:${alg}`, NOW)).toHaveLength(0);
+    expect(studyQueue(done, 'a1', NOW)).toHaveLength(10 - (q.a1 ?? 0));
+    expect(studyQueue(done, 'a2', NOW)).toHaveLength(10 - (q.a2 ?? 0));
+    // supersets above the one opened don't cap it
+    expect(studyQueue(setOptions(d, `g:${uni}`, { newPerDay: 2 }), `g:${alg}`, NOW)).toHaveLength(6);
     // a set that runs out leaves the rest to the others
     const e = { ...d, cards: d.cards.filter((c) => c.deckId !== 'a1' || c.id === 'a1-0') };
     expect(count(studyQueue(e, `g:${alg}`, NOW))).toEqual({ a1: 1, a2: 5 });
