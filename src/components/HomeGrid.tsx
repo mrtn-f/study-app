@@ -10,7 +10,7 @@ import { useStore } from '../store';
 import { HOMES, type HomeStyle } from '../lib/home';
 import {
   activeProfile, addWidget, colsFor, dropProfile, dropWidget, fitted, freeName, GAP, GROUPS, layoutOf, LOOKS, MAX_PROFILES, moveWidget, NAME_LENGTH, newProfile, newWidget, pickProfile, place, PROFILE, PRESETS, presetLayout, profilesOf, refit,
-  resizeWidget, ROW, rowsOf, saveProfile, setLayout, sizesFor, TYPES, WIDGETS, type Cols, type Profile, type Widget, type WidgetGroup, type WidgetType,
+  leastOf, resizeWidget, ROW, rowsOf, saveProfile, setLayout, sizesFor, TYPES, WIDGETS, type Cols, type Profile, type Widget, type WidgetGroup, type WidgetType,
 } from '../lib/homeGrid';
 import { homeBus } from '../lib/homeBus';
 import { uid } from '../lib/ids';
@@ -270,7 +270,11 @@ export function HomeGrid({ profile, now, cal, preview, edit }: { profile: Profil
       const floor = page.querySelector('.hm-tray')?.getBoundingClientRect().top ?? view.bottom;
       let box = r0;
       if (mode === 'size') {
-        box = { ...r0, width: Math.max(60, r0.width + at.x - from.clientX), height: Math.max(ROW, r0.height + at.y - from.clientY + page.scrollTop - scroll0) };
+        // the box stops under the mouse where the widget can't get smaller or wider
+        const [mw, mh] = leastOf(w.t, cols);
+        const least = rect({ ...w, w: mw, h: mh });
+        const most = rect({ ...w, w: cols - w.x });
+        box = { ...r0, width: Math.min(most.width, Math.max(least.width, r0.width + at.x - from.clientX)), height: Math.max(least.height, r0.height + at.y - from.clientY + page.scrollTop - scroll0) };
         result = resizeWidget(all, w.id, Math.min(cols - w.x, Math.round((box.width + GAP) / (colW + GAP))), Math.round((box.height + GAP) / (ROW + GAP)), cols);
       } else {
         box = { ...r0, left: at.x - g.left - grip.x, top: at.y - g.top - grip.y };

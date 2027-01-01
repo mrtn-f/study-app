@@ -189,7 +189,7 @@ async function plan() {
   check("today's plan in two columns", (await columns()) === 2, String(await columns()));
   await w.focus();
   for (let i = 0; i < 14; i++) await page.keyboard.press('Shift+ArrowUp');
-  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
   await still(page);
   await page.locator('.hm-tray').getByRole('button', { name: 'Done' }).click();
   await still(page);
@@ -203,6 +203,21 @@ async function plan() {
   check('its steps scroll, the heading stays', (await w.locator('.pj-body').evaluate((e) => e.scrollTop)) > 20 && (await head()) === top);
   check('no button is cut off', !(await page.evaluate(cut)).length, await page.evaluate(cut));
   await shot(page, 'mac-plan-two-columns');
+  await press(page, 'Customize');
+  const grip = await w.locator('.hw-size').boundingBox();
+  const grid = await page.locator('.hg').evaluate((e) => e.clientWidth);
+  await page.mouse.move(grip.x + 18, grip.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 30, grip.y + 10, { steps: 12 });
+  await still(page);
+  const held = (await w.boundingBox()).width;
+  await page.mouse.up();
+  await still(page);
+  const now = (await w.boundingBox()).width;
+  check("today's plan can be dragged down to a sixth of the width, and the box stops there", now < grid / 6 + 2 && Math.abs(held - now) < 2, [held, now, grid]);
+  check('so narrow its tasks stand below each other, nothing sticks out', (await columns()) === 1 && (await w.locator('.hw-in').evaluate((e) => e.scrollWidth <= e.clientWidth + 1)));
+  await shot(page, 'mac-plan-narrow');
+  await page.locator('.hm-tray').getByRole('button', { name: 'Done' }).click();
 
   await page.locator('.tm-row button').first().click();
   await page.waitForSelector('.pg-back');

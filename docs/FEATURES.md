@@ -93,7 +93,8 @@ Home has no Import button (drop files anywhere, or the Library's Import).
 - **Nothing moves between the modes** (Marten's rule): a widget is drawn the same while arranging (`inert`), the frame, ⋯ and the corner lie outside its box (`.hw-in`), never in its flow. `scripts/check-home.mjs` compares every
   element of every widget in both modes on three screen sizes. Nor does it from a fixed page to its widgets: full-width widgets take the page's own styles (`.hw.wide` is no container), `fitted` gives them the heights
   the parts have on the page (`data-part`), and the fixed pages' steps are multiples of a row (a course's line = 2 rows, previews = 38 n − 118 px). So don't restyle `.tm`, `.pj-card` or `.tm-due` for widgets; the same script checks it.
-- **Today's plan:** ⋯ → Columns (Auto / 1 / 2 / 3, kept in `opt`). The heading with its buttons stays, the steps or the week scroll below it (`.pj-body`).
+- **Smallest sizes:** most widgets go down to 2 of 12 columns (`min`); a drag at the corner stops there (and at the edge) instead of jumping back. Under 210 px lists show titles only.
+- **Today's plan:** ⋯ → Columns (Auto / 1 / 2 / 3, kept in `opt`). At most that many: fewer where they would get under 150 px. The heading with its buttons stays, the steps or the week scroll below it (`.pj-body`).
 - **Nothing cuts off a button's glow:** whatever scrolls in a box reaches over its padding to the edge (`--bx` / `--by`), and nothing else inside clips; the script checks every filled button.
 - **New widget:** an entry in `WIDGETS` (homeGrid.ts) and its body in `DRAW` (HomeWidgets.tsx). Each box is a container `hw` / `hm`, so its content follows the box, not the window. Lists show only whole rows (`Fit`).
 - iPad / iPhone: the menu bar / dock is hidden while arranging; with the iPad's bar at the top Customize stands in the free corner, because the bar lies over the header.

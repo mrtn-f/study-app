@@ -80,6 +80,7 @@ button.tm-line:hover .hm-t { text-decoration: underline; text-underline-offset: 
 .pj-card > header h2 { flex: 1 0 auto; white-space: nowrap !important; }
 .pj-start { min-width: 104px; min-height: 40px; justify-content: center; border-radius: 20px; font-size: 15px; }
 @container pj (max-width: 460px) { .pj-start { width: 100%; } }
+@container pj (max-width: 250px) { .hm .pj-card > header h2 { font-size: 20px; } .pj-min { display: none; } .pj-week > li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 .pj-all { align-self: flex-start; min-height: 36px; margin-top: 6px; font-size: 14px; color: var(--card-muted); text-decoration: underline; text-underline-offset: 3px; }
 .pj-all:hover { color: var(--card-ink); }
 .pj-week, .pj-week ul { margin: 0; padding: 0; list-style: none; }
