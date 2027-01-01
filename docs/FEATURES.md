@@ -741,8 +741,11 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   added / random, reviews oldest due first) from a random set that still has room under its own limit, sets that run out
   leave the rest to the others; above the total it takes every set's share and then random sets give more than their
   limit. A superset without a limit doesn't cap. Nested supersets work the same, the outer one decides. What was studied
-  today counts on every level; the sample is seeded per day, so a set opened alone gets the same cards as inside its
-  superset. The limit fields (`LimitField.tsx`) show the fallback as a ghost number, open a drop-down of typical values on
+  today counts on every level; the sample is seeded per day. The sampling only applies when that superset (or a superset
+  around it, or Review all) is reviewed: a set opened alone, and its count on the Cards page, use its own limit minus what it
+  studied today (also inside a superset review), and supersets above the one opened don't cap it. The Cards page ⋯ → Review options always opens All sets (the default every set starts with). The window is one look:
+  sections as soft cards, one row each (hint + where an inherited value comes from as a tooltip), segmented choices,
+  `NumField` / `MenuField` for numbers and lists, ↺ beside an own value, Reset to default at the bottom. The limit fields (`LimitField.tsx`) show the fallback as a ghost number (a superset: what its sets add up to), open a drop-down of typical values on
   click ("–" = no limit), take typed values and have no spin arrows; "Only today" uses the same field. `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
   `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
   `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.

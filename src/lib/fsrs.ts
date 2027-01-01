@@ -193,6 +193,6 @@ export function testText(t: ScheduleTest): string {
   if (t.better === 'few') return `Not enough of your own ratings yet to compare: ${t.answers} of ${ENOUGH_ANSWERS} answers on cards seen on an earlier day.`;
   const p = (v: number) => `${Math.round(v * 100)} %`;
   const by = (v: number) => `${v < 9.95 ? v.toFixed(1) : Math.round(v)} points`;
-  const end = { fsrs: 'The newer schedule knows your memory better.', now: 'The present schedule knows your memory better. Keep it.', same: 'Both are about equally close.' }[t.better];
-  return `Tested on ${t.answers.toLocaleString('en-US')} of your own answers. You remembered ${p(t.real)}. The present schedule expected ${p(t.now)} and was off by ${by(t.nowOff)}, the newer one expected ${p(t.fsrs)} and was off by ${by(t.fsrsOff)}. ${end}`;
+  const end = { fsrs: 'The newer schedule knows your memory better.', now: 'The classic schedule knows your memory better. Keep it.', same: 'Both are about equally close.' }[t.better];
+  return `Tested on ${t.answers.toLocaleString('en-US')} of your own answers. You remembered ${p(t.real)}. The classic schedule expected ${p(t.now)} and was off by ${by(t.nowOff)}, the newer one expected ${p(t.fsrs)} and was off by ${by(t.fsrsOff)}. ${end}`;
 }
