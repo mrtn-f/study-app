@@ -290,7 +290,8 @@ title instead of the id (`linksByTitle`), text exports the title.
   comment, link, remove.
 - **Workspace** (`item.excerpts` cards, `wsGroups`, `wsLinks`, `wsInk`; canvas 4000 × 6000, zoom 25–300 %): cards are excerpts
   (words or cut-out), notes (Markdown, $math$), pictures, audio / video, voice notes (`lib/recorder.ts`), web links (YouTube plays on
-  the card), Library documents. Added with +, paste, drop (files, text, a file from the navigator), double-click (double tap) on empty canvas = note (left empty it goes away again), right-click or a held finger = the + menu there. Dropping a card at
+  the card), Library documents. Added with +, paste, drop (files, text, a file from the navigator), double-click (double tap) on empty canvas = note (left empty it goes away again), right-click or a held finger = the + menu there. ⌘↵ while writing on a card saves and
+  unselects it (Esc only stops writing). Dropping a card at
   another's edge sticks them together as a group (title, fold, take apart); lasso, ⇧-click or a mouse frame pick several.
   Ink on a card moves with it. "Turn the workspace into a note" = `workspaceMarkdown`.
 - **Dark pages** (`Item.darkPages`, `lib/pdfDark.ts`; ⋯ menu → "Dark pages" or ⌘K "Dark PDF pages"): per document, synced, off by
@@ -319,6 +320,7 @@ title instead of the id (`linksByTitle`), text exports the title.
   highlight starts a link from it; the string hangs on the cursor until the next click (Esc lets it spring back, ⇧ keeps the tool in hand); let go on
   empty canvas = a new linked note; a pen line from the PDF to a card (or card to card) becomes a link. Tap a line: go to either end,
   name, colour, remove. An end out of sight sits at the edge as an arrow (tap = go there).
+  While a card is dragged its links are drawn twice: faded to its old place (`.lnk.ghost`) and to the card in the hand (`[data-solo]`).
 - **Squeeze** (view only, never saved): two fingers above each other pinched together, ⌥-drag, or the squeeze menu: only my
   annotations, only where a word stands, fold what I drag over. A place is one number g = (page − 1) + y; `rowsOf` cuts pages into slices.
   Tapping a crease opens it; jumping into a fold opens it; ⌘F opens all; "where you left off" pauses while folded.

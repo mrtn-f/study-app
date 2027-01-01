@@ -279,6 +279,7 @@
 .lnk .ln { stroke: var(--lc); stroke-width: 2.2; stroke-linecap: round; opacity: 0.85; }
 .lnk.on .ln, .lnk .hit:hover + .ln { stroke-width: 3.4; opacity: 1; }
 .lnk .end { fill: var(--lc); stroke: #fff; stroke-width: 1.4; }
+.lnk.ghost, .lnk-label.ghost { opacity: 0.4; }
 .lnk.thread .ln { stroke: color-mix(in srgb, var(--lc) 55%, #555); stroke-width: 1.4; stroke-dasharray: 2 5; }
 .lnk.thread .end { fill: color-mix(in srgb, var(--lc) 55%, #555); }
 /* a removed link is cut in the middle and springs back to both ends */
