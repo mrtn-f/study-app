@@ -671,8 +671,11 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
 - SRS: SM-2 variant in `src/lib/srs.ts` (`schedule(…, options)`). Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
   A flashcard day starts at **3 am** (`studyDay` in `lib/ids.ts`): cards counted in days are due from 3 am, daily limits and
-  "today only" reset then. Rating buttons show only once the card is turned. The pencil in the review header edits the
-  current card (`CardForm` from Workshop.tsx). iPhone / iPad: a tap below a basic card turns it.
+  "today only" reset then. Rating buttons show only once the card is turned. Pencil and ☰ sit at the card's bottom right; the pencil edits the
+  current card (`CardForm` from Workshop.tsx; the text boxes grow with their text, the preview shows both sides). ☰
+  (`CardMenu.tsx`): out of rotation (also ⇧@: `card.off`, kept in its set, never queued; back via the set's card menu or
+  ⌘K "Cards set aside and out of rotation"), next review (quick days or a date), skip, start over, move, duplicate,
+  delete. iPhone / iPad: a tap below a basic card turns it.
 - **Take back a rating** (`undo` in `components/Review.tsx`): “Undo “Again”” in the review's top line and at the end, ⌘Z, ⌘K. Goes back
   rating by rating through the session; the card gets its old schedule, the log entry goes, its answer is shown again. A rating given
   on another device since then stays. A habit already ticked in MyCalendar stays ticked.

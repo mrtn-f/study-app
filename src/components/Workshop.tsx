@@ -26,6 +26,8 @@ import { api, downloadText, type ClaudeStatus } from '../lib/api';
 import { DECK_COLORS } from '../lib/palette';
 import { pathLabel, setActive } from '../lib/supersets';
 import { CardView, Md } from './CardView';
+import { AutoArea } from './AutoArea';
+import { setCardsOff } from '../lib/cardActions';
 import { HiddenPicture } from './HiddenPicture';
 import { openHideParts } from './HideParts';
 import { deletePictureCard, hideLines, keepBoxIds } from '../lib/hideParts';
@@ -235,6 +237,7 @@ export function DeckEditor({
     const at = { x: e.clientX, y: e.clientY };
     show(at, [
       { label: 'Edit', icon: 'edit', run: () => setEditing(c.id) },
+      { label: c.off ? 'Put back in rotation' : 'Take out of rotation', icon: 'eye', run: () => update((d) => setCardsOff(d, [c.id], !c.off)) },
       !!c.source?.itemId && { label: 'Show in notes', icon: 'link', run: () => (aimQuote(c.source!), openSource(c.source!)) },
       others.length > 0 && { label: 'Move to…', icon: 'cards', run: () => show(at, others.slice(0, 14).map(({ k }) => ({ label: k.title, run: () => moveCard(c.id, k) }))) },
       { label: 'Delete', icon: 'trash', danger: true, run: () => void deleteCard(c) },
@@ -477,7 +480,10 @@ function CardTile({ card, draggable, onEdit, onMenu }: { card: Card; draggable: 
             <Md src={back ? answer || '_No answer written_' : card.type === 'gap' ? cardFace(card) : card.front} />
           )}
         </div>
-        <span className="tile-kind">{back ? 'Back' : TYPE_NAME[card.type]}</span>
+        <span className="tile-kind">
+          {back ? 'Back' : TYPE_NAME[card.type]}
+          {card.off && ' · out of rotation'}
+        </span>
       </div>
       <button className="icon-btn tile-edit" onClick={onEdit} aria-label="Edit card" title="Edit (double-click)">
         <Icon name="edit" size={15} />
@@ -507,7 +513,7 @@ function DeckMarkdownEditor({ deck, onDone }: { deck: Deck; onDone: () => void }
           const p = prev?.asks?.find((x) => x.q === a.q);
           return p ? { ...p, a: a.a } : a;
         });
-        return prev ? { ...c, id: prev.id, srs: prev.srs, seenAt: prev.seenAt, createdAt: prev.createdAt, asks } : c;
+        return prev ? { ...c, id: prev.id, srs: prev.srs, seenAt: prev.seenAt, off: prev.off, keptAt: prev.keptAt, createdAt: prev.createdAt, asks } : c;
       });
       return {
         ...d,
@@ -599,7 +605,7 @@ function PictureCardForm({ deck, card, onDone }: CardFormProps & { card: Card })
       <div className="cf-fields">
         <label>
           Question (may stay empty)
-          <textarea rows={2} value={front} onChange={(e) => setFront(e.target.value)} />
+          <AutoArea rows={2} value={front} onChange={(e) => setFront(e.target.value)} />
         </label>
         <button className="btn" onClick={() => (save(), openHideParts({ cardId: card.id }))}>
           <Icon name="image" size={14} /> Edit the boxes
@@ -607,7 +613,7 @@ function PictureCardForm({ deck, card, onDone }: CardFormProps & { card: Card })
         <More label="Explanation and hint" open={!!(card.explanation || card.hint)}>
           <label>
             Explanation, shown after answering
-            <textarea rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
+            <AutoArea rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
           </label>
           <label>
             Hint
@@ -624,7 +630,7 @@ function PictureCardForm({ deck, card, onDone }: CardFormProps & { card: Card })
         </div>
       </div>
       <div className="cf-preview">
-        <CardView key={JSON.stringify({ ...card, ...edited })} card={{ ...card, ...edited }} onAnswered={() => undefined} />
+        <CardView key={JSON.stringify({ ...card, ...edited })} card={{ ...card, ...edited }} showAnswer />
       </div>
     </div>
   );
@@ -675,6 +681,9 @@ function TextCardForm({ deck, card, onDone, onAdd }: CardFormProps) {
     createdAt: card?.createdAt ?? Date.now(),
     seenAt: card?.seenAt,
     asks: card?.asks,
+    keptAt: card?.keptAt,
+    off: card?.off,
+    tags: card?.tags,
   };
   const valid = front.trim() && (type !== 'mc' || draft.options!.some((o) => o.correct)) && (type !== 'gap' || /\{\{[^}]+\}\}/.test(front));
   const save = () => {
@@ -700,13 +709,13 @@ function TextCardForm({ deck, card, onDone, onAdd }: CardFormProps) {
         </div>
         <label>
           {type === 'gap' ? 'Text with {{gaps}}' : type === 'tf' ? 'Statement' : 'Question'}
-          <textarea rows={type === 'gap' ? 4 : 2} value={front} onChange={(e) => setFront(e.target.value)} placeholder={type === 'gap' ? 'The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ}}.' : 'Use ==highlight==, $math$ …'} />
+          <AutoArea rows={type === 'gap' ? 4 : 2} value={front} onChange={(e) => setFront(e.target.value)} placeholder={type === 'gap' ? 'The eigenvalues are the {{roots}} of the {{characteristic polynomial|χ}}.' : 'Use ==highlight==, $math$ …'} />
         </label>
         {type === 'gap' && <GapVariations front={front} onChange={setFront} deckId={deck.id} />}
         {type === 'basic' && (
           <label>
             Answer
-            <textarea rows={2} value={back} onChange={(e) => setBack(e.target.value)} placeholder="Mark the key words with ==…==" />
+            <AutoArea rows={2} value={back} onChange={(e) => setBack(e.target.value)} placeholder="Mark the key words with ==…==" />
           </label>
         )}
         {type === 'mc' && (
@@ -739,7 +748,7 @@ function TextCardForm({ deck, card, onDone, onAdd }: CardFormProps) {
         <More label="Explanation, hint and source" open={!!(card?.explanation || card?.hint || card?.source)}>
           <label>
             Explanation, shown after answering
-            <textarea rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
+            <AutoArea rows={2} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
           </label>
           <label>
             Hint
@@ -799,7 +808,7 @@ function TextCardForm({ deck, card, onDone, onAdd }: CardFormProps) {
         </div>
       </div>
       <div className="cf-preview">
-        {front.trim() ? <CardView key={JSON.stringify(draft)} card={draft} animate onAnswered={() => undefined} /> : <p className="muted">The card shows up here while you write.</p>}
+        {front.trim() ? <CardView key={JSON.stringify(draft)} card={draft} showAnswer /> : <p className="muted">The card shows up here while you write.</p>}
       </div>
     </div>
   );
