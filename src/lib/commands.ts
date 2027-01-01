@@ -200,6 +200,8 @@ export { pickFiles };
 
 /** ⌘K → the review on screen edits its current card (components/Review.tsx) */
 export const EDIT_CARD_EVENT = 'mystudy:edit-card';
+/** ⌘K → the review on screen takes its card out of rotation */
+export const CARD_OFF_EVENT = 'mystudy:card-off';
 /** ⌘K → the review on screen takes back the last rating */
 export const UNDO_RATING_EVENT = 'mystudy:undo-rating';
 
@@ -322,6 +324,7 @@ const frameRate = () =>
 
 export const ACTIONS: Action[] = [
   { id: 'review-edit-card', title: 'Edit the card in review', hint: 'While a flashcard review is open', icon: 'edit', keywords: 'flashcard edit current card fix typo', run: () => void window.dispatchEvent(new CustomEvent(EDIT_CARD_EVENT)) },
+  { id: 'review-card-off', title: 'Take the card out of rotation', hint: 'While a flashcard review is open: it stays in its set and is not asked again', icon: 'eye', keywords: 'suspend deactivate skip forever flashcard exclude', keys: '⇧@', run: () => void window.dispatchEvent(new CustomEvent(CARD_OFF_EVENT)) },
   { id: 'card-read-aloud', title: 'Read the card aloud', hint: 'While a card with a recognised language is open (S)', icon: 'sound', keywords: 'speak voice pronounce listen chinese spanish text to speech audio', run: () => void window.dispatchEvent(new Event(SPEAK_EVENT)) },
   { id: 'read-aloud-options', title: 'Read aloud and pinyin: options', hint: 'Which sides are spoken, the language, pinyin above Chinese', icon: 'sound', keywords: 'speak voice language pinyin chinese spanish review options', run: () => openStudyOptions('root') },
   { id: 'review-undo', title: 'Take back the last rating', hint: 'While a flashcard review is open: the card comes back as it was', icon: 'undo', keywords: 'undo wrong rating again hard good easy flashcard mistake', keys: '⌘Z', run: () => void window.dispatchEvent(new CustomEvent(UNDO_RATING_EVENT)) },
@@ -952,7 +955,7 @@ export const ACTIONS: Action[] = [
       c.nav.go('flashcards');
     },
   },
-  { id: 'cards-aside', title: 'Cards set aside', hint: 'Forgotten so often that they are left out of reviews: edit them or bring them back', icon: 'cards', keywords: 'leech slipping missed forgotten hard suspended bring back flashcards', run: () => openSetAside() },
+  { id: 'cards-aside', title: 'Cards set aside and out of rotation', hint: 'Forgotten so often that they are left out of reviews: edit them or bring them back', icon: 'cards', keywords: 'out of rotation deactivated put back leech slipping missed forgotten hard suspended bring back flashcards', run: () => openSetAside() },
   {
     id: 'schedule-test',
     title: 'Compare the review schedules',

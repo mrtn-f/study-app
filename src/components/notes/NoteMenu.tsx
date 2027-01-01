@@ -72,7 +72,7 @@ export function useNoteMenu(onOpen: (id: string) => void) {
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {sub?.kind === 'share' && <ShareMenu item={sub.n} at={sub.at} page={null} onClose={() => setSub(null)} />}
       {sub?.kind === 'move' && (
-        <Popover at={sub.at} onClose={() => setSub(null)} width={240}>
+        <Popover at={sub.at} onClose={() => setSub(null)} width={240} down>
           <p className="fp-k">{sub.n.folderId ? 'Change collection of' : 'Move'} “{sub.n.title}”{sub.n.folderId ? '' : ' to'}</p>
           <div className="fp-list">
             {sub.n.folderId && (

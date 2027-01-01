@@ -93,7 +93,7 @@ export function examPlan(d: Dataset, x: Exam, now = Date.now()): ExamPlan {
   const leech = new Map<string, number>();
   for (const l of [...lectures.filter((l) => l.read), ...lectures.filter((l) => !l.read)])
     for (const c of lectureCards(d, l.lecture).sort((a, b) => a.createdAt - b.createdAt)) {
-      if (seen.has(c.id)) continue;
+      if (c.off || seen.has(c.id)) continue;
       seen.add(c.id);
       if (!leech.has(c.deckId)) leech.set(c.deckId, effectiveOptions(d, c.deckId).leechLapses);
       if (!isNew(c) && isLeech(c, leech.get(c.deckId)!)) continue;
@@ -197,7 +197,7 @@ export function planQueue(d: Dataset, scope: string, now = Date.now()): Card[] {
   }
   const l = lectureOf(d, id);
   if (!l) return [];
-  const cards = lectureCards(d, l).filter((c) => isNew(c) || !isLeech(c, effectiveOptions(d, c.deckId).leechLapses));
+  const cards = lectureCards(d, l).filter((c) => !c.off && (isNew(c) || !isLeech(c, effectiveOptions(d, c.deckId).leechLapses)));
   const fresh = cards.filter(isNew).sort((a, b) => a.createdAt - b.createdAt);
   return [...cards.filter((c) => !isNew(c) && isDue(c, now)).sort((a, b) => a.srs.due - b.srs.due), ...(lectureProject(d, id)?.catchUp ? fresh : fresh.slice(0, effectiveOptions(d, 'root').newPerDay))];
 }

@@ -139,6 +139,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
 | SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/fsrs.ts` (newer schedule + test on own ratings), `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
+| Card options (☰ in a review, ⇧@ out of rotation, next review date) | `components/CardMenu.tsx`, `lib/cardActions.ts` (pure, also connector), `components/AutoArea.tsx` (growing text boxes) |
 | Highlight sweep | `components/HighlightSweep.tsx` |
 | Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
 | Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
