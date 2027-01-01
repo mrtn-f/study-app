@@ -198,8 +198,12 @@ empty sub-point goes up a level; saved indented by the marker's width. **To-do b
 to the next / previous box, Enter or Space ticks it, Esc / → goes back into its text; clicking a box focuses it.
 **Automatic corrections** (`src/lib/autocorrect.ts`, `ui['notes.autocorrect']`, on by default, ⌘K, Settings → Notes): `!=` ≠, `<=` ≤,
 `>=` ≥, `~=` ≈, `+-` ±, `->` →, `=>` ⇒, `<->` ↔, `<=>` ⇔, `<- ` ← after a space or at the start of a line, not in code; Esc right after
-(or ⌘Z) brings back what was typed. `Item.wide` = full
-width page (NoteEditor button, NoteView ↔, ⌘K "Full width page" via `toggleNoteWide` in editorBus).
+(or ⌘Z) brings back what was typed. **Enter at the end of a highlight**
+starts a plain line, ⇧Enter too (`plainAfterMark` in editorLists.ts, one undo step with the Enter via `amend` in editorHistory); a highlight split in its middle stays on both halves.
+**Text width** (`components/TextWidth.tsx` `useTextWidth`, `lib/textWidth.ts` pure): the ↔ button of a note or page opens a small menu: a slider
+(360 px … the window; the mark is the default, all the way right is full width), "Full width" and "Default". Kept per document and synced:
+`Item.width` (px of text, as `--text-w` / `--page-w`) and `Item.wide` (class `tw-wide`), stored once when the slider is let go. The default
+comes from the design (`--page-d` on `.ne`, 760 px in the Library). ⌘K "Text width…" and "Full width page" (`toggleNoteWide` in editorBus). Not in Split.
 Highlights: every change goes through `execCommand('insertHTML')` with a trailing zero-width space,
 because Chrome dissolves a lone inserted `<mark>` into a styled span; the same colour again removes it.
 Pictures: pasted image files, or HTML with `<img>` (`pastedHtmlToMarkdown` in `src/lib/clipboard.ts`: own `file:` sources
@@ -253,6 +257,16 @@ Backspace beside a video never deletes it. Exports show picture + link; Markdown
 **YouTube's error 153:** the page around the player must send a Referer. The Mac app (http://127.0.0.1) does; capacitor:// can't, so
 in the iOS app the frame loads `/api/player` of the sync backend, which passes the player's messages on (needs `npm run azure:deploy` once and
 a connected device; otherwise the block says so and offers "Open in YouTube"). No overlay on the player and ≥ 200 px high: YouTube's rules.
+
+**Embedded documents** (`lib/embed.ts` pure, `components/EmbedLayer.tsx`): a PDF, note, page, notebook or picture shown inside the text of a note or
+page: `![[id:ITEM#section|Title|size]]` alone on its line. `section` = a heading (only that part shows) or `p12` (the PDF starts there);
+`size` = height in px or `card` (small card, a click opens it); without one it is 420 px, a short note as low as its text. `![[Title#Heading]]` by hand works too. Add: Insert → Document, `/document`, ⌘K;
+`EmbedPop` searches the documents (last opened first) or imports a file from the device into the Library. Like video players they stand in a
+layer over the blocks (`.emb-layer`), never in the editor's DOM; `data-emb-on` on the text gives the blocks their height. PDFs draw only the
+pages near the visible part (with marks and handwriting), notes are live. Header: Card, Open (a PDF opens on the page in view), × (asks;
+the document stays); the grip at the bottom changes the height. What an embedded note embeds itself shows as title cards, so nothing recurses. Without the
+layer (flashcards, previews, print, web page export) the block is its title as a link. It counts for "Linked from". Markdown exports write the
+title instead of the id (`linksByTitle`), text exports the title.
 
 ## PDF annotation (LiquidText-style)
 
@@ -550,8 +564,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
   opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
 - A note is always editing (`NoteEditor.tsx`, no Split): format bar (H1–H3, B I U S, lists, to-do,
-  highlight) + **Insert** top right (big tiles: code, math, inline math, picture, free picture, drawing, table, to-do,
-  quote, divider, link). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
+  highlight) + **Insert** top right (menu: picture, video and document as large buttons (`INS_TOP`), then rows from most to least used: link, to-do, table, gallery, drawing,
+  divider, quote, free picture, code, math, inline math, diagram, line generator). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
   as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.

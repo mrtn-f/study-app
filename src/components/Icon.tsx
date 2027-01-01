@@ -21,6 +21,7 @@ const PATHS: Record<string, string> = {
   chevronRight: 'M9 5l7 7-7 7',
   chevronDown: 'M5 9l7 7 7-7',
   upload: 'M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4',
+  expand: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7',
   download: 'M12 4v12 M7 11l5 5 5-5 M4 20h16',
   print: 'M7 9V3h10v6 M7 17H4v-8h16v8h-3 M7 14h10v7H7z',
   star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.9z',

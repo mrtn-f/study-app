@@ -13,6 +13,7 @@ import { commentsMarkdown, commentsText } from './comments';
 import type { Dataset, Folder, Item } from '../types';
 import { binOf } from './bin';
 import { uid } from './ids';
+import { embedsAsLinks } from './embed';
 import { videosAsLinks } from './video';
 import { linksByTitle } from './links';
 
@@ -92,7 +93,7 @@ export function noteMarkdown(n: Item, o: Pick<ExportOptions, 'title' | 'images'>
 
 /** the note as plain text: no Markdown marks, no pictures */
 export function notePlainText(n: Item, o: Pick<ExportOptions, 'title'> = { title: true }): string {
-  const body = videosAsLinks(bodyOf(n))
+  const body = embedsAsLinks(videosAsLinks(bodyOf(n)))
     .replace(IMG_RE, '')
     .replace(/&nbsp;/g, '')
     .replace(/^(\s*)[-*+]\s+\[([ xX])\]\s+/gm, (_m, s: string, x: string) => `${s}${x.trim() ? '☑' : '☐'} `)

@@ -437,12 +437,14 @@ export function TextComments({
   const mini = !on || (beside && !room);
   const visible = (room > 0 || (beside && hostW >= 240)) && list.length > 0;
   // beside the "On this page" bars: move the column left, then the text, then narrow the column (fitBesideBars)
-  const wide = !!host?.closest('.note-view.wide, .ne-wide');
+  const wide = !!host?.closest('.tw-wide');
+  // the document's own text width (components/TextWidth.tsx)
+  const textW = parseFloat(host?.closest<HTMLElement>('.note-view, .ne')?.style.getPropertyValue('--text-w') ?? '') || 760;
   const slim = !!host?.closest('.note-view.narrow');
   // a Notes page counts its own padding, a narrow note has less beside it: how wide the text gets without its left edge moving
   const page = root?.closest('.ne-page');
-  const softMax = page ? (parseFloat(getComputedStyle(page).maxWidth) || 780) - 80 : slim ? 740 : 760;
-  const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : 760, canShrink: !mini, minText: beside ? 300 : undefined, like: mini && !beside ? room : undefined, softMax });
+  const softMax = page ? (parseFloat(getComputedStyle(page).maxWidth) || 780) - 80 : slim ? textW - 20 : textW;
+  const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : textW, canShrink: !mini, minText: beside ? 300 : undefined, like: mini && !beside ? room : undefined, softMax });
   // fitBesideBars counts with 40 px beside the text, a narrow note has 20
   const space = Math.max(0, fit.room + fit.pad) + (slim && (!mini || (!beside && !wide)) ? 20 : 0);
   // the room on the right: CSS variables on the scroller (React doesn't own them, so they stay)

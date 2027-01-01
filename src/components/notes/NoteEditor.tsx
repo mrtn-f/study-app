@@ -1,7 +1,7 @@
 /*
  * The Notes editor: always editing (no Split). A slim format bar for the everyday things
  * (headings, bold, italic, underline, strike, lists, to-dos, highlight), and an Insert button top right that opens big
- * tiles for the rest (code, math, inline math, picture in the text or free, drawing, table, quote, divider, link).
+ * menu for the rest (pictures, videos and documents on top, then by how often they are used).
  * Pictures can be pasted or dropped, resized with their corner, or set free and moved anywhere; the drawing lies on
  * top of the page. Everything saves as you type.
  */
@@ -20,6 +20,7 @@ import { useStore, useUi } from '../../store';
 import { RichEditor, type RichApi } from '../RichEditor';
 import { resolveWiki } from '../WindowManager';
 import { useNav } from '../../nav';
+import { useTextWidth } from '../TextWidth';
 import { Popover } from '../FolderPicker';
 import { Icon } from '../Icon';
 import { uid } from '../../lib/ids';
@@ -28,7 +29,7 @@ import { MOD } from '../Search';
 import { Glyph } from './glyphs';
 import { canvasBottom, INK_COLORS, NoteCanvas, type DrawTool } from './NoteCanvas';
 import { OverlayScroll } from './OverlayScroll';
-import { NOTE_WIDE_EVENT } from '../../lib/editorBus';
+
 import { PicButtons } from '../PictureMenu';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -76,6 +77,10 @@ export function jumpToTitle(e: React.KeyboardEvent, api: RichApi | null, title: 
   return true;
 }
 
+/** the page's own margins, left + right (.ne-page) */
+const PAGE_PAD = 72;
+/** Insert: how many of its entries are large buttons at the top */
+const INS_TOP = 3;
 let titleFocus = '';
 /** the next editor that shows this note puts the cursor into its title */
 export const focusTitle = (id: string) => void (titleFocus = id);
@@ -147,14 +152,18 @@ export function NoteEditor({
     [data.items],
   );
 
-  // ⌘K "Full width": the event comes from this note's editor
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el || variant !== 'page') return;
-    const on = () => update((d) => ({ ...d, items: d.items.map((i) => (i.id === itemRef.current.id ? { ...i, wide: !i.wide || undefined } : i)) }));
-    el.addEventListener(NOTE_WIDE_EVENT, on);
-    return () => el.removeEventListener(NOTE_WIDE_EVENT, on);
-  }, [variant, update]);
+  const tw = useTextWidth(
+    item,
+    rootRef,
+    () => {
+      const pane = scrollRef.current;
+      const st = pane && getComputedStyle(pane);
+      const d = pageRef.current ? parseFloat(getComputedStyle(pageRef.current).getPropertyValue('--page-d')) : 780;
+      return { max: pane && st ? pane.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) - PAGE_PAD : 708, base: d - PAGE_PAD };
+    },
+    PAGE_PAD,
+    variant === 'page' ? undefined : 'The side window has one width: open the note first',
+  );
 
   // which formats are on where the caret is
   useEffect(() => {
@@ -313,27 +322,29 @@ export function NoteEditor({
     patchItem((i) => ({ ...i, floats: [...(i.floats ?? []), f], updatedAt: Date.now() }));
   };
 
+  // the first INS_TOP are the large buttons; the rest from what is used most to what is used least
   const tiles: { id: string; label: string; glyph: string; hint?: string; run: () => void }[] = [
-    { id: 'code', label: 'Code block', glyph: 'code', hint: '```', run: () => api.current?.run('code') },
-    { id: 'math', label: 'Math block', glyph: 'math', hint: '$$', run: () => api.current?.run('mathb') },
-    { id: 'mermaid', label: 'Diagram', glyph: 'diagram', hint: 'Mermaid', run: () => api.current?.run('mermaid') },
-    { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
-    { id: 'img', label: 'Picture', glyph: 'image', hint: 'In the text', run: () => void pickImage().then((f) => f && inlineImage(f)) },
-    { id: 'gallery', label: 'Gallery', glyph: 'gallery', hint: 'Picture grid', run: () => api.current?.run('gallery') },
-    { id: 'video', label: 'Video', glyph: 'video', hint: 'YouTube, Vimeo, clip', run: () => api.current?.run('video') },
-    { id: 'float', label: 'Free picture', glyph: 'float', hint: 'Move it anywhere', run: () => void pickImage().then((f) => f && addFloat(f)) },
-    { id: 'draw', label: 'Drawing', glyph: 'draw', hint: 'Pen & marker', run: () => setDrawing(true) },
+    { id: 'img', label: 'Picture', glyph: 'image', run: () => void pickImage().then((f) => f && inlineImage(f)) },
+    { id: 'video', label: 'Video', glyph: 'video', run: () => api.current?.run('video') },
+    { id: 'embed', label: 'Document', glyph: 'pdf', run: () => api.current?.run('embed') },
+    { id: 'link', label: 'Link', glyph: 'link', hint: `${MOD}⇧K`, run: () => api.current?.run('page') },
+    { id: 'todo', label: 'To-do list', glyph: 'todo', hint: '[]', run: () => api.current?.run('todo') },
     {
       id: 'table',
       label: 'Table',
       glyph: 'table',
       run: () => api.current?.insertHtml('<table><tbody><tr><th>Column</th><th>Column</th></tr><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>'),
     },
-    { id: 'todo', label: 'To-do list', glyph: 'todo', hint: '[]', run: () => api.current?.run('todo') },
-    { id: 'quote', label: 'Quote', glyph: 'quote', hint: '>', run: () => api.current?.block('blockquote') },
+    { id: 'gallery', label: 'Gallery', glyph: 'gallery', run: () => api.current?.run('gallery') },
+    { id: 'draw', label: 'Drawing', glyph: 'draw', hint: 'Pen & marker', run: () => setDrawing(true) },
     { id: 'hr', label: 'Divider', glyph: 'divider', hint: '---', run: () => api.current?.run('hr') },
+    { id: 'quote', label: 'Quote', glyph: 'quote', hint: '>', run: () => api.current?.block('blockquote') },
+    { id: 'float', label: 'Free picture', glyph: 'float', hint: 'Move it anywhere', run: () => void pickImage().then((f) => f && addFloat(f)) },
+    { id: 'code', label: 'Code block', glyph: 'code', hint: '```', run: () => api.current?.run('code') },
+    { id: 'math', label: 'Math block', glyph: 'math', hint: '$$', run: () => api.current?.run('mathb') },
+    { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
+    { id: 'mermaid', label: 'Diagram', glyph: 'diagram', hint: 'Mermaid', run: () => api.current?.run('mermaid') },
     { id: 'linegen', label: 'Line generator', glyph: 'linegen', hint: '↵ adds lines', run: () => api.current?.run('linegen') },
-    { id: 'link', label: 'Link', glyph: 'link', hint: `${MOD}⇧K`, run: () => api.current?.run('page') },
   ];
 
   const keep = (e: React.MouseEvent) => e.preventDefault();
@@ -354,7 +365,8 @@ export function NoteEditor({
   const minH = canvasBottom(floats, sketch) + (drawing ? 320 : 60);
 
   return (
-    <div ref={rootRef} data-find-root data-ask-item={comments ? item.id : undefined} data-pic-item={item.id} className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${item.wide && variant === 'page' ? 'ne-wide' : ''}`}>
+    <div ref={rootRef} data-find-root data-ask-item={comments ? item.id : undefined} data-pic-item={item.id} className={`ne ne-v-${variant} ${drawing ? 'drawing' : ''} ${tw.className}`} style={tw.style}>
+      {tw.menu}
       <div className="ne-bar">
         {drawing ? (
           <div className="ne-fmt ne-draw" role="toolbar" aria-label="Drawing">
@@ -404,8 +416,8 @@ export function NoteEditor({
                 {
                   id: 'wide',
                   node: (
-                    <button className={`nfb ne-widebtn ${item.wide ? 'on' : ''}`} onMouseDown={keep} onClick={() => set({ wide: !item.wide || undefined })} title={item.wide ? 'Centred page' : 'Full width'} aria-label="Full width" aria-pressed={!!item.wide}>
-                      <WideGlyph wide={!!item.wide} />
+                    <button className={`nfb ne-widebtn ${tw.changed ? 'on' : ''}`} {...tw.button}>
+                      <WideGlyph wide={tw.wide} />
                     </button>
                   ),
                 },
@@ -489,22 +501,25 @@ export function NoteEditor({
       {comments && sideOpen && <CommentSidebar item={item} />}
       </div>
       {insert && (
-        <Popover at={insert} onClose={() => setInsert(null)} width={372} sheet="Insert">
-          <p className="fp-k">Insert</p>
-          <div className="nt-grid" onMouseDown={keep}>
-            {tiles.map((t) => (
-              <button
-                key={t.id}
-                className="nt-tile"
-                onClick={() => {
-                  setInsert(null);
-                  t.run();
-                }}
-              >
-                <Glyph name={t.glyph} />
-                <span>{t.label}</span>
-                {t.hint && <small>{t.hint}</small>}
-              </button>
+        <Popover at={insert} onClose={() => setInsert(null)} width={292} sheet="Insert">
+          <div className="ins" onMouseDown={keep}>
+            {[tiles.slice(0, INS_TOP), tiles.slice(INS_TOP)].map((part, n) => (
+              <div key={n} className={n ? 'ins-rows' : 'ins-top'}>
+                {part.map((t) => (
+                  <button
+                    key={t.id}
+                    className={n ? 'ins-row' : 'ins-big'}
+                    onClick={() => {
+                      setInsert(null);
+                      t.run();
+                    }}
+                  >
+                    <Glyph name={t.glyph} />
+                    <span>{t.label}</span>
+                    {t.hint && <small className={/[a-z]/i.test(t.hint) ? undefined : 'key'}>{t.hint}</small>}
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
         </Popover>
@@ -518,7 +533,7 @@ export function NoteEditor({
   }
 }
 
-/** full width switch: a page between two margins, arrows pointing out (or in) */
+/** text width button: a page between two margins, arrows pointing out (or in) */
 function WideGlyph({ wide }: { wide: boolean }) {
   const st = { stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
   return (

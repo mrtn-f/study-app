@@ -9,6 +9,7 @@
 import { hiddenTitle } from './hideParts';
 import type { Card, Dataset, Item } from '../types';
 import { headingsOf } from './ids';
+import { embedsAsLinks } from './embed';
 import { stripDiagrams } from './mermaidMd';
 import { stripLineGens } from './lineGen';
 import { mathToText } from './texText';
@@ -84,7 +85,7 @@ export function noteLines(md: string): { text: string; anchor?: string; head?: s
   const out: { text: string; anchor?: string; head?: string }[] = [];
   let n = -1;
   let fence = false;
-  for (const line of mathToText(stripDiagrams(stripLineGens(md))).split('\n')) {
+  for (const line of mathToText(embedsAsLinks(stripDiagrams(stripLineGens(md)))).split('\n')) {
     if (/^\s*```/.test(line)) {
       fence = !fence;
       continue;

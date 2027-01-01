@@ -23,6 +23,8 @@ export interface EditorHistory {
   reset: () => void;
   /** the next change starts a new step (a block action right after typing) */
   cut: () => void;
+  /** change something more about the step that was just made (one ⌘Z takes back both) */
+  amend: (change: () => void) => void;
   /** the next change to the text is one step together with something outside it (e.g. the title): undo / redo
    *  run these as well. Dropped when no change comes within a second. */
   tagNext: (undo: () => void, redo: () => void) => void;
@@ -197,6 +199,13 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
     if (obs.takeRecords().length) changed();
   };
 
+  const amend = (change: () => void) => {
+    flush();
+    change();
+    obs.takeRecords();
+    cur = snap();
+  };
+
   const onBefore = (e: Event) => {
     // fields inside the page (line generator, gallery captions) keep their own undo
     if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) return;
@@ -284,6 +293,7 @@ export function createHistory(root: HTMLElement, onRestore: () => void): EditorH
   }
 
   return {
+    amend,
     undo,
     redo,
     reset: () => {

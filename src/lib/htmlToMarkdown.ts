@@ -7,6 +7,7 @@
  * so switching to the Markdown view and back keeps it as plain signs (`escapeText`, `escapeLineStart`).
  */
 
+import { embedMd, embedOfElement } from './embed';
 import { diagramMd, diagramSource, isDiagram } from './mermaidMd';
 import { galleryMarkdown, galleryOfElement } from './gallery';
 import { lineGenMd } from './lineGen';
@@ -178,6 +179,10 @@ function block(el: HTMLElement): string {
   if (el.classList.contains('vid-block')) {
     const v = videoOfElement(el);
     return v ? videoMd(v) : '';
+  }
+  if (el.classList.contains('emb-block')) {
+    const e = embedOfElement(el);
+    return e ? embedMd(e) : '';
   }
   if (isDiagram(el)) return diagramMd(diagramSource(el));
   if (el.classList.contains('linegen')) return lineGenMd(el.dataset.kind, el.querySelector<HTMLInputElement>('input.lg-input')?.value ?? '');
