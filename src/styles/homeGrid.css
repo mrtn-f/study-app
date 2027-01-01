@@ -156,7 +156,7 @@
 .hw-menu :is(select, input) { width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 10px; background: var(--btn-bg); color: var(--text); font: inherit; font-size: 14px; }
 .hw-menu .ctx-menu { margin: 10px -4px -4px; }
 
-@container hm (max-width: 1180px) {
+@container hm (max-width: 900px) {
   .ht-top { flex-wrap: wrap; }
   .hg-tabs { flex: 1 0 100%; }
 }
@@ -164,7 +164,7 @@
   .hm-tray { padding: 12px 14px 14px; }
   .ht-list { margin: 0 -14px; padding: 0 14px 4px; }
   .ht-top { gap: 6px; }
-  .ht-top .flex1 { display: none; }
+  .ht-top:has(input) .flex1 { display: none; }
   .ht-top .btn { flex: none; padding: 0 12px; }
   .ht-top .btn > svg + span { display: none; }
   .ht-top input { flex: 1; width: 60px; }

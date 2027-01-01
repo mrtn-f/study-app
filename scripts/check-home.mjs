@@ -51,10 +51,12 @@ const boxes = () => [...document.querySelectorAll('.hg .hw')].map((w) => ({ id: 
 const clash = (a) => a.some((x, i) => a.some((y, j) => i < j && x.l < y.l + y.w - 1 && y.l < x.l + x.w - 1 && x.t2 < y.t2 + y.h - 1 && y.t2 < x.t2 + x.h - 1));
 
 async function open(width, height, more = {}) {
-  const page = await (await browser.newContext({ viewport: { width, height }, ...more })).newPage();
+  const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
   page.setDefaultTimeout(6000);
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
+  // "5 min ago" must not become "6 min ago" between two looks; the focus timer needs a clock that runs
+  if (!more.clock) await page.clock.setFixedTime(new Date());
   await page.goto(url);
   await page.waitForSelector('.start.hm');
   await page.waitForTimeout(700);
@@ -71,6 +73,9 @@ const preset = async (page, name) => {
 async function same(page, what) {
   // what is under the pointer lifts a little on the normal page
   await page.mouse.move(1, 1);
+  await still(page);
+  // pages that are drawn for the first time fade in
+  await page.waitForFunction(() => [...document.querySelectorAll('.hg canvas')].every((c) => getComputedStyle(c).opacity === '1'));
   await still(page);
   const arranging = await page.evaluate(inside);
   await page.locator('.hm-tray').getByRole('button', { name: 'Done' }).click();
@@ -256,7 +261,7 @@ async function hands() {
 
 /* the widgets that do something */
 async function tools() {
-  const page = await open(1440, 1300);
+  const page = await open(1440, 1300, { clock: true });
   await press(page, 'Customize');
   await preset(page, 'Empty');
   await page.getByRole('tab', { name: 'All' }).click();
