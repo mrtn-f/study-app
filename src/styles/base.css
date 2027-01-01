@@ -1371,6 +1371,7 @@ body.resizing * {
   color: var(--link);
 }
 .md a.wiki {
+  color: var(--muted);
   text-decoration: none;
   border-bottom: 1px dashed currentColor;
 }

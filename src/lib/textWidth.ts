@@ -1,5 +1,4 @@
-/* How wide the text of a note or page is (pure; the menu is components/TextWidth.tsx). */
-import type { Item } from '../types';
+/* How wide the text of notes and pages is: one view setting for all of them on this device (pure; the menu is components/TextWidth.tsx). */
 
 export interface TextWidth {
   /** px of text; none = the design's own column */
@@ -14,7 +13,15 @@ export const MIN_TEXT = 360;
 const SNAP = 20;
 const SNAP_KEYS = 6;
 
-export const textWidthOf = (i: Pick<Item, 'width' | 'wide'>): TextWidth => (i.wide ? { wide: true } : i.width && i.width >= MIN_TEXT ? { width: i.width } : {});
+/** in `settings.ui` (per device, never synced): 'full', px, or '' for the default */
+export const TEXT_WIDTH = 'text.width';
+export function textWidthOf(ui: Record<string, string>): TextWidth {
+  const v = ui[TEXT_WIDTH];
+  if (v === 'full') return { wide: true };
+  const px = Number(v);
+  return px >= MIN_TEXT ? { width: px } : {};
+}
+export const textWidthValue = (w: TextWidth) => (w.wide ? 'full' : w.width ? String(w.width) : '');
 
 /** what a place on the slider stands for: all the way right = full width, at the mark = the default */
 export function pickWidth(px: number, max: number, base: number, keys = false): TextWidth {

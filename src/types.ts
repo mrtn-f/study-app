@@ -278,10 +278,6 @@ export interface Item {
   floats?: NoteFloat[];
   /** Notes: drawing on the page; points are CSS px of the note page (x, y, pressure) */
   sketch?: InkStroke[];
-  /** Notes: the page uses the full width of the window instead of the centred column */
-  wide?: boolean;
-  /** notes and pages: how wide the text is, in px (none = the design's own column; `wide` goes before it) */
-  width?: number;
   /** Notes: the title comes from the first line (none typed) — a "# …" first line then stays in the text */
   autoTitle?: boolean;
   /** Notes: made by the ⌘P quick note and not kept yet — removed (not binned) when it is still empty */

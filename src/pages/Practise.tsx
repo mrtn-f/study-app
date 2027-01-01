@@ -6,6 +6,8 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { CardSource, Dataset, Item } from '../types';
 import { useStore, useUi } from '../store';
+import { DocBody } from '../components/DocLinks';
+import { DocLinkCtx } from '../lib/docLinks';
 import { useNav } from '../nav';
 import { docsInFolder, folderPath } from '../lib/quizzes';
 import { createQuiz, readContextFile, type QuizContext } from '../lib/quizJobs';
@@ -22,8 +24,6 @@ import { cardFace } from '../lib/cardFormat';
 import { Quiz } from '../components/Quiz';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
-import { NoteView } from '../views/NoteView';
-import { PdfView } from '../views/PdfViewLazy';
 import { resolveWiki, sourceAnchor } from '../components/WindowManager';
 
 /** set before switching to this page to start a session at once ("Start review" on the start page).
@@ -154,11 +154,9 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
             )}
           </div>
           <div className="side-body">
-            {sideItem.kind === 'pdf' ? (
-              <PdfView item={sideItem} anchor={shown!.anchor} nonce={shown!.nonce} active />
-            ) : (
-              <NoteView item={sideItem} anchor={shown!.anchor} nonce={shown!.nonce} onWiki={onWiki} narrow leftOff={false} />
-            )}
+            <DocLinkCtx.Provider value={showSide}>
+              <DocBody item={sideItem} anchor={shown!.anchor} nonce={shown!.nonce} onWiki={onWiki} />
+            </DocLinkCtx.Provider>
           </div>
         </aside>
       )}

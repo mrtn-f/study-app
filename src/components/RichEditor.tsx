@@ -38,6 +38,8 @@ import { clipPoster, currentVideo, videoInfo } from '../lib/videoPlayer';
 import { EmbedLayer, EmbedPop } from './EmbedLayer';
 import { VideoLayer, VideoPop } from './VideoLayer';
 import { LinkCard, LinkPop, type LinkTo } from './LinkPop';
+import { previewSpot } from '../lib/docLinks';
+import { WikiPreview } from './DocLinks';
 import { linkText, parseWiki, placeOf, webAddress, wikiOf, type LinkPlace } from '../lib/links';
 import { confirmDialog } from './Confirm';
 import { byTouch } from '../native/galleryHold';
@@ -286,7 +288,7 @@ export function RichEditor({
   const [math, setMath] = useState<(Pos & { tex: string; display: boolean; atom: HTMLElement | null; isNew?: boolean }) | null>(null);
   /** the link window: `a` = the link being changed */
   const [link, setLink] = useState<(Pos & { a?: HTMLAnchorElement; text: string }) | null>(null);
-  const [card, setCard] = useState<{ a: HTMLAnchorElement; x: number; y: number; top: number } | null>(null);
+  const [card, setCard] = useState<{ a: HTMLAnchorElement; x: number; y: number; top: number; mouse: boolean } | null>(null);
   const [active, setActive] = useState({ b: false, i: false, u: false, s: false, block: 'p', hl: '' });
 
   // the title row (Notes): its latest props, and the text last reported
@@ -1046,10 +1048,20 @@ export function RichEditor({
   };
   // the card on a link: resting the pointer on it, or a click while editing
   const cardTimer = useRef(0);
-  const showCard = (a: HTMLAnchorElement) => {
+  /** where the card stands, with the linked part of the document while a mouse rests on the link */
+  const cardLook = (c: NonNullable<typeof card>) => {
+    const to = linkTo(c.a);
+    const place = 'wiki' in to && c.mouse ? placeOf(to.wiki, pages, selfId)?.place : null;
+    if (!('wiki' in to) || !place || place.kind === 'file')
+      return { at: { left: Math.max(12, Math.min(c.x, window.innerWidth - 392)), ...(c.y > viewH() - 70 ? { bottom: window.innerHeight - c.top + 6 } : { top: c.y + 6 }) } };
+    const { up, style } = previewSpot({ left: c.x, top: c.top, bottom: c.y }, window.innerWidth, viewH());
+    if (up) style.bottom = window.innerHeight - c.top + 6;
+    return { at: style, up, preview: <WikiPreview wiki={to.wiki} self={selfId} onOpen={() => followLink(c.a)} /> };
+  };
+  const showCard = (a: HTMLAnchorElement, mouse = window.matchMedia('(hover: hover)').matches) => {
     window.clearTimeout(cardTimer.current);
     const r = a.getClientRects()[0] ?? a.getBoundingClientRect();
-    setCard({ a, x: r.left, y: r.bottom, top: r.top });
+    setCard({ a, x: r.left, y: r.bottom, top: r.top, mouse });
   };
   const hideCard = (ms = 260) => {
     window.clearTimeout(cardTimer.current);
@@ -1062,7 +1074,7 @@ export function RichEditor({
       const a = linkAt(e.target as Node);
       if (!a) return;
       window.clearTimeout(cardTimer.current);
-      cardTimer.current = window.setTimeout(() => a.isConnected && showCard(a), 380);
+      cardTimer.current = window.setTimeout(() => a.isConnected && showCard(a, true), 380);
     };
     const out = (e: PointerEvent) => linkAt(e.target as Node) && hideCard();
     rootEl.addEventListener('pointerover', over);
@@ -1078,11 +1090,13 @@ export function RichEditor({
     if (!card) return;
     const off = () => setCard(null);
     const down = (e: Event) => !(e.target as Element).closest?.('.rt-linkcard') && off();
-    document.addEventListener('scroll', off, true);
+    // the preview in the card scrolls by itself (to its page)
+    const moved = (e: Event) => !(e.target instanceof Element && e.target.closest('.rt-linkcard')) && off();
+    document.addEventListener('scroll', moved, true);
     document.addEventListener('keydown', off, true);
     document.addEventListener('pointerdown', down, true);
     return () => {
-      document.removeEventListener('scroll', off, true);
+      document.removeEventListener('scroll', moved, true);
       document.removeEventListener('keydown', off, true);
       document.removeEventListener('pointerdown', down, true);
     };
@@ -3489,7 +3503,7 @@ export function RichEditor({
       )}
       {card && card.a.isConnected && !link && !bubble && !math && (
         <LinkCard
-          at={{ left: Math.max(12, Math.min(card.x, window.innerWidth - 392)), ...(card.y > viewH() - 70 ? { bottom: window.innerHeight - card.top + 6 } : { top: card.y + 6 }) }}
+          {...cardLook(card)}
           to={linkTo(card.a)}
           places={pages}
           self={selfId}

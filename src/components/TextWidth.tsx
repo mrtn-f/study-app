@@ -1,13 +1,12 @@
 /*
- * How wide the text of a note or page is: the ↔ button opens a small menu with a slider, "Full width" (no margins) and
- * "Default". Kept per document (`Item.width` in px of text, `Item.wide`), so it is the same on every device. The slider
- * shows each step at once (`live`) and stores it once, when it is let go.
+ * How wide the text of notes and pages is: the ↔ button opens a small menu with a slider, "Full width" (no margins) and
+ * "Default". One view setting for all of them (`ui['text.width']`), kept on this device and not synced. The slider shows
+ * each step at once (`live`) and stores it once, when it is let go.
  */
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { NOTE_WIDE_EVENT } from '../lib/editorBus';
-import { MIN_TEXT, pickWidth, textWidthOf, type TextWidth } from '../lib/textWidth';
-import { useStore } from '../store';
-import type { Item } from '../types';
+import { MIN_TEXT, pickWidth, TEXT_WIDTH, textWidthOf, textWidthValue, type TextWidth } from '../lib/textWidth';
+import { useUi } from '../store';
 import { Popover } from './FolderPicker';
 import { Icon } from './Icon';
 import { toast } from './Toast';
@@ -17,17 +16,17 @@ import '../styles/textWidth.css';
 type Measure = () => { max: number; base: number };
 
 /** `pad`: the page's own padding, left + right (a Notes page); `off`: why there is nothing to set here (said when ⌘K asks) */
-export function useTextWidth(item: Item, root: RefObject<HTMLElement | null>, measure: Measure, pad = 0, off?: string) {
+export function useTextWidth(root: RefObject<HTMLElement | null>, measure: Measure, pad = 0, off?: string) {
   const on = off === undefined;
-  const { update } = useStore();
+  const { ui, setUi } = useUi();
   const [at, setAt] = useState<DOMRect | null>(null);
   const [live, setLive] = useState<TextWidth | null>(null);
-  const now = live ?? textWidthOf(item);
-  const id = item.id;
+  const now = live ?? textWidthOf(ui);
   const store = (w: TextWidth) => {
     setLive(null);
-    update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, width: w.width, wide: w.wide } : i)) }));
+    setUi(TEXT_WIDTH, textWidthValue(w));
   };
+  const full = !!now.wide;
   // ⌘K: the event comes from this document's editor ("menu" opens the menu, otherwise full width on / off)
   useEffect(() => {
     const el = root.current;
@@ -38,11 +37,11 @@ export function useTextWidth(item: Item, root: RefObject<HTMLElement | null>, me
         const r = el.getBoundingClientRect();
         return setAt(new DOMRect(r.right - 300, r.top + 8, 0, 40));
       }
-      update((d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, wide: !i.wide || undefined } : i)) }));
+      setUi(TEXT_WIDTH, full ? '' : 'full');
     };
     el.addEventListener(NOTE_WIDE_EVENT, go);
     return () => el.removeEventListener(NOTE_WIDE_EVENT, go);
-  }, [id, off, root, update]);
+  }, [full, off, root, setUi]);
   const px = on && !now.wide ? now.width : undefined;
   return {
     wide: on && !!now.wide,

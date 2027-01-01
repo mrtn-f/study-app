@@ -1,0 +1,23 @@
+/* links between documents (components/DocLinks.tsx) */
+.rt-linkcard.has-pv { max-width: none; flex-direction: column; align-items: stretch; overflow: hidden; }
+.rt-linkcard.has-pv.up { flex-direction: column-reverse; }
+.dl-row { flex: none; display: flex; align-items: center; min-width: 0; }
+.dl-row .rt-linkcard-to { flex: 1; justify-content: flex-start; }
+.dl-title { flex: none; display: flex; align-items: center; gap: 7px; min-width: 0; margin: 0; padding: 6px 7px; color: var(--muted); }
+.dl-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
+.dl-pv { flex: 0 1 auto; min-height: 60px; display: flex; flex-direction: column; margin-top: 4px; border-radius: 9px; overflow: hidden; background: var(--btn-bg); font-size: 13px; cursor: pointer; }
+.up > .dl-pv { margin: 0 0 4px; }
+.dl-pv:is(.k-pdf, .k-notebook, .k-image) { height: 260px; }
+.dl-pv .emb-in.text { padding: 10px 14px 14px; }
+.dl-pv .md { font-size: 13px; }
+.dl-pv .md h1 { font-size: 17px; }
+.dl-pv .md h2 { font-size: 15.5px; }
+.dl-pv .md h3 { font-size: 14px; }
+
+/* a note with a document beside it */
+.dl-two { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.dl-two > .page-pane { flex: 1; min-width: 0; }
+.dl-side { position: relative; min-width: 300px; }
+.dl-grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 9px; z-index: 5; cursor: col-resize; touch-action: none; }
+.dl-grip:hover { background: linear-gradient(90deg, transparent 3px, var(--line-strong) 3px 6px, transparent 6px); }
+mark a.wiki { opacity: 0.72; }
