@@ -7,6 +7,8 @@ import { createPortal } from 'react-dom';
 import type { Card } from '../types';
 import { useStore } from '../store';
 import { cardFace } from '../lib/cardFormat';
+import { setCardsOff } from '../lib/cardActions';
+import { decksInScope } from '../lib/supersets';
 import { bringBack, missed, setAside } from '../lib/reviewEnd';
 import { ownerTitle } from '../lib/studyOptions';
 import { stripSounds } from '../lib/sounds';
@@ -33,6 +35,8 @@ function SetAside({ scope, onClose }: { scope: string; onClose: () => void }) {
   const { data, update } = useStore();
   const [editing, setEditing] = useState<string | null>(null);
   const cards = setAside(data, scope);
+  const inScope = new Set((scope ? decksInScope(data, scope) : data.decks).map((k) => k.id));
+  const off = data.cards.filter((c) => c.off && inScope.has(c.deckId));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -59,6 +63,13 @@ function SetAside({ scope, onClose }: { scope: string; onClose: () => void }) {
           </button>
         </div>
         <SlipList cards={cards} editing={editing} onEdit={setEditing} onBack={(id) => back([id])} sets />
+        {off.length > 0 && (
+          <>
+            <h3>Out of rotation</h3>
+            <p className="muted">Not asked until you put them back.</p>
+            <SlipList cards={off} editing={editing} onEdit={setEditing} onBack={(id) => update((d) => setCardsOff(d, [id], false))} backLabel="Put back" note={() => ''} sets />
+          </>
+        )}
         {cards.length > 1 && (
           <div className="modal-acts">
             <button className="btn ghost small" onClick={() => back(cards.map((c) => c.id))}>
@@ -72,7 +83,7 @@ function SetAside({ scope, onClose }: { scope: string; onClose: () => void }) {
 }
 
 /** cards with both sides, how often they were missed and an Edit button that opens the form in place */
-export function SlipList({ cards, editing, onEdit, onBack, sets }: { cards: Card[]; editing: string | null; onEdit: (id: string | null) => void; onBack?: (id: string) => void; sets?: boolean }) {
+export function SlipList({ cards, editing, onEdit, onBack, sets, backLabel = 'Bring back', note = missed }: { cards: Card[]; editing: string | null; onEdit: (id: string | null) => void; onBack?: (id: string) => void; sets?: boolean; backLabel?: string; note?: (c: Card) => string }) {
   const { data } = useStore();
   const answer = (c: Card) =>
     c.type === 'mc' ? (c.options ?? []).filter((o) => o.correct).map((o) => o.text).join(', ') : c.type === 'tf' ? (c.truth ? 'True' : 'False') : c.type === 'gap' ? '' : (c.back ?? '');
@@ -94,7 +105,7 @@ export function SlipList({ cards, editing, onEdit, onBack, sets }: { cards: Card
                   <Md inline src={stripSounds(answer(c)).split('\n')[0]} />
                 </span>
                 <span className="slip-n">
-                  {missed(c)}
+                  {note(c)}
                   {sets && deck && <i>{deck.title}</i>}
                 </span>
                 <button className="btn small" onClick={() => onEdit(c.id)}>
@@ -102,7 +113,7 @@ export function SlipList({ cards, editing, onEdit, onBack, sets }: { cards: Card
                 </button>
                 {onBack && (
                   <button className="btn small" onClick={() => onBack(c.id)}>
-                    Bring back
+                    {backLabel}
                   </button>
                 )}
               </div>

@@ -363,7 +363,7 @@ export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] 
     const newChain = chainOf(deck, 'newPerDay');
     const revChain = chainOf(deck, 'reviewsPerDay');
     for (const c of d.cards) {
-      if (c.deckId !== deck.id || !types.has(c.type)) continue;
+      if (c.deckId !== deck.id || c.off || !types.has(c.type)) continue;
       if (isNew(c)) newCands.push({ c, chain: newChain, key: o.newOrder === 'random' ? rand(c.id, day) : c.createdAt });
       else if (isDue(c, now) && !isLeech(c, o.leechLapses)) dueCands.push({ c, chain: revChain });
     }

@@ -138,7 +138,7 @@ export function cardStats(d: Dataset, groupId = '', now = Date.now(), span = { w
   const active = new Set(decks.filter((k) => !k.inactive).map((k) => k.id));
   const ahead = Array.from({ length: span.ahead }, (_, i) => ({ day: dayPlus(t0, i), cards: 0 }));
   for (const c of cards) {
-    if (isNew(c) || !active.has(c.deckId)) continue;
+    if (c.off || isNew(c) || !active.has(c.deckId)) continue;
     const day = Math.max(t0, studyDay(c.srs.due));
     const slot = ahead.find((a) => a.day === day);
     if (slot) slot.cards++;
