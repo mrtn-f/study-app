@@ -115,6 +115,7 @@ button.hm-row:hover { background: linear-gradient(90deg, transparent, var(--btn-
 /* ------------------------------------------------------------------ Settings → Design → Home */
 .set-block { margin-top: 26px; }
 .home-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 12px; }
+.home-new { margin-top: 14px; }
 .home-opt { position: relative; min-width: 0; padding: 10px 10px 14px; display: flex; flex-direction: column; gap: 4px; border-radius: 18px; background: var(--btn-bg); }
 .home-opt.on { box-shadow: 0 0 0 2px var(--accent); }
 .home-opt:hover { background: var(--btn-hover); }

@@ -49,7 +49,7 @@ function set(next: Partial<State>) {
   emit();
 }
 const setPanel = (p: Panel) => ((panel = p), emit());
-function useFocus() {
+export function useFocus() {
   useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => version);
   return { ...state, panel };
 }
@@ -58,6 +58,9 @@ function useFocus() {
 export function startFocus(opts: { itemId?: string; title?: string } = {}) {
   setPanel(opts);
 }
+/** start a round right away (the widget on Home), or pause / go on with the one that runs */
+export const quickFocus = (minutes: number) => begin(minutes, { title: '' });
+export const toggleFocus = () => state.run && set({ run: state.run.pausedAt ? resume(state.run) : pause(state.run) });
 export const focusRunning = () => !!state.run;
 /** end the running round; at least 5 minutes of it are logged (by the host) */
 export function stopFocus() {
@@ -159,7 +162,7 @@ export function FocusHost() {
 }
 
 /** minutes and seconds, redrawn each second */
-function useTick(on: boolean) {
+export function useTick(on: boolean) {
   const [, set] = useState(0);
   useEffect(() => {
     if (!on) return;

@@ -75,7 +75,8 @@ export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; ope
 }
 
 /** the light card: what is planned for today, or day by day for the week */
-export function PlanCard({ project, now, preview }: { project?: Project; now: number; preview?: boolean }) {
+/** `bare`: without the card around it (a widget brings its own) */
+export function PlanCard({ project, now, preview, bare }: { project?: Project; now: number; preview?: boolean; bare?: boolean }) {
   const { data } = useStore();
   const { ui, setUi } = useUi();
   const start = useStartSession();
@@ -98,7 +99,7 @@ export function PlanCard({ project, now, preview }: { project?: Project; now: nu
   const go = cards ? review : first && (() => open(first));
   const of = (x: Step) => (project ? '' : names.get(x.projectId));
   return (
-    <section className={`xp-card pj-card ${week ? 'week' : ''}`} aria-label="Plan">
+    <section className={`${bare ? '' : 'xp-card '}pj-card ${week ? 'week' : ''}`} aria-label="Plan">
       <header>
         <h2>{week ? `This week, ${hours(days.reduce((n, d) => n + d.minutes, cards ? reviewMinutes(cards) : 0))}` : !left.length && !cards ? (t.steps.length ? 'Done for today' : t.rest ? 'Day off' : 'Nothing planned today') : `Today, ${hours(min)}`}</h2>
         <div className="seg-pick" role="radiogroup" aria-label="Plan for">

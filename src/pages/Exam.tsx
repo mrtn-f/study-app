@@ -218,12 +218,12 @@ const Over = ({ plan }: { plan: ExamPlan }) => (
 );
 
 /** Home: a line for each of the next two exams; `own` = a project's exam stands on its line already */
-export function ExamLines({ own }: { own?: boolean }) {
+export function ExamLines({ own, max = 2 }: { own?: boolean; max?: number }) {
   const { data } = useStore();
   useCalendarExams();
   return (
     <>
-      {comingExams(data).filter((x) => !own || !data.projects?.some((p) => p.id === x.projectId)).slice(0, 2).map((x) => (
+      {comingExams(data).filter((x) => !own || !data.projects?.some((p) => p.id === x.projectId)).slice(0, max).map((x) => (
         <ExamLine key={x.id} x={x} />
       ))}
     </>

@@ -12,6 +12,8 @@ import { Toggle } from '../components/notebook/InkToolbar';
 import { paperLabel } from '../lib/notebook';
 import type { Design } from '../types';
 import { HOMES, homeStyle, withHome } from '../lib/home';
+import { activeProfile, MAX_PROFILES, pickProfile, profilesOf, showFixed } from '../lib/homeGrid';
+import { homeBus } from '../lib/homeBus';
 import { HomePreview } from './Home';
 import { SOFT, THEMES, softOn, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
 import { AUTOCORRECT_KEY, autocorrectOn } from '../lib/autocorrect';
@@ -1188,11 +1190,15 @@ function NoteSettings() {
 /** Settings → Design: which Home (lib/home.ts), each shown as it really looks with your own things and theme */
 function HomeRow() {
   const { data, update } = useStore();
-  const now = homeStyle(data.settings, data.projects);
+  const nav = useNav();
+  const fixed = homeStyle(data.settings, data.projects);
+  const own = profilesOf(data.settings.ui);
+  const active = activeProfile(data.settings.ui)?.id;
+  const now = active ? '' : fixed;
   return (
     <div className="set-block" data-sid="start-page">
       <b>Home</b>
-      <p className="muted">Works in every design. Until you pick one, Home shows your term as soon as you have a study project, else it follows the design.</p>
+      <p className="muted">Works in every design. Until you pick one, Home shows your term as soon as you have a study project, else it follows the design. You can also make up to {MAX_PROFILES} start screens of your own and switch between them on Home.</p>
       <div className="home-picker" role="radiogroup" aria-label="Home">
         {HOMES.map((h) => (
           <div key={h.id} className={`home-opt ${now === h.id ? 'on' : ''}`}>
@@ -1201,10 +1207,23 @@ function HomeRow() {
               {h.letter} · {h.name}
             </b>
             <span className="muted">{h.desc}</span>
-            <button role="radio" aria-checked={now === h.id} aria-label={`${h.name}. ${h.desc}`} onClick={() => update((d) => ({ ...d, settings: withHome(d.settings, h.id, d.projects) }))} />
+            <button role="radio" aria-checked={now === h.id} aria-label={`${h.name}. ${h.desc}`} onClick={() => update((d) => ({ ...d, settings: showFixed(withHome(d.settings, h.id, d.projects)) }))} />
+          </div>
+        ))}
+        {own.map((p) => (
+          <div key={p.id} className={`home-opt ${active === p.id ? 'on' : ''}`}>
+            <HomePreview style={fixed} profile={p} />
+            <b>{p.name}</b>
+            <span className="muted">Your own, made of widgets.</span>
+            <button role="radio" aria-checked={active === p.id} aria-label={p.name} onClick={() => update((d) => ({ ...d, settings: pickProfile(d.settings, p.id) }))} />
           </div>
         ))}
       </div>
+      {own.length < MAX_PROFILES && (
+        <button className="btn home-new" onClick={() => (nav.go('start'), homeBus.ask('new'))}>
+          <Icon name="plus" size={15} /> New start screen
+        </button>
+      )}
     </div>
   );
 }

@@ -80,6 +80,19 @@ Set as `html[data-design]`; layout variables in `src/styles/designs.css` (no col
 pinned notes or else the latest, up next), **Big number** (B: cards due printed large beside today's appointments, the last pages as cards) and **Day line** (C: today as a line, the
 last pages, cards due + up next). `ui['home.style']` ('' = the design's own), picked in Settings → Design → Home with live previews (`HomePreview` = the real page scaled down) or ⌘K
 "Home: …". Pages are `components/PagePreview.tsx` (the PDF page you stopped on, note text, notebook page with ink). Without MyCalendar B shows Up next instead of today and C leaves the line out.
+**Own start screens** (Jan 2027; `lib/homeGrid.ts` pure + tested, `components/HomeGrid.tsx`, `HomeWidgets.tsx`, `styles/homeGrid.css`): **Customize** on Home makes an own screen out of the
+page on show; up to 5 (`MAX_PROFILES`), kept in `ui['home.profiles']`, the one on show in `ui['home.profile']` ('' = the fixed page); per device like all `settings.ui`. They stand as tabs beside the heading
+(right-click / hold: Customize, Duplicate, Delete; + = new), in Settings → Design → Home and in ⌘K ("Customize the start screen", "New start screen", "Next start screen", "Start screen 1" … 5).
+The four fixed Homes stay as they are.
+- **Arranging:** a mouse drags at once, a finger after a short hold; the corner changes the size; ⋯ = size, look (Box / Open / Card), what it shows (a folder, a document, own words), take off; arrow keys move,
+  ⇧ + arrows resize, Delete takes off. The bar at the bottom adds widgets (tap or drag in), starts from a layout (`PRESETS`), renames, undoes, cancels. Leaving the page keeps the changes; Cancel drops them. Taking a widget
+  off deletes no data, so it has Undo instead of a question; deleting a screen asks.
+- **Grid:** 12 columns on the Mac, 6 from 481 px, 2 below (`colsFor`), rows of 60 + 16 px, packed upwards without holes (`pack`). Each width keeps its own arrangement (`layouts`); a width without one gets it from the widest
+  (`refit`), adding / taking off goes to all (`setLayout`).
+- **Nothing moves between the modes** (Marten's rule): a widget is drawn the same while arranging (`inert`), the frame, ⋯ and the corner lie outside its box (`.hw-in`), never in its flow. `scripts/check-home.mjs` compares every
+  element of every widget in both modes on three screen sizes.
+- **New widget:** an entry in `WIDGETS` (homeGrid.ts) and its body in `DRAW` (HomeWidgets.tsx). Each box is a container `hw` / `hm`, so its content follows the box, not the window. Lists show only whole rows (`Fit`).
+- iPad / iPhone: the menu bar / dock is hidden while arranging; with the iPad's bar at the top the tabs get a line of their own, because the bar lies over the header.
 **Design B · Bold** (`settings.design = 'bold'`, Dec 2026, replaced B · Launcher; layout in `src/styles/bold.css`, comes with Espresso):
 one bar on the left holds menu and tree (`components/BoldShell.tsx`; the trees are design C's), the page goes edge to edge. The bar collapses to 76 px
 by itself (icons, due badges, folders as three letters: `shortName`) and opens over the page while pointed at or focused; the switch "Auto collapse" at its

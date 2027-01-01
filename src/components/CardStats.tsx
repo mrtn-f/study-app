@@ -216,7 +216,7 @@ function Stages({ s, total }: { s: Stats['stages']; total: number }) {
 }
 
 /** a column per week, Monday on top */
-function HeatMap({ days }: { days: Stats['days'] }) {
+export function HeatMap({ days }: { days: Stats['days'] }) {
   // four steps by quartile of the busy days, so one marathon day doesn't pale the rest
   const busy = days.filter((d) => d.answers).map((d) => d.answers).sort((a, b) => a - b);
   const cut = [0.25, 0.5, 0.75].map((q) => busy[Math.floor(q * (busy.length - 1))] ?? 0);

@@ -65,7 +65,7 @@ export interface SettingEntry {
 
 export const SETTINGS: SettingEntry[] = [
   { id: 'design-pick', section: 'design', label: 'Design', hint: 'A · Rail, B · Bold or C · Ribbed Glass', keywords: 'layout rail bold launcher ribbed glass sidebar look appearance' },
-  { id: 'start-page', section: 'design', label: 'Home', hint: 'Panels, Big number or Day line, in every design', keywords: 'start page home layout cards due today notes timeline preview' },
+  { id: 'start-page', section: 'design', label: 'Home', hint: 'Four fixed pages, or up to five of your own', keywords: 'start page home own custom widgets profiles screens layout cards due today notes timeline preview' },
   { id: 'menu-bar', tablet: true, section: 'design', label: 'Menu bar', hint: 'Top, bottom, left or right, or drag it there', keywords: 'ipad tab bar position move dock edge floating sidebar full screen' },
   { id: 'bold-collapse', section: 'design', label: 'Auto collapse the sidebar', hint: 'Design B: slim until you point at it, or always open', keywords: 'sidebar static hover minimize slim bold' },
   { id: 'bold-accents', section: 'design', label: 'Colour accents', hint: 'Design B: small touches of colour for folders, collections and files', keywords: 'colour color accent subtle bold tint dots' },
