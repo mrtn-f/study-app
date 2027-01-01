@@ -71,6 +71,8 @@ export function ClaudeWishes() {
             change = (d) => failWish(d, w.id, (e as Error).message);
           }
           update(change);
+          // the next text builds on this one (a quiz on the new flashcards), and the page may not have drawn itself again yet
+          now.current = change(now.current);
         }
       } catch {
         /* no answer from the server: again in a minute */

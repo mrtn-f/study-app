@@ -7,6 +7,8 @@ import {
   addDocs, askAgain, askFor, askForAll, createProject, DEFAULT_REVIEW_PROMPT, editProject, examOf, exerciseFolder, followCourses, followDates, kindFor, lectureProject, looseDocs, numbers, ownSessions,
   placeAll, placeDocs, projectState, removeProject, removeSession, sessionStates, setSessionDone, setTaskDone, settle, startSessions, standing, stopWriting, thisTerm, tryAgain, unasked, unlinkedTasks, wishId, type CalendarCourse, type NewProject,
 } from '../src/lib/projects';
+import { cardsAbout, DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../src/lib/studyStyle';
+import { quizPrompt, tailorPrompt } from '../server/claude';
 import { addCardSet, cardSetId, cardText } from '../src/lib/projectJobs';
 import { merge3 } from '../src/lib/merge';
 import { uniCarriers, pushUni, waitingLinks } from '../src/lib/uniLinks';
@@ -170,8 +172,36 @@ describe('written by itself', () => {
     expect(w({ reviewPrompt: 'Short and dry.' }).extra).not.toContain(DEFAULT_REVIEW_PROMPT);
     expect(w({}).title).toBe('Review: Lecture 1');
   });
+  it('gives flashcards and quizzes the project’s prompt or the default', () => {
+    const w = (p: Partial<Project>) => askFor({ ...d, projects: [{ ...p0(d), ...p }] }, 'p', 'l1', ['cards', 'quiz'], NOW).wishes!;
+    expect(w({}).map((x) => (x.cards ?? x.quiz)!.style)).toEqual([DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT]);
+    const own = w({ cardsPrompt: 'Ten cards at most.', quizPrompt: 'Only calculations.' });
+    expect(own.map((x) => (x.cards ?? x.quiz)!.style)).toEqual(['Ten cards at most.', 'Only calculations.']);
+    expect(own[0].cards!.extra).toContain('No multiple choice.');
+  });
+  it('the description decides, no general rule speaks against it', () => {
+    const all = { text: 'x', highlights: true, choice: true, gaps: true, generate: true };
+    const own = tailorPrompt({ ...all, style: 'Ten cards at most.' }).prompt;
+    expect(own).toContain('Ten cards at most.');
+    for (const x of ['ONE card per fact', 'Turn definitions', DEFAULT_CARDS_PROMPT]) expect(own).not.toContain(x);
+    expect(tailorPrompt({ ...all, style: `${'a'.repeat(3000)}END` }).prompt).toContain('END');
+    expect(tailorPrompt(all).prompt).toContain(DEFAULT_CARDS_PROMPT);
+    const docs = [{ title: 'L', kind: 'pdf' as const, text: 'x' }];
+    expect(quizPrompt({ docs }).prompt).toContain(DEFAULT_QUIZ_PROMPT);
+    const q = quizPrompt({ docs, style: 'Only calculations.', cards: ['What is a mean?'] }).prompt;
+    expect(q).toContain('Only calculations.');
+    expect(q).toContain('<flashcards>\n- What is a mean?');
+    expect(q).not.toContain(DEFAULT_QUIZ_PROMPT);
+  });
+  it('a quiz knows the cards made from the slides and from their review, no others', () => {
+    const made = doc('r', 'Review', { kind: 'note', made: { kind: 'review', from: ['a'] } as Item['made'] });
+    const x = { ...d, items: [...d.items, made, doc('b', 'Lecture 2.pdf')], decks: [deck], cards: [card('slides', 'a'), card('review', 'r'), card('other', 'b')] };
+    expect(cardsAbout(x, ['a'])).toEqual(['slides', 'review']);
+  });
   it('has a default prompt that covers every point', () => {
-    for (const w of [/section by section/, /main goal/, /what it is for/, /simple words/, /knows nothing about the topic/, /analogy/, /Don't drop any information/, /summary of the whole lecture/, /exercises/]) expect(DEFAULT_REVIEW_PROMPT).toMatch(w);
+    for (const w of [/whole content/, /leave nothing out/, /small/, /Don't split/, /overview/, /steps/, /details/, /recall/, /multiple choice/, /gap/, /numbers/, /No long calculations/, /quickly/]) expect(DEFAULT_CARDS_PROMPT).toMatch(w);
+    for (const w of [/applying/, /examples, practice/, /Add to the flashcards/]) expect(DEFAULT_QUIZ_PROMPT).toMatch(w);
+    for (const w of [/section by section/, /main goal/, /what it is for/, /simple words/, /knows nothing about the topic/, /analogy/, /Don't drop any information/, /summary of the whole lecture/, /exercises/, /slides as pictures/, /gallery/, /Mermaid/, /yellow = .*green = .*pink = /, /\*Background\*/]) expect(DEFAULT_REVIEW_PROMPT).toMatch(w);
     const p = writePrompt({ kind: 'review', material: '<document>[src 1] Mean</document>', extra: DEFAULT_REVIEW_PROMPT });
     expect(p.prompt).toContain(DEFAULT_REVIEW_PROMPT);
     expect(p.prompt).toContain('[src 1] Mean');
@@ -272,6 +302,16 @@ describe('settle', () => {
 describe('a new project', () => {
   const o: NewProject = { title: 'Bio/Chem', color: '#abc', make: ['cards'], auto: true, own: [{ kind: 'lecture', date: '2027-01-05', until: '2027-01-12' }], reviewPrompt: '  ', about: ' Written exam ', exam: { title: 'Bio exam', date: '2027-02-20', eventId: 'ev' }, catchUp: '2027-02-10', restDays: [0] };
   const made = createProject({ ...emptyDataset() }, o, NOW, 'p');
+  it('keeps its own prompts for flashcards and quizzes, here and in the connector', () => {
+    const q = p0(createProject({ ...emptyDataset() }, { ...o, cardsPrompt: ' Few. ', quizPrompt: 'Hard.' }, NOW, 'p').data);
+    expect(q).toMatchObject({ cardsPrompt: 'Few.', quizPrompt: 'Hard.' });
+    const e = p0(editProject({ ...made.data, projects: [q] }, 'p', { ...o, cardsPrompt: '', quizPrompt: 'Easy.' }, LATER));
+    expect(e.cardsPrompt).toBeUndefined();
+    expect(e.quizPrompt).toBe('Easy.');
+    const text = (d: Dataset) => projectText(d, 'p', NOW);
+    expect(text(made.data)).toContain(`flashcards (the default):\n${DEFAULT_CARDS_PROMPT}`);
+    expect(text({ ...made.data, projects: [e] })).toContain('quizzes:\nEasy.');
+  });
   it('gets a folder, its dates, the exam and the catch-up day', () => {
     const p = p0(made.data);
     expect(made.data.folders).toMatchObject([{ id: p.folderId, name: 'Bio-Chem' }]);

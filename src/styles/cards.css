@@ -447,9 +447,72 @@ mark.hl-purple {
   visibility: hidden;
 }
 .review-edit {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  container-type: inline-size;
+}
+.grade-row[hidden] {
+  display: none;
+}
+/* editing in a review: both sides and the live preview get room; on a narrow stage the preview comes first */
+.review-edit .card-form {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+.review-edit .cf-preview {
+  position: sticky;
+  top: 12px;
+}
+.review-edit .cf-fields textarea {
+  min-height: 96px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+@container (max-width: 760px) {
+  .review-edit .card-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .review-edit .cf-preview {
+    position: static;
+    order: -1;
+  }
+}
+.cf-fields textarea {
+  overflow: hidden;
+}
+/* ✎ and ☰ at the bottom right of the card in a review */
+.card-view.has-foot {
+  position: relative;
+  padding-bottom: 62px;
+}
+.cv-foot {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  gap: 4px;
+}
+.cv-foot .icon-btn {
+  color: var(--card-ink);
+  opacity: 0.6;
+}
+.cv-foot .icon-btn:hover {
+  opacity: 1;
+}
+.card-menu {
+  max-height: min(420px, 60vh);
   overflow-y: auto;
+}
+.card-menu kbd,
+.card-menu button > svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.card-menu .cm-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
 }
 .grade {
   position: relative;
@@ -772,3 +835,14 @@ mark.hl-purple {
 .cv-kicker .cv-speak:last-child { margin-right: 0; }
 .so-voice { display: block; margin-top: 4px; color: var(--text); }
 .so-lang { min-width: 150px; }
+@container (max-width: 420px) {
+  .review-edit .card-form {
+    padding: 12px;
+  }
+  .review-edit .seg {
+    flex-wrap: wrap;
+  }
+  .review-edit .tb-seg {
+    white-space: nowrap;
+  }
+}

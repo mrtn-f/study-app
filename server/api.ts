@@ -40,7 +40,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
 import { readLabels, type LabelsRequest } from './labels';
 import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswerBody } from './claudeLibrary';
-import { writePrompt, type WriteRequestBody } from './claudeWrite';
+import { writeImages, writePrompt, type WriteRequestBody } from './claudeWrite';
 import { parseSummary } from '../src/lib/asks';
 import { calendarCourses, calendarExams, calendarToday, linkOn, syncFocus, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, dataFor, dataTrouble, DataTrouble, filePath, peekData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
@@ -263,10 +263,10 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     }
   }
   if (path === '/api/claude/write' && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as WriteRequestBody;
+    const r = JSON.parse((await readBody(req, 40 * 1024 * 1024)).toString('utf8')) as WriteRequestBody;
     const { system, prompt } = writePrompt(r);
     try {
-      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt, [], r.kind === 'review' ? 20 * 60_000 : undefined /* a whole lecture explained takes longer */)) });
+      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt, writeImages(r), r.kind === 'review' ? 20 * 60_000 : undefined /* a whole lecture explained takes longer */)) });
     } catch (e) {
       return json(res, { error: (e as Error).message }, 502);
     }

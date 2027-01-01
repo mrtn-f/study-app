@@ -19,6 +19,7 @@ import { importParsed, parseCardCsv } from '../src/lib/importers';
 import { ankiSounds, ankiToParsed, layoutFor, readAnkiPackage, usedMedia, writeAnkiPackage } from '../src/lib/anki';
 import { planSoundRestore, soundsIn, withSounds } from '../src/lib/sounds';
 import { readDeps, writeDeps } from './anki';
+import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../src/lib/studyStyle';
 import { CARD_FORMAT_GUIDE } from '../src/lib/formatGuide';
 import { headingsOf, uid } from '../src/lib/ids';
 import { backlinksOf } from '../src/lib/backlinks';
@@ -30,6 +31,7 @@ import { cardStats, focusText, statsText } from '../src/lib/cardStats';
 import { focusStats } from '../src/lib/focus';
 import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
 import { compareSchedules, testText } from '../src/lib/fsrs';
+import { daysTo, resetCards, reviewIn, setCardsOff } from '../src/lib/cardActions';
 import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
 import { searchInside } from '../src/lib/searchInside';
 import { pickPassages, searchTerms } from '../src/lib/libraryAsk';
@@ -75,6 +77,15 @@ quiz questions, and follow it exactly: "## Q:", "## MC:", "## GAP", "## TF:" hea
 and explanations, {{gaps}}, $math$, "@source [[Note#Section]]" links to note sections.
 A "@quote" line under "@source" holds the words the user made the card from: keep it when you rewrite such a card.
 
+How the user wants flashcards and quizzes, always, unless they ask for something else or a study project has its own
+description (project_plan shows it). Flashcards:
+"${DEFAULT_CARDS_PROMPT}"
+Quizzes:
+"${DEFAULT_QUIZ_PROMPT}"
+Link both to the same lecture: pass the lecture's slides or its review as "source_note" of a set (with @source lines on the
+cards) and as the documents of the quiz. That puts them together on the lecture's page and in its study project. Look at the lecture's existing cards
+before writing its quiz.
+
 Gap texts are typed in by the user, so accept every fair way to write the answer: list variations with a slash,
 "{{20,000/twenty thousand}}", "{{billion/bn}}", "{{USA/United States}}" (the first one is shown as the solution; write
 "\\/" for a slash that belongs to the answer, "{{km\\/h}}"). Do this whenever you write or improve gap cards: spelled-out
@@ -117,7 +128,7 @@ Review options (new cards per day, reviews per day, order, which side of questio
 aside cards forgotten too often, reading aloud and pinyin, timing, the schedule) live on the Flashcards page in the app, for all sets and for each superset and
 set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are
 budgets shared by everything below the level that sets them. A flashcard day starts at 3 am: cards due in days and the
-daily limits roll over then, not at midnight. library_search finds words inside notes, comments
+daily limits roll over then, not at midnight. flashcards_card takes single cards out of rotation, sets their next review or resets them. library_search finds words inside notes, comments
 and cards. flashcards_set_aside lists the cards left out of reviews and brings them back. Questions and quizzes asked for on
 the iPad or iPhone wait until MyStudy is open on the Mac; the app answers them by itself. In the app "Ask your library" (⌘K) answers a question from all documents with the places it came from; do the same
 with library_passages (and notes_read for more of a document) and name your sources.
@@ -129,7 +140,8 @@ Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
-questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
+questions, duplicate, reset results: ask first). In the app the same is in a quiz's right-click menu, and several
+quizzes can be selected (⌘-click, ⇧-click or Select) to mix, move, reset or delete them; supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library;
 notes_bulk does the same as selecting several notes in the app: move them to a collection, pin / unpin, move them to
@@ -275,7 +287,8 @@ in with its links; in the app: the share button of a document, or several files 
 
 Study projects (Home, New project): one per course, on a Library folder, with its lectures and exercises in order. Dates
 follow courses of MyCalendar's uni tab or are typed in. For each lecture with documents the open Mac app has Claude write
-what the project asks for (review, cards, quiz, exercises, summary); a lecture review follows the project's own prompt. Don't
+what the project asks for (review, cards, quiz, exercises, summary); a lecture review follows the project's own prompt and
+has slides as pictures, diagrams and highlights (yellow = key statement, green = goal of a section, pink = typical trap; the first line explains them). Don't
 write those yourself while project_plan says they are waiting. A lecture is worked through once it was read and all its cards were
 seen. Catch-up mode spreads everything open until a day. project_plan shows the projects, today, the week and what is due;
 project_set makes or changes one; project_lecture adds documents, tasks, ticks a lecture or asks for one text again.
@@ -357,7 +370,7 @@ server.registerTool(
       const withAudio = cs.filter((c) => soundsIn(c.front).length || soundsIn(c.back).length || soundsIn(c.explanation).length).length;
       const pictures = cs.filter((c) => c.hide).length;
       lines.push(
-        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''}${pictures ? ` (${pictures} picture cards)` : ''} · ${queueFor(d, k.id).length} due today` +
+        `- ${k.title} (${k.id}) · ${cs.length} cards${withAudio ? ` (${withAudio} with audio)` : ''}${pictures ? ` (${pictures} picture cards)` : ''} · ${queueFor(d, k.id).length} due today${cs.some((c) => c.off) ? ` · ${cs.filter((c) => c.off).length} out of rotation (${cs.filter((c) => c.off).map((c) => c.id).join(', ')})` : ''}` +
           `${k.groupId ? ` · superset ${pathLabel(d, k.groupId).replace(/ › /g, ' / ')}` : ''}${k.inactive ? ' · inactive' : ''} · folder ${folder(k.folderId)}${opts(k.id)}`,
       );
     }
@@ -421,7 +434,7 @@ server.registerTool(
 server.registerTool(
   'flashcards_format_guide',
   { description: 'The MyStudy Card Markdown format (card types Q / MC / GAP / TF, ==highlights==, {{gaps}}, math, @source links to note sections, superset in the front matter), the language rule and the CSV alternative. Read this before writing flashcards or quiz questions.', inputSchema: {} },
-  async () => text(CARD_FORMAT_GUIDE),
+  async () => text(`${CARD_FORMAT_GUIDE}\n## What the user wants (a study project can have its own description: project_plan)\nFlashcards:\n${DEFAULT_CARDS_PROMPT}\n\nQuizzes:\n${DEFAULT_QUIZ_PROMPT}\n`),
 );
 
 server.registerTool(
@@ -881,6 +894,31 @@ server.registerTool(
 );
 
 server.registerTool(
+  'flashcards_card',
+  {
+    description:
+      'Single cards, as in the ☰ menu of a review: "deactivate" takes them out of rotation (kept in the set, never asked), "activate" puts them back, "review" sets the next review (days from today, or a date), "reset" makes them new again. Card ids come from library_search, flashcards_stats or flashcards_set_aside.',
+    inputSchema: {
+      cards: z.array(z.string()).min(1),
+      action: z.enum(['deactivate', 'activate', 'review', 'reset']),
+      days: z.number().int().min(0).optional().describe('review: due in this many days (0 = today)'),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('review: due on this day, instead of days'),
+    },
+  },
+  async ({ cards, action, days, date }) => {
+    const d = readData();
+    const ids = cards.filter((id) => d.cards.some((c) => c.id === id));
+    if (!ids.length) return text('No card with these ids.');
+    const n = date ? daysTo(date) : days;
+    if (action === 'review' && n === undefined) return text('Say when: days or date.');
+    update((x) => (action === 'review' ? reviewIn(x, ids, n!) : action === 'reset' ? resetCards(x, ids) : setCardsOff(x, ids, action === 'deactivate')));
+    const what = action === 'review' ? `due ${n ? `in ${n} days` : 'today'}` : action === 'reset' ? 'new again' : action === 'deactivate' ? 'out of rotation' : 'back in rotation';
+    const missing = cards.length - ids.length;
+    return text(`${ids.length} ${ids.length === 1 ? 'card is' : 'cards are'} ${what}.${missing ? ` ${missing} not found.` : ''}`);
+  },
+);
+
+server.registerTool(
   'library_search',
   {
     description:
@@ -969,7 +1007,7 @@ server.registerTool(
   'quiz_create',
   {
     description:
-      'Create a quiz in MyStudy\'s Quizzes section, written in Card Markdown (mostly MC, some TF / GAP / Q, each with a "? explanation"). Link it to the documents it covers (notes / PDFs by title or id): it is filed under their Library folder and its questions can jump to the source with @source [[Note#Section]] or [[Script.pdf#p12]]. Read the documents first (notes_read) and write the questions in their language.',
+      'Create a quiz in MyStudy\'s Quizzes section, written in Card Markdown (each question with a "? explanation"). It applies what the flashcards teach: examples, practice, calculations (see "How the user wants flashcards and quizzes" and the project\'s own description). Link it to the documents it covers (notes / PDFs by title or id): it is filed under their Library folder and its questions can jump to the source with @source [[Note#Section]] or [[Script.pdf#p12]]. Read the documents first (notes_read) and write the questions in their language.',
     inputSchema: {
       quiz: z.string().describe('The questions in MyStudy Card Markdown (see flashcards_format_guide); "deck:" in the front matter = quiz title'),
       title: z.string().optional(),
@@ -1020,7 +1058,7 @@ server.registerTool(
 server.registerTool(
   'quiz_update',
   {
-    description: 'Change a quiz: rename it, set its description, file it under another Library folder, relink its documents, add questions or replace all questions (Card Markdown, see flashcards_format_guide). Its past scores are kept.',
+    description: 'Change a quiz: rename it, set its description, file it under another Library folder, relink its documents, add questions or replace all questions (Card Markdown, see flashcards_format_guide), duplicate it, or reset its results. Its past scores are kept unless reset_results.',
     inputSchema: {
       quiz: z.string().describe('Title or id'),
       rename: z.string().optional(),
@@ -1029,6 +1067,8 @@ server.registerTool(
       documents: z.array(z.string()).optional().describe('Titles or ids of the notes / PDFs it covers (replaces the list)'),
       add_questions: z.string().optional().describe('Card Markdown questions to append'),
       replace_questions: z.string().optional().describe('Card Markdown that replaces every question'),
+      duplicate: z.boolean().optional().describe('true = also make a copy of the quiz without its results'),
+      reset_results: z.boolean().optional().describe('true = delete every past attempt, so it counts as not taken yet. Ask the user first'),
     },
   },
   async (a) => {
@@ -1342,6 +1382,8 @@ server.registerTool(
       make: makeKinds.optional().describe('What is written for every lecture; replaces the present choice'),
       auto: z.boolean().optional().describe('Written by itself when a lecture gets its documents (default true)'),
       review_prompt: z.string().optional().describe('How lecture reviews are written; "" = the default'),
+      cards_prompt: z.string().optional().describe('How its flashcard sets are made; "" = the default'),
+      quiz_prompt: z.string().optional().describe('How its quizzes are made; "" = the default'),
       about: z.string().optional().describe('What Claude should know about the course'),
       catch_up_until: z.string().optional().describe('YYYY-MM-DD: spread everything open until this day; "" turns it off'),
       paused: z.boolean().optional(),
