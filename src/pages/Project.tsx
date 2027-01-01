@@ -103,6 +103,9 @@ function View({ p }: { p: Project }) {
     <div className="page xp pg">
       <header className="page-head xp-head">
         <div>
+          <button className="btn small pg-back" onClick={() => nav.back() || nav.go('start')} title="Back to the screen before">
+            <Icon name="chevronLeft" size={14} /> Back
+          </button>
           <h1>{p.title}</h1>
           <p className="xp-sub">
             {standing(p, st)}

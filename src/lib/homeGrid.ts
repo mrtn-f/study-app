@@ -43,7 +43,7 @@ export interface Widget {
   w: number;
   h: number;
   look: Look;
-  /** what this one shows: a document, a folder, minutes, its words … */
+  /** what this one shows: a document, a folder, minutes, columns, its words … */
   opt?: string;
 }
 interface Kind {
@@ -66,7 +66,7 @@ export const WIDGETS: Record<WidgetType, Kind> = {
   day: k('Today', 'Appointments from MyCalendar', 'calendar', 'Day', [4, 8]),
   line: k('Day line', 'Your day as one line', 'calendar', 'Day', [12, 4], [6, 3]),
   term: k('Your term', 'Every course’s lectures in one line', 'chart', 'Courses', [12, 10], [6, 4]),
-  plan: k('Today’s plan', 'What your courses need today', 'check', 'Courses', [6, 10], [4, 6], 'card'),
+  plan: k('Today’s plan', 'What your courses need today', 'check', 'Courses', [6, 10], [4, 5], 'card'),
   due: k('Due', 'Sheets and exams by date', 'clock', 'Courses', [4, 8]),
   exams: k('Exams', 'Days left and how ready you are', 'calendar', 'Courses', [12, 4], [3, 3]),
   one: k('One document', 'A page you choose, always there', 'page', 'Files', [3, 10], [2, 6]),

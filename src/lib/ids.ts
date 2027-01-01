@@ -41,6 +41,13 @@ export const startOfDay = (t = Date.now()) => {
   return d.getTime();
 };
 
+/** now, the same answer for everything asked within a twentieth of a second: a page that counts 200 sets then needs one look at the library */
+let lastNow = 0;
+export const aboutNow = () => {
+  const t = Date.now();
+  return t >= lastNow && t - lastNow < 50 ? lastNow : (lastNow = t);
+};
+
 /** flashcard days start at 3 am: a review at 1 am still belongs to the day before */
 export const DAY_STARTS_AT = 3;
 /** local midnight of the flashcard day a time falls in; `plus` = that many days later */

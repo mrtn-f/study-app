@@ -69,7 +69,11 @@ export function dueLabel(n: Srs, now: number): string {
 
 export const isNew = (c: Card) => c.srs.reps === 0 && !c.srs.last;
 /** cards counted in days are due from 3 am of their day, short learning steps to the minute */
-export const isDue = (c: Card, now = Date.now()) => !isNew(c) && (c.srs.interval >= 1 ? c.srs.due < studyDayStart(now, 1) : c.srs.due <= now);
+/** tomorrow's start; the last answer is kept, because one look goes through every card with the same `now` */
+let asked = NaN;
+let tomorrow = 0;
+const nextDay = (now: number) => (now === asked ? tomorrow : ((asked = now), (tomorrow = studyDayStart(now, 1))));
+export const isDue = (c: Card, now = Date.now()) => !isNew(c) && (c.srs.interval >= 1 ? c.srs.due < nextDay(now) : c.srs.due <= now);
 
 /** today's queue: due cards first (oldest due first), then up to `newLimit` new cards in creation order */
 export function dueQueue(cards: Card[], newLimit: number, now = Date.now()): Card[] {
