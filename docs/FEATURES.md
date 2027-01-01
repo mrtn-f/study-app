@@ -712,8 +712,16 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
   (All sets = `settings.newPerDay` + `settings.study`) and the sliders button on every set / superset (`Deck.study`,
   `DeckGroup.study`), dialog `components/StudyOptions.tsx` (`openStudyOptions(owner)`, owner `'root'` / `'g:<id>'` / set
   id; also holds the highlight style under "Card look"). Pure logic in `src/lib/studyOptions.ts`: options are inherited
-  set → supersets → All sets → `STUDY_DEFAULTS`; `newPerDay` / `reviewsPerDay` are budgets capping everything below the
-  level that sets them (All sets' `newPerDay`, default 10, only caps scopes `''` / `'sel'`; a set / superset opened on its own with no limit on its path brings all its new cards); `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
+  set → supersets → All sets → `STUDY_DEFAULTS`, except the daily limits `newPerDay` / `reviewsPerDay`: every set has the
+  general limit (All sets: new 10, reviews none) unless it sets its own (changing the general one changes every set without
+  its own); `-1` (`NO_LIMIT`, "–") = no limit, reviews 0 = no limit too (older data). A superset with a limit has the higher
+  say over everything inside (`shareLimits`): below its sets' total it takes the next card (each set's own order: new as
+  added / random, reviews oldest due first) from a random set that still has room under its own limit, sets that run out
+  leave the rest to the others; above the total it takes every set's share and then random sets give more than their
+  limit. A superset without a limit doesn't cap. Nested supersets work the same, the outer one decides. What was studied
+  today counts on every level; the sample is seeded per day, so a set opened alone gets the same cards as inside its
+  superset. The limit fields (`LimitField.tsx`) show the fallback as a ghost number, open a drop-down of typical values on
+  click ("–" = no limit), take typed values and have no spin arrows; "Only today" uses the same field. `studyQueue` (behind `queueFor`) applies types, leeches, budgets, orders and `newMix`;
   `scheduleCard` / `askedSide` in Review. Session order comes from what was opened ('' / 'sel' → All sets). Tested in
   `tests/studyOptions.test.ts`. Connector: `flashcards_review_options`.
 - **Making and editing sets** (`Workshop.tsx`, part of Flashcards since Dec 2026: nav page `workshop`, `sectionOf()` marks Cards,

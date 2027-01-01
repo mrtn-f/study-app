@@ -2,14 +2,12 @@
  * Review options per set and superset (Flashcards → ⚙ on a set, a superset or "All sets"). Pure functions.
  *
  * Where a value comes from:
- *   - Daily limits (new cards / reviews per day) are budgets: a limit set on a level caps everything below it together.
- *     "All sets" (settings.newPerDay + settings.study, default 10 new cards) caps every set without a limit of its own,
- *     but only in sessions opened over all sets (Review all, the quick selection): a set or superset opened on its
- *     own with no limit on its path brings all its new cards. A superset with its
- *     own limit caps its sets together; a set with its own limit caps only itself. The nearest level with its own
- *     limit decides (higher or lower than the levels above): raising a set's limit gives it more cards even when
- *     "All sets" is used up, and what it studies no longer counts toward the levels above. Raising a limit after the
- *     day's cards are done adds the difference: what was studied today counts against the new limit.
+ *   - Daily limits (new cards / reviews per day): every set has one, its own or else the general limit ("All sets",
+ *     settings.newPerDay default 10 / settings.study.reviewsPerDay default none). Changing the general limit changes
+ *     every set without its own. "–" (-1) = no limit. Supersets only cap when they set a limit, and then they have the
+ *     higher say over everything inside (`shareLimits`): below the total of their sets they sample random sets within
+ *     those sets' limits, above it they let random sets give more than their limit. What was studied today counts
+ *     on every level, so raising a limit later the same day adds the difference.
  *   - A level's daily limits can also be changed for today only ("Only today", studyToday): on that day they replace
  *     the level's usual limits, from the next day on the usual ones hold again.
  *   - Every other option is inherited: the set's own value, else the nearest superset above with one, else "All sets",
@@ -51,7 +49,7 @@ export const STUDY_DEFAULTS: Required<StudyOptions> = {
   pinyin: 'off',
 };
 
-/** the options that are budgets (shared by everything below) rather than inherited */
+/** the daily limits: a set's own or the general one (All sets); a superset's caps everything inside it */
 export const LIMIT_KEYS: StudyKey[] = ['newPerDay', 'reviewsPerDay'];
 
 /** where options are stored: 'root' (All sets), 'g:<superset id>' or a set id */
@@ -87,10 +85,14 @@ export function ownerTitle(d: Dataset, owner: OptionsOwner): string {
 
 /** an option's value for an owner and who set it ('' = built-in default) */
 export function resolveOption<K extends StudyKey>(d: Dataset, owner: OptionsOwner, key: K): { value: Required<StudyOptions>[K]; from: OptionsOwner | '' } {
-  for (const o of ownerChain(d, owner)) {
+  // daily limits are not inherited from supersets: a set falls back on the general limit, a superset has none (-1)
+  const limit = key === 'newPerDay' || key === 'reviewsPerDay';
+  const chain = !limit || owner === 'root' ? ownerChain(d, owner) : owner.startsWith('g:') ? [owner] : [owner, 'root'];
+  for (const o of chain) {
     const v = ownOptions(d, o)[key];
     if (v !== undefined && v !== null) return { value: v as Required<StudyOptions>[K], from: o };
   }
+  if (limit && owner.startsWith('g:')) return { value: NO_LIMIT as Required<StudyOptions>[K], from: '' };
   return { value: STUDY_DEFAULTS[key], from: '' };
 }
 
@@ -130,7 +132,7 @@ export function setTodayLimits(d: Dataset, owner: OptionsOwner, patch: Partial<R
     for (const k of ['newPerDay', 'reviewsPerDay'] as LimitKey[]) {
       if (!(k in patch)) continue;
       const v = patch[k];
-      if (typeof v === 'number' && Number.isFinite(v)) t[k] = Math.min(9999, Math.max(0, Math.round(v)));
+      if (typeof v === 'number' && Number.isFinite(v)) t[k] = Math.min(9999, Math.max(NO_LIMIT, Math.round(v)));
       else delete t[k];
     }
     return t.newPerDay === undefined && t.reviewsPerDay === undefined ? undefined : t;
@@ -151,15 +153,6 @@ const todayOnly = (t: TodayLimits) => {
   const { day: _d, ...rest } = t;
   return rest;
 };
-
-/** a level's daily limit in force today: today's own change, else its usual one (undefined = no limit of its own) */
-export function limitToday(d: Dataset, owner: OptionsOwner, key: LimitKey, now = Date.now()): number | undefined {
-  const t = todayLimits(d, owner, now)[key];
-  const v = t ?? ownOptions(d, owner)[key];
-  if (owner === 'root' && key === 'newPerDay') return typeof v === 'number' ? v : STUDY_DEFAULTS.newPerDay;
-  if (typeof v !== 'number') return undefined;
-  return key === 'reviewsPerDay' && v === 0 ? undefined : v; // reviews: 0 = no limit
-}
 
 /* ------------------------------------------------------------------ changes */
 
@@ -223,7 +216,8 @@ export function sanitizeOptions(o: Partial<Record<StudyKey, unknown>>): Partial<
     switch (k) {
       case 'newPerDay':
       case 'reviewsPerDay':
-        out[k] = num(v, 0, 9999);
+        // "–" / negative = no limit
+        out[k] = v === '–' || v === '-' ? NO_LIMIT : num(v, -1, 9999);
         break;
       case 'againMinutes':
       case 'hardMinutes':
@@ -295,15 +289,111 @@ function rand(id: string, day: number): number {
   return ((h >>> 0) % 100000) / 100000;
 }
 
-/** a level sets a daily limit itself (usual or today only); "All sets" always does */
-const setsLimit = (d: Dataset, o: OptionsOwner, key: LimitKey, now: number) =>
-  o === 'root' || todayLimits(d, o, now)[key] !== undefined || ownOptions(d, o)[key] !== undefined;
+/** a limit value meaning "no limit": "–" (-1); for reviews also 0, as older versions stored it */
+export const isNoLimit = (key: LimitKey, v: number) => v < 0 || (key === 'reviewsPerDay' && v === 0);
+/** the value stored for "–" (no limit) */
+export const NO_LIMIT = -1;
 
-/** budget levels of a set for one limit: the set, its supersets, root, up to the nearest one that sets the limit */
-function budgetChain(d: Dataset, deck: Deck, key: LimitKey, now: number): OptionsOwner[] {
-  const chain = ownerChain(d, deck.id);
-  const i = chain.findIndex((o) => setsLimit(d, o, key, now));
-  return i < 0 ? chain : chain.slice(0, i + 1);
+/** the general limit in force today: what every set without a limit of its own gets (Infinity = no limit) */
+export function generalLimit(d: Dataset, key: LimitKey, now = Date.now()): number {
+  const t = todayLimits(d, 'root', now)[key];
+  const v = t ?? ownOptions(d, 'root')[key] ?? STUDY_DEFAULTS[key];
+  return typeof v !== 'number' || isNoLimit(key, v) ? Infinity : v;
+}
+
+/**
+ * A level's daily limit in force today (Infinity = no limit): a set's own (today only, else usual), else the general
+ * one; a superset's own, else undefined (no cap: its sets bring their own limits); root = the general limit.
+ */
+export function limitFor(d: Dataset, owner: OptionsOwner, key: LimitKey, now = Date.now()): number | undefined {
+  if (owner === 'root') return generalLimit(d, key, now);
+  const v = todayLimits(d, owner, now)[key] ?? ownOptions(d, owner)[key];
+  if (typeof v === 'number') return isNoLimit(key, v) ? Infinity : v;
+  return owner.startsWith('g:') ? undefined : generalLimit(d, key, now);
+}
+
+/** stable random number generator per day, level and limit (the sample doesn't change while nothing changes) */
+function seeded(seed: string) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+  };
+}
+
+type LimitNode = { id: OptionsOwner; kids: LimitNode[]; deck?: string };
+
+/**
+ * How many cards every set gives today for one limit. A set gives up to its limit (what it studied today counts).
+ * A superset with a limit has the higher say over everything inside: below the total of its sets it picks the next
+ * card from a random set that still has room under its own limit (sets that run out leave the rest to the others);
+ * above that total it takes every set's share and then random sets give more than their limit until the superset's
+ * limit is met or nothing is left. A superset without a limit gives what its sets give.
+ */
+export function shareLimits(d: Dataset, decks: Deck[], key: LimitKey, pools: Map<string, Card[]>, used: Map<string, number>, now = Date.now()): Map<string, number> {
+  const day = dayOf(now);
+  // the tree of supersets over these sets
+  const root: LimitNode = { id: 'root', kids: [] };
+  const groups = new Map<string, LimitNode>();
+  const groupNode = (id: string): LimitNode => {
+    if (!groups.has(id)) {
+      const g = d.deckGroups.find((x) => x.id === id);
+      const node: LimitNode = { id: `g:${id}`, kids: [] };
+      groups.set(id, node);
+      (g?.parentId && d.deckGroups.some((x) => x.id === g.parentId) ? groupNode(g.parentId) : root).kids.push(node);
+    }
+    return groups.get(id)!;
+  };
+  for (const k of decks) (k.groupId && d.deckGroups.some((g) => g.id === k.groupId) ? groupNode(k.groupId) : root).kids.push({ id: k.id, kids: [], deck: k.id });
+
+  const avail = new Map<LimitNode, number>();
+  const natural = new Map<LimitNode, number>();
+  const usedOf = new Map<LimitNode, number>();
+  const measure = (n: LimitNode): void => {
+    if (n.deck) {
+      const a = pools.get(n.deck)?.length ?? 0;
+      const u = used.get(n.deck) ?? 0;
+      const lim = limitFor(d, n.id, key, now)!;
+      avail.set(n, a);
+      usedOf.set(n, u);
+      natural.set(n, Math.min(a, Math.max(0, lim - u)));
+      return;
+    }
+    n.kids.forEach(measure);
+    const a = n.kids.reduce((s, k) => s + avail.get(k)!, 0);
+    const u = n.kids.reduce((s, k) => s + usedOf.get(k)!, 0);
+    const sum = n.kids.reduce((s, k) => s + natural.get(k)!, 0);
+    const lim = n.id === 'root' ? undefined : limitFor(d, n.id, key, now);
+    avail.set(n, a);
+    usedOf.set(n, u);
+    natural.set(n, lim === undefined ? sum : Math.min(a, Math.max(0, lim - u)));
+  };
+  measure(root);
+
+  const out = new Map<string, number>();
+  const give = (n: LimitNode, count: number): void => {
+    if (n.deck) return void out.set(n.deck, count);
+    const share = n.kids.map(() => 0);
+    const nat = n.kids.map((k) => natural.get(k)!);
+    const sum = nat.reduce((s, v) => s + v, 0);
+    const rnd = seeded(`${day}:${key}:${n.id}`);
+    const pick = (room: (i: number) => number, times: number) => {
+      for (let t = 0; t < times; t++) {
+        const open = n.kids.map((_, i) => i).filter((i) => room(i) > 0);
+        if (!open.length) return;
+        share[open[Math.floor(rnd() * open.length)]]++;
+      }
+    };
+    if (count <= sum) pick((i) => nat[i] - share[i], count);
+    else {
+      nat.forEach((v, i) => (share[i] = v));
+      pick((i) => avail.get(n.kids[i])! - share[i], count - sum);
+    }
+    n.kids.forEach((k, i) => give(k, share[i]));
+  };
+  give(root, natural.get(root)!);
+  return out;
 }
 
 /** a card is a leech once it has been forgotten this many times (0 = never), counted anew after the user brought it back; leeches are left out of reviews */
@@ -316,73 +406,55 @@ export const isLeech = (c: Card, lapses: number) => lapses > 0 && c.srs.lapses -
 export function studyQueue(d: Dataset, scope: string, now = Date.now()): Card[] {
   const decks = decksInScope(d, scope);
   if (!decks.length) return [];
-  const deckById = new Map(d.decks.map((k) => [k.id, k]));
   const t0 = studyDayStart(now);
   const day = dayOf(now);
 
-  // what was already studied today, per budget level
+  // what was already studied today, per set
   const firstAt = new Map<string, number>();
   const reviewedToday = new Set<string>();
   for (const r of d.reviews) {
     if (!firstAt.has(r.cardId) || firstAt.get(r.cardId)! > r.at) firstAt.set(r.cardId, r.at);
   }
-  const usedNew = new Map<string, number>();
-  const usedRev = new Map<string, number>();
+  const used: Record<LimitKey, Map<string, number>> = { newPerDay: new Map(), reviewsPerDay: new Map() };
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
-  const chains = new Map<string, OptionsOwner[]>();
-  const chainOf = (deck: Deck | undefined, key: LimitKey): OptionsOwner[] => {
-    if (!deck) return ['root'];
-    const k = `${key}:${deck.id}`;
-    if (!chains.has(k)) chains.set(k, budgetChain(d, deck, key, now));
-    return chains.get(k)!;
-  };
   for (const r of d.reviews) {
     if (r.at < t0) continue;
-    const deck = deckById.get(r.deckId);
-    if (firstAt.get(r.cardId) === r.at) chainOf(deck, 'newPerDay').forEach((o) => bump(usedNew, o));
+    if (firstAt.get(r.cardId) === r.at) bump(used.newPerDay, r.deckId);
     else if (firstAt.get(r.cardId)! < t0 && !reviewedToday.has(r.cardId)) {
       reviewedToday.add(r.cardId);
-      chainOf(deck, 'reviewsPerDay').forEach((o) => bump(usedRev, o));
+      bump(used.reviewsPerDay, r.deckId);
     }
   }
 
-  const limitOf = (o: OptionsOwner, key: LimitKey) => limitToday(d, o, key, now);
-  // "All sets" only caps sessions over all sets; a set / superset opened on its own without a limit brings everything
-  const rootCaps = !scope || scope === 'sel';
-  const take = (chain: OptionsOwner[], key: 'newPerDay' | 'reviewsPerDay', used: Map<string, number>) => {
-    for (const o of chain) {
-      if (o === 'root' && !rootCaps) continue;
-      const lim = limitOf(o, key);
-      if (lim !== undefined && (used.get(o) ?? 0) >= lim) return false;
-    }
-    chain.forEach((o) => bump(used, o));
-    return true;
-  };
-
-  const newCands: { c: Card; chain: OptionsOwner[]; key: number }[] = [];
-  const dueCands: { c: Card; chain: OptionsOwner[] }[] = [];
-  const deckOrder = new Map(decks.map((k, i) => [k.id, i]));
-  for (const deck of decks) {
+  // every set's candidates in its own "next card" order: new cards as the set orders them, reviews oldest due first.
+  // Supersets above the scope cap it too, so the whole active library is shared out and the scope's part is taken.
+  const inScope = new Set(decks.map((k) => k.id));
+  const universe = d.decks.filter((k) => inScope.has(k.id) || !k.inactive);
+  const pools: Record<LimitKey, Map<string, Card[]>> = { newPerDay: new Map(), reviewsPerDay: new Map() };
+  for (const deck of universe) {
     const o = effectiveOptions(d, deck.id);
     const types = new Set(o.types);
-    const newChain = chainOf(deck, 'newPerDay');
-    const revChain = chainOf(deck, 'reviewsPerDay');
+    const fresh: { c: Card; key: number }[] = [];
+    const due: Card[] = [];
     for (const c of d.cards) {
       if (c.deckId !== deck.id || c.off || !types.has(c.type)) continue;
-      if (isNew(c)) newCands.push({ c, chain: newChain, key: o.newOrder === 'random' ? rand(c.id, day) : c.createdAt });
-      else if (isDue(c, now) && !isLeech(c, o.leechLapses)) dueCands.push({ c, chain: revChain });
+      if (isNew(c)) fresh.push({ c, key: o.newOrder === 'random' ? rand(c.id, day) : c.createdAt });
+      else if (isDue(c, now) && !isLeech(c, o.leechLapses)) due.push(c);
     }
+    pools.newPerDay.set(deck.id, fresh.sort((x, y) => x.key - y.key).map((x) => x.c));
+    pools.reviewsPerDay.set(deck.id, due.sort((x, y) => x.srs.due - y.srs.due));
   }
+  const take: Record<LimitKey, Map<string, number>> = {
+    newPerDay: shareLimits(d, universe, 'newPerDay', pools.newPerDay, used.newPerDay, now),
+    reviewsPerDay: shareLimits(d, universe, 'reviewsPerDay', pools.reviewsPerDay, used.reviewsPerDay, now),
+  };
 
-  // budgets: overdue reviews first, new cards in each set's own order (sets take turns)
-  dueCands.sort((a, b) => a.c.srs.due - b.c.srs.due);
-  const due = dueCands.filter((x) => take(x.chain, 'reviewsPerDay', usedRev)).map((x) => x.c);
-  const perDeck = new Map<string, typeof newCands>();
-  for (const x of newCands) perDeck.set(x.c.deckId, [...(perDeck.get(x.c.deckId) ?? []), x]);
-  for (const list of perDeck.values()) list.sort((a, b) => a.key - b.key);
-  const lists = [...perDeck.entries()].sort((a, b) => (deckOrder.get(a[0]) ?? 0) - (deckOrder.get(b[0]) ?? 0)).map((e) => e[1]);
+  const deckOrder = new Map(decks.map((k, i) => [k.id, i]));
+  const due = decks.flatMap((k) => (pools.reviewsPerDay.get(k.id) ?? []).slice(0, take.reviewsPerDay.get(k.id) ?? 0)).sort((x, y) => x.srs.due - y.srs.due);
+  // new cards: the sets take turns
+  const lists = decks.map((k) => (pools.newPerDay.get(k.id) ?? []).slice(0, take.newPerDay.get(k.id) ?? 0));
   const fresh: Card[] = [];
-  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length && take(l[i].chain, 'newPerDay', usedNew)) fresh.push(l[i].c);
+  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) fresh.push(l[i]);
 
   // the session's order comes from what was opened
   const so = effectiveOptions(d, scopeOwner(scope));
@@ -451,11 +523,12 @@ export function askedSide(d: Dataset, card: Card, now = Date.now()): Card {
 export function optionsSummary(d: Dataset, owner: OptionsOwner): string {
   const own = ownOptions(d, owner);
   const bits: string[] = [];
-  if (owner !== 'root' && own.newPerDay !== undefined) bits.push(`${own.newPerDay} new/day`);
-  if (own.reviewsPerDay) bits.push(`${own.reviewsPerDay} reviews/day`);
+  const lim = (key: LimitKey, v: number, what: string) => (isNoLimit(key, v) ? `${what}: no limit` : `${v} ${what}`);
+  if (owner !== 'root' && own.newPerDay !== undefined) bits.push(lim('newPerDay', own.newPerDay, 'new/day'));
+  if (own.reviewsPerDay !== undefined && !(owner === 'root' && isNoLimit('reviewsPerDay', own.reviewsPerDay))) bits.push(lim('reviewsPerDay', own.reviewsPerDay, 'reviews/day'));
   const today = todayLimits(d, owner);
   if (today.newPerDay !== undefined || today.reviewsPerDay !== undefined)
-    bits.push(`today: ${[today.newPerDay !== undefined ? `${today.newPerDay} new` : '', today.reviewsPerDay !== undefined ? (today.reviewsPerDay ? `${today.reviewsPerDay} reviews` : 'all reviews') : ''].filter(Boolean).join(', ')}`);
+    bits.push(`today: ${[today.newPerDay !== undefined ? lim('newPerDay', today.newPerDay, 'new') : '', today.reviewsPerDay !== undefined ? lim('reviewsPerDay', today.reviewsPerDay, 'reviews') : ''].filter(Boolean).join(', ')}`);
   if (own.newOrder === 'random') bits.push('new in random order');
   if (own.reviewOrder && own.reviewOrder !== 'due') bits.push(`${own.reviewOrder === 'set' ? 'set by set' : own.reviewOrder}`);
   if (own.direction && own.direction !== 'front') bits.push(own.direction === 'back' ? 'back → front' : 'both ways');

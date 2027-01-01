@@ -140,7 +140,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
 | Cards read aloud, pinyin | `lib/speech.ts` (words, language, voice; pure + playing), `lib/pinyin.ts`, `CardView.tsx`, `components/StudyOptions.tsx` |
 | Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
-| SRS + review options (flashcard day starts 3 am: `lib/ids.ts`) | `lib/srs.ts`, `lib/fsrs.ts` (newer schedule + test on own ratings), `lib/studyOptions.ts`, `components/StudyOptions.tsx` |
+| SRS + review options (flashcard day starts 3 am: `lib/ids.ts`; daily limits + superset sampling: `shareLimits`) | `lib/srs.ts`, `lib/fsrs.ts` (newer schedule + test on own ratings), `lib/studyOptions.ts`, `components/StudyOptions.tsx`, `components/LimitField.tsx` (ghost number, drop-down of values) |
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
 | Card options (☰ in a review, ⇧@ out of rotation, next review date) | `components/CardMenu.tsx`, `lib/cardActions.ts` (pure, also connector), `components/AutoArea.tsx` (growing text boxes) |
 | Highlight sweep | `components/HighlightSweep.tsx` |

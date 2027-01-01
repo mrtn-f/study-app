@@ -29,7 +29,7 @@ import { DECK_COLORS } from '../src/lib/palette';
 import { queueFor } from '../src/lib/derived';
 import { cardStats, focusText, statsText } from '../src/lib/cardStats';
 import { focusStats } from '../src/lib/focus';
-import { effectiveOptions, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
+import { effectiveOptions, limitFor, optionsSummary, ownOptions, ownerTitle, resetOptions, sanitizeOptions, setOptions, setTodayLimits, STUDY_DEFAULTS, todayLimits } from '../src/lib/studyOptions';
 import { compareSchedules, testText } from '../src/lib/fsrs';
 import { daysTo, resetCards, reviewIn, setCardsOff } from '../src/lib/cardActions';
 import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
@@ -126,8 +126,8 @@ names such as "Lecture 5", so keep the lecture number in quiz or document titles
 wrong last time.
 Review options (new cards per day, reviews per day, order, which side of question cards is asked, card types, setting
 aside cards forgotten too often, reading aloud and pinyin, timing, the schedule) live on the Flashcards page in the app, for all sets and for each superset and
-set; flashcards_review_options reads and changes them. A set inherits what it does not set itself; daily limits are
-budgets shared by everything below the level that sets them. All sets' new-card limit (default 10) only caps Review all and the quick selection; a set or superset studied on its own with no limit on its path brings all its new cards. A flashcard day starts at 3 am: cards due in days and the
+set; flashcards_review_options reads and changes them. A set inherits what it does not set itself.
+Daily limits: every set gets the general limit (All sets; new cards default 10, reviews default no limit) unless it sets its own, and changing the general limit changes every set without its own; -1 = no limit. A superset with a limit has the higher say over everything inside: below its sets' total it takes cards from random sets within their own limits (a set that runs out leaves the rest to the others), above it random sets give more than their own limit until the superset's limit is met; a superset without a limit doesn't cap. What was studied today counts. A flashcard day starts at 3 am: cards due in days and the
 daily limits roll over then, not at midnight. flashcards_card takes single cards out of rotation, sets their next review or resets them. library_search finds words inside notes, comments
 and cards. flashcards_set_aside lists the cards left out of reviews and brings them back. Questions and quizzes asked for on
 the iPad or iPhone wait until MyStudy is open on the Mac; the app answers them by itself. In the app "Ask your library" (⌘K) answers a question from all documents with the places it came from; do the same
@@ -380,7 +380,7 @@ server.registerTool(
       );
     }
     const rootOpts = optionsSummary(d, 'root');
-    lines.push(`Review options for all sets: ${d.settings.newPerDay} new cards per day${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
+    lines.push(`Review options for all sets: general limit ${d.settings.newPerDay < 0 ? 'no limit on new cards' : `${d.settings.newPerDay} new cards per day`} for every set without its own${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
     if (d.projects?.length) lines.push('', '## Study projects (project_plan shows lectures and the plan)', ...d.projects.map((p) => `- ${p.title} (${p.id}) · folder ${folder(p.folderId)} · ${p.sessions.length} lectures and exercises${p.catchUp ? ` · catching up until ${p.catchUp.until}` : ''}${p.paused ? ' · paused' : ''}`));
     if (d.exams?.length) lines.push('', '## Exams (exam_plan shows the plan)', ...d.exams.map((x) => `- ${x.title} (${x.id}) · ${x.date}`));
     if (d.wishes?.length) lines.push('', '## Waiting for Claude in the open Mac app (asked on the iPad / iPhone, or by a study project)', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : w.write ? `"${w.write.title}"` : w.cards ? `cards "${w.cards.title}"` : w.library ? `question about the library "${w.library.question}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
@@ -783,11 +783,11 @@ server.registerTool(
   'flashcards_review_options',
   {
     description:
-      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (budgets shared by everything below the level that sets them; the nearest level with its own limit decides, so raising a set\'s limit gives it more cards even when All sets is used up, and cards already studied today count against the new limit; All sets\' new-card limit, default 10, only caps Review all and the quick selection, so a set or superset studied on its own with no limit on its path brings all its new cards), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), reading cards aloud (speak, speakLang; a side with a recording keeps it) and pinyin over Chinese, and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
+      'Show or change the review options of all sets, one superset or one set (Flashcards → Review options in the app): new cards / reviews per day (Daily limits: every set gets the general limit (All sets; new cards default 10, reviews default no limit) unless it sets its own, and changing the general limit changes every set without its own; -1 = no limit. A superset with a limit has the higher say over everything inside: below its sets\' total it takes cards from random sets within their own limits (a set that runs out leaves the rest to the others), above it random sets give more than their own limit until the superset\'s limit is met; a superset without a limit doesn\'t cap. Cards already studied today count against a raised limit), order of new cards and reviews, where new cards go, which side of question cards is asked, card types studied, what still counts as right in gap texts (gapModes), setting aside cards forgotten too often (flashcards_set_aside lists them), reading cards aloud (speak, speakLang; a side with a recording keeps it) and pinyin over Chinese, and the timing of answers: spread moves due dates by a few days to avoid pile-ups on one day, method is the schedule (classic, or fsrs = the newer one that estimates how well each card is remembered; the reply says which of the two predicted their own past ratings better, so read that before recommending a switch, and only switch when the user wants it). The daily limits can also be changed for today only (today_only: true). A set or superset inherits every option it does not set itself. Pass only "target" to read; pass options to set them, null to make one inherit again, or reset: true to clear all of the level\'s own options.',
     inputSchema: {
       target: z.string().describe('"all" for all sets, a superset path / title / id, or a set title / id'),
-      newPerDay: z.number().int().min(0).nullable().optional().describe('New cards per day'),
-      reviewsPerDay: z.number().int().min(0).nullable().optional().describe('Reviews per day (0 = no limit)'),
+      newPerDay: z.number().int().min(-1).nullable().optional().describe('New cards per day (-1 = no limit; on a set: its own instead of the general limit; null = back to the general limit)'),
+      reviewsPerDay: z.number().int().min(-1).nullable().optional().describe('Reviews per day (-1 or 0 = no limit)'),
       newOrder: z.enum(['added', 'random']).nullable().optional(),
       reviewOrder: z.enum(['due', 'random', 'hardest', 'set']).nullable().optional().describe('due = oldest due first, hardest = lowest ease first, set = one set after another'),
       newMix: z.enum(['after', 'before', 'mixed']).nullable().optional().describe('Where new cards go in a session'),
@@ -854,6 +854,7 @@ server.registerTool(
         `Own options: ${Object.keys(own).length ? JSON.stringify(own) : 'none (inherits everything)'}`,
         ...(Object.keys(today).length ? [`Only today (replaces the usual limits until midnight): ${JSON.stringify(today)}`] : []),
         `In effect: ${JSON.stringify(eff)}`,
+        `Daily limits in force today: ${(['newPerDay', 'reviewsPerDay'] as const).map((k) => { const v = limitFor(d, owner, k); return `${k} ${v === undefined ? 'no cap (superset: each set brings its own)' : Number.isFinite(v) ? v : 'no limit'}`; }).join(', ')}`,
         `Defaults: ${JSON.stringify(STUDY_DEFAULTS)}`,
         `Classic or newer schedule (fsrs), all sets: ${testText(compareSchedules(d, (id) => effectiveOptions(d, id)))}`,
         `Due today: ${queueFor(d, owner === 'root' ? '' : owner).length} cards.`,

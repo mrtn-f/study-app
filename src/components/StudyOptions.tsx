@@ -22,6 +22,9 @@ import {
   sanitizeOptions,
   setOptions,
   setTodayLimits,
+  generalLimit,
+  isNoLimit,
+  limitFor,
   todayLimits,
   type LimitKey,
   type OptionsOwner,
@@ -45,6 +48,7 @@ import { langName, pickVoice, readable, sideWords, SPEECH_LANGS, useVoices } fro
 import { pickFiles } from '../lib/notebook';
 import { ankiLayouts } from './AnkiLayout';
 import { confirmDialog } from './Confirm';
+import { LimitField } from './LimitField';
 
 const EVENT = 'mystudy:study-options';
 let handoff: OptionsOwner = 'root';
@@ -91,7 +95,6 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
 
   const own = ownOptions(data, owner);
   const isRoot = owner === 'root';
-  const kind = isRoot ? 'all sets' : owner.startsWith('g:') ? 'superset' : 'set';
   const set = (patch: Partial<Record<StudyKey, unknown>>) => update((d) => setOptions(d, owner, sanitizeOptions(patch)));
   const chain = ownerChain(data, owner);
   const parents = chain.slice(1);
@@ -102,6 +105,8 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
 
   /** where an inherited value comes from */
   const fromLabel = (key: StudyKey) => {
+    // daily limits: a set falls back on the general limit, a superset without one doesn't cap
+    if (key === 'newPerDay' || key === 'reviewsPerDay') return isRoot ? '' : owner.startsWith('g:') ? 'no cap' : 'general';
     const r = resolveOption(data, owner, key);
     if (r.from === owner) return '';
     return r.from ? `from ${ownerTitle(data, r.from)}` : 'default';
@@ -121,7 +126,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
       <div>
         <b>
           {title}
-          {own[key] === undefined && <span className="so-from">{fromLabel(key)}</span>}
+          {own[key] === undefined && fromLabel(key) && <span className="so-from">{fromLabel(key)}</span>}
         </b>
         <p className="muted">{desc}</p>
       </div>
@@ -171,43 +176,39 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
     );
   };
 
-  /** a daily budget: shown with the nearest level above that limits it (a level's own limit replaces it) */
-  const limitDesc = (key: 'newPerDay' | 'reviewsPerDay', what: string) => {
-    const cap = parents.find((o) => {
-      if (o === 'root') return false; // All sets only caps Review all and the quick selection
-      const v = ownOptions(data, o)[key];
-      return typeof v === 'number' && (key === 'newPerDay' || v > 0);
-    });
-    const capV = cap ? (ownOptions(data, cap)[key] as number) : undefined;
-    const base =
-      owner === 'root'
-        ? `How many ${what} Review all and the quick selection bring each day from sets without a limit of their own. A set or superset opened on its own without a limit brings all of them.`
-        : `Caps this ${kind}${owner.startsWith('g:') ? ' and everything inside it together' : ''}, higher or lower than the levels above.`;
-    if (isRoot) return base;
-    if (!cap) return own[key] !== undefined ? base : `${base} Empty = no limit: all of them when you study it${key === 'newPerDay' ? ` (Review all still stops at All sets’ ${resolveOption(data, 'root', 'newPerDay').value})` : ''}.`;
-    return own[key] !== undefined ? `${base} Replaces ${ownerTitle(data, cap)}’s ${capV} a day here.` : `${base} Empty = within ${ownerTitle(data, cap)}’s ${capV} a day.`;
+  /** a daily limit: every set has the general one unless it sets its own; a superset with one decides over its sets */
+  const isGroup = owner.startsWith('g:');
+  const limitWord = (key: LimitKey, v: number | undefined) => (v === undefined || !Number.isFinite(v) || isNoLimit(key, v) ? 'no limit' : `${v} a day`);
+  const limitDesc = (key: LimitKey, what: string) => {
+    if (isRoot) return `Every set without a limit of its own gets this many ${what} a day; changing it changes all of them. – = no limit.`;
+    const cap = parents.find((o) => o !== 'root' && limitFor(data, o, key) !== undefined);
+    const capNote = cap ? ` ${ownerTitle(data, cap)} allows ${limitWord(key, limitFor(data, cap, key))} and has the higher say.` : '';
+    if (isGroup)
+      return `Empty = no cap: every set inside brings its own limit. With a number this superset decides: below its sets’ total it takes ${what} from random sets within their limits, above it random sets give more than their own limit.${capNote}`;
+    return `Empty = the general limit (${limitWord(key, generalLimit(data, key))}). A number here is this set’s own. – = no limit.${capNote}`;
+  };
+  /** the faint number an empty field shows */
+  const ghost = (key: LimitKey) => {
+    const v = isGroup ? Infinity : generalLimit(data, key);
+    return Number.isFinite(v) ? String(v) : '–';
   };
 
   // "Only today": today's own limits replace the usual ones until midnight
   const today = todayLimits(data, owner);
-  /** the level's usual limit: a number, or null = none of its own / no limit */
-  const usualLimit = (key: LimitKey): number | null => {
-    const v = own[key] ?? (isRoot && key === 'newPerDay' ? STUDY_DEFAULTS.newPerDay : undefined);
-    return typeof v === 'number' && !(key === 'reviewsPerDay' && v === 0) ? v : null;
-  };
   const usualText = (key: LimitKey) => {
-    const u = usualLimit(key);
-    return u !== null ? `the usual ${u} a day` : isRoot ? 'no limit' : 'no own limit';
+    const v = own[key];
+    if (v !== undefined) return `the usual ${limitWord(key, v)}`;
+    return isGroup ? 'no cap' : `the general ${limitWord(key, generalLimit(data, key))}`;
   };
   const limitRow = (key: LimitKey, title: string, what: string) => {
     if (limitScope === 'general') {
       const t = today[key];
-      const note = t !== undefined ? ` Today only: ${key === 'reviewsPerDay' && t === 0 ? 'no limit' : t}.` : '';
+      const note = t !== undefined ? ` Today only: ${limitWord(key, t)}.` : '';
       return row(
         key,
         title,
-        limitDesc(key, what) + (key === 'reviewsPerDay' && isRoot ? ' 0 or empty = no limit.' : '') + note,
-        num(key, { min: 0, max: 9999, empty: key === 'newPerDay' ? (isRoot ? String(STUDY_DEFAULTS.newPerDay) : '–') : isRoot ? 'no limit' : '–' }),
+        limitDesc(key, what) + note,
+        <LimitField limit={key} value={own[key] as number | undefined} ghost={ghost(key)} label={title} onChange={(v) => set({ [key]: v })} />,
       );
     }
     const mine = today[key];
@@ -218,9 +219,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
             {title}
             <span className="so-from">{mine === undefined ? 'as usual' : 'today only'}</span>
           </b>
-          <p className="muted">
-            Only for today{key === 'reviewsPerDay' ? ' (0 = no limit)' : ''}. From tomorrow: {usualText(key)} again. Empty = as usual.
-          </p>
+          <p className="muted">Only for today. From tomorrow: {usualText(key)} again. Empty = as usual, – = no limit.</p>
         </div>
         <span className="so-ctl">
           {mine !== undefined && (
@@ -228,17 +227,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
               <Icon name="undo" size={13} />
             </button>
           )}
-          <span className="so-num">
-            <input
-              type="number"
-              min={0}
-              max={9999}
-              value={mine ?? ''}
-              placeholder={usualLimit(key) === null ? '–' : String(usualLimit(key))}
-              onChange={(e) => update((d) => setTodayLimits(d, owner, { [key]: e.target.value === '' ? undefined : Number(e.target.value) }))}
-              aria-label={`${key} today`}
-            />
-          </span>
+          <LimitField limit={key} value={mine} ghost={own[key] !== undefined ? (isNoLimit(key, own[key] as number) ? '–' : String(own[key])) : ghost(key)} label={`${title} today`} onChange={(v) => update((d) => setTodayLimits(d, owner, { [key]: v }))} />
         </span>
       </div>
     );
@@ -299,7 +288,7 @@ function StudyOptionsDialog({ owner, onOwner, onClose }: { owner: OptionsOwner; 
                 ))}
               </p>
             )}
-            {isRoot && <p className="so-path muted">Every set uses these unless it or its superset sets its own.</p>}
+            {isRoot && <p className="so-path muted">Every set uses these unless it or its superset sets its own. Daily limits: each set gets them unless it sets its own.</p>}
           </div>
           <button className="icon-btn" aria-label="Close" onClick={onClose}>
             <Icon name="x" size={16} />
