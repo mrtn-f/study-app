@@ -17,9 +17,10 @@ export const MAX_PROFILES = 5;
 export const NAME_LENGTH = 24;
 
 export type Cols = 12 | 6 | 2;
-export const ROW = 60;
+/** a row and the gap below it are 38 px: two are a course's line in the term, so the fixed page fits on the grid as it is */
+export const ROW = 22;
 export const GAP = 16;
-export const MAX_ROWS = 12;
+export const MAX_ROWS = 30;
 export const colsFor = (width: number): Cols => (width > 820 ? 12 : width > 480 ? 6 : 2);
 
 export type Look = 'box' | 'plain' | 'card';
@@ -55,37 +56,37 @@ interface Kind {
   min: [number, number];
   look?: Look;
 }
-const k = (name: string, desc: string, icon: string, group: WidgetGroup, size: [number, number], min: [number, number] = [3, 3], look?: Look): Kind => ({ name, desc, icon, group, size, min, look });
+const k = (name: string, desc: string, icon: string, group: WidgetGroup, size: [number, number], min: [number, number] = [3, 6], look?: Look): Kind => ({ name, desc, icon, group, size, min, look });
 export const WIDGETS: Record<WidgetType, Kind> = {
-  pages: k('Continue', 'Your last pages, large', 'page', 'Files', [12, 5]),
-  cards: k('Cards due', 'Sets that wait for you', 'cards', 'Cards', [4, 4]),
-  number: k('Big number', 'How many cards are due, large', 'cards', 'Cards', [6, 4]),
-  notes: k('Notes', 'Pinned or recent notes', 'pin', 'Files', [4, 4]),
-  next: k('Up next', 'Open quizzes and reviews', 'layers', 'Cards', [4, 4]),
-  day: k('Today', 'Appointments from MyCalendar', 'calendar', 'Day', [4, 4]),
-  line: k('Day line', 'Your day as one line', 'calendar', 'Day', [12, 2], [6, 2]),
-  term: k('Your term', 'Every course’s lectures in one line', 'chart', 'Courses', [12, 5], [6, 3]),
-  plan: k('Today’s plan', 'What your courses need today', 'check', 'Courses', [6, 5], [4, 3], 'card'),
-  due: k('Due', 'Sheets and exams by date', 'clock', 'Courses', [4, 4]),
-  exams: k('Exams', 'Days left and how ready you are', 'calendar', 'Courses', [12, 2], [3, 2]),
-  one: k('One document', 'A page you choose, always there', 'page', 'Files', [3, 5], [2, 3]),
-  folder: k('Folder', 'The files of one folder', 'folder', 'Files', [4, 4]),
-  streak: k('Review days', 'Your streak and the last weeks', 'chart', 'Progress', [4, 3]),
-  know: k('What you know', 'Known cards per course', 'chart', 'Progress', [4, 3], [3, 2]),
-  focus: k('Focus timer', 'Start 15, 25 or 45 minutes', 'clock', 'Tools', [3, 3], [2, 2]),
-  card: k('One card', 'A due card, click to turn it', 'cards', 'Cards', [4, 4]),
-  quiz: k('Quiz for today', 'The one worth taking now', 'quiz', 'Cards', [4, 3], [3, 2]),
-  quick: k('Quick note', 'Write at once, saved in Notes', 'edit', 'Tools', [4, 3]),
-  habits: k('Habits', 'Today’s habits from MyCalendar', 'check', 'Day', [3, 3]),
-  ask: k('Ask your library', 'A question to all your files', 'comment', 'Tools', [6, 1], [3, 1]),
-  make: k('Buttons', 'New note, notebook, set or import', 'plus', 'Tools', [4, 2], [3, 1]),
-  words: k('Own words', 'A headline or a reminder', 'pen', 'Tools', [6, 1], [2, 1], 'plain'),
+  pages: k('Continue', 'Your last pages, large', 'page', 'Files', [12, 10]),
+  cards: k('Cards due', 'Sets that wait for you', 'cards', 'Cards', [4, 8]),
+  number: k('Big number', 'How many cards are due, large', 'cards', 'Cards', [6, 8]),
+  notes: k('Notes', 'Pinned or recent notes', 'pin', 'Files', [4, 8]),
+  next: k('Up next', 'Open quizzes and reviews', 'layers', 'Cards', [4, 8]),
+  day: k('Today', 'Appointments from MyCalendar', 'calendar', 'Day', [4, 8]),
+  line: k('Day line', 'Your day as one line', 'calendar', 'Day', [12, 4], [6, 3]),
+  term: k('Your term', 'Every course’s lectures in one line', 'chart', 'Courses', [12, 10], [6, 4]),
+  plan: k('Today’s plan', 'What your courses need today', 'check', 'Courses', [6, 10], [4, 6], 'card'),
+  due: k('Due', 'Sheets and exams by date', 'clock', 'Courses', [4, 8]),
+  exams: k('Exams', 'Days left and how ready you are', 'calendar', 'Courses', [12, 4], [3, 4]),
+  one: k('One document', 'A page you choose, always there', 'page', 'Files', [3, 10], [2, 6]),
+  folder: k('Folder', 'The files of one folder', 'folder', 'Files', [4, 8]),
+  streak: k('Review days', 'Your streak and the last weeks', 'chart', 'Progress', [4, 6]),
+  know: k('What you know', 'Known cards per course', 'chart', 'Progress', [4, 6], [3, 4]),
+  focus: k('Focus timer', 'Start 15, 25 or 45 minutes', 'clock', 'Tools', [3, 6], [2, 4]),
+  card: k('One card', 'A due card, click to turn it', 'cards', 'Cards', [4, 8]),
+  quiz: k('Quiz for today', 'The one worth taking now', 'quiz', 'Cards', [4, 6], [3, 4]),
+  quick: k('Quick note', 'Write at once, saved in Notes', 'edit', 'Tools', [4, 6]),
+  habits: k('Habits', 'Today’s habits from MyCalendar', 'check', 'Day', [3, 6]),
+  ask: k('Ask your library', 'A question to all your files', 'comment', 'Tools', [6, 2], [3, 2]),
+  make: k('Buttons', 'New note, notebook, set or import', 'plus', 'Tools', [4, 4], [3, 2]),
+  words: k('Own words', 'A headline or a reminder', 'pen', 'Tools', [6, 2], [2, 2], 'plain'),
 };
 export const TYPES = Object.keys(WIDGETS) as WidgetType[];
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** columns on another grid: a phone shows small ones in pairs, the rest across */
-const fitW = (w: number, c: Cols) => (c === 12 ? w : c === 6 ? (w <= 4 ? 2 : w <= 6 ? 3 : 6) : w <= 3 ? 1 : 2);
+const fitW = (w: number, c: Cols) => (c === 12 ? w : c === 6 ? (w <= 4 ? 2 : w <= 7 ? 3 : 6) : w <= 3 ? 1 : 2);
 export const leastOf = (t: WidgetType, c: Cols): [number, number] => {
   const [w, h] = WIDGETS[t].min;
   return [c === 12 ? w : c === 6 ? Math.max(2, Math.ceil(w / 2)) : w > 3 ? 2 : 1, h];
@@ -244,16 +245,33 @@ export const showFixed = (s: Settings): Settings => (s.ui[PROFILE] ? pickProfile
 
 type Spot = [WidgetType, number, number, number, number, Look?];
 export const PRESETS: { id: HomeStyle | 'mix' | 'empty'; name: string; spots: Spot[] }[] = [
-  { id: 'mix', name: 'Mix', spots: [['term', 0, 0, 12, 5, 'plain'], ['plan', 0, 5, 5, 5, 'card'], ['pages', 5, 5, 7, 5], ['streak', 0, 10, 4, 4], ['focus', 4, 10, 3, 4], ['card', 7, 10, 5, 4]] },
-  { id: 'panels', name: 'Panels', spots: [['exams', 0, 0, 12, 2, 'plain'], ['pages', 0, 2, 12, 5, 'plain'], ['cards', 0, 7, 4, 4], ['notes', 4, 7, 4, 4], ['next', 8, 7, 4, 4]] },
-  { id: 'number', name: 'Big number', spots: [['number', 0, 0, 7, 4, 'plain'], ['day', 7, 0, 5, 4, 'plain'], ['pages', 0, 4, 12, 5]] },
-  { id: 'timeline', name: 'Day line', spots: [['line', 0, 0, 12, 2, 'plain'], ['pages', 0, 2, 12, 5, 'plain'], ['cards', 0, 7, 6, 4, 'plain'], ['next', 6, 7, 6, 4, 'plain']] },
-  { id: 'projects', name: 'Your term', spots: [['term', 0, 0, 12, 5, 'plain'], ['plan', 0, 5, 7, 6, 'card'], ['due', 7, 5, 5, 6, 'plain']] },
+  { id: 'mix', name: 'Mix', spots: [['term', 0, 0, 12, 10, 'plain'], ['plan', 0, 10, 5, 11, 'card'], ['pages', 5, 10, 7, 11], ['streak', 0, 21, 4, 8], ['focus', 4, 21, 3, 8], ['card', 7, 21, 5, 8]] },
+  { id: 'panels', name: 'Panels', spots: [['exams', 0, 0, 12, 4, 'plain'], ['pages', 0, 4, 12, 10, 'plain'], ['cards', 0, 14, 4, 8], ['notes', 4, 14, 4, 8], ['next', 8, 14, 4, 8]] },
+  { id: 'number', name: 'Big number', spots: [['number', 0, 0, 7, 8, 'plain'], ['day', 7, 0, 5, 8, 'plain'], ['pages', 0, 8, 12, 10]] },
+  { id: 'timeline', name: 'Day line', spots: [['line', 0, 0, 12, 4, 'plain'], ['pages', 0, 4, 12, 10, 'plain'], ['cards', 0, 14, 6, 8, 'plain'], ['next', 6, 14, 6, 8, 'plain']] },
+  { id: 'projects', name: 'Your term', spots: [['term', 0, 0, 12, 10, 'plain'], ['plan', 0, 10, 7, 12, 'card'], ['due', 7, 10, 5, 12, 'plain']] },
   { id: 'empty', name: 'Empty', spots: [] },
 ];
 export const presetLayout = (id: (typeof PRESETS)[number]['id']): Widget[] =>
   PRESETS.find((p) => p.id === id)!.spots.map(([t, x, y, w, h, look]) => newWidget(t, 12, { x, y, w, h, look: look ?? WIDGETS[t].look ?? 'box' }));
 export const newProfile = (s: Settings, from: (typeof PRESETS)[number]['id']): Profile => ({ id: uid('h'), name: freeName(profilesOf(s.ui)), layouts: { 12: presetLayout(from) } });
+
+/** the layout gets the heights its parts have on the fixed page right now (px), so that nothing jumps when arranging starts */
+export function fitted(p: Profile, c: Cols, px: Partial<Record<WidgetType, number>>): Profile {
+  const rows = new Map<number, Widget[]>();
+  // exams stand on top of every fixed page, as long as there are some
+  const has = layoutOf(p, c).filter((w) => w.t !== 'exams' || px.exams !== 0);
+  const all = px.exams && !has.some((w) => w.t === 'exams') ? [newWidget('exams', c, { y: -1, w: c, look: 'plain' }), ...has] : has;
+  for (const w of all) rows.set(w.y, [...(rows.get(w.y) ?? []), w]);
+  let y = 0;
+  const list = [...rows].sort((a, b) => a[0] - b[0]).flatMap(([, row]) => {
+    const h = Math.max(...row.map((w) => clamp(px[w.t] ? Math.ceil((px[w.t]! + GAP - 1) / (ROW + GAP)) : w.h, leastOf(w.t, c)[1], MAX_ROWS)));
+    y += h;
+    return row.map((w) => ({ ...w, y: y - h, h }));
+  });
+  // the widest one is where other widths get their widgets from
+  return c === 12 ? { ...p, layouts: { 12: pack(list) } } : setLayout(p, c, pack(list));
+}
 
 /* ------------------------------------------------------------------ what you know */
 
@@ -284,7 +302,7 @@ export function sizesFor(t: WidgetType, c: Cols, h: number): { name: string; w: 
   const rows = WIDGETS[t].size[1];
   const all =
     c === 12
-      ? [{ name: 'Small', w: Math.max(mw, 3), h: Math.max(mh, Math.min(rows, 3)) }, { name: 'Medium', w: 6, h: Math.max(mh, Math.min(rows, 4)) }, { name: 'Large', w: 12, h: rows }]
+      ? [{ name: 'Small', w: Math.max(mw, 3), h: Math.max(mh, Math.min(rows, 6)) }, { name: 'Medium', w: 6, h: Math.max(mh, Math.min(rows, 8)) }, { name: 'Large', w: 12, h: rows }]
       : c === 6
         ? [{ name: 'Small', w: mw, h }, { name: 'Medium', w: 3, h }, { name: 'Large', w: 6, h }]
         : [{ name: 'Half', w: 1, h }, { name: 'Full', w: 2, h }];

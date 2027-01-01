@@ -182,7 +182,7 @@ export function DayLine({ now, cal, preview }: WidgetCtx) {
   const line = dayLine(cal?.events ?? [], now);
   const allDay = (cal?.events ?? []).filter((e) => e.allDay);
   return (
-    <div className="hm-line-box">
+    <div className="hm-line-box" data-part="line">
       <div className="hm-line" role="group" aria-label="Today in MyCalendar">
         {line.marks.map((m) => (
           <div key={m.key} className="hm-mark" style={{ left: `${m.left}%`, width: `${m.room}%`, '--span': m.width / m.room } as CSSProperties} title={`${fmtTime(m.start)} ${m.title}`}>
@@ -496,13 +496,13 @@ function Words({ w }: { w: Widget }) {
 
 const DRAW: Record<WidgetType, (p: { w: Widget }) => ReactNode> = {
   pages: Pages, cards: Cards, number: BigNumber, notes: Notes, next: Next, day: Day, line: Line, term: () => <Courses />, plan: () => <Courses plan />,
-  due: () => <DueWidget />, exams: Exams, one: OneDoc, folder: FolderFiles, streak: Streak, know: Know, focus: Focus, card: OneCard, quiz: QuizToday, quick: Quick, habits: Habits, ask: Ask, make: Make, words: Words,
+  due: DueWidget, exams: Exams, one: OneDoc, folder: FolderFiles, streak: Streak, know: Know, focus: Focus, card: OneCard, quiz: QuizToday, quick: Quick, habits: Habits, ask: Ask, make: Make, words: Words,
 };
-function DueWidget() {
+function DueWidget({ w }: { w: Widget }) {
   const { now } = useContext(HomeCtx);
   const [ref, { h }] = useBox<HTMLDivElement>();
-  // 44 = the heading, 58 = a row
-  return <div className="hw-fit hw-due" ref={ref}><DueList now={now} max={Math.max(1, Math.floor((h - 44) / 58))} /></div>;
+  // the heading and the space around it, 58 = a row
+  return <div className="hw-fit hw-due" ref={ref}><DueList now={now} max={Math.max(1, Math.floor((h - (w.look === 'plain' ? 64 : 40)) / 58))} /></div>;
 }
 export function WidgetBody({ w }: { w: Widget }) {
   const Body = DRAW[w.t];

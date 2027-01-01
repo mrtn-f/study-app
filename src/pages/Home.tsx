@@ -28,7 +28,7 @@ import { ExamLines } from './Exam';
 import { activeProfile, type Profile } from '../lib/homeGrid';
 import { PageStrip, plural, rowIcon, Rows, useHomeLists } from '../components/HomeParts';
 import { DayLine } from '../components/HomeWidgets';
-import { CustomizeButton, HomeGrid, HomeTray, ProfileTabs, useHomeEdit } from '../components/HomeGrid';
+import { CustomizeButton, HomeGrid, HomeTray, useHomeEdit } from '../components/HomeGrid';
 import '../styles/home.css';
 
 const PAGES = 8;
@@ -98,7 +98,7 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
     </p>
   );
   const nextList = (
-    <section aria-label="Up next">
+    <section aria-label="Up next" data-part="next">
       <header>
         <h2>Up next</h2>
       </header>
@@ -127,15 +127,14 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
   /* ---------------------------------------------------------------- the three layouts */
   const panels = () => (
     <>
-      {strip && <h2 className="hm-k">Continue</h2>}
-      {strip || begin}
+      {strip ? <div className="hm-cont" data-part="pages"><h2 className="hm-k">Continue</h2>{strip}</div> : begin}
       <div className="hm-trio">
-        <section aria-label="Cards due">
+        <section aria-label="Cards due" data-part="cards">
           {cardsHead}
           <Rows rows={setRows} />
           {caught}
         </section>
-        <section aria-label={notes.pinned ? 'Pinned notes' : 'Recent notes'}>
+        <section data-part="notes" aria-label={notes.pinned ? 'Pinned notes' : 'Recent notes'}>
           <header>
             <h2>{notes.pinned ? 'Pinned notes' : 'Recent notes'}</h2>
           </header>
@@ -152,7 +151,7 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
     return (
       <>
         <div className="hm-top">
-          <section className="hm-big" aria-label="Cards due">
+          <section className="hm-big" data-part="number" aria-label="Cards due">
             <span className={`hm-num d${String(due).length}`}>{due}</span>
             <div>
               <h2>{due === 1 ? 'card due' : 'cards due'}</h2>
@@ -169,7 +168,7 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
             </div>
           </section>
           {cal?.connected ? (
-            <section className="hm-day" aria-label="Today in MyCalendar">
+            <section className="hm-day" data-part="day" aria-label="Today in MyCalendar">
               <h2>Today</h2>
               <Rows rows={coming.map((e) => ({ key: e.id, mark: <span className="hm-time">{e.allDay ? 'All day' : fmtTime(e.start)}</span>, title: e.title, meta: e.location }))} />
               {!coming.length && <p className="hm-none">Nothing else planned today.</p>}
@@ -178,8 +177,7 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
             cal && <div className="hm-day hm-next">{nextList}</div>
           )}
         </div>
-        {strip && <h2 className="hm-k">Continue</h2>}
-        {strip || begin}
+        {strip ? <div className="hm-cont" data-part="pages"><h2 className="hm-k">Continue</h2>{strip}</div> : begin}
       </>
     );
   };
@@ -190,7 +188,7 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
         {cal?.connected && <DayLine now={now} cal={cal} preview={preview} />}
         {strip || begin}
         <div className="hm-lists">
-          <section aria-label="Cards due">
+          <section aria-label="Cards due" data-part="cards">
             {cardsHead}
             <Rows rows={setRows} />
             {caught}
@@ -214,11 +212,10 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
       <div className="hm-in">
         <header className="hm-head">
           <h1>{greeting(new Date(now))}</h1>
-          {!preview && <ProfileTabs style={style} edit={edit} />}
           <div className="lib-acts">
             {!preview && <CustomizeButton edit={edit} own={own} />}
-            {style === 'projects' && !profile && <NewProjectButton />}
-            {(style !== 'projects' || profile) && <button
+            {style === 'projects' && !own && <NewProjectButton />}
+            {(style !== 'projects' || own) && <button
               className="btn"
               data-pop-toggle
               aria-haspopup="menu"
@@ -229,16 +226,17 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
             >
               <Icon name="plus" size={15} /> New
             </button>}
-            <button className="btn" onClick={() => openImport()} title="Import files, or drop them anywhere here">
-              <Icon name="upload" size={15} /> Import
-            </button>
           </div>
         </header>
         {!preview && <BackupLine />}
-        {!preview && !profile && <ExamLines own={style === 'projects'} />}
+        {!preview && !profile && (
+          <div className="hm-exams" data-part="exams">
+            <ExamLines own={style === 'projects'} />
+          </div>
+        )}
         {profile ? <HomeGrid profile={profile} now={now} cal={cal} preview={preview} edit={edit} /> : style === 'projects' ? <Term now={now} preview={preview} /> : style === 'number' ? number() : style === 'timeline' ? timeline() : panels()}
       </div>
-      {edit.editing && !preview && <HomeTray edit={edit} />}
+      {edit.editing && !preview && <HomeTray edit={edit} style={style} />}
       {menu && <ContextMenu {...menu} items={newItems} onClose={() => setMenu(null)} />}
     </div>
   );

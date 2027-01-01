@@ -50,7 +50,7 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
   // with many lectures only every other number is written
   const step = cols > 24 ? 5 : cols > 16 ? 2 : 1;
   return (
-    <section className="tm" aria-label="Your term">
+    <section className="tm" data-part="term" aria-label="Your term">
       <header>
         <h2>Your term</h2>
         <div className="seg-pick" role="radiogroup" aria-label="Lectures by">
@@ -120,7 +120,7 @@ export function DueList({ now, max }: { now: number; max?: number }) {
     if (x.projectId) nav.openStudy('project', x.projectId);
   };
   return (
-    <section className="tm-due" aria-label="Due">
+    <section className="tm-due" data-part="due" aria-label="Due">
       <h2>Due</h2>
       <div>
         {due.map((x) => {

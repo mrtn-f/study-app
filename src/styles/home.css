@@ -11,7 +11,10 @@
 .hm h2 { font-size: 20px; font-weight: min(700, var(--hw)); line-height: 1.15; letter-spacing: -0.02em; }
 .hm-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; }
 .hm-head h1 { font-size: clamp(34px, 4.6cqw, 56px); line-height: 1; letter-spacing: -0.04em; }
-.hm-k { margin: 30px 0 12px !important; }
+/* the steps between the parts, and the previews' height (38 n - 118), are those of the grid of own start screens, so
+   arranging a fixed page changes no size (lib/homeGrid.ts) */
+.hm-k { margin: 27.5px 0 14.5px !important; }
+.hm-exams:not(:empty) { margin-top: 26px; }
 .hm-m { font-size: 13.5px; color: var(--muted); white-space: nowrap; }
 .hm-link { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .hm-link:hover { color: var(--text); }
@@ -45,7 +48,7 @@ button.hm-row:hover { background: linear-gradient(90deg, transparent, var(--btn-
 :is(.hm, .fx) .pv.k-note { --text: var(--paper-ink); --muted: var(--paper-soft); --faint: #857f74; --line: #1d1b1826; --line-strong: #1d1b1840; --link: #2f4fd0; --code-bg: #1d1b1812; color: var(--paper-ink); background: var(--paper); }
 
 /* ------------------------------------------------------------------ A · panels */
-.start.hm-panels { --sheet: clamp(210px, calc(var(--vh) - 566px), 460px); }
+.start.hm-panels { --sheet: calc(round(down, clamp(210px, calc(var(--vh) - 566px), 460px) + 118px, 38px) - 118px); }
 .hm-trio { margin-top: auto; padding-top: 34px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .hm-trio > section { min-width: 0; padding: 18px 22px 10px; border-radius: var(--card-radius); background: var(--panel); box-shadow: var(--panel-shadow); }
 
@@ -63,14 +66,15 @@ button.hm-row:hover { background: linear-gradient(90deg, transparent, var(--btn-
 .hm-day > h2 { margin-bottom: 14px; }
 .hm-day:not(.hm-next) .hm-row { height: 58px; }
 .hm-time { flex: none; min-width: 78px; font-family: var(--hf); font-weight: var(--hw); font-size: 20px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.hm-number .hm-k { margin-top: auto !important; padding-top: 38px; }
+.hm-number .hm-cont { margin-top: auto; }
+.hm-number .hm-k { margin-top: 0 !important; padding-top: 38px; }
 .hm-pages.cards { gap: 14px; }
 .hm-pages.cards .hm-page { min-width: 208px; padding: 18px; border-radius: 16px; background: var(--panel); box-shadow: var(--panel-shadow); }
 .hm-pages.cards .kword { font-size: 27px; font-family: var(--hf); font-weight: var(--hw); }
 .hm-pages.cards .hm-sheet { margin-top: 16px; border-radius: 7px; }
 
 /* ------------------------------------------------------------------ C · day line */
-.start.hm-timeline { --sheet: clamp(210px, calc(var(--vh) - 590px), 440px); }
+.start.hm-timeline { --sheet: calc(round(down, clamp(210px, calc(var(--vh) - 590px), 440px) + 118px, 38px) - 118px); }
 .hm-line-box { margin: 24px 0 34px; overflow-x: auto; scrollbar-width: none; }
 .hm-line { position: relative; height: 62px; }
 .hm-line::before { content: ''; position: absolute; left: 0; right: 0; top: 51px; height: 1px; background: var(--line-strong); }
@@ -102,7 +106,7 @@ button.hm-row:hover { background: linear-gradient(90deg, transparent, var(--btn-
 @container hm (max-width: 640px) {
   .hm-in { padding: 20px 18px 30px; }
   .hm-trio, .hm-lists { grid-template-columns: minmax(0, 1fr); padding-top: 26px; }
-  .hm-pages { --sheet: 220px; gap: 16px; margin-right: -18px; }
+  .hm-pages { --sheet: 224px; gap: 16px; margin-right: -18px; }
   .hm-num { font-size: 150px; }
   .hm-num:is(.d3, .d4) { font-size: 100px; }
   .hm-big { gap: 18px; }

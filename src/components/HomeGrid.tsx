@@ -1,15 +1,15 @@
 /*
  * Own start screens on Home: <HomeGrid/> places the widgets (HomeWidgets.tsx) by lib/homeGrid.ts, <HomeTray/> is the bar
- * at the bottom while arranging, <ProfileTabs/> switches between the screens. While arranging, everything that is added
+ * at the bottom while arranging, with <ProfileTabs/> to switch between the screens. While arranging, everything that is added
  * (frame, ⋯, corner) lies outside or over a box and takes no room, so the content stays exactly as it is otherwise.
  * Changes are kept in `useHomeEdit` until Done; leaving the page saves them too, Cancel drops them.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as Key, type MouseEvent, type MutableRefObject, type PointerEvent as Ptr } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as Key, type MouseEvent, type MutableRefObject, type PointerEvent as Ptr } from 'react';
 import type { CalendarToday } from '../lib/api';
 import { useStore } from '../store';
 import { HOMES, type HomeStyle } from '../lib/home';
 import {
-  activeProfile, addWidget, colsFor, dropProfile, dropWidget, freeName, GAP, GROUPS, layoutOf, LOOKS, MAX_PROFILES, moveWidget, NAME_LENGTH, newProfile, newWidget, pickProfile, place, PRESETS, presetLayout, profilesOf, refit,
+  activeProfile, addWidget, colsFor, dropProfile, dropWidget, fitted, freeName, GAP, GROUPS, layoutOf, LOOKS, MAX_PROFILES, moveWidget, NAME_LENGTH, newProfile, newWidget, pickProfile, place, PROFILE, PRESETS, presetLayout, profilesOf, refit,
   resizeWidget, ROW, rowsOf, saveProfile, setLayout, sizesFor, TYPES, WIDGETS, type Cols, type Profile, type Widget, type WidgetGroup, type WidgetType,
 } from '../lib/homeGrid';
 import { homeBus } from '../lib/homeBus';
@@ -26,6 +26,10 @@ interface Editing {
   profile: Profile;
   past: Profile[];
   isNew: boolean;
+  /** made with +: kept even when nothing was changed. Otherwise a new one is only the fixed page, until something changes */
+  asked?: boolean;
+  /** there are five already: the fixed page can be looked at, not changed */
+  full?: boolean;
   /** changes with the same key in a row (typing) are one step back */
   key?: string;
 }
@@ -39,6 +43,8 @@ interface GridApi {
 export interface HomeEdit {
   editing: Editing | null;
   start: (from?: Profile) => void;
+  /** keep what was changed and go on with another screen: '' = the fixed page, 'new' = one more */
+  go: (to: string) => void;
   change: (p: Profile, key?: string) => void;
   undo: () => void;
   cancel: () => void;
@@ -57,11 +63,14 @@ export function useHomeEdit(style: HomeStyle, preview?: boolean): HomeEdit {
   const start = (from?: Profile) => {
     const own = from ?? activeProfile(settings.ui);
     if (own && profilesOf(settings.ui).some((p) => p.id === own.id)) return set({ profile: own, past: [], isNew: false });
-    if (profilesOf(settings.ui).length >= MAX_PROFILES) return toast(`You have ${MAX_PROFILES} own start screens. Delete one to make a new one.`);
-    set({ profile: own ?? newProfile(settings, style), past: [], isNew: true });
+    const full = profilesOf(settings.ui).length >= MAX_PROFILES;
+    if (own) return full ? toast(FULL) : set({ profile: own, past: [], isNew: true, asked: true });
+    set({ profile: asOnPage(newProfile(settings, style)), past: [], isNew: true, full });
   };
+  const kept = (e: Editing | null) => !!e && (!e.isNew || !!e.asked || e.past.length > 0);
   const change = useCallback((p: Profile, key?: string) => {
     const e = now.current;
+    if (e?.full) return void toast(FULL);
     if (e) set({ ...e, profile: p, key, past: key && key === e.key ? e.past : [...e.past.slice(-60), e.profile] });
   }, [set]);
   const undo = useCallback(() => {
@@ -73,13 +82,29 @@ export function useHomeEdit(style: HomeStyle, preview?: boolean): HomeEdit {
   save.current = () => {
     const e = now.current;
     now.current = null;
-    if (e) update((d) => ({ ...d, settings: saveProfile(d.settings, e.profile) }));
+    if (e && kept(e)) update((d) => ({ ...d, settings: saveProfile(d.settings, e.profile) }));
   };
   const done = () => (save.current(), setEditing(null));
   useEffect(() => () => {
     // another page was opened in between: what was arranged stays
     if (now.current?.past.length) save.current();
   }, []);
+
+  // the page that is left is saved and the next one drawn first, then arranging goes on with it, all before the screen shows it
+  const next = useRef<string | null>(null);
+  const go = (to: string) => {
+    save.current();
+    if (to !== 'new') update((d) => ({ ...d, settings: pickProfile(d.settings, to) }));
+    next.current = to;
+    set(null);
+  };
+  useLayoutEffect(() => {
+    const to = next.current;
+    if (to === null || editing) return;
+    next.current = null;
+    if (to === 'new') start(newProfile(settings, 'mix'));
+    else start(profilesOf(settings.ui).find((p) => p.id === to));
+  });
 
   const active = !!editing;
   useEffect(() => {
@@ -100,7 +125,21 @@ export function useHomeEdit(style: HomeStyle, preview?: boolean): HomeEdit {
   const isNew = useRef(() => {});
   isNew.current = () => start(newProfile(settings, 'mix'));
   useEffect(() => (preview ? undefined : homeBus.listen((what) => !now.current && (what === 'new' ? isNew.current() : ask.current()))), [preview]);
-  return { editing, start, change, undo, cancel, done, grid };
+  return { editing, start, go, change, undo, cancel, done, grid };
+}
+
+const FULL = `You have ${MAX_PROFILES} own start screens. Delete one to make a new one.`;
+/** heights of the fixed page's parts, marked with data-part */
+function asOnPage(p: Profile): Profile {
+  const page = document.querySelector('.stage .start .hm-in') ?? document.querySelector('.start .hm-in');
+  if (!page) return p;
+  const px: Partial<Record<WidgetType, number>> = {};
+  for (const el of page.querySelectorAll<HTMLElement>('[data-part]')) px[el.dataset.part as WidgetType] = el.offsetHeight;
+  // the previews keep their size: the widget puts its heading and the names around them
+  const sheet = page.querySelector<HTMLElement>('.hm-pages .hm-sheet');
+  if (sheet) px.pages = sheet.offsetHeight + 102;
+  const s = getComputedStyle(page);
+  return fitted(p, colsFor(page.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)), px);
 }
 
 export const CustomizeButton = ({ edit, own }: { edit: HomeEdit; own?: Profile }) =>
@@ -114,26 +153,23 @@ export const CustomizeButton = ({ edit, own }: { edit: HomeEdit; own?: Profile }
     </button>
   );
 
-/** the fixed page and the own screens, one click apart; nothing until there is an own one */
-export function ProfileTabs({ style, edit }: { style: HomeStyle; edit: HomeEdit }) {
+/** the fixed page and the own screens, in the bar: one click goes on with another one, what was changed is kept */
+function ProfileTabs({ style, edit }: { style: HomeStyle; edit: HomeEdit }) {
   const { data, update } = useStore();
   const [menu, setMenu] = useState<{ x: number; y: number; p: Profile } | null>(null);
   const saved = profilesOf(data.settings.ui);
-  const e = edit.editing;
-  const all = e ? (e.isNew ? [...saved, e.profile] : saved.map((p) => (p.id === e.profile.id ? e.profile : p))) : saved;
-  if (!all.length) return null;
-  const on = e?.profile.id ?? activeProfile(data.settings.ui)?.id ?? '';
-  const pick = (id: string) => update((d) => ({ ...d, settings: pickProfile(d.settings, id) }));
-  const full = saved.length >= MAX_PROFILES;
+  const e = edit.editing!;
+  const fixed = isFixed(e);
+  const all = fixed ? saved : e.isNew ? [...saved, e.profile] : saved.map((p) => (p.id === e.profile.id ? e.profile : p));
+  const on = fixed ? '' : e.profile.id;
   const tab = (id: string, name: string, p?: Profile) => (
     <button
       key={id}
       role="radio"
       aria-checked={on === id}
       className={on === id ? 'on' : ''}
-      disabled={!!e && on !== id}
-      onClick={() => !e && pick(id)}
-      onContextMenu={p && !e ? (ev) => (ev.preventDefault(), setMenu({ x: ev.clientX, y: ev.clientY, p })) : undefined}
+      onClick={() => on !== id && edit.go(id)}
+      onContextMenu={p && on !== id ? (ev) => (ev.preventDefault(), setMenu({ x: ev.clientX, y: ev.clientY, p })) : undefined}
     >
       {name}
     </button>
@@ -144,8 +180,8 @@ export function ProfileTabs({ style, edit }: { style: HomeStyle; edit: HomeEdit 
         {tab('', HOMES.find((h) => h.id === style)!.name)}
         {all.map((p) => tab(p.id, p.name || 'My screen', p))}
       </div>
-      {!full && (
-        <button className="icon-btn" onClick={() => edit.start(newProfile(data.settings, 'mix'))} disabled={!!e} aria-label="New start screen" title="New start screen">
+      {all.length < MAX_PROFILES && (
+        <button className="icon-btn" onClick={() => edit.go('new')} aria-label="New start screen" title="New start screen">
           <Icon name="plus" size={16} />
         </button>
       )}
@@ -155,8 +191,7 @@ export function ProfileTabs({ style, edit }: { style: HomeStyle; edit: HomeEdit 
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            { label: 'Customize', icon: 'edit', run: () => (pick(menu.p.id), edit.start(menu.p)) },
-            ...(full ? [] : [{ label: 'Duplicate', icon: 'copy', run: () => update((d) => ({ ...d, settings: saveProfile(d.settings, { ...menu.p, id: uid('h'), name: freeName(profilesOf(d.settings.ui), menu.p.name.slice(0, NAME_LENGTH - 2)) }) })) }]),
+            ...(all.length >= MAX_PROFILES ? [] : [{ label: 'Duplicate', icon: 'copy', run: () => update((d) => ({ ...d, settings: pickProfile(saveProfile(d.settings, { ...menu.p, id: uid('h'), name: freeName(profilesOf(d.settings.ui), menu.p.name.slice(0, NAME_LENGTH - 2)) }), d.settings.ui[PROFILE] ?? '') })) }]),
             { label: 'Delete', icon: 'trash', danger: true, run: () => void askDelete(menu.p).then((yes) => yes && update((d) => ({ ...d, settings: dropProfile(d.settings, menu.p.id) }))) },
           ]}
         />
@@ -164,6 +199,7 @@ export function ProfileTabs({ style, edit }: { style: HomeStyle; edit: HomeEdit 
     </div>
   );
 }
+const isFixed = (e: Editing) => e.isNew && !e.asked && !e.past.length;
 const askDelete = (p: Profile) => confirmDialog({ title: `Delete the start screen “${p.name}”?`, body: 'Only the arrangement goes. Your files, cards and notes stay.', ok: 'Delete', danger: true });
 
 /* ------------------------------------------------------------------ the grid */
@@ -340,7 +376,7 @@ export function HomeGrid({ profile, now, cal, preview, edit }: { profile: Profil
                 key={w.id}
                 data-w={w.id}
                 data-t={w.t}
-                className={`hw ${w.look} ${w.h === 1 ? 'flat' : ''} ${moving ? 'moving' : ''}`}
+                className={`hw ${w.look} ${w.h <= 2 ? 'flat' : ''} ${w.w === cols ? 'wide' : ''} ${w.x ? 'in' : ''} ${moving ? 'moving' : ''}`}
                 style={moving ? live.rect : rect(w)}
                 role="group"
                 aria-label={WIDGETS[w.t].name}
@@ -444,7 +480,7 @@ function WidgetMenu({ w, cols, at, data, put, drop, arrange, onClose }: { w: Wid
 
 /* ------------------------------------------------------------------ the bar with all widgets */
 
-export function HomeTray({ edit }: { edit: HomeEdit }) {
+export function HomeTray({ edit, style }: { edit: HomeEdit; style: HomeStyle }) {
   const { update } = useStore();
   const [tab, setTab] = useState<'All' | WidgetGroup | 'start'>('All');
   const e = edit.editing!;
@@ -459,7 +495,8 @@ export function HomeTray({ edit }: { edit: HomeEdit }) {
   return (
     <div className="hm-tray" role="region" aria-label="Widgets">
       <div className="ht-top">
-        <input aria-label="Name of this start screen" value={e.profile.name} maxLength={NAME_LENGTH} placeholder="Name" onChange={(x) => edit.change({ ...e.profile, name: x.target.value }, 'name')} onKeyDown={(x) => x.key === 'Enter' && x.currentTarget.blur()} />
+        <ProfileTabs style={style} edit={edit} />
+        {!isFixed(e) && <input aria-label="Name of this start screen" value={e.profile.name} maxLength={NAME_LENGTH} placeholder="Name" onChange={(x) => edit.change({ ...e.profile, name: x.target.value }, 'name')} onKeyDown={(x) => x.key === 'Enter' && x.currentTarget.blur()} />}
         {!e.isNew && (
           <button className="icon-btn" onClick={() => void remove()} aria-label="Delete this start screen" title="Delete this start screen">
             <Icon name="trash" size={16} />
@@ -485,7 +522,7 @@ export function HomeTray({ edit }: { edit: HomeEdit }) {
               <button key={p.id} className="ht-pre" onClick={() => edit.change(setLayout(e.profile, cols, refit(presetLayout(p.id), 12, cols)))}>
                 <span aria-hidden="true">
                   {p.spots.map(([t, x, y, w, h, look]) => (
-                    <i key={t} className={look === 'card' ? 'card' : ''} style={{ left: `${(x / 12) * 100}%`, top: `${(y / 14) * 100}%`, width: `calc(${(w / 12) * 100}% - 3px)`, height: `calc(${(h / 14) * 100}% - 2px)` }} />
+                    <i key={t} className={look === 'card' ? 'card' : ''} style={{ left: `${(x / 12) * 100}%`, top: `${(y / 29) * 100}%`, width: `calc(${(w / 12) * 100}% - 3px)`, height: `calc(${(h / 29) * 100}% - 2px)` }} />
                   ))}
                 </span>
                 {p.name}

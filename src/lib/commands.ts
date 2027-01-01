@@ -264,7 +264,7 @@ const homeActions: Action[] = HOMES.map((h) => ({
 /** own start screens (lib/homeGrid.ts); starred ones get ⌘1 … ⌘0 like any action */
 const ownScreens: Action[] = [
   { id: 'screen-edit', title: 'Customize the start screen', hint: 'Add, move and resize its widgets', icon: 'edit', keywords: 'home start page widgets arrange layout modular edit own', run: (c) => (c.nav.go('start'), homeBus.ask('edit')) },
-  { id: 'screen-new', title: 'New start screen', hint: `Up to ${MAX_PROFILES}, switched at the top of Home`, icon: 'plus', keywords: 'home profile front page widgets own another', when: (c) => profilesOf(c.data.settings.ui).length < MAX_PROFILES, run: (c) => (c.nav.go('start'), homeBus.ask('new')) },
+  { id: 'screen-new', title: 'New start screen', hint: `Up to ${MAX_PROFILES}, switched under Customize`, icon: 'plus', keywords: 'home profile front page widgets own another', when: (c) => profilesOf(c.data.settings.ui).length < MAX_PROFILES, run: (c) => (c.nav.go('start'), homeBus.ask('new')) },
   { id: 'screen-next', title: 'Next start screen', hint: 'The fixed page, then your own ones', icon: 'home', keywords: 'home profile switch front page', when: (c) => profilesOf(c.data.settings.ui).length > 0, run: (c) => (c.update((d) => ({ ...d, settings: nextProfile(d.settings) })), c.nav.go('start')) },
   ...Array.from({ length: MAX_PROFILES }, (_, n): Action => ({
     id: `screen-${n + 1}`,

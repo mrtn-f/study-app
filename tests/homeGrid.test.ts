@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Settings } from '../src/types';
-import { activeProfile, addWidget, dropProfile, dropWidget, hit, knownByCourse, layoutOf, leastOf, MAX_PROFILES, moveWidget, newProfile, newWidget, nextProfile, pack, PRESETS, presetLayout, PROFILE, PROFILES, profilesOf, refit, resizeWidget, saveProfile, setLayout, TYPES, WIDGETS, type Cols, type Widget } from '../src/lib/homeGrid';
+import { activeProfile, addWidget, dropProfile, dropWidget, fitted, GAP, hit, knownByCourse, layoutOf, leastOf, MAX_PROFILES, moveWidget, newProfile, newWidget, nextProfile, pack, PRESETS, presetLayout, PROFILE, PROFILES, profilesOf, refit, resizeWidget, ROW, saveProfile, setLayout, TYPES, WIDGETS, type Cols, type Widget } from '../src/lib/homeGrid';
 import { demoDataset } from '../src/lib/demoData';
 
 const base: Settings = emptyDataset().settings;
@@ -34,10 +34,10 @@ describe('own start screens: the grid', () => {
     }
   });
   it('gives way to the widget that is moved there', () => {
-    const list = pack([newWidget('cards', 12, { id: 'a', x: 0, y: 0 }), newWidget('notes', 12, { id: 'b', x: 0, y: 4 })]);
+    const list = pack([newWidget('cards', 12, { id: 'a', x: 0, y: 0 }), newWidget('notes', 12, { id: 'b', x: 0, y: 8 })]);
     const now = moveWidget(list, 'b', 0, 0, 12);
     expect(now.find((w) => w.id === 'b')!.y).toBe(0);
-    expect(now.find((w) => w.id === 'a')!.y).toBe(4);
+    expect(now.find((w) => w.id === 'a')!.y).toBe(8);
   });
   it('refits every layout to the iPad and the phone without losing a widget', () => {
     for (const p of PRESETS) {
@@ -55,6 +55,19 @@ describe('own start screens: the grid', () => {
     expect(TYPES.length).toBe(23);
     for (const t of TYPES) expect(WIDGETS[t].size[0] >= WIDGETS[t].min[0] && WIDGETS[t].size[1] >= WIDGETS[t].min[1]).toBe(true);
   });
+});
+
+it('takes the heights of the fixed page, so nothing jumps when arranging starts', () => {
+  // a term with n courses is 87 + 76 n px high: the row below it starts on the grid whatever n is
+  for (const n of [1, 3, 8]) {
+    const p = fitted(newProfile(base, 'projects'), 12, { term: 87 + 76 * n, plan: 400, due: 380 });
+    const list = layoutOf(p, 12);
+    sound(list, 12);
+    const [term, plan, due] = ['term', 'plan', 'due'].map((t) => list.find((w) => w.t === t)!);
+    expect(plan.y * (ROW + GAP)).toBe(114 + 76 * n);
+    expect([due.y, due.h, term.h]).toEqual([plan.y, plan.h, plan.y]);
+    expect(plan.h * (ROW + GAP) - GAP).toBeGreaterThanOrEqual(399);
+  }
 });
 
 describe('own start screens: profiles', () => {

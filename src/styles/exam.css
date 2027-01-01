@@ -95,8 +95,8 @@ button.lec-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .ex-week button.on { background: var(--accent); color: var(--accent-ink, var(--primary-ink)); }
 
 /* ------------------------------------------------------------------ Home */
-.ex-line { width: 100%; min-height: 46px; margin-top: 16px; padding: 0 2px; display: flex; align-items: center; gap: 14px; text-align: left; font-size: 14.5px; color: var(--muted); border-block: 1px solid var(--line); }
-.ex-line + .ex-line { margin-top: 0; border-top: 0; }
+.ex-line { width: 100%; min-height: 46px; padding: 0 2px; display: flex; align-items: center; gap: 14px; text-align: left; font-size: 14.5px; color: var(--muted); border-block: 1px solid var(--line); }
+.ex-line + .ex-line { border-top: 0; }
 .ex-line b { font-weight: 600; font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-line > span { white-space: nowrap; }
 .ex-line > svg { flex: none; }

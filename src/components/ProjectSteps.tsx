@@ -99,7 +99,7 @@ export function PlanCard({ project, now, preview, bare }: { project?: Project; n
   const go = cards ? review : first && (() => open(first));
   const of = (x: Step) => (project ? '' : names.get(x.projectId));
   return (
-    <section className={`${bare ? '' : 'xp-card '}pj-card ${week ? 'week' : ''}`} aria-label="Plan">
+    <section className={`${bare ? '' : 'xp-card '}pj-card ${week ? 'week' : ''}`} data-part="plan" aria-label="Plan">
       <header>
         <h2>{week ? `This week, ${hours(days.reduce((n, d) => n + d.minutes, cards ? reviewMinutes(cards) : 0))}` : !left.length && !cards ? (t.steps.length ? 'Done for today' : t.rest ? 'Day off' : 'Nothing planned today') : `Today, ${hours(min)}`}</h2>
         <div className="seg-pick" role="radiogroup" aria-label="Plan for">

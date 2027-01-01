@@ -3,7 +3,8 @@
  *
  *   node scripts/check-home.mjs [folder for screenshots]
  *
- * The main one: switching between arranging and the normal page moves and resizes nothing inside any widget.
+ * The main ones: switching between arranging and the normal page moves and resizes nothing inside any widget, and
+ * "Your term", today's plan and what is due stand exactly where the fixed page has them.
  * Needs Playwright (`npm i --no-save playwright && npx playwright install chromium`).
  */
 import { createRequire } from 'node:module';
@@ -87,6 +88,66 @@ async function same(page, what) {
   check(`${what}: ${Object.keys(normal).length} widgets look the same while arranging`, Object.keys(normal).length > 0 && !off.length, [off, first]);
 }
 
+/** every element of the fixed page's parts, or of the widgets in their place, as it stands on the screen */
+const parts = () => {
+  const page = document.querySelector('.hm-in').getBoundingClientRect();
+  const r2 = (n) => Math.round(n * 2) / 2;
+  return Object.fromEntries([...document.querySelectorAll('.start [data-part]')].map((p) => [p.dataset.part, [...p.querySelectorAll(':is(h1, h2, button, b, span, li, i, .tm-row, .tm-track, .pj-step, .tm-line)')].filter((e) => e.getClientRects().length).map((e) => {
+    const r = e.getBoundingClientRect();
+    return [e.textContent.slice(0, 24), r2(r.left - page.left), r2(r.top - page.top), r2(r.width), r2(r.height), getComputedStyle(e).fontSize].join(' | ');
+  })]));
+};
+/** the other fixed pages: previews and rows keep their size */
+async function others(name, title) {
+  const page = await open(1440, 900);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.waitForTimeout(300);
+  await page.keyboard.type(`Home: ${title}`);
+  await page.waitForTimeout(500);
+  if (out) await page.screenshot({ path: join(out, `k-${name}.png`) });
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`.hm-${name}`);
+  await page.mouse.move(1, 1);
+  await still(page);
+  const sizes = () => page.evaluate(() => ['.hm-pages .hm-sheet', '.ex-line', '.hm-mark b', '.hm-row'].map((s) => [...document.querySelectorAll(`.start ${s}`)].slice(0, 2).map((e) => [s, s === '.hm-row' ? '' : Math.round(e.getBoundingClientRect().left), s === '.hm-row' ? '' : Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)].join(' '))));
+  const before = await sizes();
+  await press(page, 'Customize');
+  await still(page);
+  const during = await sizes();
+  check(`${title}: exams, previews and rows keep their size when arranging starts`, JSON.stringify(before) === JSON.stringify(during), [before, during]);
+  await shot(page, `mac-${name}-arranging`);
+  await page.context().close();
+}
+/** fixed page → arranging → Done without a change, twice, and then for good with an own screen */
+async function fixed(name, width, height) {
+  const page = await open(width, height);
+  const done = () => page.locator('.hm-tray').getByRole('button', { name: 'Done' }).click();
+  const at = async () => (await page.mouse.move(1, 1), await still(page), page.evaluate(parts));
+  const before = await at();
+  await press(page, 'Customize');
+  const during = await at();
+  await done();
+  const after = await at();
+  check(`${name}: Done without a change keeps the fixed page`, (await page.locator('.hg').count()) === 0 && JSON.stringify(after) === JSON.stringify(before));
+  await press(page, 'Customize');
+  await page.locator('.hw[data-t=plan] .hw-more').click();
+  await page.getByRole('radio', { name: 'Box' }).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await done();
+  const own = await at();
+  // half a pixel is only the rounding of a column's width
+  const near = (x, y) => x === y || (!!y && x.split(' | ').every((v, i) => v === y.split(' | ')[i] || Math.abs(v - y.split(' | ')[i]) <= 0.5));
+  const differs = (a, b, t) => (a[t] ?? ['none']).map((v, i) => [v, b[t]?.[i]]).filter(([x, y]) => !near(x, y));
+  // on a narrow page the parts stand below each other in steps of a row
+  const exact = width > 1000 ? ['term', 'plan', 'due'] : ['term'];
+  for (const t of exact) {
+    check(`${name}: ${t} stays where it is when arranging starts (${before[t]?.length} elements)`, before[t]?.length > 5 && !differs(before, during, t).length, differs(before, during, t).slice(0, 3));
+    check(`${name}: ${t} and after Done on an own screen`, !differs(before, own, t).length, differs(before, own, t).slice(0, 3));
+  }
+  await page.context().close();
+}
+
 /* every layout and every widget, on three widths */
 async function looks(name, width, height) {
   const page = await open(width, height);
@@ -127,7 +188,7 @@ async function hands() {
     await still(page);
   };
   const box = async (t) => (await page.evaluate(boxes)).find((b) => b.t === t);
-  check('no switch before there is an own screen', (await page.locator('.hg-tabs').count()) === 0);
+  check('no switch and no Import on the page itself', (await page.locator('.hg-tabs').count()) === 0 && (await page.locator('.hm-head').getByRole('button', { name: 'Import' }).count()) === 0);
   await press(page, 'Customize');
   check('Customize starts from the page on show', (await page.evaluate(boxes)).map((b) => b.t).sort().join() === 'due,plan,term');
   await page.locator('.hm-tray').getByRole('button', { name: 'Cancel' }).click();
@@ -170,18 +231,20 @@ async function hands() {
   check('Delete takes a widget off', !(await box('number')));
   await page.getByLabel('Name of this start screen').fill('Exams');
   await page.locator('.hm-tray').getByRole('button', { name: 'Done' }).click();
+  await press(page, 'Customize');
   check('the screen is saved under its name', (await page.locator('.hg-tabs [aria-checked=true]').textContent()) === 'Exams');
 
-  for (let i = 2; i <= 5; i++) {
-    await press(page, 'New start screen');
-    await page.locator('.hm-tray').getByRole('button', { name: 'Done' }).click();
-  }
+  for (let i = 2; i <= 5; i++) await press(page, 'New start screen');
   check('five own screens beside the fixed one, then no more', (await page.locator('.hg-tabs [role=radio]').count()) === 6 && (await page.getByRole('button', { name: 'New start screen' }).count()) === 0);
   await page.locator('.hg-tabs [role=radio]', { hasText: 'Exams' }).click();
   check('one click switches', !!(await box('exams')) && !(await box('term')));
   await shot(page, 'mac-five-screens');
   await page.locator('.hg-tabs [role=radio]', { hasText: 'Your term' }).click();
-  check('and back to the fixed page', (await page.locator('.hg').count()) === 0 && (await page.locator('.tm').count()) === 1);
+  check('and back to the fixed page', (await page.locator('.hg-tabs [aria-checked=true]').textContent()) === 'Your term' && (await page.evaluate(boxes)).map((b) => b.t).sort().join() === 'due,plan,term');
+  await page.locator('.hw[data-t=due]').focus();
+  await page.keyboard.press('Delete');
+  await still(page);
+  check('with five it can be looked at, not changed', !!(await box('due')) && (await page.locator('.hg-tabs [role=radio]').count()) === 6);
   await page.locator('.hg-tabs [role=radio]', { hasText: 'Exams' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
@@ -230,7 +293,7 @@ async function tools() {
   await page.context().close();
 }
 
-await Promise.all([looks('mac', 1440, 900), looks('ipad', 834, 1112), looks('phone', 390, 844), hands(), tools()].map((p) => p.catch((e) => check('a run stopped', false, e.message))));
+await Promise.all([looks('mac', 1440, 900), looks('ipad', 834, 1112), looks('phone', 390, 844), fixed('mac', 1440, 900), fixed('small window', 1120, 760), fixed('wide', 1900, 1100), fixed('ipad', 834, 1112), fixed('phone', 390, 844), others('panels', 'Panels'), others('timeline', 'Day line'), hands(), tools()].map((p) => p.catch((e) => check('a run stopped', false, e.message))));
 await browser.close();
 server.close();
 console.log(failed ? `${failed} failed` : 'all passed');

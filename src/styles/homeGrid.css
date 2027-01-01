@@ -7,9 +7,11 @@
 .hm-own > .hm-in { padding-bottom: 40px; }
 .hm-edit > .hm-in { padding-bottom: 120px; }
 .hw { position: absolute; container: hw hm / inline-size; }
+/* as wide as the page: what is in it follows the page, exactly like on the fixed ones */
+.hw.wide { container: none; }
 .hw-in { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; box-sizing: border-box; padding: 16px 20px; border-radius: var(--card-radius); background: var(--panel); box-shadow: var(--panel-shadow); }
 .hw:not(.card) > .hw-in { --card-ink: var(--text); --card-muted: var(--muted); }
-.hw.plain > .hw-in { padding: 6px 2px; border-radius: 0; background: none; box-shadow: none; }
+.hw.plain > .hw-in { inset: -6px; padding: 6px; border-radius: 0; background: none; box-shadow: none; }
 .hw.card > .hw-in { background: var(--card-bg); box-shadow: var(--card-shadow); --text: var(--card-ink); --muted: var(--card-muted); --line: color-mix(in srgb, var(--card-ink) 18%, transparent); --line-strong: color-mix(in srgb, var(--card-ink) 40%, transparent); --btn-bg: color-mix(in srgb, var(--card-ink) 10%, transparent); --btn-hover: color-mix(in srgb, var(--card-ink) 17%, transparent); --btn-ink: var(--card-ink); --accent: var(--card-ink); color: var(--card-ink); }
 .hw.flat > .hw-in { padding-block: 0; justify-content: center; }
 .hw-in > :is(p.hm-none) { border-top: 0; }
@@ -17,6 +19,7 @@
 /* headings and rows */
 .hm .hw-in > header { display: flex; align-items: center; gap: 12px; height: 36px; margin: 0 0 8px; flex: none; }
 .hm .hw-in h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm .hw-in .tm h2 { flex: none; }
 .hw .hm-row { height: 46px; }
 .hw-fit { flex: 1; min-height: 0; overflow: hidden; }
 .hw-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
@@ -26,7 +29,8 @@
 
 .hw-pages { flex: 1; min-height: 0; }
 .hw .hm-pages { --sheet: inherit; gap: 20px; margin: 0 -20px 0 0; padding: 5px 60px 0 0; }
-.hw.plain .hm-pages { margin-right: -2px; }
+.hw.plain .hm-pages { margin-right: 0; }
+.hw.wide .hm-pages { gap: 26px; }
 .hw .hm-sheet { min-width: 0; }
 
 .hw-big { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 26px; overflow: hidden; }
@@ -42,20 +46,21 @@
 .hw .hm-line-box { margin: 0; flex: 1; }
 .hw .hm-line { min-width: 560px; }
 
-.hw .tm { margin-top: 0; --nm: clamp(150px, 21cqw, 250px); }
-.hw .tm > header { margin-bottom: 0; }
+.hw .tm { margin-top: 0; }
+.hw:not(.wide) .tm { --nm: clamp(150px, 21cqw, 250px); }
 .hw .tm-none { margin: 0; }
 .hw .tm-none p { margin: 8px 0 14px; font-size: 14.5px; }
-.hw .tm-due { padding-top: 0; }
-.hw .tm-due h2 { height: 36px; line-height: 36px; }
 .hw .tm-due { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.hw .tm-due > div { flex: 1; min-height: 0; margin-top: 8px; overflow: hidden; max-height: none; border-bottom: 0; }
+.hw.plain .tm-due { padding: 24px 0 0; }
+/* beside another box it keeps some distance, like on the fixed page */
+.hw.plain.in .tm-due { padding-left: 28px; }
+.hw:not(.plain) .tm-due { padding: 0; }
+.hw .tm-due > div { min-height: 0; max-height: none; overflow: hidden; }
 .hw .pj-card { margin: 0; padding: 0; }
-.hw .pj-card > header { margin-bottom: 10px !important; }
-.hw .pj-card h2 { font-size: 20px; }
-.hw .pj-step { min-height: 56px; }
-.hw-exams .ex-line { margin-top: 0; border-top: 0; min-height: 52px; }
-.hw-exams .ex-line:last-child { border-bottom: 0; }
+.hw:not(.plain) > .hw-in:has(.pj-card) { padding: 26px; border-radius: 26px; }
+:root[data-design='ribbed'] .hw:not(.plain) > .hw-in:has(.pj-card) { border-radius: 16px; }
+.hw:not(.plain) .hw-exams .ex-line:first-child { border-top: 0; }
+.hw:not(.plain) .hw-exams .ex-line:last-child { border-bottom: 0; }
 
 .hw-one { flex: 1; min-height: 0; display: flex; flex-direction: column; text-align: left; color: var(--text); }
 .hw-one .hm-sheet { flex: 1; min-height: 0; width: 100%; height: auto; }
@@ -117,17 +122,15 @@
 .hg-empty { height: 220px; margin: 0; display: grid; place-items: center; border-radius: var(--card-radius); border: 1.5px dashed var(--line-strong); color: var(--muted); }
 .hg:has(.hg-empty) { min-height: 220px; }
 
-/* ------------------------------------------------------------------ the screens, switched in the header */
-.hg-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0 auto 0 10px; overflow-x: auto; scrollbar-width: none; }
-.hg-tabs button:disabled { opacity: 0.45; }
+/* ------------------------------------------------------------------ the screens, switched in the bar */
+.hg-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .hg-tabs .seg-pick button { white-space: nowrap; }
-.hm-head:has(.hg-tabs) { flex-wrap: wrap; }
 
 /* ------------------------------------------------------------------ the bar at the bottom */
 .hm-tray { position: sticky; z-index: 20; bottom: 0; box-sizing: border-box; padding: 14px 24px 16px; background: var(--panel-solid); border-top: 1px solid var(--line-strong); box-shadow: 0 -18px 40px -20px #0007; animation: trayIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes trayIn { from { transform: translateY(60%); opacity: 0; } }
 .ht-top { display: flex; align-items: center; gap: 8px; }
-.ht-top input { width: 190px; min-width: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 11px; background: var(--btn-bg); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; }
+.ht-top input { width: 170px; min-width: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 11px; background: var(--btn-bg); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; }
 .ht-tabs { display: flex; gap: 4px; margin: 10px 0; overflow-x: auto; scrollbar-width: none; }
 .ht-tabs button { flex: none; height: 32px; padding: 0 13px; border-radius: 16px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .ht-tabs button:hover { color: var(--text); }
@@ -153,13 +156,13 @@
 .hw-menu :is(select, input) { width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 10px; background: var(--btn-bg); color: var(--text); font: inherit; font-size: 14px; }
 .hw-menu .ctx-menu { margin: 10px -4px -4px; }
 
-@container hm (max-width: 900px) {
-  .hg-tabs { order: 3; flex: 1 0 100%; margin: 0; }
+@container hm (max-width: 1180px) {
+  .ht-top { flex-wrap: wrap; }
+  .hg-tabs { flex: 1 0 100%; }
 }
 @container hm (max-width: 640px) {
   .hm-tray { padding: 12px 14px 14px; }
   .ht-list { margin: 0 -14px; padding: 0 14px 4px; }
-  .hm-head .lib-acts { max-width: 100%; flex-wrap: wrap; }
   .ht-top { gap: 6px; }
   .ht-top .flex1 { display: none; }
   .ht-top .btn { flex: none; padding: 0 12px; }
@@ -171,14 +174,12 @@
   .ht-add span { display: none; }
   .ht-pre { width: 116px; height: 72px; }
 }
-@container hm (min-width: 641px) { .hw .tm-row, .hw .tm-track { min-height: 66px; height: 66px; } }
 @container hm (max-width: 330px) {
-  .ht-top { flex-wrap: wrap; }
   .ht-top input { flex: 1 0 calc(100% - 50px); }
 }
+@container hm (max-width: 640px) { .hw.wide .hm-pages { gap: 16px; } }
+@container hm (max-width: 470px) { .hw.wide:not(.plain) > .hw-in { padding: 14px 16px; } }
 @container hw (max-width: 420px) {
-  .hw .tm > header { gap: 8px; }
-  .hw .tm .seg-pick button { padding: 0 9px; }
   .hw .hm-row .hm-m { max-width: 38%; }
   .hw-in { padding: 14px 16px; }
 }
@@ -187,7 +188,6 @@
 .shell.phone .start.hm-edit { padding-bottom: 0 !important; }
 :root[data-native]:has(.hm-edit) .demo-bar { display: none; }
 :root[data-native] .shell.tablet:has(.hm-edit) { & > .tt-bar { display: none; } & .stage > .start.hm-edit { padding-bottom: 0; } }
-/* the iPad's bar lies over the middle of the header: the screens get a line of their own, Customize the free corner */
-.shell.tablet.dock-top .hg-tabs { order: 3; flex: 1 0 100%; margin: 0; }
+/* the iPad's bar lies over the middle of the header: Customize gets the free corner */
 .shell.tablet.dock-top .hm-head .lib-acts > .hg-open { order: 1; }
 @media (prefers-reduced-motion: reduce) { .hg.on .hw, .hg-ghost { transition: none; } .hm-tray { animation: none; } }
