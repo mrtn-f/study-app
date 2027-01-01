@@ -81,7 +81,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Cards page (due now, piles / list, active / inactive, search; look per design in `bold.css`, `ribbed.css`) | `src/pages/Flashcards.tsx`, `lib/supersets.ts` (`pileRuns`), `styles/piles.css` |
 | Folder wheel on the Cards page (supersets fan out on hover, automatic folders) | `components/CardWheel.tsx`, `folderTree` in `lib/supersets.ts`, `styles/wheel.css` |
 | Flashcard stats | `components/CardStats.tsx`, `lib/cardStats.ts` (pure, also connector), `styles/stats.css` |
-| Quizzes page (wheel with recommendations, lecture shelf, mixes) | `src/pages/Quizzes.tsx`, `lib/quizPage.ts` (pure), `components/CardWheel.tsx`, `styles/quizzes.css`, `lib/demoQuizzes.ts` |
+| Quizzes page (wheel with recommendations, lecture shelf, mixes) | `src/pages/Quizzes.tsx`, `components/QuizSelection.tsx` (multi-select, rename / move / reset / delete), `lib/quizPage.ts` (pure), `components/CardWheel.tsx`, `styles/quizzes.css`, `lib/demoQuizzes.ts` |
 | Review / quiz sessions (column beside the card; quiz: still card with the explanation below, question strip, result) | `src/pages/Practise.tsx`, `components/Review.tsx`, `Quiz.tsx` (`Marks`), `CardView.tsx` (`useLargeWords`) |
 | End of a review, cards set aside | `components/ReviewEnd.tsx`, `SetAside.tsx`, `lib/reviewEnd.ts` (pure), `styles/cards.css` |
 | Settings | `src/pages/Settings.tsx`, `src/lib/settingsIndex.ts`; open with `openSettings(c, id)` (commands.ts) |

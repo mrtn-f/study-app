@@ -130,7 +130,8 @@ Use study_overview first to see the existing folders,
 supersets, sets and quizzes, and reuse their exact names instead of creating near-duplicates.
 
 Changing things: quiz_read / quiz_update read and edit a quiz (rename, refile, relink documents, add or replace
-questions); supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
+questions, duplicate, reset results: ask first). In the app the same is in a quiz's right-click menu, and several
+quizzes can be selected (⌘-click, ⇧-click or Select) to mix, move, reset or delete them; supersets_manage creates, renames, moves or removes supersets and makes all their sets active / inactive
 (removing a superset never deletes cards); notes_organize pins, renames, moves a Notes-section note between
 collections, makes it temporary (it goes to the Bin when the time is up) or keeps it, and copies it into the Library;
 notes_bulk does the same as selecting several notes in the app: move them to a collection, pin / unpin, move them to
@@ -1046,7 +1047,7 @@ server.registerTool(
 server.registerTool(
   'quiz_update',
   {
-    description: 'Change a quiz: rename it, set its description, file it under another Library folder, relink its documents, add questions or replace all questions (Card Markdown, see flashcards_format_guide). Its past scores are kept.',
+    description: 'Change a quiz: rename it, set its description, file it under another Library folder, relink its documents, add questions or replace all questions (Card Markdown, see flashcards_format_guide), duplicate it, or reset its results. Its past scores are kept unless reset_results.',
     inputSchema: {
       quiz: z.string().describe('Title or id'),
       rename: z.string().optional(),
@@ -1055,6 +1056,8 @@ server.registerTool(
       documents: z.array(z.string()).optional().describe('Titles or ids of the notes / PDFs it covers (replaces the list)'),
       add_questions: z.string().optional().describe('Card Markdown questions to append'),
       replace_questions: z.string().optional().describe('Card Markdown that replaces every question'),
+      duplicate: z.boolean().optional().describe('true = also make a copy of the quiz without its results'),
+      reset_results: z.boolean().optional().describe('true = delete every past attempt, so it counts as not taken yet. Ask the user first'),
     },
   },
   async (a) => {

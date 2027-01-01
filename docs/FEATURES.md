@@ -806,12 +806,16 @@ words added and removed since. **Restore this version** keeps the present text a
     the wheel, starts it; a folder's menu mixes its quizzes. The wheel's button hides it (ui `quiz.wheel`).
   - **Lectures** (`shelfRows`): a row per folder in lecture order (`lectureNo` reads "Lecture 5", "VL 3", "02 …"). A tile is filled
     up to the last score; a document without its own quiz is outlined and a click lets Claude write one. Dragging across quizzes
-    (or "Add to a mix" in their menu) picks them for a mix.
+    selects them (to mix, move, reset or delete).
 - Mix (`'mix:<id>,<id>'`, `mixQuestions`): 10–20 questions in turns, wrong ones first. A mix and "Repeat the wrong ones" are
   practice: no result is saved.
 - Taking a quiz: right / wrong is kept per question (`QuizResult.marks`; older attempts don't have it, their boxes stay faint). The
   strip at the bottom leads back to answered questions, answering never moves or resizes the card: the result and explanation slide out below it, centred (`CardView aside`; only when a small window has no room there, the stage scrolls just far enough).
-- Right-click on a quiz: beside notes, its documents, delete (asks first). **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
+- Right-click on a quiz (also on the wheel): rename, move to a Library folder, duplicate (without results), select, beside notes,
+  its documents, reset results, delete (reset and delete ask first; both have Undo).
+- Several at once (`components/QuizSelection.tsx`, like notes): ⌘-click, ⇧-click for a range in page order, **Select** in the
+  page head (also ⌘K "Select quizzes"), or dragging across the Lectures view. A bar at the bottom mixes, moves, resets or
+  deletes them; right-clicking one of several selected does the same. Esc or ✕ ends it. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
   `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
   in the background; running / failed jobs show in the grid and on the shelf. The demo build answers with a sample quiz.
 - Create quiz: a search over Library folders + documents (an arrow on a result opens `LibraryPicker`, a small file

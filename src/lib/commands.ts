@@ -37,6 +37,7 @@ import { pendingImport } from '../components/Workshop';
 import { audioMode } from './sounds';
 import { restoreSoundsFromFile } from './ankiAudio';
 import { openCardStats } from '../pages/Flashcards';
+import { pendingSelect, SELECT_EVENT } from '../components/QuizSelection';
 import { openCreateQuiz, pendingCreate, pendingSession, REVIEW_SIDE } from '../pages/Practise';
 import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
@@ -891,6 +892,18 @@ export const ACTIONS: Action[] = [
     run: (c) => {
       c.update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [QUIZ_VIEW]: quizView(d.settings.ui) === 'wheel' ? 'shelf' : 'wheel' } } }));
       c.nav.go('quizzes');
+    },
+  },
+  {
+    id: 'select-quizzes',
+    title: 'Select quizzes',
+    hint: 'Pick several to mix, move, reset or delete them (also ⌘-click / ⇧-click)',
+    icon: 'check',
+    keywords: 'quiz multi select several rename move delete reset bulk',
+    run: (c) => {
+      pendingSelect.v = true;
+      c.nav.go('quizzes');
+      window.dispatchEvent(new Event(SELECT_EVENT));
     },
   },
   {
