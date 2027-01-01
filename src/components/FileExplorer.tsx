@@ -4,8 +4,8 @@
  *
  * - One bar: path, search (centred), sort, view, + (new folder / page / notebook, import). Below it a dashed box that
  *   reaches to the end of the page and scrolls inside. Design B shows names only, with fat words for the file's kind.
- * - Browse: breadcrumb (every crumb is a drop target; holding a drag on one
- *   blinks it, then opens that folder), ⌘↑ / the back arrow goes up, one click opens a folder,
+ * - Browse: breadcrumb (every crumb is a drop target). Holding a drag on a crumb
+ *   or a folder blinks it, then opens that folder. The drag picture is just the icon and name, ⌘↑ / the back arrow goes up, one click opens a folder,
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
  *   were in last is kept: coming back to the Library (or a new tab) opens there (`ui['fx.folder']`).
  * - Favourites: the star on a file or folder lists it in the collapsible section above the others.
@@ -19,6 +19,7 @@
  * - Dragging out: onto the navigator's folders (moves), onto a window (opens).
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import type { Dataset, Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
@@ -139,7 +140,14 @@ export function FileExplorer() {
   const [moving, setMoving] = useState<{ at: DOMRect | { left: number; bottom: number }; p: Picked } | null>(null);
   const [target, setTarget] = useState<string | null>(null);
   const [, setClipTick] = useState(0);
-  // a drag resting on a folder in the path bar blinks it, then opens it (`spring`)
+  // what is shown under the pointer while dragging: the icon and name only, not the whole row or tile
+  const ghost = useRef<HTMLDivElement>(null);
+  const [dragged, setDragged] = useState<{ en: Entry; more: number } | null>(null);
+  const showGhost = (e: DragEvent, en: Entry, more = 0) => {
+    flushSync(() => setDragged({ en, more }));
+    if (ghost.current) e.dataTransfer.setDragImage(ghost.current, 18, ghost.current.offsetHeight / 2);
+  };
+  // a drag resting on a folder (a row, a tile or the path bar) blinks it, then opens it (`spring`)
   const [holding, setHolding] = useState<string | null>(null);
   const load = useMemo(() => spring(setHolding), []);
   useEffect(() => load.cancel, [load]);
@@ -390,6 +398,7 @@ export function FileExplorer() {
     if (count(p) === 1 && p.items.length) e.dataTransfer.setData(ITEM_MIME, p.items[0]);
     if (count(p) === 1 && p.folders.length) e.dataTransfer.setData(FOLDER_MIME, p.folders[0]);
     e.dataTransfer.effectAllowed = 'copyMove';
+    showGhost(e, en, count(p) - 1);
   };
   const accepts = (e: DragEvent) => ['Files', PICK_MIME, ITEM_MIME, FOLDER_MIME].some((t) => e.dataTransfer.types.includes(t));
   const dragOver = (e: DragEvent, key: string) => {
@@ -486,14 +495,23 @@ export function FileExplorer() {
     onDragEnd: () => setTarget(null),
     ...(en.kind === 'folder'
       ? {
-          onDragOver: (e: DragEvent) => dragOver(e, en.key),
-          onDragLeave: () => target === en.key && setTarget(null),
+          onDragOver: (e: DragEvent) => {
+            dragOver(e, en.key);
+            // a folder that is being dragged itself stays shut
+            const own = e.dataTransfer.types.includes(PICK_MIME) && sel.has(en.key);
+            if (accepts(e) && !own) load.hover(en.key, () => go(en.id));
+          },
+          onDragLeave: (e: DragEvent) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+            load.leave(en.key);
+            if (target === en.key) setTarget(null);
+          },
           onDrop: (e: DragEvent) => dropInto(e, en.id),
         }
       : {}),
   });
   const cls = (en: Entry, base: string) =>
-    `${base} ${sel.has(en.key) ? 'sel' : ''} ${target === en.key ? 'drop' : ''} ${clipboard?.mode === 'cut' && (en.kind === 'folder' ? clipboard.p.folders : clipboard.p.items).includes(en.id) ? 'cut' : ''}`;
+    `${base} ${sel.has(en.key) ? 'sel' : ''} ${target === en.key ? 'drop' : ''} ${holding === en.key ? 'holding' : ''} ${clipboard?.mode === 'cut' && (en.kind === 'folder' ? clipboard.p.folders : clipboard.p.items).includes(en.id) ? 'cut' : ''}`;
   const icon = (en: Entry, size: number) =>
     bold && en.kind === 'item' ? (
       <KindWord kind={en.item!.kind} />
@@ -607,7 +625,10 @@ export function FileExplorer() {
                   role="button"
                   tabIndex={0}
                   draggable
-                  onDragStart={(e) => e.dataTransfer.setData(en.kind === 'folder' ? FOLDER_MIME : ITEM_MIME, en.id)}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(en.kind === 'folder' ? FOLDER_MIME : ITEM_MIME, en.id);
+                    showGhost(e, en);
+                  }}
                   onClick={() => open(en)}
                   onKeyDown={(e) => e.key === 'Enter' && open(en)}
                   onContextMenu={(e) => favMenu(e, en)}
@@ -707,6 +728,16 @@ export function FileExplorer() {
           </button>
         </div>
       )}
+
+      {dragged &&
+        createPortal(
+          <div ref={ghost} className="fx-ghost" aria-hidden>
+            {icon(dragged.en, 18)}
+            <span>{dragged.en.name}</span>
+            {dragged.more > 0 && <b>+{dragged.more}</b>}
+          </div>,
+          document.body,
+        )}
 
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {moving && (
