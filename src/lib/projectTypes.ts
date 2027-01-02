@@ -293,3 +293,18 @@ export function guessType(title: string, files: string[] = []): ProjectType | un
 const SETUP = ['type', 'school', 'make', 'auto', 'keep', 'reviewPrompt', 'cardsPrompt', 'quizPrompt', 'prompts', 'about', 'needs', 'rules', 'admission', 'level', 'words', 'restDays'] as const;
 /** what a project's setup is, without its documents, dates and progress */
 export const setupOf = (p: Partial<Project>): OwnProjectType['setup'] => Object.fromEntries(SETUP.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])) as unknown as OwnProjectType['setup'];
+
+/* -------------------------------------------------------------------- what counts as done */
+
+/** the things a unit can need to be done, as they are called in this kind of project */
+export function needNames(p: Pick<Project, 'type' | 'school'>): { id: ProjectNeed; name: string; desc: string }[] {
+  const t = typeOf(p);
+  const text = t.make.find((m) => makeForm(m) === 'note');
+  return [
+    { id: 'read', name: t.id === 'course' && !p.school ? 'Slides read' : `${t.unit.one} read`, desc: 'You were at the end of the document, or ticked it' },
+    ...(text ? [{ id: 'review' as const, name: `${makeName(t, text)} read`, desc: 'The text Claude wrote, if there is one' }] : []),
+    { id: 'cards', name: 'Cards seen', desc: 'Every card of it was answered once' },
+    { id: 'quiz', name: 'Quiz done', desc: 'Handed in once, whatever the result' },
+    ...(t.single ? [] : [{ id: 'exercise' as const, name: `${t.second.one} done`, desc: `The ${t.second.one.toLowerCase()} with the same number is ticked` }]),
+  ];
+}

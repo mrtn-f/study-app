@@ -564,7 +564,15 @@ export interface QuizResult {
   cardIds: string[];
   /** one letter per answered question in the order of `cardIds`: 1 right, 0 wrong, - unknown; missing in older attempts */
   marks?: string;
+  /** a practice exam: points reached and possible */
+  points?: { got: number; of: number };
+  /** a practice exam's answers and points per question, in the order of `cardIds` (kept for the latest attempt only);
+   *  `got` null = an open question not marked yet */
+  exam?: { answers: ExamAnswer[]; got: (number | null)[] };
 }
+
+/** mc: option indices · gap: the typed words · tf: the choice · open: the text · null: not answered */
+export type ExamAnswer = number[] | string[] | string | boolean | null;
 
 /** an exam and what it covers (lib/examPlan.ts, pages/Exam.tsx) */
 export interface Exam {

@@ -80,8 +80,9 @@ export const ruleDay = (r: DueRule, s: ProjectSession): string | undefined => {
   return r.from && day < r.from ? undefined : day;
 };
 
-/** every step of a project up to `until`: open ones, and those done since `since` */
-export function stepsOf(d: Dataset, p: Project, now: number, until: string): Step[] {
+/** every step of a project up to `until`: open ones, and those done since `since`; `guess` = also the cards and quizzes that
+ *  are still to be written (to look at a plan before it is made) */
+export function stepsOf(d: Dataset, p: Project, now: number, until: string, guess = false): Step[] {
   const today = todayKey(new Date(studyDay(now)));
   const since = studyDayStart(now);
   const t = typeOf(p);
@@ -123,7 +124,10 @@ export function stepsOf(d: Dataset, p: Project, now: number, until: string): Ste
         const needsText = x.needs.some((n) => n.need === 'review') || byRule('review');
         if (x.text && needsText) add(x, { key: `${s.id}:text`, kind: 'text', title: `Read “${x.text.title}”`, minutes: between((x.text.content ?? '').split(/\s+/).length / 200, 5, 40), from: start, due: byRule('review'), done: x.text.readAt || whole });
         if (x.cards) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: between(x.cards * 0.5, 3, 40), from: start, due: byRule('cards'), done: x.seen === x.cards ? (x.seenAt ?? 0) : whole });
-        for (const quiz of projectQuizzes(d, x).slice(0, 1)) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, quiz, minutes: between(quiz.questions.length * 0.75, 3, 30), from: start, due: byRule('quiz'), done: lastAttempt(d, quiz.id)?.at ?? whole });
+        else if (guess && (p.make.includes('cards') || p.make.includes('vocab'))) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: 10, from: start });
+        const quizzes = projectQuizzes(d, x);
+        if (guess && !quizzes.length && (p.make.includes('quiz') || p.make.includes('practice'))) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, minutes: 8, from: start });
+        for (const quiz of quizzes.slice(0, 1)) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, quiz, minutes: between(quiz.questions.length * 0.75, 3, 30), from: start, due: byRule('quiz'), done: lastAttempt(d, quiz.id)?.at ?? whole });
       }
     }
     for (const k of s.tasks ?? []) add(x, { key: k.id, kind: 'task', title: k.title, task: k, minutes: 15, from: from ?? undefined, due: k.due, done: k.done ?? whole });
@@ -142,11 +146,11 @@ export function inPlanOrder(steps: Step[], order: CatchUpPlan['order'], today: s
   return [...steps.filter((x) => rank(x) === 0), ...steps.filter((x) => rank(x) === 1)];
 }
 
-export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPlan {
+export function projectPlan(d: Dataset, p: Project, now = Date.now(), guess = false): ProjectPlan {
   const today = todayKey(new Date(studyDay(now)));
   const c = p.catchUp;
   const until = c ? (c.until < today ? today : c.until) : plusDays(today, HORIZON - 1);
-  const all = p.paused ? [] : inPlanOrder(stepsOf(d, p, now, until), c?.bars ? undefined : c?.order, today);
+  const all = p.paused ? [] : inPlanOrder(stepsOf(d, p, now, until, guess), c?.bars ? undefined : c?.order, today);
   const open = all.filter((x) => x.done === undefined);
   const n = Math.max(0, daysBetween(today, until)) + 1;
   const keys = Array.from({ length: n }, (_, i) => plusDays(today, i));

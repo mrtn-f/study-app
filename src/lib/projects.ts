@@ -538,8 +538,9 @@ const isEmpty = (v: unknown) => v === undefined || v === '' || (Array.isArray(v)
 export interface NewProject extends Plain {
   title: string;
   color: string;
-  /** an existing Library folder, else one with the project's name is made */
+  /** an existing Library folder, else one is made: with the project's name or this one, in the Library or in a folder */
   folderId?: string;
+  folder?: { name: string; parentId: string | null };
   courses?: { id: string; kind: ProjectSession['kind'] }[];
   /** the dates of those courses, as MyCalendar gave them */
   calendar?: CalendarCourse[];
@@ -570,7 +571,7 @@ export function createProject(d: Dataset, o: NewProject, now = Date.now(), id = 
   let folderId = o.folderId && folders.some((f) => f.id === o.folderId) ? o.folderId : '';
   if (!folderId) {
     folderId = uid('f');
-    folders = [...folders, { id: folderId, name: o.title.replace(/\//g, '-'), parentId: null, color: o.color, createdAt: now }];
+    folders = [...folders, { id: folderId, name: (o.folder?.name.trim() || o.title).replace(/\//g, '-'), parentId: o.folder?.parentId && folders.some((f) => f.id === o.folder!.parentId) ? o.folder.parentId : null, color: o.color, createdAt: now }];
   }
   const p: Project = {
     id, title: o.title, color: o.color, folderId, make: o.make, auto: o.auto, createdAt: now, updatedAt: now,

@@ -3,16 +3,19 @@
  * project's folder, uni tasks), follows the dates in MyCalendar, and shows the windows that ask for a lecture's slides
  * and for the day to catch up by. The slides for a new project: ProjectWizard.tsx.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { Project } from '../types';
 import { useStore } from '../store';
 import { api } from '../lib/api';
 import { hold, PROJECT_EVENTS, REFRESH_COURSES } from '../lib/projectBus';
 import { bringFiles } from '../lib/projectFiles';
-import { addDocs, examOf, followCourses, itemNames, looseDocs, MAKES, numbers, patchProject, placeDocs, projectOf, sessionName, inOrder, settle, type CalendarCourse } from '../lib/projects';
-import { todayKey } from '../lib/ids';
+import { addDocs, followCourses, goalOf, itemNames, looseDocs, numbers, patchProject, placeDocs, projectOf, sessionName, inOrder, settle, type CalendarCourse } from '../lib/projects';
+import { makeName, typeOf } from '../lib/projectTypes';
 import { NATIVE } from '../native/platform';
-import { CatchUp, DropZone, ProjectWizardHost } from './ProjectWizard';
+import { ArrangeHost } from './ArrangeFiles';
+import { PlanEditor } from './PlanEditor';
+import { DropZone, ProjectWizardHost } from './ProjectWizard';
 import { Icon } from './Icon';
 import { Slides } from './Slides';
 import { toast } from './Toast';
@@ -32,7 +35,7 @@ export function ProjectHost() {
 
   useEffect(() => {
     if (!works || NATIVE) return;
-    const go = () => void api<{ courses: CalendarCourse[] }>('/api/calendar/courses').then((r) => r.courses?.length && update((d) => followCourses(d, r.courses))).catch(() => undefined);
+    const go = () => void api<{ courses: CalendarCourse[]; others?: CalendarCourse[] }>('/api/calendar/courses').then((r) => [...(r.courses ?? []), ...(r.others ?? [])]).then((list) => list.length && update((d) => followCourses(d, list))).catch(() => undefined);
     go();
     const t = window.setInterval(go, 10 * 60_000);
     window.addEventListener('focus', go);
@@ -59,27 +62,28 @@ export function ProjectHost() {
   return (
     <>
       <ProjectWizardHost />
+      <ArrangeHost />
       {files && <Files key={files.id + files.sessionId} {...files} onClose={() => setFiles(null)} />}
-      {until !== null && <Until key={until} id={until} onClose={() => setUntil(null)} />}
+      {until !== null && <Plan key={until} id={until} onClose={() => setUntil(null)} />}
     </>
   );
 }
 
-function Until({ id, onClose }: { id: string; onClose: () => void }) {
+/** the plan of a project that exists, changed on a draft */
+function Plan({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, update } = useStore();
-  const p = projectOf(data, id);
-  const [v, setV] = useState({ until: p?.catchUp?.until ?? '', rest: p?.restDays ?? [] });
+  const now = projectOf(data, id);
+  const [v, setV] = useState<Pick<Project, 'catchUp' | 'restDays'>>({ catchUp: now?.catchUp, restDays: now?.restDays });
+  const view = useMemo(() => patchProject(data, id, v), [data, id, v]);
+  const p = projectOf(view, id);
   if (!p) return null;
-  const done = () => {
-    onClose();
-    update((d) => patchProject(d, id, { catchUp: v.until ? { until: v.until, from: p.catchUp?.from ?? todayKey() } : undefined, restDays: v.rest.length ? v.rest : undefined }));
-  };
   return (
     <Slides
-      label="Catch up"
-      slides={[{ id: 'until', title: `Catch up in ${p.title}`, text: 'Pick the day everything should be done by. It is then spread over the days until it, and again when you miss one.', next: v.until ? 'Make the plan' : p.catchUp ? 'Turn it off' : undefined, ready: !!v.until || !!p.catchUp, body: <CatchUp until={v.until} rest={v.rest} exam={examOf(data, p)?.date} plan={p} onChange={(until, rest) => setV({ until, rest })} /> }]}
-      done="Make the plan"
-      onDone={done}
+      wide
+      label="Plan"
+      slides={[{ id: 'until', title: `Plan for ${p.title}`, text: 'It is spread again by itself whenever you do more, less or something else.', body: <PlanEditor d={view} p={p} goal={goalOf(data, p)?.date} onChange={(x) => setV({ ...v, ...x })} /> }]}
+      done="Save"
+      onDone={() => (onClose(), update((d) => patchProject(d, id, { catchUp: v.catchUp, restDays: v.restDays?.length ? v.restDays : undefined })))}
       onClose={onClose}
     />
   );
@@ -100,10 +104,11 @@ function Files({ id, sessionId, onClose }: { id: string; sessionId: string; onCl
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
   if (!p) return null;
+  const t = typeOf(p);
   const names = itemNames(data);
   const nos = numbers(p, names);
-  const name = s && sessionName(s, nos.get(s.id));
-  const makes = MAKES.filter((m) => p.make.includes(m.id)).map((m) => m.name.toLowerCase());
+  const name = s && sessionName(s, nos.get(s.id), p);
+  const makes = p.make.map((m) => makeName(t, m).toLowerCase());
   const writes = p.auto && makes.length > 0 && s?.kind !== 'exercise';
   const loose = s ? looseDocs(data, p.folderId) : [];
 
@@ -126,7 +131,7 @@ function Files({ id, sessionId, onClose }: { id: string; sessionId: string; onCl
   return createPortal(
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div ref={box} className="modal sl-body pg-add" role="dialog" aria-modal="true" aria-label={name ? `Add documents to ${name}` : 'Add documents'} style={{ width: 'min(600px, 100%)', padding: 30, animation: 'none' }}>
-        <h2 style={{ fontSize: 28 }}>{name ? (s!.kind === 'exercise' ? `The sheet for ${name}` : `The slides of ${name}`) : 'Add slides and sheets'}</h2>
+        <h2 style={{ fontSize: 28 }}>{name ? (s!.kind === 'exercise' ? `The sheet for ${name}` : t.id === 'course' ? `The slides of ${name}` : `Files for ${name}`) : t.addDocs}</h2>
         <p className="sl-text">{writes ? `Claude then writes the ${makes.join(', ').replace(/, ([^,]*)$/, ' and $1')} by itself.` : `They go into ${p.title}.`}</p>
         <div style={{ height: 22 }} />
         <DropZone title={busy ? 'Adding …' : 'Drop files here'} text={busy ? '' : 'or click to choose them'} busy={busy} onFiles={chosen} />
@@ -159,7 +164,7 @@ function Files({ id, sessionId, onClose }: { id: string; sessionId: string; onCl
                   <option value="">A new one</option>
                   {inOrder(p.sessions.filter((y) => !y.off), names).map((y) => (
                     <option key={y.id} value={y.id}>
-                      {sessionName(y, nos.get(y.id))}
+                      {sessionName(y, nos.get(y.id), p)}
                     </option>
                   ))}
                 </select>

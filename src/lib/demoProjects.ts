@@ -21,6 +21,16 @@ export function demoCourses(now = Date.now()): CalendarCourse[] {
   });
 }
 
+/** appointments in the made-up calendar that are no uni courses */
+export const demoOthers = (now = Date.now()): CalendarCourse[] => {
+  const day = (n: number) => plusDays(todayKey(new Date(now)), n);
+  return [
+    { name: 'Study group', kind: 'event', dates: [2, 9, 16, 23].map((n) => ({ id: `group@${n}`, date: day(n), time: '18:00' })) },
+    { name: 'Chinese class', kind: 'event', dates: [1, 8, 15, 22, 29].map((n) => ({ id: `class@${n}`, date: day(n), time: '17:30' })) },
+    { name: 'Meeting with supervisor', kind: 'event', dates: [{ id: 'sup@1', date: day(6), time: '11:00' }] },
+  ];
+};
+
 export function demoProjects(d: Dataset, folders: { la: string; bio: string }, now: number): Dataset {
   const courses = demoCourses(now);
   const DAY = 864e5;

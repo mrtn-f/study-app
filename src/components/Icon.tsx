@@ -1,6 +1,12 @@
 /** line icons on a 24 × 24 grid (stroke = currentColor) */
 const PATHS: Record<string, string> = {
   home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
+  cap: 'M2 9l10-5 10 5-10 5z M6 11.5V17c3 2.5 9 2.5 12 0v-5.5 M22 9v6',
+  lens: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13 M15.5 15.5l5 5 M8 10.5h5 M10.5 8v5',
+  lang: 'M3 5h10 M8 3v2c0 5-3 8-5 9 M5 9c1 3 4 5 7 6 M12 21l5-11 5 11 M14 17h6',
+  talk: 'M3 4h18v11H3z M12 15v5 M8 20h8 M7 11l3-3 3 2 4-3',
+  mix: 'M3 5a2 2 0 0 1 2-2h5v7H3z M14 3h5a2 2 0 0 1 2 2v5h-7z M3 14h7v7H5a2 2 0 0 1-2-2z M17.5 14v7 M14 17.5h7',
+  flag: 'M6 21V4 M6 4h12l-3 4 3 4H6',
   folder: 'M3 6h7l2 2h9v11H3z',
   page: 'M6 3h9l4 4v14H6z M9 12h7 M9 16h5',
   cards: 'M3 6h14v14H3z M7 3h12a2 2 0 0 1 2 2v12',

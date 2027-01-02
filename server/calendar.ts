@@ -169,19 +169,23 @@ export function calendarExams(now = new Date()): { connected: boolean; exams: { 
   };
 }
 
-/** the courses of the uni tab with every date from eight months ago to eight months ahead (study projects) */
-export function calendarCourses(now = new Date()): { connected: boolean; courses: CalendarCourse[]; semesterEnd?: string } {
+/** the courses of the uni tab with every date from eight months ago to eight months ahead (study projects); `others` = the
+ *  other appointments by their name, for dates of a project that are no lectures (no sport, holidays or focus rounds) */
+export function calendarCourses(now = new Date()): { connected: boolean; courses: CalendarCourse[]; others?: CalendarCourse[]; semesterEnd?: string } {
   const cal = readCalendar();
   if (!cal) return { connected: false, courses: [] };
   const first = new Date(now.getFullYear(), now.getMonth() - 8, now.getDate());
   const last = new Date(now.getFullYear(), now.getMonth() + 8, now.getDate()).getTime();
   const kinds = new Map(((cal.user.uni?.templates as { type?: string; kind?: string }[] | undefined) ?? []).map((t) => [t.type, t.kind]));
-  const by = new Map<string, CalendarCourse>();
+  const courses = new Map<string, CalendarCourse>();
+  const others = new Map<string, CalendarCourse>();
   for (const e of cal.user.events ?? []) {
-    if (e.calendarId !== 'uni') continue;
-    const name = e.uniType || e.title;
+    const uni = e.calendarId === 'uni';
+    if (!uni && (e.sportSessionId || e.calendarId === 'holidays' || e.id.startsWith(FOCUS_EVENT) || !e.title?.trim())) continue;
+    const name = (uni && e.uniType) || e.title;
     const kind = kinds.get(name);
-    if (!by.has(name)) by.set(name, { name, kind: kind === 'Exercise' ? 'exercise' : kind === 'VL' ? 'lecture' : kindFor(name), dates: [] });
+    const by = uni ? courses : others;
+    if (!by.has(name)) by.set(name, { name, kind: !uni ? 'event' : kind === 'Exercise' ? 'exercise' : kind === 'VL' ? 'lecture' : kindFor(name), dates: [] });
     const c = by.get(name)!;
     const add = (at: number) => {
       const t = new Date(at);
@@ -200,8 +204,9 @@ export function calendarCourses(now = new Date()): { connected: boolean; courses
     }
   }
   const semesterEnd = cal.user.uni?.semesterEnd as string | undefined;
-  return { connected: true, courses: [...by.values()].filter((c) => c.dates.length).sort((a, b) => a.name.localeCompare(b.name)), ...(semesterEnd ? { semesterEnd } : {}) };
+  return { connected: true, courses: listed(courses), others: listed(others).filter((c) => !courses.has(c.name)), ...(semesterEnd ? { semesterEnd } : {}) };
 }
+const listed = (by: Map<string, CalendarCourse>) => [...by.values()].filter((c) => c.dates.length).sort((a, b) => a.name.localeCompare(b.name));
 const EXAM = /exam|klausur|prüfung|pruefung|midterm|\bfinals?\b|\btest(at)?\b|e-test/i;
 
 /** tick one habit for today in MyCalendar (only habits linked in Settings); returns false when not possible */
@@ -240,7 +245,8 @@ export function syncUniTasks(d: Pick<Dataset, 'items' | 'projects'> & { settings
 
 /** focus rounds older than this are never written */
 const FOCUS_DAYS = 14;
-export const focusEventId = (logId: string) => `study-focus-${logId}`;
+const FOCUS_EVENT = 'study-focus-';
+export const focusEventId = (logId: string) => `${FOCUS_EVENT}${logId}`;
 
 /** finished focus rounds (also those synced from the iPad / iPhone) become appointments; returns how many were new */
 export function syncFocus(now = Date.now()): number {

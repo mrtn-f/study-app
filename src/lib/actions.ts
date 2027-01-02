@@ -60,8 +60,15 @@ export async function importLibraryFiles(update: Update, files: File[], folderId
       const s = await readStudyFile(await f.arrayBuffer(), (k) => uid(STUDY_IDS[k]), folderId, now);
       const mimes = new Map(s.items.flatMap((i) => [[i.fileId, i.mime], ...(i.excerpts ?? []).map((e) => [e.fileId, e.mime])] as [string | undefined, string | undefined][]));
       for (const x of s.files) await uploadFile(x.id, new Blob([(await x.bytes()) as BlobPart], { type: mimes.get(x.id) }));
-      update((d) => addStudyFile(d, s));
-      ids.push(s.items[0].id);
+      let project = '';
+      update((d) => {
+        const out = addStudyFile(d, s);
+        if (s.extras.project) project = out.projects!.at(-1)!.title;
+        return out;
+      });
+      if (project) toast(`Imported the project “${project}”`);
+      // a project may hold no document yet
+      if (s.items[0]) ids.push(s.items[0].id);
       continue;
     }
     const kind = kindOf(f);

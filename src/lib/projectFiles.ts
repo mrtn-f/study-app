@@ -2,16 +2,18 @@
 import type { Dataset, Project } from '../types';
 import { importLibraryFiles } from './actions';
 import { hold } from './projectBus';
-import { addDocs, exerciseFolder, kindFor, placeAll } from './projects';
+import { addDocs, exerciseFolder, kindFor, OLD_EXAMS, patchProject, placeAll, UNSORTED } from './projects';
 
 type Update = (fn: (d: Dataset) => Dataset) => void;
-/** `to` says which lecture or exercise a file belongs to; '' or left out = its name decides */
+/** `to` says which lecture or exercise a file belongs to; '' or left out = its name decides, UNSORTED = only into the folder, OLD_EXAMS = a model for practice exams */
 export async function bringFiles(update: Update, p: Project, files: File[], to?: (f: File) => string, write = true): Promise<void> {
   hold.n++;
   try {
     const placed: [string, string][] = [];
     const sheet = (f: File) => {
-      const s = p.sessions.find((x) => x.id === to?.(f));
+      const at = to?.(f);
+      if (at === UNSORTED || at === OLD_EXAMS) return false;
+      const s = p.sessions.find((x) => x.id === at);
       return (s?.kind ?? kindFor(f.name)) === 'exercise';
     };
     const sheets = files.filter(sheet);
@@ -27,7 +29,10 @@ export async function bringFiles(update: Update, p: Project, files: File[], to?:
       let out = d;
       const by = new Map<string, string[]>();
       for (const [id, s] of placed) if (s) by.set(s, [...(by.get(s) ?? []), id]);
-      for (const [s, ids] of by) out = addDocs(out, p.id, s, ids, Date.now(), write);
+      for (const [s, ids] of by) {
+        const key = s === UNSORTED ? 'skip' : s === OLD_EXAMS ? 'oldExams' : undefined;
+        out = key ? patchProject(out, p.id, (q) => ({ [key]: [...(q[key] ?? []), ...ids] })) : addDocs(out, p.id, s, ids, Date.now(), write);
+      }
       return placeAll(out, p.id, placed.filter(([, s]) => !s).map(([id]) => id), Date.now(), write);
     });
   } finally {

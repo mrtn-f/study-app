@@ -3,7 +3,7 @@
  * static page. Data stays in this browser (localStorage when allowed), files in memory, Claude is not available.
  * Never part of the normal build. The sample library itself is in src/lib/demoData.ts.
  */
-import { demoCourses } from './lib/demoProjects';
+import { demoCourses, demoOthers } from './lib/demoProjects';
 import { applyPatch } from './lib/patch';
 import { demoDataset, files, SAMPLE_PDFS } from './lib/demoData';
 import { todayKey } from './lib/ids';
@@ -196,7 +196,7 @@ if (DEMO) {
     }
     if (path === '/api/calendar/today') return reply(today());
     if (path === '/api/calendar/exams') return reply({ connected: true, exams: demoExams() });
-    if (path === '/api/calendar/courses') return reply({ connected: true, courses: demoCourses() });
+    if (path === '/api/calendar/courses') return reply({ connected: true, courses: demoCourses(), others: demoOthers() });
     if (path === '/api/calendar/uni') return reply({ connected: false, tasks: [] });
     if (path === '/api/calendar/tick') return reply({ ok: true });
     if (path === '/api/claude/status' || path === '/api/claude/key') return reply(NO_CLAUDE);

@@ -54,6 +54,7 @@ import { VersionsHost } from './components/Versions';
 import { NoteImportHost } from './components/notes/ImportNotes';
 import { queueFor } from './lib/derived';
 import { BundleExportHost } from './components/BundleExport';
+import { ProjectExportHost } from './components/ProjectExport';
 import { UniLinkHost, UniSync } from './components/ReviewStatus';
 import { DEMO, DEMO_DATA } from './demo';
 import { PhoneShell, usePhone } from './native/PhoneShell';
@@ -84,6 +85,7 @@ export function App() {
         <NotebookExportHost />
         <PdfExportHost />
         <BundleExportHost />
+        <ProjectExportHost />
         <UniLinkHost />
         <UniSync />
         <StudyOptionsHost />
