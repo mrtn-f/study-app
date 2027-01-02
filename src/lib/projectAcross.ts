@@ -1,6 +1,6 @@
 /*
  * What Claude writes about all documents of a project at once: the comparison table and the topic map (kept in the project,
- * `Project.compare` / `Project.map`), and the look-up sheet and glossary that grow with every lecture (notes). Claude answers
+ * `Project.compare` / `Project.map`), and the project overview (rules: lib/overview.ts) and glossary that grow with every lecture (notes). Claude answers
  * with JSON or lines; only what names a real place becomes a link. Pure (tests/projectAcross.test.ts).
  */
 import type { ClaudeWish, Dataset, Item, MadeKind, Project, ProjectCompare, ProjectMap, ProjectWhole } from '../types';
@@ -22,6 +22,13 @@ export const DEFAULT_COLS: ProjectCompare['cols'] = [
 
 /** the documents a comparison or map is made from: everything that is read, no old exams and not the user's own chapters */
 export const wholeDocs = (d: Dataset, p: Project): Item[] => p.sessions.filter((s) => s.kind === 'lecture' && !s.off).flatMap((s) => sourcesOf(d, s));
+/** the overview also reads what shows the tasks: exercise sheets and old exams */
+export const overviewDocs = (d: Dataset, p: Project): Item[] => {
+  const tasks = [...p.sessions.filter((s) => s.kind === 'exercise' && !s.off).flatMap((s) => s.itemIds ?? []), ...(p.oldExams ?? [])];
+  const all = [...wholeDocs(d, p), ...tasks.flatMap((id) => d.items.find((i) => i.id === id && (i.kind === 'pdf' || i.kind === 'note') && !i.made) ?? [])];
+  return [...new Map(all.map((i) => [i.id, i])).values()];
+};
+export const docsFor = (d: Dataset, p: Project, what: ProjectWhole) => (what === 'sheet' ? overviewDocs(d, p) : wholeDocs(d, p));
 export const wholeWish = (p: Project, what: ProjectWhole) => `pj_${p.id}_${what}`;
 /** the note with the outline, the open questions …; the sheet and the glossary have an id of their own */
 export const wholeNote = (d: Dataset, p: Project, what: ProjectWhole): Item | undefined => d.items.find((i) => i.id === (what === 'sheet' || what === 'glossary' ? growId(p, what) : `made_${wholeWish(p, what)}`));
@@ -33,12 +40,14 @@ export interface WholeOptions {
   minutes?: number;
   count?: number;
   like?: string[];
+  /** project overview: only works these documents in, the rest stays */
+  add?: boolean;
 }
 /** asks for one of them; `itemIds` = only these documents. Asked again, it replaces what was there */
 export function askWhole(d: Dataset, id: string, what: ProjectWhole, o: WholeOptions = {}, now = Date.now()): Dataset {
   const p = d.projects?.find((x) => x.id === id);
   if (!p) return d;
-  const docs = wholeDocs(d, p).filter((i) => !o.itemIds || o.itemIds.includes(i.id));
+  const docs = docsFor(d, p, what).filter((i) => !o.itemIds || o.itemIds.includes(i.id));
   if (!docs.length) return d;
   const itemIds = docs.map((i) => i.id);
   const prompt = [promptOf(p, what).text, aboutOf(p)].filter(Boolean).join('\n\n');
@@ -50,14 +59,14 @@ export function askWhole(d: Dataset, id: string, what: ProjectWhole, o: WholeOpt
     const minutes = o.minutes ?? 60;
     // several practice exams can stand beside each other
     w = { ...base, id: `${base.id}_${now}`, quiz: { title: name, itemIds, count: o.count ?? Math.max(5, Math.round(minutes / 7)), language: '', extra: aboutOf(p), style: promptOf(p, 'mock').text, wanted: name, exam: { minutes, ...(o.like?.length ? { like: o.like } : {}) } } };
-  } else if (what === 'sheet' || what === 'glossary') w = { ...base, write: { kind: what, itemIds, title: name, language: '', extra: prompt, replace: growId(p, what), grow: true } };
+  } else if (what === 'sheet' || what === 'glossary') w = { ...base, write: { kind: what, itemIds, title: name, language: '', extra: prompt, replace: growId(p, what), grow: true, ...(what === 'sheet' && !o.add ? { anew: true } : {}) } };
   else w = { ...base, write: { kind: what as MadeKind, itemIds, title: name, language: '', extra: prompt, ...(wholeNote(d, p, what) ? { replace: wholeNote(d, p, what)!.id } : {}) } };
   return { ...d, wishes: [...(d.wishes ?? []).filter((x) => x.id !== w.id), w] };
 }
-/** documents that came in after the table or the map was made */
-export const newFor = (d: Dataset, p: Project, what: 'compare' | 'map'): Item[] => {
-  const have = new Set(what === 'compare' ? p.compare?.rows.map((r) => r.itemId) : p.map?.from);
-  return wholeDocs(d, p).filter((i) => !have.has(i.id));
+/** documents that came in after the table, the map or the overview was made */
+export const newFor = (d: Dataset, p: Project, what: 'compare' | 'map' | 'sheet'): Item[] => {
+  const have = new Set(what === 'compare' ? p.compare?.rows.map((r) => r.itemId) : what === 'map' ? p.map?.from : wholeNote(d, p, 'sheet')?.made?.from);
+  return docsFor(d, p, what).filter((i) => !have.has(i.id));
 };
 
 /* ------------------------------------------------------------------ the prompts */
@@ -270,20 +279,9 @@ export function growGlossary(content: string, add: string): string {
   const all = [...terms, ...fresh].sort((a, b) => name(a).localeCompare(name(b)));
   return [head, all.join('\n'), tail.join('\n')].filter(Boolean).join('\n\n') + '\n';
 }
-/** a lecture's part of the look-up sheet: under its own heading, written again when it is asked for again */
-export function growSheet(content: string, add: string, title: string): string {
-  const body = add.split('\n').filter((l) => !/^#{1,2}\s/.test(l)).join('\n').trim();
-  const head = `## ${title}`;
-  const parts = content.trim() ? content.trim().split(/\n(?=## )/) : [];
-  const at = parts.findIndex((p) => p.split('\n')[0].trim() === head);
-  const part = `${head}\n${body}`;
-  if (at >= 0) parts[at] = part;
-  else parts.push(part);
-  return parts.map((p) => p.trim()).join('\n\n') + '\n';
-}
-/** what the part of the sheet is called: the lecture these documents are */
-export function partName(d: Dataset, p: Project | undefined, itemIds: string[]): string {
-  const s = p?.sessions.find((x) => x.itemIds?.some((i) => itemIds.includes(i)));
-  const all = p?.sessions.filter((x) => x.itemIds?.some((i) => itemIds.includes(i))).length ?? 0;
-  return s && all === 1 ? sessionNames(d, p!).get(s.id)!.name : 'Everything';
+/** a look-up sheet from before there was the overview: a part for each lecture. It is written anew as a whole */
+export function oldSheet(d: Dataset, p: Project | undefined, content: string): boolean {
+  if (!p || !content.trim()) return false;
+  const names = new Set(['Everything', ...[...sessionNames(d, p).values()].map((n) => n.name)]);
+  return content.split('\n').some((l) => l.startsWith('## ') && names.has(l.slice(3).trim()));
 }

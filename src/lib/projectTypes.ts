@@ -63,7 +63,19 @@ Highlight the key statement of each idea in yellow.`,
   outline: `Suggest an outline for my talk from these sources: one message, three to five parts, and the slides with their key statement. Keep to the length I have. Say which source supports what.`,
   questions: `Ask the questions my audience or examiners would ask after this talk, from easy to hard, each with a good short answer and its source.`,
   notes: `Write speaker notes for each part: short spoken sentences, the transition to the next part, and the time it takes.`,
-  sheet: `Collect what I want to look up quickly: formulas, rules, steps of a method, limits and units. One line each, no explanations.`,
+  sheet: `Give me the map of the whole project, built from its goals and not from its lectures. Two people use it:
+- Someone who knows little or nothing about the subject reads it from the top and understands what it is all about, which goals it pursues, and why each thing in the lectures was shown.
+- Someone with a task in front of them starts at the goal the task asks for and goes down step by step, like a checklist: which properties does my case have? Each answer leads to the next question, until they stand at the one workflow and the final formula they need, with the link to the lecture that explains it in detail.
+
+What belongs on each level:
+1. Goals: what one wants to find out or achieve, in the words a task would use. Never chapters, methods or definitions. Say in plain words what the goal means, why anybody wants it and how a task asks for it.
+2. Questions: the property to check next, in the order I would really check them. Say how I check it (by looking, by calculating, with which test), what the words in it mean, and why this property decides what comes next.
+3. Answers: every case that can occur, also the unpleasant ones (condition fails, several solutions, no solution), each with what follows from it. If more has to be known, the next question comes below it.
+4. The end of each way: the steps to do in order, the final formula with every symbol explained, what the result tells me, a tiny example with numbers, and the typical trap.
+
+An example. A course is about dynamical systems on networks. Its goals are things like "Do all agents agree in the end (consensus)?", "Which value do they agree on?", "How fast?", "Can I steer the network?". Below the first goal the way splits by the properties of the network: does time run in steps or continuously? How many groups are there that listen to nobody outside (sinks)? Is that group periodic? Each combination has its own conclusion, way of calculating and formula. So with the task "Check if this network reaches consensus, and if so, which value and how fast" I go down these questions with my network and arrive at "yes, the value is c = wᵀx(0), and this is how you get w" and then at the formula for the speed that fits my matrix.
+
+A method, a theorem or a definition appears where it helps to reach a goal, and there it says what it is good for. Exercise sheets and old exams show which tasks are really set: every kind of task needs a way through the map.`,
   glossary: `Explain every technical term in one sentence, as it is used here.`,
   mock: `Write a practice exam that could really be set.
 - Cover the whole material, and weigh it like the lectures do.
@@ -105,7 +117,7 @@ export const WHOLES: Make<ProjectWhole>[] = [
   { id: 'notes', name: 'Speaker notes', desc: 'What to say, with the time' },
   { id: 'questions', name: 'Likely questions', desc: 'What the audience may ask, with answers' },
   { id: 'mock', name: 'Practice exam', desc: 'Against the clock, in the style of old exams' },
-  { id: 'sheet', name: 'Look-up sheet', desc: 'Formulas and rules, grows with each lecture' },
+  { id: 'sheet', name: 'Project overview', desc: 'From the goals, question by question, down to the formula you need' },
   { id: 'glossary', name: 'Glossary', desc: 'Every term in one sentence, grows with each lecture' },
 ];
 export const makeOf = (id: ProjectMake | ProjectWhole): Make<ProjectMake | ProjectWhole> => [...MAKES, ...WHOLES].find((m) => m.id === id)!;
@@ -153,7 +165,7 @@ export const TYPES: TypeInfo[] = [
     unit: { one: 'Lecture', many: 'Lectures' }, second: { one: 'Exercise', many: 'Exercises' },
     dates: [{ kind: 'lecture', name: 'Lecture' }, { kind: 'exercise', name: 'Exercise' }, { kind: 'event', name: 'Appointment' }],
     datesTitle: 'When does it take place?', addDocs: 'Add slides',
-    make: ['review', 'cards', 'quiz', 'exercises', 'summary'], on: ['review', 'cards', 'quiz'], whole: ['mock', 'sheet', 'glossary', 'map'],
+    make: ['review', 'cards', 'quiz', 'exercises', 'summary'], on: ['review', 'cards', 'quiz'], whole: ['sheet', 'mock', 'glossary', 'map'],
     needs: ['read', 'cards'], done: 'worked through',
     goal: { title: 'When is the exam?', text: 'It gets an exam plan with a portion for every day until then.', name: 'exam' },
     planTitle: 'Do you have to catch up?', tracks: { units: 'Lectures', second: 'Exercises', cards: 'Cards and quizzes' },
@@ -165,7 +177,7 @@ export const TYPES: TypeInfo[] = [
     unit: { one: 'Paper', many: 'Papers' }, second: { one: 'Chapter', many: 'Own chapters' }, single: true,
     dates: [{ kind: 'event', name: 'Meeting' }, { kind: 'exercise', name: 'Chapter due' }],
     datesTitle: 'Are there any dates?', addDocs: 'Add papers',
-    make: ['paper', 'critique', 'facts', 'cards'], on: ['paper', 'facts'], whole: ['compare', 'map', 'gaps', 'glossary'],
+    make: ['paper', 'critique', 'facts', 'cards'], on: ['paper', 'facts'], whole: ['sheet', 'compare', 'map', 'gaps', 'glossary'],
     needs: ['read'], done: 'read',
     goal: { title: 'Is there a deadline?', text: 'The day you hand it in. Leave it empty if there is none.', name: 'submission' },
     planTitle: 'Plan the reading and writing?', tracks: { units: 'Read papers', second: 'Write chapters', cards: 'Cards' },
@@ -177,7 +189,7 @@ export const TYPES: TypeInfo[] = [
     unit: { one: 'Unit', many: 'Units' }, second: { one: 'Exercise', many: 'Exercises' },
     dates: [{ kind: 'event', name: 'Class' }, { kind: 'event', name: 'Tandem' }, { kind: 'lecture', name: 'Unit' }],
     datesTitle: 'Do you have a class?', addDocs: 'Add material',
-    make: ['vocab', 'grammar', 'reading', 'practice'], on: ['vocab', 'grammar', 'reading', 'practice'], whole: ['glossary'],
+    make: ['vocab', 'grammar', 'reading', 'practice'], on: ['vocab', 'grammar', 'reading', 'practice'], whole: ['sheet', 'glossary'],
     needs: ['cards'], done: 'learned',
     goal: { title: 'What are you aiming for?', text: 'A level, and the day of a test if there is one.', name: 'test' },
     planTitle: 'Learn up to a day?', tracks: { units: 'New units', second: 'Exercises', cards: 'Words and practice' },
@@ -201,7 +213,7 @@ export const TYPES: TypeInfo[] = [
     unit: { one: 'Source', many: 'Sources' }, second: { one: 'Part', many: 'My parts' }, single: true,
     dates: [{ kind: 'event', name: 'Meeting' }, { kind: 'event', name: 'Rehearsal' }, { kind: 'exercise', name: 'Part due' }],
     datesTitle: 'Any dates on the way?', addDocs: 'Add sources',
-    make: ['paper', 'facts'], on: ['paper'], whole: ['outline', 'notes', 'questions', 'map'],
+    make: ['paper', 'facts'], on: ['paper'], whole: ['outline', 'notes', 'questions', 'sheet', 'map'],
     needs: ['read'], done: 'read',
     goal: { title: 'When is it?', text: 'The day of your talk, or the day you hand in.', name: 'talk' },
     planTitle: 'Plan the work?', tracks: { units: 'Read sources', second: 'Make the parts', cards: 'Cards' },
@@ -213,7 +225,7 @@ export const TYPES: TypeInfo[] = [
     unit: { one: 'Section', many: 'Sections' }, second: { one: 'Exercise', many: 'Exercises' },
     dates: [{ kind: 'event', name: 'Appointment' }, { kind: 'lecture', name: 'Section' }, { kind: 'exercise', name: 'Exercise' }],
     datesTitle: 'Any dates?', addDocs: 'Add files',
-    make: ['summary', 'cards', 'quiz', 'paper', 'vocab', 'exercises', 'review', 'grammar', 'reading', 'practice', 'facts', 'critique', 'chapter'], on: [], whole: ['compare', 'map', 'mock', 'sheet', 'glossary', 'gaps', 'outline', 'questions', 'notes'],
+    make: ['summary', 'cards', 'quiz', 'paper', 'vocab', 'exercises', 'review', 'grammar', 'reading', 'practice', 'facts', 'critique', 'chapter'], on: [], whole: ['sheet', 'compare', 'map', 'mock', 'glossary', 'gaps', 'outline', 'questions', 'notes'],
     needs: ['read'], done: 'done',
     goal: { title: 'Is there a day it has to be done by?', text: 'An exam, a deadline or a goal of your own.', name: 'goal' },
     planTitle: 'Plan the work?', tracks: { units: 'Sections', second: 'Exercises', cards: 'Cards and quizzes' },
@@ -245,7 +257,7 @@ export const wordsOf = (t: TypeInfo, kind: ProjectSession['kind']): Words => (ki
 /** the name of a note Claude wrote, in front of what it is about */
 export const MADE_NAME: Record<MadeKind, string> = {
   summary: 'Summary', exercises: 'Exercises', review: 'Review', paper: 'Summary', critique: 'Paper review', facts: 'Facts', grammar: 'Grammar', reading: 'Reading', chapter: 'Chapter summary',
-  gaps: 'Open questions', outline: 'Outline', notes: 'Speaker notes', questions: 'Likely questions', sheet: 'Look-up sheet', glossary: 'Glossary',
+  gaps: 'Open questions', outline: 'Outline', notes: 'Speaker notes', questions: 'Likely questions', sheet: 'Project overview', glossary: 'Glossary',
 };
 
 /** the prompt a text is written with, and whether it is the project's own */

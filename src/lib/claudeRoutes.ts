@@ -10,7 +10,7 @@ import { askImages, askPrompt, askSummaryPrompt, cleanMarkdown, quizImages, quiz
 import { acrossPrompt, type AcrossBody } from './projectAcross';
 import { writeImages, writePrompt, type WriteRequestBody } from './claudeWrite';
 
-/** a whole lecture explained takes longer */
+/** a whole lecture explained, or a whole project, takes longer */
 const REVIEW_MS = 20 * 60_000;
 
 /** null = not a request to Claude */
@@ -31,7 +31,7 @@ export async function claudeRoute(path: string, body: unknown, ask: AskFn): Prom
       case '/api/claude/write': {
         const r = body as WriteRequestBody;
         const { system, prompt } = writePrompt(r);
-        return ok({ markdown: cleanMarkdown(await ask(system, prompt, writeImages(r), r.kind === 'review' ? REVIEW_MS : undefined)) });
+        return ok({ markdown: cleanMarkdown(await ask(system, prompt, writeImages(r), r.kind === 'review' || r.kind === 'sheet' ? REVIEW_MS : undefined)) });
       }
       case '/api/claude/across': {
         const { system, prompt } = acrossPrompt(body as AcrossBody);

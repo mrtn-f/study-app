@@ -1075,7 +1075,14 @@ make, `event` = an appointment.
 - **Over everything** (`lib/projectAcross.ts`, `ProjectWhole.tsx`, `tests/projectAcross.test.ts`): **comparison** (own columns, cells can be changed, page links, where papers
   agree and contradict, copy as a table) and **topic map** (sizes by documents, dashed = in none) are kept in the project and have a page
   (`<id>#compare`, `#map`); a document added later is read alone and added. Also practice exam, open questions, outline, speaker notes, likely questions;
-  **look-up sheet** and **glossary** grow with every part when they are on (`Project.keep`). The window asks which documents first.
+  **project overview** and **glossary** grow with every part when they are on (`Project.keep`). The window asks which documents first.
+- **Project overview** (id `sheet`, was the look-up sheet; `lib/overview.ts` pure, `components/ProjectOverview.tsx`, `styles/overview.css`, `tests/overview.test.ts`; page `<id>#sheet`, every kind
+  of project): Marten's rule: built from goals, not lectures. Somebody new understands what the course is about and what each thing was for; with a task one goes down a checklist of
+  properties until the final formula with its lecture link. It is **one note whose headings are the tree**: `##` goal, a heading ending in "?" = something to check, the headings below it
+  its answers ("Yes: …"), a heading with nothing below = what comes out. Left the tree (a click jumps, scrolling moves the mark, arrows work), right the note, which can be edited there.
+  The form is fixed in `TEXTS.sheet` (claudeWrite.ts), what is wanted in `PROMPTS.sheet` (a project can have its own). Written from lectures, exercise sheets and old exams (`overviewDocs`).
+  **Growing:** the overview goes to Claude with its links as `[src 5001]` … (`numbered`), only new or changed sections come back and are put in by their headings (`growOverview`), nothing is taken out.
+  "Write again" and the first time write all of it (`write.anew`), a look-up sheet from before (`oldSheet`: parts named like lectures) is written anew with the next lecture.
 - **Practice exam** (`QuizSet.exam`, `lib/mockExam.ts`, `MockExam.tsx`): against the clock; old exams can be imported in its window and go to "Old exams"; points from "(6 points)" in a question, else by its type; a running one is
   kept in `mystudy:exam:<quizId>` on the device and the clock goes on when it is closed; open questions are marked by yourself at the end; the result
   is a normal `QuizResult` with `points`. It belongs to no single lecture.

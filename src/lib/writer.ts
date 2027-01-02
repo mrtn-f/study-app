@@ -25,6 +25,8 @@ export interface Place {
   section: string;
   label: string;
   text: string;
+  /** a link that is there already and stays as it is (lib/overview.ts) */
+  link?: string;
 }
 
 export const writable = (i: Item | undefined): i is Item => !!i && (i.kind === 'note' || i.kind === 'pdf') && !i.draft;
@@ -80,15 +82,24 @@ const held = (md: string, diagrams = false) =>
   safeMarkdown(md.replace(/\u0001/g, '').replace(MARK, (_, list: string) => `\u0001${(list.match(/\d+/g) ?? []).join(',')}\u0001`), diagrams);
 
 function linksFor(nums: number[], places: Place[]): string {
-  const several = new Set(places.map((p) => p.itemId)).size > 1;
+  const several = new Set(places.map((p) => (p.link ? '' : p.itemId))).size > 1;
   const seen = new Set<string>();
   const out: string[] = [];
+  let last = '';
   for (const n of nums) {
     const p = places.find((x) => x.n === n);
     if (!p || seen.has(`${p.itemId}#${p.section}`)) continue;
     seen.add(`${p.itemId}#${p.section}`);
+    if (p.link) {
+      last = '';
+      if (!out.includes(p.link)) out.push(p.link);
+      continue;
+    }
     const name = bare(p.doc);
-    const label = several && p.label !== name ? `${name.length > 24 ? name.slice(0, 23).trim() + '…' : name}, ${p.label}` : p.label;
+    // the next page of the same document doesn't need its name again
+    const again = last === p.itemId;
+    last = p.itemId;
+    const label = several && !again && p.label !== name ? `${name.length > 24 ? (/^\p{L}+ \d+(?=\b)/u.exec(name)?.[0] ?? name.slice(0, 23).trim() + '…') : name}, ${p.label}` : p.label;
     out.push(`[[id:${p.itemId}${p.section ? `#${p.section}` : ''}|${linkText(label)}]]`);
   }
   return out.join(' ');
@@ -228,7 +239,7 @@ export function addMade(d: Dataset, o: { id: string; kind: MadeKind; from: strin
   return { data: { ...d, items: [...d.items.filter((i) => i.id !== o.id), item] }, id: o.id };
 }
 
-/** a note that grows with every lecture (look-up sheet, glossary): made once in the project's folder, then only its text changes */
+/** a note that grows with every lecture (project overview, glossary): made once in the project's folder, then only its text changes */
 export function addGrown(d: Dataset, o: { id: string; kind: MadeKind; from: string[]; content: string; title: string; folderId?: string; now?: number }): Dataset {
   const now = o.now ?? Date.now();
   const old = d.items.find((i) => i.id === o.id);

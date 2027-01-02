@@ -61,7 +61,10 @@ export function NoteView({
   extra,
   active = true,
   leftOff = true,
+  plain = false,
 }: {
+  /** only the text: no buttons, no title (the project overview has its own) */
+  plain?: boolean;
   /** the tab is in front (WindowManager); leaving it saves where you left off */
   active?: boolean;
   /** draw and save "where you left off" (off for side peeks such as a card's source) */
@@ -78,7 +81,7 @@ export function NoteView({
   const { ui, setUi } = useUi();
   const docButtons = useDocButtons();
   const review = useReviewItem();
-  const [mode, setMode] = useState<Mode>(() => savedMode(ui[`note.mode.${item.id}`]));
+  const [mode, setMode] = useState<Mode>(() => (plain ? 'edit' : savedMode(ui[`note.mode.${item.id}`])));
   const readRef = useRef<HTMLDivElement | null>(null);
   // "On this page": bars on the right that open on hover, or (pinned) the heading list always open
   const pinOutline = ui['note.outlinePin'] === '1';
@@ -160,7 +163,7 @@ export function NoteView({
   useEffect(() => {
     const on = (e: Event) => {
       const el = viewRef.current;
-      if (!active || !el?.getClientRects().length || !inFocusedWindow(el)) return;
+      if (plain || !active || !el?.getClientRects().length || !inFocusedWindow(el)) return;
       e.preventDefault();
       if ((e as CustomEvent<string>).detail === 'preview') changeMode(mode === 'split' ? 'source' : 'split');
       else changeMode(mode === 'edit' ? 'split' : 'edit');
@@ -181,7 +184,7 @@ export function NoteView({
       const r = document.createRange();
       r.setStartBefore(el);
       let last: Element = el;
-      while (last.nextElementSibling && !/^H[1-6]$/.test(last.nextElementSibling.tagName)) last = last.nextElementSibling;
+      while (!plain && last.nextElementSibling && !/^H[1-6]$/.test(last.nextElementSibling.tagName)) last = last.nextElementSibling;
       r.setEndAfter(last);
       flashRange(r);
       return true;
@@ -269,7 +272,7 @@ export function NoteView({
   return (
     <div ref={viewRef} data-ask-item={item.id} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${tw.className}`} style={tw.style}>
       {tw.menu}
-        <ViewBar
+        {!plain && <ViewBar
           kind="note"
           leadId="view"
           mark={review.mark}
@@ -327,17 +330,17 @@ export function NoteView({
             },
             ...docButtons,
           ]}
-        />
+        />}
       <AskRow target={{ kind: 'item', id: item.id }} />
       <div className="note-body" ref={bodyRef} style={mode === 'split' ? ({ '--split': split } as React.CSSProperties) : undefined}>
         {(textOnly || mode === 'split') && <DocScroll key={mode} pane=".note-read" />}
         {textOnly && (
           <div className="note-read note-rich" ref={editPane}>
-            <div className="note-head">
+            {!plain && <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
               <DocPlace item={item} />
-            </div>
+            </div>}
             <RichEditor key={item.id} followLinks foldId={item.id} value={body} onChange={setBody} pages={pages} selfId={item.id} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined })} />
             {leftOff && <Backlinks item={item} />}
             <TextComments item={item} root={cmRoot} host={cmHost} pill={false} handle={cmHandle} bars={barsRoom} />

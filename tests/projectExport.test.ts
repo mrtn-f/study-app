@@ -47,7 +47,7 @@ const data = (): Dataset => ({
     note('OLD-exam-doc', 'Old exam', { folderId: 'f_ex_OLD-p' }),
     note('OLD-loose', 'Loose'),
     note('made_pj_OLD-s1_review', 'Review', made('review')),
-    note('sheet_OLD-p', 'Look-up sheet', made('sheet')),
+    note('sheet_OLD-p', 'Project overview', made('sheet')),
     note('made_pj_OLD-p_outline', 'Outline', made('outline')),
     note('OLD-private', 'Private', { folderId: 'OLD-else' }),
   ],
@@ -77,7 +77,7 @@ describe('a whole project', () => {
   it('comes back with everything, under new ids', async () => {
     const out = await load(ALL);
     const [p] = out.projects!;
-    expect(out.items.map((i) => i.title).sort()).toEqual(['Lecture 1.pdf', 'Look-up sheet', 'Loose', 'Old exam', 'Outline', 'Review', 'Sheet']);
+    expect(out.items.map((i) => i.title).sort()).toEqual(['Lecture 1.pdf', 'Loose', 'Old exam', 'Outline', 'Project overview', 'Review', 'Sheet']);
     // nothing of the old ids anywhere, and no link to MyCalendar
     expect(JSON.stringify(out)).not.toMatch(/OLD|Linear Algebra|eventId|uniTasks|"course/);
     const slidesNow = doc(out, 'Lecture 1.pdf');
@@ -86,7 +86,7 @@ describe('a whole project', () => {
     expect(exercise.itemIds).toEqual([doc(out, 'Sheet').id]);
     expect(p.oldExams).toEqual([doc(out, 'Old exam').id]);
     expect(p.skip).toEqual([doc(out, 'Loose').id]);
-    expect(doc(out, 'Look-up sheet').id).toBe(growId(p, 'sheet'));
+    expect(doc(out, 'Project overview').id).toBe(growId(p, 'sheet'));
     expect(doc(out, 'Outline').id).toBe(`made_pj_${p.id}_outline`);
     expect(doc(out, 'Review').id).toBe(`made_pj_${lecture.id}_review`);
     expect(doc(out, 'Review').made!.from).toEqual([slidesNow.id]);
@@ -206,7 +206,7 @@ describe('a whole project', () => {
   it('leaves out single documents, sets and quizzes, and nothing leads to them', async () => {
     const out = await load({ ...ALL, without: ['OLD-slides', 'OLD-quiz', '#map', 'OLD-exam-doc'] });
     const [p] = out.projects!;
-    expect(out.items.map((i) => i.title).sort()).toEqual(['Look-up sheet', 'Loose', 'Outline', 'Review', 'Sheet']);
+    expect(out.items.map((i) => i.title).sort()).toEqual(['Loose', 'Outline', 'Project overview', 'Review', 'Sheet']);
     expect([out.decks.length, out.quizSets.length, out.quizzes.length, p.map, p.oldExams ?? [], p.compare?.rows ?? []]).toEqual([1, 0, 0, undefined, [], []]);
     expect(out.decks[0].sourceItemId).toBeUndefined();
     // the day stays, and the text can be written once there are documents again
