@@ -1,0 +1,39 @@
+/* The Exams widget as pictures (components/ExamFigures.tsx); sizes come from the box, colours from the theme */
+.xf { flex: 1; min-height: 0; display: flex; align-items: center; }
+.xf > div { flex: 1; min-width: 0; }
+.xf button { min-width: 0; color: var(--text); }
+.xf strong { max-width: 100%; font-size: 14.5px; font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xf b { font-family: var(--hf); font-weight: var(--hw); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.xf small { font-size: 12.5px; line-height: 1.1; color: var(--muted); }
+.xf button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 14px; }
+
+.xf-dial { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.xf-dial svg { position: absolute; inset: 0; }
+.xf-dial circle { fill: none; }
+.xf-dial .bg { stroke: color-mix(in srgb, var(--text) 13%, transparent); transition: stroke 0.15s; }
+.xf-dial .on { stroke: var(--text); stroke-linecap: round; transition: stroke-dasharray 0.5s; }
+.xf button:hover .bg { stroke: color-mix(in srgb, var(--text) 24%, transparent); }
+
+.xf-rings { display: grid; gap: 0; align-content: space-evenly; align-self: stretch; }
+.xf-ring { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.xf-rings.beside .xf-ring { flex-direction: row; gap: 14px; }
+
+.xf-tiles { display: grid; align-self: stretch; grid-auto-rows: minmax(0, 1fr); }
+.xf-tile { position: relative; overflow: hidden; border-radius: 14px; background: color-mix(in srgb, var(--text) 9%, transparent); transition: background 0.15s; }
+.xf-tile:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+.xf-in { position: absolute; inset: 0; box-sizing: border-box; padding: 13px 14px 10px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; }
+.xf-in > span { display: flex; align-items: baseline; gap: 6px; }
+.xf-in.full { background: var(--text); color: var(--xf-ink, var(--stage-solid)); transition: clip-path 0.5s; }
+.xf-in.full small { color: inherit; opacity: 0.7; }
+.hw.card .xf { --xf-ink: var(--card-bg); }
+.xf-tiles.low .xf-in { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; padding-block: 0; }
+
+.xf-road { position: relative; }
+.xf-road > svg { position: absolute; inset: 0 auto auto 0; overflow: visible; }
+.xf-road .way { fill: color-mix(in srgb, var(--text) 15%, transparent); }
+.xf-road .next { fill: var(--text); }
+.xf-road .week { fill: color-mix(in srgb, var(--text) 30%, transparent); }
+.xf-road .stem { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.xf-today { position: absolute; left: 0; bottom: 0; line-height: 12px !important; }
+.xf-stop { position: absolute; top: 0; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .xf * { transition: none !important; } }

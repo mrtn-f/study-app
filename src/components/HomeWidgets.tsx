@@ -24,6 +24,7 @@ import { scheduleCard } from '../lib/studyOptions';
 import { fmtTime } from '../lib/useCalendar';
 import { ExamLines } from '../pages/Exam';
 import { Md } from './CardView';
+import { ExamFigures } from './ExamFigures';
 import { HeatMap } from './CardStats';
 import { quickFocus, startFocus, toggleFocus, useFocus, useTick } from './FocusTimer';
 import { plural, PageStrip, ratioOf, rowIcon, Rows, useHomeLists, type Row } from './HomeParts';
@@ -217,9 +218,10 @@ function Courses() {
   const { now, preview } = useContext(HomeCtx);
   return <div className="hw-scroll"><TermLines now={now} preview={preview} /></div>;
 }
-function Exams() {
+function Exams({ w }: { w: Widget }) {
   const { data } = useStore();
   const some = comingExams(data).length > 0;
+  if (w.opt) return <ExamFigures design={w.opt} />;
   return <div className="hw-scroll hw-exams">{some ? <ExamLines max={9} /> : <p className="hm-none">No exam planned yet. New, then Exam plan makes one.</p>}</div>;
 }
 

@@ -9,8 +9,8 @@ import type { CalendarToday } from '../lib/api';
 import { useStore } from '../store';
 import { HOMES, type HomeStyle } from '../lib/home';
 import {
-  activeProfile, addWidget, colsFor, dropProfile, dropWidget, fitted, freeName, GAP, GROUPS, layoutOf, LOOKS, MAX_PROFILES, moveWidget, NAME_LENGTH, newProfile, newWidget, pickProfile, place, PROFILE, PRESETS, presetLayout, profilesOf, refit,
-  leastOf, MINI_W, resizeWidget, ROW, rowsOf, saveProfile, setLayout, sizesFor, TYPES, WIDGETS, type Cols, type Profile, type Widget, type WidgetGroup, type WidgetType,
+  activeProfile, addWidget, colsFor, DESIGNS, dropProfile, dropWidget, fitted, freeName, GAP, GROUPS, layoutOf, LOOKS, MAX_PROFILES, moveWidget, NAME_LENGTH, newProfile, newWidget, pickProfile, place, PROFILE, PRESETS, presetLayout, profilesOf, refit,
+  leastOf, MINI_W, resizeWidget, ROW, rowsOf, saveProfile, setLayout, sizeOf, sizesFor, TYPES, WIDGETS, type Cols, type DesignOf, type Profile, type Widget, type WidgetGroup, type WidgetType,
 } from '../lib/homeGrid';
 import { homeBus } from '../lib/homeBus';
 import { uid } from '../lib/ids';
@@ -36,8 +36,8 @@ interface Editing {
 }
 interface GridApi {
   cols: Cols;
-  add: (t: WidgetType) => void;
-  grab: (e: PointerEvent, t: WidgetType) => void;
+  add: (t: WidgetType, design?: string) => void;
+  grab: (e: PointerEvent, t: WidgetType, design?: string) => void;
   /** the last press ended as a drag, so its click adds nothing */
   dragged: () => boolean;
 }
@@ -336,16 +336,16 @@ export function HomeGrid({ profile, now, cal, preview, edit }: { profile: Profil
     ? edit.grid.current
     : {
         cols,
-        add: (t) => {
-          const w = newWidget(t, cols);
+        add: (t, opt) => {
+          const w = newWidget(t, cols, opt ? { opt } : {});
           const next = addWidget(list, w, cols);
           put(next);
           requestAnimationFrame(() => ref.current?.querySelector(`[data-w="${w.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
         },
         dragged: () => dragged.current,
-        grab: (e, t) => {
+        grab: (e, t, opt) => {
           dragged.current = false;
-          const w = newWidget(t, cols);
+          const w = newWidget(t, cols, opt ? { opt } : {});
           grab(e, place([], { ...w, y: 0 }, cols), 'move', true, true);
         },
       };
@@ -418,7 +418,10 @@ export function HomeGrid({ profile, now, cal, preview, edit }: { profile: Profil
           })}
         {!shown.length && <p className="hg-empty">{on ? 'Drag widgets here from the bar below, or click them.' : 'Nothing here yet. Customize adds widgets.'}</p>}
       </div>
-      {open && <WidgetMenu w={open} cols={cols} at={menu} onClose={() => setMenu(null)} data={data} put={(patch, k) => put(patch.w || patch.h ? resizeWidget(list, open.id, patch.w ?? open.w, patch.h ?? open.h, cols) : list.map((o) => (o.id === open.id ? { ...o, ...patch } : o)), k)} drop={() => put(dropWidget(list, open.id))} arrange={on ? undefined : () => edit.start(profile)} />}
+      {open && <WidgetMenu w={open} cols={cols} at={menu} onClose={() => setMenu(null)} data={data} put={({ w: pw, h: ph, ...patch }, k) => {
+        const next = list.map((o) => (o.id === open.id ? { ...o, ...patch } : o));
+        put(pw || ph ? resizeWidget(next, open.id, pw ?? open.w, ph ?? open.h, cols) : next, k);
+      }} drop={() => put(dropWidget(list, open.id))} arrange={on ? undefined : () => edit.start(profile)} />}
     </HomeCtx.Provider>
   );
 }
@@ -437,7 +440,7 @@ function WidgetMenu({ w, cols, at, data, put, drop, arrange, onClose }: { w: Wid
       </div>
     </>
   );
-  const sizes = sizesFor(w.t, cols, w.h);
+  const sizes = sizesFor(w.t, cols, w.h, w.opt);
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
   const choice = (label: string, first: string, list: { id: string; name: string }[]) => (
     <>
@@ -458,6 +461,7 @@ function WidgetMenu({ w, cols, at, data, put, drop, arrange, onClose }: { w: Wid
           put({ w: s.w, h: s.h });
         })}
         {pick('Look', LOOKS, (l) => l === w.look, (look) => put({ look }))}
+        {DESIGNS[w.t] && pick('Design', DESIGNS[w.t]!, (o) => o === w.opt, (o) => put({ opt: o, h: Math.max(w.h, sizeOf(w.t, cols, o).h) }))}
         {w.t === 'notes' && pick('Show', [{ id: '', name: 'Pinned' }, { id: 'recent', name: 'Recent' }], (o) => o === (w.opt ?? ''), (o) => put({ opt: o || undefined }))}
         {w.t === 'plan' && cols > 2 && pick('Columns', ['', '1', '2', '3'].map((n) => ({ id: n, name: n || 'Auto' })), (o) => o === (w.opt ?? ''), (o) => put({ opt: o || undefined }))}
         {w.t === 'focus' && pick('Minutes', ['15', '25', '45'].map((m) => ({ id: m, name: m })), (o) => o === (w.opt ?? '25'), (o) => put({ opt: o }))}
@@ -488,13 +492,13 @@ function WidgetMenu({ w, cols, at, data, put, drop, arrange, onClose }: { w: Wid
 
 const MINI = { w: 190, h: 108 };
 /** what a widget looks like with your own things in it: the real one, drawn small. Nothing in it can be pressed */
-const Mini = memo(({ t }: { t: WidgetType }) => {
-  const s = MINI.w / (MINI_W[t] ?? 340);
+const Mini = memo(({ t, design }: { t: WidgetType; design?: DesignOf }) => {
+  const s = MINI.w / (design?.mini ?? MINI_W[t] ?? 340);
   const flat = WIDGETS[t].size[1] <= 2;
   // low ones stand in the middle, in the height they really have
-  const h = Math.min(MINI.h / s, WIDGETS[t].size[1] * (ROW + GAP) - GAP);
+  const h = Math.min(MINI.h / s, (design?.size ?? WIDGETS[t].size)[1] * (ROW + GAP) - GAP);
   const look = WIDGETS[t].look ?? 'box';
-  const w: Widget = { id: `mini-${t}`, t, x: 0, y: 0, w: 4, h: flat ? 2 : 8, look, ...(t === 'words' ? { opt: 'You can do this' } : {}) };
+  const w: Widget = { id: `mini-${t}`, t, x: 0, y: 0, w: 4, h: flat ? 2 : 8, look, ...(t === 'words' ? { opt: 'You can do this' } : design ? { opt: design.id } : {}) };
   return (
     <div className="ht-mini" aria-hidden="true" {...({ inert: '' } as object)}>
       <WhenSeen className="ht-seen">
@@ -516,6 +520,11 @@ export function HomeTray({ edit, style, now, cal }: { edit: HomeEdit; style: Hom
   const cols = edit.grid.current?.cols ?? 12;
   const on = new Set(layoutOf(e.profile, cols).map((w) => w.t));
   const list = useRef<HTMLDivElement>(null);
+  // a widget with several designs was clicked: the bar shows those, one of them goes on the screen
+  const [of, setOf] = useState<WidgetType | null>(null);
+  const openDesigns = (t: WidgetType | null) => (setOf(t), list.current?.scrollTo({ left: 0 }));
+  const shown: { t: WidgetType; design?: DesignOf }[] = of ? DESIGNS[of]!.map((design) => ({ t: of, design })) : TYPES.filter((t) => tab === 'All' || WIDGETS[t].group === tab).map((t) => ({ t }));
+  const has = ({ t, design }: (typeof shown)[number]) => (design ? layoutOf(e.profile, cols).some((w) => w.t === t && w.opt === design.id) : on.has(t));
   const remove = async () => {
     if (!(await askDelete(e.profile))) return;
     edit.cancel();
@@ -538,6 +547,14 @@ export function HomeTray({ edit, style, now, cal }: { edit: HomeEdit; style: Hom
         <button className="btn" onClick={edit.cancel}>Cancel</button>
         <button className="btn primary" onClick={edit.done}>Done</button>
       </div>
+      {of ? (
+        <div className="ht-of">
+          <button className="btn" onClick={() => openDesigns(null)}>
+            <Icon name="chevronLeft" size={15} /> All widgets
+          </button>
+          <b>{WIDGETS[of].name}: choose a design</b>
+        </div>
+      ) : (
       <div className="ht-tabs" role="tablist" aria-label="Kinds of widgets">
         {(['All', ...GROUPS, 'start'] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => (setTab(t), list.current?.scrollTo({ left: 0 }))}>
@@ -545,9 +562,10 @@ export function HomeTray({ edit, style, now, cal }: { edit: HomeEdit; style: Hom
           </button>
         ))}
       </div>
+      )}
       <HomeCtx.Provider value={ctx}>
       <div className="ht-list" ref={list}>
-        {tab === 'start'
+        {tab === 'start' && !of
           ? PRESETS.map((p) => (
               <button key={p.id} className="ht-pre" onClick={() => edit.change(setLayout(e.profile, cols, refit(presetLayout(p.id), 12, cols)))}>
                 <span aria-hidden="true">
@@ -558,21 +576,31 @@ export function HomeTray({ edit, style, now, cal }: { edit: HomeEdit; style: Hom
                 {p.name}
               </button>
             ))
-          : TYPES.filter((t) => tab === 'All' || WIDGETS[t].group === tab).map((t) => (
-              <div
-                key={t}
-                className={`ht-add ${on.has(t) ? 'has' : ''}`}
-                data-add={t}
-                onPointerDown={(x) => !x.button && edit.grid.current?.grab(x.nativeEvent, t)}
-                onClick={(x) => !(x.detail && edit.grid.current?.dragged()) && edit.grid.current?.add(t)}
-              >
-                <Mini t={t} />
-                <button title={`${WIDGETS[t].desc}${on.has(t) ? '. It is on this start screen already' : ''}`}>
-                  <span>{WIDGETS[t].name}</span>
-                  {on.has(t) && <Icon name="check" size={15} />}
-                </button>
-              </div>
-            ))}
+          : shown.map((o) => {
+              const { t, design } = o;
+              const many = design ? undefined : DESIGNS[t];
+              const kind = design ?? WIDGETS[t];
+              return (
+                <div
+                  key={design ? `${t}-${design.id}` : t}
+                  className={`ht-add ${has(o) ? 'has' : ''} ${many ? 'many' : ''}`}
+                  data-add={t}
+                  data-design={design?.id}
+                  onPointerDown={many ? undefined : (x) => !x.button && edit.grid.current?.grab(x.nativeEvent, t, design?.id)}
+                  onClick={many ? () => openDesigns(t) : (x) => {
+                    if (x.detail && edit.grid.current?.dragged()) return;
+                    edit.grid.current?.add(t, design?.id);
+                    if (design) openDesigns(null);
+                  }}
+                >
+                  <Mini t={t} design={design ?? many?.[0]} />
+                  <button title={`${kind.desc}${has(o) ? '. It is on this start screen already' : ''}`}>
+                    <span>{kind.name}</span>
+                    {many ? <small>{many.length} designs</small> : has(o) && <Icon name="check" size={15} />}
+                  </button>
+                </div>
+              );
+            })}
       </div>
       </HomeCtx.Provider>
     </div>

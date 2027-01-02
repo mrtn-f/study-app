@@ -65,7 +65,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Feature | Files |
 |---|---|
 | Home (three layouts for every design + "Your term" for projects, previews in Settings) | `src/pages/Home.tsx`, `lib/home.ts` (pure), `styles/home.css`, `components/PagePreview.tsx` |
-| Own start screens (23 widgets on a grid, up to 5 screens, Customize) | `lib/homeGrid.ts` (pure: widget kinds, packing, screens, layouts), `lib/homeBus.ts` (⌘K → Home), `components/HomeGrid.tsx` (grid, dragging, bar with the tabs), `HomeWidgets.tsx` (what is in each box), `HomeParts.tsx` (rows + previews shared with the fixed Homes), `styles/homeGrid.css` |
+| Own start screens (23 widgets on a grid, up to 5 screens, Customize) | `lib/homeGrid.ts` (pure: widget kinds, packing, screens, layouts), `lib/homeBus.ts` (⌘K → Home), `components/HomeGrid.tsx` (grid, dragging, bar with the tabs), `HomeWidgets.tsx` (what is in each box), `ExamFigures.tsx` + `lib/examFigures.ts` (pure) + `styles/examFigures.css` (Exams as rings, glasses, road), `HomeParts.tsx` (rows + previews shared with the fixed Homes), `styles/homeGrid.css` |
 | Design B · Bold (one bar that collapses, fat type, accents / metal) | `components/BoldShell.tsx`, `lib/bold.ts`, `components/KindWord.tsx`, `Liquid.tsx`, `styles/bold.css` |
 | Design C · Ribbed Glass (one sidebar, Home, moving light) | `components/SideShell.tsx`, `lib/oneSidebar.ts` (page ↔ sidebar, running session), `components/Liquid.tsx`, `styles/ribbed.css` |
 | Study projects: rules | `lib/projects.ts` (pure: lectures, dates, placing documents, asking Claude, `settle`), `lib/projectPlan.ts` (pure: catch-up, today, week, due, term line), `lib/demoProjects.ts`, `mcp/projects.ts` |

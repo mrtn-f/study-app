@@ -68,7 +68,7 @@ export const WIDGETS: Record<WidgetType, Kind> = {
   term: k('Your term', 'Every course’s lectures in one line', 'chart', 'Courses', [12, 10], [6, 4]),
   plan: k('Today’s plan', 'What your courses need today', 'check', 'Courses', [6, 10], [2, 5], 'card'),
   due: k('Due', 'Sheets and exams by date', 'clock', 'Courses', [4, 8]),
-  exams: k('Exams', 'Days left and how ready you are', 'calendar', 'Courses', [12, 4], [3, 3]),
+  exams: k('Exams', 'Days left and how ready you are', 'calendar', 'Courses', [12, 4], [2, 3]),
   one: k('One document', 'A page you choose, always there', 'page', 'Files', [3, 10], [2, 6]),
   folder: k('Folder', 'The files of one folder', 'folder', 'Files', [4, 8]),
   streak: k('Review days', 'Your streak and the last weeks', 'chart', 'Progress', [4, 6]),
@@ -82,6 +82,19 @@ export const WIDGETS: Record<WidgetType, Kind> = {
   make: k('Buttons', 'New note, notebook, set or import', 'plus', 'Tools', [4, 4], [3, 2]),
   words: k('Own words', 'A headline or a reminder', 'pen', 'Tools', [6, 2], [2, 2], 'plain'),
 };
+/**
+ * widgets that come in several designs: the bar asks which one, `opt` keeps it. Exams without one are the lines of the fixed
+ * pages, so that nothing changes when such a page is customized
+ */
+export interface DesignOf { id: string; name: string; desc: string; size: [number, number]; mini: number }
+export const DESIGNS: Partial<Record<WidgetType, DesignOf[]>> = {
+  exams: [
+    { id: 'rings', name: 'Rings', desc: 'Days left in a ring that fills with what you know', size: [6, 6], mini: 400 },
+    { id: 'glass', name: 'Glasses', desc: 'A glass per exam that fills as you learn', size: [6, 6], mini: 400 },
+    { id: 'road', name: 'Road', desc: 'All exams on one line from today', size: [12, 5], mini: 440 },
+  ],
+};
+const sizeIn = (t: WidgetType, opt?: string) => DESIGNS[t]?.find((d) => d.id === opt)?.size ?? WIDGETS[t].size;
 /** how wide a widget is drawn for its small picture in the bar, in px (340 = the rest); wide ones need more to show what they are */
 export const MINI_W: Partial<Record<WidgetType, number>> = { pages: 460, line: 620, term: 680, plan: 420, exams: 520, ask: 320, make: 360, focus: 260, one: 250, words: 300, number: 320 };
 export const TYPES = Object.keys(WIDGETS) as WidgetType[];
@@ -93,7 +106,7 @@ export const leastOf = (t: WidgetType, c: Cols): [number, number] => {
   const [w, h] = WIDGETS[t].min;
   return [c === 12 ? w : c === 6 ? Math.max(2, Math.ceil(w / 2)) : w > 3 ? 2 : 1, h];
 };
-export const sizeOf = (t: WidgetType, c: Cols) => ({ w: Math.max(fitW(WIDGETS[t].size[0], c), leastOf(t, c)[0]), h: WIDGETS[t].size[1] });
+export const sizeOf = (t: WidgetType, c: Cols, opt?: string) => ({ w: Math.max(fitW(sizeIn(t, opt)[0], c), leastOf(t, c)[0]), h: sizeIn(t, opt)[1] });
 
 export const hit = (a: Widget, b: Widget) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** everything moves up as far as it can; the one being moved (`first`) goes before the others in its row */
@@ -117,7 +130,7 @@ export function place(list: Widget[], w: Widget, c: Cols): Widget {
       if (!list.some((o) => hit(o, n))) return n;
     }
 }
-export const newWidget = (t: WidgetType, c: Cols, patch: Partial<Widget> = {}): Widget => ({ id: uid('w'), t, x: 0, y: 0, ...sizeOf(t, c), look: WIDGETS[t].look ?? 'box', ...patch });
+export const newWidget = (t: WidgetType, c: Cols, patch: Partial<Widget> = {}): Widget => ({ id: uid('w'), t, x: 0, y: 0, ...sizeOf(t, c, patch.opt), look: WIDGETS[t].look ?? 'box', ...patch });
 export const addWidget = (list: Widget[], w: Widget, c: Cols) => [...list, place(list, w, c)];
 export const moveWidget = (list: Widget[], id: string, x: number, y: number, c: Cols) => pack(list.map((w) => (w.id === id ? { ...w, x: clamp(x, 0, c - w.w), y: Math.max(0, y) } : w)), id);
 export const resizeWidget = (list: Widget[], id: string, w: number, h: number, c: Cols) =>
@@ -133,7 +146,7 @@ export const dropWidget = (list: Widget[], id: string) => pack(list.filter((w) =
 export function refit(list: Widget[], from: Cols, c: Cols): Widget[] {
   if (from === c) return list;
   const order = [...list].sort((p, q) => p.y - q.y || p.x - q.x);
-  if (c > from) return pack(order.reduce<Widget[]>((out, w) => addWidget(out, { ...w, w: sizeOf(w.t, c).w }, c), []));
+  if (c > from) return pack(order.reduce<Widget[]>((out, w) => addWidget(out, { ...w, w: sizeOf(w.t, c, w.opt).w }, c), []));
   const rows: Widget[][] = [[]];
   let x = 0;
   for (const w of order) {
@@ -173,7 +186,7 @@ export function setLayout(p: Profile, c: Cols, list: Widget[]): Profile {
       const now = list.find((o) => o.id === w.id);
       return now ? [{ ...w, look: now.look, opt: now.opt }] : [];
     });
-    layouts[n] = list.filter((w) => !own.some((o) => o.id === w.id)).reduce((out, w) => addWidget(out, { ...w, ...sizeOf(w.t, n) }, n), pack(kept));
+    layouts[n] = list.filter((w) => !own.some((o) => o.id === w.id)).reduce((out, w) => addWidget(out, { ...w, ...sizeOf(w.t, n, w.opt) }, n), pack(kept));
   }
   return { ...p, layouts };
 }
@@ -299,9 +312,9 @@ export function knownByCourse(d: Dataset, now = Date.now()): { key: string; titl
 
 
 /** the sizes the menu offers; on a phone only half or full width */
-export function sizesFor(t: WidgetType, c: Cols, h: number): { name: string; w: number; h: number }[] {
+export function sizesFor(t: WidgetType, c: Cols, h: number, opt?: string): { name: string; w: number; h: number }[] {
   const [mw, mh] = leastOf(t, c);
-  const rows = WIDGETS[t].size[1];
+  const rows = sizeIn(t, opt)[1];
   const all =
     c === 12
       ? [{ name: 'Small', w: Math.max(mw, 3), h: Math.max(mh, Math.min(rows, 6)) }, { name: 'Medium', w: 6, h: Math.max(mh, Math.min(rows, 8)) }, { name: 'Large', w: 12, h: rows }]

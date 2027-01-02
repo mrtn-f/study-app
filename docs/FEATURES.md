@@ -999,10 +999,13 @@ Library folder and has **sessions** (lectures and exercises) with a day, documen
   **catch-up mode** everything is spread evenly until the chosen day, days off stay free; otherwise about 45 minutes a day per
   project. What is due soon comes first.
 - **Home "Your term"** (`components/Term.tsx`, the default once there is a project; Settings → Design → Home brings the
-  others back): one line per project, **Time** (by day, with today and the exam) or **Sessions** (lined up by number), the marks in the middle of the line; exercises get a second line only when some are shown (`termMarks`); below it
+  others back): one line per project, **Time** (by day, with today) or **Sessions** (lined up by number), the marks in the middle of the line; exercises get a second line only when some are shown (`termMarks`); below it
   today's plan or the week and what is due. "Cards to review" there leaves out new cards of projects, they are in the plan.
-- **Exam in "Your term"** (`EndPill` in `Term.tsx`): shows the days left, a click flips it to the date. Each exam remembers its side per device
+- **Exam in "Your term"** (`EndPill` in `Term.tsx`): all exams in one column at the right (on a phone beside the course's name). Shows the days left, a click flips it to the date. Each exam remembers its side per device
   (`home.term.dates`, `flipDate` in `lib/home.ts`); ⌘K "Your term: exams as days left / dates" turns all.
+- **Exams widget** (`ExamFigures.tsx`, measures in `lib/examFigures.ts`): three designs of one widget (`DESIGNS` in `lib/homeGrid.ts`, kept in `opt`): **Rings**
+  (days left in a ring of what you know), **Glasses** (fill with what you know), **Road** (all on one line from today). A click on Exams in the bar lists
+  them, one is chosen; ⋯ → Design changes it. Without `opt` it is the lines of the fixed pages, so customizing those changes nothing. An exam opens its plan.
 - **Project page** (`pages/Project.tsx`): lectures, exercises, own plan, exam. **Back** above the title leads to the screen before (`nav.back`, Home after a reload; ⌘K "Back to the screen before"). ⋯: edit, pause, delete (asks; documents, cards and exam plan stay).
 - Demo mode has three projects (`lib/demoProjects.ts`) and stand-in texts instead of Claude.
 

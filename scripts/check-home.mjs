@@ -182,6 +182,8 @@ async function plan() {
   const pill = page.locator('.tm-exam').first();
   check('an exam shows the days left', /days left$/.test(await pill.getAttribute('aria-label')), await pill.getAttribute('aria-label'));
   const wide = (await pill.boundingBox()).width;
+  const ends = await page.$$eval('.tm-exam', (x) => x.map((e) => e.getBoundingClientRect()).map((r) => `${r.left} ${r.right}`));
+  check('the exams stand in one column', ends.length > 1 && new Set(ends).size === 1, ends);
   await pill.click();
   await still(page);
   check('a click turns it over to the date, in the same size, the others stay', /: \w+ \d+ \w+$/.test(await pill.getAttribute('aria-label')) && (await pill.boundingBox()).width === wide && (await page.locator('.tm-exam.back').count()) === 1, await pill.getAttribute('aria-label'));
@@ -253,7 +255,11 @@ async function looks(name, width, height) {
   await still(page);
   const bare = await page.$$eval('.ht-add', (x) => x.filter((e) => { const b = e.querySelector('.hw-in'); return !b || (b.innerText.trim().length < 2 && !b.querySelector('textarea, svg')); }).map((e) => e.dataset.add));
   check(`${name}: every widget in the bar shows a picture of itself`, (await minis.count()) === 23 && !bare.length, bare);
-  for (const t of await page.$$eval('.ht-add', (x) => x.map((e) => e.dataset.add))) await page.locator(`[data-add=${t}]`).click();
+  for (const t of await page.$$eval('.ht-add', (x) => x.map((e) => e.dataset.add))) {
+    await page.locator(`[data-add=${t}]`).click();
+    // one with several designs asks which
+    if (await page.locator('.ht-of').count()) await page.locator('[data-design=rings]').click();
+  }
   await same(page, `${name}, every widget`);
   check(`${name}: no button is cut off`, !(await page.evaluate(cut)).length, await page.evaluate(cut));
   const all = await page.evaluate(boxes);
@@ -315,6 +321,23 @@ async function hands() {
   await drag(page.locator('[data-add=number]'), 300, -380, 20);
   check('a widget can be dragged in from the bar', (await page.evaluate(boxes)).length === n + 1 && !clash(await page.evaluate(boxes)), await page.evaluate(boxes));
   await drag(page.locator('[data-add=notes]'), 60, 20);
+  const exams = () => page.locator('.hw[data-t=exams]').count();
+  const old = await exams();
+  for (const d of ['rings', 'glass', 'road']) {
+    await page.locator('[data-add=exams]').click();
+    if (d === 'rings') check('Exams shows its three designs, nothing is added yet', (await page.$$eval('.ht-add', (x) => x.map((e) => e.dataset.design).join())) === 'rings,glass,road' && (await exams()) === old);
+    await page.locator(`.ht-add[data-design=${d}]`).click();
+  }
+  await still(page);
+  check('each design is added as it is', (await exams()) === old + 3 && (await page.locator('.hg .xf-rings').count()) === 1 && (await page.locator('.hg .xf-tiles').count()) === 1 && (await page.locator('.hg .xf-road').count()) === 1 && !clash(await page.evaluate(boxes)));
+  const ring = page.locator('.hw', { has: page.locator('.xf-rings') });
+  await ring.locator('.hw-more').click();
+  await page.getByRole('radio', { name: 'Glasses' }).click();
+  await page.keyboard.press('Escape');
+  await still(page);
+  check('the design can be changed later', (await page.locator('.hg .xf-tiles').count()) === 2 && (await ring.count()) === 0);
+  for (let i = 0; i < 4; i++) await press(page, 'Undo');
+  await still(page);
   check('let go over the bar, nothing is added', (await page.evaluate(boxes)).length === n + 1, (await page.evaluate(boxes)).length);
   await page.locator('.hw[data-t=number] .hw-more').click();
   await page.getByRole('radio', { name: 'Card' }).click();
