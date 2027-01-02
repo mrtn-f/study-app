@@ -14,9 +14,10 @@ const LABEL = 26;
 
 type Doc = Awaited<ReturnType<(typeof import('./pdfjs'))['pdfjs']['getDocument']>['promise']>;
 
-async function withDoc<T>(item: Item, fn: (doc: Doc) => Promise<T>): Promise<T> {
+const withDoc = <T,>(item: Item, fn: (doc: Doc) => Promise<T>) => withUrl(fileUrl(item.fileId!, item.mime), fn);
+async function withUrl<T>(url: string, fn: (doc: Doc) => Promise<T>): Promise<T> {
   const { pdfjs } = await import('./pdfjs');
-  const task = pdfjs.getDocument({ url: fileUrl(item.fileId!, item.mime) });
+  const task = pdfjs.getDocument({ url });
   try {
     return await fn(await task.promise);
   } finally {
@@ -82,6 +83,14 @@ export async function pageSheets(items: Item[], places: Place[]): Promise<{ mime
   }
   return out;
 }
+
+/** a page for Claude to read, when it has no text (lib/readPart.ts) */
+export const pictureOfPage = (url: string, no: number): Promise<{ mime: string; data: string }> =>
+  withUrl(url, async (doc) => {
+    const { pictureData } = await import('./pictureData');
+    const at = URL.createObjectURL(await jpeg(await draw(doc, no, 1100, 1100), 0.75));
+    return pictureData(at).finally(() => URL.revokeObjectURL(at));
+  });
 
 /** one page, sharp enough to read when it is opened large */
 export const pagePicture = (item: Item, no: number): Promise<{ blob: Blob; ratio: number }> =>

@@ -3,6 +3,7 @@
  * Mac (server/api.ts) and on an iPad / iPhone with an API key (src/native/api.ts).
  */
 import { parseSummary } from './asks';
+import { namesPrompt, parseNames, parsePlaces, placesPrompt, type NamesBody, type PlacesBody } from './claudeFiles';
 import { readLabels, type LabelsRequest } from './claudeLabels';
 import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswerBody } from './claudeLibrary';
 import { askImages, askPrompt, askSummaryPrompt, cleanMarkdown, quizImages, quizPrompt, tailorPrompt, type AskFn, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claudePrompts';
@@ -58,6 +59,18 @@ export async function claudeRoute(path: string, body: unknown, ask: AskFn): Prom
       }
       case '/api/claude/labels':
         return ok({ labels: await readLabels(body as LabelsRequest, ask) });
+      case '/api/claude/names': {
+        const r = body as NamesBody;
+        if (!r.files?.length) return no('No files to read', 400);
+        const { system, prompt, images } = namesPrompt(r);
+        return ok({ names: parseNames(await ask(system, prompt, images), r.files.length) });
+      }
+      case '/api/claude/places': {
+        const r = body as PlacesBody;
+        if (!r.files?.length || !r.places?.length) return no('Nothing to sort', 400);
+        const { system, prompt } = placesPrompt(r);
+        return ok({ places: parsePlaces(await ask(system, prompt), r.files.length, r.places.length) });
+      }
       default:
         return null;
     }

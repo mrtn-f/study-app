@@ -39,6 +39,8 @@ export function useOpenStep(back: { page: StudyPage; id: string }) {
   const nav = useNav();
   const start = useStartSession();
   return (x: Step) => {
+    // a lecture that is still to come: its files come first
+    if ((x.kind === 'cards' || x.kind === 'quiz') && !x.itemId) return openProjectFiles(x.projectId, x.s.id);
     if (x.kind === 'cards') return start({ kind: 'review', deckId: lectureScope(x.itemId!), back });
     if (x.kind === 'quiz') return start({ kind: 'quiz', deckId: `qz:${x.quiz!.id}`, back });
     if (x.textId) return nav.openItem(x.textId);

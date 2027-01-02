@@ -20,6 +20,7 @@ import { PlanEditor } from './PlanEditor';
 import { DropZone, ProjectWizardHost } from './ProjectWizard';
 import { Icon } from './Icon';
 import { Slides } from './Slides';
+import { TemplatesHost } from './Templates';
 import { toast } from './Toast';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -80,6 +81,7 @@ export function ProjectHost() {
     <>
       <ProjectWizardHost />
       <ArrangeHost />
+      <TemplatesHost />
       {files && <Files key={files.id + files.sessionId} {...files} onClose={() => setFiles(null)} />}
       {until !== null && <Plan key={until} id={until} onClose={() => setUntil(null)} />}
     </>

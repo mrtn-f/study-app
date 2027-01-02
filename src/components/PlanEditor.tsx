@@ -41,6 +41,12 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
   const first = goal && goal > plusDays(today, 8) ? plusDays(goal, -7) : plusDays(today, 14);
   const quick = [...(goal && goal > plusDays(today, 8) ? [[plusDays(goal, -7), `A week before the ${t.goal.name}`]] : []), [plusDays(today, 14), 'In two weeks'], [plusDays(today, 28), 'In four weeks']];
   const own = !!c?.bars;
+  // what is still held until then is in the plan already
+  const coming = useMemo(() => {
+    const ahead = (kind: 'lecture' | 'exercise') => (c ? q.sessions.filter((s) => s.kind === kind && !s.off && !s.done && s.date && s.date > today && s.date <= c.until).length : 0);
+    const parts = ([['lecture', t.unit], ['exercise', t.second]] as const).flatMap(([k, w]) => { const n = ahead(k); return n ? [`${n} ${low(n === 1 ? w.one : w.many)}`] : []; });
+    return parts.length ? `With the ${parts.join(' and ')} still to come until ${dayName(c!.until)}, each from its day on.` : '';
+  }, [q, c, t, today]);
   const shown = plan?.days.find((x) => x.day === day) ?? plan?.days[0];
   const some = shown ? sums(shown) : undefined;
   const busy = some ? tracks.filter((k) => c?.bars?.some((b) => b.track === k && b.from <= shown!.day && shown!.day <= b.to)) : [];
@@ -76,7 +82,7 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
             <div className="pe-orders" role="radiogroup" aria-label="Order">
               {(
                 [
-                  ['together', 'At the same time', `Each ${low(t.unit.one)} followed by what belongs to it`],
+                  ['together', 'At the same time', `Each ${low(t.unit.one)} with what belongs to it, no ${low(t.second.one)} before its ${low(t.unit.many)}`],
                   ['seq', 'One after the other', `First all ${low(t.unit.many)}, then all ${low(t.second.many)}`],
                   ['rev', 'The other way round', `First all ${low(t.second.many)}, then all ${low(t.unit.many)}`],
                   ['new', 'Keep up first', 'New material on its day, the old in between'],
@@ -97,6 +103,7 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
               ))}
             </div>
           )}
+          {coming && <p className="sl-hint">{coming}</p>}
           <Strip days={plan.days} tracks={tracks} names={t.tracks} on={own ? shown?.day : undefined} onPick={own ? setDay : undefined} />
           {own && shown && (
             <div className="pe-day">

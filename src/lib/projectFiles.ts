@@ -4,7 +4,7 @@ import { toast } from '../components/Toast';
 import { importLibraryFiles, isStudyFile } from './actions';
 import { pickFiles } from './pickFiles';
 import { hold } from './projectBus';
-import { addDocs, exerciseFolder, kindFor, OLD_EXAMS, patchProject, placeAll, UNSORTED } from './projects';
+import { addDocs, asOldExams, exerciseFolder, kindFor, OLD_EXAMS, patchProject, placeAll, UNSORTED } from './projects';
 
 type Update = (fn: (d: Dataset) => Dataset) => void;
 /** `to` says which lecture or exercise a file belongs to; '' or left out = its name decides, UNSORTED = only into the folder, OLD_EXAMS = a model for practice exams */
@@ -32,8 +32,7 @@ export async function bringFiles(update: Update, p: Project, files: File[], to?:
       const by = new Map<string, string[]>();
       for (const [id, s] of placed) if (s) by.set(s, [...(by.get(s) ?? []), id]);
       for (const [s, ids] of by) {
-        const key = s === UNSORTED ? 'skip' : s === OLD_EXAMS ? 'oldExams' : undefined;
-        out = key ? patchProject(out, p.id, (q) => ({ [key]: [...(q[key] ?? []), ...ids] })) : addDocs(out, p.id, s, ids, Date.now(), write);
+        out = s === UNSORTED ? patchProject(out, p.id, (q) => ({ skip: [...(q.skip ?? []), ...ids] })) : s === OLD_EXAMS ? patchProject(out, p.id, (q) => asOldExams(q, ids)) : addDocs(out, p.id, s, ids, Date.now(), write);
       }
       return placeAll(out, p.id, placed.filter(([, s]) => !s).map(([id]) => id), Date.now(), write);
     });

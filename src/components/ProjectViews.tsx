@@ -4,7 +4,7 @@
  * lib/projectList.ts. Styles: projects.css, prefix pz-.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import type { Project, ProjectSession } from '../types';
+import type { Dataset, Project, ProjectSession } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { LectureParts, LectureSteps } from '../pages/Lecture';
@@ -59,23 +59,26 @@ export function ViewSwitch({ label, value, names, onPick }: { label: string; val
   );
 }
 
-/** what can be done with one lecture or exercise */
-export function useSessionMenu(p: Project, x: SessionState, onEdit: () => void, onPoints: () => void): MenuItem[] {
+/** deleting a part asks first; `run` = how it is stored */
+export async function askRemove(x: { name: string; s: ProjectSession; files: number }, run: (fn: (d: Dataset) => Dataset) => void, id: string) {
+  const body = [x.files ? 'Its files go to “Not sorted” and stay in the Library.' : '', x.s.course ? 'MyCalendar keeps the appointment.' : ''].filter(Boolean).join(' ');
+  if (await confirmDialog({ title: `Delete ${x.name}?`, body: body || undefined, ok: 'Delete', danger: true })) run((d) => removeSession(d, id, projectOf(d, id)!.sessions.find((y) => y.id === x.s.id)!));
+}
+/** what can be done with one lecture or exercise: its ⋯ button, and a right click wherever it is listed */
+export function useSessionMenu(p: Project): (x: SessionState, onEdit: () => void, onPoints: () => void) => MenuItem[] {
   const { update } = useStore();
   const nav = useNav();
+  return (x, onEdit, onPoints) => {
   const s = x.s;
-  const remove = async () => {
-    if (!(await confirmDialog({ title: `Remove ${x.name}?`, body: x.docs.length ? 'Its documents and cards stay in the Library.' : undefined, ok: 'Remove', danger: true }))) return;
-    update((d) => removeSession(d, p.id, s));
-  };
   return [
     { label: s.kind === 'exercise' && typeOf(p).id === 'course' ? 'Add the sheet' : 'Add documents', icon: 'upload', run: () => openProjectFiles(p.id, s.id) },
     ...x.docs.map((i) => ({ label: `Open ${i.title.replace(/\.(pdf|md)$/i, '')}`, icon: 'file', run: () => nav.openItem(i.id) })),
     ...(s.kind === 'exercise' ? [{ label: s.points ? 'Change the points' : 'Enter points', icon: 'chart', run: onPoints }] : []),
     { label: 'Edit, dates and tasks', icon: 'edit', run: onEdit },
     { label: x.look === 'off' ? 'It takes place' : 'Cancelled', icon: x.look === 'off' ? 'check' : 'x', run: () => update((d) => patchSession(d, p.id, s.id, { off: x.look === 'off' ? undefined : true })) },
-    { label: 'Remove', icon: 'trash', danger: true, run: () => void remove() },
+    { label: 'Delete', icon: 'trash', danger: true, run: () => void askRemove({ name: x.name, s, files: x.docs.length }, update, p.id) },
   ];
+  };
 }
 
 /** its own tasks, to tick */
@@ -103,7 +106,7 @@ export function Tasks({ p, x }: { p: Project; x: SessionState }) {
 const STATE = { done: 'done', open: 'still open', empty: 'nothing added', soon: 'to come', off: 'cancelled' } as const;
 
 /** every part in one short line; the picked one is open beside it */
-export function SessionList({ p, parts, at, minutes, onPick, add }: { p: Project; parts: { name: string; rows: SessionState[] }[]; at: string; minutes: number; onPick: (id: string) => void; add: ReactNode }) {
+export function SessionList({ p, parts, at, minutes, onPick, add, onMenu }: { p: Project; parts: { name: string; rows: SessionState[] }[]; at: string; minutes: number; onPick: (id: string) => void; add: ReactNode; /** right click on a part */ onMenu: (e: MouseEvent, x: SessionState) => void }) {
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     // the one that is open is in sight, without moving the page
@@ -127,7 +130,7 @@ export function SessionList({ p, parts, at, minutes, onPick, add }: { p: Project
             const short = x.no !== undefined && x.topic && p.naming !== 'plain';
             const empty = !x.docs.length && x.look === 'open' && x.s.kind === 'lecture';
             return (
-              <button key={x.s.id} className={`pz-it ${x.look} ${at === x.s.id ? 'on' : ''}`} aria-current={at === x.s.id || undefined} title={x.name} onClick={() => onPick(x.s.id)}>
+              <button key={x.s.id} className={`pz-it ${x.look} ${at === x.s.id ? 'on' : ''}`} aria-current={at === x.s.id || undefined} title={x.name} onClick={() => onPick(x.s.id)} onContextMenu={(e) => onMenu(e, x)}>
                 <i className={`tm-dot ${x.look} ${x.s.kind === 'exercise' ? 'ex' : ''}`} role="img" aria-label={x.look === 'done' ? t.done : STATE[x.look]} />
                 {short && <em>{x.no}</em>}
                 <b>{short ? x.topic : x.name}</b>
@@ -151,7 +154,7 @@ const about = (x: SessionState) =>
 export function SessionPane({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; onMenu: OnMenu; onEdit: () => void; onPoints: () => void }) {
   const { data, update } = useStore();
   const nav = useNav();
-  const items = useSessionMenu(p, x, onEdit, onPoints);
+  const items = useSessionMenu(p)(x, onEdit, onPoints);
   const s = x.s;
   const l = x.docs.length ? lectureOf(data, x.docs[0].id) : undefined;
   const back = { page: 'project' as const, id: p.id };
@@ -237,6 +240,7 @@ export function ProjectPath({ p, st, at, onPick, plan, side, whole, onMenu, onEd
   const sheets = st.sessions.filter((x) => x.s.kind === 'exercise' && x.look !== 'off');
   const open = sheets.filter((x) => !x.done);
   const word = wordsOf(t, 'exercise');
+  const menuOf = useSessionMenu(p);
   return (
     <>
       <div className="pz-path" ref={box} style={{ height: top + (rows - 1) * ROW + 106 }}>
@@ -250,7 +254,7 @@ export function ProjectPath({ p, st, at, onPick, plan, side, whole, onMenu, onEd
               const short = x.no !== undefined && x.topic && p.naming !== 'plain';
               const text = short ? x.topic : x.no !== undefined && !t.single && !x.s.title ? (x.look === 'soon' && x.s.date ? dayName(x.s.date) : !x.docs.length ? 'Empty' : '') : x.name;
               return (
-                <button key={x.s.id} className={`pz-stop ${x.look} ${x === here ? 'on' : ''}`} style={{ left: spots[i].x, top: spots[i].y, width: col - (narrow ? 2 : 12), '--n': i } as CSSProperties} aria-current={x === here || undefined} aria-label={`${x.name}, ${x.look === 'done' ? t.done : STATE[x.look]}`} title={x.name} onClick={() => onPick(x.s.id)}>
+                <button key={x.s.id} className={`pz-stop ${x.look} ${x === here ? 'on' : ''}`} style={{ left: spots[i].x, top: spots[i].y, width: col - (narrow ? 2 : 12), '--n': i } as CSSProperties} aria-current={x === here || undefined} aria-label={`${x.name}, ${x.look === 'done' ? t.done : STATE[x.look]}`} title={x.name} onClick={() => onPick(x.s.id)} onContextMenu={(e) => onMenu(e, menuOf(x, () => onEdit(x.s), () => onPoints(x.s)))}>
                   <i>{x.no ?? i + 1}</i>
                   <b>{text}</b>
                 </button>
@@ -303,7 +307,7 @@ export function ProjectPath({ p, st, at, onPick, plan, side, whole, onMenu, onEd
 
 type RowProps = { p: Project; x: SessionState; onMenu: OnMenu; onEdit: (s: ProjectSession) => void; onPoints: (s: ProjectSession) => void };
 function StopMenu({ p, x, onMenu, onEdit, onPoints }: RowProps) {
-  const items = useSessionMenu(p, x, () => onEdit(x.s), () => onPoints(x.s));
+  const items = useSessionMenu(p)(x, () => onEdit(x.s), () => onPoints(x.s));
   return (
     <button className="icon-btn" data-pop-toggle aria-haspopup="menu" aria-label={`More for ${x.name}`} onClick={(e) => onMenu(e, items)}>
       <Icon name="more" size={17} stroke={3} />
@@ -314,8 +318,9 @@ function Sheet(r: RowProps) {
   const { update } = useStore();
   const nav = useNav();
   const { p, x } = r;
+  const items = useSessionMenu(p)(x, () => r.onEdit(x.s), () => r.onPoints(x.s));
   return (
-    <div className="pz-sheet">
+    <div className="pz-sheet" onContextMenu={(e) => r.onMenu(e, items)}>
       <button className="pg-tick ex" role="checkbox" aria-checked={x.done} disabled={x.done && !x.s.done} aria-label={`${x.name} done`} onClick={() => update((d) => setSessionDone(d, p.id, x.s, !x.done))}>
         {x.done && <Icon name="check" size={14} stroke={3} />}
       </button>

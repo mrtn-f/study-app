@@ -655,6 +655,10 @@ export interface ProjectSession {
   points?: { got: number; of: number };
   /** cancelled, or left out by the user */
   off?: boolean;
+  /** a date of MyCalendar the user deleted here (always with `off`): kept, or it would come back; shown nowhere */
+  gone?: boolean;
+  /** moved here by the user: the day MyCalendar has for it. Its own day stays until MyCalendar moves it too */
+  moved?: { date?: string; time?: string };
   /** ticked by hand, or in MyCalendar (epoch ms) */
   done?: number;
   /** what this one needs to be done (unset = Project.needs) */

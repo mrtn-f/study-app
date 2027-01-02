@@ -2,7 +2,7 @@
 import type { Dataset, Naming, Project, ProjectMake, ProjectNeed, ProjectType, ProjectWhole } from '../src/types';
 import { todayKey } from '../src/lib/ids';
 import { DECK_COLORS } from '../src/lib/palette';
-import { addDocs, addSection, askAgain, buckets, createProject, examOf, MAKES, moveDocs, needsOf, patchProject, patchSession, placeAll, OLD_EXAMS, projectOf, projectState, UNSORTED, sessionStates, setSessionDone, standing, type SessionState } from '../src/lib/projects';
+import { addDocs, addSection, askAgain, buckets, createProject, examOf, MAKES, moveDocs, needsOf, onDay, patchProject, patchSession, placeAll, OLD_EXAMS, projectOf, projectState, UNSORTED, sessionStates, setSessionDone, standing, type SessionState } from '../src/lib/projects';
 import { dueList, projectPlan, weekPlan, type PlanDay } from '../src/lib/projectPlan';
 import { askWhole, compareTable, mapNote, wholeNote } from '../src/lib/projectAcross';
 import { makeName, makeOf, needNames, promptOf, TYPES, typeOf, withPrompt } from '../src/lib/projectTypes';
@@ -57,6 +57,8 @@ export function projectText(d: Dataset, ref?: string, now = Date.now()): string 
 }
 
 export interface ProjectChange {
+  /** new project: set up like this template */
+  template?: string;
   project?: string;
   title?: string;
   type?: ProjectType;
@@ -113,8 +115,11 @@ export function projectSet(d: Dataset, a: ProjectChange, now = Date.now()): Out 
     if (d.projects?.some((p) => p.title.toLowerCase() === a.title!.trim().toLowerCase())) return { d, msg: `There is a project "${a.title}" already. Pass it as "project" to change it.` };
     const f = a.folder ? libFolder(d, a.folder) : undefined;
     if (f && !f.hit) return { d, msg: `Nothing changed. ${f.err}` };
-    const r = createProject(d, { title: a.title.trim(), color: DECK_COLORS[(d.projects?.length ?? 0) % DECK_COLORS.length], folderId: f?.hit?.id, make: make ?? typeOf({ type: a.type, school: a.school }).on, auto: a.auto ?? true, reviewPrompt: a.review_prompt, cardsPrompt: a.cards_prompt, quizPrompt: a.quiz_prompt, about: a.about, catchUp: a.catch_up_until || undefined }, now);
-    r.data = patchProject(r.data, r.id, settings({}, a, now), now);
+    const like = a.template?.trim() ? d.projectTypes?.find((x) => x.name.toLowerCase() === a.template!.trim().toLowerCase()) : undefined;
+    if (a.template?.trim() && !like) return { d, msg: `Nothing changed. There is no template "${a.template}". Known: ${d.projectTypes?.map((x) => x.name).join(', ') || 'none'}.` };
+    const r = createProject(d, { title: a.title.trim(), color: DECK_COLORS[(d.projects?.length ?? 0) % DECK_COLORS.length], folderId: f?.hit?.id, make: make ?? like?.setup.make ?? typeOf({ type: a.type, school: a.school }).on, auto: a.auto ?? like?.setup.auto ?? true, reviewPrompt: a.review_prompt, cardsPrompt: a.cards_prompt, quizPrompt: a.quiz_prompt, about: a.about, catchUp: a.catch_up_until || undefined }, now);
+    if (like) r.data = patchProject(r.data, r.id, (p) => ({ ...like.setup, make: p.make, auto: p.auto, reviewPrompt: p.reviewPrompt ?? like.setup.reviewPrompt, cardsPrompt: p.cardsPrompt ?? like.setup.cardsPrompt, quizPrompt: p.quizPrompt ?? like.setup.quizPrompt, about: p.about ?? like.setup.about }), now);
+    r.data = patchProject(r.data, r.id, settings(like?.setup ?? {}, a, now), now);
     return { d: r.data, msg: `Project made. Its dates (own ones, a calendar file or MyCalendar) are added in the app: Edit project.\n\n${projectText(r.data, r.id, now)}` };
   }
   const { hit: p, err } = nameOf(d, a.project);
@@ -151,6 +156,10 @@ export interface SessionChange {
   needs?: ProjectNeed[];
   /** the documents go to the old exams, or out of the project */
   to?: 'old exams' | 'nowhere';
+  cancelled?: boolean;
+  /** another day for it, only in MyStudy */
+  day?: string;
+  time?: string;
 }
 export function projectLecture(d: Dataset, a: SessionChange, now = Date.now()): Out {
   const { hit: p, err } = nameOf(d, a.project);
@@ -184,6 +193,8 @@ export function projectLecture(d: Dataset, a: SessionChange, now = Date.now()): 
   // what is in the project already moves, and its cards, quizzes and texts come along
   if (moved.length) out = moveDocs(out, p.id, moved, id, now);
   const s = () => projectOf(out, p.id)!.sessions.find((x) => x.id === id)!;
+  if (a.cancelled !== undefined) out = patchSession(out, p.id, id, { off: a.cancelled || undefined }, now);
+  if (a.day || a.time) out = patchSession(out, p.id, id, onDay(s(), a.day ?? s().date, a.time ?? s().time), now);
   if (a.done !== undefined) out = setSessionDone(out, p.id, s(), a.done, now);
   if (a.tasks) out = patchSession(out, p.id, id, { tasks: a.tasks.map((title, i) => s().tasks?.find((t) => t.title === title) ?? { id: `tk${now.toString(36)}${i}`, title }) }, now);
   const patch = {

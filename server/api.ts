@@ -21,6 +21,7 @@
  *   POST    /api/claude/ask      Ask Claude about a card / quiz question / document / selection → { answer }
  *   POST    /api/claude/ask/summary   a shorter question + answer for saving → { question, answer }
  *   POST    /api/claude/labels   a picture and boxes on it → { labels } (src/lib/claudeLabels.ts)
+ *   POST    /api/claude/names    parts of files → names, /places  file names + appointments → a mapping (src/lib/claudeFiles.ts)
  *   (every POST to Claude but the key: src/lib/claudeRoutes.ts)
  *   GET     /api/info            data folder + connector path (Settings)
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now

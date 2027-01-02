@@ -161,8 +161,8 @@ export function projectBundle(d: Dataset, projectId: string, o: ProjectExportOpt
     ...(o.progress ? { finished, lookedBack, paused } : { paused: finished ? undefined : paused }),
     skip: p.skip?.filter((x) => ids.has(x)),
     oldExams: p.oldExams?.filter((x) => ids.has(x)),
-    sessions: (dates ? p.sessions : inOrder(p.sessions.filter((x) => x.kind !== 'event'), itemNames(d))).flatMap((s) => {
-      const { course: _course, uniTasks: _u, done, ruled, points, tasks, ...rest } = s;
+    sessions: (dates ? p.sessions.filter((x) => !x.gone) : inOrder(p.sessions.filter((x) => x.kind !== 'event' && !x.gone), itemNames(d))).flatMap((s) => {
+      const { course: _course, moved: _m, uniTasks: _u, done, ruled, points, tasks, ...rest } = s;
       const itemIds = s.itemIds?.filter((x) => ids.has(x));
       // it was only there for the documents that stay here
       if (without.size && s.itemIds?.length && !itemIds?.length && !(dates && s.date) && !tasks?.length) return [];
