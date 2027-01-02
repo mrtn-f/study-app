@@ -10,10 +10,10 @@ import { daysLeftWords, flipDate, showsDate, TERM_DATES, TERM_VIEW } from '../li
 import { todayKey } from '../lib/ids';
 import { openProjectFiles, openProjectWizard } from '../lib/projectBus';
 import { activeProjects, dayName, daysBetween, examOf, goalOf, projectOf, projectState, standing, weekdayName, type SessionState } from '../lib/projects';
-import { dueList, finishFile, termLine, termMarks, type DueEntry } from '../lib/projectPlan';
+import { dueList, finishFile, termLine, termMarks, type DueEntry, tickStep } from '../lib/projectPlan';
 import { useCalendarExams } from './ExamDialog';
 import { Icon } from './Icon';
-import { PlanCard, tickStep, useOpenStep } from './ProjectSteps';
+import { PlanCard, useOpenStep } from './ProjectSteps';
 import { toggleReview } from './ReviewStatus';
 import { toast } from './Toast';
 

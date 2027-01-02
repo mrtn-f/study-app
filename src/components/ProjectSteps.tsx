@@ -4,7 +4,7 @@
  * ticks what the app can't see by itself.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import type { Dataset, Project } from '../types';
+import type { Project } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav, type StudyPage } from '../nav';
 import { useStartSession } from './SideShell';
@@ -12,28 +12,16 @@ import { queueFor, reviewMinutes } from '../lib/derived';
 import { DUE_SCOPE, lectureScope } from '../lib/examPlan';
 import { TERM_DAYS } from '../lib/home';
 import { studyDay, todayKey } from '../lib/ids';
-import { lectureOfDocs, setRead } from '../lib/lectures';
 import { openProjectFiles } from '../lib/projectBus';
-import { dayName, docsOf, plusDays, projectOf, setRuled, setSessionDone, setTaskDone, weekdayName } from '../lib/projects';
-import { projectPlan, shownSteps, weekPlan, type Step } from '../lib/projectPlan';
+import { dayName, plusDays, weekdayName } from '../lib/projects';
+import { byHand, projectPlan, shownSteps, tickStep, weekPlan, type Step } from '../lib/projectPlan';
 import { Icon } from './Icon';
+import { LeftLine } from './LeftOver';
 import '../styles/projects.css';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const hours = (min: number) => (min < 90 ? `${min} min` : `${Math.round((min / 60) * 2) / 2} h`);
 export const whenDue = (day: string, today = todayKey()) => (day < today ? `since ${dayName(day)}` : day === today ? 'today' : day === plusDays(today, 1) ? 'tomorrow' : weekdayName(day));
-
-/** done or open again, for what the user ticks */
-export function tickStep(d: Dataset, x: Step, on: boolean): Dataset {
-  const s = projectOf(d, x.projectId)?.sessions.find((y) => y.id === x.s.id);
-  if (!s) return d;
-  if (x.rule) return setRuled(d, x.projectId, s, x.rule, on);
-  if (x.textId) return { ...d, items: d.items.map((i) => (i.id === x.textId ? { ...i, readAt: on ? Date.now() : undefined } : i)) };
-  if (x.task) return setTaskDone(d, x.projectId, s, x.task.id, on);
-  const docs = docsOf(d, s);
-  if (x.kind === 'read' && docs.length) return setRead(d, lectureOfDocs(d, docs, s.as), on);
-  return setSessionDone(d, x.projectId, s, on);
-}
 
 export function useOpenStep(back: { page: StudyPage; id: string }) {
   const nav = useNav();
@@ -57,11 +45,10 @@ const ICON = { text: 'circle', upload: 'upload', cards: 'cards', quiz: 'quiz', r
 export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; open: (x: Step) => void; today?: string }) {
   const { update } = useStore();
   const done = x.done !== undefined;
-  const byHand = x.kind === 'read' || (x.kind === 'text' && !x.missing) || x.kind === 'exercise' || x.kind === 'task';
   const due = done ? '' : x.due ? `due ${whenDue(x.due, today)}` : x.late ? `overdue ${whenDue(x.late, today)}` : '';
   return (
     <div className={`pj-step ${done ? 'done' : ''}`}>
-      {byHand ? (
+      {byHand(x) ? (
         <button className="pj-tick" role="checkbox" aria-checked={done} aria-label={x.title} title={done ? 'Not done yet' : x.kind === 'read' || x.kind === 'text' ? 'Mark as read' : 'Done'} onClick={() => update((d) => tickStep(d, x, !done))}>
           {done && <Icon name="check" size={13} stroke={3} />}
         </button>
@@ -120,6 +107,7 @@ export function PlanCard({ project, now, preview, bare, columns, rows }: { proje
           </button>
         )}
       </header>
+      {!preview && <LeftLine project={project} now={now} />}
       <div className="pj-body">{week ? (
         <ol className="pj-week">
           {days.map((d) => (

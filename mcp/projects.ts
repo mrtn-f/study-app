@@ -4,6 +4,7 @@ import { todayKey } from '../src/lib/ids';
 import { DECK_COLORS } from '../src/lib/palette';
 import { rolesOf, setRole, addDocs, addSection, askAgain, buckets, createProject, examOf, MAKES, moveDocs, needsOf, onDay, patchProject, patchSession, placeAll, OLD_EXAMS, projectOf, projectState, UNSORTED, sessionStates, setSessionDone, standing, type SessionState } from '../src/lib/projects';
 import { dueList, projectPlan, weekPlan, type PlanDay } from '../src/lib/projectPlan';
+import { answerLeft, leftOver, type LeftAnswer } from '../src/lib/projectLeft';
 import { askWhole, compareTable, mapNote, wholeNote } from '../src/lib/projectAcross';
 import { makeName, makeOf, needNames, promptOf, TYPES, typeOf, withPrompt } from '../src/lib/projectTypes';
 import { finishProject, neededPercent, points, reopenProject } from '../src/lib/projectWeek';
@@ -52,6 +53,7 @@ export function projectText(d: Dataset, ref?: string, now = Date.now()): string 
     ...(whole.length ? ['', 'Over everything:', ...whole] : []),
     ...(p.compare ? ['', 'Comparison (tab-separated):', compareTable(d, p.compare), p.compare.agree ? `They agree:\n${p.compare.agree}` : '', p.compare.differ ? `They contradict each other:\n${p.compare.differ}` : ''] : []),
     ...(p.map ? ['', 'Topic map:', mapNote(d, p.map)] : []),
+    ...leftOver(d, now, p.id).map((x) => `\nLeft open on ${x.from}, the user hasn't said yet what happens with it: ${x.steps.map((s) => s.title).join(', ')}`),
     '', 'Plan:', ...dayText(d, plan.days.slice(0, 7), true),
   ].filter((s, i, a) => s || a[i - 1]).join('\n');
 }
@@ -88,6 +90,8 @@ export interface ProjectChange {
   quiz_prompt?: string;
   about?: string;
   catch_up_until?: string;
+  /** what happens with the tasks a day left open */
+  unfinished?: LeftAnswer;
   paused?: boolean;
 }
 const ids = new Set<string>([...MAKES.map((m) => m.id), 'compare', 'map', 'mock', 'sheet', 'glossary', 'gaps', 'outline', 'notes', 'questions']);
@@ -132,6 +136,10 @@ export function projectSet(d: Dataset, a: ProjectChange, now = Date.now()): Out 
     ...(a.paused !== undefined ? { paused: a.paused || undefined } : {}),
     ...settings({ ...p, ...(a.review_prompt !== undefined ? { reviewPrompt: a.review_prompt.trim() || undefined } : {}), ...(a.cards_prompt !== undefined ? { cardsPrompt: a.cards_prompt.trim() || undefined } : {}), ...(a.quiz_prompt !== undefined ? { quizPrompt: a.quiz_prompt.trim() || undefined } : {}) }, a, now),
   }, now);
+  if (a.unfinished) {
+    if (!leftOver(d, now, p.id).length) return { d, msg: `Nothing changed. No day left tasks open in ${p.title} that still need an answer.` };
+    out = answerLeft(out, a.unfinished, now, p.id);
+  }
   if (a.finished !== undefined && a.finished !== !!p.finished) out = a.finished ? finishProject(out, p.id, now) : reopenProject(out, p.id, now);
   if (a.write_over_all) out = askWhole(out, p.id, a.write_over_all, { minutes: a.minutes, like: a.write_over_all === 'mock' ? p.oldExams : undefined, ...(a.columns?.length ? { cols: a.columns.map((name, i) => ({ id: p.compare?.cols.find((c) => c.name === name)?.id ?? `c${now.toString(36)}${i}`, name })) } : {}) }, now);
   return { d: out, msg: `Project changed.\n\n${projectText(out, p.id, now)}` };

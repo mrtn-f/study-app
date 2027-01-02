@@ -157,6 +157,9 @@ export function projectBundle(d: Dataset, projectId: string, o: ProjectExportOpt
   extras.project = {
     ...plain,
     cardsAt: undefined,
+    dayPlan: undefined,
+    leftOver: undefined,
+    onTop: undefined,
     compare: c && { ...c, rows: c.rows.filter((r) => ids.has(r.itemId)) },
     map: m && { ...m, from: m.from.filter((x) => ids.has(x)), topics: m.topics.map((t) => ({ ...t, items: t.items.filter((x) => ids.has(x.itemId)) })) },
     ...(o.progress ? { finished, lookedBack, paused } : { paused: finished ? undefined : paused }),
