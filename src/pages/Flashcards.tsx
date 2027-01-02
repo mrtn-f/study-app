@@ -5,7 +5,7 @@
  * somewhere fast:
  *   - the wheel: point at a superset and what is inside fans out, any depth in one movement; a click shows its sets,
  *     a click on a set shows it where it lies
- *     (ui 'cards.group' narrows the sets, Review and Stats to one). In a narrow window its button opens it above the sets
+ *     (ui 'cards.group' narrows the sets and Stats to one; Review always studies every active set). In a narrow window its button opens it above the sets
  *   - the search: names, folders and what the cards say (also "/"), ↵ opens the first, in both sections
  * The wheel takes dropped sets and supersets; dragging between the Active and Inactive sections switches them.
  * A pile opens with its cards laid out (DeckEditor in components/Workshop.tsx), its play button starts the review.
@@ -121,8 +121,9 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     setPicked(allOn ? picked.filter((id) => !ids.includes(id)) : [...picked, ...ids]);
   };
 
-  // what "Review" studies: the selection, else the open folder, else every active set
-  const scope = picked.length ? 'sel' : openId ? `g:${openId}` : '';
+  // what "Review" studies: the selection, else every active set up to its own limit (the same number as the side bar,
+  // whatever folder is open; one superset with its own limit is reviewed from its menu)
+  const scope = picked.length ? 'sel' : '';
   const due = queueFor(data, scope).length;
   const hits = useMemo(() => cardHits(data, q), [data, q]);
   const active = useMemo(() => pileRuns(data, openId, false, q, hits), [data, openId, q, hits]);
