@@ -1039,10 +1039,14 @@ make, `event` = an appointment.
   a mistake is dropped (`workingDiagrams`). Highlights: yellow = key statement, green = goal of a section, pink = typical trap.
 - **Done** (`Project.needs`, `ProjectSession.needs`, `DoneRules.tsx`): read, text read, cards seen, quiz done, exercise done, as chosen per project or for a
   single part; what there is nothing of is left out. A tick by hand always counts. **Behind**: courses = held and not done; with a pace = its day has passed.
-- **Due rules** (`Project.rules`, `ruleDay`): a task for every lecture or exercise, so many days before or after it.
+- **Due rules** (`Project.rules`, `ruleDay`): a day for what is ticked under Done, or a task of your own, for every lecture or exercise, so many days before or after it.
+- **Where the cards are** (`lib/projectCards.ts`, `placeCards`, `tests/projectCards.test.ts`): in a superset with the project's name on the path of its Library folder (Uni / Master / 3. Semester / Algorithms);
+  a folder that holds other courses too is a level of its own. `Project.cardsAt` remembers it: it moves along when the folder moves, and stays where the user puts it on the Cards page. One on the first
+  level from before moves there by itself (`settle`). The connector files a set about a project's document there when no superset is named.
 - **Plan** (`lib/projectPlan.ts`, `PlanEditor.tsx`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. Until a chosen day,
   an exercise waits for reading the lectures before it (`waitsFor`; with a day to hand it in, or "Keep up first", only for its own ones; "The other way round" doesn't wait), and
   lectures held until the last day are in it from their day on, with the cards and quiz they will get (also after the end of an own timeline's bar).
+  **Only what a lecture needs to be done is planned** (`needs`): a summary, review or quiz that isn't ticked under Done has no step. Exercises and tasks always have one.
   The **appointment counts, not its files**: a lecture or sheet that is over and has no file yet is planned like the others (only its day decides), next to the line that asks for the slides.
   Reading a lecture and solving a sheet are **big steps** (`isBig`, `bigShare`): one a day while there are enough days, cards and quizzes fill the rest; with more of them than days no day stays without one.
   A sheet to hand in may need more on the days before it. The same on an own timeline inside the bars; with minutes a day set, those count first. A click on a day of the strip lists its tasks (over 42 days: its week).
@@ -1060,7 +1064,7 @@ make, `event` = an appointment.
 - **Finish** (asks): no plan, nothing is written any more, five of its cards a day still come up (a limit on its superset); "Open it again" undoes it.
 - **Home "Your term"** (`components/Term.tsx`, the default once there is a project; Settings → Design → Home brings the
   others back): one line per project, **Time** (by day, with today) or **Sessions** (lined up by number, without appointments); exercises get a second line
-  only when some are shown (`termMarks`); below it today's plan or the week, and **Due** with a round Finished button. "Cards to review" there leaves out new cards of projects.
+  only when some are shown (`termMarks`); below it today's plan or the week, and **Due** with a round Finished button: the plans of all projects together (`dueList`, three weeks), each step on its day there (and the day it has to be finished, when that is later), files marked for review, and MyCalendar's uni tasks, exams and deadlines. "Cards to review" there leaves out new cards of projects.
 - **Exams and goals in "Your term"** (`EndPill` in `Term.tsx`): the next exam or goal of each project in one column at the right (on a phone beside the course's name). Shows the days left, a click flips it to the date. Each exam remembers its side per device
   (`home.term.dates`, `flipDate` in `lib/home.ts`); ⌘K "Your term: exams as days left / dates" turns all.
 - **Exams widget** (`ExamFigures.tsx`, measures in `lib/examFigures.ts`): three designs of one widget (`DESIGNS` in `lib/homeGrid.ts`, kept in `opt`): **Rings**

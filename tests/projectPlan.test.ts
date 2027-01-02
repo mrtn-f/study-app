@@ -81,7 +81,7 @@ describe('exercises and what is still to come', () => {
     const days = ['2026-11-30', '2026-12-07', '2026-12-14', '2027-01-11', '2027-01-18', '2027-01-25'];
     const sheets = ['2026-12-03', '2026-12-17', '2027-01-07', '2027-01-21'];
     return base({
-      make: ['cards', 'quiz'], catchUp: { until: '2027-02-01', from: '2027-01-02' }, ...x,
+      make: ['cards', 'quiz'], needs: ['read', 'cards', 'quiz'], catchUp: { until: '2027-02-01', from: '2027-01-02' }, ...x,
       sessions: [...days.map((k, i) => se(`l${i + 1}`, k, i < 3 ? { itemIds: [`i${i + 1}`] } : {})), ...sheets.map((k, i) => se(`e${i + 1}`, k, { kind: 'exercise', itemIds: [`s${i + 1}`], ...sheet }))],
     }, { items: [1, 2, 3].map((i) => doc(`i${i}`)).concat([1, 2, 3, 4].map((i) => doc(`s${i}`, { title: `Sheet ${i}` }))) });
   };
@@ -199,8 +199,12 @@ describe('without a date', () => {
     const { sessions, items } = lectures(1);
     const card = (id: string): Card => ({ id, deckId: 'k', type: 'basic', front: id, back: id, source: { itemId: 'i1' }, createdAt: 0, srs: { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0 } });
     const quiz: QuizSet = { id: 'q', title: 'q', sourceItemIds: ['i1'], folderId: 'f', questions: [{ id: 'x', type: 'tf', front: 'x', truth: true }], createdAt: 0, updatedAt: 0 };
-    const d = base({ sessions }, { items, decks: [{ id: 'k', title: 'k', folderId: 'f', color: '', createdAt: 0, updatedAt: 0 }], cards: [card('a'), card('b')], quizSets: [quiz] });
+    const d = base({ sessions, needs: ['read', 'cards', 'quiz'] }, { items, decks: [{ id: 'k', title: 'k', folderId: 'f', color: '', createdAt: 0, updatedAt: 0 }], cards: [card('a'), card('b')], quizSets: [quiz] });
     expect(plan(d).days.flatMap((x) => x.steps.map((s) => s.kind))).toEqual(['read', 'cards', 'quiz']);
+    // only what a lecture needs to be done
+    const kinds = (needs?: Project['needs'], rules?: Project['rules']) => plan({ ...d, projects: [proj({ sessions, needs, rules })] }).days.flatMap((x) => x.steps.map((s) => s.kind));
+    expect([kinds(), kinds(['read']), kinds(['quiz'])]).toEqual([['read', 'cards'], ['read'], ['quiz']]);
+    expect(kinds(['read'], [{ id: 'r', on: 'lecture', what: 'quiz', days: 40 }])).toEqual(['read']);
     // Home counts these cards as the lecture's, not as cards to review
     expect(queueFor(d, DUE_SCOPE, NOW)).toEqual([]);
     expect(queueFor({ ...d, projects: [] }, DUE_SCOPE, NOW)).toHaveLength(2);
@@ -246,7 +250,11 @@ describe('what is due', () => {
       { sessions: [se('e1', '2026-12-31', { kind: 'exercise' }), se('late', '2026-12-20', { kind: 'exercise', itemIds: ['s'] }), se('lost', '2026-12-10', { kind: 'exercise' }), se('done', '2027-01-02', { kind: 'exercise', done: 1 }), se('l', '2027-01-04', { tasks: [{ id: 't', title: 'Essay', due: '2027-01-08' }] }), se('far', '2027-02-20', { kind: 'exercise' })] },
       { items: [doc('s')], uniTasks: [{ id: 'u', title: 'E-Test', due: '2027-01-03', course: 'Bio' } as never], exams: [{ id: 'x', title: 'Exam', date: '2027-02-12', folderIds: [], projectId: 'p', createdAt: 0, updatedAt: 0 }] },
     );
-    expect(dueList(d, NOW).map((x) => [x.kind, x.date, x.overdue])).toEqual([['exercise', '2026-12-20', true], ['exercise', '2026-12-31', false], ['uni', '2027-01-03', false], ['task', '2027-01-08', false], ['exam', '2027-02-12', false]]);
+    expect(dueList(d, NOW).filter((x) => x.kind !== 'step').map((x) => [x.kind, x.date, x.overdue])).toEqual([['uni', '2027-01-03', false], ['exam', '2027-02-12', false]]);
+    // the rest is what the plans have, on the same days
+    const steps = dueList(d, NOW).filter((x) => x.kind === 'step');
+    expect(steps.map((x) => [x.date, x.step!.key])).toEqual(plan(d).days.flatMap((x) => x.steps.map((s) => [x.day, s.key])));
+    expect(steps.find((x) => x.step!.key === 't')?.by).toBe('2027-01-08');
     expect(dueList({ ...d, settings: { ...d.settings, calendarUni: false } }, NOW).some((x) => x.kind === 'uni')).toBe(false);
   });
 });

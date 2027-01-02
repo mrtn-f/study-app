@@ -36,6 +36,7 @@ import { daysTo, resetCards, reviewIn, setCardsOff } from '../src/lib/cardAction
 import { bringBack, missed, setAside } from '../src/lib/reviewEnd';
 import { searchInside } from '../src/lib/searchInside';
 import { pickPassages, searchTerms } from '../src/lib/libraryAsk';
+import { cardsPlaceOf } from '../src/lib/projectCards';
 import { ensureGroupPath, moveDeck, pathLabel, setActive } from '../src/lib/supersets';
 import { folderPath, lastAttempt, quizFromMarkdown } from '../src/lib/quizzes';
 import { defaultPaper, paperLabel, parsePages } from '../src/lib/papers';
@@ -292,7 +293,8 @@ a note, card or quiz question; pictures on this Mac are copied into the app and 
 
 Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a tool takes a Library folder (made as needed for documents).
 Flashcard sets need no folder: they live on the Cards page (sort them there with supersets) and are linked to their document (source_note /
-source:). The Library doesn't show sets, so never make a folder for them; deleting a folder leaves its sets alone.
+source:). The sets of a study project are in a superset with its name on the same path as its Library folder; a set imported with a
+source_note of a project goes there by itself when no superset is named, so leave superset out for those. The Library doesn't show sets, so never make a folder for them; deleting a folder leaves its sets alone.
 
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
@@ -311,7 +313,7 @@ where that doesn't say what it is (notes_read for notes; the text of a PDF isn't
 them with project_lecture; what belongs to no appointment stays unsorted. A document that only lands in a project's folder is "Not sorted" and nothing is written about it until the user sorts it in the app or you move it with project_lecture (only when asked to). The app does the same under Manage project → Names → AI names and Sort by name → AI sort.
 A document of a lecture can be used as its script, or as the user's own review, summary or exercises in place of Claude's (project_lecture, "as"; in
 the app it is dragged onto that section). Set it only when the user says what a document is. In the app, Projects shows them as cards (the most urgent one large) or as a timeline, and a project as a
-list with the picked lecture open beside it or as a path; the switch is at the top of both pages. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan). Lectures and sheets still to come until that day are in it from their day on, those that are over count with or without a file, and reading a lecture and solving a sheet get a day each while there are enough days. Appointments are moved, cancelled, deleted or thinned out to every second week in the app (Manage dates when they are imported, or Manage project).
+list with the picked lecture open beside it or as a path; the switch is at the top of both pages. The plan only has what a lecture needs to be done (needs; a review that isn't needed is not planned), exercises and tasks, and the due list is the plans of all projects together plus files marked for review. It spreads everything open until a day; its order and own timeline are set in the app (Plan). Lectures and sheets still to come until that day are in it from their day on, those that are over count with or without a file, and reading a lecture and solving a sheet get a day each while there are enough days. Appointments are moved, cancelled, deleted or thinned out to every second week in the app (Manage dates when they are imported, or Manage project).
 project_plan shows the projects, today, the week and what is due; project_set makes, changes or finishes one; project_lecture adds or
 moves documents (their cards, quizzes and texts come along), adds parts and themes, names a lecture's topic (each lecture
 has a number and a topic; project_set naming says how they are shown), cancels one or moves it to another day, enters points, sets tasks, ticks a part or asks for
@@ -571,6 +573,12 @@ server.registerTool(
       } else if (a.source_note) sourceItemId = findItem(d, a.source_note)?.id;
       folderId = setFolder(d, place, sourceItemId) ?? folderId;
       const into = a.into_set ? findDeck(d, a.into_set) : undefined;
+      if (!into && !groupId && !parsed.meta.superset) {
+        // about a document of a study project: with the project's other sets
+        const g = cardsPlaceOf(d, sourceItemId ?? (parsed.meta.source ? findItem(d, parsed.meta.source)?.id : undefined));
+        d = g.d;
+        groupId = g.id;
+      }
       const res = importParsed(d, parsed, { title: a.title, folderId, sourceItemId, intoDeckId: into?.id, origin: 'Claude connector', groupId });
       if (a.inactive && !into) res.deck.inactive = true;
       const linked = res.cards.filter((c) => c.source?.anchor || c.source?.page).length;

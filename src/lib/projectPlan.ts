@@ -9,15 +9,16 @@
  *                   An exercise waits for the lectures before it (`waitsFor`), so no sheet comes before its content
  *                   Reading a lecture and solving a sheet are big steps (`isBig`): one a day as long as the days allow it
  *   otherwise       about 45 minutes a day per project, the oldest lecture first
- * Rules (Project.rules) give steps a day they are due: "read the slides 2 days after the lecture".
+ * Only what a lecture needs to be done is planned (Project.needs, its own needs), besides exercises and tasks: a review that isn't
+ * needed has no step. Rules (Project.rules) give steps a day they are due: "read the slides 2 days after the lecture".
  * Nothing of it is stored: it is worked out from what is open now, so a missed day spreads over the rest. What was done
  * today still counts towards today, so the list doesn't refill while you work. Pure (tests/projectPlan.test.ts).
  */
-import type { CatchUpPlan, Dataset, DueRule, Exam, Item, PlanTrack, Project, ProjectSession, ProjectTask, QuizSet } from '../types';
+import type { CatchUpPlan, Dataset, DueRule, Exam, Item, PlanTrack, Project, ProjectNeed, ProjectSession, ProjectTask, QuizSet } from '../types';
 import { studyDay, studyDayStart, todayKey } from './ids';
 import { lectureOfDocs, setRead, textRole } from './lectures';
 import { typeOf } from './projectTypes';
-import { daysBetween, docsOf, plusDays, projectOf, projectQuizzes, sessionStates, setSessionDone, unlinkedTasks, activeProjects, type SessionState } from './projects';
+import { daysBetween, docsOf, needsOf, plusDays, projectOf, projectQuizzes, sessionStates, setSessionDone, unlinkedTasks, activeProjects, type SessionState } from './projects';
 import { markReviewed, reviewDay, toReview } from './uniLinks';
 import { lastAttempt } from './quizzes';
 
@@ -79,7 +80,7 @@ export const trackOf = (x: Pick<Step, 'kind' | 's'>): PlanTrack => (x.kind === '
 /** the tracks a project's plan can have: those with something in them */
 export function tracksOf(d: Dataset, p: Project, now = Date.now(), until = plusDays(todayKey(new Date(now)), 120)): PlanTrack[] {
   const have = new Set(stepsOf(d, { ...p, paused: undefined }, now, until).map(trackOf));
-  return (['units', 'second', 'cards'] as const).filter((t) => have.has(t) || (t === 'cards' && p.make.some((m) => m === 'cards' || m === 'vocab' || m === 'quiz' || m === 'practice')) || t === 'units');
+  return (['units', 'second', 'cards'] as const).filter((t) => have.has(t) || (t === 'cards' && (['cards', 'quiz'] as const).some((k) => makes(p, k) && (p.needs ?? typeOf(p).needs).includes(k))) || t === 'units');
 }
 /** the day a rule gives something of this session; before the rule was made nothing is due by it */
 export const ruleDay = (r: DueRule, s: ProjectSession): string | undefined => {
@@ -88,6 +89,8 @@ export const ruleDay = (r: DueRule, s: ProjectSession): string | undefined => {
   return r.from && day < r.from ? undefined : day;
 };
 
+/** Claude writes cards or a quiz for its lectures */
+const makes = (p: Project, k: 'cards' | 'quiz') => p.make.some((m) => (k === 'cards' ? m === 'cards' || m === 'vocab' : m === 'quiz' || m === 'practice'));
 /** every step of a project up to `until`: open ones, and those done since `since`; `guess` = also the cards and quizzes that
  *  are still to be written (to look at a plan before it is made) */
 export function stepsOf(d: Dataset, p: Project, now: number, until: string, guess = false): Step[] {
@@ -104,6 +107,8 @@ export function stepsOf(d: Dataset, p: Project, now: number, until: string, gues
   for (const x of sessionStates(d, p, now)) {
     if (x.look === 'off') continue;
     const s = x.s;
+    const needs = needsOf(p, s);
+    const want = (n: ProjectNeed) => needs.includes(n);
     const byRule = (what: DueRule['what']) => (p.rules ?? []).filter((r) => r.what === what).flatMap((r) => ruleDay(r, s) ?? []).sort()[0];
     // ticked as a whole: its steps are done with it
     const whole = s.done;
@@ -119,7 +124,7 @@ export function stepsOf(d: Dataset, p: Project, now: number, until: string, gues
     if (s.kind === 'exercise') {
       const due = s.due ?? byRule('exercise') ?? s.date;
       if (x.docs.length || due || whole || s.title)
-        add(x, { key: `${s.id}:ex`, kind: 'exercise', title: t.single ? `Work on ${x.name}` : x.name, minutes: t.single ? 90 : 45, done: whole, ...(s.due || byRule('exercise') ? { handIn: true } : {}), ...(due && due >= today ? { due, from: plusDays(due, -6) > today ? plusDays(due, -6) : undefined } : {}) });
+        add(x, { key: `${s.id}:ex`, kind: 'exercise', title: t.single ? `Work on ${x.name}` : x.name, minutes: t.single ? 90 : 45, done: whole, ...(s.due || byRule('exercise') ? { handIn: true } : {}), ...(due && (due >= today || s.due || byRule('exercise')) ? { due, from: plusDays(due, -6) > today ? plusDays(due, -6) : undefined } : {}) });
     } else if (s.kind === 'lecture') {
       const due = byRule('read') ?? x.due;
       // at a pace, a chapter comes when its turn is there
@@ -130,17 +135,17 @@ export function stepsOf(d: Dataset, p: Project, now: number, until: string, gues
         if (t.id === 'course' || s.date || p.pace || whole) add(x, { key: `${s.id}:read`, kind: 'read', title: x.name, minutes: DAILY, from: start, due, done: whole });
         // with what Claude writes for it once its files are there
         if (s.date && !whole && (guess || p.auto)) {
-          if (p.make.includes('cards') || p.make.includes('vocab')) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: 10, from: start });
-          if (p.make.includes('quiz') || p.make.includes('practice')) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, minutes: 8, from: start });
+          if (want('cards') && makes(p, 'cards')) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: 10, from: start });
+          if (want('quiz') && makes(p, 'quiz')) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, minutes: 8, from: start });
         }
       } else {
-        add(x, { key: `${s.id}:read`, kind: 'read', title: `Read ${x.name}`, minutes: between((pagesOf(x) ?? wordsOf(x) / 250) * 1.5, 10, 60), from: start, due, done: x.read ? (x.readAt ?? 0) : whole });
-        const needsText = x.needs.some((n) => n.need === 'review') || byRule('review');
-        if (x.text && needsText) add(x, { key: `${s.id}:text`, kind: 'text', title: `Read “${x.text.title}”`, minutes: between((x.text.content ?? '').split(/\s+/).length / 200, 5, 40), from: start, due: byRule('review'), done: x.text.readAt || whole, textId: x.text.id });
-        if (x.cards) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: between(x.cards * 0.5, 3, 40), from: start, due: byRule('cards'), done: x.seen === x.cards ? (x.seenAt ?? 0) : whole });
-        else if (guess && (p.make.includes('cards') || p.make.includes('vocab'))) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: 10, from: start });
-        const quizzes = projectQuizzes(d, x);
-        if (guess && !quizzes.length && (p.make.includes('quiz') || p.make.includes('practice'))) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, minutes: 8, from: start });
+        // when nothing else is there to do it by, reading it is what is left
+        if (want('read') || (!x.needs.length && !x.done)) add(x, { key: `${s.id}:read`, kind: 'read', title: `Read ${x.name}`, minutes: between((pagesOf(x) ?? wordsOf(x) / 250) * 1.5, 10, 60), from: start, due, done: x.read ? (x.readAt ?? 0) : whole });
+        if (x.text && want('review')) add(x, { key: `${s.id}:text`, kind: 'text', title: `Read “${x.text.title}”`, minutes: between((x.text.content ?? '').split(/\s+/).length / 200, 5, 40), from: start, due: byRule('review'), done: x.text.readAt || whole, textId: x.text.id });
+        if (want('cards') && x.cards) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: between(x.cards * 0.5, 3, 40), from: start, due: byRule('cards'), done: x.seen === x.cards ? (x.seenAt ?? 0) : whole });
+        else if (guess && want('cards') && makes(p, 'cards')) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: 10, from: start });
+        const quizzes = want('quiz') ? projectQuizzes(d, x) : [];
+        if (guess && want('quiz') && !quizzes.length && makes(p, 'quiz')) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, minutes: 8, from: start });
         for (const quiz of quizzes.slice(0, 1)) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, quiz, minutes: between(quiz.questions.length * 0.75, 3, 30), from: start, due: byRule('quiz'), done: lastAttempt(d, quiz.id)?.at ?? whole });
       }
     }
@@ -420,44 +425,37 @@ export interface DueEntry {
   /** the project's name, or the course */
   of: string;
   projectId?: string;
-  /** file: a document marked for review · step: something of a lecture that a rule gives a day */
-  kind: 'exercise' | 'task' | 'exam' | 'uni' | 'file' | 'step' | 'goal';
+  /** step: what a project's plan has on that day · file: a document marked for review */
+  kind: 'exam' | 'uni' | 'file' | 'step' | 'goal';
   item?: Item;
   step?: Step;
-  s?: ProjectSession;
-  task?: ProjectTask;
+  /** step: the day it has to be finished, when that is another one than its day in the plan */
+  by?: string;
   exam?: Exam;
   overdue: boolean;
 }
-/** files marked for review, sheets to hand in, tasks with a day, MyCalendar's uni tasks, exams and deadlines, the most urgent first */
+/** the plans of all projects together, each step on its day there, and files marked for review; also MyCalendar's uni tasks, exams and deadlines.
+ *  The most urgent first. Slides that are missing stay in the plan only */
 export function dueList(d: Dataset, now = Date.now(), days = 21): DueEntry[] {
   const today = todayKey(new Date(now));
   const end = plusDays(today, days);
   const out: DueEntry[] = [];
   const projects = activeProjects(d);
-  const said = new Set<string>();
+  const marked = new Set(d.items.filter(toReview).map((i) => i.id));
   for (const p of projects) {
-    const of = p.title;
-    for (const x of sessionStates(d, p, now)) {
-      if (x.look === 'off') continue;
-      const due = x.s.due ?? (p.rules ?? []).filter((r) => r.what === 'exercise').flatMap((r) => ruleDay(r, x.s) ?? [])[0] ?? x.s.date;
-      if (x.s.kind === 'exercise' && !x.done && due && due <= end && (due >= today || x.docs.length)) {
-        out.push({ key: x.s.id, date: due, title: x.name, of, projectId: p.id, kind: 'exercise', s: x.s, overdue: due < today, ...(x.docs[0] ? { item: x.docs[0] } : {}) });
-        x.docs.forEach((i) => said.add(i.id));
+    for (const { day, steps } of projectPlan(d, p, now).days) {
+      if (day > end) break;
+      for (const x of steps) {
+        if (x.done !== undefined || x.kind === 'upload') continue;
+        // marked by hand as well: it stands there once, as that
+        if (x.textId ? marked.has(x.textId) : (x.kind === 'read' || x.kind === 'exercise') && x.s.itemIds?.some((i) => marked.has(i))) continue;
+        out.push({ key: `${p.id}:${x.key}`, date: x.late ?? day, title: x.title, of: p.title, projectId: p.id, kind: 'step', step: x, overdue: !!x.late, ...(x.due && x.due !== day && (x.kind !== 'exercise' || x.handIn) ? { by: x.due } : {}) });
       }
-      for (const t of x.s.tasks ?? []) if (t.due && !t.done && !x.s.done && t.due <= end) out.push({ key: t.id, date: t.due, title: t.title, of, projectId: p.id, kind: 'task', s: x.s, task: t, overdue: t.due < today });
     }
-    if (p.rules?.length || p.pace)
-      for (const x of stepsOf(d, p, now, end)) {
-        const day = x.due ?? x.late;
-        if (!day || day > end || x.done !== undefined || x.kind === 'exercise' || x.task) continue;
-        out.push({ key: x.key, date: day, title: x.title, of, projectId: p.id, kind: 'step', s: x.s, step: x, overdue: day < today });
-        if (x.kind === 'read') x.s.itemIds?.forEach((i) => said.add(i));
-      }
     for (const g of p.goals ?? []) if (g.date >= today && g.date <= plusDays(today, 120)) out.push({ key: g.id, date: g.date, title: g.title, of: '', projectId: p.id, kind: 'goal', overdue: false });
   }
   for (const i of d.items) {
-    if (!toReview(i) || said.has(i.id)) continue;
+    if (!marked.has(i.id)) continue;
     const day = reviewDay(i) ?? today;
     // marked by hand: it stands there as today's until it is finished
     if (day <= end) out.push({ key: `f${i.id}`, date: i.reviewDue && day < today ? today : day, title: i.title, of: 'Marked for review', kind: 'file', item: i, overdue: false });
@@ -465,7 +463,9 @@ export function dueList(d: Dataset, now = Date.now(), days = 21): DueEntry[] {
   const shown = new Set(out.flatMap((x) => x.item?.uniTasks?.map((l) => l.id) ?? []));
   for (const t of unlinkedTasks(d)) if (t.due && !t.passive && t.due <= end && !shown.has(t.id)) out.push({ key: `u${t.id}`, date: t.due, title: t.title, of: t.course ?? 'MyCalendar', kind: 'uni', overdue: t.due < today });
   for (const x of d.exams ?? []) if (x.date >= today && x.date <= plusDays(today, 60)) out.push({ key: x.id, date: x.date, title: x.title, of: '', ...(x.projectId ? { projectId: x.projectId } : {}), kind: 'exam', exam: x, overdue: false });
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+  // on a day: what is marked, then the plans in their own order (a lecture before its cards), then the rest
+  const rank = (x: DueEntry) => (x.kind === 'file' ? 0 : x.kind === 'step' ? 1 : 2);
+  return out.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b) || (a.kind === 'step' ? 0 : a.title.localeCompare(b.title)));
 }
 
 /* ------------------------------------------------------------------ one document: marked for review, or finished */

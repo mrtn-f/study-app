@@ -711,6 +711,8 @@ export interface ProjectMap {
 /** how a project's lectures are called: "Lecture 4: Trees", "Lecture 4" with the topic below, the other way round, or only the number */
 export type Naming = 'both' | 'number' | 'topic' | 'plain';
 export interface Project {
+  /** its superset on the Cards page, and the folders (ids) its own folder was in when it was put there (lib/projectCards.ts) */
+  cardsAt?: { group: string; at: string };
   id: string;
   title: string;
   color: string;
