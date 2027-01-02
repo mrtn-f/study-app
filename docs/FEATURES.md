@@ -1035,8 +1035,14 @@ make, `event` = an appointment.
 - **Project page** (`pages/Project.tsx`): its parts, plan, goals, points, texts over everything; buttons for its folder, files and plan. A part opens its own page
   (`pages/Lecture.tsx`) with "+ Add …" lines for texts that are missing; the button at its top goes up to the project (`nav.upTo`, so Back there doesn't return). Documents show their
   project and card sets below the title (`DocPlace.tsx`).
-- **Export** (`ProjectExport.tsx`, `projectBundle` in `lib/studyFile.ts`): one `.mystudy` file, with or without comments, cards and quizzes, progress. MyCalendar links,
-  waiting texts and the exam's event never travel. Imported again it is called "Title (2)"; an older MyStudy says that the file is newer.
+- **Export** (`ProjectExport.tsx`, choices kept per device in `ui['project.export']`). **Simple:** one `.mystudy` file (`projectBundle` in `lib/studyFile.ts`), with or without comments, cards
+  and quizzes, progress. MyCalendar links, waiting texts and the exam's event never travel. Imported again it is called "Title (2)"; an older MyStudy says that the file is newer.
+  **Advanced:** every document, text, set and quiz to tick, by lecture (`exportParts`), and switches for comments, questions to Claude, markings + workspace of PDFs, cards, dates + plan,
+  progress, own prompts. As a MyStudy file again, or as a **zip with files** (`lib/projectZip.ts`: `zipPlan` = which files, `packZip` makes them): pages as Markdown, PDF or text; PDFs as imported, with
+  markings or with the workspace; notebooks as PDF or pictures; cards as Markdown, Anki or CSV; folders by lecture, kind or as in the Library; an overview page. Markdown links lead to the files in the
+  zip, pictures are in `Pictures/`. Comments a file can't hold (pins, PDFs as imported) lie beside it as "… (comments).md". Pages as PDF only work in the Mac app (`pdf` in `electron/main.ts`:
+  a hidden window prints them).
+- **PDF of a note in the Mac app:** `printNote` (`notes/ShareMenu.tsx`) saves it through the same way; the app allows no second window, so the print window never opened there.
 - Demo mode has five projects (`lib/demoProjects.ts`) and stand-in texts instead of Claude.
 
 ## Small fixes (pictures, line generator, backups, deletions, iOS)

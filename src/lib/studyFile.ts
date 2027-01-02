@@ -18,7 +18,7 @@ import { fileIdsOf } from './files';
 import { validHide } from './hideParts';
 import { uid } from './ids';
 import { asUrl } from './pdfWorkspace';
-import { folderTree, growId } from './projects';
+import { folderTree, growId, inOrder, itemNames, numbers, sessionName } from './projects';
 import { MAKES, TYPES, WHOLES } from './projectTypes';
 import { ensureGroupPath, groupPath } from './supersets';
 
@@ -89,8 +89,18 @@ export function extrasFor(d: Dataset, items: Item[], pick: { deckIds?: string[];
 }
 
 export interface ProjectExportOptions {
-  /** comments, pins and questions saved with Claude */
+  /** your comments and pins */
   comments: boolean;
+  /** questions to Claude and the answers (unset = like `comments`) */
+  asks?: boolean;
+  /** highlights, handwriting and the workspace of PDFs (unset = yes) */
+  marks?: boolean;
+  /** days, exams, goals and the plan (unset = yes) */
+  dates?: boolean;
+  /** your own prompts and what Claude should know (unset = yes) */
+  prompts?: boolean;
+  /** ids of documents, sets and quizzes that stay here, and '#compare' / '#map' */
+  without?: string[];
   /** flashcard sets and quizzes */
   cards: boolean;
   /** what was read, reviewed, ticked and answered */
@@ -111,37 +121,62 @@ export function projectBundle(d: Dataset, projectId: string, o: ProjectExportOpt
   }
   // documents on the workspace of a PDF, or behind its cards
   for (const i of d.items.filter((x) => ids.has(x.id))) for (const x of itemsWith(i, d.items)) ids.add(x.id);
+  // the sets are looked for before something is left out: each one is a choice of its own
+  const found = o.cards ? connectedTo(d, ids) : { decks: [], quizzes: [] };
+  const without = new Set(o.without);
+  for (const x of without) ids.delete(x);
+  const asks = o.asks ?? o.comments;
   const items = d.items.filter((i) => ids.has(i.id)).map((i) => exported(i, ids, o));
 
-  const found = o.cards ? connectedTo(d, ids) : { decks: [], quizzes: [] };
   const inTree = (f: string | null) => o.cards && !!f && tree.has(f);
-  const deckIds = d.decks.filter((k) => found.decks.includes(k) || inTree(k.folderId)).map((k) => k.id);
-  const quizIds = d.quizSets.filter((z) => found.quizzes.includes(z) || inTree(z.folderId)).map((z) => z.id);
+  const deckIds = d.decks.filter((k) => !without.has(k.id) && (found.decks.includes(k) || inTree(k.folderId))).map((k) => k.id);
+  const quizIds = d.quizSets.filter((z) => !without.has(z.id) && (found.quizzes.includes(z) || inTree(z.folderId))).map((z) => z.id);
   const extras = extrasFor(d, items, { folderIds: [...tree], deckIds, quizIds });
   if (!extras.folders.some((f) => f.id === p.folderId)) extras.folders.push({ id: p.folderId, name: p.title.replace(/\//g, '-'), parentId: null, color: p.color, createdAt: p.createdAt });
   const real = new Map(d.cards.map((c) => [c.id, c]));
   extras.cards = extras.cards.map((c) => {
     const was = real.get(c.id)!;
     const out = o.progress ? { ...c, srs: was.srs, ...(was.seenAt ? { seenAt: was.seenAt } : {}) } : (({ keptAt: _k, ...x }) => x)(c);
-    return o.comments ? out : (({ asks: _a, ...x }) => x)(out);
+    return asks ? out : (({ asks: _a, ...x }) => x)(out);
   });
-  if (!o.comments) extras.quizSets = extras.quizSets.map((z) => ({ ...z, questions: z.questions.map(({ asks: _a, ...q }) => q) }));
+  if (!asks) extras.quizSets = extras.quizSets.map((z) => ({ ...z, questions: z.questions.map(({ asks: _a, ...q }) => q) }));
 
   // a text still waiting for Claude is not written on the other side, so it doesn't count as asked for
   const waiting = new Set((d.wishes ?? []).map((w) => w.id));
-  const left = (s: ProjectSession) => s.asked?.filter((m) => !waiting.has(`pj_${s.id}_${m}`) && (o.cards || !['cards', 'vocab', 'quiz', 'practice'].includes(m)));
-  const { courses: _c, finished, lookedBack, paused, ...plain } = p;
+  const left = (s: ProjectSession, docs?: string[]) =>
+    // without its documents, or without the text itself, it can be written there
+    s.itemIds?.length && !docs?.length ? undefined : s.asked?.filter((m) => !waiting.has(`pj_${s.id}_${m}`) && !without.has(`made_pj_${s.id}_${m}`) && (o.cards || !['cards', 'vocab', 'quiz', 'practice'].includes(m)));
+  const dates = o.dates !== false;
+  const { courses: _c, finished, lookedBack, paused, ...all } = p;
+  const plain: Project = { ...all };
+  if (o.prompts === false) for (const k of ['reviewPrompt', 'cardsPrompt', 'quizPrompt', 'prompts', 'about'] as const) delete plain[k];
+  if (!dates) for (const k of ['goals', 'catchUp', 'rules', 'pace', 'restDays'] as const) delete plain[k];
+  const c = without.has('#compare') ? undefined : p.compare;
+  const m = without.has('#map') ? undefined : p.map;
+  const nos = numbers(p, itemNames(d));
   extras.project = {
     ...plain,
+    compare: c && { ...c, rows: c.rows.filter((r) => ids.has(r.itemId)) },
+    map: m && { ...m, from: m.from.filter((x) => ids.has(x)), topics: m.topics.map((t) => ({ ...t, items: t.items.filter((x) => ids.has(x.itemId)) })) },
     ...(o.progress ? { finished, lookedBack, paused } : { paused: finished ? undefined : paused }),
     skip: p.skip?.filter((x) => ids.has(x)),
     oldExams: p.oldExams?.filter((x) => ids.has(x)),
-    sessions: p.sessions.map((s) => {
+    sessions: (dates ? p.sessions : inOrder(p.sessions.filter((x) => x.kind !== 'event'), itemNames(d))).flatMap((s) => {
       const { course: _course, uniTasks: _u, done, ruled, points, tasks, ...rest } = s;
-      return { ...rest, itemIds: s.itemIds?.filter((x) => ids.has(x)), asked: left(s), ...(o.progress ? { done, ruled, points, tasks } : { tasks: tasks?.map(({ done: _d, ...t }) => t) }) };
+      const itemIds = s.itemIds?.filter((x) => ids.has(x));
+      // it was only there for the documents that stay here
+      if (without.size && s.itemIds?.length && !itemIds?.length && !(dates && s.date) && !tasks?.length) return [];
+      const out: ProjectSession = { ...rest, itemIds, asked: left(s, itemIds), ...(o.progress ? { done, ruled, points, tasks } : { tasks: tasks?.map(({ done: _d, ...t }) => t) }) };
+      if (!dates) {
+        // its number came from its day
+        if (!out.title && !s.off) out.title = sessionName(s, nos.get(s.id), p);
+        for (const k of ['date', 'time', 'due', 'ruled'] as const) delete out[k];
+        if (out.tasks) out.tasks = out.tasks.map(({ due: _due, ...t }) => t);
+      }
+      return [out];
     }),
   };
-  extras.exams = (d.exams ?? []).filter((x) => x.projectId === p.id).map(({ eventId: _e, ...x }) => ({ ...x, folderIds: x.folderIds.filter((f) => tree.has(f)), skip: x.skip?.filter((i) => ids.has(i)) }));
+  extras.exams = !dates ? [] : (d.exams ?? []).filter((x) => x.projectId === p.id).map(({ eventId: _e, ...x }) => ({ ...x, folderIds: x.folderIds.filter((f) => tree.has(f)), skip: x.skip?.filter((i) => ids.has(i)) }));
   if (o.progress) {
     const quizzes = new Set(quizIds);
     extras.results = d.quizzes.filter((r) => r.quizId && quizzes.has(r.quizId));
@@ -157,7 +192,15 @@ function exported(item: Item, ids: Set<string>, o: ProjectExportOptions): Item {
   const ticked = i.uniTasks?.find((u) => u.done)?.done;
   if (o.progress && ticked && i.readAt === undefined) i.readAt = ticked;
   if (!o.progress) for (const k of ['readAt', 'reviewedAt', 'leftOff', 'lastOpenedAt', 'page'] as const) delete i[k];
-  if (!o.comments) for (const k of ['comments', 'deletedComments', 'asks'] as const) delete i[k];
+  // a comment may hold a question to Claude
+  const asks = o.asks ?? o.comments;
+  if (!asks) delete i.asks;
+  for (const k of ['comments', 'deletedComments'] as const) {
+    const list = i[k]?.filter((c) => (c.ai ? asks : o.comments));
+    if (list?.length) i[k] = list;
+    else delete i[k];
+  }
+  if (o.marks === false) for (const k of ['marks', 'ink', 'excerpts', 'wsGroups', 'wsLinks', 'wsInk', 'wsDocs'] as const) delete i[k];
   if (i.made) i.made = { ...i.made, from: i.made.from.filter((x) => ids.has(x)) };
   if (i.wsDocs) i.wsDocs = i.wsDocs.filter((x) => ids.has(x));
   if (i.excerpts)

@@ -190,6 +190,39 @@ describe('a whole project', () => {
     expect(out.items.length).toBeGreaterThan(0);
   });
 
+  it('keeps comments and questions to Claude apart', async () => {
+    const d = data();
+    d.items = d.items.map((x) => (x.id === 'OLD-slides' ? { ...x, comments: [...x.comments!, { id: 'c2', quote: 'y', text: 'ANSWER', ai: { q: 'SECRETQ' }, createdAt: 2 }] } : x));
+    const only = async (o: Partial<ProjectExportOptions>) => JSON.stringify(projectBundle(d, 'OLD-p', { ...ALL, ...o }));
+    const noAsks = await only({ asks: false });
+    expect(noAsks).toContain('SECRETCOMMENT');
+    expect(noAsks).not.toMatch(/SECRETQ/);
+    const noComments = await only({ comments: false, asks: true });
+    expect(noComments).not.toContain('SECRETCOMMENT');
+    expect(noComments).toMatch(/SECRETQ[^U]/);
+    expect(noComments).toContain('SECRETQUESTION');
+  });
+
+  it('leaves out single documents, sets and quizzes, and nothing leads to them', async () => {
+    const out = await load({ ...ALL, without: ['OLD-slides', 'OLD-quiz', '#map', 'OLD-exam-doc'] });
+    const [p] = out.projects!;
+    expect(out.items.map((i) => i.title).sort()).toEqual(['Look-up sheet', 'Loose', 'Outline', 'Review', 'Sheet']);
+    expect([out.decks.length, out.quizSets.length, out.quizzes.length, p.map, p.oldExams ?? [], p.compare?.rows ?? []]).toEqual([1, 0, 0, undefined, [], []]);
+    expect(out.decks[0].sourceItemId).toBeUndefined();
+    // the day stays, and the text can be written once there are documents again
+    expect(p.sessions[0]).toMatchObject({ date: '2026-10-01' });
+    expect(p.sessions[0].asked).toBeUndefined();
+  });
+
+  it('leaves out dates, prompts and markings', async () => {
+    const d = data();
+    d.items = d.items.map((x) => (x.id === 'OLD-slides' ? { ...x, marks: [{ id: 'm', page: 1, rects: [], color: 'y', text: 'MARK' } as never], ink: { 1: [] } } : x));
+    const b = projectBundle(d, 'OLD-p', { ...ALL, dates: false, prompts: false, marks: false });
+    expect(JSON.stringify(b)).not.toMatch(/MARK|2026-10-01|2027-02|matrices|"catchUp"|"goals"/);
+    expect(b.extras.exams).toEqual([]);
+    expect(b.extras.project!.sessions.map((x) => x.title)).toEqual(['Lecture 1', 'Sheet 1']);
+  });
+
   it('leaves the data it is taken from as it was', async () => {
     const d = data();
     const before = JSON.stringify(d);

@@ -12,7 +12,7 @@ import { useStore } from '../store';
 import { decksInGroup, pathLabel } from '../lib/supersets';
 import { deckAskCount } from '../lib/asks';
 import { fileUrl } from '../lib/api';
-import { deckCsv, deckMarkdown, fileName } from './Workshop';
+import { deckCsv, deckMarkdown, fileName } from '../lib/deckText';
 import { Icon } from './Icon';
 import { toast } from './Toast';
 
@@ -64,16 +64,21 @@ const ankiName = (d: Dataset, deckId: string) => {
   return [...(path ? path.split(' › ') : []), k.title].map((s) => s.replace(/::/g, ':')).join('::');
 };
 
+/** these sets as one Anki package, with their pictures and sounds */
+export async function ankiBytes(d: Dataset, ids: string[]): Promise<Uint8Array> {
+  const { writeApkg } = await import('../lib/apkg');
+  return writeApkg(
+    ids.map((id) => ({ name: ankiName(d, id), cards: d.cards.filter((c) => c.deckId === id) })),
+    readStored,
+  );
+}
+
 export async function exportSets(d: Dataset, ids: string[], format: Format, opts: { asks?: boolean } = {}) {
   const decks = ids.map((id) => d.decks.find((k) => k.id === id)!).filter(Boolean);
   if (!decks.length) return;
   const base = decks.length === 1 ? fileName(decks[0].title) : `Flashcards ${new Date().toISOString().slice(0, 10)}`;
   if (format === 'apkg') {
-    const { writeApkg } = await import('../lib/apkg');
-    const bytes = await writeApkg(
-      decks.map((k) => ({ name: ankiName(d, k.id), cards: d.cards.filter((c) => c.deckId === k.id) })),
-      readStored,
-    );
+    const bytes = await ankiBytes(d, decks.map((k) => k.id));
     return save(new Blob([bytes as BlobPart], { type: 'application/octet-stream' }), `${base}.apkg`);
   }
   const ext = format === 'md' ? '.cards.md' : '.csv';

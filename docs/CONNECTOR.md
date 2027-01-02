@@ -73,7 +73,7 @@ A ```` ```mermaid ```` fence in a note, page or card is drawn as a diagram; the 
 | `exam_plan` | The exam plan: days left, each lecture's state, today's portion, cards a day. |
 | `exam_set` | Plan an exam (title, date, folders, lectures to leave out, days off) or change one. Deleting is done in the app. |
 | `lecture` | One lecture: documents, cards, quizzes, summary, exercises; `read` marks it (only when the user says so). |
-| `bundle_export` / `bundle_import` | Documents with their linked sets and quizzes, or a whole study project (with or without comments, cards and progress), as one `.mystudy` file on this Mac, and back in with the links. |
+| `bundle_export` / `bundle_import` | Documents with their linked sets and quizzes, or a whole study project as one `.mystudy` file on this Mac, and back in with the links. A project can leave out single documents, sets or parts, comments, questions to Claude, markings, dates, prompts, cards and progress, and can be a zip with PDF, Markdown, Anki or CSV files instead (pages as PDF only in the app). |
 | `backups_list` | Lists the backups on this Mac and connected drives and the automatic daily copies (date, place, pages / sets / cards / files). Read-only: restoring is done in the app (Settings → Backups and Bin → Restore…). |
 
 Library folders are paths everywhere (`Uni / Masters / Algebra`, made if missing by the import tools; a single name finds that folder at any

@@ -15,7 +15,8 @@ import { imageSrc, renderMarkdown } from '../../lib/markdown';
 import { embedsAsLinks } from '../../lib/embed';
 import { videosAsLinks } from '../../lib/video';
 import { htmlWithDataUrls, imageFiles } from '../../lib/clipboard';
-import { canShareFiles, fileBytes, shareBlob } from '../../lib/notebookExport';
+import { canShareFiles, downloadBlob, fileBytes, shareBlob } from '../../lib/notebookExport';
+import { exportName } from '../../lib/nbExport';
 import { openExport } from '../openExport';
 import { Glyph } from './glyphs';
 
@@ -46,11 +47,11 @@ export function noteImageUrls(item: Item): string[] {
   return [...new Set(out.filter(Boolean))];
 }
 
-/** print the note page (its live DOM: text, free images, drawing) — the system dialog offers "Save as PDF" */
-export function printNote(page: HTMLElement | null, title: string, addTitle = false, css = '') {
-  if (!page) return;
-  const w = window.open('', '_blank', 'width=900,height=1100');
-  if (!w) return toast('The print window was blocked');
+/** the Mac app can write a page into a PDF by itself (electron/main.ts) */
+export const shellPdf = (): ((html: string) => Promise<Uint8Array>) | undefined => (window as { mystudyShell?: { pdf?: (html: string) => Promise<Uint8Array> } }).mystudyShell?.pdf;
+
+/** a note page (its live DOM, or one made for printing) as a whole web page of its own */
+export async function printHtml(page: HTMLElement, title: string, addTitle = false, css = ''): Promise<string> {
   const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
     .map((n) => n.outerHTML)
     .join('\n');
@@ -62,10 +63,26 @@ export function printNote(page: HTMLElement | null, title: string, addTitle = fa
   clone.querySelectorAll('[contenteditable]').forEach((n) => n.removeAttribute('contenteditable'));
   // the title row of the editor (lib/titleRow.ts) prints as the title, also when it only shows the ghost title
   clone.querySelectorAll('input.ne-title, .ne-title-row, .rt-code-lang').forEach((n) => n.replaceWith(Object.assign(document.createElement(n.classList.contains('rt-code-lang') ? 'span' : 'h1'), { className: n.classList.contains('rt-code-lang') ? '' : 'ne-print-title', textContent: n.classList.contains('rt-code-lang') ? '' : title })));
-  void inlineDiagrams(clone).then(() => {
-    w.document.write(`<!DOCTYPE html><html data-design="bold" data-theme="daylight" data-dark="false" data-cards="light"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title>${styles}
+  await inlineDiagrams(clone);
+  return `<!DOCTYPE html><html data-design="bold" data-theme="daylight" data-dark="false" data-cards="light"><head><meta charset="utf-8"><base href="${document.baseURI.replace(/"/g, '&quot;')}"><title>${title.replace(/</g, '&lt;')}</title>${styles}
 <style>body{background:#fff;color:#15161c;margin:0;padding:32px}.ne-page{box-shadow:none!important;background:none!important;margin:0 auto}.nf-bar,.nf-size{display:none}.ne-print-title{font-size:30px;margin:0 0 12px}@media print{body{padding:0}}${css}</style></head>
-<body>${clone.outerHTML}</body></html>`);
+<body>${clone.outerHTML}</body></html>`;
+}
+
+/** print the note page; the system dialog offers "Save as PDF" */
+export function printNote(page: HTMLElement | null, title: string, addTitle = false, css = '') {
+  if (!page) return;
+  const pdf = shellPdf();
+  // the Mac app opens no second window: it saves the PDF right away
+  if (pdf)
+    return void printHtml(page, title, addTitle, css)
+      .then(pdf)
+      .then((b) => downloadBlob(new Blob([b as BlobPart], { type: 'application/pdf' }), `${exportName(title)}.pdf`))
+      .catch((e) => toast(`Couldn’t make the PDF: ${(e as Error).message}`));
+  const w = window.open('', '_blank', 'width=900,height=1100');
+  if (!w) return toast('The print window was blocked');
+  void printHtml(page, title, addTitle, css).then((html) => {
+    w.document.write(html);
     w.document.close();
     w.focus();
     window.setTimeout(() => w.print(), 400);

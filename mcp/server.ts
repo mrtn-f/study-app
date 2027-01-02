@@ -12,7 +12,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { readData, update } from '../server/store';
 import { listBackups } from '../server/backup';
-import type { Dataset, Item, MadeKind, ProjectMake, ProjectNeed, ProjectType, ProjectWhole } from '../src/types';
+import type { Dataset, Deck, Item, MadeKind, ProjectMake, ProjectNeed, ProjectType, ProjectWhole } from '../src/types';
 import { cardFace, parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
 import { askLine } from '../src/lib/asks';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
@@ -58,7 +58,9 @@ import { FILES_DIR } from '../server/paths';
 import { examSet, examText, lectureText } from './study';
 import { projectLecture, projectSet, projectText } from './projects';
 import { TYPES, WHOLES } from '../src/lib/projectTypes';
-import { projectBundle } from '../src/lib/studyFile';
+import { projectBundle, type ProjectExportOptions } from '../src/lib/studyFile';
+import { exportParts, packZip, ZIP_DEFAULTS, zipPlan } from '../src/lib/projectZip';
+import { pdfWithComments } from '../src/lib/pdfComments';
 import { MAKES } from '../src/lib/projects';
 import { habitLinks, ruleText } from '../src/lib/habit';
 import { sortPinned } from '../src/lib/notes';
@@ -306,7 +308,8 @@ project_plan shows what is there, project_set write_over_all has the Mac app wri
 needed to be allowed into the exam. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan).
 project_plan shows the projects, today, the week and what is due; project_set makes, changes or finishes one; project_lecture adds or
 moves documents (their cards, quizzes and texts come along), adds parts and themes, enters points, sets tasks, ticks a part or asks for
-one text again. bundle_export with a project saves all of it as one file.
+one text again. bundle_export with a project saves all of it as one file, or
+as a zip with normal files (format "zip"); leave_out and its switches choose what goes along.
 Exam plan (Home, New → Exam plan): an exam has a day (taken from MyCalendar, or typed), the Library folders it covers and
 days off; the app works out a portion for every day (due and new cards, the quiz of the weakest read lecture, the next
 lecture to read) and spreads what was missed. exam_plan reads it, exam_set makes or changes one. Documents with the same
@@ -729,6 +732,18 @@ server.registerTool(
   },
 );
 
+/** one set as an Anki package, with its pictures */
+async function ankiPackage(d: Dataset, k: Deck): Promise<Uint8Array> {
+  const name = [...(pathLabel(d, k.groupId) ? pathLabel(d, k.groupId).split(' › ') : []), k.title].map((x) => x.replace(/::/g, ':')).join('::');
+  const read = async (id: string) => {
+    if (!(await fetchCloudFile(id)) && !existsSync(join(FILES_DIR, id))) return null;
+    const data = new Uint8Array(readFileSync(join(FILES_DIR, id)));
+    const ext = data[0] === 0x89 ? 'png' : data[0] === 0xff ? 'jpg' : data[0] === 0x47 ? 'gif' : data[0] === 0x52 ? 'webp' : 'png';
+    return { data, ext };
+  };
+  return writeAnkiPackage([{ name, cards: d.cards.filter((c) => c.deckId === k.id) }], await writeDeps(read));
+}
+
 server.registerTool(
   'flashcards_export_set',
   {
@@ -746,14 +761,7 @@ server.registerTool(
     const k = findDeck(d, a.set);
     if (!k) return text(`No set called "${a.set}".`);
     if (a.format === 'apkg') {
-      const name = [...(pathLabel(d, k.groupId) ? pathLabel(d, k.groupId).split(' › ') : []), k.title].map((x) => x.replace(/::/g, ':')).join('::');
-      const read = async (id: string) => {
-        if (!(await fetchCloudFile(id)) && !existsSync(join(FILES_DIR, id))) return null;
-        const data = new Uint8Array(readFileSync(join(FILES_DIR, id)));
-        const ext = data[0] === 0x89 ? 'png' : data[0] === 0xff ? 'jpg' : data[0] === 0x47 ? 'gif' : data[0] === 0x52 ? 'webp' : 'png';
-        return { data, ext };
-      };
-      const bytes = await writeAnkiPackage([{ name, cards: d.cards.filter((c) => c.deckId === k.id) }], await writeDeps(read));
+      const bytes = await ankiPackage(d, k);
       const dir = (a.to?.trim() || join(homedir(), 'Downloads')).replace(/^~(?=$|\/)/, homedir());
       mkdirSync(dir, { recursive: true });
       let file = join(dir, `${exportName(k.title)}.apkg`);
@@ -1484,7 +1492,17 @@ server.registerTool(
     inputSchema: {
       documents: z.array(z.string()).optional().describe('Titles or ids of Library documents'),
       project: z.string().optional().describe('Instead of documents: a whole study project with its dates, files and texts'),
-      comments: z.boolean().optional().describe('With project: comments and marks too; default true'),
+      format: z.enum(['mystudy', 'zip']).optional().describe('With project: "mystudy" (default) can be imported again; "zip" holds normal files (PDF, Markdown, Anki …) that open anywhere'),
+      leave_out: z.array(z.string()).optional().describe('With project: titles or ids of documents, sets and quizzes that stay out; also "Comparison" and "Topic map", or a whole part like "Lecture 3"'),
+      comments: z.boolean().optional().describe('With project: comments too; default true'),
+      questions: z.boolean().optional().describe('With project: questions to Claude and their answers; default like comments'),
+      markings: z.boolean().optional().describe('With project: highlights, handwriting and the workspace of PDFs; default true'),
+      dates: z.boolean().optional().describe('With project: days, exams, goals and the plan; default true'),
+      prompts: z.boolean().optional().describe('With project, format mystudy: the user\'s own prompts and what they told Claude about it; default true'),
+      notes_as: z.enum(['md', 'txt']).optional().describe('zip: pages and texts as Markdown (default) or plain text; as PDF only in the app'),
+      pdfs_as: z.enum(['original', 'notes', 'workspace']).optional().describe('zip: as imported, with highlights, handwriting and comments (default), or with the workspace beside the pages'),
+      cards_as: z.enum(['md', 'apkg', 'csv']).optional().describe('zip: flashcards as Markdown (default), Anki packages or CSV'),
+      folders_by: z.enum(['parts', 'kinds', 'library']).optional().describe('zip: a folder for each lecture (default), for each kind of file, or as in the Library'),
       progress: z.boolean().optional().describe('With project: what is done and how well the cards are known; default false'),
       flashcards: z.boolean().optional().describe('Include the linked flashcard sets; default true (with project: sets and quizzes)'),
       quizzes: z.boolean().optional().describe('Include the linked quizzes; default true'),
@@ -1497,7 +1515,30 @@ server.registerTool(
       const ref = a.project.trim().toLowerCase();
       const hits = (d.projects ?? []).filter((p) => p.id === a.project || p.title.toLowerCase() === ref);
       if (hits.length !== 1) return text(`Nothing exported. ${hits.length ? 'Several projects have this name, pass the id' : 'No such project'}: ${(hits.length ? hits : d.projects ?? []).map((p) => `${p.title} (${p.id})`).join(', ') || 'there are none'}.`);
-      const b = projectBundle(d, hits[0].id, { comments: a.comments ?? true, cards: a.flashcards ?? true, progress: a.progress ?? false });
+      const parts = exportParts(d, hits[0].id);
+      const without: string[] = [];
+      const unknown: string[] = [];
+      for (const r of a.leave_out ?? []) {
+        const t = r.trim().toLowerCase();
+        const ids = [...parts.filter((g) => g.title.toLowerCase() === t).flatMap((g) => g.rows), ...parts.flatMap((g) => g.rows).filter((x) => x.id === r.trim() || x.title.toLowerCase() === t || x.title.toLowerCase().replace(/\.pdf$/, '') === t)].map((x) => x.id);
+        if (ids.length) without.push(...ids);
+        else unknown.push(r);
+      }
+      if (unknown.length) return text(`Nothing exported. Not in this project: ${unknown.join(', ')}. It has: ${parts.map((g) => `${g.title} (${g.rows.map((x) => x.title).join(', ')})`).join('; ')}.`);
+      const o: ProjectExportOptions = { comments: a.comments ?? true, asks: a.questions, marks: a.markings, dates: a.dates, prompts: a.prompts, cards: a.flashcards ?? true, progress: a.progress ?? false, without };
+      if (a.format === 'zip') {
+        const sources = { file: storedFile };
+        const files = zipPlan(d, hits[0].id, o, { ...ZIP_DEFAULTS, notes: a.notes_as ?? 'md', pdfs: a.pdfs_as ?? 'notes', cards: a.cards_as ?? 'md', folders: a.folders_by ?? 'parts' });
+        const { bytes, problems } = await packZip(files, {
+          file: storedFile,
+          notes: async (i) => pdfWithComments((await storedFile(i.fileId!))!, i.comments ?? [], { marks: i.marks, ink: i.ink }),
+          workspace: async (i) => (await pdfWithWorkspace({ home: i, others: [], title: (id) => d.items.find((x) => x.id === id)?.title }, sources, { layout: 'beside', lines: true, annotations: true })).bytes,
+          notebook: async (i) => (await notebookPdf(i.sheets ?? [], sources, { title: i.title })).bytes,
+          apkg: async (id) => ankiPackage(d, d.decks.find((k) => k.id === id)!),
+        });
+        return text(`Saved ${saveExport(a.to, exportName(hits[0].title), '.zip', bytes)}: the project “${hits[0].title}” as ${files.length} files.${left([...new Set(problems)])}`);
+      }
+      const b = projectBundle(d, hits[0].id, o);
       const { bytes, problems } = await packStudyFile(b.items, storedFile, b.extras);
       return text(`Saved ${saveExport(a.to, exportName(hits[0].title), STUDY_EXT, bytes)}: the project “${hits[0].title}” with ${b.items.length} documents, ${b.extras.decks?.length ?? 0} sets and ${b.extras.quizSets?.length ?? 0} quizzes.${left([...new Set(problems)])}`);
     }
