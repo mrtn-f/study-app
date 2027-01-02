@@ -503,11 +503,11 @@ function CardLookRows() {
             { v: 'off', label: 'Off' },
           ]))}
           {line('Cursor speed', `${speed} letters a second`, <input className="set-range" type="range" min={15} max={180} step={5} value={speed} onChange={(e) => setUi('cards.hlSpeed', e.target.value)} aria-label="Cursor speed" />)}
-          <div className="so-row so-wide">
-            <HighlightPreview key={`${stretch}-${speed}`} />
-          </div>
         </>
       )}
+      <div className="so-row so-wide">
+        <HighlightPreview key={`${style}-${stretch}-${speed}`} />
+      </div>
       {line('Audio', audioModeText(audioMode(ui)), <AudioModePick />)}
       {line('Sounds of older Anki imports', AUDIO_RESTORE_TEXT, <AudioRestoreButton />)}
     </>
@@ -641,65 +641,17 @@ export function AudioSettings() {
   );
 }
 
-/* ------------------------------------------------------------------ highlights (moved here from Settings) */
-
-/** how ==highlights== appear on cards (components/HighlightSweep.tsx) */
-export function HighlightSettings() {
-  const { ui, setUi } = useUi();
-  const { style, stretch, speed } = useHighlightPrefs();
-  return (
-    <>
-      <div className="set-row">
-        <div>
-          <b>Highlights</b>
-          <p className="muted">
-            {style === 'marker'
-              ? 'Marker: highlights are drawn in like a marker the first time you see a card.'
-              : 'Reveal: highlights start hidden; an invisible cursor reads through the card and colours each highlighted word with a shimmer.'}
-          </p>
-        </div>
-        <div className="seg-pick" role="radiogroup" aria-label="Highlight style">
-          {(['marker', 'reveal'] as const).map((s) => (
-            <button key={s} role="radio" aria-checked={style === s} className={style === s ? 'on' : ''} onClick={() => setUi('cards.hlStyle', s)}>
-              {s === 'marker' ? 'Marker' : 'Reveal'}
-            </button>
-          ))}
-        </div>
-      </div>
-      {style === 'reveal' && (
-        <>
-          <div className="set-row">
-            <div>
-              <b>Stretch letters</b>
-              <p className="muted">The letter under the cursor is pulled up and squeezed a little, then springs back.</p>
-            </div>
-            <button role="switch" aria-checked={stretch} aria-label="Stretch letters" className={`switch ${stretch ? 'on' : ''}`} onClick={() => setUi('cards.hlStretch', stretch ? '0' : '1')} />
-          </div>
-          <div className="set-row">
-            <div>
-              <b>Cursor speed</b>
-              <p className="muted">{speed} letters per second{ui['cards.hlSpeed'] ? '' : ' (default)'}.</p>
-            </div>
-            <input className="set-range" type="range" min={15} max={180} step={5} value={speed} onChange={(e) => setUi('cards.hlSpeed', e.target.value)} aria-label="Cursor speed" />
-          </div>
-          <div className="set-row col">
-            <HighlightPreview key={`${stretch}-${speed}`} />
-          </div>
-        </>
-      )}
-    </>
-  );
-}
-
+/** one made-up card with the chosen highlight style; "Play again" starts it over */
 function HighlightPreview() {
   const [n, setN] = useState(0);
   const card = useMemo(
-    () => ({ id: `preview-${n}`, deckId: '', type: 'basic' as const, front: 'The enzyme =={green}RuBisCO== fixes ==carbon dioxide== in the ==Calvin cycle==.', srs: { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0 }, createdAt: 0 }),
+    () => ({ id: `preview-${n}`, deckId: '', type: 'basic' as const, front: 'The enzyme =={green}RuBisCO== fixes ==carbon dioxide== in the ==Calvin cycle==.', back: 'It adds it to ==RuBP==, a sugar with =={blue}five carbons==.', srs: { due: 0, interval: 0, ease: 2.5, reps: 0, lapses: 0 }, createdAt: 0 }),
     [n],
   );
   return (
     <div className="hl-preview">
-      <CardView card={card} />
+      {/* a new card each time: the same text alone would stay as it was lit */}
+      <CardView key={n} card={card} animate />
       <button className="btn ghost small" onClick={() => setN(n + 1)}>
         Play again
       </button>

@@ -355,7 +355,7 @@
 .hl-reveal mark.hl-pink { --ink: var(--ink-pink); }
 .hl-reveal mark.hl-orange { --ink: var(--ink-orange); }
 .hl-reveal mark.hl-purple { --ink: var(--ink-purple); }
-.hl-reveal .hw { white-space: nowrap; }
+.hl-reveal .hl-w { white-space: nowrap; }
 .hl-reveal .hc { transition: color 0.35s ease-out; }
 .hl-reveal .hc.lit { color: var(--ink); animation: hcLit 0.7s ease-out; }
 .hl-reveal .hc.lit.done { animation: none; }
