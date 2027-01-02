@@ -916,7 +916,7 @@ NoteView / PdfView / NoteEditor (Notes page only). The selection menus (RichEdit
 `[data-ask-item]` root around the selection. `AskHost` (in App) is the prompt: question + checkbox (default off) that adds
 the card's lecture (`source.itemId` / the set's `sourceItemId`; a quiz's documents) or the selection's whole document;
 a document ask always sends the document (`readDocs` from quizJobs: note Markdown / PDF text). Then the answer bubble:
-changing words + bouncing dots (`Waiting`), the answer typed in (`Typed`, half-open Markdown closed by `partial`) while
+changing words + bouncing dots (`Waiting`; the question stays in the field, read-only; a failure says why in plain words, `reachTrouble`, with "Try again"), the answer typed in (`Typed`, half-open Markdown closed by `partial`) while
 the bubble's height follows (`Bubble`). The bookmark top right saves (`saveAsk`) as is or as Claude's shorter version
 (`POST /api/claude/ask/summary` → JSON, `parseSummary`). Saved: `Card.asks`, `QuizQuestion.asks`, `Item.asks`
 (`AskNote`: q, a, at, quote?, page?, short?). Shown by `AskAround` (boxes left / right of the card, below it when the stage
