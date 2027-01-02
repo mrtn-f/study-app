@@ -7,7 +7,7 @@ import { useStore, useUi } from '../store';
 import { useWorkspace } from '../workspace';
 import { useNav } from '../nav';
 import { showFolder } from '../lib/explorer';
-import { projectOfItem } from '../lib/projects';
+import { growId, projectOfItem } from '../lib/projects';
 import { Icon } from './Icon';
 
 export function DocPlace({ item }: { item: Item }) {
@@ -21,6 +21,11 @@ export function DocPlace({ item }: { item: Item }) {
       {p && (
         <button className="chip" title={`Go to the project ${p.title}`} onClick={() => nav.openStudy('project', p.id)}>
           <Icon name="layers" size={13} /> {p.title}
+        </button>
+      )}
+      {p && item.id === growId(p, 'sheet') && (
+        <button className="chip" title="The goals as a tree beside this text" onClick={() => nav.openStudy('project', `${p.id}#sheet`)}>
+          <Icon name="outline" size={13} /> Show the tree
         </button>
       )}
       {decks.map((d) => (

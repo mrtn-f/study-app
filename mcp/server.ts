@@ -306,8 +306,11 @@ what the project asks for (make); each text follows the project's own prompt (pr
 has slides as pictures, diagrams and highlights (yellow = key statement, green = goal of a section, pink = typical trap; the first line
 explains them). Don't write those yourself while project_plan says they are waiting. What a part needs to be done is set per project or
 part (read, review, cards, quiz, exercise). Over the whole project there is a comparison table, a topic map, practice exams against the
-clock (old exams are their models), a look-up sheet, a glossary, open questions, an outline, speaker notes and likely questions:
-project_plan shows what is there, project_set write_over_all has the Mac app write one. Exercise sheets can have points, with the percent
+clock (old exams are their models), a project overview (sheet: a tree of goals, the questions to check and the
+formulas at their ends, as the headings of one note; the app draws the tree beside it), a glossary, open questions, an outline, speaker notes and likely questions:
+project_plan shows what is there, project_set write_over_all has the Mac app write one. When you change or write a project overview yourself, keep its form:
+"## " goals in the words of a task, below them questions ending with "?" in the order one checks them, below those their answers ("Yes: …"), at the ends steps + final formula + link
+to the page; first a section on what the subject is about, last one on what each lecture is for. Exercise sheets can have points, with the percent
 needed to be allowed into the exam. Project templates (Templates on the Projects page) keep a setup without documents and dates; project_set template makes a new project from one. When the user wants files named or sorted: read only the beginning of each and more only
 where that doesn't say what it is (notes_read for notes; the text of a PDF isn't read here, the app does that), rename with library_organize ("Lecture 4 Eigenvalues.pdf"), then match names and appointments and move
 them with project_lecture; what belongs to no appointment stays unsorted. A document that only lands in a project's folder is "Not sorted" and nothing is written about it until the user sorts it in the app or you move it with project_lecture (only when asked to). The app does the same under Manage project → Names → AI names and Sort by name → AI sort.
@@ -1426,7 +1429,7 @@ server.registerTool(
       school: z.boolean().optional().describe('A course at school: lessons, homework, tests'),
       naming: z.enum(['both', 'number', 'topic', 'plain']).optional().describe('How its lectures are called: both = "Lecture 4: Trees" (default), number = "Lecture 4" with the topic below, topic = "Trees" with the number below, plain = only the number'),
       needs: z.array(needKinds).optional().describe('What a part needs to be done'),
-      keep: z.array(z.enum(['sheet', 'glossary'])).optional().describe('Look-up sheet / glossary that grow with every part; [] = none'),
+      keep: z.array(z.enum(['sheet', 'glossary'])).optional().describe('Project overview (sheet) / glossary that grow with every part; [] = none'),
       themes: z.array(z.string()).optional().describe('Research, talk: the themes papers are listed under, in order'),
       goals: z.array(z.object({ title: z.string(), date: z.string().describe('YYYY-MM-DD') })).optional().describe('Deadlines that are no exams; the whole list'),
       admission: z.number().optional().describe('Percent of the exercise points needed to be allowed into the exam; 0 = none'),

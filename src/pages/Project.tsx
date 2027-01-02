@@ -28,6 +28,7 @@ import { currentSession, PROJECT_VIEW } from '../lib/projectList';
 import { projectPlan } from '../lib/projectPlan';
 import { askForAll, needsOf, onDay, patchProject, patchSession, projectOf, projectState, sessionNames, setSessionDone, standing, stopWriting, tryAgain, unasked, unsorted, weekdayName, dayName, type SessionState } from '../lib/projects';
 import { daysUntil } from '../lib/examPlan';
+import { OverviewPage } from '../components/ProjectOverview';
 import { wholeDocs } from '../lib/projectAcross';
 import { typeOf, wordsOf } from '../lib/projectTypes';
 import { closeLookBack, lookBack, neededPercent, points, reopenProject } from '../lib/projectWeek';
@@ -57,6 +58,7 @@ export function ProjectPage() {
         </div>
       </div>
     );
+  if (sub === 'sheet') return <OverviewPage key={p.id + sub} p={p} />;
   return sub === 'compare' || sub === 'map' ? <WholePage key={p.id + sub} p={p} what={sub} /> : <View key={p.id} p={p} />;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Item, type Project } from '../src/types';
-import { acrossPrompt, askWhole, compareNote, compareTable, DEFAULT_COLS, growGlossary, growSheet, layoutMap, MAP_H, MAP_W, mapNote, newFor, readCompare, readMap } from '../src/lib/projectAcross';
+import { acrossPrompt, askWhole, compareNote, compareTable, DEFAULT_COLS, growGlossary, oldSheet, layoutMap, MAP_H, MAP_W, mapNote, newFor, readCompare, readMap } from '../src/lib/projectAcross';
 import { inlineText } from '../src/lib/modelText';
 import { writePrompt } from '../src/lib/claudeWrite';
 import { quizPrompt } from '../src/lib/claudePrompts';
@@ -82,10 +82,10 @@ describe('what grows', () => {
     expect(growGlossary(one, '- **mean**: again\n- **Norm**: length\njunk')).toBe('- **Mean**: middle\n- **Norm**: length\n- **Variance**: spread [[id:a|p. 1]]\n');
     expect(growGlossary('My words first\n\n- **B**: b', '- **A**: a')).toBe('My words first\n\n- **A**: a\n- **B**: b\n');
   });
-  it('a sheet has a part for each lecture, written over when it is asked for again', () => {
-    const two = growSheet(growSheet('', '- a = b', 'Lecture 1'), '- c', 'Lecture 2');
-    expect(two).toBe('## Lecture 1\n- a = b\n\n## Lecture 2\n- c\n');
-    expect(growSheet(two, '# x\n- new', 'Lecture 1')).toBe('## Lecture 1\n- new\n\n## Lecture 2\n- c\n');
+  it('knows a look-up sheet from before by its parts named like lectures', () => {
+    const q: Project = { ...p, type: 'course', sessions: [{ id: 's1', kind: 'lecture', title: 'Graphs', itemIds: ['a'] }] };
+    expect(oldSheet({ ...d, projects: [q] }, q, '## Everything\n- a = b')).toBe(true);
+    expect(oldSheet({ ...d, projects: [q] }, q, '## Do all agree?\nText')).toBe(false);
   });
 });
 

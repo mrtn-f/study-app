@@ -733,7 +733,7 @@ export interface Project {
   make: ProjectMake[];
   /** written by itself as soon as a lecture has its documents */
   auto: boolean;
-  /** look-up sheet and glossary that grow with every lecture */
+  /** project overview ('sheet') and glossary that grow with every lecture */
   keep?: ('sheet' | 'glossary')[];
   /** how the lecture reviews are written ('' or unset = DEFAULT_REVIEW_PROMPT) */
   reviewPrompt?: string;
@@ -940,8 +940,10 @@ export interface ClaudeWish {
   cards?: { title: string; itemIds: string[]; extra: string; group: string; style?: string };
   /** a summary, exercises or a lecture review to write (Item.made) */
   write?: { kind: MadeKind; itemIds: string[]; title: string; language: string; extra: string; count?: number; replace?: string;
-    /** only what these documents add, put into `replace` (look-up sheet, glossary) */
+    /** only what these documents add, put into `replace` (project overview, glossary) */
     grow?: boolean;
+    /** project overview: written from scratch, also when there is one */
+    anew?: boolean;
   };
   /** a question about the whole library: `LibraryAsk.id` takes the answer */
   library?: { question: string; saveAs: string; history?: { q: string; a: string }[] };

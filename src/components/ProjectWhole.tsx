@@ -1,14 +1,14 @@
 /*
  * What Claude writes over a whole study project (lib/projectAcross.ts): the card that lists it on the project's page, the
  * window that asks for it (which documents, columns, minutes), and the two that are pages of their own, the comparison and
- * the topic map (nav.studyId = `<project>#compare` / `#map`).
+ * the topic map (nav.studyId = `<project>#compare` / `#map`; the project overview `#sheet`: ProjectOverview.tsx).
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Project, ProjectCompare, ProjectWhole } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { uid } from '../lib/ids';
-import { askWhole, compareNote, compareTable, DEFAULT_COLS, layoutMap, mapNote, MAP_H, MAP_W, newFor, wholeDocs, wholeNote, wholeWish } from '../lib/projectAcross';
+import { askWhole, compareNote, compareTable, DEFAULT_COLS, docsFor, layoutMap, mapNote, MAP_H, MAP_W, newFor, wholeDocs, wholeNote, wholeWish } from '../lib/projectAcross';
 import { attemptPercent } from '../lib/mockExam';
 import { WHOLE } from '../lib/projectBus';
 import { bringFiles } from '../lib/projectFiles';
@@ -63,7 +63,7 @@ export function AcrossCard({ p }: { p: Project }) {
         const note = wholeNote(data, p, w);
         const more = w === 'compare' || w === 'map' ? newFor(data, p, w).length : 0;
         const made = w === 'compare' ? p.compare && `${plural(p.compare.rows.length, 'document')}${more ? `, ${more} new` : ''}` : w === 'map' ? p.map && `${plural(p.map.topics.length, 'topic')}${more ? `, ${more} new` : ''}` : note && (p.keep?.includes(w as 'sheet') ? 'Grows by itself' : 'Written');
-        const open = () => (w === 'compare' || w === 'map' ? nav.openStudy('project', `${p.id}#${w}`) : note && nav.openItem(note.id));
+        const open = () => (w === 'compare' || w === 'map' || w === 'sheet' ? nav.openStudy('project', `${p.id}#${w}`) : note && nav.openItem(note.id));
         const name = makeName(t, w);
         const line = wish?.error ? (
           <div key={w} className="pw-line">
@@ -121,7 +121,7 @@ export function AcrossCard({ p }: { p: Project }) {
 export function AskWindow({ p, what, onClose }: { p: Project; what: ProjectWhole; onClose: () => void }) {
   const { data, update } = useStore();
   const t = typeOf(p);
-  const all = useMemo(() => wholeDocs(data, p), [data, p]);
+  const all = useMemo(() => docsFor(data, p, what), [data, p, what]);
   const places = useMemo(() => buckets(data, p), [data, p]);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [cols, setCols] = useState<ProjectCompare['cols']>(p.compare?.cols ?? DEFAULT_COLS);
