@@ -30,6 +30,7 @@ import { autocorrectOn, correctionFor } from '../lib/autocorrect';
 import { COMMIT, useUi } from '../store';
 import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
+import { markLines, overLines } from '../lib/markLines';
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
 import { embedHtml, embedMd, embedOfElement, type Embed } from '../lib/embed';
@@ -593,6 +594,14 @@ export function RichEditor({
   const wrapInline = (tag: 'code' | 'mark', cls = '') => {
     const s = window.getSelection();
     if (!s?.rangeCount) return;
+    // over several lines: each one gets its own highlight
+    const root = ref.current;
+    if (tag === 'mark' && root && !s.isCollapsed && overLines(root, s.getRangeAt(0))) {
+      if (!clampOutOfTitle()) return;
+      hist.current?.cut();
+      markLines(root, s.getRangeAt(0), cls);
+      return after();
+    }
     const inside = markAt(s, tag);
     if (inside) {
       if (tag === 'mark' && cls && !inside.classList.contains(cls)) {
