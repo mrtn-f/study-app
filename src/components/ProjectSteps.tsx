@@ -39,8 +39,8 @@ export function useOpenStep(back: { page: StudyPage; id: string }) {
   const nav = useNav();
   const start = useStartSession();
   return (x: Step) => {
-    // a lecture that is still to come: its files come first
-    if ((x.kind === 'cards' || x.kind === 'quiz') && !x.itemId) return openProjectFiles(x.projectId, x.s.id);
+    // not made yet: on the lecture's page it can be, and without files those come first
+    if (x.missing) return x.itemId ? nav.openStudy('lecture', x.itemId) : openProjectFiles(x.projectId, x.s.id);
     if (x.kind === 'cards') return start({ kind: 'review', deckId: lectureScope(x.itemId!), back });
     if (x.kind === 'quiz') return start({ kind: 'quiz', deckId: `qz:${x.quiz!.id}`, back });
     if (x.textId) return nav.openItem(x.textId);
@@ -57,7 +57,7 @@ const ICON = { text: 'circle', upload: 'upload', cards: 'cards', quiz: 'quiz', r
 export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; open: (x: Step) => void; today?: string }) {
   const { update } = useStore();
   const done = x.done !== undefined;
-  const byHand = x.kind === 'read' || x.kind === 'text' || x.kind === 'exercise' || x.kind === 'task';
+  const byHand = x.kind === 'read' || (x.kind === 'text' && !x.missing) || x.kind === 'exercise' || x.kind === 'task';
   const due = done ? '' : x.due ? `due ${whenDue(x.due, today)}` : x.late ? `overdue ${whenDue(x.late, today)}` : '';
   return (
     <div className={`pj-step ${done ? 'done' : ''}`}>
@@ -72,7 +72,7 @@ export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; ope
       )}
       <button className="pj-go" onClick={() => open(x)}>
         <b>{x.title}</b>
-        <span>{[sub, due].filter(Boolean).join(', ')}</span>
+        <span>{[sub, !done && x.missing && 'not made yet', due].filter(Boolean).join(', ')}</span>
       </button>
       {!done && x.minutes > 0 && <span className="pj-min">{x.minutes} min</span>}
     </div>
@@ -100,7 +100,7 @@ export function PlanCard({ project, now, preview, bare, columns, rows }: { proje
   const min = t.minutes + (cards ? reviewMinutes(cards) : 0);
   const review = () => start({ kind: 'review', deckId: DUE_SCOPE, back });
   const names = new Map(data.projects?.map((p) => [p.id, p.title]));
-  const first = left.find((x) => x.kind !== 'upload') ?? left[0];
+  const first = left.find((x) => x.kind !== 'upload' && !x.missing) ?? left[0];
   const go = cards ? review : first && (() => open(first));
   const of = (x: Step) => (project ? '' : names.get(x.projectId));
   return (

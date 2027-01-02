@@ -6,6 +6,7 @@
 import type { CatchUpPlan, Dataset, Project } from '../types';
 import { todayKey } from './ids';
 import { dayName, goalOf, isBehind, patchProject, plusDays, projectOf, sessionStates, type SessionState } from './projects';
+import { cardsGroup } from './projectCards';
 import { DAILY, projectPlan } from './projectPlan';
 import { lastAttempt } from './quizzes';
 import { typeOf } from './projectTypes';
@@ -72,8 +73,7 @@ export const closeLookBack = (d: Dataset, id: string, take?: CatchUpPlan, now = 
 
 /** how many of its cards still come up on a day */
 export const KEPT_CARDS = 5;
-const groupName = (p: Project) => p.title.replace(/[/›>]/g, ' ');
-const groupOf = (d: Dataset, p: Project) => d.deckGroups.find((g) => !g.parentId && g.title === groupName(p));
+const groupOf = cardsGroup;
 /** put away: no plan, nothing is written any more. Its cards come up a few a day, so they aren't forgotten */
 export function finishProject(d: Dataset, id: string, now = Date.now()): Dataset {
   const p = projectOf(d, id);

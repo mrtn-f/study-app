@@ -26,6 +26,23 @@ export function confirmDefault(ui: Record<string, string>, hasData: boolean): Re
 /** Settings → Comments: the history lists deleted comments with a restore button ('0' = not; they are kept either way) */
 export const DELETED_KEY = 'comments.showDeleted';
 export const showDeleted = (ui: Record<string, string>) => ui[DELETED_KEY] !== '0';
+/** Settings → Comments: what hidden comments leave behind: '' small boxes at the edge, 'marks' a number beside their line, 'none' nothing */
+export const HIDDEN_KEY = 'comments.hiddenLook';
+export type HiddenLook = '' | 'marks' | 'none';
+export const HIDDEN_LOOKS: [HiddenLook, string][] = [['', 'Small boxes'], ['marks', 'Numbers'], ['none', 'Nothing']];
+export const hiddenLook = (ui: Record<string, string>): HiddenLook => (ui[HIDDEN_KEY] === 'marks' || ui[HIDDEN_KEY] === 'none' ? ui[HIDDEN_KEY] : '');
+/** comments on (nearly) the same line share one mark; `y` = how far down it is. Comments whose words are gone come last */
+export function markGroups(list: { id: string; y: number | null }[], near = 24): { y: number; ids: string[] }[] {
+  const out: { y: number; ids: string[] }[] = [];
+  for (const c of list.filter((x) => x.y !== null).sort((a, b) => a.y! - b.y!)) {
+    const last = out[out.length - 1];
+    if (last && c.y! - last.y < near) last.ids.push(c.id);
+    else out.push({ y: c.y!, ids: [c.id] });
+  }
+  const lost = list.filter((x) => x.y === null).map((x) => x.id);
+  if (lost.length) out.push({ y: (out[out.length - 1]?.y ?? 0) + 40, ids: lost });
+  return out;
+}
 export const shown = (ui: Record<string, string>) => ui[SHOW_KEY] !== '0';
 const PREFIX = 32;
 

@@ -2,17 +2,19 @@
  * Documents shown inside the text of a note or page (lib/embed.ts). Like the players of videos they stand in a layer over
  * the blocks, not in the editor's DOM (= the saved text): typing, undo and saving never touch them. Each is matched to
  * its block by target + order. An embedded note shows what it embeds itself as plain cards, so nothing can show itself
- * forever. `EmbedPop` is the small window that picks the document.
+ * forever. A PDF, notebook or picture is just its page, like a picture in the text with its name below; the buttons show
+ * while it is pointed at and scrolling turns the pages (`Bare`). A note keeps a frame with its title. `EmbedPop` is the small window that picks the document.
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { importLibraryFiles } from '../lib/actions';
-import { clampH, EMBED_H, embedName, embedOfElement, sectionOf, type Embed } from '../lib/embed';
+import { clampH, EMBED_H, EMBED_PAGE, embedName, embedOfElement, sectionOf, type Embed } from '../lib/embed';
 import { linkHits, resolveWiki, type LinkPlace } from '../lib/links';
 import { loadPdf } from '../lib/notebook';
 import { pickFiles } from '../lib/pickFiles';
 import { useOpenDoc } from './DocLinks';
 import { useStore } from '../store';
-import type { Item, PageRect } from '../types';
+import type { Dataset, Item, PageRect } from '../types';
+import { inLibrary, inPages } from '../lib/spaces';
 import { Md } from './CardView';
 import { InkPaths } from './InkSurface';
 import { Icon, itemIcon } from './Icon';
@@ -163,6 +165,42 @@ function Shown({ e, item, anchor, block, onChange }: { e: Embed; item?: Item; an
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
   };
+  const grip = onChange && (
+    <button
+      className="emb-grip"
+      onPointerDown={drag}
+      onKeyDown={(k) => {
+        if (k.key !== 'ArrowDown' && k.key !== 'ArrowUp') return;
+        k.preventDefault();
+        size(clampH(block.getBoundingClientRect().height + (k.key === 'ArrowDown' ? 40 : -40)));
+      }}
+      aria-label="Height: drag, or use the up and down keys"
+      title="Drag to change the height"
+    />
+  );
+  const toCard = onChange && (
+    <button onClick={() => size('card')} title="Only a small card">
+      Card
+    </button>
+  );
+  if (item.kind !== 'note')
+    return (
+      <section className={`emb bare k-${item.kind}`} aria-label={item.title}>
+        <div className="emb-sheet">
+          <Inside item={item} anchor={anchor} onAt={setAt} whole={block} fit={e.size ? undefined : block} />
+          <div className="emb-acts">
+            {toCard}
+            <button onClick={open}>Open</button>
+            {remove}
+          </div>
+          {grip}
+        </div>
+        <p className="emb-cap">
+          {item.title || 'Untitled'}
+          {at && at.of > 1 && `, page ${at.page} of ${at.of}`}
+        </p>
+      </section>
+    );
   return (
     <section className={`emb win k-${item.kind}`} aria-label={item.title}>
       <header>
@@ -170,40 +208,35 @@ function Shown({ e, item, anchor, block, onChange }: { e: Embed; item?: Item; an
         <b>{item.title || 'Untitled'}</b>
         {at && at.of > 1 && <small>{`${at.page} of ${at.of}`}</small>}
         <i />
-        {onChange && (
-          <button onClick={() => size('card')} title="Only a small card">
-            Card
-          </button>
-        )}
+        {toCard}
         <button onClick={open}>Open</button>
         {remove}
       </header>
       <Inside item={item} anchor={anchor} onAt={setAt} fit={e.size ? undefined : block} />
-      {onChange && (
-        <button
-          className="emb-grip"
-          onPointerDown={drag}
-          onKeyDown={(k) => {
-            if (k.key !== 'ArrowDown' && k.key !== 'ArrowUp') return;
-            k.preventDefault();
-            size(clampH(block.getBoundingClientRect().height + (k.key === 'ArrowDown' ? 40 : -40)));
-          }}
-          aria-label="Height: drag, or use the up and down keys"
-          title="Drag to change the height"
-        />
-      )}
+      {grip}
     </section>
   );
 }
 
-/** the document itself, in a box that scrolls */
-export const Inside = memo(function Inside({ item, anchor, onAt, fit }: { item: Item; anchor?: string; onAt: (at: { page: number; of: number } | null) => void; fit?: HTMLElement }) {
+/** the height of the name below a page */
+const CAP = 30;
+/** no height was chosen: the block becomes as high as its page is at full width, up to EMBED_PAGE */
+const fitPage = (fit: HTMLElement, w: number, ratio: number) => w > 0 && ratio > 0 && fit.style.setProperty('--h', `${Math.round(Math.min(EMBED_PAGE, w * ratio)) + CAP}px`);
+
+/** the document itself, in a box that scrolls. `whole`: one whole page at a time (the block it stands in); `fit`: that block takes the page's height */
+export const Inside = memo(function Inside({ item, anchor, onAt, whole, fit }: { item: Item; anchor?: string; onAt: (at: { page: number; of: number } | null) => void; whole?: HTMLElement; fit?: HTMLElement }) {
   if (item.kind === 'note') return <NoteIn item={item} anchor={anchor} fit={fit} />;
-  if (item.kind === 'pdf' && item.fileId) return <PdfIn item={item} from={Number(/^p(\d+)$/.exec(anchor ?? '')?.[1] ?? 1)} onAt={onAt} />;
-  if (item.kind === 'notebook') return <SheetsIn item={item} onAt={onAt} />;
+  if (item.kind === 'pdf' && item.fileId) return <PdfIn item={item} from={Number(/^p(\d+)$/.exec(anchor ?? '')?.[1] ?? 1)} onAt={onAt} whole={whole} fit={fit} />;
+  if (item.kind === 'notebook') return <SheetsIn item={item} onAt={onAt} whole={whole} fit={fit} />;
   if (item.kind === 'image' && item.fileId)
     return (
-      <div className="emb-in pic">
+      <div
+        className="emb-in pic"
+        onLoadCapture={(l) => {
+          const img = l.target as HTMLImageElement;
+          if (fit && img.naturalWidth) fitPage(fit, Math.min(fit.clientWidth, img.naturalWidth), img.naturalHeight / img.naturalWidth);
+        }}
+      >
         <ImgThumb fileId={item.fileId} mime={item.mime} className="emb-pic" />
       </div>
     );
@@ -252,11 +285,13 @@ function NoteIn({ item, anchor, fit }: { item: Item; anchor?: string; fit?: HTML
 }
 
 /** pages below each other; only the ones near the visible part are drawn */
-function Pages({ ratios, from = 1, onAt, children }: { ratios: number[]; from?: number; onAt: (at: { page: number; of: number }) => void; children: (n: number, w: number) => ReactNode }) {
+function Pages({ ratios, from = 1, onAt, whole, fit, children }: { ratios: number[]; from?: number; onAt: (at: { page: number; of: number }) => void; whole?: HTMLElement; fit?: HTMLElement; children: (n: number, w: number) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
+  const [h, setH] = useState(0);
   const [near, setNear] = useState<[number, number]>([1, 0]);
   const of = ratios.length;
+  const there = useRef(false);
   const look = () => {
     const b = box.current;
     if (!b) return;
@@ -273,20 +308,44 @@ function Pages({ ratios, from = 1, onAt, children }: { ratios: number[]; from?: 
   useLayoutEffect(() => {
     const b = box.current;
     if (!b) return;
-    const ro = new ResizeObserver(() => setW(Math.min(b.clientWidth - 24, 900)));
+    const set = () => {
+      if (!whole) return setW(Math.min(b.clientWidth - 24, 900));
+      // the page being read stays in view when the block changes its size
+      const at = b.clientHeight ? Math.round(b.scrollTop / b.clientHeight) : 0;
+      setW(b.clientWidth);
+      setH(b.clientHeight);
+      if (there.current && at) requestAnimationFrame(() => (b.scrollTop = at * b.clientHeight));
+    };
+    const ro = new ResizeObserver(set);
     ro.observe(b);
-    setW(Math.min(b.clientWidth - 24, 900));
+    set();
     return () => ro.disconnect();
-  }, []);
-  const there = useRef(false);
+  }, [whole]);
+  const r1 = ratios[0];
+  useLayoutEffect(() => void (fit && fitPage(fit, w, r1)), [fit, w, r1]);
   useLayoutEffect(() => {
     const b = box.current;
     if (!b || w <= 0) return;
-    if (!there.current && from > 1) b.scrollTop = ((b.children[Math.min(from, of) - 1] as HTMLElement | undefined)?.offsetTop ?? 12) - 12;
+    if (!there.current && from > 1) b.scrollTop = ((b.children[Math.min(from, of) - 1] as HTMLElement | undefined)?.offsetTop ?? 12) - (whole ? 0 : 12);
     there.current = true;
     look();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [w, of]);
+  }, [w, h, of]);
+  if (whole)
+    return (
+      <div className="emb-in pages one" ref={box} onScroll={look} tabIndex={0} aria-label="Pages: scroll to turn them">
+        {ratios.map((r, i) => {
+          const pw = Math.floor(Math.min(w, h / r));
+          return (
+            <div key={i} className="emb-turn">
+              <div className="emb-page" style={{ width: pw, height: pw * r }}>
+                {pw > 0 && i + 1 >= near[0] && i + 1 <= near[1] && children(i + 1, pw)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
   return (
     <div className="emb-in pages" ref={box} onScroll={look}>
       {ratios.map((r, i) => (
@@ -300,7 +359,7 @@ function Pages({ ratios, from = 1, onAt, children }: { ratios: number[]; from?: 
 
 const rect = (r: PageRect, c: string): CSSProperties => ({ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%`, background: c });
 
-function PdfIn({ item, from, onAt }: { item: Item; from: number; onAt: (at: { page: number; of: number }) => void }) {
+function PdfIn({ item, from, onAt, whole, fit }: { item: Item; from: number; onAt: (at: { page: number; of: number }) => void; whole?: HTMLElement; fit?: HTMLElement }) {
   const [ratios, setRatios] = useState<number[] | null>(null);
   const [failed, setFailed] = useState(false);
   const fileId = item.fileId!;
@@ -317,7 +376,7 @@ function PdfIn({ item, from, onAt }: { item: Item; from: number; onAt: (at: { pa
   if (failed) return <p className="emb-empty">This PDF can’t be shown here right now. Open it to try again.</p>;
   if (!ratios) return <p className="emb-empty">Loading…</p>;
   return (
-    <Pages ratios={ratios} from={from} onAt={onAt}>
+    <Pages ratios={ratios} from={from} onAt={onAt} whole={whole} fit={fit}>
       {(n, w) => {
         const r = ratios[n - 1];
         const ink = item.ink?.[n];
@@ -339,12 +398,12 @@ function PdfIn({ item, from, onAt }: { item: Item; from: number; onAt: (at: { pa
   );
 }
 
-function SheetsIn({ item, onAt }: { item: Item; onAt: (at: { page: number; of: number }) => void }) {
+function SheetsIn({ item, onAt, whole, fit }: { item: Item; onAt: (at: { page: number; of: number }) => void; whole?: HTMLElement; fit?: HTMLElement }) {
   const sheets = item.sheets ?? [];
   const ratios = useMemo(() => sheets.map((s) => s.ratio), [sheets]);
   if (!sheets.length) return <p className="emb-empty">No pages in it yet.</p>;
   return (
-    <Pages ratios={ratios} onAt={onAt}>
+    <Pages ratios={ratios} onAt={onAt} whole={whole} fit={fit}>
       {(n, w) => <SheetPage sheet={sheets[n - 1]} w={w} />}
     </Pages>
   );
@@ -369,7 +428,7 @@ export function EmbedPop({ at, places, self, onPick, onClose }: { at: CSSPropert
     const last = new Map(data.items.map((i) => [i.id, i.lastOpenedAt ?? i.updatedAt]));
     return places.filter((p) => p.id !== self).sort((a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0));
   }, [places, self, data.items]);
-  const hits = useMemo(() => linkHits(q, others, undefined, 7), [q, others]);
+  const hits = useMemo(() => (q.trim() ? linkHits(q, others, undefined, 5) : []), [q, others]);
   const pick = (h = hits[sel]) => {
     if (!h?.id) return;
     const title = data.items.find((i) => i.id === h.id)?.title ?? h.label;
@@ -430,12 +489,73 @@ export function EmbedPop({ at, places, self, onPick, onClose }: { at: CSSPropert
           ))}
         </div>
       ) : (
-        <p className="rt-hint">{q.trim() ? 'No document with that name.' : 'There is no other document yet.'}</p>
+        !!q.trim() && <p className="rt-hint">No document with that name.</p>
       )}
+      <Browse
+        data={data}
+        from={data.items.find((i) => i.id === self)}
+        can={new Set(others.map((p) => p.id))}
+        onPick={(i) => onPick({ target: `id:${i.id}`, title: i.title, size: i.kind === 'file' ? 'card' : undefined })}
+      />
       <button type="button" className="emb-up" disabled={busy} onClick={() => void upload()}>
         <Icon name="upload" size={14} />
         {busy ? 'Adding it to your Library…' : 'From this device…'}
       </button>
     </form>
+  );
+}
+
+/** the files of the app, folder by folder: those of the Library or the notes in their collections. Opens where the document itself lies */
+function Browse({ data, from, can, onPick }: { data: Dataset; from?: Item; can: Set<string>; onPick: (i: Item) => void }) {
+  const [space, setSpace] = useState<'notes' | 'library'>(from?.space === 'pages' ? 'notes' : 'library');
+  const [at, setAt] = useState<string | null>(from?.folderId ?? null);
+  const mine = space === 'notes' ? inPages : inLibrary;
+  const list = useRef<HTMLDivElement>(null);
+  const go = (id: string | null) => {
+    setAt(id);
+    if (list.current) list.current.scrollTop = 0;
+  };
+  const here = data.folders.find((f) => f.id === at);
+  const folders = data.folders.filter((f) => mine(f) && f.parentId === (here?.id ?? null)).sort((a, b) => a.name.localeCompare(b.name));
+  const docs = data.items.filter((i) => can.has(i.id) && mine(i) && (i.folderId ?? null) === (here?.id ?? null)).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+  const inside = (id: string) => data.folders.filter((f) => f.parentId === id).length + data.items.filter((i) => i.folderId === id && can.has(i.id)).length;
+  const keep = (e: React.MouseEvent) => e.preventDefault();
+  return (
+    <div className="emb-br">
+      <div className="emb-br-top">
+        {here ? (
+          <button type="button" className="emb-br-back" onMouseDown={keep} onClick={() => go(here.parentId)} aria-label={`Back from ${here.name}`}>
+            <Icon name="chevronLeft" size={14} />
+            <b>{here.name}</b>
+          </button>
+        ) : (
+          <b>Or choose one</b>
+        )}
+        <div className="seg-pick" role="radiogroup" aria-label="Where to look">
+          {(['notes', 'library'] as const).map((s) => (
+            <button type="button" key={s} role="radio" aria-checked={space === s} className={space === s ? 'on' : ''} onMouseDown={keep} onClick={() => (setSpace(s), go(null))}>
+              {s === 'notes' ? 'Notes' : 'Library'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="emb-br-list" ref={list}>
+        {folders.map((f) => (
+          <button type="button" key={f.id} onMouseDown={keep} onClick={() => go(f.id)}>
+            <i className="imp-fd" style={{ '--fc': f.color } as CSSProperties} />
+            <span>{f.name}</span>
+            <small>{inside(f.id) || ''}</small>
+            <Icon name="chevronRight" size={13} />
+          </button>
+        ))}
+        {docs.map((i) => (
+          <button type="button" key={i.id} onMouseDown={keep} onClick={() => onPick(i)}>
+            <Icon name={itemIcon(i.kind)} size={16} />
+            <span>{i.title || 'Untitled'}</span>
+          </button>
+        ))}
+        {!folders.length && !docs.length && <p className="rt-hint">Nothing here.</p>}
+      </div>
+    </div>
   );
 }

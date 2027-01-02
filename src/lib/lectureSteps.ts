@@ -3,7 +3,7 @@
  * study project that is what its project asks for (Project.needs, its own needs, its tasks and the project's task rules);
  * without one: read, every card seen, each quiz taken, a review or summary read. Pure (tests/lectureSteps.test.ts).
  */
-import type { Dataset, Item, MadeKind, Project, ProjectSession } from '../types';
+import type { ClaudeWish, Dataset, Item, MadeKind, Project, ProjectSession } from '../types';
 import { isRead, lectureCards, lectureQuizzes, setRead, type Lecture } from './lectures';
 import { ruleDay } from './projectPlan';
 import { lectureProject, sessionStates, setRuled, setSessionDone, setTaskDone } from './projects';
@@ -54,14 +54,15 @@ export function lectureSteps(d: Dataset, l: Lecture, now = Date.now()): { steps:
     return { steps, done: steps.every((y) => y.done) };
   }
   if (s.kind === 'exercise') steps.push({ key: 'exercise', kind: 'exercise', title: t.single ? `Write the ${unit}` : 'Do the exercises', done: !!s.done, itemId: l.id, tick: (y, on, at) => setSessionDone(y, p.id, s, on, at) });
+  const coming = (is: (w: ClaudeWish) => boolean) => (x.wishes.some((w) => is(w) && !w.error) ? 'Claude is writing it' : 'Not made yet');
   for (const n of x.needs) {
     if (n.need === 'read') steps.push(read);
-    else if (n.need === 'cards') steps.push({ ...card, done: n.ok });
-    else if (n.need === 'review') steps.push(x.text ? made(x.text) : { key: 'text', kind: 'text', title: 'Read what Claude writes about it', sub: 'It is being written', done: false });
+    else if (n.need === 'cards') steps.push({ ...card, done: n.ok, ...(cards.length ? {} : { sub: coming((w) => !!w.cards) }) });
+    else if (n.need === 'review') steps.push(x.text ? made(x.text) : { key: 'text', kind: 'text', title: 'Read the text about it', sub: coming((w) => !!w.write), done: false });
     else if (n.need === 'quiz') {
       // one finished quiz is enough, so the one that was taken stands for it
       const z = quizzes.find((y) => lastAttempt(d, y.id)) ?? quizzes[0];
-      steps.push(z ? { ...quiz(z.id, quizzes.length > 1 ? 'Take one of its quizzes' : 'Take the quiz'), done: n.ok } : { key: 'quiz', kind: 'quiz', title: 'Take the quiz', sub: 'Claude is writing it', done: false });
+      steps.push(z ? { ...quiz(z.id, quizzes.length > 1 ? 'Take one of its quizzes' : 'Take the quiz'), done: n.ok } : { key: 'quiz', kind: 'quiz', title: 'Take the quiz', sub: coming((w) => !!w.quiz), done: false });
     } else {
       const sheet = sessionStates(d, p, now).find((y) => y.s.kind === 'exercise' && y.look !== 'off' && y.no === x.no);
       if (sheet) steps.push({ key: 'exercise', kind: 'exercise', title: `Do ${sheet.name}`, done: n.ok, ...(sheet.docs[0] ? { itemId: sheet.docs[0].id } : {}), tick: (y, on, at) => setSessionDone(y, p.id, sheet.s, on, at) });

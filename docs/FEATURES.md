@@ -61,6 +61,7 @@ shared code checks `NATIVE` (`src/native/platform.ts`) only where it must. Detai
   at the top says "Demo" with Reset / My data. The browser preview build (`npm run build:demo`) uses the same sample data.
 - **Fonts** are part of the app (`styles/fonts.css`, npm `@fontsource…`): Outfit (A, B), Geist (C), Archivo Black, JetBrains Mono.
 - **Page names** (Cards, Quizzes, Notes, Library, Bin, Settings) share one heading style: `.page-head h1, .lib-hero h1` in base.css.
+- **A note that starts with a gallery** is called like its first picture's header, else "Gallery, 4 pictures" (`galleryName` in lib/gallery.ts).
 - **Formulas in previews and titles** are plain text (`lib/texText.ts`: `\lambda` → λ, `x^2` → x²); `snippet` / `titleFrom` in lib/notes.ts.
 - Types in `src/types.ts`. UI state (`settings.ui`, per device, never synced) via `useUi(key, default)`.
 - **Settings page** (`src/pages/Settings.tsx`): a menu of categories (Appearance, Notes and documents, Flashcards, Shortcuts,
@@ -100,14 +101,14 @@ Home has no Import button (drop files anywhere, or the Library's Import).
 - iPad / iPhone: the menu bar / dock is hidden while arranging; with the iPad's bar at the top Customize stands in the free corner, because the bar lies over the header.
 **Design B · Bold** (`settings.design = 'bold'`, Dec 2026, replaced B · Launcher; layout in `src/styles/bold.css`, comes with Espresso):
 one bar on the left holds menu and tree (`components/BoldShell.tsx`; the trees are design C's), the page goes edge to edge. The bar collapses to 76 px
-by itself (icons, due badges, the top folders as three letters, `shortName`, drawn on the tree's own rows so each stands at the height of its entry in the open bar) and opens over the page while pointed at or focused; the switch "Auto collapse" at its
-bottom keeps it open instead (`ui['bold.collapse']`). The tree reaches the bar's edge, so its scroll bar runs along it. No file icons or kinds in its tree, file names stand further in than their folder (`--d` = depth).
+by itself (icons, due badges, the top folders as three letters, `shortName`, drawn on the tree's own rows so each stands at the height of its entry in the open bar) and opens over the page while pointed at or focused; the "Auto collapse" switch at its
+bottom (in one row of icons with Settings and Bin, `.bs-foot`) keeps it open instead (`ui['bold.collapse']`). The tree reaches the bar's edge, so its scroll bar runs along it. No file icons or kinds in its tree, file names stand further in than their folder (`--d` = depth).
 In the closed bar files, notes (pinned ones too) and folders further in show as well: files and notes in small grey letters (`softName`, `data-soft`), the open one brighter.
 Four switches in Settings → Design and ⌘K, all on by default, per device (`barClasses` in `lib/bold.ts` puts them on `.bs` as classes, `bold.css` does the rest): `ui['bold.slimTree']` the tree in the closed bar at all,
 `ui['bold.slimFiles']` files and notes there, `ui['bold.slimPlace']` names at the height of their row (off = one list from the top), `ui['bold.openTree']` the tree in the open bar ("Show in navigator" still brings it up until the bar is left).
 They apply to the Cards and Quizzes trees too, where only supersets have short names. `components/BarPreview.tsx` shows both bars in Settings with sample names and the real styles, so it always follows the switches.
 A changed switch is animated in the bar and the preview alike (`useBarMotion` in `lib/barMotion.ts`): names that stay slide to their new height, new ones grow in, others shrink away, the open tree fades; still with reduced motion.
-Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK; on Home NOTE for one from the Notes space) are printed in Archivo Black; the explorer is titled "Explorer" and shows only names.
+Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK; on Home NOTE for one from the Notes space) are printed in Archivo Black; the explorer is titled "Explorer".
 Options (Settings → Design, ⌘K, off by default): **Colour accents** (`ui['bold.accents']`, `html[data-accents]`: folder / collection dots and stacks, tinted kind words)
 and **Moving metal** (`ui['bold.metal']`, `html[data-metal]`: the open page's ring and "+ New" are `Liquid`, main buttons, ticks, switches and selected rows a CSS shimmer;
 silver, or the light's own colours with accents on; still with reduced motion).
@@ -144,7 +145,7 @@ At the top left (`LogoMark`: A rail) every μ logo is redrawn in the theme's log
 `--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`, light colours →
 see-through ink, Night μ / μ flashcards cut out with masks); the picker, tab icon and app icons keep the originals. A new
 logo file needs an entry there too.
-**Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘P Projects, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
+**Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘P Projects, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘C Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W a new card set, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
 A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
@@ -266,9 +267,9 @@ Popovers are portalled to `<body>` (panes with backdrop-filter break `position: 
 While editing (Text, Markdown or Split) holding ⌘/ (Ctrl+/) shows `Cheatsheet.tsx` (also the ? button; preview left,
 syntax right); hides on release (macOS sends no keyup
 for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
-resets). **Line generator** (`src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line generator` puts an
+resets). **Quick line** (until Jan 2027 "line generator", still called that in the code: `src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line` puts an
 outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```linegen todo|ul|ol ````, rendered only in the editor);
-↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); ⌘↵ adds the line too (it doesn't close the ⌘N window); a triple click selects only its own line, in a list entry over several rows only the row clicked (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). The dock beside the editor lists the page's
+↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); ⌘↵ adds the line too (it doesn't close the ⌘N window); a triple click selects only its own line, in a list entry over several rows only the row clicked (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). While there is text its × (`.lg-x`) clears it; the bin right of it on hover (`.lg-del`) removes the quick line, ⌘Z brings it back. The dock beside the editor lists the page's
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
@@ -297,10 +298,10 @@ a connected device; otherwise the block says so and offers "Open in YouTube"). N
 
 **Embedded documents** (`lib/embed.ts` pure, `components/EmbedLayer.tsx`): a PDF, note, page, notebook or picture shown inside the text of a note or
 page: `![[id:ITEM#section|Title|size]]` alone on its line. `section` = a heading (only that part shows) or `p12` (the PDF starts there);
-`size` = height in px or `card` (small card, a click opens it); without one it is 420 px, a short note as low as its text. `![[Title#Heading]]` by hand works too. Add: Insert → Document, `/document`, ⌘K;
-`EmbedPop` searches the documents (last opened first) or imports a file from the device into the Library. Like video players they stand in a
+`size` = height in px or `card` (small card, a click opens it); without one it is 420 px, a short note as low as its text; PDFs, notebooks and pictures as high as their first page (at most `EMBED_PAGE`). `![[Title#Heading]]` by hand works too. Add: Insert → Document, `/document`, ⌘K;
+`EmbedPop` has a search bar on top (suggestions while typing), below it the app's own files folder by folder (`Browse`: Notes or Library, starting where the document lies), and imports a file from the device into the Library. Like video players they stand in a
 layer over the blocks (`.emb-layer`), never in the editor's DOM; `data-emb-on` on the text gives the blocks their height. PDFs draw only the
-pages near the visible part (with marks and handwriting), notes are live. Header: Card, Open (a PDF opens on the page in view), × (asks;
+pages near the visible part (with marks and handwriting), notes are live. PDFs, notebooks and pictures lie in the text like a picture (`.emb.bare`): no frame or title bar, the name and page as caption, one whole page at a time, scrolling turns it. Buttons on hover (notes: in the header): Card, Open (a PDF opens on the page in view), × (asks;
 the document stays); the grip at the bottom changes the height. What an embedded note embeds itself shows as title cards, so nothing recurses. Without the
 layer (flashcards, previews, print, web page export) the block is its title as a link. It counts for "Linked from". Markdown exports write the
 title instead of the id (`linksByTitle`), text exports the title.
@@ -353,6 +354,10 @@ title instead of the id (`linksByTitle`), text exports the title.
     workspace as text (zip when it has files).
   - **MyStudy file** (`.mystudy`, `lib/studyFile.ts`: zip of `mystudy.json` + `files/`): the PDF with everything on it, the other PDFs and the documents cards
     link to. Import (Library → Import, drop, ⌘K) gives every document and file a new id and rewrites all references (`readStudyFile`), so it is a 1:1 copy.
+- **Links run around the cards** (`lib/linkRoute.ts`, tested): a link whose direct line would cross a card, a folded group or an open group that holds neither
+  end leaves its card on the best side and takes the shortest way past them in the calmest curve that touches nothing (`route`, then `flow`: one single curve when there is room, else one bend, else past all corners; `unrest` weighs turns, sharp bends and changes of side); straight as before when there is no way.
+  Worked out in the canvas's own measure and kept (`ways`) until a card moves, so scrolling and zooming cost nothing; it keeps its way until another is clearly
+  shorter and then glides over (`shapes`, `GLIDE`). Lines between two cards stay inside the workspace (clip path).
 - **Links** (`LinkLayer.tsx`): drag from anything to anything with the link tool or a card's knob, or tap one end then the other; a double click on a card or a
   highlight starts a link from it; the string hangs on the cursor until the next click (Esc lets it spring back, ⇧ keeps the tool in hand); let go on
   empty canvas = a new linked note; a pen line from the PDF to a card (or card to card) becomes a link. Tap a line: go to either end,
@@ -391,7 +396,7 @@ which gets `--cm-room` as extra right padding (PdfView fits pages to the width w
 with their words without overlapping (the active one exactly). Blocks that would overlap spread evenly around their words, so a crowd doesn't push
 the last ones far down; opening the column keeps the reading spot of a PDF. **Switch**: `ui['comments.show']` ('0' = hidden; per window, `lib/windowUi.ts`),
 the speech bubble (`CommentsToggle`) in NoteView's, PdfView's and the Notes page's top bar; resolved ones via
-`ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), floating `SelectionMenu` (Comment, Copy), Comment button (PDF), ⌥⌘C (`isCommentKey`; ⌥⌘M also in a browser, the Mac app's Window menu takes it), ⌘K.
+`ui['comments.resolved']`. New: selection menu button (`RichEditor onComment`), floating `SelectionMenu` (Comment, Copy), Comment button (PDF), ⇧⌘C (`isCommentKey`; ⌥⌘M also in a browser, the Mac app's Window menu takes it), ⌘K.
 The checkbox top right of a block = always underline (default); off (`NoteComment.hoverOnly`) underlines only while the
 block is hovered / active (the checkbox itself only shows on hover). Marking done keeps the comment (`resolveComment`:
 `resolvedAt` / `reopenedAt`); the clock beside the speech bubble opens the **comment history sidebar** (`CommentSidebar`,
@@ -403,7 +408,7 @@ with a thin curve to its words (`pointed` + `.cm-link` in CommentColumn); it is 
 under the pointer. The caret in commented words activates **every** comment on
 them (`act` list in TextComments; PDFs: `together`, overlapping rects): the first level with the words, the rest right
 below (`layoutBlocks` takes a list). Long comments show 5 lines, the last cut a little early (whole word, measured in Block) with "… more" right after.
-Hidden comments (switch off) stay as 30 px comment-icon boxes (`mini`, `MINI_ROOM`) that open on hover. The line
+Hidden comments (switch off) leave what Settings → Comments → Hidden comments says (`HIDDEN_KEY`, `hiddenLook`; notes, pages and PDFs): 30 px comment-icon boxes (`mini`, `MINI_ROOM`, default; clear of the chapter bars) that open on hover, **numbers** beside the line (`CommentMarks`, `markGroups`: comments on one line share a number; a click opens them, one line at a time, Esc closes), or **nothing**. The line
 generator dock folds to its narrow form while the history is open or a comment column takes room (LineGenDock).
 **Deleted comments** are kept in `Item.deletedComments` (`removeComment` with text; `deletedAt`, `restoreComment` →
 `restoredAt`); the history lists them with a restore button unless Settings → Comments → "Deleted comments in the
@@ -425,7 +430,7 @@ for libraries that existed before the setting (`confirmDefault` in the store's n
 **Comments on a spot** (handwritten notebooks and picture files; `components/Pins.tsx`, pure `lib/pins.ts`, `styles/pins.css`):
 `NoteComment.pin` = {x, y} 0..1 of the page / picture, `sheet` = the notebook page's `Sheet.id` (never the number, so
 reorder / insert keep them; labels "Page 3" / "Deleted page" / "Picture" are worked out when shown: `pinLabel`). The pin
-button in the top bar (⌥⌘C, ⌘K "Add a comment on a spot"; Esc cancels) → the next click / tap on a page places a numbered
+button in the top bar (⇧⌘C, ⌘K "Add a comment on a spot"; Esc cancels) → the next click / tap on a page places a numbered
 pin (order made) and opens its block with the cursor; a sheet over the page takes that click, so no ink is drawn. The pin
 is only saved once its comment has text (Esc, empty, or leaving it empty drops it; closing the document with text in it
 keeps it). Drag a pin to move it (also to another page). The Pencil writes across pins; mouse and finger operate them.
@@ -513,7 +518,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - **Library start page** (`pages/Library.tsx`): title, "+ New" (page, notebook, folder, import; `NewFileMenu`) and Import; **Recent** (`LibraryRecent.tsx`,
   prefs in `lib/homePrefs.ts`) as cards, list or first pages (`ui['lib.recentView']`), in one row sideways or two rows down (`ui['lib.recentRows']`);
   the explorer fills the rest of the page and scrolls inside its dashed outline.
-- **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
+- **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; the list has Name, Type (with the number of pages or files) and Changed (a folder: the last change inside it); pure changes in `src/lib/explorer.ts`,
   shared with the connector's `library_organize`): one bar: breadcrumb (drop target; in a narrow row the upper folders go behind a "…" menu, `foldCrumbs` in lib/explorer.ts), search in the middle, sort, view
   and one + (page, notebook, folder, import) at the right; list / icons / previews (`ui['fx.view']`, `fx.sort`; `FileShapes.tsx`, `styles/shapes.css`: folders in
   their colour, sheets with the file's kind; in the previews first pages in their own shape and folders with up to three pages sticking out). One click
@@ -544,8 +549,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   **Export… is one entry** everywhere (`openExport.ts`): the window of the document's kind holds every format and its settings. Page = `notes/ExportDialog.tsx` (Markdown
   with pictures in the file / in a folder / none, PDF with paper, direction and text size, plain text, comments, "Copy as Markdown"), PDF = `PdfExport.tsx` (also Annotated PDF and Original),
   notebook = `NotebookExport.tsx` (also Print…), picture / file = `BundleExport.tsx` (Original file); all have MyStudy = the bundle with cards and quizzes (`useBundle`).
-- **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
-  subfolders (kept as folders) or only their direct files, destination picker; card files go to Flashcards → New cards → Import.
+- **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker; in the Mac app one window for files and folders, `pickBoth` → `electron/pick.ts`; elsewhere ⌘K "Import a folder" chooses a folder), "Sort into" with a searchable folder list above the boxed documents (each can be left out), folders with all
+  subfolders (kept as folders) or only their direct files; card files go to Flashcards → New cards → Import.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
   are notes, PDFs, review / quiz sessions or decks. Drag a tab within a tab bar (its own or
   another window's) to reorder it (`lib/tabOrder.ts`; ⌘K "Move tab left / right"). Drag a tab (or a library item) below
@@ -604,11 +609,11 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   unless typed), deleting everything **uncreates** it (`uncreate`, no Bin), clicking away while empty folds it back.
   Then Pinned, Temporary, Latest, and **collections** (= the Notes section's folders, with a colour) as fanned stacks
   (`Collections.tsx`): the cover's headline is the collection's name (then the newest note's title, lighter, its text and the
-  number of notes), two notes fanned behind; hover lifts them into a row above + an "All n" card that
-  opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
+  number of notes), two notes fanned behind; pointing at it fans the notes out on a half circle + an "All n" card that
+  opens a list window (`CollectionFan.tsx`, placed by `lib/collectionFan.ts`: it turns, and in a corner narrows, to where there is room; drawn in the top layer, so no box cuts it off; one at a time; Esc, scrolling or moving away closes it; a finger's tap opens the collection at once). Settings → Notes "Collections when you point at them" (also ⌘K, and the wheel): half circle (default) or the older row (`notes.collOpen`), with sliders for spread, note size and notes shown (`notes.fanSpread` / `fanSize` / `fanCount`) and a live preview; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
 - A note is always editing (`NoteEditor.tsx`, no Split): format bar (H1–H3, B I U S, lists, to-do,
   highlight) + **Insert** top right (menu: picture, video and document as large buttons (`INS_TOP`), then rows from most to least used: link, to-do, table, gallery, drawing,
-  divider, quote, free picture, code, math, inline math, diagram, line generator). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
+  divider, quote, free picture, code, math, inline math, diagram, quick line). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted
   as `![alt|width](file:<id>)` (`storeImage`, `setImageResolver` in markdown.ts), click one for a resize corner and
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
@@ -931,7 +936,7 @@ changing words + bouncing dots (`Waiting`; the question stays in the field, read
 the bubble's height follows (`Bubble`). The bookmark top right saves (`saveAsk`) as is or as Claude's shorter version
 (`POST /api/claude/ask/summary` → JSON, `parseSummary`). Saved: `Card.asks`, `QuizQuestion.asks`, `Item.asks`
 (`AskNote`: q, a, at, quote?, page?, short?). Shown by `AskAround` (boxes left / right of the card, below it when the stage
-is under 1140 px; a box grows towards the card) and `AskRow` (below a document's top bar, for questions about the whole
+is under 1140 px; a box opens into the free space beside the card, `.beside`, and over the card only where there is less than its own width) and `AskRow` (below a document's top bar, for questions about the whole
 document). **A question about selected words is saved as a comment** on them instead: `AskOpen.cm` (notes: quote + prefix
 from `CommentHandle.anchor()` / `anchorOf` in TextComments; PDFs: page + rects), `NoteComment.ai = { q, short? }` with the
 answer as `text` (Markdown, rendered in the block under an "Asked Claude" tag, terracotta bar; `commentBody` for
@@ -1043,11 +1048,17 @@ make, `event` = an appointment.
   alone with its caption below, several as a gallery (`buildReview` in writer.ts), so nothing but real pages gets in. Mermaid diagrams are kept without links, clicks and colours, one with
   a mistake is dropped (`workingDiagrams`). Highlights: yellow = key statement, green = goal of a section, pink = typical trap.
 - **Done** (`Project.needs`, `ProjectSession.needs`, `DoneRules.tsx`): read, text read, cards seen, quiz done, exercise done, as chosen per project or for a
-  single part; what there is nothing of is left out. A tick by hand always counts. **Behind**: courses = held and not done; with a pace = its day has passed.
-- **Due rules** (`Project.rules`, `ruleDay`): a task for every lecture or exercise, so many days before or after it.
+  single part. What isn't made yet is still needed, so the lecture stays open until it is there and done (only an exercise of its number that doesn't exist is left out). A tick by hand always counts. **Behind**: courses = held and not done; with a pace = its day has passed.
+- **Due rules** (`Project.rules`, `ruleDay`): a day for what is ticked under Done, or a task of your own, for every lecture or exercise, so many days before or after it.
+- **Where the cards are** (`lib/projectCards.ts`, `placeCards`, `tests/projectCards.test.ts`): in a superset with the project's name on the path of its Library folder (Uni / Master / 3. Semester / Algorithms);
+  a folder that holds other courses too is a level of its own. `Project.cardsAt` remembers it: it moves along when the folder moves, and stays where the user puts it on the Cards page. One on the first
+  level from before moves there by itself (`settle`). The connector files a set about a project's document there when no superset is named.
 - **Plan** (`lib/projectPlan.ts`, `PlanEditor.tsx`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. Until a chosen day,
   an exercise waits for reading the lectures before it (`waitsFor`; with a day to hand it in, or "Keep up first", only for its own ones; "The other way round" doesn't wait), and
   lectures held until the last day are in it from their day on, with the cards and quiz they will get (also after the end of an own timeline's bar).
+  **Only what a lecture needs to be done is planned** (`needs`): a summary, review or quiz that isn't ticked under Done has no step. Exercises and tasks always have one.
+  **The plan is the same from the first day to the last file**: every needed card set, quiz or text has its step before it exists (`Step.missing`, "not made yet"; a click opens the lecture, or asks for its
+  files), and days are filled by a fixed size per kind of step (`LOAD`), not by how long a file turns out to be; the minutes shown are the real ones. What is missing doesn't keep a day from being finished (`todayFinished`).
   The **appointment counts, not its files**: a lecture or sheet that is over and has no file yet is planned like the others (only its day decides), next to the line that asks for the slides.
   Reading a lecture and solving a sheet are **big steps** (`isBig`, `bigShare`): one a day while there are enough days, cards and quizzes fill the rest; with more of them than days no day stays without one.
   A sheet to hand in may need more on the days before it. The same on an own timeline inside the bars; with minutes a day set, those count first. A click on a day of the strip lists its tasks (over 42 days: its week).
@@ -1065,14 +1076,15 @@ make, `event` = an appointment.
 - **Finish** (asks): no plan, nothing is written any more, five of its cards a day still come up (a limit on its superset); "Open it again" undoes it.
 - **Home "Your term"** (`components/Term.tsx`, the default once there is a project; Settings → Design → Home brings the
   others back): one line per project, **Time** (by day, with today) or **Sessions** (lined up by number, without appointments); exercises get a second line
-  only when some are shown (`termMarks`); below it today's plan or the week, and **Due** with a round Finished button. "Cards to review" there leaves out new cards of projects.
+  only when some are shown (`termMarks`); below it today's plan or the week, and **Due** with a round Finished button: the plans of all projects together (`dueList`, three weeks), each step on its day there (and the day it has to be finished, when that is later), files marked for review, and MyCalendar's uni tasks, exams and deadlines. "Cards to review" there leaves out new cards of projects.
 - **Exams and goals in "Your term"** (`EndPill` in `Term.tsx`): the next exam or goal of each project in one column at the right (on a phone beside the course's name). Shows the days left, a click flips it to the date. Each exam remembers its side per device
   (`home.term.dates`, `flipDate` in `lib/home.ts`); ⌘K "Your term: exams as days left / dates" turns all.
 - **Exams widget** (`ExamFigures.tsx`, measures in `lib/examFigures.ts`): three designs of one widget (`DESIGNS` in `lib/homeGrid.ts`, kept in `opt`): **Rings**
   (days left in a ring of what you know), **Glasses** (fill with what you know), **Road** (one line from a month before the first exam, or 4 days before today when that is earlier, to the last one; with several exams at most half of the line lies behind today, a quarter in a phase of two weeks or more; white up to today: `roadStart`). A click on Exams in the bar lists
   them, one is chosen; ⋯ → Design changes it. Without `opt` it is the lines of the fixed pages, so customizing those changes nothing. An exam opens its plan.
-- **Marked for review** and due files are one thing (`fileDue`, `finishFile`): a marked file and a project file that is due show "Marked for review" in
-  their bar; a click says "Finished", ticks the task (also in MyCalendar) and takes it off Due.
+- **Back** on the pages of a project (project, lecture, comparison, topic map, its exam plan) is one round arrow left of the name (`PageTitle.tsx`).
+- **Marked for review** and due files are one thing (`fileDue`, `finishFile`): a marked file and a project file that is due have a **Finish** button in
+  their bar (an unmarked document has none, `useReviewShown`: "Mark for review" is in its menu, in the right-click menu and in ⌘K); a click says "Finished", ticks the task (also in MyCalendar) and takes it off Due.
 - **Names of lectures** (`lib/lectureNames.ts`, `sessionNames` in `lib/projects.ts`): each lecture and exercise has a number and a topic. The topic is
   what was typed (`ProjectSession.topic`, '' = none), else what a file name says ("LA_VL04_Eigenvalues_final.pdf"; slides before notes, handwritten last), else
   the top of a note or the title on the first slide (`Item.heading`, read by `ProjectHost` on the Mac, one PDF after the other). `Project.naming` says how
@@ -1103,7 +1115,7 @@ make, `event` = an appointment.
 ## Small fixes (pictures, line generator, backups, deletions, iOS)
 
 - **Double-click a picture** (text picture in a note or page, Split's preview, an opened image file, a free picture, a workspace card, a notebook picture) shows it large (`openPictureViewer` in GalleryViewer.tsx).
-- **Line generator undo / redo:** ⌘Z / ⇧⌘Z in an empty generator undoes / redoes the lines it added; with unsent text in it, the text's own undo.
+- **Quick line undo / redo:** ⌘Z / ⇧⌘Z in an empty quick line undoes / redoes the lines it added; with unsent text in it, the text's own undo.
 - **Backups → Another folder** opens the Mac's folder window (`POST /api/backup/pick`); the path can still be typed.
 - **Edit** has no cheat sheet button (holding ⌘/ still shows it).
 - **Deletions always ask first** (standing rule, CLAUDE.md).

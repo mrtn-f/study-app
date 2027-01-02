@@ -14,7 +14,7 @@
  *
  * Requests go to POST /api/claude/ask and /api/claude/ask/summary (lib/claudeRoutes.ts); the demo build answers itself.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { AskNote, Card, ClaudeWish, Dataset, Item, NoteComment, QuizQuestion } from '../types';
 import { addComment, SHOW_KEY as COMMENTS_SHOW } from '../lib/comments';
@@ -747,14 +747,25 @@ function AskBox({ note, target, side }: { note: AskNote; target: AskTarget; side
   const [open, setOpen] = useState(false);
   const [flip, setFlip] = useState(false);
   const slot = useRef<HTMLDivElement>(null);
+  /** how wide it may get in the space beside the card (0 = there is none: it opens over the card) */
+  const [beside, setBeside] = useState(0);
   const measure = () => {
     const r = slot.current?.getBoundingClientRect();
-    if (r) setFlip(r.left + 340 > window.innerWidth - 8);
+    if (!r) return;
+    setFlip(r.left + 340 > window.innerWidth - 8);
+    const card = slot.current!.closest('.ask-around')?.querySelector('.ask-mid')?.getBoundingClientRect();
+    const all = slot.current!.closest('.review, .session, .stage')?.getBoundingClientRect();
+    if (side === 'row' || !card || !all) return setBeside(0);
+    const room = side === 'right' ? all.right - 10 - r.left : r.right - all.left - 10;
+    const next = side === 'right' ? r.left >= card.right : r.right <= card.left;
+    setBeside(next && room >= r.width ? Math.min(340, Math.floor(room)) : 0);
   };
   return (
     <div ref={slot} className={`ask-slot side-${side}`} onMouseEnter={measure}>
       <div
-        className={`ask-box ${open ? 'open' : ''} ${flip ? 'flip' : ''}`}
+        className={`ask-box ${open ? 'open' : ''} ${flip ? 'flip' : ''} ${beside ? 'beside' : ''}`}
+        style={beside ? ({ '--room': `${beside}px` } as CSSProperties) : undefined}
+        onFocus={measure}
         role="button"
         tabIndex={0}
         aria-expanded={open}

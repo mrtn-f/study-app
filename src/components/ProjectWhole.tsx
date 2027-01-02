@@ -20,6 +20,7 @@ import { DropZone } from './ProjectWizard';
 import { useStartSession } from './SideShell';
 import { confirmDialog } from './Confirm';
 import { Icon } from './Icon';
+import { PageTitle } from './PageTitle';
 import { SmallWindow } from './SmallWindow';
 import { toast } from './Toast';
 import '../styles/projectSetup.css';
@@ -249,12 +250,7 @@ export function WholePage({ p, what }: { p: Project; what: 'compare' | 'map' }) 
   return (
     <div className="page xp pg pw">
       <header className="page-head xp-head">
-        <div>
-          <button className="btn small pg-back" onClick={() => nav.upTo('project', p.id)}>
-            <Icon name="chevronLeft" size={14} /> {p.title}
-          </button>
-          <h1>{makeName(t, what)}</h1>
-        </div>
+        <PageTitle title={makeName(t, what)} to={p.title} back={() => nav.upTo('project', p.id)} />
         <div className="lib-acts">
           {has && (
             <>

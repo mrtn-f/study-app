@@ -34,7 +34,7 @@
 .bs-i { position: relative; width: 52px; flex: none; display: grid; place-items: center; }
 .bs-t { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14.5px; font-weight: 500; transition: opacity 0.16s; }
 .bs-n { position: relative; flex: none; padding-right: 14px; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.7; }
-.bs:not(.open) :is(.bs-t, .bs-auto .switch) { opacity: 0; }
+.bs:not(.open) .bs-t { opacity: 0; }
 .bs:not(.open) .bs-n { position: absolute; right: 2px; top: 5px; min-width: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--badge-bg); color: var(--badge-ink); font-size: 10.5px; line-height: 16px; text-align: center; opacity: 1; }
 .bs:not(.open) .bs-page.on .bs-n { box-shadow: 0 0 0 1.5px var(--badge-ink); }
 /* in line with the tab row of the Library beside it: where a tab starts and ends (52 px row, 30 px tab) */
@@ -66,11 +66,15 @@
 .bs.no-slim:not(.open) .bs-tree, .bs.no-open.open:not(.asked) .bs-tree { display: none; }
 /* a name on its way out (lib/barMotion.ts) */
 .bs-ghost { position: absolute; left: 0; width: 52px; text-align: center; white-space: nowrap; pointer-events: none; transform: translateY(-50%); }
-.bs-low { height: 38px; }
-.bs-low.on, .bs-low.on:hover { background: var(--btn-hover); color: var(--text); }
-.bs-low:has(+ .bs-auto) { margin-bottom: 6px; }
-.bs-auto { color: var(--muted); }
-.bs-auto .switch { width: 36px; height: 21px; margin-right: 12px; }
+/* Settings, Bin and the auto-collapse switch in one row; slim: only the gear, in the column of the icons above it */
+.bs-foot { flex: none; display: flex; align-items: center; gap: 2px; }
+.bs-foot > button { height: 38px; border-radius: 12px; display: grid; place-items: center; color: var(--nav-ink); }
+.bs-foot > button:hover { background: var(--btn-bg); color: var(--text); }
+.bs-foot > button.on { background: var(--btn-hover); color: var(--text); }
+.bs-low { width: 52px; flex: none; }
+.bs-foot > .bs-auto { margin-left: auto; display: flex; align-items: center; gap: 11px; padding: 0 12px; color: var(--muted); }
+.bs:not(.open) .bs-foot > :not(:first-child) { visibility: hidden; }
+.bs-auto .switch { width: 36px; height: 21px; }
 .bs-auto .switch::after { width: 15px; height: 15px; }
 .bs-auto .switch.on::after { transform: translateX(15px); }
 
@@ -107,7 +111,6 @@
 .shell.bold .wm-float { --win-radius: 14px; }
 .shell.bold .heads :is(.ph-card b, .cs-top b) { font-family: var(--fat); font-weight: 400; font-size: 22px; }
 
-.shell.bold .fx-row { grid-template-columns: minmax(0, 1fr) 34px; }
 
 .shell.bold .wm-tree > .wm-group, .shell.bold .wm-tree > .wm-group.focused { box-shadow: none; }
 
@@ -115,9 +118,6 @@
 .kword { flex: none; font-family: var(--fat); font-size: 26px; line-height: 1; letter-spacing: -0.045em; color: var(--text); }
 .file-tile .kword { margin-bottom: auto; }
 .lr-row .kword { width: 108px; font-size: 15px; letter-spacing: -0.03em; }
-.fx-row .kword, .shell.bold .fx-row .c-name > .fx-ico { width: 116px; }
-.shell.bold .fx-row .c-name > .fx-ico { justify-content: start; }
-.fx-row .kword { font-size: 17px; letter-spacing: -0.03em; }
 .fx-tile .kword { font-size: 17px; }
 
 /* ------------------------------------------------------------------ Cards: the number due, printed large; rows start with the number of cards */

@@ -12,6 +12,7 @@ import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { Icon } from '../components/Icon';
+import { PageTitle } from '../components/PageTitle';
 import { PlanCard, whenDue } from '../components/ProjectSteps';
 import { OVERVIEW, ProjectPath, SessionList, SessionPane, Tasks, useBoxWidth, useSessionMenu, ViewSwitch } from '../components/ProjectViews';
 import { useOpenSession } from '../components/Term';
@@ -154,16 +155,12 @@ function View({ p }: { p: Project }) {
   return (
     <div className="page xp pg">
       <header className="page-head xp-head">
-        <div>
-          <button className="btn small pg-back" onClick={() => nav.back() || nav.go('projects')} title="Back to the screen before">
-            <Icon name="chevronLeft" size={14} /> Back
-          </button>
-          <h1>{p.title}</h1>
+        <PageTitle title={p.title} to="the screen before" back={() => nav.back() || nav.go('projects')}>
           <p className="xp-sub">
             {standing(p, st)}
             {st.lectures > 0 && (t.id === 'course' || p.paused || p.pace || p.catchUp) && `, ${st.done} of ${st.lectures} ${(st.lectures === 1 ? t.unit.one : t.unit.many).toLowerCase()} ${t.done}`}
           </p>
-        </div>
+        </PageTitle>
         <div className="lib-acts">
           {units.length > 0 && <ViewSwitch label="Show it as" value={graph} onPick={(on) => setUi(PROJECT_VIEW, on ? 'graph' : '')} names={[t.unit.many, 'Path']} />}
           {data.folders.some((f) => f.id === p.folderId) && (
@@ -404,7 +401,7 @@ function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; 
   const t = typeOf(p);
   const empty = !x.docs.length && x.look === 'open' && s.kind === 'lecture';
   // what is still missing, by what counts as done here
-  const left = (x.look === 'open' && x.docs.length ? x.needs : []).filter((n) => !n.ok).map((n) => (n.need === 'cards' ? (x.cards ? `${x.seen} of ${plural(x.cards, 'card')} seen` : '') : n.need === 'read' ? 'not read yet' : n.need === 'review' ? 'text not read yet' : n.need === 'quiz' ? 'quiz not done' : `${t.second.one.toLowerCase()} not done`));
+  const left = (x.look === 'open' && x.docs.length ? x.needs : []).filter((n) => !n.ok).map((n) => (n.need === 'cards' ? (x.cards ? `${x.seen} of ${plural(x.cards, 'card')} seen` : 'no cards yet') : n.need === 'read' ? 'not read yet' : n.need === 'review' ? (x.text ? 'text not read yet' : 'no text yet') : n.need === 'quiz' ? 'quiz not done' : `${t.second.one.toLowerCase()} not done`));
   const about = [
     x.sub,
     s.date && `${weekdayName(s.date)}${s.time ? `, ${s.time}` : ''}`,

@@ -7,6 +7,7 @@ import { headingsOf } from './ids';
 import { importParsed } from './importers';
 import { allPdfTexts } from './pdfText';
 import { keepWords } from './projectWeek';
+import { placeCards } from './projectCards';
 import { ensureGroupPath } from './supersets';
 import { DEFAULT_CARDS_PROMPT } from './studyStyle';
 import { dropWish } from './wishes';
@@ -28,12 +29,13 @@ export function cardText(items: Item[], pdf: ReadonlyMap<string, string[]>, budg
     .join('\n\n');
 }
 
-/** Claude's Card Markdown as a new set in the project's superset */
+/** Claude's Card Markdown as a new set in the project's superset, which is on the path of its folder */
 export function addCardSet(d: Dataset, w: ClaudeWish, markdown: string, items: Item[]): Dataset {
   const c = w.cards!;
   const parsed = parseCardMarkdown(markdown);
   if (!parsed.cards.length) throw new Error('Claude’s answer had no cards in Card Markdown.');
-  const g = ensureGroupPath(d, c.group);
+  const p = w.project && projectOf(d, w.project.id);
+  const g = p ? placeCards(d, p, true) : ensureGroupPath(d, c.group);
   // the set's name and place are the project's, whatever Claude wrote in the head
   const meta = { ...parsed.meta, deck: undefined, superset: undefined, folder: undefined };
   const r = importParsed(g.d, { ...parsed, meta }, { title: c.title, folderId: items[0]?.folderId ?? null, sourceItemId: items[0]?.id, groupId: g.id, origin: 'Claude' });

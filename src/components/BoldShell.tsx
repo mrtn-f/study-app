@@ -109,34 +109,28 @@ function Bar() {
           </div>
         </div>
         <FocusPill place="bold" />
-        <button className={`bs-row bs-low ${nav.page === 'settings' ? 'on' : ''}`} onClick={() => nav.go('settings')} title={`Settings  ${navKeyLabel('settings')}`}>
-          <span className="bs-i">
+        <div className="bs-foot">
+          <button className={`bs-low ${nav.page === 'settings' ? 'on' : ''}`} onClick={() => nav.go('settings')} aria-label="Settings" title={`Settings  ${navKeyLabel('settings')}`}>
             <Icon name="settings" size={18} />
-          </span>
-          <span className="bs-t">Settings</span>
-        </button>
-        <button className={`bs-row bs-low ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')} title={`Bin: deleted things, kept 14 days  ${navKeyLabel('bin')}`}>
-          <span className="bs-i">
+          </button>
+          <button className={`bs-low ${nav.page === 'bin' ? 'on' : ''}`} onClick={() => nav.go('bin')} aria-label="Bin" title={`Bin: deleted things, kept 14 days  ${navKeyLabel('bin')}`}>
             <Icon name="trash" size={18} />
-          </span>
-          <span className="bs-t">Bin</span>
-        </button>
-        <button
-          className="bs-row bs-auto"
-          role="switch"
-          aria-checked={auto}
-          onClick={() => {
-            setUi(BOLD_COLLAPSE, auto ? '0' : '1');
-            setOver(true);
-          }}
-          title={auto ? 'The bar opens when you point at it. Click to keep it open.' : 'The bar stays open. Click to let it collapse by itself.'}
-        >
-          <span className="bs-i">
+          </button>
+          <button
+            className="bs-auto"
+            role="switch"
+            aria-checked={auto}
+            aria-label="Auto collapse"
+            onClick={() => {
+              setUi(BOLD_COLLAPSE, auto ? '0' : '1');
+              setOver(true);
+            }}
+            title={auto ? 'Auto collapse: the bar opens when you point at it. Click to keep it open.' : 'Auto collapse is off: the bar stays open. Click to let it collapse by itself.'}
+          >
             <Icon name="sidebar" size={18} />
-          </span>
-          <span className="bs-t">Auto collapse</span>
-          <span className={`switch ${auto ? 'on' : ''}`} aria-hidden="true" />
-        </button>
+            <span className={`switch ${auto ? 'on' : ''}`} aria-hidden="true" />
+          </button>
+        </div>
         {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       </nav>
     </div>

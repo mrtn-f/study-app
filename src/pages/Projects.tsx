@@ -175,7 +175,7 @@ function Big({ r, now, alone, open, onMenu }: CardProps & { now: number; alone: 
 
 function Small({ r, open, onMenu }: CardProps) {
   const { st, goal } = r;
-  const next = r.today.find((x) => x.kind !== 'upload') ?? r.today[0];
+  const next = r.today.find((x) => x.kind !== 'upload' && !x.missing) ?? r.today[0];
   const [n] = goal ? daysLeftWords(goal.days) : [''];
   return (
     <article className="pa-card" onContextMenu={(e) => (e.preventDefault(), onMenu(e.clientX, e.clientY))}>
@@ -196,7 +196,7 @@ function Today({ rows }: { rows: ProjectRow[] }) {
   const openStep = useOpenStep({ page: 'projects', id: '' });
   const busy = rows.filter((r) => r.today.length).sort((a, b) => b.minutes - a.minutes);
   const first = neediest(rows);
-  const step = first?.today.find((x) => x.kind !== 'upload') ?? first?.today[0];
+  const step = first?.today.find((x) => x.kind !== 'upload' && !x.missing) ?? first?.today[0];
   return (
     <section className="xp-card pa-today" aria-label="Today">
       <h2>{busy.length ? `Today, ${hours(busy.reduce((n, r) => n + r.minutes, 0))}` : 'Done for today'}</h2>

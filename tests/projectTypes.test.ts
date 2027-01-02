@@ -10,7 +10,7 @@ const DAY = 864e5;
 const NOW = new Date(2026, 11, 29, 12).getTime(); // a Tuesday
 const doc = (id: string, x: Partial<Item> = {}): Item => ({ id, kind: 'pdf', title: id, folderId: 'f', pages: 20, createdAt: 0, updatedAt: 0, ...x }); // 30 minutes to read
 const se = (id: string, date?: string, x: Partial<ProjectSession> = {}): ProjectSession => ({ id, kind: 'lecture', ...(date ? { date } : {}), ...x });
-const proj = (x: Partial<Project> = {}): Project => ({ id: 'p', title: 'Statistics', color: '#fff', folderId: 'f', sessions: [], make: [], auto: false, createdAt: 0, updatedAt: 0, ...x });
+const proj = (x: Partial<Project> = {}): Project => ({ id: 'p', title: 'Statistics', color: '#fff', folderId: 'f', sessions: [], make: [], needs: ['read'], auto: false, createdAt: 0, updatedAt: 0, ...x });
 const base = (p: Partial<Project> = {}, x: Partial<Dataset> = {}): Dataset => ({ ...emptyDataset(), folders: [{ id: 'f', name: 'Statistics', parentId: null, color: '#fff', createdAt: 0 }], projects: [proj(p)], ...x });
 const P = (d: Dataset) => d.projects![0];
 
@@ -39,7 +39,7 @@ describe('the kinds', () => {
     expect(guessType('My thing')).toBeUndefined();
   });
   it('keeps only prompts that differ from the default', () => {
-    const p = withPrompt(proj({ type: 'research' }), 'paper', 'Short.');
+    const p = withPrompt(proj({ type: 'research', needs: undefined }), 'paper', 'Short.');
     expect(promptOf(p, 'paper')).toEqual({ text: 'Short.', own: true });
     expect(withPrompt(p, 'paper', PROMPTS.paper).prompts).toBeUndefined();
     expect(withPrompt(proj(), 'review', 'Mine').reviewPrompt).toBe('Mine');
@@ -124,7 +124,7 @@ describe('rules for due days', () => {
   const rules: Project['rules'] = [{ id: 'r1', on: 'lecture', what: 'read', days: 2 }, { id: 'r2', on: 'lecture', what: 'task', title: 'Ask questions', days: 1 }];
   const d = base({ rules, sessions: [se('a', '2026-12-28', { itemIds: ['i'] }), se('b', '2026-12-25', { itemIds: ['k'] })] }, { items: [doc('i'), doc('k')] });
   it('give reading and own tasks their day, and say what is late', () => {
-    expect(dueList(d, NOW).map((x) => [x.key, x.date, x.overdue])).toEqual([['b:r2', '2026-12-26', true], ['b:read', '2026-12-27', true], ['a:r2', '2026-12-29', false], ['a:read', '2026-12-30', false]]);
+    expect(dueList(d, NOW).map((x) => [x.key, x.date, x.overdue])).toEqual([['p:b:r2', '2026-12-26', true], ['p:b:read', '2026-12-27', true], ['p:a:r2', '2026-12-29', false], ['p:a:read', '2026-12-29', false]]);
   });
 });
 
@@ -159,7 +159,9 @@ describe('marked for review', () => {
     expect(fileDue(d, d.items[1], NOW)).toBe(false);
     const m = markForReview(d, 'o', '2026-12-29');
     expect(fileDue(m, m.items[1], NOW)).toBe(true);
-    expect(dueList(m, NOW).map((x) => [x.kind, x.item?.id])).toEqual([['file', 'o']]);
+    expect(dueList(m, NOW).map((x) => [x.kind, x.item?.id])).toEqual([['file', 'o'], ['step', undefined]]);
+    // one that is marked and planned stands there once
+    expect(dueList(markForReview(d, 'i', '2026-12-29'), NOW).map((x) => [x.kind, x.item?.id])).toEqual([['file', 'i']]);
   });
   it('finished ticks the lecture too', () => {
     const f = finishFile(d, 'i', NOW);
@@ -188,6 +190,7 @@ describe('points, looking back and finishing', () => {
   });
   it('a finished project keeps a few of its cards coming, and can be taken up again', () => {
     const d = base({ catchUp: { until: '2027-01-02', from: '2026-12-29' } }, { deckGroups: [{ id: 'g', title: 'Statistics', parentId: null, color: '', createdAt: 0, updatedAt: 0 }] });
+    d.projects![0].cardsAt = { group: 'g', at: 'f' };
     const f = finishProject(d, 'p', NOW);
     expect(P(f)).toMatchObject({ finished: NOW, paused: true, catchUp: undefined });
     expect(f.deckGroups[0].study).toMatchObject({ reviewsPerDay: KEPT_CARDS });

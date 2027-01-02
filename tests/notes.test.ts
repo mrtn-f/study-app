@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import type { Item } from '../src/types';
 import { describe, expect, it } from 'vitest';
 import { emptyDataset } from '../src/types';
-import { dropEmptyDrafts, isEmptyNote, moveToLibrary, newNote, placePinned, renameNote, sortPinned, noteFileIds, notesIn, snippet, splitTitleLine, titleFrom, uncreate, UNTITLED } from '../src/lib/notes';
+import { dropEmptyDrafts, freshTitle, isEmptyNote, moveToLibrary, newNote, placePinned, renameNote, sortPinned, noteFileIds, notesIn, snippet, splitTitleLine, titleFrom, uncreate, UNTITLED } from '../src/lib/notes';
 import { renderMarkdown } from '../src/lib/markdown';
 import { htmlToMarkdown } from '../src/lib/htmlToMarkdown';
 
@@ -138,4 +139,25 @@ describe('renaming a note from a list', () => {
   it('takes the old name\'s heading out of the text', () => {
     expect(renameNote({ title: 'Old', content: '# Old\n\ntext' }, 'New').content).toBe('text');
   });
+});
+
+describe('a note that starts with a gallery', () => {
+  const pics = '![Cell wall](file:b_1) A caption\n![](file:b_2)';
+  it('is named after the first header, else after the number of pictures, never after the code', () => {
+    expect(titleFrom(`::: gallery m\n${pics}\n:::\n\nText below`)).toBe('Cell wall');
+    expect(titleFrom('::: gallery l scroll\n![](file:b_1)\n![](file:b_2)\n:::')).toBe('Gallery, 2 pictures');
+    expect(titleFrom('::: gallery s\n![](file:b_1)\n:::')).toBe('Gallery, 1 picture');
+  });
+  it('an empty gallery gives no name: the text below does, else the note is Untitled', () => {
+    expect(titleFrom('::: gallery m\n:::')).toBe(UNTITLED);
+    expect(titleFrom('::: gallery m\n:::\n\nShopping')).toBe('Shopping');
+  });
+  it('text above it names the note as before', () => expect(titleFrom(`Lab day\n\n::: gallery m\n${pics}\n:::`)).toBe('Lab day'));
+  it('old titles with the code are taken again, own ones stay', () => {
+    const i = { kind: 'note', title: '::: gallery m', content: `::: gallery m\n${pics}\n:::`, autoTitle: true } as Item;
+    expect(freshTitle(i).title).toBe('Cell wall');
+    const own = { ...i, autoTitle: false };
+    expect(freshTitle(own)).toBe(own);
+  });
+  it('previews show its words and no code', () => expect(snippet(`Hi\n\n::: gallery m\n${pics}\n:::`, 'x')).toBe('Hi Cell wall A caption'));
 });

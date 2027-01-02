@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { startAppIcon } from './appIcon';
+import { listPicked, readPicked } from './pick';
 
 /*
  * MyStudy for macOS (Electron main process), built like MyCalendar's.
@@ -109,6 +110,16 @@ ipcMain.handle('pdf', async (e, html: unknown): Promise<Uint8Array> => {
   } finally {
     w.destroy();
   }
+});
+/* files and folders for the import window */
+ipcMain.handle('pick', async (e) => {
+  if (!win || e.sender !== win.webContents) throw new Error('not allowed');
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'openDirectory', 'multiSelections'] });
+  return r.canceled ? [] : listPicked(r.filePaths);
+});
+ipcMain.handle('pick-read', (e, full: unknown) => {
+  if (!win || e.sender !== win.webContents) throw new Error('not allowed');
+  return readPicked(full);
 });
 async function saveThenClose(w: BrowserWindow, saved: () => void) {
   const save = w.webContents.executeJavaScript('window.mystudySave?.()').catch(() => undefined);

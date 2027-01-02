@@ -135,7 +135,13 @@
 /* ------------------------------------------------------------------ a project's page */
 .pg .xp-body { grid-template-columns: minmax(0, 1fr) minmax(330px, 440px); }
 .pg .xp-side { display: grid; gap: 14px; }
-.xp-head .pg-back { display: flex; width: fit-content; margin: 0 0 16px; }
+/* PageTitle.tsx: a round arrow back on the line of the name */
+.pg-title { display: flex; align-items: flex-start; gap: 16px; min-width: 0; }
+.pg-title > div { min-width: 0; }
+.pg-back { flex: none; width: 42px; height: 42px; margin-top: calc(clamp(38px, 4vw, 56px) / 2 - 21px); display: grid; place-items: center; border-radius: 50%; background: var(--btn-bg); color: var(--text); transition: background 0.15s; }
+.pg-back:hover { background: var(--btn-hover); }
+.shell.phone .pg-title { gap: 12px; }
+.shell.phone .pg-back { width: 36px; height: 36px; margin-top: -3px; }
 .pg-wait { min-width: 20px; margin-left: 2px; padding: 1px 6px; border-radius: 10px; font-size: 12.5px; text-align: center; background: var(--btn-hover); }
 .pg-say { margin: 0 0 18px; padding: 12px 0; display: flex; align-items: center; gap: 12px; border-block: 1px solid var(--line); font-size: 14.5px; color: var(--muted); }
 .pg-say b { font-weight: 600; color: var(--text); }

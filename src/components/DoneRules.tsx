@@ -39,17 +39,19 @@ export function DoneRules({ p, onChange }: { p: Project; onChange: (patch: Parti
   const rules = p.rules ?? [];
   const put = (id: string, patch: Partial<DueRule>) => onChange({ rules: rules.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const kinds = [...new Set(t.dates.map((x) => x.kind))];
-  const needs = needNames(p).filter((x) => x.id !== 'exercise');
+  const wanted = p.needs ?? t.needs;
+  // a day can only be given to what has to be done
+  const needs = (r: DueRule) => needNames(p).filter((x) => x.id !== 'exercise' && (wanted.includes(x.id) || x.id === r.what));
   return (
     <>
-      <NeedPick p={p} value={p.needs ?? t.needs} onChange={(needs) => onChange({ needs })} />
+      <NeedPick p={p} value={wanted} onChange={(next) => onChange({ needs: next, ...(rules.length ? { rules: rules.filter((r) => r.what === 'task' || r.what === 'exercise' || next.includes(r.what) || !wanted.includes(r.what)) } : {}) })} />
       <p className="sl-k">When is what due?</p>
-      <p className="sl-hint" style={{ marginTop: 0 }}>Each line puts a task into “Due” and into today’s plan, for every date from today on.</p>
+      <p className="sl-hint" style={{ marginTop: 0 }}>Only what is ticked above is planned. Each line gives it, or a task of your own, a day for every date from today on.</p>
       <div className="dr-rules">
         {rules.map((r) => (
           <div key={r.id} className="dr-rule">
             <select aria-label="Task" value={r.what} onChange={(e) => put(r.id, { what: e.target.value as DueRule['what'] })}>
-              {needs.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+              {needs(r).map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
               <option value="task">Own task …</option>
             </select>
             {r.what === 'task' && <input type="text" aria-label="Own task" value={r.title ?? ''} placeholder="Ask my question" onChange={(e) => put(r.id, { title: e.target.value })} />}
@@ -65,7 +67,7 @@ export function DoneRules({ p, onChange }: { p: Project; onChange: (patch: Parti
           </div>
         ))}
       </div>
-      <button type="button" className="btn sl-add" onClick={() => onChange({ rules: [...rules, { id: uid('ru'), on: kinds[0], what: 'read', days: kinds[0] === 'lecture' ? 2 : 0, from: todayKey() }] })}>
+      <button type="button" className="btn sl-add" onClick={() => onChange({ rules: [...rules, { id: uid('ru'), on: kinds[0], what: wanted.find((n) => n !== 'exercise') ?? 'task', days: kinds[0] === 'lecture' ? 2 : 0, from: todayKey() }] })}>
         <Icon name="plus" size={15} /> {rules.length ? 'Another rule' : 'Add a rule'}
       </button>
       {t.id === 'course' && (

@@ -38,7 +38,7 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
   useEffect(() => void (seen && detail.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })), [seen]);
   const [last, setLast] = useState<CatchUpPlan | undefined>(c);
   const q = projectOf(d, p.id)!;
-  const plan = useMemo(() => (c ? projectPlan(d, q, Date.now(), true) : undefined), [d, q, c]);
+  const plan = useMemo(() => (c ? projectPlan(d, q, Date.now()) : undefined), [d, q, c]);
   const tracks = useMemo(() => (c ? tracksOf(d, q) : []), [d, q, c]);
   const set = (x: Partial<CatchUpPlan>) => {
     const next = { ...(c ?? { until: '', from: today }), ...x };

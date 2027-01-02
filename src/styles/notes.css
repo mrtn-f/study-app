@@ -245,20 +245,20 @@
 .n1 .cs-top { box-shadow: 0 0 0 1px color-mix(in srgb, var(--cc) 55%, transparent), 0 14px 30px -18px #0009; }
 /* pointing at the stack: the back cards (and "All n") rise into a row above it. Only where there is a pointer that
    hovers: on a touch screen the first tap would only "hover" (iOS), so a tap opens the collection at once */
-@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { top: calc(-1 * var(--row) - 10px); height: var(--row); transform: none; opacity: 1; border-radius: 14px; padding: 9px 11px; } }
-@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top) span, .cstack:focus-within .cs-card:not(.cs-top) span { -webkit-line-clamp: 2; font-size: 11px; } }
-@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top) b, .cstack:focus-within .cs-card:not(.cs-top) b { font-size: 12px; } }
+@media (hover: hover) { .cstack.as-row:hover .cs-card:not(.cs-top), .cstack.as-row:focus-within .cs-card:not(.cs-top) { top: calc(-1 * var(--row) - 10px); height: var(--row); transform: none; opacity: 1; border-radius: 14px; padding: 9px 11px; } }
+@media (hover: hover) { .cstack.as-row:hover .cs-card:not(.cs-top) span, .cstack.as-row:focus-within .cs-card:not(.cs-top) span { -webkit-line-clamp: 2; font-size: 11px; } }
+@media (hover: hover) { .cstack.as-row:hover .cs-card:not(.cs-top) b, .cstack.as-row:focus-within .cs-card:not(.cs-top) b { font-size: 12px; } }
 /* the stack opens and closes by its own box alone: the fanned corners outside it don't count until it is open (they would
    move away from the pointer, close, and be under it again), and the row with its gaps belongs to the open stack */
 @media (hover: hover) {
-  .cstack:not(:hover, :focus-within) .cs-card:not(.cs-top) { pointer-events: none; }
-  .cstack:is(:hover, :focus-within) .cs-stage::before { content: ''; position: absolute; left: 0; right: 0; top: calc(-1 * var(--row) - 10px); height: calc(var(--row) + 10px); }
+  .cstack.as-row:not(:hover, :focus-within) .cs-card:not(.cs-top) { pointer-events: none; }
+  .cstack.as-row:is(:hover, :focus-within) .cs-stage::before { content: ''; position: absolute; left: 0; right: 0; top: calc(-1 * var(--row) - 10px); height: calc(var(--row) + 10px); }
   .cs-grid.shelf .cs-stage::before { display: none; }
 }
 /* each row card sits at its slot --j of --k equal slots */
-@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top), .cstack:focus-within .cs-card:not(.cs-top) { --cw: calc((100% - (var(--k) - 1) * 8px) / var(--k)); width: var(--cw); left: calc(var(--j) * (var(--cw) + 8px)); transition-delay: calc(var(--j) * 0.04s); } }
+@media (hover: hover) { .cstack.as-row:hover .cs-card:not(.cs-top), .cstack.as-row:focus-within .cs-card:not(.cs-top) { --cw: calc((100% - (var(--k) - 1) * 8px) / var(--k)); width: var(--cw); left: calc(var(--j) * (var(--cw) + 8px)); transition-delay: calc(var(--j) * 0.04s); } }
 .cs-r0 { z-index: 0; opacity: 0; transform: scale(0.94); cursor: pointer; background: color-mix(in srgb, var(--cc) 8%, var(--panel-solid)); }
-@media (hover: hover) { .cstack:hover .cs-card:not(.cs-top):hover { transform: scale(1.03); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; } }
+@media (hover: hover) { .cstack.as-row:hover .cs-card:not(.cs-top):hover { transform: scale(1.03); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; } }
 .cstack.over .cs-top { box-shadow: 0 0 0 2.5px var(--cc), 0 18px 40px -16px var(--cc); transform: scale(1.03); }
 .cs-new { margin-top: 12px; height: 150px; border-radius: 18px; border: 1.5px dashed var(--line-strong); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   color: var(--muted); font-size: 13.5px; font-weight: 600; transition: border-color 0.2s, color 0.2s, background 0.2s; }
@@ -399,9 +399,38 @@
 
 /* in the sideways-scrolling rows there is no room above: the back cards line up over the top of the stack instead,
    and the top card makes room below them */
-@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-card:not(.cs-top), .cs-grid.shelf .cstack:focus-within .cs-card:not(.cs-top) { top: 0; z-index: 4; } }
-@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-top, .cs-grid.shelf .cstack:focus-within .cs-top { top: calc(var(--row) + 8px); height: calc(var(--h) - var(--row) - 8px); } }
-@media (hover: hover) { .cs-grid.shelf .cstack:hover .cs-top span, .cs-grid.shelf .cstack:focus-within .cs-top span { -webkit-line-clamp: 1; } }
+@media (hover: hover) { .cs-grid.shelf .cstack.as-row:hover .cs-card:not(.cs-top), .cs-grid.shelf .cstack.as-row:focus-within .cs-card:not(.cs-top) { top: 0; z-index: 4; } }
+@media (hover: hover) { .cs-grid.shelf .cstack.as-row:hover .cs-top, .cs-grid.shelf .cstack.as-row:focus-within .cs-top { top: calc(var(--row) + 8px); height: calc(var(--h) - var(--row) - 8px); } }
+@media (hover: hover) { .cs-grid.shelf .cstack.as-row:hover .cs-top span, .cs-grid.shelf .cstack.as-row:focus-within .cs-top span { -webkit-line-clamp: 1; } }
+
+/* the other way to open: on a half circle (CollectionFan.tsx, lib/collectionFan.ts) */
+.cstack.as-circle .cs-stage .cs-card:not(.cs-top) { pointer-events: none; }
+.cstack.fanned .cs-stage { opacity: 0; }
+.cs-grid > * { transition: opacity 0.25s; }
+.cs-grid:has(.fanned) > :not(.fanned) { opacity: 0.3; }
+.cf { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: visible; }
+.cf.closing { pointer-events: none; }
+.cf-card { z-index: calc(20 - var(--j)); cursor: pointer; background: color-mix(in srgb, var(--cc) 9%, var(--panel-solid)); transform-origin: 50% 50%; transform: rotate(5deg) translate(8px, -6px);
+  transition: transform 0.46s cubic-bezier(0.2, 1.25, 0.35, 1), left 0.3s, top 0.3s, width 0.3s, height 0.3s, opacity 0.22s, box-shadow 0.2s; }
+.cf-card:first-child { transform: rotate(-5deg) translate(-6px, -4px); }
+.cf-card.far { opacity: 0; }
+.cf .cs-top { z-index: 30; }
+.cf.out .cf-card { opacity: 1; left: 50%; top: 50%; width: var(--w); height: var(--h); transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%)) rotate(var(--r)); transition-delay: calc(var(--j) * 24ms); }
+.cf.out .cf-card:is(:hover, :focus-visible) { z-index: 40; outline: none; box-shadow: 0 0 0 2px var(--cc), 0 20px 36px -14px #000; transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%)) scale(1.06); transition-delay: 0s; }
+.cf-all { align-items: center; justify-content: center; }
+.cf-all b { font-size: 16px; }
+.cstack:has(.cs-stage .cs-top:focus-visible) .cf .cs-top { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cf-show { position: relative; width: 100%; overflow: hidden; border-radius: 18px; background: var(--btn-bg); }
+.cf-show .cf { position: absolute; transform-origin: 50% 50%; }
+.cf-show .cs-card { cursor: default; }
+.set-row.col > .cf-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; max-width: none; }
+.cf-head .seg-pick { flex: none; }
+.cf-set { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 26px; width: 100%; }
+.cf-set label { flex: 1 1 150px; display: grid; gap: 4px; font-size: 13.5px; font-weight: 600; }
+.cf-set output { float: right; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cf-set input { width: 100%; margin: 0; height: 24px; accent-color: var(--accent); }
+@media (max-width: 620px) { .set-row.col > .cf-head { flex-direction: column; align-items: stretch; } }
+@media (prefers-reduced-motion: reduce) { .cf-card { transition-duration: 0.01s; transition-delay: 0s !important; } }
 
 /* ------------------------------------------------------------------ scrollbars: only a slim white rounded bar */
 .ovs-host { scrollbar-width: none; }
