@@ -146,6 +146,11 @@ A favourite can also open a fixed note (`note:<id>` in the same list; Settings �
 note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
 
 
+**Tooltips** (`components/Tooltips.tsx`, mounted once in App.tsx; `lib/tooltip.ts`): every `title` shows as the app's own
+rounded box in the theme's colours after 0.5 s of mouse rest, below the element (above if there is no room), inside the
+window, keys (⌘⌥M) set lighter. The title is put aside while the pointer is on the element, so the system's box never
+comes. Gone on click, scroll, key press, leaving, or when the element goes; never for a finger. Write `title` as before.
+
 ## Search + actions (⌘K)
 
 - One search for every design: `src/components/Search.tsx` (`SearchBox`: the field on design B's Home, and the ⌘K spotlight

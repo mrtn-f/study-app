@@ -32,6 +32,7 @@ import { SearchButton, SpotlightProvider, MOD, useActionCtx } from './components
 import { ConfirmHost } from './components/Confirm';
 import { AskHost } from './components/AskClaude';
 import { PictureMenuHost } from './components/PictureMenu';
+import { Tooltips } from './components/Tooltips';
 import { LinkHover } from './components/DocLinks';
 import { ACTIONS } from './lib/commands';
 import { favIndexFor, navKeyLabel, navPageFor, parseFavorites, favKeyLabel, isNoteFav, noteOfFav } from './lib/shortcuts';
@@ -114,6 +115,7 @@ export function App() {
         <FocusHost />
         <HabitTick />
         <PictureMenuHost />
+        <Tooltips />
         <LinkHover />
         {DEMO ? <DemoBar /> : demo && <DemoModeBar />}
       </SpotlightProvider>
