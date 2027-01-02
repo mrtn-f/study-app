@@ -12,8 +12,9 @@
  */
 import { execFile } from 'node:child_process';
 import { constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { Dataset } from '../src/types';
 import { DAILY_DIR, DATA_FILE, FILES_DIR, PARTS_DIR } from './paths';
@@ -38,7 +39,8 @@ export function listVolumes(): { name: string; path: string; free?: number }[] {
 
 const expand = (p: string) => (p.startsWith('~/') ? join(homedir(), p.slice(2)) : p);
 
-export function backupNow(dir = DEFAULT_BACKUP_DIR, label = 'MyStudy Backup'): { path: string; at: number } {
+/** makes the dated folder and writes the data into it; the files are copied by the caller */
+function startBackup(dir: string, label: string): { out: string; at: number } {
   const target = resolve(expand(dir.trim() || DEFAULT_BACKUP_DIR));
   if (!isAbsolute(target)) throw new Error('Choose a full folder path');
   if (target.startsWith('/Volumes/') && !existsSync(target.split('/').slice(0, 3).join('/'))) throw new Error('That drive is not connected');
@@ -54,9 +56,48 @@ export function backupNow(dir = DEFAULT_BACKUP_DIR, label = 'MyStudy Backup'): {
       if (existsSync(PARTS_DIR)) cpSync(PARTS_DIR, join(out, 'parts'), { recursive: true });
     } else writeFileSync(join(out, 'study-data.json'), JSON.stringify(rawData())); // everything in one file
   }
+  return { out, at: now.getTime() };
+}
+
+export function backupNow(dir = DEFAULT_BACKUP_DIR, label = 'MyStudy Backup'): { path: string; at: number } {
+  const { out, at } = startBackup(dir, label);
   // on the Mac's own disk the copies share their room with the originals until one of them changes
   if (existsSync(FILES_DIR)) cpSync(FILES_DIR, join(out, 'files'), { recursive: true, mode: constants.COPYFILE_FICLONE });
-  return { path: out, at: now.getTime() };
+  return { path: out, at };
+}
+
+/** bytes copied so far, for the progress bar */
+export interface BackupProgress {
+  done: number;
+  total: number;
+}
+
+/** backupNow file by file, without holding up the server, so how far it is can be asked meanwhile */
+export async function backupSteps(dir: string | undefined, onProgress: (p: BackupProgress) => void): Promise<{ path: string; at: number }> {
+  const { out, at } = startBackup(dir ?? DEFAULT_BACKUP_DIR, 'MyStudy Backup');
+  const files: { rel: string; size: number }[] = [];
+  if (existsSync(FILES_DIR)) {
+    mkdirSync(join(out, 'files'), { recursive: true });
+    for (const e of readdirSync(FILES_DIR, { recursive: true, withFileTypes: true })) {
+      const rel = relative(FILES_DIR, join(e.parentPath, e.name));
+      if (e.isDirectory()) mkdirSync(join(out, 'files', rel), { recursive: true });
+      else files.push({ rel, size: statSync(join(FILES_DIR, rel)).size });
+    }
+  }
+  const total = files.reduce((n, f) => n + f.size, 0);
+  let done = 0;
+  onProgress({ done, total });
+  for (const f of files) {
+    try {
+      await copyFile(join(FILES_DIR, f.rel), join(out, 'files', f.rel), constants.COPYFILE_FICLONE);
+    } catch (e) {
+      // cleared away while the backup ran: nothing uses it any more
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT' || existsSync(join(FILES_DIR, f.rel))) throw e;
+    }
+    done += f.size;
+    onProgress({ done, total });
+  }
+  return { path: out, at };
 }
 
 export interface BackupEntry {
