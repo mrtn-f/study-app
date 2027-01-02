@@ -258,7 +258,7 @@ syntax right); hides on release (macOS sends no keyup
 for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
 resets). **Line generator** (`src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line generator` puts an
 outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```linegen todo|ul|ol ````, rendered only in the editor);
-↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); a triple click selects only its own line (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). The dock beside the editor lists the page's
+↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); ⌘↵ adds the line too (it doesn't close the ⌘N window); a triple click selects only its own line, in a list entry over several rows only the row clicked (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). The dock beside the editor lists the page's
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
@@ -374,8 +374,8 @@ into the colour window, "Page" loses its word, then hand, shapes, laser, text (l
 `Item.comments` (`NoteComment`), pure helpers in `src/lib/comments.ts` (anchors, layout, add / patch / remove; shared
 with the connector's `comments` tool), UI in `src/components/Comments.tsx` + `src/styles/comments.css`. A note comment is
 anchored to its words (`quote` + `prefix`, matched ignoring whitespace, so the Text editor and the Notes editor agree);
-nothing is written into the Markdown. The words are underlined with the CSS Custom Highlight API (`::highlight(mystudy-comment)`).
-Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Switching comments off leaves the text's left edge where it was with them on (pages, notes, PDFs); only a text that had become narrower than 640 px for them grows again, to the right. Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
+nothing is written into the Markdown. The words get a band and a line drawn behind the text (`.cm-bands`).
+Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Switching comments off leaves the text's left edge where it was with them on (pages, notes, PDFs); only a text that had become narrower than 640 px for them grows again, to the right. The commented words get one even band per row with an unbroken line below it, drawn behind the text (`Bands`, `bandRows`), so highlights keep their colour and formulas don't make it jump. A comment being edited keeps its place while it grows. The toolbar's "On this page" button glides text, comments and list to their places (`glideOutline`). Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
 PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks sit in a column on the right of the scroller,
 which gets `--cm-room` as extra right padding (PdfView fits pages to the width without it); `layoutBlocks` keeps them level
 with their words without overlapping (the active one exactly). Blocks that would overlap spread evenly around their words, so a crowd doesn't push
@@ -669,10 +669,10 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   the very start of the text jumps into the title row (an empty first line goes with Backspace; a list item on the
   first line loses its bullet first).
 - Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView's preview): an arrow left of the page beside every
-  h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
+  h1–h4 (also shown while the pointer is between the arrow and the heading) folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
   into a folded section opens it. Fold state per note while it is open (kept across Edit ↔ Split); a reopened note starts
   unfolded except **locked** sections: a padlock beside a folded heading (`.hf-lock`, shackle closes on hover / opens on
-  hover when locked) saves it to `Item.foldLocks` (`src/lib/foldLocks.ts`, heading keys `H2:Text:0`), folded every time
+  hover when locked; right after a click only the next time the pointer comes) saves it to `Item.foldLocks` (`src/lib/foldLocks.ts`, heading keys `H2:Text:0`), folded every time
   the note or Library page opens until unlocked. Actions "Fold / Unfold all sections", "Lock folded sections",
   "Unlock all sections".
 - "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
