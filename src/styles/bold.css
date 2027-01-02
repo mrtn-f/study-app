@@ -26,7 +26,7 @@
 .bs { position: relative; z-index: 45; flex: none; width: 284px; min-height: 0; transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .bs.auto { width: 76px; }
 /* clip, not hidden: a hidden box can still be scrolled (scrollIntoView in the tree), which left every icon shifted to the left */
-.bs-bar.os { position: absolute; inset: 0 auto 0 0; box-sizing: border-box; width: 284px; padding: 14px 12px 12px; overflow: clip; transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.26s; background: var(--nav-bg); }
+.bs-bar.os { position: absolute; inset: 0 auto 0 0; box-sizing: border-box; width: 284px; padding: 11px 12px 12px; overflow: clip; transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.26s; background: var(--nav-bg); }
 .bs.auto .bs-bar { width: 76px; }
 .bs.auto.open .bs-bar { width: 284px; box-shadow: 30px 0 60px -10px rgb(0 0 0 / 0.55); }
 .bs-row { position: relative; flex: none; display: flex; align-items: center; width: 100%; height: 42px; border-radius: 12px; overflow: hidden; text-align: left; color: var(--nav-ink); white-space: nowrap; }
@@ -37,7 +37,8 @@
 .bs:not(.open) :is(.bs-t, .bs-auto .switch) { opacity: 0; }
 .bs:not(.open) .bs-n { position: absolute; right: 2px; top: 5px; min-width: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--badge-bg); color: var(--badge-ink); font-size: 10.5px; line-height: 16px; text-align: center; opacity: 1; }
 .bs:not(.open) .bs-page.on .bs-n { box-shadow: 0 0 0 1.5px var(--badge-ink); }
-.bs-search { background: var(--btn-bg); margin-bottom: 12px; }
+/* in line with the tab row of the Library beside it: where a tab starts and ends (52 px row, 30 px tab) */
+.bs-search { height: 30px; border-radius: 9px; background: var(--btn-bg); margin-bottom: 12px; }
 .bs-pages { flex: none; display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .bs-page { height: 46px; }
 .bs-page .bs-t { font-family: var(--fat); font-size: 18px; font-weight: 400; letter-spacing: -0.02em; }
