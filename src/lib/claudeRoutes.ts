@@ -6,6 +6,7 @@ import { parseSummary } from './asks';
 import { readLabels, type LabelsRequest } from './claudeLabels';
 import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswerBody } from './claudeLibrary';
 import { askImages, askPrompt, askSummaryPrompt, cleanMarkdown, quizImages, quizPrompt, tailorPrompt, type AskFn, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claudePrompts';
+import { acrossPrompt, type AcrossBody } from './projectAcross';
 import { writeImages, writePrompt, type WriteRequestBody } from './claudeWrite';
 
 /** a whole lecture explained takes longer */
@@ -30,6 +31,10 @@ export async function claudeRoute(path: string, body: unknown, ask: AskFn): Prom
         const r = body as WriteRequestBody;
         const { system, prompt } = writePrompt(r);
         return ok({ markdown: cleanMarkdown(await ask(system, prompt, writeImages(r), r.kind === 'review' ? REVIEW_MS : undefined)) });
+      }
+      case '/api/claude/across': {
+        const { system, prompt } = acrossPrompt(body as AcrossBody);
+        return ok({ text: await ask(system, prompt, undefined, REVIEW_MS) });
       }
       case '/api/claude/library/words':
       case '/api/claude/library': {

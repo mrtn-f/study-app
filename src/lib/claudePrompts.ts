@@ -78,6 +78,8 @@ export function cleanMarkdown(s: string): string {
 /* ------------------------------------------------------------------ Quizzes → Create quiz */
 
 export interface QuizRequestBody {
+  /** a practice exam; `like`: old exams are among the context */
+  exam?: { minutes: number; like?: boolean };
   docs: { title: string; kind: 'note' | 'pdf'; text: string }[];
   count?: number;
   /** '' = the documents' language */
@@ -106,7 +108,15 @@ Card Markdown (front matter + questions), no commentary, no code fences around t
 
 ${CARD_FORMAT_GUIDE}`;
   const single = r.docs.length === 1 ? r.docs[0] : undefined;
+  const exam = r.exam;
   const asks = [
+    ...(exam
+      ? [
+          `This is a practice exam for ${exam.minutes} minutes, with 1 point for each minute: the points of all questions together make about ${exam.minutes}.`,
+          'End the text of every question with its points in brackets, like (6 points), in the language of the quiz.',
+          ...(exam.like ? ['The old exams below as <context> are models for style, length and kinds of questions. Never copy their questions.'] : []),
+        ]
+      : []),
     `Write exactly ${n} questions covering the most important ideas of ALL the documents (spread them fairly).`,
     described('quiz', r.style?.trim() || DEFAULT_QUIZ_PROMPT),
     'Pick the type that fits each question: MC (4 options, distractors that come from typical mistakes), GAP for a result to work out and type in, Q for longer solutions, TF seldom. Your own examples, numbers and cases are welcome, but what it takes to solve them must be taught in the documents. Check every calculation and that exactly the marked options are right.',

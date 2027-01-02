@@ -4,7 +4,7 @@
  */
 import { startFocus } from '../components/FocusTimer';
 import { useSyncExternalStore, type ReactNode } from 'react';
-import type { Item, MadeKind } from '../types';
+import type { Item, MadeKind, ProjectMake } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { useStartSession } from '../components/SideShell';
@@ -111,7 +111,7 @@ function LectureView({ l }: { l: Lecture }) {
       {children}
     </div>
   );
-  const write = (kind: MadeKind, name: string, icon: string) => {
+  const write = (kind: MadeKind & ProjectMake, name: string, icon: string) => {
     const i = made(kind);
     if (i) return <Row icon={icon} title={name} run={() => nav.openItem(i.id)} />;
     return (

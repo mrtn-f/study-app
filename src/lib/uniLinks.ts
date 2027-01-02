@@ -79,12 +79,13 @@ export function unlinkTask(d: Dataset, itemIds: string[], taskId: string): Datas
   };
 }
 
-export const markForReview = (d: Dataset, id: string, day = todayKey()) => patchItem(d, id, (i) => ({ ...i, reviewDue: day }));
+export const markForReview = (d: Dataset, id: string, day = todayKey()) => patchItem(d, id, (i) => ({ ...i, reviewDue: day, reviewedAt: undefined }));
 /** reviewed: the mark goes and every open task it is linked to is done as far as this file is concerned */
 export const markReviewed = (d: Dataset, id: string, now = Date.now()) =>
   patchItem(d, id, (i) => ({
     ...i,
     reviewDue: undefined,
+    reviewedAt: now,
     ...(i.uniTasks ? { uniTasks: i.uniTasks.map((l): UniLink => (l.done || l.gone ? l : { ...l, done: now, pending: 'done' })) } : {}),
   }));
 /** Undo of markReviewed: back to how `before` was. A task that was ticked meanwhile is reopened; its other files stay
@@ -97,7 +98,7 @@ export function undoReviewed(d: Dataset, before: Item): Dataset {
       const mine = i.id === before.id;
       if (!mine && !i.uniTasks?.some((l) => l.done && back.has(l.id))) return i;
       const uniTasks = i.uniTasks?.map((l): UniLink => (!l.done || !back.has(l.id) ? l : mine ? { ...l, done: undefined, pending: 'open' } : { ...l, pending: 'done' }));
-      return { ...i, ...(uniTasks ? { uniTasks } : {}), ...(mine ? { reviewDue: before.reviewDue } : {}) };
+      return { ...i, ...(uniTasks ? { uniTasks } : {}), ...(mine ? { reviewDue: before.reviewDue, reviewedAt: before.reviewedAt } : {}) };
     }),
   };
 }

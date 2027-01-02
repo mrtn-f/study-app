@@ -48,7 +48,7 @@ export function useOpenStep(back: { page: StudyPage; id: string }) {
 
 /** so many steps are listed at first, so Home fits the window */
 const ROOM = 8;
-const ICON = { upload: 'upload', cards: 'cards', quiz: 'quiz', read: 'circle', exercise: 'circle', task: 'circle' } as const;
+const ICON = { text: 'text', upload: 'upload', cards: 'cards', quiz: 'quiz', read: 'circle', exercise: 'circle', task: 'circle' } as const;
 export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; open: (x: Step) => void; today?: string }) {
   const { update } = useStore();
   const done = x.done !== undefined;

@@ -14,7 +14,7 @@ import { pictureData } from '../lib/pictureData';
 import { answerWish, dropWish, failWish, savedTurns, targetExists } from '../lib/wishes';
 import { writeWish } from '../lib/quizJobs';
 import { writeMadeWish, writtenId } from '../lib/writerJobs';
-import { writeCardsWish } from '../lib/projectJobs';
+import { writeAcrossWish, writeCardsWish } from '../lib/projectJobs';
 import { useNav } from '../nav';
 import { answerLibraryWish } from '../lib/libraryJobs';
 import { openLibraryAsk } from './LibraryAsk';
@@ -28,6 +28,7 @@ const RETRY = 60_000;
 async function answer(d: Dataset, w: ClaudeWish): Promise<(d: Dataset) => Dataset> {
   if (w.quiz) return writeWish(d, w);
   if (w.write) return writeMadeWish(d, w);
+  if (w.across) return writeAcrossWish(d, w);
   if (w.cards) return writeCardsWish(d, w);
   if (w.library) return answerLibraryWish(d, w);
   const a = w.ask!;
