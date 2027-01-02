@@ -162,7 +162,7 @@
 .qn-ring.drain { position: absolute; inset: 0; width: 100%; height: 100%; }
 .qn-ring.drain circle { stroke: var(--accent); stroke-width: 2.4; animation: qnDrain 4s linear forwards; }
 @keyframes qnDrain { to { stroke-dashoffset: 1; } }
-@media (prefers-reduced-motion: reduce) { .qn-tabs, .qn-tab-lab, .qn-tab-row { transition: none; } .qn-undo-pill, .qn-hold { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .qn-tabs, .qn-tabs.edge:not(.wide), .qn-tab-lab, .qn-tab-row { transition: none; } .qn-undo-pill, .qn-hold { animation: none; } }
 .qn-head { display: flex; align-items: center; gap: 6px; padding: 12px 12px 4px 16px; }
 .qn-k { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
 .qn-k kbd { font-size: 10.5px; }
