@@ -35,7 +35,7 @@ export function projectText(d: Dataset, ref?: string, now = Date.now()): string 
   const t = typeOf(p);
   const pts = points(p);
   const need = neededPercent(p);
-  const theirs = [...new Set([...p.make, ...t.whole])].filter((m) => p.make.includes(m as ProjectMake) || promptOf(p, m).own);
+  const theirs = [...new Set([...p.make, ...t.make, ...t.whole])].filter((m) => p.make.includes(m as ProjectMake) || promptOf(p, m).own);
   const whole = t.whole.flatMap((w) => { const n = wholeNote(d, p, w); return n ? [`- ${makeName(t, w)}: ${n.title} (${n.id})`] : []; });
   return [
     `# ${p.title} (${p.id})`,
