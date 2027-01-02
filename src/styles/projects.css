@@ -9,7 +9,7 @@
 .tm .seg-pick button:disabled { opacity: 0.45; }
 .tm-key { display: flex; gap: 20px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--muted); }
 .tm-key li { display: flex; align-items: center; gap: 8px; }
-.tm-box { position: relative; margin-top: 10px; border-bottom: 1px solid var(--line); }
+.tm-box { position: relative; margin-top: 13px; border-bottom: 1px solid var(--line); }
 .tm-top { position: relative; height: 34px; margin-left: var(--nm); font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tm-top span { position: absolute; bottom: 9px; white-space: nowrap; }
 .tm-top .mid { transform: translateX(-50%); }
@@ -22,7 +22,8 @@
 .tm-name b { display: block; font-family: var(--hf); font-size: 18px; font-weight: min(700, var(--hw)); line-height: 1.2; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-name span { display: block; margin-top: 4px; font-size: 13.5px; color: var(--muted); }
 .tm-name:hover b { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-.tm-track { position: relative; height: 76px; }
+/* with its line above it a row is 76 px, two rows of the grid of own start screens, however many projects there are */
+.tm-track { position: relative; height: 75px; }
 .tm-hit { position: absolute; top: 50%; width: 28px; height: 32px; margin: -16px 0 0 -14px; display: grid; place-items: center; border-radius: 8px; }
 .tm-track.two .tm-hit { top: 32%; }
 .tm-track.two .tm-hit.ex { top: 68%; }

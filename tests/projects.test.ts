@@ -309,8 +309,8 @@ describe('a new project', () => {
     expect(e.cardsPrompt).toBeUndefined();
     expect(e.quizPrompt).toBe('Easy.');
     const text = (d: Dataset) => projectText(d, 'p', NOW);
-    expect(text(made.data)).toContain(`flashcards (the default):\n${DEFAULT_CARDS_PROMPT}`);
-    expect(text({ ...made.data, projects: [e] })).toContain('quizzes:\nEasy.');
+    expect(text(made.data)).toContain(`(cards), the default:\n${DEFAULT_CARDS_PROMPT}`);
+    expect(text({ ...made.data, projects: [e] })).toContain('(quiz), changed by the user:\nEasy.');
   });
   it('gets a folder, its dates, the exam and the catch-up day', () => {
     const p = p0(made.data);
@@ -367,10 +367,10 @@ describe('connector', () => {
   const d = base({ sessions: [se('l1', '2026-12-08', { itemIds: ['a'] }), se('l2', '2026-12-15')] }, { items: [doc('a', 'Lecture 1.pdf'), doc('b', 'Lecture 2.pdf')] });
   it('shows all projects, or one with its lectures, prompt and plan', () => {
     expect(projectText(emptyDataset(), '', NOW)).toContain('No study project yet');
-    expect(projectText(d, '', NOW)).toContain('- Statistics (p) · 2 behind · 0 of 2 lectures worked through');
+    expect(projectText(d, '', NOW)).toContain('- Statistics (p) · Course · 2 behind · 0 of 2 lectures worked through');
     const one = projectText(d, 'statistics', NOW);
     expect(one).toContain('- Lecture 1 (l1) · 2026-12-08 · open · Lecture 1.pdf (a)');
-    expect(one).toContain('held, slides missing');
+    expect(one).toContain('nothing added yet');
     expect(one).toContain(DEFAULT_REVIEW_PROMPT);
     expect(projectText(d, 'nope', NOW)).toMatch(/nope/);
   });
