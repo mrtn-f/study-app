@@ -9,6 +9,7 @@ import { allPdfTexts } from './pdfText';
 import { keepWords } from './projectWeek';
 import { ensureGroupPath } from './supersets';
 import { DEFAULT_CARDS_PROMPT } from './studyStyle';
+import { drawnCards } from './drawPicture';
 import { dropWish } from './wishes';
 import { haveText, readCompare, readMap, DEFAULT_COLS } from './projectAcross';
 import { patchProject, projectOf } from './projects';
@@ -58,8 +59,9 @@ export async function writeCardsWish(data: Dataset, w: ClaudeWish): Promise<(d: 
     json: { text, highlights: true, choice: true, gaps: true, generate: true, sourceTitle: main.title, ...(main.kind === 'pdf' ? { pages: true } : { sourceHeadings: headingsOf(main.content ?? '').map((h) => h.text) }), extra: w.cards!.extra, style: w.cards!.style || DEFAULT_CARDS_PROMPT },
   });
   if (!r.markdown) throw new Error(r.error || 'Claude sent no cards.');
-  addCardSet(data, w, r.markdown, items); // an answer without cards fails here, before anything is changed
-  return (d) => (d.wishes?.some((x) => x.id === w.id) ? dropWish(wordsADay(addCardSet(d, w, r.markdown!, items), w), w.id) : d);
+  const markdown = await drawnCards(r.markdown);
+  addCardSet(data, w, markdown, items); // an answer without cards fails here, before anything is changed
+  return (d) => (d.wishes?.some((x) => x.id === w.id) ? dropWish(wordsADay(addCardSet(d, w, markdown, items), w), w.id) : d);
 }
 
 /** the comparison or the map: documents that are in it already are not read again */

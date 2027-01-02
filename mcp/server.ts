@@ -48,6 +48,7 @@ import { pullUni } from '../src/lib/uniLinks';
 import { addStudyFile, connectedTo, extrasFor, readStudyFile } from '../src/lib/studyFile';
 import { STUDY_IDS } from '../src/lib/studyIds';
 import { storePicture, storePictures } from './images';
+import { drawHow } from '../src/lib/drawing';
 import { registerVersionTools } from './versions';
 import { sidebarIds } from '../src/lib/sidebarNotes';
 import { commentBody, onWhat } from '../src/lib/comments';
@@ -254,6 +255,9 @@ add one, suggest YouTube "unlisted" for longer videos) and [0:05](file:<id>#t=5)
 Notes, Library pages and flashcards draw \`\`\`mermaid fences as diagrams (flowchart, mindmap, sequenceDiagram, timeline, stateDiagram-v2,
 classDiagram, pie …). Use one when a process or structure is clearer drawn; keep it small, put labels with special characters in
 "quotes", and leave colours out (the app's theme sets them).
+${drawHow('in the Markdown of a note, a lecture review, a card\'s answer or a quiz question')}
+When it fits, draw such a graphic in the notes, cards and quizzes you write, like a filled-in scoring matrix with coloured cells for an
+alignment algorithm, a small plot or a worked example. The user likes them. In cards and quizzes never put one into options or a "? explanation" line.
 Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
 that appends what the user types to the list or text above it (a line inside the fence is text typed there and not
 sent yet). Keep these fences where they are when you rewrite a
@@ -288,7 +292,7 @@ open tasks, link documents (e.g. the slides and the note of a lecture to "Rework
 open uni task clearly belongs to it, offer to link it. Mark something reviewed only when the user says so.
 
 Pictures: place them in notes, PDF workspaces and notebooks with images_place, or write ![Header](/full/path.png) in the Markdown of
-a note, card or quiz question; pictures on this Mac are copied into the app and get a "file:<id>" source.
+a note, card or quiz question; pictures on this Mac (SVG files too) are copied into the app and get a "file:<id>" source.
 
 Folders are paths: "Uni / Masters / Algebra" names nested folders everywhere a tool takes a Library folder (made as needed for documents).
 Flashcard sets need no folder: they live on the Cards page (sort them there with supersets) and are linked to their document (source_note /
@@ -460,7 +464,7 @@ server.registerTool(
 server.registerTool(
   'flashcards_format_guide',
   { description: 'The MyStudy Card Markdown format (card types Q / MC / GAP / TF, ==highlights==, {{gaps}}, math, @source links to note sections, superset in the front matter), the language rule and the CSV alternative. Read this before writing flashcards or quiz questions.', inputSchema: {} },
-  async () => text(`${CARD_FORMAT_GUIDE}\n## What the user wants (a study project can have its own description: project_plan)\nFlashcards:\n${DEFAULT_CARDS_PROMPT}\n\nQuizzes:\n${DEFAULT_QUIZ_PROMPT}\n`),
+  async () => text(`${CARD_FORMAT_GUIDE}\n## What the user wants (a study project can have its own description: project_plan)\nFlashcards:\n${DEFAULT_CARDS_PROMPT}\n\nQuizzes:\n${DEFAULT_QUIZ_PROMPT}\n\n${drawHow('in the answer of a card or below the text of a question, never in options or a "? explanation" line')}\n`),
 );
 
 server.registerTool(
@@ -1331,7 +1335,7 @@ server.registerTool(
   'images_place',
   {
     description:
-      'Place pictures in a document of MyStudy: in a note (below a heading or paragraph, or at the end; single or as a gallery), as picture cards on a PDF\'s workspace, or on a page of a notebook. Each picture is a full path on this Mac ("~" works), an https address or a data: URL (PNG, JPEG, GIF, WebP) and is copied into the app. When writing a whole note, ![Header](/full/path.png) in its Markdown does the same.',
+      'Place pictures in a document of MyStudy: in a note (below a heading or paragraph, or at the end; single or as a gallery), as picture cards on a PDF\'s workspace, or on a page of a notebook. Each picture is a full path on this Mac ("~" works), an https address or a data: URL (PNG, JPEG, GIF, WebP, or SVG, which is kept as a PNG) and is copied into the app. When writing a whole note, ![Header](/full/path.png) in its Markdown does the same.',
     inputSchema: {
       document: z.string().describe('Title or id of the note, PDF or notebook'),
       images: z

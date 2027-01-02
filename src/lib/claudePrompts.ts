@@ -2,6 +2,7 @@
  * What Claude is asked: the prompts of Deck Tailor, Create quiz and Ask Claude. Pure, so the Mac's server (server/claude.ts)
  * and the iPad / iPhone with an API key (src/native/claude.ts) ask the same. claudeRoutes.ts calls them.
  */
+import { drawHow } from './drawing';
 import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from './studyStyle';
 import { CARD_FORMAT_GUIDE } from './formatGuide';
 
@@ -63,6 +64,7 @@ ${CARD_FORMAT_GUIDE}`;
         (r.sourceHeadings?.length ? ` Use exactly these section names: ${r.sourceHeadings.slice(0, 200).join(' | ')}` : ''),
     );
   }
+  if (r.style || r.generate) asks.push(drawHow('in the answer of a card, never inside the "? explanation" line'));
   asks.push('Add a short "? explanation" line where it helps understanding. Give the deck a short title in the front matter.');
   if (r.extra?.trim()) asks.push(`The user adds: "${r.extra.trim().slice(0, 1500)}"`);
   const prompt = `${r.style ? 'Make flashcards from' : 'Upgrade'} this ${r.fileName ? `file (${r.fileName})` : 'text'}:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n<input>\n${r.text.slice(0, 180_000)}\n</input>`;
@@ -126,6 +128,7 @@ ${CARD_FORMAT_GUIDE}`;
     single
       ? `Set "source: ${single.title}" and add "@source [[#Section]]" (a heading of the note) or "@source [[${single.title}#pN]]" (a PDF page, from the [page N] markers) where the answer is explained.`
       : 'Add "@source [[Document title#Section]]" (or #pN for PDF pages, from the [page N] markers) where the answer is explained.',
+    drawHow('below the text of a question or in the answer of a Q question, never in options or the "? explanation" line. It must not give the answer away'),
     'Do not use ==highlights== in questions or options.',
   ];
   const cards = (r.cards ?? []).filter((c) => typeof c === 'string').slice(0, 120);

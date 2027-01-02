@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
 import { uid } from '../src/lib/ids';
+import { withDrawings } from '../src/lib/drawing';
+import { drawSvg } from './draw';
 import type { Picture } from './tools';
 
 const MAX = 40 * 1024 * 1024;
@@ -69,10 +71,15 @@ async function read(src: string): Promise<Uint8Array> {
 
 /** store a picture; throws with the reason when it can't */
 export async function storePicture(src: string): Promise<Picture> {
-  const bytes = await read(src.trim());
+  let bytes = await read(src.trim());
   if (bytes.length > MAX) throw new Error('it is larger than 40 MB');
+  // an SVG is kept as the picture it draws
+  if (/^\uFEFF?\s*(?:<\?xml[\s\S]{0,300}?)?(?:<!--[\s\S]{0,2000}?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg\b/i.test(new TextDecoder().decode(bytes.subarray(0, 3000)))) bytes = await drawSvg(new TextDecoder().decode(bytes));
+  return keep(bytes);
+}
+function keep(bytes: Uint8Array): Picture {
   const info = pictureInfo(bytes);
-  if (!info || !info.w || !info.h) throw new Error('it is not a PNG, JPEG, GIF or WebP picture');
+  if (!info || !info.w || !info.h) throw new Error('it is not a PNG, JPEG, GIF, WebP or SVG picture');
   const fileId = uid('b');
   mkdirSync(FILES_DIR, { recursive: true });
   writeFileSync(join(FILES_DIR, fileId), bytes);
@@ -81,11 +88,20 @@ export async function storePicture(src: string): Promise<Picture> {
 
 const short = (s: string) => (s.length > 80 ? `${s.slice(0, 60)}…` : s);
 
-/** Markdown whose pictures from this Mac (full path, ~/…, file://…) or data: URLs are stored and linked as file:<id> */
-export async function storePictures(md: string): Promise<{ md: string; stored: number; problems: string[] }> {
+/** Markdown whose ```svg drawings (lib/drawing.ts) and pictures from this Mac (full path, ~/…, file://…) or data: URLs are stored and linked as file:<id> */
+export async function storePictures(text: string): Promise<{ md: string; stored: number; problems: string[] }> {
+  const problems: string[] = [];
+  const drawn = await withDrawings(text, async (svg) => {
+    try {
+      return keep(await drawSvg(svg)).fileId;
+    } catch (e) {
+      problems.push(`drawing ${short(svg.replace(/\s+/g, ' '))}: ${(e as Error).message}`);
+      throw e;
+    }
+  });
+  const md = drawn.md;
   const found = [...md.matchAll(/!\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|((?:file:\/\/|~?\/|data:image\/)[^)\n]*?))(?=\s*(?:"[^"\n]*"\s*)?\))/gi)];
   const done = new Map<string, string>();
-  const problems: string[] = [];
   let out = '';
   let at = 0;
   for (const m of found) {
@@ -105,5 +121,5 @@ export async function storePictures(md: string): Promise<{ md: string; stored: n
     out += md.slice(at, start) + id;
     at = start + src.length + (m[1] ? 2 : 0);
   }
-  return { md: out + md.slice(at), stored: [...done.values()].filter(Boolean).length, problems };
+  return { md: out + md.slice(at), stored: drawn.stored + [...done.values()].filter(Boolean).length, problems };
 }

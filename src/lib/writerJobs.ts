@@ -5,6 +5,9 @@ import { api, type ClaudeStatus } from './api';
 import { allPdfTexts } from './pdfText';
 import { pagePicture, pageSheets } from './pdfSheets';
 import { uploadFile } from './api';
+import { draws } from './claudeWrite';
+import { drawingsOf } from './drawing';
+import { storeDrawing } from './drawPicture';
 import { workingDiagrams } from './mermaid';
 import { addWish, dropWish } from './wishes';
 import { growGlossary, growSheet, partName, termsIn } from './projectAcross';
@@ -57,7 +60,9 @@ async function compose(d: Dataset, req: WriteRequest, have?: string): Promise<{ 
   if (!places.some((p) => p.text && !p.text.startsWith('(no text'))) throw new Error('There is no text to work from (a scanned PDF has none).');
   const r = await api<{ markdown?: string; error?: string }>('/api/claude/write', { method: 'POST', json: { kind: req.kind, material: material(places), count: req.count, language: req.language, extra: req.extra, have, ...(review ? { sheets: await pageSheets(items, places) } : {}) } });
   if (!r.markdown) throw new Error(r.error || 'Claude sent nothing.');
-  if (review) {
+  if (draws(req.kind)) {
+    const drawn = new Map<number, { id: string; ratio: number }>();
+    for (const [k, x] of drawingsOf(r.markdown).entries()) await storeDrawing(x.svg).then((f) => drawn.set(k, f), () => undefined);
     // the pages it wants to show, stored sharp; one that can't be made is left out
     const files = new Map<number, { id: string; ratio: number }>();
     for (const p of picturedPlaces(r.markdown, places)) {
@@ -70,7 +75,7 @@ async function compose(d: Dataset, req: WriteRequest, have?: string): Promise<{ 
         /* the review is worth more than the picture */
       }
     }
-    const made = buildReview(r.markdown, places, files);
+    const made = buildReview(r.markdown, places, files, drawn);
     return { ...made, content: await workingDiagrams(made.content), from: items.map((i) => i.id) };
   }
   return { ...(req.kind === 'exercises' ? buildExercises(r.markdown, places, req.count) : buildSummary(r.markdown, places)), from: items.map((i) => i.id) };

@@ -1024,6 +1024,10 @@ make, `event` = an appointment.
   They travel in the wish as `style` and replace the general rules about card types in `tailorPrompt` / `quizPrompt`. The same defaults are used
   by Create quiz, the Deck Tailor when it writes cards from notes, and the connector. A quiz is also told what the flashcards on its
   documents ask (`cardsAbout`), so it adds to them. Cards and quizzes made from a lecture's review count for the lecture too (`idsOf` in `lib/lectures.ts`).
+- **Graphics Claude draws** (`lib/drawing.ts`): the default prompts for reviews, chapters, flashcards and quizzes ask for a graphic of its own when
+  it fits (a filled-in scoring matrix, a small plot). Claude answers with a ```` ```svg Header | Caption ```` block; `cleanSvg` keeps only shapes
+  and text (no scripts, styles, images, links), it is drawn 1600 px wide and stored as a PNG, so what the text holds is an ordinary picture. One that
+  can't be drawn is left out. Own prompts get the same instructions on how to draw, but ask for graphics only if their text does.
 - **Pictures in reviews**: Claude sees the pages of the PDFs (up to 90, six small ones on a sheet, `lib/pdfSheets.ts`) beside their text and names
   the ones worth showing on a line `[picture 12 | Header | Caption]`; the app draws those pages sharp, stores them and puts them in whole, one
   alone with its caption below, several as a gallery (`buildReview` in writer.ts), so nothing but real pages gets in. Mermaid diagrams are kept without links, clicks and colours, one with
