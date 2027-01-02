@@ -51,6 +51,29 @@ describe('catch-up mode', () => {
   });
 });
 
+describe('the appointment counts, not its files', () => {
+  // 14 lectures are over, 12 have files, 6 are still to come
+  const day = (i: number) => new Date(2026, 11, 29 + (i < 14 ? (i - 14) * 2 : (i - 13) * 3), 12).toISOString().slice(0, 10);
+  const sessions = Array.from({ length: 20 }, (_, i) => se(`l${i + 1}`, day(i), i < 12 ? { itemIds: [`i${i + 1}`] } : {}));
+  const items = Array.from({ length: 12 }, (_, i) => doc(`i${i + 1}`));
+  const of = (x: Partial<Project> = {}) => base({ sessions, auto: false, catchUp: { until: '2027-01-30', from: '2026-12-29' }, ...x }, { items });
+  const reads = (d: Dataset) => plan(d).days.flatMap((x) => x.steps.filter((s) => s.kind === 'read').map((s) => s.s.id));
+  it('plans past lectures without files like the others, in their order', () => {
+    const r = reads(of());
+    expect([...r].sort()).toEqual(sessions.map((s) => s.id).sort());
+    expect(r.indexOf('l13')).toBeGreaterThan(r.indexOf('l12'));
+    expect(r.indexOf('l14')).toBeGreaterThan(r.indexOf('l13'));
+  });
+  it('also on an own timeline', () => {
+    const r = reads(of({ catchUp: { until: '2027-01-30', from: '2026-12-29', bars: [{ track: 'units', from: '2026-12-29', to: '2027-01-30' }] } }));
+    expect(r).toEqual(expect.arrayContaining(['l13', 'l14']));
+  });
+  it('a past sheet without a file too, and nothing that is ticked or cancelled', () => {
+    const ex = (x: Partial<ProjectSession>) => plan(of({ sessions: [se('e', '2026-12-10', { kind: 'exercise', ...x })] })).open;
+    expect([ex({}), ex({ done: 5 }), ex({ off: true })]).toEqual([1, 0, 0]);
+  });
+});
+
 describe('exercises and what is still to come', () => {
   const NOW2 = new Date(2027, 0, 2, 7).getTime(); // a Saturday
   // as in a course that is caught up with: lectures on Mondays, sheets every second Thursday
@@ -156,9 +179,9 @@ describe('without a date', () => {
   it('asks for missing slides, one line per project however many', () => {
     const d = base({ sessions: [se('a', '2026-12-01'), se('b', '2026-12-08'), se('c', '2027-01-05')] });
     const s = plan(d).days[0].steps;
-    expect(s.map((x) => [x.kind, x.title])).toEqual([['upload', 'Add the slides of Lecture 1'], ['upload', 'Add the slides of Lecture 2']]);
-    expect(plan(d).days[0].minutes).toBe(0);
-    expect(shownSteps([...s, { ...s[0], kind: 'read', title: 'Read' }]).map((x) => [x.title, x.more])).toEqual([['Read', undefined], ['Add the slides of 2 lectures', 2]]);
+    expect(s.map((x) => [x.kind, x.title])).toEqual([['upload', 'Add the slides of Lecture 1'], ['read', 'Lecture 1'], ['upload', 'Add the slides of Lecture 2']]);
+    expect(plan(d).days[0].minutes).toBe(DAILY);
+    expect(shownSteps([...s.filter((x) => x.kind === 'upload'), { ...s[0], kind: 'read', title: 'Read' }]).map((x) => [x.title, x.more])).toEqual([['Read', undefined], ['Add the slides of 2 lectures', 2]]);
     expect(shownSteps([s[0], { ...s[1], projectId: 'q' }])).toHaveLength(2);
   });
   it('puts what is due soon first', () => {
