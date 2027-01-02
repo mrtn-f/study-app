@@ -87,17 +87,20 @@
 /* ------------------------------------------------------------------ quick note (⌘N) */
 .qn { position: fixed; z-index: 7000; top: 14px; right: 14px; bottom: 14px; width: min(440px, calc(100vw - 28px)); display: flex; flex-direction: column;
   background: var(--panel-solid); color: var(--text); border-radius: 22px; box-shadow: 0 30px 80px -24px #000c, 0 0 0 1px var(--line-strong);
-  animation: qnIn 0.42s cubic-bezier(0.2, 1.15, 0.35, 1); transition: opacity 0.25s, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.25s; overflow: hidden; }
-@keyframes qnIn { from { transform: translateX(calc(100% + 30px)); } }
-.qn.closing { transform: translateX(calc(100% + 30px)); transition: transform 0.26s cubic-bezier(0.5, 0, 0.75, 0); }
+  --qn-off: 30px; animation: qnIn 0.42s cubic-bezier(0.2, 1.15, 0.35, 1); transition: opacity 0.25s, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.25s; overflow: hidden; }
+@keyframes qnIn { from { transform: translateX(calc(100% + var(--qn-off))); } }
+.qn.closing { transform: translateX(calc(100% + var(--qn-off))); transition: transform 0.26s cubic-bezier(0.5, 0, 0.75, 0); }
 .qn.away { opacity: 0.86; transform: translateX(8px) scale(0.99); box-shadow: 0 20px 50px -26px #000a, 0 0 0 1px var(--line); }
 .qn.away:hover { opacity: 1; transform: none; }
 /* sidebar notes (QuickNote.tsx): numbered switcher beside the window, or at the screen edge while tucked away */
 .qn-tabs { position: fixed; z-index: 7001; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 16px;
   background: var(--panel-solid); box-shadow: 0 14px 36px -18px #000b, 0 0 0 1px var(--line); width: 44px; overflow: hidden;
-  transition: width 0.22s cubic-bezier(.3,1.2,.5,1), right 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.2s; }
-.qn-tabs.beside { top: 60px; right: calc(min(440px, 100vw - 28px) + 22px); }
-.qn-tabs.edge { top: 50%; translate: 0 -50%; right: 0; border-radius: 14px 0 0 14px; width: 38px; padding: 6px 4px 6px 6px; opacity: 0.85; }
+  right: 0; will-change: transform; transition: width 0.22s cubic-bezier(.3,1.2,.5,1), transform 0.42s cubic-bezier(0.2, 1.15, 0.35, 1), opacity 0.2s; }
+/* beside the window the numbers move as one piece with it: the same way, time and curve as .qn (qnIn / .closing) */
+.qn-tabs.beside { top: 60px; transform: translateX(calc(-1 * (min(440px, 100vw - 28px) + 22px))); }
+.qn-tabs.edge { top: 50%; translate: 0 -50%; border-radius: 14px 0 0 14px; width: 38px; padding: 6px 4px 6px 6px; opacity: 0.85; }
+/* tucking away: sideways with the window first, then they settle at the middle of the screen edge */
+.qn-tabs.edge:not(.wide) { transition: transform 0.26s cubic-bezier(0.5, 0, 0.75, 0), top 0.24s ease 0.26s, translate 0.24s ease 0.26s, width 0.2s ease 0.26s, padding 0.2s ease 0.26s, border-radius 0.2s ease 0.26s, opacity 0.2s; }
 .qn-tabs:hover { opacity: 1; }
 /* widens only after a second of pointing (QuickNote.tsx `wide`), so a number can be clicked at once */
 .qn-tabs.wide { width: 220px; opacity: 1; }
@@ -108,7 +111,7 @@
 .qn-tab.on .qn-tab-n, .qn-tab.add.on > svg { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .qn-tab-lab { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 550; opacity: 0; transition: opacity 0.15s; padding-right: 8px; }
 .qn-tabs.wide .qn-tab-lab { opacity: 1; }
-.qn.side { border-radius: 22px; }
+.qn.side { border-radius: 22px; --qn-off: 22px; will-change: transform; }
 .qn-tab-row { position: relative; display: flex; align-items: center; min-width: 0; }
 .qn-tab-row .qn-tab { flex: 1; min-width: 0; }
 .qn-tab-x { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
@@ -159,7 +162,7 @@
 .qn-ring.drain { position: absolute; inset: 0; width: 100%; height: 100%; }
 .qn-ring.drain circle { stroke: var(--accent); stroke-width: 2.4; animation: qnDrain 4s linear forwards; }
 @keyframes qnDrain { to { stroke-dashoffset: 1; } }
-@media (prefers-reduced-motion: reduce) { .qn-tabs, .qn-tab-lab, .qn-tab-row { transition: none; } .qn-undo-pill, .qn-hold { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .qn-tabs, .qn-tabs.edge:not(.wide), .qn-tab-lab, .qn-tab-row { transition: none; } .qn-undo-pill, .qn-hold { animation: none; } }
 .qn-head { display: flex; align-items: center; gap: 6px; padding: 12px 12px 4px 16px; }
 .qn-k { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
 .qn-k kbd { font-size: 10.5px; }
@@ -230,7 +233,9 @@
 .cs-card span { font-size: 12.5px; line-height: 1.45; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 .cs-top { z-index: 3; cursor: pointer; background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 14%, var(--panel-solid)), var(--panel-solid) 60%); }
 .cs-top:hover { box-shadow: 0 0 0 1.5px var(--cc), 0 18px 34px -18px #000a; }
-.cs-empty { margin: auto; text-align: center; color: var(--faint) !important; }
+.cs-top b { font-size: 16.5px; font-weight: 700; }
+.cs-top em { font-style: normal; font-size: 13px; font-weight: 400; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.cs-top em + span { -webkit-line-clamp: 3; flex: 0 1 auto; min-height: 0; }
 .cs-b1, .cs-b2 { z-index: 2; cursor: pointer; background: color-mix(in srgb, var(--cc) 8%, var(--panel-solid)); }
 .cs-b1 { transform: rotate(-5deg) translate(-6px, -4px); }
 .cs-b2 { z-index: 1; transform: rotate(5deg) translate(8px, -6px); }
@@ -255,10 +260,6 @@
 .cs-r0 { z-index: 0; opacity: 0; transform: scale(0.94); cursor: pointer; background: color-mix(in srgb, var(--cc) 8%, var(--panel-solid)); }
 @media (hover: hover) { .cstack:hover .cs-card:not(.cs-top):hover { transform: scale(1.03); box-shadow: 0 0 0 1.5px var(--cc), 0 12px 24px -14px #000a; } }
 .cstack.over .cs-top { box-shadow: 0 0 0 2.5px var(--cc), 0 18px 40px -16px var(--cc); transform: scale(1.03); }
-.cs-label { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; padding: 0 4px; }
-.cs-label b { font-weight: 600; }
-.cs-label .dot { width: 10px; height: 10px; border-radius: 50%; }
-.cs-label .muted { font-size: 12.5px; }
 .cs-new { margin-top: 12px; height: 150px; border-radius: 18px; border: 1.5px dashed var(--line-strong); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   color: var(--muted); font-size: 13.5px; font-weight: 600; transition: border-color 0.2s, color 0.2s, background 0.2s; }
 .cs-grid.compact .cs-new { margin-top: 0; }
@@ -337,9 +338,12 @@
 
 .ph-grid.shelf, .cs-grid.shelf { overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scroll-snap-type: y proximity; padding: 4px 10px 4px 6px; margin-left: -6px; margin-right: -10px; }
 .shelf > * { scroll-snap-align: start; scroll-margin-top: 4px; }
+/* the box must not squash its rows to fit its height: the cards would cut their own text */
+.ph-grid.shelf { grid-auto-rows: max-content; }
 /* switching on: the box keeps its full height from the first frame (no clip that cuts the lower notes off and slides
    down), the cards drop in one after another */
 .shelf.pour > * { animation: shelfDrop 0.75s cubic-bezier(0.2, 1.4, 0.35, 1) backwards; animation-delay: calc(min(var(--i, 0), 14) * 28ms); }
+/* no clip-path here: it cuts the cards' shadows off while it runs */
 .unpour { animation: shelfBack 0.7s cubic-bezier(0.2, 1.2, 0.35, 1); }
 @keyframes shelfDrop {
   0% { opacity: 0; transform: translateY(-22px) scale(0.96, 0.92); }
@@ -347,9 +351,9 @@
   100% { transform: none; }
 }
 @keyframes shelfBack {
-  0% { opacity: 0.5; transform: scaleY(1.04) translateY(10px); clip-path: inset(0 0 0 0 round 40px); }
+  0% { opacity: 0.5; transform: scaleY(1.04) translateY(10px); }
   50% { opacity: 1; transform: scaleY(0.99); }
-  100% { transform: none; clip-path: inset(-40px round 0); }
+  100% { transform: none; }
 }
 
 /* ------------------------------------------------------------------ "All notes" at the top of the Notes sidebar */
@@ -455,7 +459,9 @@
 .cv-bar-row .shelf-knob { margin-bottom: 0; }
 /* collection view with the knob on: two rows that scroll inside, like Latest */
 .cl-list.cv-notes.shelf { overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scroll-snap-type: y proximity; padding: 4px 10px 4px 6px; margin-left: -6px; margin-right: -10px; }
-.cl-list.cv-notes { overflow: visible; padding: 0; margin-bottom: 30px; }
+/* flex none: .cl-list is made to shrink and scroll inside its window; on the page that squashed the box and put what
+   follows (the "Collection inside" tile) behind the lower rows of cards */
+.cl-list.cv-notes { flex: none; overflow: visible; padding: 0; margin-bottom: 30px; }
 .cl-list.cv-notes.list { gap: 4px; }
 .cl-list.cv-notes.list .cl-row { background: var(--panel); box-shadow: var(--panel-shadow); }
 .fn-kbd { font: inherit; font-size: 10.5px; opacity: 0.6; margin-left: 2px; background: none; border: 0; padding: 0; }

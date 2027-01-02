@@ -1095,14 +1095,14 @@ function PdfPagesDialog({ info, onClose, onInsert }: { info: { pages: number; ti
   );
 }
 
-/** the Paper button: a sheet with a dashed edge and a few lines of writing */
+/** the Paper button: a sheet with a dashed edge and a few lines of writing. The dashes are drawn one by one (corners
+ *  plus short runs along the sides) in the icons' own stroke, so they stay crisp at 17 px */
 function PaperIcon() {
   return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="4.5" y="2.5" width="15" height="19" rx="2" strokeWidth="1.15" strokeDasharray="1.3 1.45" strokeLinecap="butt" />
-      <path d="M8 8.2c.8-.9 1.5.6 2.3 0s1.4-.8 2.1 0 1.5.5 2.2-.2.9.1 1.4.3" strokeWidth="1.5" />
-      <path d="M8 12.2c.7-.7 1.3.5 2 0s1.6-.8 2.3 0 1.2.4 1.7 0" strokeWidth="1.5" />
-      <path d="M8 16.2c.8-.8 1.6.6 2.4 0s1.2-.4 1.6 0" strokeWidth="1.5" />
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4.5 6.5V5a2.5 2.5 0 0 1 2.5-2.5h1.5M15.5 2.5H17A2.5 2.5 0 0 1 19.5 5v1.5M19.5 17.5V19a2.5 2.5 0 0 1-2.5 2.5h-1.5M8.5 21.5H7A2.5 2.5 0 0 1 4.5 19v-1.5" />
+      <path d="M11 2.5h2M11 21.5h2M4.5 11v2M19.5 11v2" />
+      <path d="M9 8.5h6M9 12h6M9 15.5h3.5" />
     </svg>
   );
 }

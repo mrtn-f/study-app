@@ -593,7 +593,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - Notes screen: a "New note" box that flows open (liquid, `.fn`) on click; typing creates the note (title = first line
   unless typed), deleting everything **uncreates** it (`uncreate`, no Bin), clicking away while empty folds it back.
   Then Pinned, Temporary, Latest, and **collections** (= the Notes section's folders, with a colour) as fanned stacks
-  (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
+  (`Collections.tsx`): the cover's headline is the collection's name (then the newest note's title, lighter, its text and the
+  number of notes), two notes fanned behind; hover lifts them into a row above + an "All n" card that
   opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
 - A note is always editing (`NoteEditor.tsx`, no Split): format bar (H1–H3, B I U S, lists, to-do,
   highlight) + **Insert** top right (menu: picture, video and document as large buttons (`INS_TOP`), then rows from most to least used: link, to-do, table, gallery, drawing,
@@ -602,7 +603,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
 - **Notes start page** (`pages/Pages.tsx`): only the title, a Select icon and a settings wheel (`notes/NotesPrefs.tsx`, also Settings → Notes): headlines only
-  (big; a collection's cover then carries its name and number of notes, with no label below) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
+  (big; a collection's cover then carries only its name and number of notes) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
   Dropping files or text anywhere on the page and ⌘V outside a field add notes (`notes/PageDrop.tsx`; files go through the import window).
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.

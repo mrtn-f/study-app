@@ -490,7 +490,9 @@ body.resizing * {
   margin: 0 4px 10px;
 }
 .nav-actions button {
-  flex: 1;
+  /* by their words, not three equal thirds: "Collection" is wider than a third and would touch the pill's edges */
+  flex: auto;
+  padding: 0 6px;
   display: flex;
   align-items: center;
   justify-content: center;

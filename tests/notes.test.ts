@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { emptyDataset } from '../src/types';
-import { dropEmptyDrafts, isEmptyNote, moveToLibrary, newNote, placePinned, sortPinned, noteFileIds, notesIn, snippet, splitTitleLine, titleFrom, uncreate, UNTITLED } from '../src/lib/notes';
+import { dropEmptyDrafts, isEmptyNote, moveToLibrary, newNote, placePinned, renameNote, sortPinned, noteFileIds, notesIn, snippet, splitTitleLine, titleFrom, uncreate, UNTITLED } from '../src/lib/notes';
 import { renderMarkdown } from '../src/lib/markdown';
 import { htmlToMarkdown } from '../src/lib/htmlToMarkdown';
 
@@ -128,5 +128,14 @@ describe('locked folds', () => {
     expect(b.items[0].foldLocks).toEqual(['H2:B:0']);
     expect(setFoldLocks(b, n.id, ['H2:B:0'], false).items[0].foldLocks).toBeUndefined();
     expect(setFoldLocks(d, 'nope', ['x'], true)).toBe(d);
+  });
+});
+
+describe('renaming a note from a list', () => {
+  it('keeps the name at the next edit: it counts as typed', () => {
+    expect(renameNote({ title: 'First line', autoTitle: true, content: 'First line\nmore' }, 'Mine')).toEqual({ title: 'Mine', autoTitle: false, content: 'First line\nmore' });
+  });
+  it('takes the old name\'s heading out of the text', () => {
+    expect(renameNote({ title: 'Old', content: '# Old\n\ntext' }, 'New').content).toBe('text');
   });
 });
