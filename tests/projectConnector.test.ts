@@ -84,3 +84,15 @@ describe('the sample projects', () => {
     expect(termMarks(all, false).shown.map((x) => x.s.id)).toEqual(['1']);
   });
 });
+
+describe('templates', () => {
+  it('a new project is set up like one, and what is asked for wins', () => {
+    const t = { id: 't', name: 'Lab', setup: { type: 'research' as const, make: ['quiz' as const], auto: false, quizPrompt: 'Hard ones', about: 'Lab' }, createdAt: 1, updatedAt: 1 };
+    const d = { ...({ items: [], folders: [], cards: [], decks: [], quizSets: [], supersets: [], exams: [], projects: [] } as unknown as Dataset), projectTypes: [t] };
+    const a = make(d, { title: 'X', template: 'lab' }).d.projects![0];
+    expect([a.type, a.make, a.auto, a.quizPrompt, a.about]).toEqual(['research', ['quiz'], false, 'Hard ones', 'Lab']);
+    const b = make(d, { title: 'X', template: 'Lab', auto: true, quiz_prompt: 'Easy' }).d.projects![0];
+    expect([b.make, b.auto, b.quizPrompt]).toEqual([['quiz'], true, 'Easy']);
+    expect(make(d, { title: 'X', template: 'none' }).msg).toContain('Known: Lab');
+  });
+});

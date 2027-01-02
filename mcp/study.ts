@@ -1,7 +1,7 @@
 /** Connector: the exam plan and the lecture page (src/lib/examPlan.ts, src/lib/lectures.ts). Pure, tested in tests/lectures.test.ts. */
 import type { Dataset, Exam } from '../src/types';
 import { daysUntil, examPlan, knownShare, type PlanLecture } from '../src/lib/examPlan';
-import { lectureCards, lectureOf, lectureQuizzes, lecturesIn, lectureState, setRead } from '../src/lib/lectures';
+import { lectureCards, lectureIds, lectureOf, lectureQuizzes, lecturesIn, lectureState, setRead } from '../src/lib/lectures';
 import { lectureSteps } from '../src/lib/lectureSteps';
 import { lastAttempt } from '../src/lib/quizzes';
 import { scoreOf } from '../src/lib/quizPage';
@@ -58,7 +58,7 @@ export function examSet(d: Dataset, a: ExamChange, now = Date.now()): Out {
   if (!old && (!a.title?.trim() || !a.date || !a.folders?.length)) return { d, msg: 'A new exam needs title, date and folders.' };
   const errs: string[] = [];
   const folderIds = a.folders?.map((ref) => { const { hit, err } = libFolder(d, ref); if (!hit) errs.push(err!); return hit?.id ?? ''; }) ?? old!.folderIds;
-  const skip = a.leave_out?.flatMap((ref) => { const { hit, err } = pick(d.items, ref, (i) => i.title, 'document'); if (!hit) errs.push(err!); return hit ? (lectureOf(d, hit.id)?.docs.map((i) => i.id) ?? [hit.id]) : []; }) ?? old?.skip;
+  const skip = a.leave_out?.flatMap((ref) => { const { hit, err } = pick(d.items, ref, (i) => i.title, 'document'); if (!hit) errs.push(err!); return hit ? (() => { const l = lectureOf(d, hit.id); return l ? lectureIds(l) : [hit.id]; })() : []; }) ?? old?.skip;
   if (errs.length) return { d, msg: `Nothing changed. ${errs.join(' ')}` };
   const x: Exam = {
     ...old,
@@ -92,7 +92,7 @@ export function lectureText(d: Dataset, ref: string, read?: boolean, now = Date.
       `Cards: ${cards.length ? `${cards.length}, ${s.known} known, ${queueFor(d, `l:${l.id}`, now).length} to review now · in ${sets.map((k) => `"${k.title}" (${k.id})`).join(', ')}` : 'none'}`,
       `Quizzes: ${lectureQuizzes(d, l).map((z) => { const r = lastAttempt(d, z.id); return `"${z.title}" (${z.id})${r ? `, last ${scoreOf(r)} %` : ', not taken yet'}`; }).join(', ') || 'none'}`,
       `Needs to be done: ${lectureSteps(out, lectureOf(out, hit.id)!, now).steps.map((x) => `${x.done ? '[done] ' : ''}${x.title}`).join(', ')}`,
-      `By Claude: ${l.made.map((i) => `${i.made!.kind} "${i.title}" (${i.id})`).join(', ') || 'no summary or exercises'}`,
+      `Texts about it: ${l.made.map((i) => `${i.made!.kind} "${i.title}" (${i.id})${l.own.includes(i.id) ? ', the user\'s own' : ''}`).join(', ') || 'no summary or exercises'}`,
     ].join('\n'),
   };
 }

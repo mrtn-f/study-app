@@ -62,6 +62,20 @@ async function read(url: string): Promise<string[]> {
   }
 }
 
+/** the text of some pages only, and how many there are */
+export async function pageTexts(url: string, from: number, to: number): Promise<{ texts: string[]; count: number }> {
+  const { pdfjs } = await import('./pdfjs');
+  const task = pdfjs.getDocument({ url });
+  try {
+    const doc = await task.promise;
+    const texts: string[] = [];
+    for (let p = from; p <= Math.min(to, doc.numPages); p++) texts.push((await (await doc.getPage(p)).getTextContent()).items.map((t) => ('str' in t ? t.str + (t.hasEOL ? '\n' : ' ') : '')).join(''));
+    return { texts, count: doc.numPages };
+  } finally {
+    void task.destroy();
+  }
+}
+
 /** the lines of the first page with the size of their letters (what a lecture is about: lib/lectureNames.ts) */
 export async function firstSlide(url: string): Promise<{ text: string; size: number }[]> {
   const { pdfjs } = await import('./pdfjs');

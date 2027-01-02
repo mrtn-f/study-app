@@ -3,7 +3,7 @@
  * quizzes made from them. Nothing is stored: it follows from names, sources and folders. Used by the lecture page and the
  * exam plan. Pure (tests/lectures.test.ts).
  */
-import type { Card, Dataset, Item, ProjectSession, QuizResult, QuizSet } from '../types';
+import type { Card, Dataset, Item, MadeKind, ProjectSession, QuizResult, QuizSet } from '../types';
 import { lectureNo, scoreOf } from './quizPage';
 import { docsInFolder, lastAttempt } from './quizzes';
 
@@ -14,8 +14,10 @@ export interface Lecture {
   no?: number;
   folderId: string | null;
   docs: Item[];
-  /** Claude's summaries and exercises */
+  /** summaries, exercises and the like: the user's own ones first (`own`, they look like Claude's: `made` without sources), then Claude's */
   made: Item[];
+  /** the documents of a project's lecture that are used as one of its texts (ProjectSession.as); they are not in `docs` */
+  own: string[];
 }
 
 const RANK: Record<string, number> = { pdf: 0, note: 1, notebook: 2 };
@@ -24,14 +26,24 @@ const isDoc = (i: Item) => i.space !== 'pages' && i.kind in RANK;
 /** document → the lecture or exercise of a study project it was put into: that decides, not its name */
 const inProjects = (d: Dataset) => new Map((d.projects ?? []).flatMap((p) => p.sessions.flatMap((s): [string, ProjectSession][] => (s.itemIds ?? []).map((id) => [id, s]))));
 
-function build(docs: Item[], all: Item[]): Lecture {
-  const sorted = [...docs].sort((a, b) => (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || a.createdAt - b.createdAt);
-  const main = sorted[0];
-  const ids = new Set(sorted.map((i) => i.id));
-  return { id: main.id, title: main.title.replace(/\.(pdf|md)$/i, ''), no: lectureNo(main.title), folderId: main.folderId, docs: sorted, made: all.filter((i) => i.made?.from.some((x) => ids.has(x))) };
+/** the text a document is used as; a script is a document like the others */
+export const textRole = (as: ProjectSession['as'], itemId: string): MadeKind | undefined => {
+  const r = as?.[itemId];
+  return r === 'script' ? undefined : r;
+};
+
+function build(given: Item[], all: Item[], as?: ProjectSession['as']): Lecture {
+  const own = given.filter((i) => textRole(as, i.id)).map((i): Item => ({ ...i, made: { kind: textRole(as, i.id)!, from: [], at: i.createdAt } }));
+  const docs = own.length ? given.filter((i) => !textRole(as, i.id)) : given;
+  const sorted = [...docs].sort((a, b) => Number(as?.[b.id] === 'script') - Number(as?.[a.id] === 'script') || (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9) || a.createdAt - b.createdAt);
+  const main = sorted[0] ?? own[0];
+  const ids = new Set(given.map((i) => i.id));
+  return { id: main.id, title: main.title.replace(/\.(pdf|md)$/i, ''), no: lectureNo(main.title), folderId: main.folderId, docs: sorted, made: [...own, ...all.filter((i) => i.made?.from.some((x) => ids.has(x)))], own: own.map((i) => i.id) };
 }
 /** these documents as one lecture (a study project's) */
-export const lectureOfDocs = (d: Dataset, docs: Item[]): Lecture => build(docs, d.items);
+export const lectureOfDocs = (d: Dataset, docs: Item[], as?: ProjectSession['as']): Lecture => build(docs, d.items, as);
+/** every document of it, also the ones used as its texts */
+export const lectureIds = (l: Lecture) => [...l.docs.map((i) => i.id), ...l.own];
 
 function group(docs: Item[], d: Dataset): Lecture[] {
   const by = new Map<string, Item[]>();
@@ -43,7 +55,7 @@ function group(docs: Item[], d: Dataset): Lecture[] {
     by.set(k, [...(by.get(k) ?? []), i]);
   }
   return [...by.values()]
-    .map((list) => build(list, d.items))
+    .map((list) => build(list, d.items, placed.get(list[0].id)?.as))
     .sort((a, b) => (a.no ?? 1e6) - (b.no ?? 1e6) || a.title.localeCompare(b.title, undefined, { numeric: true }));
 }
 
@@ -74,12 +86,12 @@ export function lectureOf(d: Dataset, itemId: string): Lecture | undefined {
   if (item.made) return item.made.from[0] && item.made.from[0] !== itemId ? lectureOf(d, item.made.from[0]) : undefined;
   if (!isDoc(item)) return undefined;
   const mates = inProjects(d).get(itemId)?.itemIds;
-  return group(d.items.filter((i) => isDoc(i) && (i.folderId === item.folderId || !!mates?.includes(i.id))), d).find((l) => l.docs.some((i) => i.id === itemId));
+  return group(d.items.filter((i) => isDoc(i) && (i.folderId === item.folderId || !!mates?.includes(i.id))), d).find((l) => lectureIds(l).includes(itemId));
 }
 
 /** its documents and what was written from them alone (review, summary): cards and quizzes made from those are the lecture's too */
 const idsOf = (l: Lecture) => {
-  const ids = new Set(l.docs.map((i) => i.id));
+  const ids = new Set(lectureIds(l));
   return new Set([...ids, ...l.made.filter((i) => i.made!.from.every((x) => ids.has(x))).map((i) => i.id)]);
 };
 
@@ -110,7 +122,11 @@ export const KNOWN_DAYS = 7;
 export const isKnown = (c: Card) => c.srs.interval >= KNOWN_DAYS;
 
 /** marked here (0 = taken back), else its uni task in MyCalendar was done */
-export const isRead = (l: Lecture) => l.docs.some((i) => !!i.readAt) || (!l.docs.some((i) => i.readAt === 0) && l.docs.some((i) => i.uniTasks?.some((u) => u.done)));
+export const isRead = (l: Lecture) => {
+  // with nothing but own texts, those are what there is to read
+  const docs = l.docs.length ? l.docs : l.made.filter((i) => l.own.includes(i.id));
+  return docs.some((i) => !!i.readAt) || (!docs.some((i) => i.readAt === 0) && docs.some((i) => i.uniTasks?.some((u) => u.done)));
+};
 
 export function lectureState(d: Dataset, l: Lecture): LectureState {
   const cards = lectureCards(d, l);
@@ -120,6 +136,6 @@ export function lectureState(d: Dataset, l: Lecture): LectureState {
 
 /** mark the lecture as read (its main document), or take that back from all of them */
 export function setRead(d: Dataset, l: Lecture, on: boolean, now = Date.now()): Dataset {
-  const ids = new Set(l.docs.map((i) => i.id));
+  const ids = new Set(l.docs.length ? l.docs.map((i) => i.id) : l.own);
   return { ...d, items: d.items.map((i) => (!ids.has(i.id) ? i : on ? (i.id === l.id ? { ...i, readAt: now } : i) : { ...i, readAt: 0 })) };
 }

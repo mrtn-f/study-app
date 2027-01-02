@@ -20,8 +20,8 @@ import { bringFiles } from '../lib/projectFiles';
 import { askForAll, buckets, createProject, docsOf, editProject, looseDocs, OLD_EXAMS, patchProject, placeAll, projectOf, unasked, unsorted, UNSORTED, type CalendarCourse, type NewProject } from '../lib/projects';
 import { guessType, makeName, promptOf, promptsFor, typeOf, TYPES } from '../lib/projectTypes';
 import { inLibrary } from '../lib/spaces';
+import { ManageTimeline } from './ManageTimeline';
 import { ArrangeFiles } from './ArrangeFiles';
-import { confirmDialog } from './Confirm';
 import { DoneRules } from './DoneRules';
 import { useCalendarExams } from './ExamDialog';
 import { useFolderRows } from './FolderPicker';
@@ -30,6 +30,7 @@ import { PlanEditor } from './PlanEditor';
 import { ProjectDates, type DatesState } from './ProjectDates';
 import { PromptList } from './PromptList';
 import { Pick, Slides, SwitchRow, type Slide } from './Slides';
+import { templateText, useDeleteTemplate } from './Templates';
 import { toast } from './Toast';
 import '../styles/projectSetup.css';
 
@@ -43,14 +44,14 @@ export interface Calendar {
 }
 
 export function ProjectWizardHost() {
-  const [open, setOpen] = useState<{ id: string; step: string; n: number } | null>(null);
+  const [open, setOpen] = useState<{ id: string; step: string; template?: string; n: number } | null>(null);
   const n = useRef(0);
   useEffect(() => {
-    const on = (e: Event) => setOpen({ ...(e as CustomEvent<{ id: string; step: string }>).detail, n: ++n.current });
+    const on = (e: Event) => setOpen({ ...(e as CustomEvent<{ id: string; step: string; template?: string }>).detail, n: ++n.current });
     window.addEventListener(PROJECT_EVENTS.NEW, on);
     return () => window.removeEventListener(PROJECT_EVENTS.NEW, on);
   }, []);
-  return open && <Wizard key={open.n} id={open.id} step={open.step} onClose={() => setOpen(null)} />;
+  return open && <Wizard key={open.n} id={open.id} step={open.step} template={open.template} onClose={() => setOpen(null)} />;
 }
 
 /** the appointments in MyCalendar (nothing on the iPad and iPhone, or while the link is off) */
@@ -90,21 +91,24 @@ interface Draft {
 }
 const fake = (x: Draft['files'][number], folderId: string): Item => ({ id: x.id, kind: /\.(md|markdown|txt)$/i.test(x.f.name) ? 'note' : 'pdf', title: x.f.name, folderId, pages: 20, createdAt: 0, updatedAt: 0 } as Item);
 
-function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () => void }) {
+function Wizard({ id, step, template, onClose }: { id: string; step: string; template?: string; onClose: () => void }) {
   const { data, update } = useStore();
   const nav = useNav();
   const old = projectOf(data, id);
   const today = todayKey();
+  const like = old ? undefined : data.projectTypes?.find((x) => x.id === template);
   const [s, setS] = useState<Draft>(() => {
     const now = Date.now();
-    const p: Project = old ?? { id: uid('p'), title: '', color: DECK_COLORS[(data.projects?.length ?? 0) % DECK_COLORS.length], folderId: NEW_FOLDER, type: 'course', sessions: [], make: TYPES[0].on, auto: true, createdAt: now, updatedAt: now };
+    const p: Project = old ?? { id: uid('p'), title: '', color: DECK_COLORS[(data.projects?.length ?? 0) % DECK_COLORS.length], folderId: NEW_FOLDER, type: 'course', sessions: [], make: TYPES[0].on, auto: true, createdAt: now, updatedAt: now, ...like?.setup };
     return {
       p, folder: { name: '', parentId: null }, files: [], names: {}, dates: { added: [] }, arranged: !!old,
       goals: [...(data.exams ?? []).filter((x) => x.projectId === p.id && x.date >= today).map((x) => ({ key: x.id, id: x.id, title: x.title, date: x.date, eventId: x.eventId, exam: true })), ...(p.goals ?? []).map((g) => ({ ...g, key: g.id, exam: false }))],
     };
   });
-  const [byHand, setByHand] = useState(!!old);
+  const [byHand, setByHand] = useState(!!old || !!like);
   const [writeNow, setWriteNow] = useState(true);
+  /* off = Claude writes nothing for this project until it is asked to */
+  const [writes, setWrites] = useState(like?.setup.auto ?? true);
   const cal = useCourses();
   const t = typeOf(s.p);
   const title = s.p.title.trim();
@@ -144,6 +148,8 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
       }
       return { ...x, names, p: projectOf(d, x.p.id)!, arranged: true };
     });
+  /** the dates changed by hand: files that still follow by themselves find their places anew */
+  const dates = (fn: (d: Dataset) => Dataset) => (s.arranged ? arrange(fn) : setS((x) => ({ ...x, p: projectOf(fn(world(x, x.p)), x.p.id)! })));
   const files = view.items.length - data.items.length;
   const loose = useMemo(() => (old || s.p.folderId === NEW_FOLDER ? [] : looseDocs(data, s.p.folderId)), [data, old, s.p.folderId]);
   const units = p.sessions.filter((x) => x.kind === 'lecture' && docsOf(view, x).some((i) => i.kind !== 'notebook'));
@@ -159,7 +165,7 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
       ...s.p, title, courses: s.p.courses, calendar, catchUp: plan?.until, plan: plan && { order: plan.order, bars: plan.bars, shares: plan.shares, minutes: plan.minutes },
       exams: goals.filter((g) => g.exam).map((g) => ({ id: g.id, title: name(g), date: g.date, eventId: g.eventId })),
       goals: goals.filter((g) => !g.exam).map((g) => ({ id: g.id ?? g.key, title: name(g), date: g.date })),
-      sessions: undefined, folderId: s.p.folderId === NEW_FOLDER ? undefined : s.p.folderId, folder: { name: s.folder.name.trim() || title, parentId: s.folder.parentId },
+      sessions: undefined, auto: old ? s.p.auto : writes, folderId: s.p.folderId === NEW_FOLDER ? undefined : s.p.folderId, folder: { name: s.folder.name.trim() || title, parentId: s.folder.parentId },
     };
     const rename = (d: Dataset) => Object.entries(s.names).reduce((x, [i, n]) => (x.items.some((y) => y.id === i) ? renameEntry(x, 'item', i, n) : x), d);
     onClose();
@@ -189,7 +195,7 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
       let out = createProject(rename(d), { ...o, sessions, groups: p.groups, oldExams: real(p.oldExams), skip: real(p.skip) }, Date.now(), p.id).data;
       // the first project brings the Home that shows it
       if (first) out = { ...out, settings: { ...out.settings, ui: { ...out.settings.ui, [HOME_STYLE]: '' } } };
-      if (writeNow) out = askForAll(out, p.id).data;
+      if (writes && writeNow) out = askForAll(out, p.id).data;
       made = projectOf(out, p.id);
       return out;
     });
@@ -201,7 +207,7 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
       const ext = /\.[a-z0-9]{1,8}$/i.exec(x.f.name)?.[0] ?? '';
       return { id: x.id, f: n ? new File([x.f], n.toLowerCase().endsWith(ext.toLowerCase()) ? n : n + ext, { type: x.f.type, lastModified: x.f.lastModified }) : x.f };
     });
-    void bringFiles(update, made, list.map((x) => x.f), (f) => place.get(list.find((x) => x.f === f)!.id) ?? UNSORTED, writeNow)
+    void bringFiles(update, made, list.map((x) => x.f), (f) => place.get(list.find((x) => x.f === f)!.id) ?? UNSORTED, writes && writeNow)
       .catch((e: Error) => toast(`Not every file could be added: ${e.message}`))
       // a lecture that only existed for a file that couldn't be read goes again
       .finally(() => update((d) => patchProject(d, p.id, (q) => ({ sessions: q.sessions.filter((x) => x.itemIds?.length || x.date || ![...place.values()].includes(x.id) || !x.id.startsWith('se_')) }))));
@@ -231,7 +237,7 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
       id: 'type',
       title: old ? 'Another kind of project?' : 'What kind of project is it?',
       text: old ? 'Nothing gets lost when you change it. Texts, files and progress stay.' : 'It decides what everything is called, what Claude can write and what counts as done. You can change it later.',
-      body: <TypePick p={s.p} guess={!byHand && !old ? guessType(title) : undefined} onPick={(patch) => { setByHand(true); setS((x) => { const q = { ...x.p, ...patch }; return typeOf(q).single !== typeOf(x.p).single && !old ? { ...x, arranged: false, p: loosen(q) } : { ...x, p: q }; }); }} />,
+      body: <TypePick p={s.p} guess={!byHand && !old ? guessType(title) : undefined} onPick={(patch) => { setByHand(true); if (patch.auto !== undefined) setWrites(patch.auto); setS((x) => { const q = { ...x.p, ...patch }; return typeOf(q).single !== typeOf(x.p).single && !old ? { ...x, arranged: false, p: loosen(q) } : { ...x, p: q }; }); }} />,
     },
     !old && {
       id: 'folder',
@@ -246,6 +252,12 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
       skip: old ? undefined : () => setS((x) => again({ ...x, dates: { added: [] }, p: { ...x.p, courses: undefined, pace: undefined, sessions: x.p.sessions.filter((y) => y.itemIds?.length).map((y) => ({ ...y, date: undefined, time: undefined, course: undefined, tasks: undefined })) } })),
       body: <ProjectDates p={s.p} sessions={s.p.sessions} state={s.dates} onState={(dates) => setS((x) => ({ ...x, dates }))} calendar={cal} end={cal?.semesterEnd} onChange={(patch) => setS((x) => again({ ...x, p: { ...x.p, ...patch } }))} />,
     },
+    !old && p.sessions.some((x) => x.date) && {
+      id: 'appointments',
+      title: 'Do all of these take place?',
+      text: 'Pick one to move, cancel or delete it. Something that is every second week in truth can be thinned out in one go.',
+      body: <ManageTimeline d={view} p={p} none={[]} buckets={[]} change={dates} move={() => undefined} zone={() => ({})} chip={() => null} over="" busy={false} onSort={() => undefined} datesOnly />,
+    },
     !old && {
       id: 'files',
       title: files || loose.length ? 'Is everything in the right place?' : 'Add what you already have',
@@ -255,7 +267,7 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
           <div style={{ height: 22 }} />
           <DropZone title="Drop files here" text="or click to choose them" small={files + loose.length > 0} onFiles={(more) => setS((x) => again({ ...x, files: [...x.files, ...more.filter((f) => !x.files.some((y) => y.f.name === f.name && y.f.size === f.size)).map((f) => ({ id: uid('nf'), f }))] }))} />
           {loose.length > 0 && <p className="sl-hint">{plural(loose.length, 'file')} from “{data.folders.find((x) => x.id === s.p.folderId)?.name}” and its subfolders {loose.length === 1 ? 'is' : 'are'} here already.</p>}
-          {files + loose.length > 0 && <ArrangeFiles d={view} id={p.id} apply={arrange} onRemove={(i) => setS((x) => (x.files.some((y) => y.id === i) ? { ...x, files: x.files.filter((y) => y.id !== i), p: { ...x.p, oldExams: x.p.oldExams?.filter((y) => y !== i), sessions: x.p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')) } } : { ...x, arranged: true, p: { ...projectOf(view, p.id)!, sessions: p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')), skip: [...(p.skip ?? []), i] } }))} />}
+          {files + loose.length > 0 && <ArrangeFiles d={view} id={p.id} apply={arrange} file={(i) => s.files.find((y) => y.id === i)?.f} onRemove={(i) => setS((x) => (x.files.some((y) => y.id === i) ? { ...x, files: x.files.filter((y) => y.id !== i), p: { ...x.p, oldExams: x.p.oldExams?.filter((y) => y !== i), sessions: x.p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')) } } : { ...x, arranged: true, p: { ...projectOf(view, p.id)!, sessions: p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')), skip: [...(p.skip ?? []), i] } }))} />}
         </>
       ),
     },
@@ -304,9 +316,9 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
               ['name', 'Name', s.p.title],
               ['type', 'Kind', t.name],
               !old && ['folder', 'Folder', s.p.folderId === NEW_FOLDER ? `${s.folder.name.trim() || title}, new` : (data.folders.find((x) => x.id === s.p.folderId)?.name ?? '')],
-              !old && ['dates', 'Dates', p.sessions.some((x) => x.date) ? plural(p.sessions.filter((x) => x.date).length, 'date') : s.p.pace ? `${plural(s.p.pace.n, t.unit.one.toLowerCase())} a week` : 'None'],
+              !old && ['dates', 'Dates', p.sessions.some((x) => x.date && !x.off) ? plural(p.sessions.filter((x) => x.date && !x.off).length, 'date') : s.p.pace ? `${plural(s.p.pace.n, t.unit.one.toLowerCase())} a week` : 'None'],
               !old && ['files', 'Files', files + loose.length ? `${files + loose.length - left} in ${plural(places.length, 'section')}${left ? `, ${left} not sorted` : ''}` : 'None yet'],
-              ['make', 'Claude writes', s.p.make.length ? `${s.p.make.map((m) => makeName(t, m)).join(', ')}${custom ? `. ${plural(custom, 'own prompt')}` : ''}` : 'Nothing'],
+              ['make', 'Claude writes', s.p.make.length && (old || writes) ? `${s.p.make.map((m) => makeName(t, m)).join(', ')}${custom ? `. ${plural(custom, 'own prompt')}` : ''}` : s.p.make.length ? 'Nothing by itself' : 'Nothing'],
               ['goal', t.goal.name[0].toUpperCase() + t.goal.name.slice(1), goals.length ? goals.map((g) => longDay(g.date)).join(', ') : s.p.level || 'None'],
               ['plan', 'Plan', s.p.catchUp ? `Done by ${longDay(s.p.catchUp.until)}${s.p.catchUp.bars ? ', your own timeline' : ''}` : 'Off'],
             ] as (false | [string, string, string])[]
@@ -319,7 +331,10 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
               </button>
             </div>
           ))}
-          {!old && units.length > 0 && s.p.make.length > 0 && (
+          {!old && s.p.make.length > 0 && (
+            <SwitchRow on={writes} title="Claude writes by itself" text={writes ? `As soon as a ${t.unit.one.toLowerCase()} gets its files` : 'Nothing is written until you ask for it on the project’s page'} onChange={setWrites} />
+          )}
+          {!old && writes && units.length > 0 && s.p.make.length > 0 && (
             <SwitchRow on={writeNow} title={`Write for the ${units.length === 1 ? t.unit.one.toLowerCase() : `${units.length} ${t.unit.many.toLowerCase()}`} already here`} text={`About ${plural(units.length * s.p.make.length, 'text')}, one after the other. This uses your Claude plan`} onChange={setWriteNow} />
           )}
         </div>
@@ -332,9 +347,10 @@ function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () =
 
 /* ---------------------------------------------------------------------- the kind */
 function TypePick({ p, guess, onPick }: { p: Project; guess?: string; onPick: (patch: Partial<Project>) => void }) {
-  const { data, update } = useStore();
+  const { data } = useStore();
   const t = typeOf(p);
   const own = data.projectTypes ?? [];
+  const del = useDeleteTemplate();
   return (
     <>
       <div className="ty-grid" role="radiogroup" aria-label="Kind">
@@ -349,18 +365,18 @@ function TypePick({ p, guess, onPick }: { p: Project; guess?: string; onPick: (p
       </div>
       {own.length > 0 && (
         <>
-          <p className="sl-k">Your own kinds</p>
+          <p className="sl-k">Your templates</p>
           <div className="sl-list">
             {own.map((o) => (
               <div key={o.id} className="sl-line">
                 <span className="sl-grow">
                   <b>{o.name}</b>
-                  <span>{typeOf(o.setup).name}, writes {o.setup.make.map((m) => makeName(typeOf(o.setup), m).toLowerCase()).join(', ') || 'nothing'}</span>
+                  <span>{templateText(o)}</span>
                 </span>
                 <button type="button" className="btn" onClick={() => (onPick(o.setup), toast(`Set up like “${o.name}”`))}>
                   Use
                 </button>
-                <button type="button" className="icon-btn" aria-label={`Delete ${o.name}`} onClick={() => void confirmDialog({ title: `Delete the kind “${o.name}”?`, body: 'Projects made with it stay as they are.', ok: 'Delete', danger: true }).then((ok) => ok && update((d) => ({ ...d, projectTypes: d.projectTypes?.filter((x) => x.id !== o.id) })))}>
+                <button type="button" className="icon-btn" aria-label={`Delete ${o.name}`} onClick={() => del(o)}>
                   <Icon name="trash" size={15} />
                 </button>
               </div>

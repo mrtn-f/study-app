@@ -986,19 +986,34 @@ make, `event` = an appointment.
 - **Kinds** (`Project.type`, `TYPES` in `lib/projectTypes.ts`, `tests/projectTypes.test.ts`): course (also at school), research, language, book, talk,
   something else. The kind decides the words, the texts on offer and which are on, the kinds of dates, what counts as done, the goal, the
   plan's words and the example text. It changes no data, so it can be changed at any time; a project without one is a course. In **research**
-  and **talk** every PDF is a part of its own under a theme (`group`), a note is the user's own chapter. **Own kinds** (`Dataset.projectTypes`,
-  ⋯ → "Save as my own kind"): the setup without documents, dates and progress. The name and the files suggest a kind (`guessType`).
+  and **talk** every PDF is a part of its own under a theme (`group`), a note is the user's own chapter. **Templates** (`Dataset.projectTypes`,
+  `Templates.tsx`; More → "Save project template", ⌘K): the setup without documents, dates and progress. **Templates** on the Projects page lists them: edit (name, kind, texts and prompts, what counts as done), new, delete, start a project from one. The name and the files suggest a kind (`guessType`).
 - **New project / edit** (`components/ProjectWizard.tsx`): slides on a draft; nothing is stored before the end. Name, kind, folder (new, or any
   from a tree, with all folders inside), dates, files, what Claude writes, when something is done, goal, plan, overview.
 - **Dates** in one place (`ProjectDates.tsx`): own ones (once or weekly, with tasks), entries of a calendar file (`lib/ics.ts`, read once, a part of
-  them can be picked) or MyCalendar (uni courses, other appointments). What a project does with a date is written below it.
+  them can be picked) or MyCalendar (uni courses, other appointments). What a project does with a date is written below it. The next slide lists all of them (`ManageTimeline datesOnly`), to move, cancel, delete or thin out before the files are sorted.
 - **Dates** follow MyCalendar (`followDates`, on start, focus and every 10 minutes, this term only): a moved lecture keeps its
   things, a cancelled empty one goes, one with documents stays, nothing is thrown away when a course is gone there.
 - **Files** go to the part whose number is in their name, else to the next empty one that was held (`placeDocs`). PDFs put into the project's
-  folder in any way join by themselves (`settle`). **Arrange files** (`ArrangeFiles.tsx`, project page, ⌘K): drag or click a file to another part, add,
+  folder in any way join by themselves (`settle`). **Manage project** (`ArrangeFiles.tsx`, project page, ⌘K; list): drag or click a file to another part, add,
   rename or remove sections and themes, put old exams apart. **Import files** there (button or drop) puts them into "Not sorted", the first row; **Sort by name**
   (`SortByName.tsx`, `sortByName`, ⌘K) shows where each one would go (number, topic, old exam; the rest stays), to change, with names like their lecture on request, before anything moves. `moveDocs` takes cards, quizzes and texts along and writes nothing again; the
-  Library stays as it is. **Names** (`NamesWindow.tsx`, also in ⋯ More and ⌘K): see
+  Library stays as it is. **AI names** (in the Names window) / **AI sort** (in the Sort by name window, also when nothing is unsorted) (`ClaudeFiles.tsx`, `lib/claudeFiles.ts`, ⌘K, also in the setup; for the files in "Not sorted" or all):
+  naming sends the first page of each PDF or the first 1500 characters of a note, and the next part (`STEPS`: pages 2 to 4, 5 to 12, 13 to 30) only for files where Claude asks for more, with
+  its note of what it knew; scans go as pictures, up to 3 pages; handwritten notebooks are left out. Sorting is a request of its own with only the list of appointments (not the cancelled ones) and the
+  file names; the answer is a mapping, shown in the same preview as Sort by name and applied by the app. What fits nowhere stays in "Not sorted", a file that has a place keeps it.
+  Cancelled parts stay listed, so their files can be moved.
+  **What a document is used as** (`ProjectSession.as`, `setRole` / `placeAs` / `rolesOf` / `sourcesOf` in `lib/projects.ts`; lectures only): script, or one of the texts of this kind of
+  project (lecture review, exercises, summary …), else nothing special. It stays a file of its lecture. A script comes first and is the only thing Claude writes from; an own review,
+  summary … is shown in that row in place of "+ Add …" (`Lecture.own` / `made`), counts for "review read", is no source for Claude, and Claude doesn't write that kind (a waiting one is called off).
+  Set by dragging: in Manage project onto the categories that appear over a row (list) or stand below the files (timeline), on the lecture page from the documents onto a row, and back onto
+  the documents or with the row's ✕. Without dragging: a click on the file in Manage project, a right click (long press) on the lecture page, ⌘K "Use this document as …", connector `as`.
+  Another lecture = no category any more.
+  **Timeline** there (`ManageTimeline.tsx`, `ui['project.manage']`): all appointments by day, the picked one beside them with its files: move it to another
+  day (`onDay`; `moved` keeps MyCalendar's day, which is followed again once it changes there), cancel, delete (`removeSession`: a date of MyCalendar is kept as `gone`,
+  "Bring back" below the list), keep only every second week of a series (`everySecondWeek`, numbered sheets follow), drag or click files to another one, add from "Not sorted" or the computer. A right click on a part (list, path, timeline) opens its ⋯ menu.
+  **Old exams** are in `Project.skip` too (`asOldExams`): app versions before the kinds of projects (an iPad not updated yet) know no old exams and would put them into
+  lectures again and ask for their texts; `settle` takes out what one did. **Claude writes by itself** off on the last setup slide = `auto` off. **Names** (`NamesWindow.tsx`, also in ⋯ More and ⌘K): see
   "Names of lectures" below.
 - **Written by itself**: lecture review, cards, quiz, exercises, summary, as chosen. They wait in `Dataset.wishes` with fixed
   ids (`pj_<session>_<make>`), so each is written once, on the Mac, one after the other, also after a restart or when the
@@ -1021,6 +1036,8 @@ make, `event` = an appointment.
   single part; what there is nothing of is left out. A tick by hand always counts. **Behind**: courses = held and not done; with a pace = its day has passed.
 - **Due rules** (`Project.rules`, `ruleDay`): a task for every lecture or exercise, so many days before or after it.
 - **Plan** (`lib/projectPlan.ts`, `PlanEditor.tsx`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. Until a chosen day,
+  an exercise waits for reading the lectures before it (`waitsFor`; with a day to hand it in, or "Keep up first", only for its own ones; "The other way round" doesn't wait), and
+  lectures held until the last day are in it from their day on, with the cards and quiz they will get (also after the end of an own timeline's bar).
   **simple** = an order (one after the other in any order, or together), **advanced** = a timeline with a bar per kind of work, overlaps and the share of
   each on a day. Without a day about 45 minutes a day per project. What is due soon comes first.
 - **Over everything** (`lib/projectAcross.ts`, `ProjectWhole.tsx`, `tests/projectAcross.test.ts`): **comparison** (own columns, cells can be changed, page links, where papers

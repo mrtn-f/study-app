@@ -88,7 +88,7 @@ describe('arranging the files of a course', () => {
   it('can be taken out and is not put back by itself', () => {
     const m = moveDocs(d, 'p', ['l1', 'x'], UNSORTED);
     expect(bucketOf(m, P(m), 'l1')).toBe(UNSORTED);
-    expect(P(m).skip).toEqual(['l1', 'x']);
+    expect([...P(m).skip!].sort()).toEqual(['l1', 'x']);
     expect(bucketOf(moveDocs(m, 'p', ['x'], OLD_EXAMS), P(moveDocs(m, 'p', ['x'], OLD_EXAMS)), 'x')).toBe(OLD_EXAMS);
   });
   it('a section with a name keeps its files in the folder when it goes', () => {

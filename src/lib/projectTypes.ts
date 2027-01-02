@@ -3,7 +3,7 @@
  * Claude can write for it, with the default prompt of every text. A project only stores its `type`; everything here follows
  * from it, so a project can change its kind without losing anything. Pure (tests/projectTypes.test.ts).
  */
-import type { MadeKind, OwnProjectType, PlanTrack, Project, ProjectMake, ProjectNeed, ProjectSession, ProjectType, ProjectWhole } from '../types';
+import type { DocRole, MadeKind, OwnProjectType, PlanTrack, Project, ProjectMake, ProjectNeed, ProjectSession, ProjectType, ProjectWhole } from '../types';
 import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from './studyStyle';
 
 /* ------------------------------------------------------------------ prompts */
@@ -241,6 +241,8 @@ export function makeName(t: TypeInfo, id: ProjectMake | ProjectWhole): string {
   if (id === 'compare' && t.id !== 'research') return 'Compare documents';
   return makeOf(id).name;
 }
+/** what a document is used as in a part of the project (ProjectSession.as) */
+export const roleName = (t: TypeInfo, r: DocRole): string => (r === 'script' ? 'Script' : makeName(t, r as ProjectMake));
 export const wordsOf = (t: TypeInfo, kind: ProjectSession['kind']): Words => (kind === 'exercise' ? t.second : kind === 'event' ? { one: 'Appointment', many: 'Appointments' } : t.unit);
 /** the name of a note Claude wrote, in front of what it is about */
 export const MADE_NAME: Record<MadeKind, string> = {

@@ -13,13 +13,13 @@
  * the progress. Links to MyCalendar never travel. Tested in tests/projectExport.test.ts.
  */
 import type JSZip from 'jszip';
-import type { Card, CardSource, CatchUpPlan, Dataset, Deck, Exam, Folder, Item, ItemKind, Project, ProjectCompare, ProjectMap, ProjectSession, QuizResult, QuizSet, Srs } from '../types';
+import type { Card, CardSource, CatchUpPlan, Dataset, Deck, DocRole, Exam, Folder, Item, ItemKind, Project, ProjectCompare, ProjectMap, ProjectSession, QuizResult, QuizSet, Srs } from '../types';
 import { fileIdsOf } from './files';
 import { validHide } from './hideParts';
 import { uid } from './ids';
 import { asUrl } from './pdfWorkspace';
 import { folderTree, growId, inOrder, itemNames, numbers, sessionName } from './projects';
-import { MAKES, TYPES, WHOLES } from './projectTypes';
+import { MADE_NAME, MAKES, TYPES, WHOLES } from './projectTypes';
 import { ensureGroupPath, groupPath } from './supersets';
 
 export const STUDY_EXT = '.mystudy';
@@ -161,12 +161,13 @@ export function projectBundle(d: Dataset, projectId: string, o: ProjectExportOpt
     ...(o.progress ? { finished, lookedBack, paused } : { paused: finished ? undefined : paused }),
     skip: p.skip?.filter((x) => ids.has(x)),
     oldExams: p.oldExams?.filter((x) => ids.has(x)),
-    sessions: (dates ? p.sessions : inOrder(p.sessions.filter((x) => x.kind !== 'event'), itemNames(d))).flatMap((s) => {
-      const { course: _course, uniTasks: _u, done, ruled, points, tasks, ...rest } = s;
+    sessions: (dates ? p.sessions.filter((x) => !x.gone) : inOrder(p.sessions.filter((x) => x.kind !== 'event' && !x.gone), itemNames(d))).flatMap((s) => {
+      const { course: _course, moved: _m, uniTasks: _u, done, ruled, points, tasks, ...rest } = s;
       const itemIds = s.itemIds?.filter((x) => ids.has(x));
       // it was only there for the documents that stay here
       if (without.size && s.itemIds?.length && !itemIds?.length && !(dates && s.date) && !tasks?.length) return [];
-      const out: ProjectSession = { ...rest, itemIds, asked: left(s, itemIds), ...(o.progress ? { done, ruled, points, tasks } : { tasks: tasks?.map(({ done: _d, ...t }) => t) }) };
+      const as = rest.as && Object.fromEntries(Object.entries(rest.as).filter(([x]) => ids.has(x)));
+      const out: ProjectSession = { ...rest, itemIds, as, asked: left(s, itemIds), ...(o.progress ? { done, ruled, points, tasks } : { tasks: tasks?.map(({ done: _d, ...t }) => t) }) };
       if (!dates) {
         // its number came from its day
         if (!out.title && !s.off) out.title = sessionName(s, nos.get(s.id), p);
@@ -273,6 +274,7 @@ const shortId = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v
 /** without the fields that are not there */
 const defined = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length))) as T;
 
+const DOC_ROLES = ['script', ...Object.keys(MADE_NAME)] as DocRole[];
 const MAKE_IDS = MAKES.map((m) => m.id);
 const WHOLE_IDS = WHOLES.map((m) => m.id);
 const NEEDS = ['read', 'review', 'cards', 'quiz', 'exercise'] as const;
@@ -300,6 +302,10 @@ interface ProjectRefs {
 
 function readProject(raw: Obj, r: ProjectRefs): Project {
   const items = (v: unknown) => (Array.isArray(v) ? [...new Set(v.slice(0, 5000).flatMap((x) => r.item(x) ?? []))] : undefined);
+  const roles = (v: unknown) => {
+    const list = isObj(v) ? Object.entries(v).slice(0, 5000).flatMap(([i, k]): [string, DocRole][] => { const id = r.item(i); const as = oneOf(k, DOC_ROLES); return id && as ? [[id, as]] : []; }) : [];
+    return list.length ? Object.fromEntries(list) : undefined;
+  };
   const page = (v: unknown) => (num(v) === undefined ? {} : { page: num(v) });
   const ruleIds = new Map<string, string>();
   const rules = objects(raw.rules, 100).flatMap((x) => {
@@ -327,6 +333,7 @@ function readProject(raw: Obj, r: ProjectRefs): Project {
       topic: typeof x.topic === 'string' ? x.topic.slice(0, 300) : undefined,
       group: str(x.group),
       itemIds: items(x.itemIds),
+      as: roles(x.as),
       tasks: objects(x.tasks, 200).flatMap((t) => (str(t.title) ? [defined({ id: uid('t_'), title: str(t.title)!, due: day(t.due), done: num(t.done) })] : [])),
       due: day(x.due),
       points: points?.got !== undefined && points.of !== undefined ? { got: points.got, of: points.of } : undefined,

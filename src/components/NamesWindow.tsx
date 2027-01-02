@@ -14,7 +14,7 @@ import { SmallWindow } from './SmallWindow';
 import { toast } from './Toast';
 import '../styles/projectSetup.css';
 
-export function NamesWindow({ d, p, live, apply, onClose }: { d: Dataset; p: Project; live?: boolean; apply: (fn: (d: Dataset) => Dataset) => void; onClose: () => void }) {
+export function NamesWindow({ d, p, live, apply, onClaude, onClose }: { d: Dataset; p: Project; live?: boolean; apply: (fn: (d: Dataset) => Dataset) => void; /** Claude finds the names instead (ClaudeFiles.tsx) */ onClaude?: () => void; onClose: () => void }) {
   const t = typeOf(p);
   const many = t.unit.many.toLowerCase();
   const [how, setHow] = useState(namingOf(p));
@@ -57,6 +57,16 @@ export function NamesWindow({ d, p, live, apply, onClose }: { d: Dataset; p: Pro
   const example = rows.map((s) => called.get(s.id)!).find((c) => c.topic);
   return (
     <SmallWindow title={t.single ? 'Tidy up file names' : 'Names'} text={t.single ? 'Underscores, “final”, “copy” and “(1)” go. Links to the files keep working.' : `How the ${many} are called, here and everywhere else in the app.`} onClose={onClose} wide>
+      {onClaude && all.length > 0 && (
+        <button type="button" className="sw-ai" onClick={onClaude}>
+          <Icon name="sparkle" size={17} />
+          <span>
+            <b>AI names</b>
+            <small>Claude reads the beginning of each file and finds a fitting name</small>
+          </span>
+          <Icon name="chevronRight" size={15} />
+        </button>
+      )}
       {!t.single && (
         <>
           <div className="nw-hows" role="radiogroup" aria-label={`How the ${many} are called`}>

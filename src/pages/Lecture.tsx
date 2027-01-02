@@ -4,23 +4,24 @@
  * Both halves (`LectureParts`, `LectureSteps`) are also shown on the page of its project.
  */
 import { startFocus } from '../components/FocusTimer';
-import { useSyncExternalStore, type ReactNode } from 'react';
-import type { Item, MadeKind, ProjectMake } from '../types';
+import { useRef, useState, useSyncExternalStore, type DragEvent, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import type { DocRole, Item, MadeKind, ProjectMake } from '../types';
 import { useStore } from '../store';
 import { useNav, type StudyPage } from '../nav';
 import { useStartSession } from '../components/SideShell';
 import { PagePreview, WhenSeen } from '../components/PagePreview';
 import { BacklinkList, useBacklinks } from '../components/Backlinks';
 import { openWriter } from '../components/Writer';
+import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { itemDetail, queueFor } from '../lib/derived';
 import { lectureScope } from '../lib/examPlan';
-import { askAgain, lectureProject, sessionNames } from '../lib/projects';
-import { makeForm, makeName, typeOf } from '../lib/projectTypes';
+import { askAgain, lectureProject, rolesOf, sessionNames, setRole, sourcesOf } from '../lib/projects';
+import { makeForm, makeName, roleName, typeOf } from '../lib/projectTypes';
 import { useShowFolder } from '../components/DocPlace';
 import { lectureSteps, type LectureStep } from '../lib/lectureSteps';
-import { lectureCards, lectureOf, lectureQuizzes, lectureState, setRead, type Lecture } from '../lib/lectures';
+import { lectureCards, lectureIds, lectureOf, lectureQuizzes, lectureState, setRead, type Lecture } from '../lib/lectures';
 import { createQuiz, quizJobs, wishJobs } from '../lib/quizJobs';
 import { writeJobs } from '../lib/writerJobs';
 import { dueLabel, folderPath, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
@@ -34,19 +35,20 @@ import '../styles/projects.css';
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /* not inside the page below: there they would be new components on every change, and each preview would be drawn again */
-function Sheet({ i }: { i: Item }) {
+type Attrs = HTMLAttributes<HTMLElement>;
+function Sheet({ i, script, attrs }: { i: Item; script?: boolean; attrs?: Attrs }) {
   const nav = useNav();
   return (
-    <button className="lec-doc" onClick={() => nav.openItem(i.id)} title={i.title}>
+    <button className="lec-doc" {...attrs} onClick={() => nav.openItem(i.id)} title={i.title}>
       <WhenSeen className="lec-sheet">
         <PagePreview item={i} />
       </WhenSeen>
       <b>{i.title}</b>
-      <span>{itemDetail(i)}</span>
+      <span>{[script && 'Script', itemDetail(i)].filter(Boolean).join(', ')}</span>
     </button>
   );
 }
-function Row({ icon, title, sub, children, run }: { icon: string; title: ReactNode; sub?: ReactNode; children?: ReactNode; run?: () => void }) {
+function Row({ icon, title, sub, children, run, attrs }: { attrs?: Attrs; icon: string; title: ReactNode; sub?: ReactNode; children?: ReactNode; run?: () => void }) {
   const text = (
     <>
       <b>{title}</b>
@@ -54,7 +56,7 @@ function Row({ icon, title, sub, children, run }: { icon: string; title: ReactNo
     </>
   );
   return (
-    <div className="lec-row">
+    <div {...attrs} className={`lec-row ${attrs?.className ?? ''}`}>
       <Icon name={icon} size={18} />
       {run ? (
         <button className="lec-t" onClick={run}>
@@ -68,8 +70,8 @@ function Row({ icon, title, sub, children, run }: { icon: string; title: ReactNo
   );
 }
 /** something that isn't there yet, one click away */
-const Add = ({ name, run }: { name: string; run: () => void }) => (
-  <button className="lec-row lec-add" onClick={run}>
+const Add = ({ name, run, attrs }: { name: string; run: () => void; attrs?: Attrs }) => (
+  <button {...attrs} className={`lec-row lec-add ${attrs?.className ?? ''}`} onClick={run}>
     <Icon name="plus" size={18} />
     <span>Add {name.toLowerCase()}</span>
   </button>
@@ -226,10 +228,11 @@ export function LectureParts({ l, back }: { l: Lecture; back: Back }) {
   const { data, update } = useStore();
   const nav = useNav();
   const start = useStartSession();
+  const mine = (ids: string[]) => ids.some((i) => lectureIds(l).includes(i));
   const jobs = [...useSyncExternalStore(quizJobs.subscribe, quizJobs.list), ...wishJobs(data)];
   const s = lectureState(data, l);
-  const main = l.docs[0];
-  const links = useBacklinks(main).filter((b) => !l.docs.some((i) => i.id === b.itemId) && !l.made.some((i) => i.id === b.itemId));
+  const main = l.docs[0] ?? l.made[0];
+  const links = useBacklinks(main).filter((b) => !lectureIds(l).includes(b.itemId) && !l.made.some((i) => i.id === b.itemId));
   const cards = lectureCards(data, l);
   const queue = queueFor(data, lectureScope(l.id));
   const quizzes = lectureQuizzes(data, l);
@@ -241,38 +244,106 @@ export function LectureParts({ l, back }: { l: Lecture; back: Back }) {
   const cardWish = data.wishes?.find((w) => w.cards && w.project?.sessionId === session?.id);
   const review = () => start({ kind: 'review', deckId: lectureScope(l.id), back });
   const quiz = (id: string) => start({ kind: 'quiz', deckId: `qz:${id}`, back });
-  const writing = jobs.some((j) => j.state !== 'error' && l.docs.some((x) => j.itemIds.includes(x.id)));
-  const mine = (ids: string[]) => ids.some((i) => l.docs.some((x) => x.id === i));
+  const writing = jobs.some((j) => j.state !== 'error' && mine(j.itemIds));
   const written = useSyncExternalStore(writeJobs.subscribe, writeJobs.list);
   const isWriting = (kind: MadeKind) => written.some((j) => !j.error && j.req.kind === kind && mine(j.req.itemIds)) || !!data.wishes?.some((w) => !w.error && w.write?.kind === kind && mine(w.write.itemIds));
   const makeQuiz = () => void createQuiz(data, update, { itemIds: l.docs.filter((i) => i.kind !== 'notebook').map((i) => i.id), count: 10, language: '', extra: '', context: [] }, (z) => toast(z ? `Quiz “${z.title}” is ready` : 'Your Mac writes the quiz as soon as MyStudy is open there'));
-  const made = (kind: MadeKind) => l.made.find((i) => i.made?.kind === kind);
-  const canWrite = l.docs.some((i) => i.kind !== 'notebook');
+  // the user's own ones, and the first that Claude wrote
+  const made = (kind: MadeKind) => {
+    const all = l.made.filter((i) => i.made?.kind === kind);
+    return [...all.filter((i) => l.own.includes(i.id)), ...all.filter((i) => !l.own.includes(i.id)).slice(0, 1)];
+  };
+  // only a lecture is written about by its project; for an exercise sheet the usual windows open
+  const asks = session?.kind === 'lecture' ? project : undefined;
+  const canWrite = (asks ? sourcesOf(data, session!) : l.docs).some((i) => i.kind !== 'notebook');
+
+  /* a document is dragged onto one of the rows and used as that, and back among the documents */
+  const roles = project ? rolesOf(project, session) : [];
+  const drag = useRef<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  const [over, setOver] = useState('');
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const use = (itemId: string, role: DocRole | undefined) => update((d) => setRole(d, project!.id, itemId, role));
+  const end = () => ((drag.current = null), setHeld(null), setOver(''));
+  const grab = (i: Item): Attrs =>
+    !roles.length || !session?.itemIds?.includes(i.id)
+      ? {}
+      : {
+          draggable: true,
+          onDragStart: (e: DragEvent) => {
+            drag.current = i.id;
+            e.dataTransfer.setData('text/plain', i.title);
+            e.dataTransfer.effectAllowed = 'move';
+            // the page changes only after the browser has taken its picture
+            setTimeout(() => drag.current && setHeld(i.id));
+          },
+          onDragEnd: end,
+          onContextMenu: (e: MouseEvent) => {
+            e.preventDefault();
+            const now = session.as?.[i.id];
+            setMenu({
+              x: e.clientX, y: e.clientY,
+              items: [
+                { label: 'Open', icon: 'file', run: () => nav.openItem(i.id) },
+                ...roles.filter((r) => r !== now).map((r) => ({ label: `Use as ${roleName(t, r).toLowerCase()}`, icon: r === 'script' ? 'file' : r === 'exercises' ? 'edit' : 'book', run: () => use(i.id, r) })),
+                ...(now ? [{ label: now === 'script' ? 'Not the script' : 'Back to the documents', icon: 'undo', run: () => use(i.id, undefined) }] : []),
+              ],
+            });
+          },
+        };
+  const zone = (role: DocRole | ''): Attrs => {
+    if (role && !roles.includes(role)) return {};
+    return {
+      className: held && (role || session?.as?.[held]) && session?.as?.[held] !== (role || undefined) ? `can ${over === (role || 'docs') ? 'over' : ''}` : '',
+      onDragOver: (e: DragEvent) => drag.current && (e.preventDefault(), setOver(role || 'docs')),
+      onDragLeave: (e: DragEvent) => !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node) && setOver(''),
+      onDrop: (e: DragEvent) => {
+        if (!drag.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        use(drag.current, role || undefined);
+        end();
+      },
+    };
+  };
 
   /** a text about it: opened, being written, or a line that asks for it */
   const note = (kind: MadeKind) => {
-    const i = made(kind);
+    const there = made(kind);
     const name = makeName(t, kind as ProjectMake);
     const icon = kind === 'review' ? 'book' : kind === 'exercises' ? 'edit' : 'text';
-    if (i) return <Row key={kind} icon={icon} title={name} sub={i.readAt ? 'Read' : undefined} run={() => nav.openItem(i.id)} />;
+    if (there.length)
+      return there.map((i) => {
+        const own = l.own.includes(i.id);
+        return (
+          <Row key={i.id} icon={icon} title={name} sub={[own && i.title, i.readAt && 'Read'].filter(Boolean).join(', ') || undefined} run={() => nav.openItem(i.id)} attrs={{ ...zone(kind), ...(own ? grab(i) : {}) }}>
+            {own && (
+              <button className="icon-btn" aria-label={`${i.title}: back to the documents`} title="Back to the documents" onClick={() => use(i.id, undefined)}>
+                <Icon name="x" size={15} />
+              </button>
+            )}
+          </Row>
+        );
+      });
     if (!canWrite) return null;
-    if (isWriting(kind)) return <Row key={kind} icon={icon} title={<span className="muted">Claude is writing: {name.toLowerCase()} …</span>} />;
-    return <Add key={kind} name={name} run={() => (project ? update((d) => askAgain(d, project.id, session!.id, kind as ProjectMake)) : openWriter({ kind, itemIds: l.docs.filter((d) => d.kind !== 'notebook').map((d) => d.id) }))} />;
+    if (isWriting(kind)) return <Row key={kind} icon={icon} title={<span className="muted">Claude is writing: {name.toLowerCase()} …</span>} attrs={zone(kind)} />;
+    return <Add key={kind} name={name} attrs={zone(kind)} run={() => (asks ? update((d) => askAgain(d, asks.id, session!.id, kind as ProjectMake)) : openWriter({ kind, itemIds: l.docs.filter((d) => d.kind !== 'notebook').map((d) => d.id) }))} />;
   };
   // the texts of this kind of project, and others that are there from before
-  const kinds: MadeKind[] = project ? t.make.filter((m): m is MadeKind & ProjectMake => makeForm(m) === 'note') : ['summary', 'exercises'];
+  const kinds: MadeKind[] = project && session?.kind === 'lecture' ? t.make.filter((m): m is MadeKind & ProjectMake => makeForm(m) === 'note') : ['summary', 'exercises'];
   const notes = [...kinds, ...l.made.flatMap((i) => (i.made && !kinds.includes(i.made.kind) ? [i.made.kind] : []))].filter((k, n, all) => all.indexOf(k) === n);
   const cardMake: ProjectMake = t.make.includes('cards') ? 'cards' : 'vocab';
   const quizMake: ProjectMake = t.make.includes('quiz') ? 'quiz' : 'practice';
   return (
     <div className="xp-main">
-      <div className="lec-docs">
+      <div {...zone('')} className={`lec-docs ${zone('').className ?? ''}`}>
         {l.docs.map((i) => (
-          <Sheet key={i.id} i={i} />
+          <Sheet key={i.id} i={i} script={session?.as?.[i.id] === 'script'} attrs={grab(i)} />
         ))}
+        {!l.docs.length && <p className="lec-none">Every document is used in one of the rows below. Drag one back here.</p>}
       </div>
       <div className="lec-rows">
-        <Row icon="file" title={unit} sub={s.read ? 'Read' : 'Not read yet'} run={() => nav.openItem(main.id)}>
+        <Row icon="file" title={unit} sub={s.read ? 'Read' : 'Not read yet'} run={() => nav.openItem(main.id)} attrs={zone('script')}>
           {!s.read && (
             <button className="btn small" onClick={() => update((d) => setRead(d, l, true))}>
               Mark as read
@@ -291,7 +362,7 @@ export function LectureParts({ l, back }: { l: Lecture; back: Back }) {
         ) : cardWish && !cardWish.error ? (
           <Row icon="cards" title={<span className="muted">Claude is writing cards …</span>} />
         ) : (
-          project && canWrite && <Add name={makeName(t, cardMake)} run={() => update((d) => askAgain(d, project.id, session!.id, cardMake))} />
+          asks && canWrite && <Add name={makeName(t, cardMake)} run={() => update((d) => askAgain(d, asks.id, session!.id, cardMake))} />
         )}
         {quizzes.map((z) => {
           const last = lastAttempt(data, z.id);
@@ -303,7 +374,7 @@ export function LectureParts({ l, back }: { l: Lecture; back: Back }) {
             </Row>
           );
         })}
-        {!quizzes.length && canWrite && (writing ? <Row icon="quiz" title={<span className="muted">Claude is writing a quiz …</span>} /> : <Add name={makeName(t, quizMake)} run={() => (project ? update((d) => askAgain(d, project.id, session!.id, quizMake)) : makeQuiz())} />)}
+        {!quizzes.length && canWrite && (writing ? <Row icon="quiz" title={<span className="muted">Claude is writing a quiz …</span>} /> : <Add name={makeName(t, quizMake)} run={() => (asks ? update((d) => askAgain(d, asks.id, session!.id, quizMake)) : makeQuiz())} />)}
         {notes.map(note)}
       </div>
       {links.length > 0 && (
@@ -312,6 +383,7 @@ export function LectureParts({ l, back }: { l: Lecture; back: Back }) {
           <BacklinkList list={links} />
         </section>
       )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   );
 }

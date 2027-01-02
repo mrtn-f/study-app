@@ -3,6 +3,7 @@
  * static page. Data stays in this browser (localStorage when allowed), files in memory, Claude is not available.
  * Never part of the normal build. The sample library itself is in src/lib/demoData.ts.
  */
+import type { NamePart, PlacesBody } from './lib/claudeFiles';
 import { demoCourses, demoOthers } from './lib/demoProjects';
 import { applyPatch } from './lib/patch';
 import { demoDataset, files, SAMPLE_PDFS } from './lib/demoData';
@@ -226,6 +227,24 @@ if (DEMO) {
     if (path === '/api/claude/write') {
       await new Promise((r) => setTimeout(r, 2500));
       return reply({ markdown: sampleWrite(body ?? {}) });
+    }
+    if (path === '/api/claude/names') {
+      await new Promise((r) => setTimeout(r, 1600));
+      // as if it had read them: the first line, or the next part when there is none
+      const files = (body?.files ?? []) as NamePart[];
+      return reply({
+        names: files.map((f) => {
+          const line = f.text.split('\n').map((l) => l.replace(/[#*_>]/g, '').trim()).find((l) => l.length > 3);
+          return line ? { name: line.replace(/[:/\\]/g, ' ').slice(0, 60) } : f.last ? { name: null } : { more: '' };
+        }),
+      });
+    }
+    if (path === '/api/claude/places') {
+      await new Promise((r) => setTimeout(r, 1400));
+      const r = body as unknown as PlacesBody;
+      const no = (s: string) => /\d+/.exec(s)?.[0];
+      const word = (s: string) => /exam/i.test(s) ? 'x' : /exercise|sheet/i.test(s) ? 'e' : 'l';
+      return reply({ places: r.files.map((f) => { const i = r.places.findIndex((p) => (word(f) === 'x' ? word(p.name) === 'x' : no(f) && no(p.name) === no(f) && word(p.name) === word(f))); return i < 0 ? null : i; }) });
     }
     if (path === '/api/claude/quiz') {
       await new Promise((r) => setTimeout(r, 2500));

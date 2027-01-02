@@ -22,13 +22,13 @@ import { openProjectExport } from '../components/ProjectExport';
 import { AcrossCard, WholePage } from '../components/ProjectWhole';
 import { SmallWindow } from '../components/SmallWindow';
 import { toast } from '../components/Toast';
-import { openArrange, openCatchUp, openNames, openProjectFiles, openProjectWizard, sendWhole, WHOLE } from '../lib/projectBus';
+import { openArrange, openCatchUp, openNames, openProjectFiles, openProjectWizard, openTemplates, sendWhole, WHOLE } from '../lib/projectBus';
 import { currentSession, PROJECT_VIEW } from '../lib/projectList';
 import { projectPlan } from '../lib/projectPlan';
-import { askForAll, needsOf, patchProject, patchSession, projectOf, projectState, sessionNames, setSessionDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
+import { askForAll, needsOf, onDay, patchProject, patchSession, projectOf, projectState, sessionNames, setSessionDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
 import { daysUntil } from '../lib/examPlan';
 import { wholeDocs } from '../lib/projectAcross';
-import { setupOf, typeOf, wordsOf } from '../lib/projectTypes';
+import { typeOf, wordsOf } from '../lib/projectTypes';
 import { closeLookBack, lookBack, neededPercent, points, reopenProject } from '../lib/projectWeek';
 import { todayKey, uid } from '../lib/ids';
 import { NATIVE } from '../native/platform';
@@ -73,10 +73,11 @@ function View({ p }: { p: Project }) {
   const t = typeOf(p);
   const showFolder = useShowFolder();
   const [score, setScore] = useState<ProjectSession | null>(null);
-  const [kindName, setKindName] = useState(false);
   const missing = unasked(data, p);
   const failed = st.sessions.flatMap((x) => x.wishes.filter((w) => w.error));
   const drop = (e: MouseEvent, items: MenuItem[]) => {
+    // a right click opens it at the pointer, also when another one is open
+    if (e.type === 'contextmenu') return e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, items });
     const r = e.currentTarget.getBoundingClientRect();
     setMenu(menu ? null : { x: r.left, y: r.bottom + 6, items });
   };
@@ -94,7 +95,7 @@ function View({ p }: { p: Project }) {
     { label: `When ${t.unit.many.toLowerCase()} are done`, icon: 'check', run: () => openProjectWizard(p.id, 'done') },
     ...(st.writing ? [{ label: 'Stop writing', icon: 'x', run: () => update((d) => stopWriting(d, p.id)) }] : []),
     { label: 'Export project …', icon: 'download', run: () => openProjectExport(p.id) },
-    { label: 'Save as my own kind …', icon: 'plus', run: () => setKindName(true) },
+    { label: 'Save project template …', icon: 'plus', run: () => openTemplates(p.id) },
     ...state(p),
     { label: 'Delete project', icon: 'trash', danger: true, run: () => void del(p) },
   ];
@@ -140,6 +141,7 @@ function View({ p }: { p: Project }) {
     window.addEventListener(WHOLE, on);
     return () => window.removeEventListener(WHOLE, on);
   }, [hidden]);
+  const menuOf = useSessionMenu(p);
   const addButton = (
     <button className="btn sl-add" onClick={add}>
       <Icon name="plus" size={15} /> {t.unit.one} or {t.second.one.toLowerCase()}
@@ -169,7 +171,7 @@ function View({ p }: { p: Project }) {
             </button>
           )}
           <button className="btn" onClick={() => openArrange(p.id)}>
-            <Icon name="columns" size={15} /> Arrange files
+            <Icon name="columns" size={15} /> Manage project
           </button>
           {!p.finished && (
             <button className="btn" onClick={() => openCatchUp(p.id)}>
@@ -243,7 +245,7 @@ function View({ p }: { p: Project }) {
           <ProjectPath p={p} st={st} at={here?.s.id} onPick={pick} side={<><Goals p={p} now={now} /><Points p={p} /></>} plan={plan} whole={<AcrossCard p={p} />} onMenu={drop} onEdit={setEdit} onPoints={setScore} />
         ) : wide ? (
           <div className="pz-two">
-            <SessionList p={p} parts={parts} at={at} minutes={minutes} onPick={pick} add={addButton} />
+            <SessionList p={p} parts={parts} at={at} minutes={minutes} onPick={pick} add={addButton} onMenu={(e, x) => drop(e, menuOf(x, () => setEdit(x.s), () => setScore(x.s)))} />
             {at === OVERVIEW || !here ? (
               <div className="pz-pane pz-over">
                 <div>{plan}</div>
@@ -276,7 +278,6 @@ function View({ p }: { p: Project }) {
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {edit && <EditSession p={p} s={edit} onClose={() => setEdit(null)} />}
       {score && <PointsWindow p={p} s={score} name={st.sessions.find((x) => x.s.id === score.id)?.name ?? t.second.one} onClose={() => setScore(null)} />}
-      {kindName && <OwnKind p={p} onClose={() => setKindName(false)} />}
     </div>
   );
 }
@@ -394,35 +395,6 @@ function PointsWindow({ p, s, name, onClose }: { p: Project; s: ProjectSession; 
   );
 }
 
-/** how this project is set up, kept under a name for the next one */
-function OwnKind({ p, onClose }: { p: Project; onClose: () => void }) {
-  const { data, update } = useStore();
-  const [name, setName] = useState('');
-  const same = data.projectTypes?.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
-  const save = () => {
-    const now = Date.now();
-    update((d) => ({ ...d, projectTypes: same ? d.projectTypes!.map((x) => (x.id === same.id ? { ...x, setup: setupOf(p), updatedAt: now } : x)) : [...(d.projectTypes ?? []), { id: uid('ty'), name: name.trim(), setup: setupOf(p), createdAt: now, updatedAt: now }] }));
-    toast(`Saved. New projects can use “${name.trim()}”`);
-    onClose();
-  };
-  return (
-    <SmallWindow title="Save as my own kind" text="Its texts, prompts and rules, without documents and dates. It is then offered when you make a new project." onClose={onClose}>
-      <form onSubmit={(e) => (e.preventDefault(), name.trim() && save())}>
-        <input data-first type="text" aria-label="Name" placeholder="Lab course" value={name} onChange={(e) => setName(e.target.value)} />
-        <div className="sw-acts">
-          <span className="flex1" />
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn primary" disabled={!name.trim()}>
-            {same ? 'Replace the saved one' : 'Save'}
-          </button>
-        </div>
-      </form>
-    </SmallWindow>
-  );
-}
-
 function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; onMenu: (e: MouseEvent, items: MenuItem[]) => void; onEdit: () => void; onPoints: () => void }) {
   const { update } = useStore();
   const open = useOpenSession();
@@ -439,11 +411,11 @@ function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; 
     x.look === 'off' ? 'cancelled' : writing ? `Claude is writing ${plural(writing, 'text')}` : x.done ? '' : left.filter(Boolean).join(', '),
     s.points && `${num(s.points.got)} of ${num(s.points.of)} points`,
   ].filter(Boolean);
-  const items = useSessionMenu(p, x, onEdit, onPoints);
+  const items = useSessionMenu(p)(x, onEdit, onPoints);
   const auto = x.done && !s.done;
   return (
     <>
-      <div className={`pg-row ${x.look}`}>
+      <div className={`pg-row ${x.look}`} onContextMenu={(e) => onMenu(e, items)}>
         <button className={`pg-tick ${s.kind === 'exercise' ? 'ex' : ''}`} role="checkbox" aria-checked={x.done} disabled={auto || x.look === 'off'} aria-label={`${x.name} ${t.done}`} title={auto ? 'Everything it needs is done' : x.done ? 'Not done yet' : 'Mark as done'} onClick={() => update((d) => setSessionDone(d, p.id, s, !x.done))}>
           {x.done && <Icon name="check" size={14} stroke={3} />}
         </button>
@@ -493,7 +465,7 @@ function EditSession({ p, s, onClose }: { p: Project; s: ProjectSession; onClose
       const i = left.findIndex((t) => t.title === title);
       return i >= 0 ? left.splice(i, 1)[0] : { id: uid('tk'), title };
     });
-    const next: ProjectSession = { ...s, kind: v.kind, title: v.title.trim() || undefined, topic: v.topic.trim() === found ? undefined : v.topic.trim(), date: v.date || undefined, time: v.date && v.time ? v.time : undefined, due: v.due || undefined, tasks: tasks.length ? tasks : undefined, needs: v.kind === 'lecture' ? needs : undefined, group: v.kind === 'lecture' ? theme.trim() || undefined : undefined };
+    const next: ProjectSession = { ...s, kind: v.kind, title: v.title.trim() || undefined, topic: v.topic.trim() === found ? undefined : v.topic.trim(), ...onDay(s, v.date, v.time), due: v.due || undefined, tasks: tasks.length ? tasks : undefined, needs: v.kind === 'lecture' ? needs : undefined, group: v.kind === 'lecture' ? theme.trim() || undefined : undefined };
     update((d) => patchProject(d, p.id, (q) => ({ ...(next.group && !q.groups?.includes(next.group) ? { groups: [...(q.groups ?? []), next.group] } : {}), sessions: q.sessions.some((x) => x.id === s.id) ? q.sessions.map((x) => (x.id === s.id ? { ...x, ...next } : x)) : [...q.sessions, next] })));
     onClose();
   };
@@ -520,12 +492,12 @@ function EditSession({ p, s, onClose }: { p: Project; s: ProjectSession; onClose
         )}
         <div className="ex-two" style={{ margin: 0 }}>
           <label>
-            <span>{fixed ? 'Day, from MyCalendar' : 'Day'}</span>
-            <input className="fp-title" type="date" disabled={fixed} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} />
+            <span>{s.moved?.date ? `Day (MyCalendar: ${dayName(s.moved.date)})` : 'Day'}</span>
+            <input className="fp-title" type="date" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} />
           </label>
           <label>
             <span>Time</span>
-            <input className="fp-title" type="time" disabled={fixed} value={v.time} onChange={(e) => setV({ ...v, time: e.target.value })} />
+            <input className="fp-title" type="time" value={v.time} onChange={(e) => setV({ ...v, time: e.target.value })} />
           </label>
         </div>
         {v.kind === 'exercise' && (

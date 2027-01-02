@@ -1,16 +1,20 @@
 /*
  * Which file belongs to which lecture, sheet or theme (lib/projects.ts "where the files belong"): every place is a row, the
  * files are dragged from one to another, or clicked to choose. New places, other names, and names for the files themselves.
- * The same in the setup slides (on a draft) and for a project that exists (openArrange, changes are saved at once).
+ * The same in the setup slides (on a draft) and for a project that exists ("Manage project", openArrange: changes are saved at once),
+ * where it has a second view, the timeline of all appointments (ManageTimeline.tsx).
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import type { Dataset, Project } from '../types';
-import { useStore } from '../store';
+import type { Dataset, DocRole, Project } from '../types';
+import { useStore, useUi } from '../store';
 import { bringFiles } from '../lib/projectFiles';
 import { ARRANGE, NAMES } from '../lib/projectBus';
-import { addSection, buckets, moveDocs, OLD_EXAMS, patchProject, projectOf, removeSection, renameSection, unsorted, UNSORTED, type Bucket } from '../lib/projects';
-import { typeOf } from '../lib/projectTypes';
+import { addSection, buckets, eventBucket, inOrder, moveDocs, placeAs, rolesOf, sessionNames, setRole, OLD_EXAMS, patchProject, projectOf, removeSection, renameSection, unsorted, UNSORTED, type Bucket } from '../lib/projects';
+import { roleName, typeOf } from '../lib/projectTypes';
+import { ManageTimeline, MANAGE_VIEW } from './ManageTimeline';
+import { ViewSwitch } from './ProjectViews';
 import { DropZone } from './ProjectWizard';
+import { ClaudeFiles } from './ClaudeFiles';
 import { SortByName } from './SortByName';
 import { Icon, itemIcon } from './Icon';
 import { NamesWindow } from './NamesWindow';
@@ -21,15 +25,18 @@ import '../styles/projectSetup.css';
 type Apply = (fn: (d: Dataset) => Dataset) => void;
 const bare = (t: string) => t.replace(/\.(pdf|md|txt)$/i, '');
 
-export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { d: Dataset; id: string; apply: Apply; live?: boolean; /** opens with the preview of sorting by name */ sort?: boolean; /** files from the computer go to "Not sorted" */ onFiles?: (f: File[]) => Promise<void>; /** setup: a file is left out altogether */ onRemove?: (itemId: string) => void }) {
+export function ArrangeFiles({ d, id, apply, live, sort, item, file, onFiles, onRemove }: { d: Dataset; id: string; apply: Apply; live?: boolean; /** opens with the preview of sorting by name */ sort?: boolean | 'names' | 'places'; /** asks where this file belongs */ item?: string; /** setup: a file that isn't in the Library yet */ file?: (itemId: string) => File | undefined; /** files from the computer go to "Not sorted" */ onFiles?: (f: File[], to: string) => Promise<void>; /** setup: a file is left out altogether */ onRemove?: (itemId: string) => void }) {
   const p = projectOf(d, id)!;
   const t = typeOf(p);
   const rows = useMemo(() => buckets(d, p), [d, p]);
   const none = useMemo(() => unsorted(d, p), [d, p]);
-  const [pick, setPick] = useState<string | null>(null);
+  const { ui, setUi } = useUi();
+  const timeline = !!live && ui[MANAGE_VIEW] === 'timeline';
+  const [pick, setPick] = useState<string | null>(item || null);
   const [naming, setNaming] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [sorting, setSorting] = useState(!!sort);
+  const [sorting, setSorting] = useState(sort === true);
+  const [claude, setClaude] = useState<'names' | 'places' | null>(typeof sort === 'string' ? sort : null);
   const [files, setFiles] = useState(false);
   const [over, setOver] = useState('');
   const [fresh, setFresh] = useState('');
@@ -40,6 +47,17 @@ export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { 
     apply(fn);
   };
   const move = (item: string, to: string) => change((x) => moveDocs(x, id, [item], to));
+  const sessionOf = (to: string) => p.sessions.find((s) => s.id === to);
+  const home = (itemId: string) => p.sessions.find((s) => s.itemIds?.includes(itemId));
+  /** onto a part itself: a document like the others; onto one of its categories: used as that */
+  const drop = (itemId: string, to: string, role?: DocRole) => {
+    const s = sessionOf(to);
+    if (!s) return home(itemId) && rows.some((b) => b.id === to && b.docs.some((i) => i.id === itemId)) ? undefined : move(itemId, to);
+    if (home(itemId)?.id === to && s.as?.[itemId] === role) return;
+    change((x) => placeAs(x, id, itemId, to, role));
+  };
+  // appointments with nothing in them are no rows, but a file can go there
+  const all = useMemo(() => [...rows, ...(live ? inOrder(p.sessions.filter((s) => s.kind === 'event' && !s.gone && !rows.some((b) => b.id === s.id))).map((s) => eventBucket(d, s)) : [])], [d, p, rows, live]);
   const add = (kind: 'lecture' | 'exercise', item?: string) => {
     const name = item ? bare(d.items.find((i) => i.id === item)?.title ?? '') : '';
     let made = '';
@@ -50,22 +68,24 @@ export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { 
     });
     setFresh(made);
   };
-  const zone = (to: string) => ({
-    onDragOver: (e: DragEvent) => drag.current && (e.preventDefault(), setOver(to)),
+  const zone = (to: string, role?: DocRole) => ({
+    'data-to': to,
+    onDragOver: (e: DragEvent) => drag.current && (e.preventDefault(), e.stopPropagation(), setOver(role ? `${to}|${role}` : to)),
     onDragLeave: (e: DragEvent) => !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node) && setOver(''),
     onDrop: (e: DragEvent) => {
       if (!drag.current) return;
       e.preventDefault();
       e.stopPropagation();
       setOver('');
-      move(drag.current, to);
+      drop(drag.current, to, role);
       drag.current = null;
     },
   });
-  const chip = (i: Bucket['docs'][number]) => (
+  const chip = (i: Bucket['docs'][number], tag = true) => (
     <button key={i.id} type="button" className="ar-file" draggable title={`${i.title}: drag it, or click to choose where it belongs`} onDragStart={(e) => ((drag.current = i.id), e.dataTransfer.setData('text/plain', i.title), (e.dataTransfer.effectAllowed = 'move'))} onDragEnd={() => ((drag.current = null), setOver(''))} onClick={() => setPick(i.id)}>
       <Icon name={itemIcon(i.kind)} size={15} />
       <span>{bare(i.title)}</span>
+      {tag && home(i.id)?.as?.[i.id] && <small>{roleName(t, home(i.id)!.as![i.id])}</small>}
     </button>
   );
   const back = () => {
@@ -80,12 +100,13 @@ export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { 
       };
     });
   };
-  const bring = async (list: File[]) => {
+  /** files from the computer, to this place (a theme has no place for a file of its own before it is there: not sorted) */
+  const bring = async (list: File[], to = UNSORTED) => {
     if (!onFiles || !list.length) return;
     setAdding(false);
     setFiles(true);
     try {
-      await onFiles(list);
+      await onFiles(list, p.sessions.some((s) => s.id === to) || to === OLD_EXAMS ? to : UNSORTED);
     } finally {
       setFiles(false);
     }
@@ -100,10 +121,11 @@ export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { 
         e.preventDefault();
         e.stopPropagation();
         setOver('');
-        void bring(Array.from(e.dataTransfer.files));
+        void bring(Array.from(e.dataTransfer.files), (e.target as HTMLElement).closest<HTMLElement>('[data-to]')?.dataset.to);
       }}
     >
       <div className="ar-acts">
+        {live && p.sessions.some((s) => s.date && !s.gone) && <ViewSwitch label="Show it as" value={timeline} names={['List', 'Timeline']} onPick={(on) => setUi(MANAGE_VIEW, on ? 'timeline' : '')} />}
         {onFiles && (
           <button type="button" className="btn primary" disabled={files} onClick={() => setAdding(true)}>
             <Icon name="upload" size={15} /> {files ? 'Adding …' : 'Import files'}
@@ -131,14 +153,15 @@ export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { 
           </button>
         )}
       </div>
-      <div className="ar-rows">
+      {timeline && <ManageTimeline d={d} p={p} none={none} buckets={rows} change={change} move={move} zone={zone} chip={chip} roles={(s) => rolesOf(p, s).map((r) => ({ id: r, name: roleName(t, r) }))} over={over} onFiles={onFiles && bring} busy={files} onSort={() => setSorting(true)} />}
+      {!timeline && <div className="ar-rows">
         <div className={`ar-row none ${over === UNSORTED ? 'over' : ''}`} {...zone(UNSORTED)}>
           <div className="ar-name">
             <b>Not sorted</b>
             <small>{none.length ? 'Where do these belong?' : total ? 'Every file has a place' : 'No files yet'}</small>
           </div>
-          <div className="ar-files">{none.map(chip)}</div>
-          {none.length > 0 ? (
+          <div className="ar-files">{none.map((i) => chip(i))}</div>
+          {total > 0 ? (
             <button type="button" className="btn small" onClick={() => setSorting(true)}>
               Sort by name
             </button>
@@ -147,12 +170,12 @@ export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { 
           )}
         </div>
         {rows.map((b) => (
-          <div key={b.id} className={`ar-row ${over === b.id ? 'over' : ''}`} {...zone(b.id)}>
+          <div key={b.id} className={`ar-row ${b.off ? 'off' : ''} ${over === b.id ? 'over' : ''}`} {...zone(b.id)}>
             <div className="ar-name">
               {b.own ? <Name key={b.title} title={b.title} fresh={fresh === b.id} onChange={(name) => change((x) => renameSection(x, id, b.id, name))} /> : <b>{b.title}</b>}
               {(b.topic || b.sub) && <small>{[b.topic, b.sub].filter(Boolean).join(', ')}</small>}
             </div>
-            <div className="ar-files">{b.docs.length ? b.docs.map(chip) : <span className="ar-none">{b.id === OLD_EXAMS ? 'None' : 'No files yet'}</span>}</div>
+            <div className="ar-files">{b.docs.length ? b.docs.map((i) => chip(i)) : <span className="ar-none">{b.id === OLD_EXAMS ? 'None' : 'No files yet'}</span>}</div>
             {b.own && !b.docs.length && !b.sub ? (
               <button type="button" className="icon-btn" aria-label={`Remove ${b.title}`} title="Remove this empty section" onClick={() => change((x) => removeSection(x, id, b.id))}>
                 <Icon name="x" size={15} />
@@ -160,13 +183,36 @@ export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { 
             ) : (
               <span />
             )}
+            {/* over the row, so nothing below it moves while a file is dragged */}
+            {(over === b.id || over.startsWith(`${b.id}|`)) && rolesOf(p, sessionOf(b.id)).length > 0 && (
+              <div className="ar-slots">
+                <small>Use it as</small>
+                {rolesOf(p, sessionOf(b.id)).map((r) => (
+                  <span key={r} className={over === `${b.id}|${r}` ? 'over' : ''} {...zone(b.id, r)}>
+                    {roleName(t, r)}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         ))}
-      </div>
+      </div>}
       {pick && (
-        <SmallWindow title={bare(d.items.find((i) => i.id === pick)?.title ?? '')} text="Where does it belong?" onClose={() => setPick(null)}>
+        <SmallWindow title={bare(d.items.find((i) => i.id === pick)?.title ?? '')} text={rolesOf(p, home(pick)).length > 0 ? 'What is it used as, and where does it belong?' : 'Where does it belong?'} onClose={() => setPick(null)}>
+          {rolesOf(p, home(pick)).length > 0 && (
+            <div className="ar-as" role="radiogroup" aria-label="Use it as">
+              {[undefined, ...rolesOf(p, home(pick))].map((r) => {
+                const on = home(pick)!.as?.[pick] === r;
+                return (
+                  <button key={r ?? ''} type="button" role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => !on && change((x) => setRole(x, id, pick, r))}>
+                    {r ? roleName(t, r) : 'No category'}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="sl-list ar-pick">
-            {[...rows, { id: UNSORTED, title: 'Not sorted', sub: live ? 'It stays in the folder' : 'Only into the folder', docs: none, own: false }].map((b) => {
+            {[...all, { id: UNSORTED, title: 'Not sorted', sub: live ? 'It stays in the folder' : 'Only into the folder', docs: none, own: false }].map((b) => {
               const here = b.docs.some((i) => i.id === pick);
               return (
                 <button key={b.id} type="button" className="sl-line" disabled={here} onClick={() => (move(pick, b.id), setPick(null))}>
@@ -198,8 +244,9 @@ export function ArrangeFiles({ d, id, apply, live, sort, onFiles, onRemove }: { 
           <DropZone title="Drop files here" text="or click to choose one or several" onFiles={(f) => void bring(f)} />
         </SmallWindow>
       )}
-      {sorting && none.length > 0 && <SortByName d={d} p={p} files={none} live={live} onClose={() => setSorting(false)} onSort={(fn, titles) => change(fn, { titles, wishes: new Set((d.wishes ?? []).map((w) => w.id)) })} />}
-      {naming && <NamesWindow d={d} p={p} live={live} apply={apply} onClose={() => setNaming(false)} />}
+      {sorting && <SortByName d={d} p={p} files={none} live={live} onClaude={() => (setSorting(false), setClaude('places'))} onClose={() => setSorting(false)} onSort={(fn, titles) => change(fn, { titles, wishes: new Set((d.wishes ?? []).map((w) => w.id)) })} />}
+      {claude && <ClaudeFiles d={d} p={p} none={none} places={all.filter((b) => !b.off)} start={claude} live={live} file={file} onClose={() => setClaude(null)} change={(fn, titles) => change(fn, { titles, wishes: new Set((d.wishes ?? []).map((w) => w.id)) })} />}
+      {naming && <NamesWindow d={d} p={p} live={live} apply={apply} onClaude={() => (setNaming(false), setClaude('names'))} onClose={() => setNaming(false)} />}
     </div>
   );
 }
@@ -218,14 +265,16 @@ function Name({ title, fresh, onChange }: { title: string; fresh: boolean; onCha
 export function ArrangeHost() {
   const { data, update } = useStore();
   const [id, setId] = useState<string | null>(null);
-  const [sort, setSort] = useState(false);
+  const [sort, setSort] = useState<boolean | 'names' | 'places'>(false);
+  const [item, setItem] = useState('');
   const [names, setNames] = useState<string | null>(null);
   useEffect(() => {
     const named = (e: Event) => setNames((e as CustomEvent<{ id: string }>).detail.id);
     window.addEventListener(NAMES, named);
     const on = (e: Event) => {
-      const x = (e as CustomEvent<{ id: string; sort?: boolean }>).detail;
-      setSort(!!x.sort);
+      const x = (e as CustomEvent<{ id: string; sort?: boolean | 'names' | 'places'; item?: string }>).detail;
+      setItem(x.item ?? '');
+      setSort(x.sort ?? false);
       setId(x.id);
     };
     window.addEventListener(ARRANGE, on);
@@ -233,18 +282,19 @@ export function ArrangeHost() {
   }, []);
   const p = id ? projectOf(data, id) : undefined;
   const q = names ? projectOf(data, names) : undefined;
-  if (q) return <NamesWindow key={q.id} d={data} p={q} live apply={update} onClose={() => setNames(null)} />;
+  if (q) return <NamesWindow key={q.id} d={data} p={q} live apply={update} onClaude={() => (setNames(null), setItem(''), setSort('names'), setId(q.id))} onClose={() => setNames(null)} />;
   if (!p) return null;
   return (
-    <SmallWindow title="Arrange the files" text={`Drag a file to where it belongs, or click it. Changes are saved at once, and its cards, quizzes and texts come along. Nothing is moved in your Library.`} onClose={() => setId(null)} className="ar-win">
+    <SmallWindow title={`Manage ${p.title}`} text="Drag a file to where it belongs, or click it. Its cards, quizzes and texts come along, and nothing is moved in your Library. Changes are saved at once." onClose={() => setId(null)} className="ar-win">
       <ArrangeFiles
-        key={`${p.id}${sort}`}
+        key={`${p.id}${sort}${item}`}
         d={data}
         id={p.id}
         apply={update}
         live
         sort={sort}
-        onFiles={(f) => bringFiles(update, p, f, () => UNSORTED).then(() => toast(`${f.length === 1 ? 'One file is' : `${f.length} files are`} in “Not sorted” now`), (e: Error) => toast(`Could not add every file: ${e.message}`))}
+        item={item}
+        onFiles={(f, to) => bringFiles(update, p, f, () => to).then(() => toast(`${f.length === 1 ? 'One file is' : `${f.length} files are`} in “${to === UNSORTED ? 'Not sorted' : to === OLD_EXAMS ? 'Old exams' : sessionNames(data, p).get(to)?.label}” now`), (e: Error) => toast(`Could not add every file: ${e.message}`))}
       />
       <div className="sw-acts">
         <span className="flex1" />
