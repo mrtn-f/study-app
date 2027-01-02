@@ -996,11 +996,17 @@ make, `event` = an appointment.
   folder in any way join by themselves (`settle`). **Manage project** (`ArrangeFiles.tsx`, project page, ⌘K; list): drag or click a file to another part, add,
   rename or remove sections and themes, put old exams apart. **Import files** there (button or drop) puts them into "Not sorted", the first row; **Sort by name**
   (`SortByName.tsx`, `sortByName`, ⌘K) shows where each one would go (number, topic, old exam; the rest stays), to change, with names like their lecture on request, before anything moves. `moveDocs` takes cards, quizzes and texts along and writes nothing again; the
-  Library stays as it is. **AI names** / **AI sort** (`ClaudeFiles.tsx`, `lib/claudeFiles.ts`, ⌘K, also in the setup; for the files in "Not sorted" or all):
+  Library stays as it is. **AI names** (in the Names window) / **AI sort** (in the Sort by name window, also when nothing is unsorted) (`ClaudeFiles.tsx`, `lib/claudeFiles.ts`, ⌘K, also in the setup; for the files in "Not sorted" or all):
   naming sends the first page of each PDF or the first 1500 characters of a note, and the next part (`STEPS`: pages 2 to 4, 5 to 12, 13 to 30) only for files where Claude asks for more, with
   its note of what it knew; scans go as pictures, up to 3 pages; handwritten notebooks are left out. Sorting is a request of its own with only the list of appointments (not the cancelled ones) and the
   file names; the answer is a mapping, shown in the same preview as Sort by name and applied by the app. What fits nowhere stays in "Not sorted", a file that has a place keeps it.
   Cancelled parts stay listed, so their files can be moved.
+  **What a document is used as** (`ProjectSession.as`, `setRole` / `placeAs` / `rolesOf` / `sourcesOf` in `lib/projects.ts`; lectures only): script, or one of the texts of this kind of
+  project (lecture review, exercises, summary …), else nothing special. It stays a file of its lecture. A script comes first and is the only thing Claude writes from; an own review,
+  summary … is shown in that row in place of "+ Add …" (`Lecture.own` / `made`), counts for "review read", is no source for Claude, and Claude doesn't write that kind (a waiting one is called off).
+  Set by dragging: in Manage project onto the categories that appear over a row (list) or stand below the files (timeline), on the lecture page from the documents onto a row, and back onto
+  the documents or with the row's ✕. Without dragging: a click on the file in Manage project, a right click (long press) on the lecture page, ⌘K "Use this document as …", connector `as`.
+  Another lecture = no category any more.
   **Timeline** there (`ManageTimeline.tsx`, `ui['project.manage']`): all appointments by day, the picked one beside them with its files: move it to another
   day (`onDay`; `moved` keeps MyCalendar's day, which is followed again once it changes there), cancel, delete (`removeSession`: a date of MyCalendar is kept as `gone`,
   "Bring back" below the list), keep only every second week of a series (`everySecondWeek`, numbered sheets follow), drag or click files to another one, add from "Not sorted" or the computer. A right click on a part (list, path, timeline) opens its ⋯ menu.

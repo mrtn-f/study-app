@@ -29,9 +29,9 @@ export interface LectureStep {
 const setItemRead = (id: string) => (d: Dataset, on: boolean, now = Date.now()): Dataset => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, readAt: on ? now : undefined } : i)) });
 
 export function lectureSteps(d: Dataset, l: Lecture, now = Date.now()): { steps: LectureStep[]; /** the whole lecture counts as done; `byHand` = ticked as a whole */ done: boolean; byHand?: boolean; project?: Project; session?: ProjectSession } {
-  const p = lectureProject(d, l.docs[0].id);
+  const p = lectureProject(d, l.id);
   const t = typeOf(p);
-  const x = p && sessionStates(d, p, now).find((y) => y.docs.some((i) => l.docs.some((k) => k.id === i.id)));
+  const x = p && sessionStates(d, p, now).find((y) => y.docs.some((i) => i.id === l.id));
   const s = x?.s;
   const unit = (s?.kind === 'exercise' ? t.second : t.unit).one.toLowerCase();
   const cards = lectureCards(d, l);

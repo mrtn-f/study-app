@@ -5,8 +5,8 @@ const FILES = 'mystudy:project-files';
 const CATCH = 'mystudy:project-catch';
 /** which file belongs where (components/ArrangeFiles.tsx) */
 export const ARRANGE = 'mystudy:project-arrange';
-/** `sort`: true = the preview of sorting by name, 'names' / 'places' = Claude names / sorts the files */
-export const openArrange = (id: string, sort: boolean | 'names' | 'places' = false) => send(ARRANGE, { id, sort });
+/** `sort`: true = the preview of sorting by name, 'names' / 'places' = Claude names / sorts the files; `item` = asks where this one belongs and what it is */
+export const openArrange = (id: string, sort: boolean | 'names' | 'places' = false, item = '') => send(ARRANGE, { id, sort, item });
 /** how its lectures are called (components/NamesWindow.tsx) */
 export const NAMES = 'mystudy:project-names';
 export const openNames = (id: string) => send(NAMES, { id });

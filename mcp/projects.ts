@@ -1,8 +1,8 @@
 /** Connector: study projects (src/lib/projects.ts, src/lib/projectPlan.ts). Pure, tested in tests/projects.test.ts. */
-import type { Dataset, Naming, Project, ProjectMake, ProjectNeed, ProjectType, ProjectWhole } from '../src/types';
+import type { Dataset, DocRole, Naming, Project, ProjectMake, ProjectNeed, ProjectType, ProjectWhole } from '../src/types';
 import { todayKey } from '../src/lib/ids';
 import { DECK_COLORS } from '../src/lib/palette';
-import { addDocs, addSection, askAgain, buckets, createProject, examOf, MAKES, moveDocs, needsOf, onDay, patchProject, patchSession, placeAll, OLD_EXAMS, projectOf, projectState, UNSORTED, sessionStates, setSessionDone, standing, type SessionState } from '../src/lib/projects';
+import { rolesOf, setRole, addDocs, addSection, askAgain, buckets, createProject, examOf, MAKES, moveDocs, needsOf, onDay, patchProject, patchSession, placeAll, OLD_EXAMS, projectOf, projectState, UNSORTED, sessionStates, setSessionDone, standing, type SessionState } from '../src/lib/projects';
 import { dueList, projectPlan, weekPlan, type PlanDay } from '../src/lib/projectPlan';
 import { askWhole, compareTable, mapNote, wholeNote } from '../src/lib/projectAcross';
 import { makeName, makeOf, needNames, promptOf, TYPES, typeOf, withPrompt } from '../src/lib/projectTypes';
@@ -16,7 +16,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const dayText = (d: Dataset, days: PlanDay[], one: boolean) =>
   days.map((x) => `- ${x.day}: ${x.steps.length ? x.steps.map((s) => `${s.done !== undefined ? '[done] ' : ''}${s.title}${one ? '' : ` (${projectOf(d, s.projectId)?.title})`}`).join('; ') + (x.minutes ? ` · about ${x.minutes} min` : '') : x.rest ? 'day off' : 'free'}`);
 const line = (x: SessionState) =>
-  `- ${x.name}${x.sub ? `, ${x.sub}` : ''} (${x.s.id})${x.s.group ? ` · theme ${x.s.group}` : ''}${x.s.date ? ` · ${x.s.date}` : ''} · ${{ done: 'done', open: x.docs.length || x.s.kind === 'exercise' ? 'open' : 'nothing added yet', empty: 'nothing added', soon: 'to come', off: 'cancelled' }[x.look]}${x.docs.length ? ` · ${x.docs.map((i) => `${i.title} (${i.id})`).join(', ')}` : ''}${x.cards ? ` · ${x.seen} of ${x.cards} cards seen` : ''}${x.look === 'open' && x.docs.length && x.needs.some((n) => !n.ok) ? ` · still needs: ${x.needs.filter((n) => !n.ok).map((n) => n.need).join(', ')}` : ''}${x.s.points ? ` · ${x.s.points.got} of ${x.s.points.of} points` : ''}${x.wishes.length ? ` · waiting for Claude in the app: ${x.wishes.map((w) => w.project!.make + (w.error ? ` (failed: ${w.error})` : '')).join(', ')}` : ''}${x.s.tasks?.length ? ` · tasks: ${x.s.tasks.map((t) => `${t.done ? '[done] ' : ''}${t.title}`).join(', ')}` : ''}`;
+  `- ${x.name}${x.sub ? `, ${x.sub}` : ''} (${x.s.id})${x.s.group ? ` · theme ${x.s.group}` : ''}${x.s.date ? ` · ${x.s.date}` : ''} · ${{ done: 'done', open: x.docs.length || x.s.kind === 'exercise' ? 'open' : 'nothing added yet', empty: 'nothing added', soon: 'to come', off: 'cancelled' }[x.look]}${x.docs.length ? ` · ${x.docs.map((i) => `${i.title} (${i.id}${x.s.as?.[i.id] ? `, used as ${x.s.as[i.id]}` : ''})`).join(', ')}` : ''}${x.cards ? ` · ${x.seen} of ${x.cards} cards seen` : ''}${x.look === 'open' && x.docs.length && x.needs.some((n) => !n.ok) ? ` · still needs: ${x.needs.filter((n) => !n.ok).map((n) => n.need).join(', ')}` : ''}${x.s.points ? ` · ${x.s.points.got} of ${x.s.points.of} points` : ''}${x.wishes.length ? ` · waiting for Claude in the app: ${x.wishes.map((w) => w.project!.make + (w.error ? ` (failed: ${w.error})` : '')).join(', ')}` : ''}${x.s.tasks?.length ? ` · tasks: ${x.s.tasks.map((t) => `${t.done ? '[done] ' : ''}${t.title}`).join(', ')}` : ''}`;
 
 export function projectText(d: Dataset, ref?: string, now = Date.now()): string {
   const all = d.projects ?? [];
@@ -145,6 +145,8 @@ export interface SessionChange {
   done?: boolean;
   tasks?: string[];
   write?: ProjectMake[];
+  /** what the documents are used as in it; 'document' = nothing special */
+  as?: DocRole | 'document';
   /** makes a new part with this name */
   add?: 'lecture' | 'exercise';
   title?: string;
@@ -192,6 +194,13 @@ export function projectLecture(d: Dataset, a: SessionChange, now = Date.now()): 
   let out = fresh.length ? addDocs(d, p.id, id, fresh, now) : d;
   // what is in the project already moves, and its cards, quizzes and texts come along
   if (moved.length) out = moveDocs(out, p.id, moved, id, now);
+  if (a.as) {
+    const role = a.as === 'document' ? undefined : a.as;
+    const can = rolesOf(p, p.sessions.find((x) => x.id === id));
+    if (!docs.length) return { d, msg: 'Nothing changed. Pass the documents.' };
+    if (role && !can.includes(role)) return { d, msg: `Nothing changed. Here a document can be used as: ${can.join(', ') || 'nothing special'}.` };
+    for (const i of docs) out = setRole(out, p.id, i, role, now);
+  }
   const s = () => projectOf(out, p.id)!.sessions.find((x) => x.id === id)!;
   if (a.cancelled !== undefined) out = patchSession(out, p.id, id, { off: a.cancelled || undefined }, now);
   if (a.day || a.time) out = patchSession(out, p.id, id, onDay(s(), a.day ?? s().date, a.time ?? s().time), now);

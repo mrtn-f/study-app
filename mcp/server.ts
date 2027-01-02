@@ -308,7 +308,9 @@ clock (old exams are their models), a look-up sheet, a glossary, open questions,
 project_plan shows what is there, project_set write_over_all has the Mac app write one. Exercise sheets can have points, with the percent
 needed to be allowed into the exam. Project templates (Templates on the Projects page) keep a setup without documents and dates; project_set template makes a new project from one. When the user wants files named or sorted: read only the beginning of each and more only
 where that doesn't say what it is (notes_read for notes; the text of a PDF isn't read here, the app does that), rename with library_organize ("Lecture 4 Eigenvalues.pdf"), then match names and appointments and move
-them with project_lecture; what belongs to no appointment stays unsorted. The app does the same under Manage project → AI names / AI sort. In the app, Projects shows them as cards (the most urgent one large) or as a timeline, and a project as a
+them with project_lecture; what belongs to no appointment stays unsorted. The app does the same under Manage project → Names → AI names and Sort by name → AI sort.
+A document of a lecture can be used as its script, or as the user's own review, summary or exercises in place of Claude's (project_lecture, "as"; in
+the app it is dragged onto that section). Set it only when the user says what a document is. In the app, Projects shows them as cards (the most urgent one large) or as a timeline, and a project as a
 list with the picked lecture open beside it or as a path; the switch is at the top of both pages. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan).
 project_plan shows the projects, today, the week and what is due; project_set makes, changes or finishes one; project_lecture adds or
 moves documents (their cards, quizzes and texts come along), adds parts and themes, names a lecture's topic (each lecture
@@ -1459,6 +1461,7 @@ server.registerTool(
       day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Move it to this day, only in MyStudy: MyCalendar keeps its own'),
       time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
       tasks: z.array(z.string()).optional().describe('The whole list of its tasks'),
+      as: z.enum(['document', 'script', 'review', 'summary', 'exercises', 'paper', 'critique', 'facts', 'chapter', 'grammar', 'reading']).optional().describe('What "documents" are used as in this lecture: the script (the app then writes only from it), or the user\'s own review, summary, exercises … (the app then doesn\'t write that one); "document" = nothing special'),
       write: makeKinds.optional(),
     },
   },

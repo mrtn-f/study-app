@@ -4,7 +4,7 @@
  * and new ones come from "Not sorted" or the computer. Changing a day here doesn't change MyCalendar (lib/projects.ts onDay).
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { Dataset, Item, Project } from '../types';
+import type { Dataset, DocRole, Item, Project, ProjectSession } from '../types';
 import { bringBack, everySecondWeek, inOrder, OLD_EXAMS, onDay, otherWeeks, patchSession, sessionStates, UNSORTED, weekdayName, type Bucket, type SessionState } from '../lib/projects';
 import { todayKey } from '../lib/ids';
 import { itemIcon, Icon } from './Icon';
@@ -26,8 +26,10 @@ interface Props {
   change: (fn: Fn) => void;
   move: (item: string, to: string) => void;
   /** makes an element a place to drop a file on */
-  zone: (to: string) => object;
-  chip: (i: Item) => ReactNode;
+  zone: (to: string, role?: DocRole) => object;
+  chip: (i: Item, tag?: boolean) => ReactNode;
+  /** the categories a file can have in this appointment */
+  roles?: (s: ProjectSession) => { id: DocRole; name: string }[];
   over: string;
   onFiles?: (f: File[], to: string) => Promise<void>;
   busy: boolean;
@@ -36,7 +38,7 @@ interface Props {
   datesOnly?: boolean;
 }
 
-export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, over, onFiles, busy, onSort, datesOnly }: Props) {
+export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, roles, over, onFiles, busy, onSort, datesOnly }: Props) {
   const states = useMemo(() => new Map(sessionStates(d, p).map((x) => [x.s.id, x])), [d, p]);
   const dated = useMemo(() => inOrder([...states.values()].filter((x) => x.s.date).map((x) => x.s)).map((s) => states.get(s.id)!), [states]);
   const days = new Set(dated.map((x) => x.s.id));
@@ -68,6 +70,8 @@ export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, 
   const exams = buckets.find((b) => b.id === OLD_EXAMS);
   const place = at === UNSORTED ? { title: 'Not sorted', docs: none } : buckets.find((b) => b.id === at);
   const gone = p.sessions.filter((s) => s.gone).length;
+  const slots = (x && roles?.(x.s)) || [];
+  const plain = (x?.docs ?? place?.docs ?? []).filter((i) => !slots.some((r) => r.id === x?.s.as?.[i.id]));
   const cancel = (y: SessionState) => change((q) => patchSession(q, p.id, y.s.id, { off: y.s.off ? undefined : true }));
   const remove = (y: SessionState) => void askRemove({ name: y.name, s: y.s, files: y.docs.length }, change, p.id);
   // a weekly series can be thinned out to every second week
@@ -127,7 +131,20 @@ export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, 
           <h3>{place?.title ?? 'Nothing picked'}</h3>
         )}
         {!datesOnly && <p className="sl-k">Files</p>}
-        {!datesOnly && <div className="ar-files">{(x?.docs ?? place?.docs ?? []).length ? (x?.docs ?? place!.docs).map(chip) : <span className="ar-none">No files yet. Drop one here.</span>}</div>}
+        {!datesOnly && <div className="ar-files">{plain.length ? plain.map((i) => chip(i, false)) : <span className="ar-none">{x?.docs.length ? 'All of them have a category.' : 'No files yet. Drop one here.'}</span>}</div>}
+        {!datesOnly && x && slots.length > 0 && (x.docs.length > 0 || none.length > 0) && (
+          <div className="mt-slots">
+            {slots.map((r) => {
+              const mine = x.docs.filter((i) => x.s.as?.[i.id] === r.id);
+              return (
+                <div key={r.id} className={over === `${at}|${r.id}` ? 'over' : ''} {...zone(at, r.id)}>
+                  <b>{r.name}</b>
+                  <div className="ar-files">{mine.length ? mine.map((i) => chip(i, false)) : <span className="ar-none">Drop a file here</span>}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {!datesOnly && at !== UNSORTED && none.length > 0 && (
           <>
             <p className="sl-k">Add from “Not sorted”</p>
@@ -148,7 +165,7 @@ export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, 
               <Icon name="upload" size={15} /> {busy ? 'Adding …' : 'Import files here'}
             </button>
           )}
-          {at === UNSORTED && none.length > 0 && (
+          {at === UNSORTED && (
             <button type="button" className="btn" onClick={onSort}>
               Sort by name
             </button>

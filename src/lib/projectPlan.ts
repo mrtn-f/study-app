@@ -13,7 +13,7 @@
  */
 import type { CatchUpPlan, Dataset, DueRule, Exam, Item, PlanTrack, Project, ProjectSession, ProjectTask, QuizSet } from '../types';
 import { studyDay, studyDayStart, todayKey } from './ids';
-import { lectureOfDocs, setRead } from './lectures';
+import { lectureOfDocs, setRead, textRole } from './lectures';
 import { typeOf } from './projectTypes';
 import { daysBetween, docsOf, plusDays, projectOf, projectQuizzes, sessionStates, setSessionDone, unlinkedTasks, activeProjects, type SessionState } from './projects';
 import { markReviewed, reviewDay, toReview } from './uniLinks';
@@ -70,7 +70,7 @@ export interface ProjectPlan {
 export const DAILY = 45;
 const HORIZON = 14;
 const pagesOf = (x: SessionState) => x.docs.find((i) => i.kind === 'pdf')?.pages;
-const wordsOf = (x: SessionState) => x.docs.reduce((n, i) => n + (i.kind === 'note' ? (i.content ?? '').split(/\s+/).length : 0), 0);
+const wordsOf = (x: SessionState) => (x.lecture?.docs ?? x.docs).reduce((n, i) => n + (i.kind === 'note' ? (i.content ?? '').split(/\s+/).length : 0), 0);
 const between = (n: number, a: number, b: number) => Math.round(Math.min(b, Math.max(a, n)));
 
 export const trackOf = (x: Pick<Step, 'kind' | 's'>): PlanTrack => (x.kind === 'cards' || x.kind === 'quiz' ? 'cards' : x.s.kind === 'exercise' ? 'second' : 'units');
@@ -403,8 +403,9 @@ export function dueList(d: Dataset, now = Date.now(), days = 21): DueEntry[] {
 export function stepOfFile(d: Dataset, item: Item, now = Date.now()): Step | undefined {
   const made = item.made?.from[0];
   const p = activeProjects(d).find((x) => x.sessions.some((s) => s.itemIds?.includes(made ?? item.id)));
+  const text = made || p?.sessions.some((s) => textRole(s.as, item.id));
   if (!p) return undefined;
-  return projectPlan(d, p, now).days[0].steps.find((x) => x.done === undefined && (made ? x.kind === 'text' && x.title === `Read “${item.title}”` : (x.kind === 'read' || x.kind === 'exercise') && !!x.s.itemIds?.includes(item.id)));
+  return projectPlan(d, p, now).days[0].steps.find((x) => x.done === undefined && (text ? x.kind === 'text' && x.title === `Read “${item.title}”` : (x.kind === 'read' || x.kind === 'exercise') && !!x.s.itemIds?.includes(item.id)));
 }
 /** marked by hand, by a uni task, or because its project has it planned for today */
 export const fileDue = (d: Dataset, item: Item, now = Date.now()) => toReview(item) || !!stepOfFile(d, item, now);
@@ -416,8 +417,9 @@ export function finishFile(d: Dataset, itemId: string, now = Date.now()): Datase
   const p = out.projects?.find((x) => x.sessions.some((s) => s.itemIds?.includes(itemId)));
   const s = p?.sessions.find((x) => x.itemIds?.includes(itemId));
   if (!p || !s) return out;
+  if (textRole(s.as, itemId)) return { ...out, items: out.items.map((i) => (i.id === itemId ? { ...i, readAt: now } : i)) };
   if (s.kind === 'exercise') return setSessionDone(out, p.id, s, true, now);
-  return setRead(out, lectureOfDocs(out, docsOf(out, projectOf(out, p.id)!.sessions.find((x) => x.id === s.id)!)), true, now);
+  return setRead(out, lectureOfDocs(out, docsOf(out, projectOf(out, p.id)!.sessions.find((x) => x.id === s.id)!), s.as), true, now);
 }
 
 /* ------------------------------------------------------------------ the term as a picture (Home) */

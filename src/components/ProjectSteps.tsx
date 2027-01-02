@@ -31,7 +31,7 @@ export function tickStep(d: Dataset, x: Step, on: boolean): Dataset {
   if (x.textId) return { ...d, items: d.items.map((i) => (i.id === x.textId ? { ...i, readAt: on ? Date.now() : undefined } : i)) };
   if (x.task) return setTaskDone(d, x.projectId, s, x.task.id, on);
   const docs = docsOf(d, s);
-  if (x.kind === 'read' && docs.length) return setRead(d, lectureOfDocs(d, docs), on);
+  if (x.kind === 'read' && docs.length) return setRead(d, lectureOfDocs(d, docs, s.as), on);
   return setSessionDone(d, x.projectId, s, on);
 }
 

@@ -8,7 +8,7 @@ import { makeName, typeOf } from '../lib/projectTypes';
 import { Icon } from './Icon';
 import { SmallWindow } from './SmallWindow';
 
-export function SortByName({ d, p, files, mapping, live, onSort, onClose }: { d: Dataset; p: Project; files: Item[]; /** Claude's: a place for each file; the names are then not looked at */ mapping?: Map<string, string>; /** not in the setup: Claude gets to work on what arrives */ live?: boolean; onSort: (fn: (d: Dataset) => Dataset, titles: Map<string, string>) => void; onClose: () => void }) {
+export function SortByName({ d, p, files, mapping, live, onSort, onClaude, onClose }: { d: Dataset; p: Project; files: Item[]; /** Claude's: a place for each file; the names are then not looked at */ mapping?: Map<string, string>; /** not in the setup: Claude gets to work on what arrives */ live?: boolean; onSort: (fn: (d: Dataset) => Dataset, titles: Map<string, string>) => void; /** Claude matches the names with the appointments instead (ClaudeFiles.tsx) */ onClaude?: () => void; onClose: () => void }) {
   const t = typeOf(p);
   const [changes, setChanges] = useState<Map<string, string>>(mapping ?? new Map());
   const [rename, setRename] = useState(false);
@@ -40,8 +40,18 @@ export function SortByName({ d, p, files, mapping, live, onSort, onClose }: { d:
   // the order stays while places are changed
   const [first] = useState(() => new Map(rows.map((r) => [r.i.id, order(r.to)])));
   return (
-    <SmallWindow title={mapping ? 'Sort with Claude' : 'Sort by name'} text="Look where each file goes first. Nothing has moved yet." onClose={onClose} wide>
-      <div className="sl-list sbn-list">
+    <SmallWindow title={mapping ? 'Sort with Claude' : 'Sort by name'} text={files.length ? 'Look where each file goes first. Nothing has moved yet.' : 'Every file has a place already. Claude can check them all again.'} onClose={onClose} wide>
+      {onClaude && (
+        <button type="button" className="sw-ai" onClick={onClaude}>
+          <Icon name="sparkle" size={17} />
+          <span>
+            <b>AI sort</b>
+            <small>Claude matches the names of the files with the appointments</small>
+          </span>
+          <Icon name="chevronRight" size={15} />
+        </button>
+      )}
+      {files.length > 0 && <div className="sl-list sbn-list">
         {[...rows].sort((a, b) => first.get(a.i.id)! - first.get(b.i.id)! || a.i.title.localeCompare(b.i.title, undefined, { numeric: true })).map(({ i, to }) => (
           <div key={i.id} className={`sbn-row ${to === UNSORTED ? 'stay' : ''}`}>
             <div>
@@ -61,10 +71,10 @@ export function SortByName({ d, p, files, mapping, live, onSort, onClose }: { d:
             </select>
           </div>
         ))}
-      </div>
-      <label className="nf-pad">
+      </div>}
+      {files.length > 0 && <label className="nf-pad">
         <input type="checkbox" checked={rename} onChange={(e) => setRename(e.target.checked)} /> {t.single ? 'Tidy up their names' : `Name them like their ${t.unit.one.toLowerCase()}`}
-      </label>
+      </label>}
       <p className="sl-hint">
         {!left ? '' : mapping ? `${left === 1 ? 'One file belongs' : `${left} files belong`} to no appointment and ${left === 1 ? 'stays' : 'stay'} in Not sorted. ` : `${left} ${left === 1 ? 'name doesn’t' : 'names don’t'} say where ${left === 1 ? 'it belongs' : 'they belong'}. `}
         {writes && moving > 0 ? `Claude then writes the ${p.make.map((m) => makeName(t, m).toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1')} by itself.` : ''}
@@ -74,9 +84,11 @@ export function SortByName({ d, p, files, mapping, live, onSort, onClose }: { d:
           Cancel
         </button>
         <span className="flex1" />
-        <button type="button" className="btn primary" disabled={!moving} onClick={run}>
-          Move {moving || ''} {moving === 1 ? 'file' : 'files'}
-        </button>
+        {files.length > 0 && (
+          <button type="button" className="btn primary" disabled={!moving} onClick={run}>
+            Move {moving || ''} {moving === 1 ? 'file' : 'files'}
+          </button>
+        )}
       </div>
     </SmallWindow>
   );

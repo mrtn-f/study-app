@@ -632,6 +632,7 @@ export interface DueRule {
 
 /** one lecture or one exercise of a project: its day, and the documents once they are there. In other kinds of projects
  *  'lecture' is the paper, unit, chapter …, 'exercise' the user's own chapter or part; 'event' = an appointment without documents */
+export type DocRole = 'script' | MadeKind;
 export interface ProjectSession {
   id: string;
   kind: 'lecture' | 'exercise' | 'event';
@@ -648,6 +649,9 @@ export interface ProjectSession {
   /** the course in MyCalendar it comes from: day and time follow it */
   course?: string;
   itemIds?: string[];
+  /** what a document of `itemIds` is used as, by its id: the script Claude writes from, or the user's own review, summary,
+   *  exercises … in place of Claude's. Without an entry it is simply one of the documents */
+  as?: Record<string, DocRole>;
   tasks?: ProjectTask[];
   /** exercise: the day it is handed in (unset = its own day) */
   due?: string;

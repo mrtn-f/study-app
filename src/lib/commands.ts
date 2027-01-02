@@ -10,6 +10,7 @@ import { openCalendarSetup } from '../components/CalendarSetup';
 import { HOMES, HOME_STYLE, homeStyle, TERM_DATES, TERM_DAYS, TERM_VIEW, withHome } from './home';
 import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profilesOf, showFixed } from './homeGrid';
 import { homeBus } from './homeBus';
+import { lectureProject, rolesOf } from './projects';
 import { openArrange, openNames, openCatchUp, openProjectFiles, openProjectWizard, openTemplates, sendWhole } from './projectBus';
 import { pickProjects } from './projectFiles';
 import { PROJECTS_VIEW, PROJECT_VIEW } from './projectList';
@@ -257,6 +258,13 @@ const uiSwitch = (id: string, title: string, hint: string, icon: string, keyword
 /** its page, and there the window that asks for a text over everything */
 const openWhole = (c: ActionCtx, what: ProjectWhole | '') => (c.nav.openStudy('project', currentProject(c)), window.setTimeout(() => sendWhole(what), 120));
 const currentProject = (c: ActionCtx) => (c.nav.page === 'project' && c.nav.studyId.split('#')[0]) || c.data.projects?.[0]?.id || '';
+
+/** the project whose lecture the open document is part of */
+const roleProject = (c: ActionCtx) => {
+  const id = focusedItem(c);
+  const p = id ? lectureProject(c.data, id) : undefined;
+  return p && rolesOf(p, p.sessions.find((s) => s.itemIds?.includes(id!))).length ? p : undefined;
+};
 
 /** the four Home pages (lib/home.ts); 'start-cards' and 'design-glass' keep old ids so ⌘1 … ⌘0 favourites still work */
 const HOME_IDS = { panels: 'start-cards', number: 'design-glass', timeline: 'home-timeline', projects: 'home-projects' } as const;
@@ -990,6 +998,7 @@ export const ACTIONS: Action[] = [
   { id: 'project-catch', title: 'Plan a project', hint: 'Catch up until a day: an order, or your own timeline', icon: 'calendar', keywords: 'catch up behind schedule plan date deadline project order timeline simple advanced', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
   { id: 'project-arrange', title: 'Manage a project', hint: 'Which file belongs where, and a timeline to move, cancel or delete appointments', icon: 'columns', keywords: 'arrange files timeline appointments cancel delete reschedule import sort move divide section lecture appointment theme rename number files project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c)) },
   { id: 'project-sort', title: 'Sort a project’s files by their names', hint: 'Shows where each one goes before anything moves', icon: 'columns', keywords: 'auto sort unsorted files lecture number topic arrange manage project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c), true) },
+  { id: 'project-role', title: 'Use this document as script, review, summary or exercises', hint: 'Your own one takes the place of what Claude would write', icon: 'book', keywords: 'own document category role lecture review summary exercises script assign project use as', when: (c) => !!roleProject(c), run: (c) => openArrange(roleProject(c)!.id, false, focusedItem(c)!) },
   { id: 'project-ai-names', title: 'Name a project’s files with Claude', hint: 'It reads their beginning, and more only where that isn’t enough', icon: 'sparkle', keywords: 'ai naming rename files title content read automatic project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c), 'names') },
   { id: 'project-ai-sort', title: 'Sort a project’s files with Claude', hint: 'It matches their names with the appointments, you look at it first', icon: 'sparkle', keywords: 'ai sorting mapping assign files lecture appointment arrange automatic project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c), 'places') },
   { id: 'project-templates', title: 'Project templates', hint: 'Edit, make or delete them, or start a project from one', icon: 'copy', keywords: 'template own kind type setup reuse project edit', run: () => openTemplates() },
