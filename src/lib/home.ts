@@ -13,6 +13,13 @@ export const HOME_STYLE = 'home.style';
 
 /** ui keys of D: the line by 'time' or by 'sessions', its plan for 'today' or the 'week' */
 export const TERM_VIEW = 'home.term';
+/** the exams on "Your term" that show their date instead of the days left: their ids, or `*` for all */
+export const TERM_DATES = 'home.term.dates';
+export const showsDate = (v: string | undefined, id: string) => !!v && (v === '*' || v.split(' ').includes(id));
+/** turns one exam over; `all` = the exams on show, the only ones that are remembered */
+export const flipDate = (v: string | undefined, id: string, all: string[]) => all.filter((x) => showsDate(v, x) !== (x === id)).join(' ');
+/** "45 days left" in two parts, a narrow line leaves the second one out */
+export const daysLeftWords = (n: number): [string, string] => (n <= 0 ? ['Today', ''] : n === 1 ? ['Tomorrow', ''] : [`${n} days`, ' left']);
 export const TERM_DAYS = 'home.days';
 
 export const HOMES: { id: HomeStyle; letter: string; name: string; desc: string; design?: Design }[] = [

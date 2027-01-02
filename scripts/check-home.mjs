@@ -98,7 +98,7 @@ async function same(page, what) {
 const parts = () => {
   const page = document.querySelector('.hm-in').getBoundingClientRect();
   const r2 = (n) => Math.round(n * 2) / 2;
-  return Object.fromEntries([...document.querySelectorAll('.start [data-part]')].map((p) => [p.dataset.part, [...p.querySelectorAll(':is(h1, h2, button, b, span, li, i, .tm-row, .tm-track, .pj-step, .tm-line)')].filter((e) => e.getClientRects().length).map((e) => {
+  return Object.fromEntries([...document.querySelectorAll('.start .hm-in [data-part]')].map((p) => [p.dataset.part, [...p.querySelectorAll(':is(h1, h2, button, b, span, li, i, .tm-row, .tm-track, .pj-step, .tm-line)')].filter((e) => e.getClientRects().length).map((e) => {
     const r = e.getBoundingClientRect();
     return [e.textContent.slice(0, 24), r2(r.left - page.left), r2(r.top - page.top), r2(r.width), r2(r.height), getComputedStyle(e).fontSize].join(' | ');
   })]));
@@ -179,6 +179,15 @@ async function plan() {
   const page = await open(1440, 900);
   const off = await page.evaluate(marks);
   check('the marks of a course stand in the middle of its line', off.length > 2 && Math.max(...off) <= 1, off);
+  const pill = page.locator('.tm-exam').first();
+  check('an exam shows the days left', /days left$/.test(await pill.getAttribute('aria-label')), await pill.getAttribute('aria-label'));
+  const wide = (await pill.boundingBox()).width;
+  await pill.click();
+  await still(page);
+  check('a click turns it over to the date, in the same size, the others stay', /: \w+ \d+ \w+$/.test(await pill.getAttribute('aria-label')) && (await pill.boundingBox()).width === wide && (await page.locator('.tm-exam.back').count()) === 1, await pill.getAttribute('aria-label'));
+  await page.locator('.tm-name').first().click();
+  await page.locator('.pg-back').click();
+  check('and it stays that way', (await page.locator('.tm-exam.back').count()) === 1);
   await press(page, 'Customize');
   const w = page.locator('.hw[data-t=plan]');
   await w.locator('.hw-more').click();
@@ -239,6 +248,11 @@ async function looks(name, width, height) {
   }
   await preset(page, 'Empty');
   await page.getByRole('tab', { name: 'All' }).click();
+  const minis = page.locator('.ht-mini');
+  for (let i = 0; i < (await minis.count()); i++) await minis.nth(i).scrollIntoViewIfNeeded();
+  await still(page);
+  const bare = await page.$$eval('.ht-add', (x) => x.filter((e) => { const b = e.querySelector('.hw-in'); return !b || (b.innerText.trim().length < 2 && !b.querySelector('textarea, svg')); }).map((e) => e.dataset.add));
+  check(`${name}: every widget in the bar shows a picture of itself`, (await minis.count()) === 23 && !bare.length, bare);
   for (const t of await page.$$eval('.ht-add', (x) => x.map((e) => e.dataset.add))) await page.locator(`[data-add=${t}]`).click();
   await same(page, `${name}, every widget`);
   check(`${name}: no button is cut off`, !(await page.evaluate(cut)).length, await page.evaluate(cut));

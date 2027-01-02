@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Settings } from '../src/types';
 import { activeProfile, addWidget, dropProfile, dropWidget, fitted, GAP, hit, knownByCourse, layoutOf, leastOf, MAX_PROFILES, moveWidget, newProfile, newWidget, nextProfile, pack, PRESETS, presetLayout, PROFILE, PROFILES, profilesOf, refit, resizeWidget, ROW, saveProfile, setLayout, TYPES, WIDGETS, type Cols, type Widget } from '../src/lib/homeGrid';
 import { demoDataset } from '../src/lib/demoData';
+import { daysLeftWords, flipDate, showsDate } from '../src/lib/home';
 
 const base: Settings = emptyDataset().settings;
 const sound = (list: Widget[], c: Cols) => {
@@ -124,4 +125,19 @@ it('counts known cards per course, or per superset without one', () => {
   const sets = knownByCourse({ ...d, projects: [] });
   for (const r of [...courses, ...sets]) expect(r.known <= r.cards && r.cards > 0).toBe(true);
   expect(sets.reduce((n, r) => n + r.cards, 0)).toBe(d.cards.filter((c) => d.decks.some((k) => k.id === c.deckId && !k.inactive)).length);
+});
+
+describe('exams on Your term', () => {
+  it('each one remembers which side is up, gone ones are forgotten', () => {
+    const all = ['a', 'b', 'c'];
+    let v = flipDate(undefined, 'a', all);
+    expect(all.map((x) => showsDate(v, x))).toEqual([true, false, false]);
+    v = flipDate(`${v} old`, 'c', all);
+    expect(v).toBe('a c');
+    expect(flipDate(v, 'a', all)).toBe('c');
+    expect(flipDate('*', 'b', all)).toBe('a c');
+  });
+  it('says the days left', () => {
+    expect([45, 1, 0].map((n) => daysLeftWords(n).join(''))).toEqual(['45 days left', 'Tomorrow', 'Today']);
+  });
 });

@@ -5,10 +5,10 @@
 import { useMemo, type CSSProperties } from 'react';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
-import { TERM_VIEW } from '../lib/home';
+import { daysLeftWords, flipDate, showsDate, TERM_DATES, TERM_VIEW } from '../lib/home';
 import { todayKey } from '../lib/ids';
 import { openProjectFiles, openProjectWizard } from '../lib/projectBus';
-import { activeProjects, dayName, examOf, projectState, standing, weekdayName, type SessionState } from '../lib/projects';
+import { activeProjects, dayName, daysBetween, examOf, projectState, standing, weekdayName, type SessionState } from '../lib/projects';
 import { dueList, termLine, termMarks, type DueEntry } from '../lib/projectPlan';
 import { useCalendarExams } from './ExamDialog';
 import { Icon } from './Icon';
@@ -93,18 +93,33 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
                   </button>
                 ))}
                 {!shown.length && <span className="tm-free">{st.sessions.length ? 'Its lectures have no days. Switch to Sessions to see them.' : 'No lectures yet'}</span>}
-                {exam && !sessions && (
-                  <button className={`tm-exam ${line!.at(exam.date) > 90 ? 'end' : ''}`} style={{ left: `${Math.min(100, line!.at(exam.date) + (line!.at(exam.date) > 90 ? 4 : 0))}%` }} title={`${exam.title}, ${weekdayName(exam.date)}`} onClick={() => nav.openStudy('exam', exam.id)}>
-                    <span>Exam </span>
-                    {dayName(exam.date)}
-                  </button>
-                )}
+                {exam && !sessions && <EndPill id={exam.id} title={exam.title} date={exam.date} at={line!.at(exam.date)} now={now} all={states.flatMap((x) => x.exam?.id ?? [])} still={preview} />}
               </div>
             </div>
           );
         })}
       </div>
     </section>
+  );
+}
+
+/** the exam at the end of a line: the days left, a click turns it over to its date. Which side is up is remembered for each one */
+function EndPill({ id, title, date, at, now, all, still }: { id: string; title: string; date: string; at: number; now: number; all: string[]; still?: boolean }) {
+  const { ui, setUi } = useUi();
+  const back = showsDate(ui[TERM_DATES], id);
+  const [n, left] = daysLeftWords(daysBetween(todayKey(new Date(now)), date));
+  return (
+    <button
+      className={`tm-exam ${at > 90 ? 'end' : ''} ${back ? 'back' : ''}`}
+      style={{ left: `${Math.min(100, at + (at > 90 ? 4 : 0))}%` }}
+      aria-label={`${title}: ${back ? weekdayName(date) : n + left}`}
+      title={`${title}, ${back ? n + left : weekdayName(date)}`}
+      tabIndex={still ? -1 : undefined}
+      onClick={() => setUi(TERM_DATES, flipDate(ui[TERM_DATES], id, all))}
+    >
+      <span>{n}<i>{left}</i></span>
+      <span><i>Exam </i>{dayName(date)}</span>
+    </button>
   );
 }
 

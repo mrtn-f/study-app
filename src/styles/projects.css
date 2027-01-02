@@ -36,7 +36,13 @@
 .tm-dot.ex { width: 10px; height: 10px; border-radius: 3px; }
 .tm-dot.ex.open { border-width: 2px; }
 .tm-dot.ex:is(.soon, .empty) { width: 6px; height: 6px; border-radius: 1.5px; }
-.tm-exam { position: absolute; top: 50%; transform: translate(-50%, -50%); height: 28px; padding: 0 11px; border-radius: 9px; background: var(--text); color: var(--stage-solid); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tm-exam { position: absolute; top: 50%; transform: translate(-50%, -50%); display: grid; height: 28px; perspective: 320px; color: var(--stage-solid); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tm-exam > span { grid-area: 1 / 1; padding: 0 11px; display: grid; grid-auto-flow: column; place-content: center; white-space: pre; border-radius: 9px; background: var(--text); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform 0.42s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.tm-exam i { font-style: normal; }
+.tm-exam > span + span, .tm-exam.back > span { transform: rotateX(180deg); }
+.tm-exam.back > span + span { transform: none; }
+.tm-exam::after { content: ''; position: absolute; inset: -7px -4px; }
+@media (prefers-reduced-motion: reduce) { .tm-exam > span { transition: none; } }
 .tm-exam.end { transform: translate(-100%, -50%); }
 .tm-free { position: absolute; top: 50%; transform: translateY(-50%); font-size: 14px; color: var(--muted); }
 .tm-none { margin: 60px 0; max-width: 560px; }
@@ -106,8 +112,9 @@ button.tm-line:hover .hm-t { text-decoration: underline; text-underline-offset: 
   .tm-top, .tm-now { margin: 0 8px; }
   .tm-track.two { height: 64px; }
   .tm-top .tight { visibility: hidden; }
-  .tm-exam, .tm-exam.end { left: auto !important; right: -10px; transform: translateY(-50%); height: 24px; padding: 0 7px; font-size: 12px; }
-  .tm-exam span { display: none; }
+  .tm-exam, .tm-exam.end { left: auto !important; right: -10px; transform: translateY(-50%); height: 24px; font-size: 12px; }
+  .tm-exam > span { padding: 0 7px; }
+  .tm-exam i { display: none; }
   .tm-hit { width: 22px; margin-left: -11px; }
   .tm-dot { width: 11px; height: 11px; }
   .tm-dot.ex { width: 9px; height: 9px; }

@@ -10,7 +10,7 @@ import { useStore } from '../store';
 import { HOMES, type HomeStyle } from '../lib/home';
 import {
   activeProfile, addWidget, colsFor, dropProfile, dropWidget, fitted, freeName, GAP, GROUPS, layoutOf, LOOKS, MAX_PROFILES, moveWidget, NAME_LENGTH, newProfile, newWidget, pickProfile, place, PROFILE, PRESETS, presetLayout, profilesOf, refit,
-  leastOf, resizeWidget, ROW, rowsOf, saveProfile, setLayout, sizesFor, TYPES, WIDGETS, type Cols, type Profile, type Widget, type WidgetGroup, type WidgetType,
+  leastOf, MINI_W, resizeWidget, ROW, rowsOf, saveProfile, setLayout, sizesFor, TYPES, WIDGETS, type Cols, type Profile, type Widget, type WidgetGroup, type WidgetType,
 } from '../lib/homeGrid';
 import { homeBus } from '../lib/homeBus';
 import { uid } from '../lib/ids';
@@ -19,6 +19,7 @@ import { confirmDialog } from './Confirm';
 import { ContextMenu, Popover } from './FolderPicker';
 import { HomeCtx, useBox, WidgetBody } from './HomeWidgets';
 import { Icon } from './Icon';
+import { WhenSeen } from './PagePreview';
 import { toast } from './Toast';
 import '../styles/homeGrid.css';
 
@@ -485,7 +486,30 @@ function WidgetMenu({ w, cols, at, data, put, drop, arrange, onClose }: { w: Wid
 
 /* ------------------------------------------------------------------ the bar with all widgets */
 
-export function HomeTray({ edit, style }: { edit: HomeEdit; style: HomeStyle }) {
+const MINI = { w: 190, h: 108 };
+/** what a widget looks like with your own things in it: the real one, drawn small. Nothing in it can be pressed */
+const Mini = memo(({ t }: { t: WidgetType }) => {
+  const s = MINI.w / (MINI_W[t] ?? 340);
+  const flat = WIDGETS[t].size[1] <= 2;
+  // low ones stand in the middle, in the height they really have
+  const h = Math.min(MINI.h / s, WIDGETS[t].size[1] * (ROW + GAP) - GAP);
+  const look = WIDGETS[t].look ?? 'box';
+  const w: Widget = { id: `mini-${t}`, t, x: 0, y: 0, w: 4, h: flat ? 2 : 8, look, ...(t === 'words' ? { opt: 'You can do this' } : {}) };
+  return (
+    <div className="ht-mini" aria-hidden="true" {...({ inert: '' } as object)}>
+      <WhenSeen className="ht-seen">
+        <div className={`hw ${look} ${flat ? 'flat' : ''} ${h < MINI.h / s ? 'low' : ''}`} style={{ width: MINI.w / s, height: h, transform: `translateY(-50%) scale(${s})` }}>
+          <section className={`hw-in ${look === 'card' ? 'xp-card' : ''}`}>
+            <WidgetBody w={w} />
+          </section>
+        </div>
+      </WhenSeen>
+    </div>
+  );
+});
+
+export function HomeTray({ edit, style, now, cal }: { edit: HomeEdit; style: HomeStyle; now: number; cal: CalendarToday | null }) {
+  const ctx = useMemo(() => ({ now, cal, preview: true }), [now, cal]);
   const { update } = useStore();
   const [tab, setTab] = useState<'All' | WidgetGroup | 'start'>('All');
   const e = edit.editing!;
@@ -521,6 +545,7 @@ export function HomeTray({ edit, style }: { edit: HomeEdit; style: HomeStyle }) 
           </button>
         ))}
       </div>
+      <HomeCtx.Provider value={ctx}>
       <div className="ht-list" ref={list}>
         {tab === 'start'
           ? PRESETS.map((p) => (
@@ -534,20 +559,22 @@ export function HomeTray({ edit, style }: { edit: HomeEdit; style: HomeStyle }) 
               </button>
             ))
           : TYPES.filter((t) => tab === 'All' || WIDGETS[t].group === tab).map((t) => (
-              <button
+              <div
                 key={t}
                 className={`ht-add ${on.has(t) ? 'has' : ''}`}
                 data-add={t}
                 onPointerDown={(x) => !x.button && edit.grid.current?.grab(x.nativeEvent, t)}
                 onClick={(x) => !(x.detail && edit.grid.current?.dragged()) && edit.grid.current?.add(t)}
               >
-                <b>
-                  <Icon name={WIDGETS[t].icon} size={16} /> {WIDGETS[t].name}
-                </b>
-                <span>{on.has(t) ? 'On your start screen' : WIDGETS[t].desc}</span>
-              </button>
+                <Mini t={t} />
+                <button title={`${WIDGETS[t].desc}${on.has(t) ? '. It is on this start screen already' : ''}`}>
+                  <span>{WIDGETS[t].name}</span>
+                  {on.has(t) && <Icon name="check" size={15} />}
+                </button>
+              </div>
             ))}
       </div>
+      </HomeCtx.Provider>
     </div>
   );
 }

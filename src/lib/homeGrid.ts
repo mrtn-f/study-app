@@ -82,6 +82,8 @@ export const WIDGETS: Record<WidgetType, Kind> = {
   make: k('Buttons', 'New note, notebook, set or import', 'plus', 'Tools', [4, 4], [3, 2]),
   words: k('Own words', 'A headline or a reminder', 'pen', 'Tools', [6, 2], [2, 2], 'plain'),
 };
+/** how wide a widget is drawn for its small picture in the bar, in px (340 = the rest); wide ones need more to show what they are */
+export const MINI_W: Partial<Record<WidgetType, number>> = { pages: 460, line: 620, term: 680, plan: 420, exams: 520, ask: 320, make: 360, focus: 260, one: 250, words: 300, number: 320 };
 export const TYPES = Object.keys(WIDGETS) as WidgetType[];
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
