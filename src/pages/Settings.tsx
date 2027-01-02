@@ -1303,7 +1303,7 @@ function BoldRows() {
             <div className={`set-row ${!auto || !slim ? 'is-off' : ''}`} data-sid="bar-place">
               <div>
                 <b>Names in their place in the closed sidebar</b>
-                <p className="muted">{place ? 'Each name stands at the height it has in the open sidebar, so nothing moves when it opens.' : 'The names are one list that starts at the top.'}</p>
+                <p className="muted">{place ? 'Each name stands at the height it has in the open sidebar, so nothing moves when it opens.' : 'The names are one list that starts at the top, wherever they stand in the open sidebar.'}</p>
               </div>
               <button className={`switch ${place ? 'on' : ''}`} role="switch" aria-checked={place} aria-label="Names in their place in the closed sidebar" disabled={!auto || !slim} onClick={() => setUi(BAR_PLACE, place ? '0' : '1')} />
             </div>

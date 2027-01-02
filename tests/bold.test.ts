@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { autoCollapse, BAR_FILES, BAR_OPEN, BAR_PLACE, BAR_SLIM, barClasses, kindWord, shortName, softName } from '../src/lib/bold';
+import { nameMoves } from '../src/lib/barMotion';
 import { notesPrefs, recentRows, recentView } from '../src/lib/homePrefs';
 
 describe('design B · Bold', () => {
@@ -21,6 +22,13 @@ describe('design B · Bold', () => {
     expect(barClasses({ [BAR_SLIM]: '0' })).toBe('no-slim soft');
     expect(barClasses({ [BAR_OPEN]: '0' })).toBe('no-open soft');
     expect(barClasses({ [BAR_SLIM]: '1', [BAR_OPEN]: '1', [BAR_FILES]: '1', [BAR_PLACE]: '1' })).toBe('soft');
+  });
+  it('slides the names that stay and lets the others come and go', () => {
+    const all = new Map([['wel', 50], ['IDE', 200], ['the', 230], ['UNI', 300]]);
+    const folders = new Map([['IDE', 20], ['UNI', 58]]);
+    expect(nameMoves(all, folders)).toEqual({ slide: [{ k: 'IDE', dy: 180 }, { k: 'UNI', dy: 242 }], come: [], go: ['wel', 'the'] });
+    expect(nameMoves(folders, all)).toMatchObject({ come: ['wel', 'the'], go: [] });
+    expect(nameMoves(all, new Map(all))).toEqual({ slide: [], come: [], go: [] });
   });
   it('names a file by its kind and collapses unless switched off', () => {
     expect([kindWord('pdf'), kindWord('note'), kindWord('notebook')]).toEqual(['PDF', 'FILE', 'NOTEBOOK']);

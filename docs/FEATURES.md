@@ -106,6 +106,7 @@ In the closed bar files, notes (pinned ones too) and folders further in show as 
 Four switches in Settings → Design and ⌘K, all on by default, per device (`barClasses` in `lib/bold.ts` puts them on `.bs` as classes, `bold.css` does the rest): `ui['bold.slimTree']` the tree in the closed bar at all,
 `ui['bold.slimFiles']` files and notes there, `ui['bold.slimPlace']` names at the height of their row (off = one list from the top), `ui['bold.openTree']` the tree in the open bar ("Show in navigator" still brings it up until the bar is left).
 They apply to the Cards and Quizzes trees too, where only supersets have short names. `components/BarPreview.tsx` shows both bars in Settings with sample names and the real styles, so it always follows the switches.
+A changed switch is animated in the bar and the preview alike (`useBarMotion` in `lib/barMotion.ts`): names that stay slide to their new height, new ones grow in, others shrink away, the open tree fades; still with reduced motion.
 Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK; on Home NOTE for one from the Notes space) are printed in Archivo Black; the explorer is titled "Explorer" and shows only names.
 Options (Settings → Design, ⌘K, off by default): **Colour accents** (`ui['bold.accents']`, `html[data-accents]`: folder / collection dots and stacks, tinted kind words)
 and **Moving metal** (`ui['bold.metal']`, `html[data-metal]`: the open page's ring and "+ New" are `Liquid`, main buttons, ticks, switches and selected rows a CSS shimmer;

@@ -2,9 +2,10 @@
  * Settings → Design, design B: the sidebar closed and open, side by side, with sample names. Made of the bar's own classes
  * (BoldShell.tsx, Navigator) and the same switches (barClasses), so what is switched shows here at once as it will look.
  */
-import type { CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { useUi } from '../store';
 import { autoCollapse, barClasses, shortName, softName } from '../lib/bold';
+import { useBarMotion } from '../lib/barMotion';
 import { PAGES } from './SideShell';
 import { Icon } from './Icon';
 
@@ -27,8 +28,10 @@ const folder = (name: string, open = false) => (
 
 function Sample({ open }: { open: boolean }) {
   const { ui } = useUi();
+  const frame = useRef<HTMLDivElement>(null);
+  useBarMotion(frame, barClasses(ui));
   return (
-    <div className={`bs ${open ? 'open' : 'auto'} ${barClasses(ui)}`}>
+    <div ref={frame} className={`bs ${open ? 'open' : 'auto'} ${barClasses(ui)}`}>
       <div className="os bs-bar">
         <div className="bs-pages">
           {SHOWN.map((p) => (

@@ -14,6 +14,7 @@ import { quizDue } from '../lib/quizzes';
 import { navKeyLabel } from '../lib/shortcuts';
 import { OneSidebar } from '../lib/oneSidebar';
 import { autoCollapse, barClasses, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
+import { useBarMotion } from '../lib/barMotion';
 import { Icon } from './Icon';
 import { useOpenOnReveal } from '../lib/reveal';
 import { Liquid } from './Liquid';
@@ -48,6 +49,8 @@ function Bar() {
   const [over, setOver] = useState(false);
   /** "Show in navigator" brings the tree up even while it is switched off in the open bar, until the bar is left */
   const [asked, setAsked] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  useBarMotion(frame, barClasses(ui));
   const bar = useRef<HTMLElement>(null);
   const timer = useRef(0);
   const auto = autoCollapse(ui);
@@ -80,7 +83,7 @@ function Bar() {
   useOpenOnReveal(bar, () => (enter(), setAsked(true)), leave);
 
   return (
-    <div className={`bs ${open ? 'open' : ''} ${auto ? 'auto' : ''} ${barClasses(ui)} ${asked ? 'asked' : ''}`}>
+    <div ref={frame} className={`bs ${open ? 'open' : ''} ${auto ? 'auto' : ''} ${barClasses(ui)} ${asked ? 'asked' : ''}`}>
       <nav className="os bs-bar" ref={bar} aria-label="Sidebar" onPointerEnter={enter} onPointerLeave={leave} onFocus={(e) => (e.target as HTMLElement).matches(':focus-visible') && enter()} onBlur={leave}>
         <button className="bs-row bs-search" onClick={search} title={`Search  ${MOD}K`} aria-label="Search">
           <span className="bs-i">

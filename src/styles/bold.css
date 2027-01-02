@@ -64,6 +64,8 @@
 .bs.pack:not(.open) .bs-tree [data-short] { min-height: 38px; }
 /* the tree switched off in the closed or in the open bar */
 .bs.no-slim:not(.open) .bs-tree, .bs.no-open.open:not(.asked) .bs-tree { display: none; }
+/* a name on its way out (lib/barMotion.ts) */
+.bs-ghost { position: absolute; left: 0; width: 52px; text-align: center; white-space: nowrap; pointer-events: none; transform: translateY(-50%); }
 .bs-low { height: 38px; }
 .bs-low.on, .bs-low.on:hover { background: var(--btn-hover); color: var(--text); }
 .bs-low:has(+ .bs-auto) { margin-bottom: 6px; }
@@ -183,8 +185,9 @@
 /* Settings → Design: both states of the bar side by side (components/BarPreview.tsx) */
 .bar-set { display: flex; flex-wrap: wrap; gap: 8px 36px; align-items: center; margin: 6px 0 12px; }
 .bar-rows { flex: 1 1 300px; }
+.bar-rows :is(b, .switch) { transition: opacity 0.25s; }
 .bar-pre { flex: none; display: flex; gap: 20px; isolation: isolate; pointer-events: none; user-select: none; }
-.bar-pre figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.bar-pre figure { transition: opacity 0.25s; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .bar-pre figure.unused { opacity: 0.45; }
 .bar-pre figcaption { font-size: 12.5px; }
 .bar-pre .bs { height: 520px; }
