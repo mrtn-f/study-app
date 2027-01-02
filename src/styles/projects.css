@@ -136,6 +136,7 @@
 .pg .xp-body { grid-template-columns: minmax(0, 1fr) minmax(330px, 440px); }
 .pg .xp-side { display: grid; gap: 14px; }
 .xp-head .pg-back { display: flex; width: fit-content; margin: 0 0 16px; }
+.pg-wait { min-width: 20px; margin-left: 2px; padding: 1px 6px; border-radius: 10px; font-size: 12.5px; text-align: center; background: var(--btn-hover); }
 .pg-say { margin: 0 0 18px; padding: 12px 0; display: flex; align-items: center; gap: 12px; border-block: 1px solid var(--line); font-size: 14.5px; color: var(--muted); }
 .pg-say b { font-weight: 600; color: var(--text); }
 .pg-say > span { flex: 1; min-width: 0; }
@@ -159,10 +160,6 @@
 .pg-task { min-height: 42px; padding-left: 37px; display: flex; align-items: center; gap: 12px; font-size: 14.5px; }
 .pg-task .pg-tick { width: 20px; height: 20px; border-radius: 6px; }
 .pg-task.done { color: var(--muted); }
-.pg-files { display: grid; gap: 0; margin-top: 16px; }
-.pg-files .sl-line { min-height: 54px; }
-.pg-files .sl-line b { font-size: 14.5px; }
-.pg-files select { max-width: 210px; }
 .pg .pj-exam { padding: 20px 26px; }
 .pg-num { width: 100%; display: flex; align-items: baseline; gap: 12px; text-align: left; color: inherit; }
 .pg-num + .pg-num { margin-top: 12px; }

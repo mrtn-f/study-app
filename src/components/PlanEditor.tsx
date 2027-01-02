@@ -1,19 +1,22 @@
 /*
  * The plan of a study project until a chosen day (CatchUpPlan): simple = an order, advanced = a timeline with a bar for each
- * track, minutes a day and the shares of a day on which bars overlap. The strip below shows what every day gets. Used by the
+ * track, minutes a day and the shares of a day on which bars overlap. The strip below shows what every day gets; a click on one lists its tasks (a long
+ * plan: its week). Used by the
  * setup slides and by "Plan" on a project's page. Pure part: lib/projectPlan.ts.
  */
-import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as Press } from 'react';
 import type { CatchUpPlan, Dataset, PlanTrack, Project } from '../types';
 import { longDay } from '../lib/examPlan';
 import { todayKey } from '../lib/ids';
-import { firstBars, projectPlan, trackOf, tracksOf, type PlanDay } from '../lib/projectPlan';
-import { dayName, daysBetween, plusDays, projectOf } from '../lib/projects';
+import { firstBars, projectPlan, shownSteps, trackOf, tracksOf, type PlanDay } from '../lib/projectPlan';
+import { dayName, daysBetween, plusDays, projectOf, weekdayName } from '../lib/projects';
 import { typeOf } from '../lib/projectTypes';
 import { SwitchRow } from './Slides';
 import '../styles/projectSetup.css';
 
 const WEEK: [number, string][] = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
+/** longer plans are shown by weeks */
+const WEEKS = 42;
 const low = (s: string) => s[0].toLowerCase() + s.slice(1);
 export const time = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h${Math.round(m % 60) ? ` ${Math.round(m % 60)} min` : ''}` : `${Math.round(m)} min`);
 const sums = (x: PlanDay) => {
@@ -29,6 +32,10 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
   const c = p.catchUp;
   const rest = p.restDays ?? [];
   const [day, setDay] = useState('');
+  // the tasks of a clicked day come into sight
+  const [seen, setSeen] = useState(0);
+  const detail = useRef<HTMLDivElement>(null);
+  useEffect(() => void (seen && detail.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })), [seen]);
   const [last, setLast] = useState<CatchUpPlan | undefined>(c);
   const q = projectOf(d, p.id)!;
   const plan = useMemo(() => (c ? projectPlan(d, q, Date.now(), true) : undefined), [d, q, c]);
@@ -48,8 +55,10 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
     return parts.length ? `With the ${parts.join(' and ')} still to come until ${dayName(c!.until)}, each from its day on.` : '';
   }, [q, c, t, today]);
   const shown = plan?.days.find((x) => x.day === day) ?? plan?.days[0];
-  const some = shown ? sums(shown) : undefined;
-  const busy = some ? tracks.filter((k) => c?.bars?.some((b) => b.track === k && b.from <= shown!.day && shown!.day <= b.to)) : [];
+  const first7 = plan && shown ? Math.floor(plan.days.indexOf(shown) / 7) * 7 : 0;
+  const open = !plan || !shown ? [] : plan.days.length > WEEKS ? plan.days.slice(first7, first7 + 7) : [shown];
+  const total = open.reduce((n, x) => n + x.minutes, 0);
+  const busy = shown ? tracks.filter((k) => c?.bars?.some((b) => b.track === k && b.from <= shown!.day && shown!.day <= b.to)) : [];
   const days = plan?.days.filter((x) => !x.rest).length ?? 1;
   return (
     <div style={{ '--pe-c': p.color } as CSSProperties}>
@@ -104,14 +113,14 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
             </div>
           )}
           {coming && <p className="sl-hint">{coming}</p>}
-          <Strip days={plan.days} tracks={tracks} names={t.tracks} on={own ? shown?.day : undefined} onPick={own ? setDay : undefined} />
-          {own && shown && (
-            <div className="pe-day">
+          <Strip days={plan.days} tracks={tracks} names={t.tracks} on={shown?.day} onPick={(k) => (setDay(k), setSeen((n) => n + 1))} />
+          {shown && (
+            <div className="pe-day" ref={detail}>
               <div>
-                <b>{shown.day === today ? 'Today' : longDay(shown.day)}</b>
-                <span>{shown.rest ? 'A day off' : tracks.filter((k) => some![k]).map((k) => `${t.tracks[k]} ${time(some![k])}`).join(', ') || 'Nothing planned'}</span>
+                <b>{open.length > 1 ? `${dayName(open[0].day)} to ${dayName(open[open.length - 1].day)}` : shown.day === today ? 'Today' : longDay(shown.day)}</b>
+                <span>{total ? time(total) : open.every((x) => x.rest) ? 'A day off' : 'Nothing planned'}</span>
               </div>
-              {busy.length > 1 && !shown.rest && (
+              {own && busy.length > 1 && !shown.rest && (
                 <div className="pe-shares">
                   {busy.map((k) => {
                     const all = busy.reduce((n, x) => n + (c.shares?.[shown.day]?.[x] ?? 1), 0);
@@ -128,6 +137,24 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
                       </label>
                     );
                   })}
+                </div>
+              )}
+              {open.some((x) => x.steps.length) && (
+                <div className="pe-steps" aria-live="polite">
+                  {open.filter((x) => x.steps.length).map((x) => (
+                    <section key={x.day} aria-label={longDay(x.day)}>
+                      {open.length > 1 && <h4>{x.day === today ? 'Today' : weekdayName(x.day)}</h4>}
+                      <ul>
+                        {shownSteps(x.steps).map((s) => (
+                          <li key={s.key} className={s.done === undefined ? '' : 'done'}>
+                            <i className={trackOf(s)} aria-hidden="true" />
+                            <span>{s.title}{s.kind === 'exercise' && s.handIn && s.due ? <small>hand in {weekdayName(s.due)}</small> : null}</span>
+                            <em>{s.done !== undefined ? 'done' : s.minutes ? time(s.minutes) : ''}</em>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
                 </div>
               )}
             </div>
@@ -165,8 +192,8 @@ export function PlanEditor({ d, p, goal, onChange }: { d: Dataset; p: Project; g
 const fit = (bars: NonNullable<CatchUpPlan['bars']>, was: string, until: string) => bars.map((b) => ({ ...b, from: b.from > until ? until : b.from, to: b.to >= was || b.to > until ? until : b.to }));
 
 /** what each day gets, the tracks above each other; a long plan is put together by weeks */
-function Strip({ days, tracks, names, on, onPick }: { days: PlanDay[]; tracks: PlanTrack[]; names: Record<PlanTrack, string>; on?: string; onPick?: (day: string) => void }) {
-  const weeks = days.length > 42;
+function Strip({ days, tracks, names, on, onPick }: { days: PlanDay[]; tracks: PlanTrack[]; names: Record<PlanTrack, string>; on?: string; onPick: (day: string) => void }) {
+  const weeks = days.length > WEEKS;
   const cols = weeks ? Array.from({ length: Math.ceil(days.length / 7) }, (_, i) => days.slice(i * 7, i * 7 + 7)) : days.map((x) => [x]);
   const all = cols.map((list) => list.map(sums).reduce((a, b) => ({ units: a.units + b.units, second: a.second + b.second, cards: a.cards + b.cards })));
   const max = Math.max(weeks ? 200 : 60, ...all.map((x) => x.units + x.second + x.cards));
@@ -180,7 +207,7 @@ function Strip({ days, tracks, names, on, onPick }: { days: PlanDay[]; tracks: P
           const label = `${weeks ? 'Week from ' : ''}${longDay(x.day)}: ${x.rest && !weeks ? 'day off' : time(sum)}`;
           const mark = weeks ? i % 2 === 0 : i % each === 0;
           return (
-            <button key={x.day} type="button" className={`${on && list.some((y) => y.day === on) ? 'on' : ''} ${x.rest && !weeks ? 'rest' : ''}`} disabled={!onPick} aria-label={label} title={label} onClick={() => onPick?.(x.day)}>
+            <button key={x.day} type="button" className={`${on && list.some((y) => y.day === on) ? 'on' : ''} ${x.rest && !weeks ? 'rest' : ''}`} aria-pressed={!!on && list.some((y) => y.day === on)} aria-label={label} title={label} onClick={() => onPick(x.day)}>
               <span className="pe-col">{tracks.map((k) => <i key={k} className={k} style={{ height: `${(all[i][k] / max) * 100}%` }} />)}</span>
               <span className="pe-d">{mark ? (i === 0 || weeks || x.day.endsWith('-01') ? dayName(x.day) : Number(x.day.slice(8))) : ''}</span>
             </button>

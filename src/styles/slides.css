@@ -59,6 +59,7 @@
 .sl-colors button { width: 32px; height: 32px; border-radius: 50%; background: var(--c); }
 .sl-colors button[aria-checked='true'] { box-shadow: 0 0 0 3px var(--panel-solid), 0 0 0 5px var(--text); }
 .sl-drop { width: 100%; min-height: 124px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 1.5px dashed var(--line-strong); border-radius: 18px; color: var(--muted); font-size: 13.5px; }
+.sl-dir { margin-top: 12px; }
 .sl-drop b { font-size: 16px; font-weight: 600; color: var(--text); }
 .sl-drop:hover, .sl-drop.over { border-color: var(--text); background: var(--btn-bg); }
 .sl-week { display: flex; flex-wrap: wrap; gap: 7px; }

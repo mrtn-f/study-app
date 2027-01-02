@@ -16,8 +16,9 @@ import { todayKey, uid } from '../lib/ids';
 import { DECK_COLORS } from '../lib/palette';
 import { pickFiles } from '../lib/pickFiles';
 import { PROJECT_EVENTS } from '../lib/projectBus';
+import { canPickFolder, documentsIn, pathOf, pickFolder, readDrop, withPath, type Staged } from '../lib/readFolder';
 import { bringFiles } from '../lib/projectFiles';
-import { askForAll, buckets, createProject, docsOf, editProject, looseDocs, OLD_EXAMS, patchProject, placeAll, projectOf, unasked, unsorted, UNSORTED, type CalendarCourse, type NewProject } from '../lib/projects';
+import { askForAll, buckets, carrySessions, createProject, docsOf, editProject, looseDocs, OLD_EXAMS, patchProject, projectOf, unasked, unsorted, UNSORTED, type CalendarCourse, type NewProject } from '../lib/projects';
 import { guessType, makeName, promptOf, promptsFor, typeOf, TYPES } from '../lib/projectTypes';
 import { inLibrary } from '../lib/spaces';
 import { ManageTimeline } from './ManageTimeline';
@@ -30,6 +31,7 @@ import { PlanEditor } from './PlanEditor';
 import { ProjectDates, type DatesState } from './ProjectDates';
 import { PromptList } from './PromptList';
 import { Pick, Slides, SwitchRow, type Slide } from './Slides';
+import { SmallWindow } from './SmallWindow';
 import { templateText, useDeleteTemplate } from './Templates';
 import { toast } from './Toast';
 import '../styles/projectSetup.css';
@@ -86,8 +88,6 @@ interface Draft {
   names: Record<string, string>;
   dates: DatesState;
   goals: Goal[];
-  /** the files were arranged by hand: `p.sessions` holds the files too, not only the dates */
-  arranged: boolean;
 }
 const fake = (x: Draft['files'][number], folderId: string): Item => ({ id: x.id, kind: /\.(md|markdown|txt)$/i.test(x.f.name) ? 'note' : 'pdf', title: x.f.name, folderId, pages: 20, createdAt: 0, updatedAt: 0 } as Item);
 
@@ -95,13 +95,15 @@ function Wizard({ id, step, template, onClose }: { id: string; step: string; tem
   const { data, update } = useStore();
   const nav = useNav();
   const old = projectOf(data, id);
+  // as it was when the slides opened, to know what was changed here
+  const [was] = useState(old!);
   const today = todayKey();
   const like = old ? undefined : data.projectTypes?.find((x) => x.id === template);
   const [s, setS] = useState<Draft>(() => {
     const now = Date.now();
     const p: Project = old ?? { id: uid('p'), title: '', color: DECK_COLORS[(data.projects?.length ?? 0) % DECK_COLORS.length], folderId: NEW_FOLDER, type: 'course', sessions: [], make: TYPES[0].on, auto: true, createdAt: now, updatedAt: now, ...like?.setup };
     return {
-      p, folder: { name: '', parentId: null }, files: [], names: {}, dates: { added: [] }, arranged: !!old,
+      p, folder: { name: '', parentId: null }, files: [], names: {}, dates: { added: [] },
       goals: [...(data.exams ?? []).filter((x) => x.projectId === p.id && x.date >= today).map((x) => ({ key: x.id, id: x.id, title: x.title, date: x.date, eventId: x.eventId, exam: true })), ...(p.goals ?? []).map((g) => ({ ...g, key: g.id, exam: false }))],
     };
   });
@@ -120,36 +122,25 @@ function Wizard({ id, step, template, onClose }: { id: string; step: string; tem
     items: [...(Object.keys(x.names).length ? data.items.map((i) => (x.names[i.id] ? { ...i, title: x.names[i.id] } : i)) : data.items), ...x.files.map((f) => ({ ...fake(f, p.folderId), ...(x.names[f.id] ? { title: x.names[f.id] } : {}) }))],
     projects: [...(data.projects ?? []).filter((y) => y.id !== p.id), p],
   });
-  /* until they are arranged by hand, the files follow the dates, the kind and the folder by themselves */
-  const view = useMemo(() => {
-    const d = world(s, s.p);
-    if (s.arranged) return d;
-    return placeAll(d, s.p.id, unsorted(d, s.p).map((i) => i.id), Date.now(), false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s, data]);
+  /* files stay "Not sorted" until they are sorted by name, by Claude or by hand */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const view = useMemo(() => world(s, s.p), [s, data]);
   const p = projectOf(view, s.p.id)!;
   const set = (patch: Partial<Project>) => setS((x) => ({ ...x, p: { ...x.p, ...patch } }));
-  /** anything that changes which files there are, or what they can belong to: arranged by hand = only the new ones find a place */
-  const again = (x: Draft): Draft => {
-    if (!x.arranged || old) return x;
-    const d = world(x, x.p);
-    return { ...x, p: projectOf(placeAll(d, x.p.id, unsorted(d, x.p).filter((i) => !x.p.skip?.includes(i.id)).map((i) => i.id), Date.now(), false), x.p.id)! };
-  };
-  /** back to the files following by themselves */
+  /** another folder or kind: every file is to be sorted again */
   const loosen = (q: Project): Project => ({ ...q, sessions: q.sessions.filter((y) => y.date || y.course).map((y) => ({ ...y, itemIds: undefined, group: undefined })), groups: undefined, oldExams: undefined, skip: undefined });
   const arrange = (fn: (d: Dataset) => Dataset) =>
     setS((x) => {
-      const d0 = x.arranged ? world(x, x.p) : placeAll(world(x, x.p), x.p.id, unsorted(world(x, x.p), x.p).map((i) => i.id), Date.now(), false);
+      const d0 = world(x, x.p);
       const d = fn(d0);
       const names = { ...x.names };
       for (const i of d.items) {
         const was = d0.items.find((y) => y.id === i.id);
         if (was && was.title !== i.title) names[i.id] = i.title;
       }
-      return { ...x, names, p: projectOf(d, x.p.id)!, arranged: true };
+      return { ...x, names, p: projectOf(d, x.p.id)! };
     });
-  /** the dates changed by hand: files that still follow by themselves find their places anew */
-  const dates = (fn: (d: Dataset) => Dataset) => (s.arranged ? arrange(fn) : setS((x) => ({ ...x, p: projectOf(fn(world(x, x.p)), x.p.id)! })));
+  const [manage, setManage] = useState<{ title: string; ids: string[] } | null>(null);
   const files = view.items.length - data.items.length;
   const loose = useMemo(() => (old || s.p.folderId === NEW_FOLDER ? [] : looseDocs(data, s.p.folderId)), [data, old, s.p.folderId]);
   const units = p.sessions.filter((x) => x.kind === 'lecture' && docsOf(view, x).some((i) => i.kind !== 'notebook'));
@@ -170,12 +161,7 @@ function Wizard({ id, step, template, onClose }: { id: string; step: string; tem
     const rename = (d: Dataset) => Object.entries(s.names).reduce((x, [i, n]) => (x.items.some((y) => y.id === i) ? renameEntry(x, 'item', i, n) : x), d);
     onClose();
     if (old) {
-      const mine = new Set(s.dates.added.flatMap((a) => a.ids));
-      const added = s.p.sessions.filter((x) => mine.has(x.id));
-      const change = (d: Dataset) => {
-        const out = editProject(d, old.id, o);
-        return added.length ? patchProject(out, old.id, (q) => ({ sessions: [...q.sessions, ...added] })) : out;
-      };
+      const change = (d: Dataset) => carrySessions(editProject(d, old.id, o), old.id, was, s.p);
       const then = change(data);
       update(change);
       const missing = unasked(then, projectOf(then, old.id)!);
@@ -205,7 +191,7 @@ function Wizard({ id, step, template, onClose }: { id: string; step: string; tem
     const list = s.files.map((x) => {
       const n = s.names[x.id];
       const ext = /\.[a-z0-9]{1,8}$/i.exec(x.f.name)?.[0] ?? '';
-      return { id: x.id, f: n ? new File([x.f], n.toLowerCase().endsWith(ext.toLowerCase()) ? n : n + ext, { type: x.f.type, lastModified: x.f.lastModified }) : x.f };
+      return { id: x.id, f: n ? withPath(new File([x.f], n.toLowerCase().endsWith(ext.toLowerCase()) ? n : n + ext, { type: x.f.type, lastModified: x.f.lastModified }), pathOf(x.f)) : x.f };
     });
     void bringFiles(update, made, list.map((x) => x.f), (f) => place.get(list.find((x) => x.f === f)!.id) ?? UNSORTED, writes && writeNow)
       .catch((e: Error) => toast(`Not every file could be added: ${e.message}`))
@@ -237,37 +223,37 @@ function Wizard({ id, step, template, onClose }: { id: string; step: string; tem
       id: 'type',
       title: old ? 'Another kind of project?' : 'What kind of project is it?',
       text: old ? 'Nothing gets lost when you change it. Texts, files and progress stay.' : 'It decides what everything is called, what Claude can write and what counts as done. You can change it later.',
-      body: <TypePick p={s.p} guess={!byHand && !old ? guessType(title) : undefined} onPick={(patch) => { setByHand(true); if (patch.auto !== undefined) setWrites(patch.auto); setS((x) => { const q = { ...x.p, ...patch }; return typeOf(q).single !== typeOf(x.p).single && !old ? { ...x, arranged: false, p: loosen(q) } : { ...x, p: q }; }); }} />,
+      body: <TypePick p={s.p} guess={!byHand && !old ? guessType(title) : undefined} onPick={(patch) => { setByHand(true); if (patch.auto !== undefined) setWrites(patch.auto); setS((x) => { const q = { ...x.p, ...patch }; return typeOf(q).single !== typeOf(x.p).single && !old ? { ...x, p: loosen(q) } : { ...x, p: q }; }); }} />,
     },
     !old && {
       id: 'folder',
       title: 'Where do its files live?',
       text: 'In a folder of your Library. Files that are in it already come along and stay where they are.',
-      body: <FolderPick title={title} folderId={s.p.folderId} folder={s.folder} onChange={(folderId, folder) => setS((x) => (folderId === x.p.folderId ? { ...x, folder } : { ...x, folder, arranged: false, p: { ...loosen(x.p), folderId } }))} />,
+      body: <FolderPick title={title} folderId={s.p.folderId} folder={s.folder} onChange={(folderId, folder) => setS((x) => (folderId === x.p.folderId ? { ...x, folder } : { ...x, folder, p: { ...loosen(x.p), folderId } }))} />,
     },
     {
       id: 'dates',
-      title: old ? 'More dates' : t.datesTitle,
-      text: old ? 'They are added to the ones it has. Single dates are changed on the project’s page.' : 'You can also do without dates, or add them later.',
-      skip: old ? undefined : () => setS((x) => again({ ...x, dates: { added: [] }, p: { ...x.p, courses: undefined, pace: undefined, sessions: x.p.sessions.filter((y) => y.itemIds?.length).map((y) => ({ ...y, date: undefined, time: undefined, course: undefined, tasks: undefined })) } })),
-      body: <ProjectDates p={s.p} sessions={s.p.sessions} state={s.dates} onState={(dates) => setS((x) => ({ ...x, dates }))} calendar={cal} end={cal?.semesterEnd} onChange={(patch) => setS((x) => again({ ...x, p: { ...x.p, ...patch } }))} />,
+      title: old ? 'Dates' : t.datesTitle,
+      text: old ? 'New ones are added to the ones it has. “Manage dates” moves, cancels or deletes single ones.' : 'You can also do without dates, or add them later.',
+      skip: old ? undefined : () => setS((x) => ({ ...x, dates: { added: [] }, p: { ...x.p, courses: undefined, pace: undefined, sessions: x.p.sessions.filter((y) => y.itemIds?.length).map((y) => ({ ...y, date: undefined, time: undefined, course: undefined, tasks: undefined })) } })),
+      body: <ProjectDates p={s.p} sessions={s.p.sessions} state={s.dates} onState={(dates) => setS((x) => ({ ...x, dates }))} calendar={cal} end={cal?.semesterEnd} onChange={(patch) => setS((x) => ({ ...x, p: { ...x.p, ...patch } }))} onManage={(title, ids) => setManage({ title, ids })} live={!!old} />,
     },
-    !old && p.sessions.some((x) => x.date) && {
+    p.sessions.some((x) => x.date) && {
       id: 'appointments',
-      title: 'Do all of these take place?',
+      title: old ? 'Its appointments' : 'Do all of these take place?',
       text: 'Pick one to move, cancel or delete it. Something that is every second week in truth can be thinned out in one go.',
-      body: <ManageTimeline d={view} p={p} none={[]} buckets={[]} change={dates} move={() => undefined} zone={() => ({})} chip={() => null} over="" busy={false} onSort={() => undefined} datesOnly />,
+      body: <ManageTimeline d={view} p={p} none={[]} buckets={[]} change={arrange} move={() => undefined} zone={() => ({})} chip={() => null} over="" busy={false} onSort={() => undefined} datesOnly />,
     },
     !old && {
       id: 'files',
-      title: files || loose.length ? 'Is everything in the right place?' : 'Add what you already have',
-      text: files || loose.length ? `Drag a file to where it belongs, or click it. ${s.p.folderId === NEW_FOLDER ? '' : 'Nothing is moved in your Library.'}` : `Their names decide where they belong. You see it here and can change it.`,
+      title: files || loose.length ? 'Where does everything belong?' : 'Add what you already have',
+      text: files || loose.length ? `Press “Sort by name”, or drag a file to where it belongs. You can also do it later.${s.p.folderId === NEW_FOLDER ? '' : ' Nothing is moved in your Library.'}` : 'Single files or a whole folder with its subfolders. Nothing is sorted until you say so.',
       body: (
         <>
           <div style={{ height: 22 }} />
-          <DropZone title="Drop files here" text="or click to choose them" small={files + loose.length > 0} onFiles={(more) => setS((x) => again({ ...x, files: [...x.files, ...more.filter((f) => !x.files.some((y) => y.f.name === f.name && y.f.size === f.size)).map((f) => ({ id: uid('nf'), f }))] }))} />
+          <DropZone folder title="Drop files or folders here" text="or click to choose files" small={files + loose.length > 0} onFiles={(more) => setS((x) => ({ ...x, files: [...x.files, ...more.filter((f) => !x.files.some((y) => y.f.name === f.name && y.f.size === f.size)).map((f) => ({ id: uid('nf'), f }))] }))} />
           {loose.length > 0 && <p className="sl-hint">{plural(loose.length, 'file')} from “{data.folders.find((x) => x.id === s.p.folderId)?.name}” and its subfolders {loose.length === 1 ? 'is' : 'are'} here already.</p>}
-          {files + loose.length > 0 && <ArrangeFiles d={view} id={p.id} apply={arrange} file={(i) => s.files.find((y) => y.id === i)?.f} onRemove={(i) => setS((x) => (x.files.some((y) => y.id === i) ? { ...x, files: x.files.filter((y) => y.id !== i), p: { ...x.p, oldExams: x.p.oldExams?.filter((y) => y !== i), sessions: x.p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')) } } : { ...x, arranged: true, p: { ...projectOf(view, p.id)!, sessions: p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')), skip: [...(p.skip ?? []), i] } }))} />}
+          {files + loose.length > 0 && <ArrangeFiles d={view} id={p.id} apply={arrange} file={(i) => s.files.find((y) => y.id === i)?.f} onRemove={(i) => setS((x) => (x.files.some((y) => y.id === i) ? { ...x, files: x.files.filter((y) => y.id !== i), p: { ...x.p, oldExams: x.p.oldExams?.filter((y) => y !== i), sessions: x.p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')) } } : { ...x, p: { ...p, sessions: p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')), skip: [...(p.skip ?? []), i] } }))} />}
         </>
       ),
     },
@@ -342,7 +328,23 @@ function Wizard({ id, step, template, onClose }: { id: string; step: string; tem
     },
   ];
   const shown = slides.filter((x): x is Slide => !!x);
-  return <Slides wide label={old ? `Edit ${old.title}` : 'New project'} slides={shown} start={shown.some((x) => x.id === step) ? step : undefined} free={!!old} done={old ? 'Save' : 'Create project'} onDone={save} onClose={onClose} />;
+  return (
+    <>
+      <Slides wide label={old ? `Edit ${old.title}` : 'New project'} slides={shown} start={shown.some((x) => x.id === step) ? step : undefined} free={!!old} early={!!old} done={old ? 'Save' : 'Create project'} onDone={save} onClose={onClose} />
+      {manage && (
+        <SmallWindow title={manage.title} text="Pick a date to move, cancel or delete it. One that is every second week in truth can be thinned out in one go." className="ar-win" onClose={() => setManage(null)}>
+          <div style={{ height: 20 }} />
+          <ManageTimeline d={view} p={p} none={[]} buckets={[]} change={arrange} move={() => undefined} zone={() => ({})} chip={() => null} over="" busy={false} onSort={() => undefined} datesOnly only={manage.ids} />
+          <div className="sw-acts">
+            <span className="flex1" />
+            <button type="button" className="btn primary" onClick={() => setManage(null)}>
+              Done
+            </button>
+          </div>
+        </SmallWindow>
+      )}
+    </>
+  );
 }
 
 /* ---------------------------------------------------------------------- the kind */
@@ -569,26 +571,47 @@ function Goals({ p, goals, onGoals, onChange }: { p: Project; goals: Goal[]; onG
 }
 
 /* --------------------------------------------------------------------- the files */
-export function DropZone({ title, text, busy, small, onFiles }: { title: string; text: string; busy?: boolean; small?: boolean; onFiles: (f: File[]) => void }) {
+/** takes files and whole folders with everything in them; `folder` = with a button to choose one */
+export function DropZone({ title, text, busy, small, folder, onFiles }: { title: string; text: string; busy?: boolean; small?: boolean; folder?: boolean; onFiles: (f: File[]) => void }) {
   const [over, setOver] = useState(false);
+  const [reading, setReading] = useState(false);
+  const take = async (list: Promise<Staged[]>) => {
+    setReading(true);
+    try {
+      const { files, left } = documentsIn(await list);
+      if (files.length) onFiles(files);
+      if (!files.length) toast('There are no PDFs or notes in it');
+      else if (left) toast(`${plural(left, 'file')} of another kind ${left === 1 ? 'was' : 'were'} left out. A project takes PDFs, Markdown and text`);
+    } catch (e) {
+      toast(`The folder can’t be read: ${(e as Error).message}`);
+    }
+    setReading(false);
+  };
   return (
-    <button
-      type="button"
-      className={`sl-drop ${over ? 'over' : ''} ${small ? 'small' : ''}`}
-      disabled={busy}
-      onClick={() => void pickFiles('.pdf,.md,.txt,application/pdf').then((f) => f.length && onFiles(f))}
-      onDragOver={(e) => (e.preventDefault(), setOver(true))}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setOver(false);
-        if (e.dataTransfer.files.length) onFiles(Array.from(e.dataTransfer.files));
-      }}
-    >
-      <Icon name="upload" size={22} />
-      <b>{title}</b>
-      <span>{text}</span>
-    </button>
+    <>
+      <button
+        type="button"
+        className={`sl-drop ${over ? 'over' : ''} ${small ? 'small' : ''}`}
+        disabled={busy || reading}
+        onClick={() => void pickFiles('.pdf,.md,.txt,application/pdf').then((f) => f.length && onFiles(f))}
+        onDragOver={(e) => (e.preventDefault(), setOver(true))}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOver(false);
+          void take(readDrop(e.dataTransfer));
+        }}
+      >
+        <Icon name="upload" size={22} />
+        <b>{reading ? 'Reading …' : title}</b>
+        <span>{reading ? '' : text}</span>
+      </button>
+      {folder && canPickFolder() && (
+        <button type="button" className="btn sl-dir" disabled={busy || reading} onClick={() => void pickFolder().then((list) => take(Promise.resolve(list)))}>
+          <Icon name="folder" size={15} /> Choose a folder
+        </button>
+      )}
+    </>
   );
 }

@@ -20,8 +20,8 @@ export const openProjectWizard = (id = '', step = '', template = '') => send(NEW
 /** the project templates; `from` = save this project's setup as one (components/Templates.tsx) */
 export const TEMPLATES = 'mystudy:project-templates';
 export const openTemplates = (from = '') => send(TEMPLATES, { from });
-/** asks for the documents of a lecture ('' = the names decide which one each belongs to) */
+/** asks for the documents of a lecture ('' = of the project: they go to "Not sorted") */
 export const openProjectFiles = (id: string, sessionId = '') => send(FILES, { id, sessionId });
 export const openCatchUp = (id: string) => send(CATCH, { id });
-/** > 0 while files are brought in for a project: ProjectHost leaves new documents alone until they are placed */
+/** > 0 while files are brought in for a project: ProjectHost waits until all of them are there */
 export const hold = { n: 0 };

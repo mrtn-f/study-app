@@ -36,11 +36,13 @@ interface Props {
   onSort: () => void;
   /** setup: only the dates, the files come later */
   datesOnly?: boolean;
+  /** only these appointments (what was just imported) */
+  only?: string[];
 }
 
-export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, roles, over, onFiles, busy, onSort, datesOnly }: Props) {
+export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, roles, over, onFiles, busy, onSort, datesOnly, only }: Props) {
   const states = useMemo(() => new Map(sessionStates(d, p).map((x) => [x.s.id, x])), [d, p]);
-  const dated = useMemo(() => inOrder([...states.values()].filter((x) => x.s.date).map((x) => x.s)).map((s) => states.get(s.id)!), [states]);
+  const dated = useMemo(() => inOrder([...states.values()].filter((x) => x.s.date && (!only || only.includes(x.s.id))).map((x) => x.s)).map((s) => states.get(s.id)!), [states, only]);
   const days = new Set(dated.map((x) => x.s.id));
   const today = todayKey();
   const next = dated.find((x) => x.s.date! >= today) ?? dated[dated.length - 1];
@@ -69,7 +71,7 @@ export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, 
   const rest = buckets.filter((b) => !days.has(b.id) && b.id !== OLD_EXAMS);
   const exams = buckets.find((b) => b.id === OLD_EXAMS);
   const place = at === UNSORTED ? { title: 'Not sorted', docs: none } : buckets.find((b) => b.id === at);
-  const gone = p.sessions.filter((s) => s.gone).length;
+  const gone = p.sessions.filter((s) => s.gone && (!only || only.includes(s.id))).length;
   const slots = (x && roles?.(x.s)) || [];
   const plain = (x?.docs ?? place?.docs ?? []).filter((i) => !slots.some((r) => r.id === x?.s.as?.[i.id]));
   const cancel = (y: SessionState) => change((q) => patchSession(q, p.id, y.s.id, { off: y.s.off ? undefined : true }));
@@ -115,7 +117,7 @@ export function ManageTimeline({ d, p, none, buckets, change, move, zone, chip, 
         {!datesOnly && rest.length > 0 && <h3>Without a day</h3>}
         {!datesOnly && rest.map((b) => fixed(b.id, [b.title, b.topic].filter(Boolean).join(': '), b.docs))}
         {gone > 0 && (
-          <button type="button" className="btn ghost small mt-back" onClick={() => change((q) => bringBack(q, p.id))}>
+          <button type="button" className="btn ghost small mt-back" onClick={() => change((q) => bringBack(q, p.id, Date.now(), only))}>
             Bring back {plural(gone, 'deleted appointment')}
           </button>
         )}

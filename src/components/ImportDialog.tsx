@@ -12,16 +12,12 @@ import { useNav } from '../nav';
 import { importLibraryFiles, isCardFile } from '../lib/actions';
 import { uid } from '../lib/ids';
 import { DECK_COLORS } from '../lib/palette';
+import { entriesOf, fromFileList, readDrop, readEntries, type Staged } from '../lib/readFolder';
 import { Icon } from './Icon';
 import { FolderList, useFolderRows } from './FolderPicker';
 import { pendingImport } from './Workshop';
 import { toast } from './Toast';
 
-interface Staged {
-  /** folder names from the dropped / chosen folder down to the file ('' parts never) */
-  path: string[];
-  file: File;
-}
 type Mode = 'deep' | 'top';
 
 const EVENT = 'mystudy:import';
@@ -31,48 +27,12 @@ export function openImport(opts: { folderId?: string | null; dropped?: DataTrans
   handoff = { folderId: opts.folderId ?? null };
   if (opts.dropped) {
     // entries must be taken while the drop event is running
-    const entries = Array.from(opts.dropped.items ?? [])
-      .map((i) => (i.kind === 'file' ? i.webkitGetAsEntry?.() : null))
-      .filter((e): e is FileSystemEntry => !!e);
+    const entries = entriesOf(opts.dropped);
     if (entries.length) handoff.entries = entries;
     else handoff.files = Array.from(opts.dropped.files);
   }
   window.dispatchEvent(new Event(EVENT));
 }
-
-const hidden = (name: string) => name.startsWith('.') || name === 'Thumbs.db' || name === 'desktop.ini';
-
-async function readEntries(entries: FileSystemEntry[]): Promise<Staged[]> {
-  const out: Staged[] = [];
-  const walk = async (e: FileSystemEntry, path: string[]) => {
-    if (hidden(e.name)) return;
-    if (e.isFile) {
-      const file = await new Promise<File>((res, rej) => (e as FileSystemFileEntry).file(res, rej));
-      out.push({ path, file });
-    } else if (e.isDirectory) {
-      const reader = (e as FileSystemDirectoryEntry).createReader();
-      const kids: FileSystemEntry[] = [];
-      for (;;) {
-        const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
-        if (!batch.length) break;
-        kids.push(...batch);
-      }
-      for (const k of kids) await walk(k, [...path, e.name]);
-    }
-  };
-  for (const e of entries) await walk(e, []);
-  return out;
-}
-
-const fromFileList = (files: File[]): Staged[] =>
-  files
-    .filter((f) => !hidden(f.name))
-    .map((file) => {
-      const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || '';
-      const parts = rel.split('/').filter(Boolean);
-      return { path: parts.slice(0, -1), file };
-    })
-    .filter((s) => !s.path.some(hidden));
 
 export function ImportHost() {
   const [open, setOpen] = useState<{ folderId: string | null; key: number } | null>(null);
@@ -209,10 +169,7 @@ function ImportDialog({ folderId, initial, onClose }: { folderId: string | null;
           onDrop={(e) => {
             e.preventDefault();
             setOver(false);
-            const entries = Array.from(e.dataTransfer.items)
-              .map((i) => (i.kind === 'file' ? i.webkitGetAsEntry?.() : null))
-              .filter((x): x is FileSystemEntry => !!x);
-            void add(entries.length ? readEntries(entries) : fromFileList(Array.from(e.dataTransfer.files)));
+            void add(readDrop(e.dataTransfer));
           }}
         >
           <Icon name="upload" size={30} stroke={1.8} />

@@ -9,6 +9,7 @@ import type { Dataset, DocRole, Project } from '../types';
 import { useStore, useUi } from '../store';
 import { bringFiles } from '../lib/projectFiles';
 import { ARRANGE, NAMES } from '../lib/projectBus';
+import { documentsIn, readDrop } from '../lib/readFolder';
 import { addSection, buckets, eventBucket, inOrder, moveDocs, placeAs, rolesOf, sessionNames, setRole, OLD_EXAMS, patchProject, projectOf, removeSection, renameSection, unsorted, UNSORTED, type Bucket } from '../lib/projects';
 import { roleName, typeOf } from '../lib/projectTypes';
 import { ManageTimeline, MANAGE_VIEW } from './ManageTimeline';
@@ -121,14 +122,15 @@ export function ArrangeFiles({ d, id, apply, live, sort, item, file, onFiles, on
         e.preventDefault();
         e.stopPropagation();
         setOver('');
-        void bring(Array.from(e.dataTransfer.files), (e.target as HTMLElement).closest<HTMLElement>('[data-to]')?.dataset.to);
+        const to = (e.target as HTMLElement).closest<HTMLElement>('[data-to]')?.dataset.to;
+        void readDrop(e.dataTransfer).then((list) => bring(documentsIn(list).files, to));
       }}
     >
       <div className="ar-acts">
         {live && p.sessions.some((s) => s.date && !s.gone) && <ViewSwitch label="Show it as" value={timeline} names={['List', 'Timeline']} onPick={(on) => setUi(MANAGE_VIEW, on ? 'timeline' : '')} />}
         {onFiles && (
           <button type="button" className="btn primary" disabled={files} onClick={() => setAdding(true)}>
-            <Icon name="upload" size={15} /> {files ? 'Adding …' : 'Import files'}
+            <Icon name="upload" size={15} /> {files ? 'Adding …' : 'Import'}
           </button>
         )}
         {t.single ? (
@@ -239,9 +241,9 @@ export function ArrangeFiles({ d, id, apply, live, sort, item, file, onFiles, on
         </SmallWindow>
       )}
       {adding && (
-        <SmallWindow title="Import files" text="They go to “Not sorted” first. From there you sort them by their names, or drag them yourself." onClose={() => setAdding(false)}>
+        <SmallWindow title="Import files or a folder" text="They go to “Not sorted” first. From there you sort them by their names, or drag them yourself." onClose={() => setAdding(false)}>
           <div style={{ height: 20 }} />
-          <DropZone title="Drop files here" text="or click to choose one or several" onFiles={(f) => void bring(f)} />
+          <DropZone folder title="Drop files or folders here" text="or click to choose files" onFiles={(f) => void bring(f)} />
         </SmallWindow>
       )}
       {sorting && <SortByName d={d} p={p} files={none} live={live} onClaude={() => (setSorting(false), setClaude('places'))} onClose={() => setSorting(false)} onSort={(fn, titles) => change(fn, { titles, wishes: new Set((d.wishes ?? []).map((w) => w.id)) })} />}

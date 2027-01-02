@@ -91,6 +91,54 @@ describe('exercises and what is still to come', () => {
   });
 });
 
+describe('big steps are spread', () => {
+  const from = '2026-12-29';
+  const big = (x: { kind: string }) => x.kind === 'read' || x.kind === 'exercise';
+  const perDay = (p: ReturnType<typeof plan>) => p.days.map((x) => x.steps.filter(big).length);
+  // short and long slides, cards for all of them, a sheet for every second lecture, and lectures still to come every week
+  const course = (until: string, x: Partial<Project> = {}) => {
+    const held = [10, 40, 8, 12, 30, 6, 20, 14];
+    const sessions = [
+      ...held.map((_, i) => se(`l${i}`, `2026-12-${String(i * 3 + 1).padStart(2, '0')}`, { itemIds: [`i${i}`] })),
+      ...[0, 2, 4, 6].map((i) => se(`e${i}`, `2026-12-${String(i * 3 + 2).padStart(2, '0')}`, { kind: 'exercise', itemIds: [`s${i}`] })),
+      ...['2027-01-04', '2027-01-11', '2027-01-18'].map((k, i) => se(`n${i}`, k)),
+    ];
+    return base({ sessions, make: ['cards', 'quiz'], catchUp: { until, from }, ...x }, { items: [...held.map((pages, i) => doc(`i${i}`, { pages })), ...[0, 2, 4, 6].map((i) => doc(`s${i}`))] });
+  };
+  it('never two on a day while there are enough days', () => {
+    for (const order of ['together', 'seq', 'rev', 'new'] as const)
+      for (const until of ['2027-01-15', '2027-01-20', '2027-01-30']) {
+        const p = projectPlan(course(until, { catchUp: { until, from, order } }), course(until, { catchUp: { until, from, order } }).projects![0], NOW, true);
+        expect([order, until, Math.max(...perDay(p)), p.later]).toEqual([order, until, 1, 0]);
+      }
+  });
+  it('with more of them than days no day stays without one', () => {
+    const d = course('2027-01-07');
+    const p = projectPlan(d, d.projects![0], NOW, true);
+    expect(p.days).toHaveLength(10);
+    expect(perDay(p).reduce((a, b) => a + b)).toBe(13);
+    expect(Math.min(...perDay(p))).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...perDay(p))).toBe(2);
+  });
+  it('the lectures a sheet to hand in needs are spread over the days before it', () => {
+    const { sessions, items } = lectures(3);
+    const d = base({ sessions: [...sessions, se('e', '2027-01-03', { kind: 'exercise', itemIds: ['x'], due: '2027-01-03' })], catchUp: { until: '2027-01-31', from } }, { items: [...items, doc('x')] });
+    expect(Math.max(...perDay(plan(d)))).toBe(1);
+    expect(plan(d).days.find((x) => x.steps.some((s) => s.key === 'e:ex'))!.day <= '2027-01-03').toBe(true);
+  });
+  it('on an own timeline too, where its bars leave room', () => {
+    const until = '2027-01-30';
+    const d = course(until, { catchUp: { until, from, bars: [{ track: 'units', from, to: '2027-01-26' }, { track: 'second', from: '2027-01-02', to: until }, { track: 'cards', from, to: until }] } });
+    const p = projectPlan(d, d.projects![0], NOW, true);
+    expect([Math.max(...perDay(p)), p.later]).toEqual([1, 0]);
+  });
+  it('what was done today counts', () => {
+    const d = course('2027-01-20');
+    const read = { ...d, items: d.items.map((i) => (i.id === 'i0' ? { ...i, readAt: NOW } : i)) };
+    expect(perDay(plan(read))[0]).toBe(1);
+  });
+});
+
 describe('without a date', () => {
   it('plans about 45 minutes a day and keeps the rest for later', () => {
     const { sessions, items } = lectures(28);
