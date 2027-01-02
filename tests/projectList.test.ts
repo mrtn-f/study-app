@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { emptyDataset, type Dataset, type Item, type Project } from '../src/types';
-import { projectRows } from '../src/lib/projectList';
+import { currentSession, neediest, projectRows, snake } from '../src/lib/projectList';
+import { projectState } from '../src/lib/projects';
 import { finishProject } from '../src/lib/projectWeek';
 import { packStudyFile, projectBundle } from '../src/lib/studyFile';
 import { NAV_KEYS, navPageFor } from '../src/lib/shortcuts';
@@ -71,5 +72,33 @@ describe('the Projects section', () => {
     await importProjects(update, { openStudy }, [new File(['x'], 'slides.pdf')]);
     expect(d).toBe(before);
     expect(openStudy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the two looks', () => {
+  const held = (id: string, x = {}) => ({ id, kind: 'lecture' as const, date: '2026-12-01', ...x });
+  it('puts the project in front that needs work the most, never a paused one', () => {
+    const d = base([proj('calm', { sessions: [held('a', { done: 1 })] }), proj('late', { sessions: [held('b', { itemIds: ['i1'] }), held('c', { itemIds: ['i2'] })] }), proj('off', { paused: true, sessions: [held('d'), held('e'), held('f')] })], { items: [doc('i1'), doc('i2')] });
+    expect(neediest(projectRows(d, NOW))?.p.id).toBe('late');
+    expect(neediest(projectRows(base([proj('off', { paused: true })]), NOW))).toBeUndefined();
+  });
+  it('the nearer goal wins when nothing is behind', () => {
+    const p = (id: string, date: string) => proj(id, { sessions: [{ id: `${id}1`, kind: 'lecture', date: '2027-01-05' }], goals: [{ id: 'g', title: 'G', date }] });
+    expect(neediest(projectRows(base([p('far', '2027-06-01'), p('near', '2027-01-20')]), NOW))?.p.id).toBe('near');
+  });
+  it('is at the first open lecture that has documents, and at the last one when all is done', () => {
+    const at = (sessions: Project['sessions']) => { const p = proj('p', { sessions }); return currentSession(projectState(base([p], { items: [doc('i1'), doc('i2')] }), p, NOW).sessions)?.s.id; };
+    expect(at([held('a', { done: 1 }), held('b'), held('c', { itemIds: ['i1'] }), held('x', { kind: 'exercise' })] as never)).toBe('c');
+    expect(at([held('a', { done: 1 }), held('b')])).toBe('b');
+    expect(at([held('a', { done: 1 }), { id: 's', kind: 'lecture', date: '2027-01-05' }])).toBe('s');
+    expect(at([held('a', { done: 1 }), held('b', { done: 1 })])).toBe('b');
+    expect(at([])).toBeUndefined();
+  });
+  it('the path turns at the edge and comes back', () => {
+    const { at, line } = snake(5, 3, 300, 100, 0, 20);
+    expect(at.map((q) => [q.x, q.y])).toEqual([[50, 20], [150, 20], [250, 20], [250, 120], [150, 120]]);
+    expect(line(0)).toBe('M50 20');
+    expect(line(2)).toBe('M50 20 H150 H250');
+    expect(line(4)).toMatch(/^M50 20 H150 H250 C\S+ 20 \S+ 120 250 120 H150$/);
   });
 });

@@ -7,6 +7,7 @@
   /* ---------------------------------------------------------------- buttons */
   & .btn { min-height: 44px; padding-inline: 18px; font-size: 15px; }
   & .btn.small { min-height: 40px; padding-inline: 14px; font-size: 14px; }
+  & .lib-acts .btn.icon { width: 44px; }
   & .btn.icon-only, & .nb-icon-btn { min-width: 44px; min-height: 44px; padding-inline: 0; justify-content: center; }
   & .icon-btn, & .ph-round { width: 44px; height: 44px; }
   & .tb-btn { min-width: 44px; min-height: 44px; border-radius: 12px; }

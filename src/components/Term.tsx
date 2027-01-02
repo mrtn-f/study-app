@@ -29,7 +29,8 @@ export function useOpenSession() {
 const SAYS = { done: 'worked through', open: 'still open', empty: 'nothing added', soon: 'to come', off: 'cancelled' } as const;
 const tip = (x: SessionState) => [x.name, x.s.date && weekdayName(x.s.date), x.look === 'open' && !x.docs.length ? 'add its slides' : SAYS[x.look], x.cards && !x.done ? `${x.seen} of ${x.cards} cards seen` : ''].filter(Boolean).join(', ');
 
-export function TermLines({ now, preview }: { now: number; preview?: boolean }) {
+/** `plain`: on the Projects page, which has its own title; there a thin line runs through the dots of each project */
+export function TermLines({ now, preview, plain }: { now: number; preview?: boolean; plain?: boolean }) {
   const { data } = useStore();
   const { ui, setUi } = useUi();
   const nav = useNav();
@@ -55,7 +56,7 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
   return (
     <section className={`tm ${states.some((x) => x.exam ?? x.goal) ? 'exams' : ''}`} data-part="term" aria-label="Your term">
       <header>
-        <h2>Your term</h2>
+        {!plain && <h2>Your term</h2>}
         <div className="seg-pick" role="radiogroup" aria-label="Lectures by">
           {(['time', 'sessions'] as const).map((v) => (
             <button key={v} role="radio" aria-checked={sessions === (v === 'sessions')} disabled={!line && v === 'time'} className={sessions === (v === 'sessions') ? 'on' : ''} onClick={() => setUi(TERM_VIEW, v)}>
@@ -83,6 +84,8 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
         {!sessions && <div className="tm-now" aria-hidden="true"><i style={{ left: `${line!.today}%` }} /></div>}
         {states.map(({ p, st, exam, goal }) => {
           const { shown, two } = termMarks(st.sessions, sessions);
+          const spot = (x: SessionState) => (sessions ? ((x.no! - 0.5) / cols) * 100 : line!.at(x.s.date!));
+          const ends = shown.filter((x) => x.s.kind === 'lecture').map(spot);
           return (
             <div key={p.id} className="tm-row">
               <button className="tm-name" onClick={() => nav.openStudy('project', p.id)}>
@@ -90,8 +93,9 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
                 <span>{st.writing ? `Claude is writing ${st.writing} ${st.writing === 1 ? 'text' : 'texts'}` : standing(p, st)}</span>
               </button>
               <div className={`tm-track ${two ? 'two' : ''}`} style={{ '--cols': cols } as CSSProperties}>
+                {plain && ends.length > 1 && <i className="tm-line-through" aria-hidden="true" style={{ left: `${Math.min(...ends)}%`, right: `${100 - Math.max(...ends)}%` }} />}
                 {shown.map((x) => (
-                  <button key={x.s.id} className={`tm-hit ${x.s.kind === 'exercise' ? 'ex' : ''}`} style={{ left: `${sessions ? ((x.no! - 0.5) / cols) * 100 : line!.at(x.s.date!)}%` }} aria-label={`${p.title}: ${tip(x)}`} title={tip(x)} onClick={() => open(p.id, x)} tabIndex={preview ? -1 : undefined}>
+                  <button key={x.s.id} className={`tm-hit ${x.s.kind === 'exercise' ? 'ex' : ''}`} style={{ left: `${spot(x)}%` }} aria-label={`${p.title}: ${tip(x)}`} title={tip(x)} onClick={() => open(p.id, x)} tabIndex={preview ? -1 : undefined}>
                     <i className={`tm-dot ${x.look} ${x.s.kind === 'exercise' ? 'ex' : ''}`} />
                   </button>
                 ))}

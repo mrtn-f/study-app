@@ -306,7 +306,8 @@ explains them). Don't write those yourself while project_plan says they are wait
 part (read, review, cards, quiz, exercise). Over the whole project there is a comparison table, a topic map, practice exams against the
 clock (old exams are their models), a look-up sheet, a glossary, open questions, an outline, speaker notes and likely questions:
 project_plan shows what is there, project_set write_over_all has the Mac app write one. Exercise sheets can have points, with the percent
-needed to be allowed into the exam. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan).
+needed to be allowed into the exam. In the app, Projects shows them as cards (the most urgent one large) or as a timeline, and a project as a
+list with the picked lecture open beside it or as a path; the switch is at the top of both pages. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan).
 project_plan shows the projects, today, the week and what is due; project_set makes, changes or finishes one; project_lecture adds or
 moves documents (their cards, quizzes and texts come along), adds parts and themes, names a lecture's topic (each lecture
 has a number and a topic; project_set naming says how they are shown), enters points, sets tasks, ticks a part or asks for

@@ -5,7 +5,7 @@ import { useStore } from './store';
 
 export type Page = 'start' | 'projects' | 'library' | 'pages' | 'flashcards' | 'quizzes' | 'workshop' | 'settings' | 'bin' | 'exam' | 'lecture' | 'project';
 /** the pages that show one exam, lecture or project (`studyId`); 'start' only as the way back */
-export type StudyPage = 'exam' | 'lecture' | 'project' | 'start';
+export type StudyPage = 'exam' | 'lecture' | 'project' | 'projects' | 'start';
 
 interface Nav {
   page: Page;

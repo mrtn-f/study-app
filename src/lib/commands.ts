@@ -12,6 +12,7 @@ import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profile
 import { homeBus } from './homeBus';
 import { openArrange, openNames, openCatchUp, openProjectFiles, openProjectWizard, sendWhole } from './projectBus';
 import { pickProjects } from './projectFiles';
+import { PROJECTS_VIEW, PROJECT_VIEW } from './projectList';
 import { finishProject, reopenProject } from './projectWeek';
 import { openProjectExport } from '../components/ProjectExport';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
@@ -989,6 +990,8 @@ export const ACTIONS: Action[] = [
   { id: 'project-catch', title: 'Plan a project', hint: 'Catch up until a day: an order, or your own timeline', icon: 'calendar', keywords: 'catch up behind schedule plan date deadline project order timeline simple advanced', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
   { id: 'project-arrange', title: 'Arrange a project’s files', hint: 'Import files, which one belongs to which lecture or theme, new sections, names', icon: 'columns', keywords: 'sort move divide section lecture appointment theme rename number files project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c)) },
   { id: 'project-sort', title: 'Sort a project’s files by their names', hint: 'Shows where each one goes before anything moves', icon: 'columns', keywords: 'auto sort unsorted files lecture number topic arrange project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c), true) },
+  { id: 'projects-view', title: 'Projects: Cards / Timeline', hint: 'The most urgent one large, or the whole term as lines', icon: 'layers', keywords: 'graph view toggle switch projects list term overview dots', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROJECTS_VIEW, c.data.settings.ui[PROJECTS_VIEW] === 'graph' ? '' : 'graph'), c.nav.go('projects')) },
+  { id: 'project-view', title: 'Project: list / path', hint: 'Its lectures in a list with one open beside it, or as a path', icon: 'layers', keywords: 'graph view toggle switch lectures path map project', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROJECT_VIEW, c.data.settings.ui[PROJECT_VIEW] === 'graph' ? '' : 'graph'), c.nav.openStudy('project', currentProject(c))) },
   { id: 'project-names', title: 'Names of a project’s lectures', hint: 'Number, topic or both, each topic, and names for the files', icon: 'text', keywords: 'rename title topic number lecture subtext file names naming project', when: (c) => !!c.data.projects?.length, run: (c) => openNames(currentProject(c)) },
   { id: 'project-compare', title: 'Compare the documents of a project', hint: 'One table over all papers, with where they agree and where not', icon: 'columns', keywords: 'papers table research comparison project', when: (c) => !!c.data.projects?.length, run: (c) => c.nav.openStudy('project', `${currentProject(c)}#compare`) },
   { id: 'project-map', title: 'Topic map of a project', hint: 'The topics of all its documents and how they are linked', icon: 'mix', keywords: 'mind map overview topics links project', when: (c) => !!c.data.projects?.length, run: (c) => c.nav.openStudy('project', `${currentProject(c)}#map`) },

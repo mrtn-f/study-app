@@ -73,7 +73,7 @@ button.lec-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
 button.lec-add { width: 100%; text-align: left; font-size: 15.5px; color: var(--muted); }
 button.lec-add:hover { color: var(--text); }
 button.lec-add:hover span { text-decoration: underline; text-underline-offset: 3px; }
-.lib-acts .btn.icon { width: 36px; padding: 0; justify-content: center; }
+.lib-acts .btn.icon { width: 36px; padding: 0 !important; flex: none; justify-content: center; }
 .lec-row .xp-bar { flex: 0 1 150px; }
 .xp-card .lec-step { padding: 4px 0; }
 .lec-step .lec-t { color: inherit; }

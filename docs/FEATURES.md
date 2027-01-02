@@ -1044,13 +1044,16 @@ make, `event` = an appointment.
   names are not in the list any more. **Names** window: the four ways, every topic, and on request the same names for the files with a preview (`lib/fileNames.ts`; the
   number always stays in a file name; a topic only the old name had is kept in `topic`). Papers and sources keep their titles; there it only tidies up file names.
 - **Show its folder**: the Library's start page with the explorer in that folder (`showFolder`, `OPEN_FOLDER` in `lib/explorer.ts`); open tabs stay.
-- **Projects section** (`pages/Projects.tsx`, nav page `projects` between Home and the Library, ⌥⌘P, ⌘K "Go to Projects"; on the iPhone under More): every project in one row
-  (`projectRows` in `lib/projectList.ts`, `tests/projectList.test.ts`): how far it is, files and cards, what is open today (else the next date), days until its exam or deadline; paused and
-  finished ones in lists of their own below. A click opens the project, ⋯ or a right click its menu (`ProjectMenu.tsx`, the same actions as on its page). **Import project** takes `.mystudy` files (also dropped on
+- **Projects section** (`pages/Projects.tsx`, nav page `projects` between Home and the Library, ⌥⌘P, ⌘K "Go to Projects"; on the iPhone under More), two looks with a switch in its header, kept per device
+  (`ui['projects.view']`, ⌘K "Projects: Cards / Timeline"). **Cards:** the project that needs work the most is large, with its days left and today's plan (`neediest` in `lib/projectList.ts`: something open today first, then lectures
+  behind and what is left per day until its goal); the others are small cards with what is next. **Timeline:** the lines of Home's "Your term" (`TermLines plain`, with a line through the dots) and today's minutes per project with Start.
+  Paused and finished ones are rows below both. A click opens the project, ⋯ or a right click its menu (`ProjectMenu.tsx`, the same actions as on its page). **Import project** takes `.mystudy` files (also dropped on
   the page, ⌘K "Import a project"): one is opened, several stay in the list, a file without a project goes to the Library with a note about it. The project page belongs to this section.
-- **Project page** (`pages/Project.tsx`): its parts, plan, goals, points, texts over everything; buttons for its folder, files and plan, and **More** for everything else. A part opens its own page
-  (`pages/Lecture.tsx`) with "+ Add …" lines for texts that are missing; the button at its top goes up to the project (`nav.upTo`, so Back there doesn't return). Documents show their
-  project and card sets below the title (`DocPlace.tsx`).
+- **Project page** (`pages/Project.tsx`, `components/ProjectViews.tsx`), two looks with a switch in its header (`ui['project.view']`, ⌘K "Project: list / path"). **List:** its parts on the left, the picked one open beside them with
+  the two halves of the lecture page (`LectureParts`, `LectureSteps` in `pages/Lecture.tsx`); one without documents takes dropped files. It starts at the lecture one is at (`currentSession`) and keeps what was picked while the app is open.
+  **Overview** at the top of the list: plan, goals, points, texts over everything. Below 820 px of width there is only the list with the plan above it, and a part opens its own page. **Path:** the lectures as a path that turns at the edge
+  (`snake`), white as far as everything is done; the picked one's steps, the plan, goals, points, the next exercises and the texts over everything below. Buttons for its folder, files and plan, and **More** for everything else.
+  The button at the top of a lecture's own page goes up to the project (`nav.upTo`, so Back there doesn't return). Documents show their project and card sets below the title (`DocPlace.tsx`).
 - **Export** (`ProjectExport.tsx`, choices kept per device in `ui['project.export']`). **Simple:** one `.mystudy` file (`projectBundle` in `lib/studyFile.ts`), with or without comments, cards
   and quizzes, progress. MyCalendar links, waiting texts and the exam's event never travel. Imported again it is called "Title (2)"; an older MyStudy says that the file is newer.
   **Advanced:** every document, text, set and quiz to tick, by lecture (`exportParts`), and switches for comments, questions to Claude, markings + workspace of PDFs, cards, dates + plan,

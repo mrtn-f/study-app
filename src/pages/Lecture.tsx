@@ -1,12 +1,13 @@
 /*
  * One lecture on one page (lib/lectures.ts): its slides and notes, its cards, its quiz, Claude's review, summary and exercises,
  * the pages that link to it, and what it needs to be done: open steps first, finished ones crossed off below (lib/lectureSteps.ts). nav.studyId = any of its documents. Belongs to the Library.
+ * Both halves (`LectureParts`, `LectureSteps`) are also shown on the page of its project.
  */
 import { startFocus } from '../components/FocusTimer';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import type { Item, MadeKind, ProjectMake } from '../types';
 import { useStore } from '../store';
-import { useNav } from '../nav';
+import { useNav, type StudyPage } from '../nav';
 import { useStartSession } from '../components/SideShell';
 import { PagePreview, WhenSeen } from '../components/PagePreview';
 import { BacklinkList, useBacklinks } from '../components/Backlinks';
@@ -93,37 +94,61 @@ export function LecturePage() {
 }
 
 function LectureView({ l }: { l: Lecture }) {
-  const { data, update } = useStore();
+  const { data } = useStore();
   const nav = useNav();
-  const start = useStartSession();
-  const jobs = [...useSyncExternalStore(quizJobs.subscribe, quizJobs.list), ...wishJobs(data)];
-  const s = lectureState(data, l);
-  const main = l.docs[0];
-  const links = useBacklinks(main).filter((b) => !l.docs.some((i) => i.id === b.itemId) && !l.made.some((i) => i.id === b.itemId));
-  const cards = lectureCards(data, l);
-  const queue = queueFor(data, lectureScope(l.id));
-  const quizzes = lectureQuizzes(data, l);
-  const back = { page: 'lecture' as const, id: l.id };
   const project = lectureProject(data, l.id);
   const session = project?.sessions.find((x) => x.itemIds?.includes(l.id));
-  const t = typeOf(project);
   // in a project it is called the way the project calls its lectures
   const called = project && session ? sessionNames(data, project).get(session.id) : undefined;
   const title = called?.name ?? l.title;
-  const unit = (session?.kind === 'exercise' ? t.second : t.unit).one;
   const showFolder = useShowFolder();
-  const sets = [...new Set(cards.map((c) => c.deckId))];
-  const cardWish = data.wishes?.find((w) => w.cards && w.project?.sessionId === session?.id);
+  const back = { page: 'lecture' as const, id: l.id };
+  return (
+    <div className="page xp lec">
+      <header className="page-head xp-head">
+        <div>
+          {project && (
+            <button className="btn small pg-back" onClick={() => nav.upTo('project', project.id)} title={`Back to ${project.title}`}>
+              <Icon name="chevronLeft" size={14} /> {project.title}
+            </button>
+          )}
+          <h1>{title}</h1>
+          <p className="xp-sub">{called?.sub ? `${called.sub}, in ` : ''}{folderPath(data, l.folderId).map((f) => f.name).join(' › ') || 'Library'}</p>
+        </div>
+        <div className="lib-acts">
+          <button className="btn icon" aria-label="Show in the Library" title="Show in the Library" onClick={() => showFolder(l.id)}>
+            <Icon name="folder" size={16} />
+          </button>
+          <button className="btn" onClick={() => startFocus({ itemId: l.id, title })}>
+            <Icon name="clock" size={15} /> Focus
+          </button>
+        </div>
+      </header>
+      <div className="page-body xp-body">
+        <LectureParts l={l} back={back} />
+        <aside className="xp-side">
+          <LectureSteps l={l} back={back} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** where a review or a quiz that was started here comes back to */
+type Back = { page: StudyPage; id: string };
+
+/** what the lecture needs to be done: open steps, finished ones crossed off, and what there is to come back to. Also on the page of its project (ProjectViews.tsx), there with a title of its own */
+export function LectureSteps({ l, back, title, children }: { l: Lecture; back: Back; title?: string; children?: ReactNode }) {
+  const { data, update } = useStore();
+  const nav = useNav();
+  const start = useStartSession();
+  const s = lectureState(data, l);
+  const queue = queueFor(data, lectureScope(l.id));
+  const quizzes = lectureQuizzes(data, l);
+  const sets = [...new Set(lectureCards(data, l).map((c) => c.deckId))];
   const review = () => start({ kind: 'review', deckId: lectureScope(l.id), back });
   const quiz = (id: string) => start({ kind: 'quiz', deckId: `qz:${id}`, back });
-  const writing = jobs.some((j) => j.state !== 'error' && l.docs.some((x) => j.itemIds.includes(x.id)));
-  const mine = (ids: string[]) => ids.some((i) => l.docs.some((x) => x.id === i));
-  const written = useSyncExternalStore(writeJobs.subscribe, writeJobs.list);
-  const isWriting = (kind: MadeKind) => written.some((j) => !j.error && j.req.kind === kind && mine(j.req.itemIds)) || !!data.wishes?.some((w) => !w.error && w.write?.kind === kind && mine(w.write.itemIds));
-  const makeQuiz = () => void createQuiz(data, update, { itemIds: l.docs.filter((i) => i.kind !== 'notebook').map((i) => i.id), count: 10, language: '', extra: '', context: [] }, (z) => toast(z ? `Quiz “${z.title}” is ready` : 'Your Mac writes the quiz as soon as MyStudy is open there'));
   const comments = l.docs.reduce((n, i) => n + (i.comments?.filter((c) => !c.resolved && !c.ai).length ?? 0), 0);
-  const made = (kind: MadeKind) => l.made.find((i) => i.made?.kind === kind);
-  const canWrite = l.docs.some((i) => i.kind !== 'notebook');
 
   const list = lectureSteps(data, l);
   const open = list.steps.filter((x) => !x.done);
@@ -164,6 +189,66 @@ function LectureView({ l }: { l: Lecture }) {
     ...l.docs.filter((i) => toReview(i) && s.read).map((i) => ({ key: `u${i.id}`, icon: 'pin', title: `${i.title} is marked for review`, run: () => nav.openItem(i.id) })),
   ];
 
+  const unit = (list.session?.kind === 'exercise' ? typeOf(list.project).second : typeOf(list.project).unit).one;
+  return (
+    <section className="xp-card" aria-label={title ?? 'Still open'}>
+      <header className="lec-head">
+        <h2>{title ?? (open.length ? 'Still open' : `${unit} done`)}</h2>
+        {children}
+      </header>
+      {list.byHand && open.length > 0 && <p>You marked it as done as a whole.</p>}
+      {open.map(step)}
+      {done.length > 0 && (
+        <div className="lec-done">
+          {(open.length > 0 || title) && <h3>Done</h3>}
+          {done.map(step)}
+        </div>
+      )}
+      {also.length > 0 && (
+        <div className="lec-done">
+          <h3>To come back to</h3>
+          {also.map((o) => (
+            <button key={o.key} className="xp-step" onClick={o.run}>
+              <Icon name={o.icon} size={19} />
+              <span>
+                <b>{o.title}</b>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** its documents, and a row for each thing there is to do with it */
+export function LectureParts({ l, back }: { l: Lecture; back: Back }) {
+  const { data, update } = useStore();
+  const nav = useNav();
+  const start = useStartSession();
+  const jobs = [...useSyncExternalStore(quizJobs.subscribe, quizJobs.list), ...wishJobs(data)];
+  const s = lectureState(data, l);
+  const main = l.docs[0];
+  const links = useBacklinks(main).filter((b) => !l.docs.some((i) => i.id === b.itemId) && !l.made.some((i) => i.id === b.itemId));
+  const cards = lectureCards(data, l);
+  const queue = queueFor(data, lectureScope(l.id));
+  const quizzes = lectureQuizzes(data, l);
+  const project = lectureProject(data, l.id);
+  const session = project?.sessions.find((x) => x.itemIds?.includes(l.id));
+  const t = typeOf(project);
+  const unit = (session?.kind === 'exercise' ? t.second : t.unit).one;
+  const sets = [...new Set(cards.map((c) => c.deckId))];
+  const cardWish = data.wishes?.find((w) => w.cards && w.project?.sessionId === session?.id);
+  const review = () => start({ kind: 'review', deckId: lectureScope(l.id), back });
+  const quiz = (id: string) => start({ kind: 'quiz', deckId: `qz:${id}`, back });
+  const writing = jobs.some((j) => j.state !== 'error' && l.docs.some((x) => j.itemIds.includes(x.id)));
+  const mine = (ids: string[]) => ids.some((i) => l.docs.some((x) => x.id === i));
+  const written = useSyncExternalStore(writeJobs.subscribe, writeJobs.list);
+  const isWriting = (kind: MadeKind) => written.some((j) => !j.error && j.req.kind === kind && mine(j.req.itemIds)) || !!data.wishes?.some((w) => !w.error && w.write?.kind === kind && mine(w.write.itemIds));
+  const makeQuiz = () => void createQuiz(data, update, { itemIds: l.docs.filter((i) => i.kind !== 'notebook').map((i) => i.id), count: 10, language: '', extra: '', context: [] }, (z) => toast(z ? `Quiz “${z.title}” is ready` : 'Your Mac writes the quiz as soon as MyStudy is open there'));
+  const made = (kind: MadeKind) => l.made.find((i) => i.made?.kind === kind);
+  const canWrite = l.docs.some((i) => i.kind !== 'notebook');
+
   /** a text about it: opened, being written, or a line that asks for it */
   const note = (kind: MadeKind) => {
     const i = made(kind);
@@ -180,102 +265,53 @@ function LectureView({ l }: { l: Lecture }) {
   const cardMake: ProjectMake = t.make.includes('cards') ? 'cards' : 'vocab';
   const quizMake: ProjectMake = t.make.includes('quiz') ? 'quiz' : 'practice';
   return (
-    <div className="page xp lec">
-      <header className="page-head xp-head">
-        <div>
-          {project && (
-            <button className="btn small pg-back" onClick={() => nav.upTo('project', project.id)} title={`Back to ${project.title}`}>
-              <Icon name="chevronLeft" size={14} /> {project.title}
+    <div className="xp-main">
+      <div className="lec-docs">
+        {l.docs.map((i) => (
+          <Sheet key={i.id} i={i} />
+        ))}
+      </div>
+      <div className="lec-rows">
+        <Row icon="file" title={unit} sub={s.read ? 'Read' : 'Not read yet'} run={() => nav.openItem(main.id)}>
+          {!s.read && (
+            <button className="btn small" onClick={() => update((d) => setRead(d, l, true))}>
+              Mark as read
             </button>
           )}
-          <h1>{title}</h1>
-          <p className="xp-sub">{called?.sub ? `${called.sub}, in ` : ''}{folderPath(data, l.folderId).map((f) => f.name).join(' › ') || 'Library'}</p>
-        </div>
-        <div className="lib-acts">
-          <button className="btn icon" aria-label="Show in the Library" title="Show in the Library" onClick={() => showFolder(l.id)}>
-            <Icon name="folder" size={16} />
-          </button>
-          <button className="btn" onClick={() => startFocus({ itemId: l.id, title })}>
-            <Icon name="clock" size={15} /> Focus
-          </button>
-        </div>
-      </header>
-      <div className="page-body xp-body">
-        <div className="xp-main">
-          <div className="lec-docs">
-            {l.docs.map((i) => (
-              <Sheet key={i.id} i={i} />
-            ))}
-          </div>
-          <div className="lec-rows">
-            <Row icon="file" title={unit} sub={s.read ? 'Read' : 'Not read yet'} run={() => nav.openItem(main.id)}>
-              {!s.read && (
-                <button className="btn small" onClick={() => update((d) => setRead(d, l, true))}>
-                  Mark as read
-                </button>
-              )}
+        </Row>
+        {cards.length > 0 ? (
+          <Row icon="cards" title={plural(cards.length, 'card')} sub={`${s.known} you know`} run={() => (sets.length === 1 ? nav.openWorkshop({ deckId: sets[0] }) : review())}>
+            <Bar value={(s.known / cards.length) * 100} />
+            {queue.length > 0 && (
+              <button className="btn small" onClick={review}>
+                Review {queue.length}
+              </button>
+            )}
+          </Row>
+        ) : cardWish && !cardWish.error ? (
+          <Row icon="cards" title={<span className="muted">Claude is writing cards …</span>} />
+        ) : (
+          project && canWrite && <Add name={makeName(t, cardMake)} run={() => update((d) => askAgain(d, project.id, session!.id, cardMake))} />
+        )}
+        {quizzes.map((z) => {
+          const last = lastAttempt(data, z.id);
+          return (
+            <Row key={z.id} icon="quiz" title={z.title} sub={last ? `${scoreOf(last)} %, ${dueLabel(quizDue(data, z)).toLowerCase()}` : plural(z.questions.length, 'question')}>
+              <button className="btn small" onClick={() => quiz(z.id)}>
+                {openAttempt(data, z.id) ? 'Go on' : last ? 'Again' : 'Start'}
+              </button>
             </Row>
-            {cards.length > 0 ? (
-              <Row icon="cards" title={plural(cards.length, 'card')} sub={`${s.known} you know`} run={() => (sets.length === 1 ? nav.openWorkshop({ deckId: sets[0] }) : review())}>
-                <Bar value={(s.known / cards.length) * 100} />
-                {queue.length > 0 && (
-                  <button className="btn small" onClick={review}>
-                    Review {queue.length}
-                  </button>
-                )}
-              </Row>
-            ) : cardWish && !cardWish.error ? (
-              <Row icon="cards" title={<span className="muted">Claude is writing cards …</span>} />
-            ) : (
-              project && canWrite && <Add name={makeName(t, cardMake)} run={() => update((d) => askAgain(d, project.id, session!.id, cardMake))} />
-            )}
-            {quizzes.map((z) => {
-              const last = lastAttempt(data, z.id);
-              return (
-                <Row key={z.id} icon="quiz" title={z.title} sub={last ? `${scoreOf(last)} %, ${dueLabel(quizDue(data, z)).toLowerCase()}` : plural(z.questions.length, 'question')}>
-                  <button className="btn small" onClick={() => quiz(z.id)}>
-                    {openAttempt(data, z.id) ? 'Go on' : last ? 'Again' : 'Start'}
-                  </button>
-                </Row>
-              );
-            })}
-            {!quizzes.length && canWrite && (writing ? <Row icon="quiz" title={<span className="muted">Claude is writing a quiz …</span>} /> : <Add name={makeName(t, quizMake)} run={() => (project ? update((d) => askAgain(d, project.id, session!.id, quizMake)) : makeQuiz())} />)}
-            {notes.map(note)}
-          </div>
-          {links.length > 0 && (
-            <section className="lec-links">
-              <h2>Linked from</h2>
-              <BacklinkList list={links} />
-            </section>
-          )}
-        </div>
-        <aside className="xp-side">
-          <div className="xp-card">
-            <h2>{open.length ? 'Still open' : `${unit} done`}</h2>
-            {list.byHand && open.length > 0 && <p>You marked it as done as a whole.</p>}
-            {open.map(step)}
-            {done.length > 0 && (
-              <div className="lec-done">
-                {open.length > 0 && <h3>Done</h3>}
-                {done.map(step)}
-              </div>
-            )}
-            {also.length > 0 && (
-              <div className="lec-done">
-                <h3>To come back to</h3>
-                {also.map((o) => (
-                  <button key={o.key} className="xp-step" onClick={o.run}>
-                    <Icon name={o.icon} size={19} />
-                    <span>
-                      <b>{o.title}</b>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </aside>
+          );
+        })}
+        {!quizzes.length && canWrite && (writing ? <Row icon="quiz" title={<span className="muted">Claude is writing a quiz …</span>} /> : <Add name={makeName(t, quizMake)} run={() => (project ? update((d) => askAgain(d, project.id, session!.id, quizMake)) : makeQuiz())} />)}
+        {notes.map(note)}
       </div>
+      {links.length > 0 && (
+        <section className="lec-links">
+          <h2>Linked from</h2>
+          <BacklinkList list={links} />
+        </section>
+      )}
     </div>
   );
 }

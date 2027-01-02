@@ -1,18 +1,19 @@
 /*
  * One study project (lib/projects.ts, nav page 'project'): what it is made of in order (lectures, papers by theme, units …,
  * words from lib/projectTypes.ts), with what is done, what Claude is writing and what is missing; beside it today's plan, the
- * goal, the exercise points and the texts over everything. `<id>#compare` and `<id>#map` are pages of their own
+ * goal, the exercise points and the texts over everything. Wide enough, the part that is picked is open beside the list, and
+ * “Path” shows them as a path (components/ProjectViews.tsx). `<id>#compare` and `<id>#map` are pages of their own
  * (ProjectWhole.tsx). Belongs to Projects (Projects.tsx). Its slides: ProjectWizard.
  */
-import { Fragment, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { Project, ProjectNeed, ProjectSession } from '../types';
-import { useStore } from '../store';
+import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
-import { confirmDialog } from '../components/Confirm';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { Icon } from '../components/Icon';
 import { PlanCard, whenDue } from '../components/ProjectSteps';
+import { OVERVIEW, ProjectPath, SessionList, SessionPane, Tasks, useBoxWidth, useSessionMenu, ViewSwitch } from '../components/ProjectViews';
 import { useOpenSession } from '../components/Term';
 import { useProjectActions } from '../components/ProjectMenu';
 import { useShowFolder } from '../components/DocPlace';
@@ -21,8 +22,10 @@ import { openProjectExport } from '../components/ProjectExport';
 import { AcrossCard, WholePage } from '../components/ProjectWhole';
 import { SmallWindow } from '../components/SmallWindow';
 import { toast } from '../components/Toast';
-import { openArrange, openCatchUp, openNames, openProjectFiles, openProjectWizard } from '../lib/projectBus';
-import { askForAll, needsOf, patchProject, patchSession, projectOf, projectState, removeSession, sessionNames, setSessionDone, setTaskDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
+import { openArrange, openCatchUp, openNames, openProjectFiles, openProjectWizard, sendWhole, WHOLE } from '../lib/projectBus';
+import { currentSession, PROJECT_VIEW } from '../lib/projectList';
+import { projectPlan } from '../lib/projectPlan';
+import { askForAll, needsOf, patchProject, patchSession, projectOf, projectState, sessionNames, setSessionDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
 import { daysUntil } from '../lib/examPlan';
 import { wholeDocs } from '../lib/projectAcross';
 import { setupOf, typeOf, wordsOf } from '../lib/projectTypes';
@@ -31,6 +34,9 @@ import { todayKey, uid } from '../lib/ids';
 import { NATIVE } from '../native/platform';
 import '../styles/exam.css';
 import '../styles/projects.css';
+
+/** the part that was open beside the list, for each project */
+const lastPicked = new Map<string, string>();
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -99,7 +105,7 @@ function View({ p }: { p: Project }) {
   const list = (kind: ProjectSession['kind']) => st.sessions.filter((x) => x.s.kind === kind);
   const group = (name: string, rows: SessionState[]) =>
     rows.length > 0 && (
-      <section className="pg-list" aria-label={name}>
+      <section key={name} className="pg-list" aria-label={name}>
         <h2>{name}</h2>
         {rows.map((x) => (
           <Row key={x.s.id} p={p} x={x} onMenu={drop} onEdit={() => setEdit(x.s)} onPoints={() => setScore(x.s)} />
@@ -110,6 +116,35 @@ function View({ p }: { p: Project }) {
   // papers and sources under their themes, the others in one row
   const themes = t.single ? [...new Set([...(p.groups ?? []), ...units.flatMap((x) => x.s.group ?? [])])] : [];
   const loose = themes.length ? units.filter((x) => !x.s.group) : units;
+  const parts = [...themes.map((g) => ({ name: g, rows: units.filter((x) => x.s.group === g) })), { name: themes.length ? 'Without a theme' : t.unit.many, rows: loose }, { name: t.second.many, rows: list('exercise') }, { name: 'Appointments', rows: list('event') }].filter((g) => g.rows.length);
+  const { ui, setUi } = useUi();
+  const graph = ui[PROJECT_VIEW] === 'graph' && units.length > 0;
+  const [box, width] = useBoxWidth();
+  const wide = width >= 820;
+  // which part is open beside the list: where one is, until another is picked; it stays picked while the app is open
+  const [picked, setPicked] = useState(() => lastPicked.get(p.id));
+  const pick = (id: string) => (lastPicked.set(p.id, id), setPicked(id));
+  const here = st.sessions.find((x) => x.s.id === picked) ?? currentSession(st.sessions);
+  const at = picked === OVERVIEW || !here ? OVERVIEW : here.s.id;
+  const plan = !p.paused && !p.finished && <PlanCard project={p} now={now} />;
+  const minutes = useMemo(() => (p.paused || p.finished ? 0 : (projectPlan(data, p, now).days[0]?.minutes ?? 0)), [data, p, now]);
+  const hidden = wide && !graph && at !== OVERVIEW;
+  useEffect(() => {
+    // ⌘K asks for a text over everything, which stands on the overview
+    const on = (e: Event) => {
+      if (!hidden) return;
+      const what = (e as CustomEvent<{ id: string }>).detail.id;
+      setPicked(OVERVIEW);
+      window.setTimeout(() => sendWhole(what), 60);
+    };
+    window.addEventListener(WHOLE, on);
+    return () => window.removeEventListener(WHOLE, on);
+  }, [hidden]);
+  const addButton = (
+    <button className="btn sl-add" onClick={add}>
+      <Icon name="plus" size={15} /> {t.unit.one} or {t.second.one.toLowerCase()}
+    </button>
+  );
   const back = useMemo(() => lookBack(data, p, now), [data, p, now]);
   // everything is through and the goal is over: time to put it away
   const over = !p.finished && !p.paused && st.lectures > 0 && st.done === st.lectures && !goalsOf(data, p, now).length && [...(p.goals ?? []), ...(data.exams ?? []).filter((x) => x.projectId === p.id)].length > 0;
@@ -127,6 +162,7 @@ function View({ p }: { p: Project }) {
           </p>
         </div>
         <div className="lib-acts">
+          {units.length > 0 && <ViewSwitch label="Show it as" value={graph} onPick={(on) => setUi(PROJECT_VIEW, on ? 'graph' : '')} names={[t.unit.many, 'Path']} />}
           {data.folders.some((f) => f.id === p.folderId) && (
             <button className="btn icon" aria-label="Show its folder in the Library" title="Show its folder in the Library" onClick={() => showFolder(p.folderId)}>
               <Icon name="folder" size={16} />
@@ -148,77 +184,94 @@ function View({ p }: { p: Project }) {
           </button>
         </div>
       </header>
-      <div className="page-body xp-body">
-        <div className="xp-main">
-          {failed.length > 0 ? (
-            <div className="pg-say" role="status">
-              <span>
-                <b>{plural(failed.length, 'text')} could not be written.</b> {failed[0].error}
-              </span>
-              <button className="btn small" onClick={() => update((d) => tryAgain(d, p.id))}>
-                Try again
-              </button>
-            </div>
-          ) : st.writing > 0 ? (
-            <div className="pg-say" role="status">
-              <Icon name="sparkle" size={17} className="wr-spin" />
-              <span>
-                <b>Claude is writing {plural(st.writing, 'text')}</b>
-                {NATIVE ? ', on your Mac' : ', one after the other'}
-              </span>
-            </div>
-          ) : (
-            missing > 0 && (
-              <div className="pg-say">
-                <span>{plural(missing, 'text')} could be written for what is here.</span>
-                <button className="btn small" onClick={writeRest}>
-                  Write {missing === 1 ? 'it' : 'them'}
-                </button>
-              </div>
-            )
-          )}
-          {back && (
-            <section className="pg-back7" aria-label="Last week">
-              <h2>Last week</h2>
-              {back.done.length > 0 && <p><b>Done</b> {back.done.join(', ')}</p>}
-              {back.cards > 0 && <p><b>Cards</b> {plural(back.cards, 'new card')} seen</p>}
-              {back.slipped.length > 0 && <p><b>Slipped</b> {back.slipped.join(', ')}</p>}
-              {back.offer && <p>{back.offer.text}</p>}
-              <div className="sl-row">
-                {back.offer && (
-                  <button className="btn small primary" onClick={() => (update((d) => closeLookBack(d, p.id, back.offer!.plan)), toast('The plan is changed'))}>
-                    {back.offer.title}
-                  </button>
-                )}
-                <button className="btn small" onClick={() => update((d) => closeLookBack(d, p.id))}>
-                  {back.offer ? 'Leave it as it is' : 'Close'}
-                </button>
-              </div>
-            </section>
-          )}
-          {(over || p.finished) && (
+      <div className="page-body pz" ref={box}>
+        {failed.length > 0 ? (
+          <div className="pg-say" role="status">
+            <span>
+              <b>{plural(failed.length, 'text')} could not be written.</b> {failed[0].error}
+            </span>
+            <button className="btn small" onClick={() => update((d) => tryAgain(d, p.id))}>
+              Try again
+            </button>
+          </div>
+        ) : st.writing > 0 ? (
+          <div className="pg-say" role="status">
+            <Icon name="sparkle" size={17} className="wr-spin" />
+            <span>
+              <b>Claude is writing {plural(st.writing, 'text')}</b>
+              {NATIVE ? ', on your Mac' : ', one after the other'}
+            </span>
+          </div>
+        ) : (
+          missing > 0 && (
             <div className="pg-say">
-              <span>{p.finished ? 'This project is finished. A few of its cards still come up each day.' : `Everything here is ${t.done} and its last day is over.`}</span>
-              <button className="btn small" onClick={() => (p.finished ? update((d) => reopenProject(d, p.id)) : void finish(p))}>
-                {p.finished ? 'Open it again' : 'Finish project'}
+              <span>{plural(missing, 'text')} could be written for what is here.</span>
+              <button className="btn small" onClick={writeRest}>
+                Write {missing === 1 ? 'it' : 'them'}
               </button>
             </div>
-          )}
-          {themes.map((g) => <Fragment key={g}>{group(g, units.filter((x) => x.s.group === g))}</Fragment>)}
-          {group(themes.length ? 'Without a theme' : t.unit.many, loose)}
-          {group(t.second.many, list('exercise'))}
-          {group('Appointments', list('event'))}
-          {!st.sessions.length && <p className="hm-none">Nothing here yet. Use “{t.addDocs}”, or give it dates.</p>}
-          <button className="btn sl-add" onClick={add}>
-            <Icon name="plus" size={15} /> {t.unit.one} or {t.second.one.toLowerCase()}
-          </button>
-        </div>
-        <aside className="xp-side">
-          {!p.paused && <PlanCard project={p} now={now} />}
-          <Goals p={p} now={now} />
-          <Points p={p} />
-          <AcrossCard p={p} />
-        </aside>
+          )
+        )}
+        {back && (
+          <section className="pg-back7" aria-label="Last week">
+            <h2>Last week</h2>
+            {back.done.length > 0 && <p><b>Done</b> {back.done.join(', ')}</p>}
+            {back.cards > 0 && <p><b>Cards</b> {plural(back.cards, 'new card')} seen</p>}
+            {back.slipped.length > 0 && <p><b>Slipped</b> {back.slipped.join(', ')}</p>}
+            {back.offer && <p>{back.offer.text}</p>}
+            <div className="sl-row">
+              {back.offer && (
+                <button className="btn small primary" onClick={() => (update((d) => closeLookBack(d, p.id, back.offer!.plan)), toast('The plan is changed'))}>
+                  {back.offer.title}
+                </button>
+              )}
+              <button className="btn small" onClick={() => update((d) => closeLookBack(d, p.id))}>
+                {back.offer ? 'Leave it as it is' : 'Close'}
+              </button>
+            </div>
+          </section>
+        )}
+        {(over || p.finished) && (
+          <div className="pg-say">
+            <span>{p.finished ? 'This project is finished. A few of its cards still come up each day.' : `Everything here is ${t.done} and its last day is over.`}</span>
+            <button className="btn small" onClick={() => (p.finished ? update((d) => reopenProject(d, p.id)) : void finish(p))}>
+              {p.finished ? 'Open it again' : 'Finish project'}
+            </button>
+          </div>
+        )}
+        {graph ? (
+          <ProjectPath p={p} st={st} at={here?.s.id} onPick={pick} side={<><Goals p={p} now={now} /><Points p={p} /></>} plan={plan} whole={<AcrossCard p={p} />} onMenu={drop} onEdit={setEdit} onPoints={setScore} />
+        ) : wide ? (
+          <div className="pz-two">
+            <SessionList p={p} parts={parts} at={at} minutes={minutes} onPick={pick} add={addButton} />
+            {at === OVERVIEW || !here ? (
+              <div className="pz-pane pz-over">
+                <div>{plan}</div>
+                <div>
+                  <Goals p={p} now={now} />
+                  <Points p={p} />
+                  <AcrossCard p={p} />
+                </div>
+              </div>
+            ) : (
+              <SessionPane key={here.s.id} p={p} x={here} onMenu={drop} onEdit={() => setEdit(here.s)} onPoints={() => setScore(here.s)} />
+            )}
+          </div>
+        ) : (
+          <div className="xp-body">
+            <div className="xp-main">
+              {parts.map((g) => group(g.name, g.rows))}
+              {!st.sessions.length && <p className="hm-none">Nothing here yet. Use “{t.addDocs}”, or give it dates.</p>}
+              {addButton}
+            </div>
+            <aside className="xp-side">
+              {plan}
+              <Goals p={p} now={now} />
+              <Points p={p} />
+              <AcrossCard p={p} />
+            </aside>
+          </div>
+        )}
       </div>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {edit && <EditSession p={p} s={edit} onClose={() => setEdit(null)} />}
@@ -371,9 +424,8 @@ function OwnKind({ p, onClose }: { p: Project; onClose: () => void }) {
 }
 
 function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; onMenu: (e: MouseEvent, items: MenuItem[]) => void; onEdit: () => void; onPoints: () => void }) {
-  const { data, update } = useStore();
+  const { update } = useStore();
   const open = useOpenSession();
-  const nav = useNav();
   const s = x.s;
   const writing = x.wishes.filter((w) => !w.error).length;
   const t = typeOf(p);
@@ -387,18 +439,7 @@ function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; 
     x.look === 'off' ? 'cancelled' : writing ? `Claude is writing ${plural(writing, 'text')}` : x.done ? '' : left.filter(Boolean).join(', '),
     s.points && `${num(s.points.got)} of ${num(s.points.of)} points`,
   ].filter(Boolean);
-  const remove = async () => {
-    if (!(await confirmDialog({ title: `Remove ${x.name}?`, body: x.docs.length ? 'Its documents and cards stay in the Library.' : undefined, ok: 'Remove', danger: true }))) return;
-    update((d) => removeSession(d, p.id, s));
-  };
-  const items: MenuItem[] = [
-    { label: s.kind === 'exercise' && t.id === 'course' ? 'Add the sheet' : 'Add documents', icon: 'upload', run: () => openProjectFiles(p.id, s.id) },
-    ...x.docs.map((i) => ({ label: `Open ${i.title.replace(/\.(pdf|md)$/i, '')}`, icon: 'file', run: () => nav.openItem(i.id) })),
-    ...(s.kind === 'exercise' ? [{ label: s.points ? 'Change the points' : 'Enter points', icon: 'chart', run: onPoints }] : []),
-    { label: 'Edit, dates and tasks', icon: 'edit', run: onEdit },
-    { label: x.look === 'off' ? 'It takes place' : 'Cancelled', icon: x.look === 'off' ? 'check' : 'x', run: () => update((d) => patchSession(d, p.id, s.id, { off: x.look === 'off' ? undefined : true })) },
-    { label: 'Remove', icon: 'trash', danger: true, run: () => void remove() },
-  ];
+  const items = useSessionMenu(p, x, onEdit, onPoints);
   const auto = x.done && !s.done;
   return (
     <>
@@ -424,17 +465,7 @@ function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; 
           <Icon name="more" size={17} stroke={3} />
         </button>
       </div>
-      {x.look !== 'off' && s.tasks?.map((t) => (
-        <div key={t.id} className={`pg-task ${t.done || s.done ? 'done' : ''}`}>
-          <button className="pg-tick ex" role="checkbox" aria-checked={!!(t.done ?? s.done)} disabled={!!s.done} aria-label={t.title} onClick={() => update((d) => setTaskDone(d, p.id, projectOf(data, p.id)!.sessions.find((y) => y.id === s.id)!, t.id, !t.done))}>
-            {!!(t.done ?? s.done) && <Icon name="check" size={12} stroke={3} />}
-          </button>
-          <span>
-            {t.title}
-            {t.due && !t.done && <span className="muted">, due {whenDue(t.due)}</span>}
-          </span>
-        </div>
-      ))}
+      <Tasks p={p} x={x} />
     </>
   );
 }
