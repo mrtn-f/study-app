@@ -404,7 +404,7 @@ function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; 
   const t = typeOf(p);
   const empty = !x.docs.length && x.look === 'open' && s.kind === 'lecture';
   // what is still missing, by what counts as done here
-  const left = (x.look === 'open' && x.docs.length ? x.needs : []).filter((n) => !n.ok).map((n) => (n.need === 'cards' ? (x.cards ? `${x.seen} of ${plural(x.cards, 'card')} seen` : '') : n.need === 'read' ? 'not read yet' : n.need === 'review' ? 'text not read yet' : n.need === 'quiz' ? 'quiz not done' : `${t.second.one.toLowerCase()} not done`));
+  const left = (x.look === 'open' && x.docs.length ? x.needs : []).filter((n) => !n.ok).map((n) => (n.need === 'cards' ? (x.cards ? `${x.seen} of ${plural(x.cards, 'card')} seen` : 'no cards yet') : n.need === 'read' ? 'not read yet' : n.need === 'review' ? (x.text ? 'text not read yet' : 'no text yet') : n.need === 'quiz' ? 'quiz not done' : `${t.second.one.toLowerCase()} not done`));
   const about = [
     x.sub,
     s.date && `${weekdayName(s.date)}${s.time ? `, ${s.time}` : ''}`,

@@ -10,7 +10,7 @@ const DAY = 864e5;
 const NOW = new Date(2026, 11, 29, 12).getTime(); // a Tuesday
 const doc = (id: string, x: Partial<Item> = {}): Item => ({ id, kind: 'pdf', title: id, folderId: 'f', pages: 20, createdAt: 0, updatedAt: 0, ...x }); // 30 minutes to read
 const se = (id: string, date?: string, x: Partial<ProjectSession> = {}): ProjectSession => ({ id, kind: 'lecture', ...(date ? { date } : {}), ...x });
-const proj = (x: Partial<Project> = {}): Project => ({ id: 'p', title: 'Statistics', color: '#fff', folderId: 'f', sessions: [], make: [], auto: false, createdAt: 0, updatedAt: 0, ...x });
+const proj = (x: Partial<Project> = {}): Project => ({ id: 'p', title: 'Statistics', color: '#fff', folderId: 'f', sessions: [], make: [], needs: ['read'], auto: false, createdAt: 0, updatedAt: 0, ...x });
 const base = (p: Partial<Project> = {}, x: Partial<Dataset> = {}): Dataset => ({ ...emptyDataset(), folders: [{ id: 'f', name: 'Statistics', parentId: null, color: '#fff', createdAt: 0 }], projects: [proj(p)], ...x });
 const P = (d: Dataset) => d.projects![0];
 
@@ -39,7 +39,7 @@ describe('the kinds', () => {
     expect(guessType('My thing')).toBeUndefined();
   });
   it('keeps only prompts that differ from the default', () => {
-    const p = withPrompt(proj({ type: 'research' }), 'paper', 'Short.');
+    const p = withPrompt(proj({ type: 'research', needs: undefined }), 'paper', 'Short.');
     expect(promptOf(p, 'paper')).toEqual({ text: 'Short.', own: true });
     expect(withPrompt(p, 'paper', PROMPTS.paper).prompts).toBeUndefined();
     expect(withPrompt(proj(), 'review', 'Mine').reviewPrompt).toBe('Mine');

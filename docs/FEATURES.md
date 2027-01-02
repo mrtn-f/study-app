@@ -1038,7 +1038,7 @@ make, `event` = an appointment.
   alone with its caption below, several as a gallery (`buildReview` in writer.ts), so nothing but real pages gets in. Mermaid diagrams are kept without links, clicks and colours, one with
   a mistake is dropped (`workingDiagrams`). Highlights: yellow = key statement, green = goal of a section, pink = typical trap.
 - **Done** (`Project.needs`, `ProjectSession.needs`, `DoneRules.tsx`): read, text read, cards seen, quiz done, exercise done, as chosen per project or for a
-  single part; what there is nothing of is left out. A tick by hand always counts. **Behind**: courses = held and not done; with a pace = its day has passed.
+  single part. What isn't made yet is still needed, so the lecture stays open until it is there and done (only an exercise of its number that doesn't exist is left out). A tick by hand always counts. **Behind**: courses = held and not done; with a pace = its day has passed.
 - **Due rules** (`Project.rules`, `ruleDay`): a day for what is ticked under Done, or a task of your own, for every lecture or exercise, so many days before or after it.
 - **Where the cards are** (`lib/projectCards.ts`, `placeCards`, `tests/projectCards.test.ts`): in a superset with the project's name on the path of its Library folder (Uni / Master / 3. Semester / Algorithms);
   a folder that holds other courses too is a level of its own. `Project.cardsAt` remembers it: it moves along when the folder moves, and stays where the user puts it on the Cards page. One on the first
@@ -1047,6 +1047,8 @@ make, `event` = an appointment.
   an exercise waits for reading the lectures before it (`waitsFor`; with a day to hand it in, or "Keep up first", only for its own ones; "The other way round" doesn't wait), and
   lectures held until the last day are in it from their day on, with the cards and quiz they will get (also after the end of an own timeline's bar).
   **Only what a lecture needs to be done is planned** (`needs`): a summary, review or quiz that isn't ticked under Done has no step. Exercises and tasks always have one.
+  **The plan is the same from the first day to the last file**: every needed card set, quiz or text has its step before it exists (`Step.missing`, "not made yet"; a click opens the lecture, or asks for its
+  files), and days are filled by a fixed size per kind of step (`LOAD`), not by how long a file turns out to be; the minutes shown are the real ones. What is missing doesn't keep a day from being finished (`todayFinished`).
   The **appointment counts, not its files**: a lecture or sheet that is over and has no file yet is planned like the others (only its day decides), next to the line that asks for the slides.
   Reading a lecture and solving a sheet are **big steps** (`isBig`, `bigShare`): one a day while there are enough days, cards and quizzes fill the rest; with more of them than days no day stays without one.
   A sheet to hand in may need more on the days before it. The same on an own timeline inside the bars; with minutes a day set, those count first. A click on a day of the strip lists its tasks (over 42 days: its week).

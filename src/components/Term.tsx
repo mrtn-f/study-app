@@ -152,7 +152,7 @@ export function DueList({ now, max }: { now: number; max?: number }) {
     // back to what it was: only the project and the document it is about
     toast(`“${x.title}” is finished`, { label: 'Undo', run: () => update((d) => ({ ...d, projects: d.projects?.map((p) => (p.id === x.projectId ? { ...p, sessions: p.sessions.map((s) => (s.id === x.step?.s.id ? (projectOf(before, p.id)?.sessions.find((y) => y.id === s.id) ?? s) : s)) } : p)), items: d.items.map((i) => (x.step?.s.itemIds?.includes(i.id) || i.id === x.step?.textId ? { ...i, readAt: before.items.find((y) => y.id === i.id)?.readAt } : i)) })) });
   };
-  const byHand = (x: DueEntry) => x.kind === 'file' || (!!x.step && !['cards', 'quiz', 'upload'].includes(x.step.kind));
+  const byHand = (x: DueEntry) => x.kind === 'file' || (!!x.step && !x.step.missing && !['cards', 'quiz', 'upload'].includes(x.step.kind));
   return (
     <section className="tm-due" data-part="due" aria-label="Due">
       <h2>Due</h2>
@@ -180,7 +180,7 @@ export function DueList({ now, max }: { now: number; max?: number }) {
 const DueText = ({ x }: { x: DueEntry }) => (
   <>
     <span className="hm-t">{x.title}</span>
-    <span className="hm-m">{x.overdue ? [x.of, 'overdue'].filter(Boolean).join(', ') : x.kind === 'exam' ? 'Exam' : x.kind === 'goal' ? 'Deadline' : [x.of, x.by && `due ${weekdayName(x.by)}`].filter(Boolean).join(', ')}</span>
+    <span className="hm-m">{x.overdue ? [x.of, 'overdue'].filter(Boolean).join(', ') : x.kind === 'exam' ? 'Exam' : x.kind === 'goal' ? 'Deadline' : [x.of, x.step?.missing && 'not made yet', x.by && `due ${weekdayName(x.by)}`].filter(Boolean).join(', ')}</span>
   </>
 );
 
