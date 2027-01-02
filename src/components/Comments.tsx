@@ -947,7 +947,7 @@ export function CommentColumn({
   }, [comments, mini]);
   const tops = layoutBlocks(
     placed.map((c) => ({ id: c.id, want: editing === c.id ? editAt.current : want[c.id]!, h: h[c.id] ?? 60 })),
-    editing && want[editing] != null ? editing : acts.length ? acts : null,
+    left != null ? placed.map((c) => c.id) : editing && want[editing] != null ? editing : acts.length ? acts : null,
   );
 
   // pointing at a block shows it as active at once: outlined, slid out, its words lit, and a thin line from it to its
