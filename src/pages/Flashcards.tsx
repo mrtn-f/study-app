@@ -369,7 +369,9 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     </button>
   );
 
-  const reviewLabel = due ? `Review ${due}${picked.length ? ' selected' : ''}` : picked.length ? 'Selection caught up' : 'All caught up';
+  // names the open superset, so it is clear the count is that superset's (its own limit can cap it) and not every set's
+  const inName = current ? (current.title.length > 20 ? current.title.slice(0, 19).trimEnd() + '…' : current.title) : '';
+  const reviewLabel = due ? `Review ${due}${picked.length ? ' selected' : current ? ` in ${inName}` : ''}` : picked.length ? 'Selection caught up' : current ? `${inName} caught up` : 'All caught up';
   const empty = !data.decks.length && !data.deckGroups.length;
   // a set clicked on the wheel: its folder opens, the page goes to it and it lights up; the next click opens it as usual
   const [found, setFound] = useState<{ id: string } | null>(null);
