@@ -559,7 +559,10 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .rt-code-lang.none:hover { opacity: 1; }
 .rt-lang { width: 200px; padding: 6px; }
 .rt-lang input { width: 100%; height: 30px; border: 0; border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13px; background: var(--input-bg); color: var(--text); outline: none; margin-bottom: 4px; }
-.rt-lang-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; }
+.rt-lang input:focus { box-shadow: none; }
+.rt-lang-list { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin-right: -3px; padding-right: 3px; }
+.rt-lang-list::-webkit-scrollbar { width: 4px; }
+.rt-lang-list::-webkit-scrollbar-thumb { border: 0; border-radius: 2px; background: var(--line-strong); }
 .rt-lang-list button { display: flex; align-items: center; justify-content: space-between; padding: 6px 9px; border-radius: 7px; font-size: 13px; text-align: left; color: var(--text); }
 .rt-lang-list button.sel { background: var(--btn-bg); }
 .rt-lang-list button.on { color: var(--accent); }
