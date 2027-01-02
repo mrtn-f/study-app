@@ -16,8 +16,49 @@ const hostOf = (el: Element): Element | null => {
   return el.closest('.so-row') ?? el.closest('.so-group > header');
 };
 
+/** the nearest ancestor that scrolls */
+const scrollerOf = (el: Element): HTMLElement | null => {
+  for (let e = el.parentElement; e; e = e.parentElement) {
+    const o = getComputedStyle(e).overflowY;
+    if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e;
+  }
+  return null;
+};
+
+/**
+ * Keeps the row of a hint where it is on screen while the hint's line grows, types and folds away: whatever the
+ * browser does with the scroll position (scroll anchoring, a scroll box that gets taller), the scroll box is moved
+ * back so only what is below the line shifts. Returns a function that stops it.
+ */
+export function pinRow(host: Element, box: Element): () => void {
+  const scroller = scrollerOf(host);
+  if (!scroller || typeof ResizeObserver === 'undefined') return () => {};
+  const top0 = host.getBoundingClientRect().top;
+  const fix = () => {
+    const d = host.getBoundingClientRect().top - top0;
+    if (Math.abs(d) >= 0.5) scroller.scrollTop += d;
+  };
+  const ro = new ResizeObserver(fix);
+  ro.observe(box);
+  ro.observe(scroller);
+  scroller.addEventListener('scroll', fix);
+  const stopOnWheel = () => stop();
+  // the person scrolling themselves ends the pin
+  scroller.addEventListener('wheel', stopOnWheel, { passive: true });
+  scroller.addEventListener('touchmove', stopOnWheel, { passive: true });
+  scroller.addEventListener('pointerdown', stopOnWheel);
+  function stop() {
+    ro.disconnect();
+    scroller!.removeEventListener('scroll', fix);
+    scroller!.removeEventListener('wheel', stopOnWheel);
+    scroller!.removeEventListener('touchmove', stopOnWheel);
+    scroller!.removeEventListener('pointerdown', stopOnWheel);
+  }
+  return stop;
+}
+
 export function TypedHints({ root }: { root: HTMLElement | null }) {
-  const [shown, setShown] = useState<{ text: string; box: HTMLElement } | null>(null);
+  const [shown, setShown] = useState<{ text: string; box: HTMLElement; unpin: () => void } | null>(null);
   const [n, setN] = useState(0);
   const timer = useRef(0);
   const current = useRef<Element | null>(null);
@@ -44,8 +85,9 @@ export function TypedHints({ root }: { root: HTMLElement | null }) {
         const box = document.createElement('span');
         box.className = 'typed-hint';
         box.setAttribute('role', 'note');
+        const unpin = pinRow(host, box);
         host.appendChild(box);
-        setShown({ text, box });
+        setShown({ text, box, unpin });
       }, HINT_DELAY);
     };
     const leave = () => hide();
@@ -61,14 +103,14 @@ export function TypedHints({ root }: { root: HTMLElement | null }) {
   // the line goes away with the hint
   useEffect(() => {
     if (!shown) return;
-    const box = shown.box;
+    const { box, unpin } = shown;
     return () => {
       // fold the line away instead of letting the rows below jump up
-      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return box.remove();
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { box.remove(); return unpin(); }
       box.style.height = `${box.offsetHeight}px`;
       void box.offsetHeight;
       box.classList.add('out');
-      window.setTimeout(() => box.remove(), 180);
+      window.setTimeout(() => { box.remove(); unpin(); }, 180);
     };
   }, [shown]);
 
