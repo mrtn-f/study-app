@@ -217,7 +217,12 @@ generators at the section end, and a section ending in a list gets the lines as 
 below a code block / math block / table / divider / quote / gallery / line generator adds a text line there (`clickBelow`,
 `belowPage` for the pane under a short page).
 **Lists**: Tab / ⇧Tab make and undo sub-points (`indentItems` / `outdentItems` in editorLists.ts, `listKeys` in RichEditor), Enter on an
-empty sub-point goes up a level; saved indented by the marker's width. **To-do boxes** (`boxKeys`): with a box focused Tab / ⇧Tab / ↓ / ↑ go
+empty sub-point goes up a level; saved indented by the marker's width. Lines that aren't edited keep their depth: Enter in an item with
+sub-points starts the new line as the first of them (`splitItem`, a to-do when they are; at the item's start the new line goes above it), Tab
+moves only the touched lines (select the sub-points too to move them along). Backspace at the start of an item / Delete at its end join two
+lines and keep the sub-points (`joinBack`, `joinNext`; a sub-point with words, or the last empty one, goes up a level first, an empty line
+with lines below it just goes, a to-do loses its box first). Deleting, cutting or typing over a selection of several lines leaves no empty
+ones behind (`deleteLines`). Tests: `tests/lists.test.ts`. **To-do boxes** (`boxKeys`): with a box focused Tab / ⇧Tab / ↓ / ↑ go
 to the next / previous box, Enter or Space ticks it, Esc / → goes back into its text; clicking a box focuses it.
 **Automatic corrections** (`src/lib/autocorrect.ts`, `ui['notes.autocorrect']`, on by default, ⌘K, Settings → Notes): `!=` ≠, `<=` ≤,
 `>=` ≥, `~=` ≈, `+-` ±, `->` →, `=>` ⇒, `<->` ↔, `<=>` ⇔, `<- ` ← after a space or at the start of a line, not in code; Esc right after
