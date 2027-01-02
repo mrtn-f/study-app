@@ -304,7 +304,7 @@ export function needNames(p: Pick<Project, 'type' | 'school'>): { id: ProjectNee
   const text = t.make.find((m) => makeForm(m) === 'note');
   return [
     { id: 'read', name: t.id === 'course' && !p.school ? 'Slides read' : `${t.unit.one} read`, desc: 'You were at the end of the document, or ticked it' },
-    ...(text ? [{ id: 'review' as const, name: `${makeName(t, text)} read`, desc: 'The text Claude wrote, if there is one' }] : []),
+    ...(text ? [{ id: 'review' as const, name: `${makeName(t, text)} read`, desc: 'The text Claude wrote, or your own' }] : []),
     { id: 'cards', name: 'Cards seen', desc: 'Every card of it was answered once' },
     { id: 'quiz', name: 'Quiz done', desc: 'Handed in once, whatever the result' },
     ...(t.single ? [] : [{ id: 'exercise' as const, name: `${t.second.one} done`, desc: `The ${t.second.one.toLowerCase()} with the same number is ticked` }]),

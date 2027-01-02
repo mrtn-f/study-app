@@ -9,7 +9,7 @@ import { useNav } from '../nav';
 import { daysLeftWords, flipDate, showsDate, TERM_DATES, TERM_VIEW } from '../lib/home';
 import { todayKey } from '../lib/ids';
 import { openProjectFiles, openProjectWizard } from '../lib/projectBus';
-import { activeProjects, dayName, daysBetween, examOf, goalOf, projectOf, projectState, setSessionDone, setTaskDone, standing, weekdayName, type SessionState } from '../lib/projects';
+import { activeProjects, dayName, daysBetween, examOf, goalOf, projectOf, projectState, standing, weekdayName, type SessionState } from '../lib/projects';
 import { dueList, finishFile, termLine, termMarks, type DueEntry } from '../lib/projectPlan';
 import { useCalendarExams } from './ExamDialog';
 import { Icon } from './Icon';
@@ -144,15 +144,15 @@ export function DueList({ now, max }: { now: number; max?: number }) {
   };
   /** what can be finished right here */
   const finish = (d: Dataset, x: DueEntry) =>
-    x.step ? tickStep(d, x.step, true) : x.kind === 'file' ? finishFile(d, x.item!.id) : x.task ? setTaskDone(d, x.projectId!, x.s!, x.task.id, true) : x.item ? finishFile(d, x.item.id) : setSessionDone(d, x.projectId!, x.s!, true);
+    x.step ? (x.step.kind === 'exercise' && x.step.itemId ? finishFile(d, x.step.itemId) : tickStep(d, x.step, true)) : x.item ? finishFile(d, x.item.id) : d;
   const done = (x: DueEntry) => {
     const before = data;
     if (x.kind === 'file') return toggleReview(data, update, x.item!);
     update((d) => finish(d, x));
     // back to what it was: only the project and the document it is about
-    toast(`“${x.title}” is finished`, { label: 'Undo', run: () => update((d) => ({ ...d, projects: d.projects?.map((p) => (p.id === x.projectId ? { ...p, sessions: p.sessions.map((s) => (s.id === x.s?.id ? (projectOf(before, p.id)?.sessions.find((y) => y.id === s.id) ?? s) : s)) } : p)), items: d.items.map((i) => (x.s?.itemIds?.includes(i.id) || i.id === x.step?.textId ? { ...i, readAt: before.items.find((y) => y.id === i.id)?.readAt } : i)) })) });
+    toast(`“${x.title}” is finished`, { label: 'Undo', run: () => update((d) => ({ ...d, projects: d.projects?.map((p) => (p.id === x.projectId ? { ...p, sessions: p.sessions.map((s) => (s.id === x.step?.s.id ? (projectOf(before, p.id)?.sessions.find((y) => y.id === s.id) ?? s) : s)) } : p)), items: d.items.map((i) => (x.step?.s.itemIds?.includes(i.id) || i.id === x.step?.textId ? { ...i, readAt: before.items.find((y) => y.id === i.id)?.readAt } : i)) })) });
   };
-  const byHand = (x: DueEntry) => x.kind === 'file' || x.kind === 'task' || x.kind === 'exercise' || (!!x.step && !['cards', 'quiz', 'upload'].includes(x.step.kind));
+  const byHand = (x: DueEntry) => x.kind === 'file' || (!!x.step && !x.step.missing && !['cards', 'quiz', 'upload'].includes(x.step.kind));
   return (
     <section className="tm-due" data-part="due" aria-label="Due">
       <h2>Due</h2>
@@ -180,7 +180,7 @@ export function DueList({ now, max }: { now: number; max?: number }) {
 const DueText = ({ x }: { x: DueEntry }) => (
   <>
     <span className="hm-t">{x.title}</span>
-    <span className="hm-m">{x.overdue ? [x.of, 'overdue'].filter(Boolean).join(', ') : x.kind === 'exam' ? 'Exam' : x.kind === 'goal' ? 'Deadline' : x.of}</span>
+    <span className="hm-m">{x.overdue ? [x.of, 'overdue'].filter(Boolean).join(', ') : x.kind === 'exam' ? 'Exam' : x.kind === 'goal' ? 'Deadline' : [x.of, x.step?.missing && 'not made yet', x.by && `due ${weekdayName(x.by)}`].filter(Boolean).join(', ')}</span>
   </>
 );
 

@@ -13,6 +13,7 @@ import { isRead, lectureCards, lectureIds, lectureOfDocs, lectureQuizzes, type L
 import { joinName, namingOf, topicOf, topicOfDocs } from './lectureNames';
 import { lectureNo as numberOf } from './quizPage';
 import { DEFAULT_REVIEW_PROMPT, makeForm, MADE_NAME, MAKES, promptOf, typeOf, wordsOf } from './projectTypes';
+import { placeCards } from './projectCards';
 import { isNew } from './srs';
 import { lastAttempt } from './quizzes';
 import { writable } from './writer';
@@ -231,11 +232,12 @@ export function sessionStates(d: Dataset, p: Project, now = Date.now()): Session
     const want = unit ? needsOf(p, s) : [];
     // the exercise of the same number belongs to it
     const sheet = want.includes('exercise') ? p.sessions.find((x) => x.kind === 'exercise' && !x.off && nos.get(x.id) === nos.get(s.id)) : undefined;
+    // what isn't made yet is still needed
     const needs = want.flatMap((need): SessionState['needs'] => {
       if (need === 'read') return [{ need, ok: read }];
-      if (need === 'cards') return cards.length ? [{ need, ok: seen.length === cards.length }] : wishes.some((w) => w.cards && !w.error) ? [{ need, ok: false }] : [];
-      if (need === 'review') return text ? [{ need, ok: textRead }] : wishes.some((w) => w.write && !w.error) ? [{ need, ok: false }] : [];
-      if (need === 'quiz') return lecture && lectureQuizzes(d, lecture).length ? [{ need, ok: !!quizAt }] : wishes.some((w) => w.quiz && !w.error) ? [{ need, ok: false }] : [];
+      if (need === 'cards') return [{ need, ok: cards.length > 0 && seen.length === cards.length }];
+      if (need === 'review') return [{ need, ok: textRead }];
+      if (need === 'quiz') return [{ need, ok: !!quizAt }];
       return sheet ? [{ need, ok: !!sheet.done }] : [];
     });
     const through = unit && !!lecture && needs.length > 0 && needs.every((x) => x.ok);
@@ -629,13 +631,14 @@ export function looseDocs(d: Dataset, folderId: string): Item[] {
   return d.items.filter((i) => i.folderId && inside.has(i.folderId) && i.space !== 'pages' && !i.made && !known.has(i.id) && ['pdf', 'note', 'notebook'].includes(i.kind));
 }
 
-/** keeps projects in step, on every device: uni tasks are linked to their session and ticked once it is worked through, and old
+/** keeps projects in step, on every device: their card sets are on the path of their folder (`placeCards`), uni tasks are linked to their session and ticked once it is worked through, and old
  *  exams stay out of the lectures. New documents in a project's folder are "Not sorted" until the user sorts them. Gives the same
  *  dataset when there is nothing to do */
 export function settle(d0: Dataset, now = Date.now()): Dataset {
   let d = d0;
   for (const p00 of d0.projects ?? []) {
     d = examsApart(d, p00, now);
+    d = placeCards(d, projectOf(d, p00.id)!, false, now).d;
     const p0 = projectOf(d, p00.id)!;
     if (d.settings.calendarUni === false || d.settings.calendarLink === false) continue;
     const p = projectOf(d, p0.id)!;
