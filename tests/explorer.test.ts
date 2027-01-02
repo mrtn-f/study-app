@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { emptyDataset, type Card, type Dataset, type Deck, type Item } from '../src/types';
-import { binEntries, copyEntries, isUntouchedNew, moveEntries, renameEntry, setsStay, spring, SPRING_MS, SPRING_DELAY_MS, startFolder, trail, uniqueName } from '../src/lib/explorer';
+import { binEntries, copyEntries, foldCrumbs, isUntouchedNew, moveEntries, renameEntry, setsStay, spring, SPRING_MS, SPRING_DELAY_MS, startFolder, trail, uniqueName } from '../src/lib/explorer';
 import { restoreOf } from '../src/lib/bin';
 import { fileIdsOf } from '../src/lib/files';
 import { addPaper, defaultPaper, paperOf, removePaper, setDefaultPaper, sheetOf, validPaper, withPaper } from '../src/lib/papers';
@@ -208,5 +208,16 @@ describe('holding a drag on a folder in the path bar', () => {
       vi.advanceTimersByTime(SPRING_MS - 1);
     });
     expect(r).toEqual({ opened: [], blinking: 'c' });
+  });
+});
+
+describe('a path too long for its row', () => {
+  it('folds as few folders from the top as needed, never the one you are in', () => {
+    const widths = [60, 100, 100, 100];
+    expect(foldCrumbs(widths, 360, 30)).toBe(0);
+    expect(foldCrumbs(widths, 359, 30)).toBe(1); // 300 + 30
+    expect(foldCrumbs(widths, 300, 30)).toBe(2);
+    expect(foldCrumbs(widths, 10, 30)).toBe(3);
+    expect(foldCrumbs([60], 10, 30)).toBe(0);
   });
 });

@@ -504,7 +504,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   prefs in `lib/homePrefs.ts`) as cards, list or first pages (`ui['lib.recentView']`), in one row sideways or two rows down (`ui['lib.recentRows']`);
   the explorer fills the rest of the page and scrolls inside its dashed outline.
 - **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
-  shared with the connector's `library_organize`): one bar: breadcrumb (drop target), search in the middle, sort, view
+  shared with the connector's `library_organize`): one bar: breadcrumb (drop target; in a narrow row the upper folders go behind a "…" menu, `foldCrumbs` in lib/explorer.ts), search in the middle, sort, view
   and one + (page, notebook, folder, import) at the right; list / icons / previews (`ui['fx.view']`, `fx.sort`; `FileShapes.tsx`, `styles/shapes.css`: folders in
   their colour, sheets with the file's kind; in the previews first pages in their own shape and folders with up to three pages sticking out). One click
   opens a folder (⌘-click / right-click selects it), a double-click a file. The last folder is kept
