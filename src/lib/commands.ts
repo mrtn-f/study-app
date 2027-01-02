@@ -11,7 +11,8 @@ import { HOMES, HOME_STYLE, homeStyle, TERM_DATES, TERM_DAYS, TERM_VIEW, withHom
 import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profilesOf, showFixed } from './homeGrid';
 import { homeBus } from './homeBus';
 import { lectureProject, rolesOf } from './projects';
-import { openArrange, openNames, openCatchUp, openProjectFiles, openProjectWizard, openTemplates, sendWhole } from './projectBus';
+import { leftOver } from './projectLeft';
+import { openArrange, openNames, openCatchUp, openLeftOver, openProjectFiles, openProjectWizard, openTemplates, sendWhole } from './projectBus';
 import { pickProjects } from './projectFiles';
 import { PROJECTS_VIEW, PROJECT_VIEW } from './projectList';
 import { finishProject, reopenProject } from './projectWeek';
@@ -996,6 +997,7 @@ export const ACTIONS: Action[] = [
   { id: 'project-prompts', title: 'What Claude writes for a project', hint: 'Its texts, and the prompt of each: default or your own', icon: 'sparkle', keywords: 'prompt style description claude review flashcards quiz default project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'make') },
   { id: 'project-files', title: 'Add files to a project', hint: 'Files or a whole folder with its subfolders; they wait in “Not sorted”', icon: 'upload', keywords: 'papers lecture slides exercise sheet upload material project course folder import directory', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
   { id: 'project-catch', title: 'Plan a project', hint: 'Catch up until a day: an order, or your own timeline', icon: 'calendar', keywords: 'catch up behind schedule plan date deadline project order timeline simple advanced', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
+  { id: 'project-left', title: 'Unfinished tasks: on top of today, or spread over the plan', hint: 'What the last day left open in your projects', icon: 'calendar', keywords: 'left over missed yesterday postpone reschedule readjust distribute tasks plan projects', when: (c) => leftOver(c.data).length > 0, run: () => openLeftOver() },
   { id: 'project-dates', title: 'Dates of a project', hint: 'Import appointments from a calendar file or MyCalendar, move, cancel or delete them', icon: 'calendar', keywords: 'appointments ics calendar import manage edit dates lectures every second week reschedule', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'dates') },
   { id: 'project-arrange', title: 'Manage a project', hint: 'Which file belongs where, and a timeline to move, cancel or delete appointments', icon: 'columns', keywords: 'arrange files timeline appointments cancel delete reschedule import sort move divide section lecture appointment theme rename number files project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c)) },
   { id: 'project-sort', title: 'Sort a project’s files by their names', hint: 'Shows where each one goes before anything moves', icon: 'columns', keywords: 'auto sort unsorted files lecture number topic arrange manage project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c), true) },

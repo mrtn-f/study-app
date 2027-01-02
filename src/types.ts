@@ -768,6 +768,11 @@ export interface Project {
   paused?: boolean;
   /** finished (epoch ms): paused for good, its cards come up with the others */
   finished?: number;
+  /** the steps (their keys) the plan had for the last day the app was open; what a day before today left open, until the user says
+   *  what happens with it; and the steps put on top of a day by that answer (lib/projectLeft.ts) */
+  dayPlan?: { day: string; steps: string[] };
+  leftOver?: { from: string; steps: string[] };
+  onTop?: { day: string; steps: string[] };
   /** the last week whose look back was closed (its Monday) */
   lookedBack?: string;
   createdAt: number;
@@ -834,6 +839,8 @@ export interface Settings {
   calendarToday?: boolean;
   calendarExams?: boolean;
   calendarCourses?: boolean;
+  /** the plans' tasks stand on MyCalendar's Today page (default on; lib/calendarTasks.ts) */
+  calendarStudy?: boolean;
   /** when a project's uni task is ticked there: the lecture is worked through (default), or only by hand */
   calendarUniTick?: 'worked' | 'hand';
   /** finished focus rounds are written to MyCalendar as appointments (default on) */

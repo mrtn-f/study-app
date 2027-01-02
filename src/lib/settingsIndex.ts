@@ -111,6 +111,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'calendar-uni', section: 'mycalendar', label: 'Uni tasks', hint: 'Check them off when a document is reviewed or a lecture worked through', keywords: 'mycalendar uni tasks tick rework lecture reviewed' },
   { id: 'calendar-habit', section: 'mycalendar', label: 'Habits', hint: 'Tick a habit when you have studied: due cards, one set, a project, anything', keywords: 'mycalendar habit counts streak studied anything every due card deck set project quiz focus read done tick' },
   { id: 'calendar-dates', section: 'mycalendar', label: 'Lectures and appointments', hint: 'Projects follow the uni timetable, today on Home', keywords: 'mycalendar courses timetable appointments today lectures exercises schedule' },
+  { id: 'calendar-study', section: 'mycalendar', label: 'Study tasks', hint: 'What your projects have planned, on MyCalendar’s Today page', keywords: 'mycalendar due tasks today plan send show project' },
   { id: 'calendar-exams', section: 'mycalendar', label: 'Exams', hint: 'Taken from MyCalendar for projects and exam plans', keywords: 'mycalendar exam klausur test date' },
   { id: 'backup-remind', section: 'backups', label: 'Monthly backup reminder', keywords: 'backup nudge reminder month' },
   { id: 'backup-now', section: 'backups', label: 'Back up now', keywords: 'backup copy drive volume export' },

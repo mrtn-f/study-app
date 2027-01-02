@@ -15,7 +15,7 @@ import { Icon } from './Icon';
 import { Pick, Slides, SwitchRow, type Slide } from './Slides';
 
 const EVENT = 'mystudy:calendar-setup';
-export type SetupStep = 'link' | 'uni' | 'habits' | 'dates' | 'exams' | 'focus' | 'end';
+export type SetupStep = 'link' | 'uni' | 'tasks' | 'habits' | 'dates' | 'exams' | 'focus' | 'end';
 export const openCalendarSetup = (step: SetupStep = 'link') => window.dispatchEvent(new CustomEvent(EVENT, { detail: step }));
 
 export function CalendarSetupHost() {
@@ -37,6 +37,7 @@ function parts(s: Settings, d: ReturnType<typeof useStore>['data'], found: Found
   const habit = (l: HabitLink) => found?.cal.habits.find((h) => h.id === l.habitId)?.name ?? 'A habit';
   return [
     { id: 'uni', sid: 'calendar-uni', title: 'Uni tasks', on: s.calendarUni !== false, now: s.calendarUni === false ? 'Not linked' : s.calendarUniTick === 'hand' ? 'Checked off when you mark a document reviewed' : 'Checked off when a document is reviewed or a lecture is worked through' },
+    { id: 'tasks', sid: 'calendar-study', title: 'Study tasks', on: s.calendarStudy !== false, now: s.calendarStudy === false ? 'Not shown in MyCalendar' : 'What your projects have planned stands on MyCalendar’s Today page' },
     { id: 'habits', sid: 'calendar-habit', title: 'Habits', on: links.length > 0, now: !links.length ? 'None linked' : links.length === 1 ? `${habit(links[0])}: when ${ruleText(d, links[0])}` : `${plural(links.length, 'habit')}: ${links.map(habit).join(', ')}` },
     { id: 'dates', sid: 'calendar-dates', title: 'Lectures and appointments', on: s.calendarCourses !== false || s.calendarToday !== false, now: [s.calendarCourses !== false && 'Projects follow your uni timetable', s.calendarToday !== false && 'today’s appointments show on Home'].filter(Boolean).join(', ') || 'Not linked' },
     { id: 'exams', sid: 'calendar-exams', title: 'Exams', on: s.calendarExams !== false, now: s.calendarExams === false ? 'Not linked' : 'Offered for exam plans, and a moved exam moves here too' },
@@ -111,7 +112,7 @@ function Setup({ start, onClose }: { start: SetupStep; onClose: () => void }) {
   const link: Slide = {
     id: 'link',
     title: 'Link MyStudy with MyCalendar?',
-    text: found && !there ? 'MyCalendar was not found on this Mac. You can set this up now, it starts working once MyCalendar is there.' : 'Your timetable, uni tasks and habits come from MyCalendar, and what you finish here is checked off there.',
+    text: found && !there ? 'MyCalendar was not found on this Mac. You can set this up now, it starts working once MyCalendar is there.' : 'Your timetable, uni tasks and habits come from MyCalendar. What you have planned here stands on its Today page, and what you finish is checked off there.',
     body: (
       <div className="sl-picks" role="radiogroup" aria-label="Link">
         <Pick on={on} icon="link" title="On" text="You choose each part on the next slides" onClick={() => set({ calendarLink: true })} />
@@ -131,6 +132,16 @@ function Setup({ start, onClose }: { start: SetupStep; onClose: () => void }) {
               <Pick on={s.calendarUni !== false && s.calendarUniTick !== 'hand'} title="Check them off by themselves" text="When you mark a linked document as reviewed, or a project’s lecture is worked through" onClick={() => set({ calendarUni: true, calendarUniTick: 'worked' })} />
               <Pick on={s.calendarUni !== false && s.calendarUniTick === 'hand'} title="Only when I mark a document reviewed" text="A finished lecture leaves its task open" onClick={() => set({ calendarUni: true, calendarUniTick: 'hand' })} />
               <Pick on={s.calendarUni === false} title="Don’t link uni tasks" onClick={() => set({ calendarUni: false })} />
+            </div>
+          ),
+        },
+        {
+          id: 'tasks',
+          title: 'Study tasks',
+          text: 'The tasks your projects have planned for a day, files marked for review and your due cards.',
+          body: (
+            <div className="sl-list">
+              <SwitchRow on={s.calendarStudy !== false} title="Show them on MyCalendar’s Today page" text="Reading, exercises and tasks can be ticked there too, also on the iPhone. Cards and quizzes tick themselves when you have done them here" onChange={(v) => set({ calendarStudy: v })} />
             </div>
           ),
         },

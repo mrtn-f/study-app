@@ -16,7 +16,7 @@ import { sameJson } from './patch';
 type Doc = Record<string, unknown> & { settings?: Record<string, unknown> & { ui?: Record<string, string> } };
 
 /** top-level settings fields that belong to the device */
-export const DEVICE_SETTINGS = ['design', 'theme', 'startStyle', 'reviewHabitId', 'focusToCalendar', 'habitCounts', 'habitLinks', 'calendarLink', 'calendarUni', 'calendarToday', 'calendarExams', 'calendarCourses', 'calendarUniTick'] as const;
+export const DEVICE_SETTINGS = ['design', 'theme', 'startStyle', 'reviewHabitId', 'focusToCalendar', 'habitCounts', 'habitLinks', 'calendarLink', 'calendarUni', 'calendarToday', 'calendarExams', 'calendarCourses', 'calendarUniTick', 'calendarStudy'] as const;
 /** `settings.ui` keys that do sync (everything else in `ui` stays on the device) */
 export const SHARED_UI: readonly string[] = [];
 

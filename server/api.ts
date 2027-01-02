@@ -12,6 +12,7 @@
  *   GET     /api/calendar/exams  appointments ahead that look like exams (exam plan)
  *   POST    /api/calendar/tick   tick the chosen review habit in MyCalendar
  *   GET     /api/calendar/uni    ticks the uni tasks whose linked files were reviewed, then MyCalendar's uni tasks
+ *   (the study tasks for MyCalendar's Today page are exchanged every 5 s, `syncStudy`)
  *   (PUT /api/data and the minute timer also write finished focus rounds to MyCalendar, server/calendar.ts)
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
  *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
@@ -42,7 +43,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { askClaude, claudeStatus, saveKey } from './claude';
 import { claudeRoute } from '../src/lib/claudeRoutes';
-import { calendarCourses, calendarExams, calendarToday, linkOn, syncFocus, syncUniTasks, tickHabit } from './calendar';
+import { calendarCourses, calendarExams, calendarToday, linkOn, syncFocus, syncStudy, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, dataFor, dataTrouble, DataTrouble, filePath, peekData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
 import { emptyDataset } from '../src/types';
 import { resolve } from 'node:path';
@@ -63,6 +64,15 @@ setInterval(() => {
     /* next time */
   }
 }, 60_000).unref?.();
+
+// the plans' tasks on MyCalendar's Today page, and what is ticked there
+setInterval(() => {
+  try {
+    syncStudy();
+  } catch {
+    /* next time */
+  }
+}, 5_000).unref?.();
 
 type Next = () => void;
 

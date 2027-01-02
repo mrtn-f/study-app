@@ -330,3 +330,14 @@ button.pg-num:hover span, .pg-goal:hover span:first-child { text-decoration: und
 @container xp (max-width: 860px) { .pz-low { grid-template-columns: minmax(0, 1fr); } }
 @container xp (max-width: 620px) { .pz-stop b { font-size: 12px; } .pz-stop i { width: 38px; height: 38px; font-size: 15px; } .pz-stop { transform: translate(-50%, -19px); } }
 @media (prefers-reduced-motion: reduce) { .pz-stop i { transition: none; } }
+
+/* what a day left open (components/LeftOver.tsx) */
+.pj-left { margin: 0 0 14px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 14.5px; line-height: 1.45; color: var(--card-ink); }
+.pj-left button { min-height: 32px; font-size: 14.5px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.lo-list { max-height: 34vh; margin-top: 18px; overflow-y: auto; }
+.lo-list section + section { margin-top: 14px; }
+.lo-list h3 { margin: 0 0 2px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.lo-list ul { margin: 0; padding: 0; list-style: none; }
+.lo-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 0; font-size: 15.5px; }
+.lo-list li span { min-width: 0; overflow-wrap: anywhere; }
+.lo-list li small { flex: none; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }

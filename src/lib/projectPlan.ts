@@ -13,14 +13,15 @@
  * needed has no step. Rules (Project.rules) give steps a day they are due: "read the slides 2 days after the lecture".
  * The plan is the same from the day the project is made to the day every file is there: a needed card set, quiz or text has its step before
  * it exists, and the days are filled by fixed sizes (`LOAD`), not by how long a file turns out to be.
- * Nothing of it is stored: it is worked out from what is open now, so a missed day spreads over the rest. What was done
+ * Nothing of it is stored: it is worked out from what is open now, so a missed day spreads over the rest, unless the user put what it
+ * left open on top of a day (Project.onTop, lib/projectLeft.ts): those steps stand there first and the rest is planned without them. What was done
  * today still counts towards today, so the list doesn't refill while you work. Pure (tests/projectPlan.test.ts).
  */
 import type { CatchUpPlan, Dataset, DueRule, Exam, Item, PlanTrack, Project, ProjectNeed, ProjectSession, ProjectTask, QuizSet } from '../types';
 import { studyDay, studyDayStart, todayKey } from './ids';
 import { lectureOfDocs, setRead, textRole } from './lectures';
 import { needNames, typeOf } from './projectTypes';
-import { daysBetween, docsOf, needsOf, plusDays, projectOf, projectQuizzes, sessionStates, setSessionDone, unlinkedTasks, activeProjects, type SessionState } from './projects';
+import { daysBetween, docsOf, needsOf, plusDays, projectOf, projectQuizzes, sessionStates, setRuled, setSessionDone, setTaskDone, unlinkedTasks, activeProjects, type SessionState } from './projects';
 import { markReviewed, reviewDay, toReview } from './uniLinks';
 
 export interface Step {
@@ -219,7 +220,10 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPl
   const today = todayKey(new Date(studyDay(now)));
   const c = p.catchUp;
   const until = c ? (c.until < today ? today : c.until) : plusDays(today, HORIZON - 1);
-  const all = p.paused ? [] : inPlanOrder(stepsOf(d, p, now, until), c?.bars ? undefined : c?.order, today);
+  const every = p.paused ? [] : inPlanOrder(stepsOf(d, p, now, until), c?.bars ? undefined : c?.order, today);
+  // left over from a day before: on top of its day, and no part of what is shared out
+  const top = p.onTop && p.onTop.day >= today ? every.filter((x) => p.onTop!.steps.includes(x.key)) : [];
+  const all = top.length ? every.filter((x) => !top.includes(x)) : every;
   const open = all.filter((x) => x.done === undefined);
   // without a day to be done by the next days count, and exercises first is the user's choice: then nothing waits
   const free = !c || (!c.bars && c.order === 'rev');
@@ -233,7 +237,9 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPl
   const days = study.length ? study : keys;
   const plan = new Map<string, Step[]>(keys.map((k) => [k, []]));
   const did = all.filter((x) => x.done !== undefined);
-  plan.get(today)!.push(...did);
+  plan.get(today)!.push(...did, ...top.filter((x) => x.done !== undefined));
+  (plan.get(p.onTop?.day ?? '') ?? plan.get(today)!).push(...top.filter((x) => x.done === undefined));
+  const extra = (x: Step) => top.includes(x);
   const sum = (list: Step[]) => list.reduce((m, x) => m + x.minutes, 0);
   const load = (list: Step[]) => list.reduce((m, x) => m + x.load, 0);
   let left = [...open];
@@ -269,7 +275,7 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPl
       }
       // the big steps the day needs, then the rest in order up to the day's portion
       const ready = (x: Step) => left.includes(x) && (!x.from || x.from <= day) && !waits(x).length;
-      let big = here.filter(isBig).length;
+      let big = here.filter((x) => isBig(x) && !extra(x)).length;
       const share = bigShare(left, days.slice(i), big, waits);
       const at = here.length;
       for (const x of [...share.first, ...left]) {
@@ -295,8 +301,8 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPl
   return {
     project: p,
     days: keys.map((day) => ({ day, steps: plan.get(day)!, minutes: sum(plan.get(day)!.filter((x) => x.done === undefined)), rest: study.length > 0 && rest(day) })),
-    open: open.filter((x) => x.kind !== 'upload').length,
-    minutes: sum(open),
+    open: every.filter((x) => x.done === undefined && x.kind !== 'upload').length,
+    minutes: sum(every.filter((x) => x.done === undefined)),
     later: left.length,
     ...(missing ? { missing } : {}),
   };
@@ -489,6 +495,20 @@ export function finishFile(d: Dataset, itemId: string, now = Date.now()): Datase
   if (textRole(s.as, itemId)) return { ...out, items: out.items.map((i) => (i.id === itemId ? { ...i, readAt: now } : i)) };
   if (s.kind === 'exercise') return setSessionDone(out, p.id, s, true, now);
   return setRead(out, lectureOfDocs(out, docsOf(out, projectOf(out, p.id)!.sessions.find((x) => x.id === s.id)!), s.as), true, now);
+}
+
+/** the kinds of step the app can't see by itself, ticked by hand */
+export const byHand = (x: Step) => x.kind === 'read' || (x.kind === 'text' && !x.missing) || x.kind === 'exercise' || x.kind === 'task';
+/** done or open again, for what the user ticks */
+export function tickStep(d: Dataset, x: Step, on: boolean, now = Date.now()): Dataset {
+  const s = projectOf(d, x.projectId)?.sessions.find((y) => y.id === x.s.id);
+  if (!s) return d;
+  if (x.rule) return setRuled(d, x.projectId, s, x.rule, on, now);
+  if (x.textId) return { ...d, items: d.items.map((i) => (i.id === x.textId ? { ...i, readAt: on ? now : undefined } : i)) };
+  if (x.task) return setTaskDone(d, x.projectId, s, x.task.id, on, now);
+  const docs = docsOf(d, s);
+  if (x.kind === 'read' && docs.length) return setRead(d, lectureOfDocs(d, docs, s.as), on, now);
+  return setSessionDone(d, x.projectId, s, on, now);
 }
 
 /* ------------------------------------------------------------------ the term as a picture (Home) */
