@@ -100,7 +100,7 @@ Home has no Import button (drop files anywhere, or the Library's Import).
 - iPad / iPhone: the menu bar / dock is hidden while arranging; with the iPad's bar at the top Customize stands in the free corner, because the bar lies over the header.
 **Design B · Bold** (`settings.design = 'bold'`, Dec 2026, replaced B · Launcher; layout in `src/styles/bold.css`, comes with Espresso):
 one bar on the left holds menu and tree (`components/BoldShell.tsx`; the trees are design C's), the page goes edge to edge. The bar collapses to 76 px
-by itself (icons, due badges, folders as three letters: `shortName`) and opens over the page while pointed at or focused; the switch "Auto collapse" at its
+by itself (icons, due badges, the top folders as three letters, `shortName`, drawn on the tree's own rows so each stands at the height of its entry in the open bar) and opens over the page while pointed at or focused; the switch "Auto collapse" at its
 bottom keeps it open instead (`ui['bold.collapse']`). The tree reaches the bar's edge, so its scroll bar runs along it. No file icons or kinds in its tree, file names stand further in than their folder (`--d` = depth).
 Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK; on Home NOTE for one from the Notes space) are printed in Archivo Black; the explorer is titled "Explorer" and shows only names.
 Options (Settings → Design, ⌘K, off by default): **Colour accents** (`ui['bold.accents']`, `html[data-accents]`: folder / collection dots and stacks, tinted kind words)
@@ -145,6 +145,11 @@ logo file needs an entry there too.
 A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
 note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
 
+
+**Tooltips** (`components/Tooltips.tsx`, mounted once in App.tsx; `lib/tooltip.ts`): every `title` shows as the app's own
+rounded box in the theme's colours after 0.5 s of mouse rest, below the element (above if there is no room), inside the
+window, keys (⌘⌥M) set lighter. The title is put aside while the pointer is on the element, so the system's box never
+comes. Gone on click, scroll, key press, leaving, or when the element goes; never for a finger. Write `title` as before.
 
 ## Search + actions (⌘K)
 
@@ -504,7 +509,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   prefs in `lib/homePrefs.ts`) as cards, list or first pages (`ui['lib.recentView']`), in one row sideways or two rows down (`ui['lib.recentRows']`);
   the explorer fills the rest of the page and scrolls inside its dashed outline.
 - **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
-  shared with the connector's `library_organize`): one bar: breadcrumb (drop target), search in the middle, sort, view
+  shared with the connector's `library_organize`): one bar: breadcrumb (drop target; in a narrow row the upper folders go behind a "…" menu, `foldCrumbs` in lib/explorer.ts), search in the middle, sort, view
   and one + (page, notebook, folder, import) at the right; list / icons / previews (`ui['fx.view']`, `fx.sort`; `FileShapes.tsx`, `styles/shapes.css`: folders in
   their colour, sheets with the file's kind; in the previews first pages in their own shape and folders with up to three pages sticking out). One click
   opens a folder (⌘-click / right-click selects it), a double-click a file. The last folder is kept

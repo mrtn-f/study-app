@@ -822,6 +822,11 @@ body.resizing * {
 .wm-tab.ins-after::after {
   right: -2.5px;
 }
+/* only the title gives way in a narrow tab: a long one squeezed the file's icon to half its size */
+.wm-tab > svg,
+.wm-tab-x {
+  flex: none;
+}
 .wm-tab-title {
   overflow: hidden;
   text-overflow: ellipsis;

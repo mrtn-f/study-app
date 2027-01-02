@@ -30,6 +30,22 @@ export function isInside(d: Dataset, id: string | null, ancestor: string): boole
   return false;
 }
 
+/**
+ * The explorer's path in a narrow row: how many folders from the top go behind "…" so that the rest can be read in
+ * full. `widths` = every crumb from the top with its arrow, `more` = the "…". The folder you are in always stays (and
+ * is cut off only if it alone is too wide).
+ */
+export function foldCrumbs(widths: number[], room: number, more: number): number {
+  let rest = widths.reduce((sum, w) => sum + w, 0);
+  if (rest <= room) return 0;
+  let n = 0;
+  while (n < widths.length - 1) {
+    rest -= widths[n++];
+    if (rest + more <= room) break;
+  }
+  return n;
+}
+
 /** the Library folders from the top down to `id` */
 export function trail(d: Dataset, id: string | null): Folder[] {
   const out: Folder[] = [];

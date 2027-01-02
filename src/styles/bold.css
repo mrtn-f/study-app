@@ -25,7 +25,8 @@
 .shell.bold .stage { box-shadow: none; }
 .bs { position: relative; z-index: 45; flex: none; width: 284px; min-height: 0; transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .bs.auto { width: 76px; }
-.bs-bar.os { position: absolute; inset: 0 auto 0 0; box-sizing: border-box; width: 284px; padding: 14px 12px 12px; overflow: hidden; transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.26s; background: var(--nav-bg); }
+/* clip, not hidden: a hidden box can still be scrolled (scrollIntoView in the tree), which left every icon shifted to the left */
+.bs-bar.os { position: absolute; inset: 0 auto 0 0; box-sizing: border-box; width: 284px; padding: 11px 12px 12px; overflow: clip; transition: width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.26s; background: var(--nav-bg); }
 .bs.auto .bs-bar { width: 76px; }
 .bs.auto.open .bs-bar { width: 284px; box-shadow: 30px 0 60px -10px rgb(0 0 0 / 0.55); }
 .bs-row { position: relative; flex: none; display: flex; align-items: center; width: 100%; height: 42px; border-radius: 12px; overflow: hidden; text-align: left; color: var(--nav-ink); white-space: nowrap; }
@@ -36,18 +37,21 @@
 .bs:not(.open) :is(.bs-t, .bs-auto .switch) { opacity: 0; }
 .bs:not(.open) .bs-n { position: absolute; right: 2px; top: 5px; min-width: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--badge-bg); color: var(--badge-ink); font-size: 10.5px; line-height: 16px; text-align: center; opacity: 1; }
 .bs:not(.open) .bs-page.on .bs-n { box-shadow: 0 0 0 1.5px var(--badge-ink); }
-.bs-search { background: var(--btn-bg); margin-bottom: 12px; }
+/* in line with the tab row of the Library beside it: where a tab starts and ends (52 px row, 30 px tab) */
+.bs-search { height: 30px; border-radius: 9px; background: var(--btn-bg); margin-bottom: 12px; }
 .bs-pages { flex: none; display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .bs-page { height: 46px; }
 .bs-page .bs-t { font-family: var(--fat); font-size: 18px; font-weight: 400; letter-spacing: -0.02em; }
 .bs-page.on, .bs-page.on:hover { background: var(--badge-bg); color: var(--badge-ink); }
 .bs-mid { position: relative; flex: 1; min-height: 0; margin: 8px 0; }
-.bs-short { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; transition: opacity 0.16s; }
-.bs-short span { flex: none; height: 38px; width: 52px; display: grid; place-items: center; font-family: var(--fat); font-size: 13.5px; }
-.bs.open .bs-short { opacity: 0; }
 /* reaches the bar's edge, so its scroll bar runs along it; the rows keep the width of the menu above */
-.bs-tree { position: absolute; inset: 0; width: 271px; display: flex; flex-direction: column; opacity: 0; transition: opacity 0.16s; }
-.bs.open .bs-tree { opacity: 1; }
+.bs-tree { position: absolute; inset: 0; width: 271px; display: flex; flex-direction: column; }
+.bs.open .bs-tree { animation: bs-tree-in 0.16s; }
+@keyframes bs-tree-in { from { opacity: 0; } }
+/* slim: of the tree only the top folders' three letters, each in its own row, so nothing moves when the bar opens */
+.bs:not(.open) .bs-tree * { visibility: hidden; }
+.bs:not(.open) .bs-tree [data-short] { position: relative; }
+.bs:not(.open) .bs-tree [data-short]::after { content: attr(data-short); position: absolute; left: 0; top: 0; bottom: 0; width: 52px; display: grid; place-items: center; visibility: visible; font-family: var(--fat); font-size: 13.5px; font-weight: 400; color: var(--nav-ink); }
 .bs-low { height: 38px; }
 .bs-low.on, .bs-low.on:hover { background: var(--btn-hover); color: var(--text); }
 .bs-low:has(+ .bs-auto) { margin-bottom: 6px; }
@@ -168,6 +172,6 @@
   .shell.bold :is(.lib-home, .pages-home, .page-head, .page-body) { padding-left: 22px; padding-right: 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bs, .bs-bar, .bs-t, .bs-tree, .bs-short { transition: none !important; }
+  .bs, .bs-bar, .bs-t, .bs-tree { transition: none !important; animation: none !important; }
   :root[data-metal='on'] .shell.bold *, :root[data-metal='on'] .shell.bold *::after { animation: none !important; }
 }

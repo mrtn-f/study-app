@@ -94,6 +94,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Shortcuts, favourites ⌘1–⌘0 | `src/lib/shortcuts.ts` |
 | Themes / designs | `lib/themes.ts` (`THEMES`, `applyTheme`, `settingsFrom`), `lib/palette.ts`, `styles/themes.css`, `styles/designs.css` |
 | Logos / app icon | `lib/logos.ts`, `lib/tintedLogos.ts`, `components/AppLogo.tsx`, `src/assets/logos/`, `build/app-icons/` |
+| Tooltips (one for the whole app, made from `title`) | `components/Tooltips.tsx`, `lib/tooltip.ts` (pure: place, keys) |
 | Toasts, confirm, icons | `components/Toast.tsx`, `Confirm.tsx` (`confirmDialog`), `notes/Confirm.tsx` (`confirmNote`), `Icon.tsx` |
 | Styles | `styles/fonts.css` (fonts from npm, no internet needed), `styles/base.css` (page headings), `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css`, `piles.css`, `wheel.css` |
 
