@@ -28,6 +28,7 @@ import {
   pickedDeckIds,
   PICK_KEY,
   pileRuns,
+  foldRuns,
   removeGroup,
   setActive,
   wouldLoop,
@@ -145,6 +146,8 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     );
   }, [data]);
   const auto = cardsAuto(ui);
+  /** Inactive as the section shows it: whole folders as one tile, unless searching or the Smart filter is off */
+  const shelved = useMemo(() => (auto && !q ? foldRuns(data, inactive, openId) : inactive), [data, inactive, openId, q, auto]);
   const wheelFolders = useMemo(() => folderTree(data, auto).folders, [data, auto]);
   const folded = ui[CARDS_FOLDED] === '1' && !q;
   /** the sets that are due now in any superset (so nothing moves when one is opened), the fullest first */
@@ -339,6 +342,23 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
         </div>
       );
       const g = r.group;
+      if (r.folded && g)
+        return [
+          cell(
+            g.id,
+            <FolderItem
+              view={view}
+              group={g}
+              path={r.path.join(' › ')}
+              sets={r.decks.length}
+              cards={r.decks.reduce((n, k) => n + tops.get(k.id)!.total, 0)}
+              picking={picking}
+              picked={r.decks.every((k) => pickedSet.has(k.id))}
+              onClick={() => (picking ? togglePick(groupIds(g)) : open(g.id))}
+              onMenu={(e) => show(atPointer(e), groupItems(g))}
+            />,
+          ),
+        ];
       if (!r.decks.length && g)
         return [
           cell(
@@ -425,7 +445,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   const firstHit = [...active, ...inactive].find((r) => r.decks.length)?.decks[0];
   /** Active and, below it, Inactive; each takes sets dropped on it, which switches them */
   const section = (off: boolean) => {
-    const runs = off ? inactive : active;
+    const runs = off ? shelved : active;
     const n = runs.reduce((sum, r) => sum + r.decks.length, 0);
     const shut = off && folded;
     return (
@@ -689,6 +709,57 @@ function GroupName({ group, onDone }: { group: DeckGroup; onDone: () => void }) 
 /* ------------------------------------------------------------------ a set */
 
 /** a set as a pile of its cards (more cards = a thicker pile) or as a row */
+/** a whole inactive folder in the Inactive section: a click opens it, a drag moves all of it */
+function FolderItem({ view, group, path, sets, cards, picking, picked, onClick, onMenu }: { view: CardsView; group: DeckGroup; path: string; sets: number; cards: number; picking: boolean; picked: boolean; onClick: () => void; onMenu: (e: MouseEvent) => void }) {
+  const row = view === 'list';
+  const box = (picking || picked) && <span className={`pick-box ${picked ? 'on' : ''}`}>{picked ? '✓' : ''}</span>;
+  const dot = <span className="pl-dot" style={{ background: group.color }} />;
+  const inside = `${sets} sets`;
+  return (
+    <div
+      className={`${row ? 'set-line' : 'pile'} folder off ${picked ? 'picked' : ''}`}
+      data-group={group.id}
+      style={{ ['--deck' as string]: group.color, viewTransitionName: `fcg-${group.id}` } as CSSProperties}
+      draggable={!picking}
+      onDragStart={(e) => startDrag(e, { kind: 'group', id: group.id })}
+      onContextMenu={onMenu}
+    >
+      <button className={row ? 'sr-open' : 'pile-open'} onClick={onClick} aria-pressed={picking ? picked : undefined} title={path}>
+        {row ? (
+          <>
+            {box}
+            <span className="sr-total" aria-hidden>
+              <Icon name="folder" size={15} />
+            </span>
+            {dot}
+            <b>{group.title}</b>
+            <span className="sr-folder">{inside}</span>
+            <span className="sr-cards">{cards} cards</span>
+          </>
+        ) : (
+          <>
+            <span className="pile-cards" aria-hidden>
+              <span className="pile-edge" style={{ ['--k' as string]: 2 } as CSSProperties} />
+              <span className="pile-edge" style={{ ['--k' as string]: 1 } as CSSProperties} />
+              <span className="pile-top">
+                <Icon name="folder" size={30} />
+              </span>
+              {box}
+            </span>
+            <b>
+              {dot}
+              <span>{group.title}</span>
+            </b>
+            <span className="pile-sum">
+              {inside} · {cards} cards
+            </span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
+
 function SetItem({
   view,
   deck,

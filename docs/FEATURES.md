@@ -851,6 +851,9 @@ words added and removed since. **Restore this version** keeps the present text a
   ⌘K); in a narrow window, on Stats and on phones the button opens it above. While searching it steps aside.
 - The wheel shows supersets and sets (`folderTree` in lib/supersets.ts, tested); inactive ones are greyed out (a superset
   when all its sets are). Design C's sidebar tree does the same and always holds every superset.
+- In the **Inactive** section the Smart filter also groups whole folders (`foldRuns`, tested): a superset whose sets are all
+  inactive is one folder tile, the deepest one holding all of them; a click opens it (its subfolders are tiles again), dragging
+  it above the line activates all of it. A folder with one set, a mixed superset's own sets and search results stay piles.
 - **Smart filter** (`ui['cards.autoFolders']`, on; pill beside the wheel's button while the wheel is there, or ⌘K). Off: every
   superset from the top level down. On: a superset that mixes active and inactive sets and has supersets inside is skipped and
   what is in it moves up, so the wheel starts at the highest superset that is wholly one or the other.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Deck } from '../src/types';
-import { ensureGroupPath, cardHits, folderTree, type FolderNode, groupAllInactive, pileRuns, setActive } from '../src/lib/supersets';
+import { ensureGroupPath, cardHits, folderTree, type FolderNode, groupAllInactive, foldRuns, pileRuns, setActive } from '../src/lib/supersets';
 
 const deck = (id: string, groupId: string | null, inactive = false): Deck => ({ id, title: id, folderId: null, color: '#000', createdAt: 0, updatedAt: 0, groupId, inactive });
 
@@ -80,3 +80,20 @@ describe('the folder wheel', () => {
     expect(folderTree(setActive(d, ['old', 'a1'], true), true).folders.map((n) => n.group.title)).toEqual(['Languages', 'Uni']);
   });
 });
+
+describe('inactive folders', () => {
+  const say = (d: Dataset, openId = '') => foldRuns(d, pileRuns(d, openId, true), openId).map((r) => `${r.folded ? '[' : ''}${r.group?.title ?? ''}${r.folded ? ']' : ''}:${r.decks.map((k) => k.id).join('+')}`);
+  it('a whole inactive superset is one folder, the deepest that holds everything', () => {
+    const { d } = sample();
+    const off = setActive(d, ['a1', 'old', 'l2', 'l10', 's3'], false);
+    expect(say(off)).toEqual(['[Uni]:a1+s3+l2+l10+old']);
+    // opened, its folders are tiles again; one with a single set stays a pile
+    const uni = off.deckGroups.find((g) => g.title === 'Uni')!.id;
+    expect(say(off, uni)).toEqual(['Analysis:a1', '[Semester 3]:s3+l2+l10+old']);
+  });
+  it('a mixed superset keeps its inactive sets as piles', () => {
+    const { d } = sample();
+    expect(say(d)).toEqual(pileRuns(d, '', true).map((r) => `${r.group?.title ?? ''}:${r.decks.map((k) => k.id).join('+')}`));
+  });
+});
+

@@ -150,7 +150,8 @@ export function groupAllInactive(d: Dataset, groupId: string): boolean {
  */
 
 /** the sets lying directly in one superset; `path` = its way down from what is open ([] = the open one itself, or none) */
-export type PileRun = { group: DeckGroup | null; path: string[]; decks: Deck[] };
+/** `folded`: the run stands for a whole folder, shown as one tile (`foldRuns`) */
+export type PileRun = { group: DeckGroup | null; path: string[]; decks: Deck[]; folded?: boolean };
 
 /** the sets with a card that says `q` (either side), and the first such card's question */
 export function cardHits(d: Dataset, q: string): Map<string, string> {
@@ -195,6 +196,39 @@ export function pileRuns(d: Dataset, openId: string, inactive: boolean, q = '', 
   const loose = setsOf(null, !needle);
   if (loose.length) runs.push({ group: null, path: [], decks: loose });
   return runs;
+}
+
+/**
+ * The Inactive section's smart grouping: the runs of a superset whose sets are all inactive become one folder, the deepest
+ * one that still holds everything (a superset that only wraps one other is passed over). The open superset itself stays
+ * laid out, and so does a folder with a single set.
+ */
+export function foldRuns(d: Dataset, runs: PileRun[], openId: string): PileRun[] {
+  const holding = (id: string) => d.deckGroups.filter((g) => g.parentId === id && decksInGroup(d, g.id).length);
+  const folderOf = (g: DeckGroup) => {
+    const path = groupPath(d, g.id);
+    const below = path.slice(path.findIndex((p) => p.id === openId) + 1);
+    let top = below.find((p) => groupAllInactive(d, p.id));
+    while (top && !d.decks.some((k) => k.groupId === top!.id) && holding(top.id).length === 1) top = holding(top.id)[0];
+    return top && decksInGroup(d, top.id).length > 1 ? top : undefined;
+  };
+  const out: PileRun[] = [];
+  const folders = new Map<string, PileRun>();
+  for (const r of runs) {
+    const g = r.group && r.group.id !== openId ? folderOf(r.group) : undefined;
+    if (!g) {
+      out.push(r);
+      continue;
+    }
+    let f = folders.get(g.id);
+    if (!f) {
+      f = { group: g, path: groupPath(d, g.id).map((p) => p.title), decks: [], folded: true };
+      folders.set(g.id, f);
+      out.push(f);
+    }
+    f.decks.push(...r.decks);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ the folder wheel (components/CardWheel.tsx) */
