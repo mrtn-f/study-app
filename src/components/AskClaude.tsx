@@ -386,7 +386,8 @@ export function AskHost() {
     const before = live.current.turns;
     const my = ++run.current;
     setPhase({ k: 'wait', q: question });
-    setQ('');
+    // the first question stays in its locked field; a follow-up is shown above it
+    setQ(before.length ? '' : question);
     setMenu(false);
     try {
       // iPad / iPhone: the question waits for the Mac, its answer is saved where it was asked
@@ -396,6 +397,7 @@ export function AskHost() {
         const id = uid('wish');
         const saveAs = live.current.saved ?? uid(asComment ? 'cm' : 'ak');
         update((d) => addWish(d, { id, at: Date.now(), ask: { target: o.target, question, saveAs, ...(withExtra ? { withDocs: true } : {}), quote: o.quote, page: o.page, cm: o.cm, picture: o.image?.name } }));
+        setQ('');
         return setPhase({ k: 'queued', q: question, id, saveAs });
       }
       const image = o.image ? { ...(await pictureData(o.image.src)), name: o.image.name ?? '' } : undefined;
@@ -404,6 +406,7 @@ export function AskHost() {
       const all = [...before, { q: question, a: r.answer }];
       setTurns(all);
       setTyped(all.length - 1);
+      setQ('');
       setPhase({ k: 'done' });
       // already saved: the follow-up is stored with it right away
       const { saved: id, short: isShort } = live.current;
@@ -528,6 +531,7 @@ export function AskHost() {
         <textarea
           ref={taRef}
           value={q}
+          readOnly={busy}
           rows={Math.min(5, Math.max(1, q.split('\n').length))}
           placeholder={follow ? 'Ask a follow-up…' : ctx.about === 'document' ? 'Ask anything about this document…' : ctx.about === 'image' ? 'Ask anything about this picture…' : 'Ask a question…'}
           onChange={(e) => setQ(e.target.value)}

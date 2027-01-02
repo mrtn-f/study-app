@@ -130,6 +130,7 @@ export function LibraryAskHost() {
         ref={input}
         autoFocus
         value={q}
+        readOnly={busy}
         rows={Math.min(4, Math.max(1, q.split('\n').length))}
         placeholder={follow ? 'Ask a follow-up…' : 'What do you want to know?'}
         aria-label="Your question"
