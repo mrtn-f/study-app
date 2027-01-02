@@ -80,7 +80,19 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
   const [choice, setChoice] = useState(ui['backup.dir'] || '');
   const [custom, setCustom] = useState('');
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // while it runs: ask how far it is (without an answer, e.g. on the iPad, the bar just moves)
+  useEffect(() => {
+    if (!busy) return setProgress(null);
+    const t = window.setInterval(() => {
+      api<{ done: number; total: number }>('/api/backup/progress')
+        .then((p) => p.total > 0 && setProgress(p))
+        .catch(() => undefined);
+    }, 200);
+    return () => window.clearInterval(t);
+  }, [busy]);
+  const percent = progress ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : null;
   const [err, setErr] = useState('');
   useEffect(() => {
     api<NonNullable<typeof info>>('/api/backup')
@@ -170,9 +182,15 @@ function BackupDialog({ onClose }: { onClose: () => void }) {
               {info && !info.volumes.length && <p className="muted small">Connect an external drive and it shows up here.</p>}
             </div>
             {err && <p className="err">{err}</p>}
+            {busy && (
+              <div className={`imp-progress bk-progress ${percent === null ? 'unknown' : ''}`} role="progressbar" aria-label="Backing up" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
+                <span style={percent === null ? undefined : { width: `${percent}%` }} />
+              </div>
+            )}
+            {busy && percent !== null && <p className="muted small">{percent} % copied</p>}
             <div className="modal-acts">
               <button className="btn ghost" onClick={onClose}>
-                Cancel
+                {busy ? 'Hide' : 'Cancel'}
               </button>
               <button className="btn primary" disabled={busy || !info || (!!isCustom && !dir)} onClick={() => void run()}>
                 {busy ? 'Backing up…' : 'Back up now'}
