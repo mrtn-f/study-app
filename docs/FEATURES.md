@@ -829,8 +829,11 @@ words added and removed since. **Restore this version** keeps the present text a
   doesn't catch neighbours (`aim`: slower switch while the pointer goes right), a full ring turns with the scroll wheel, arrows / ↵ / Esc work, fingers tap once to fan and again to
   show. Dragged sets and supersets open the rings and drop on any folder. Right-click = the usual menus; in Select a click picks. The button beside the name hides it (`ui['cards.wheel']`,
   ⌘K); in a narrow window, on Stats and on phones the button opens it above. While searching it steps aside.
-- The wheel holds every superset and set (`folderTree` in lib/supersets.ts, tested); inactive ones are greyed out (a superset
-  when all its sets are). Design C's sidebar tree does the same.
+- The wheel shows supersets and sets (`folderTree` in lib/supersets.ts, tested); inactive ones are greyed out (a superset
+  when all its sets are). Design C's sidebar tree does the same and always holds every superset.
+- **Smart filter** (`ui['cards.autoFolders']`, on; pill beside the wheel's button while the wheel is there, or ⌘K). Off: every
+  superset from the top level down. On: a superset that mixes active and inactive sets and has supersets inside is skipped and
+  what is in it moves up, so the wheel starts at the highest superset that is wholly one or the other.
 - **Getting around:** the bar names the open superset (full path in its tooltip), the arrow before it goes one up. `ui['cards.group']` narrows page, Review and Stats. "Find a set or a card" (`/`)
   matches set and superset names and, from two letters on, the text of the cards (`cardHits`; the pile then shows the card found), in both sections; ↵ opens the first. ⋯ beside the open
   superset: name and colour, options, remove. White + = a set or a superset; "+ New" also imports and asks Claude.

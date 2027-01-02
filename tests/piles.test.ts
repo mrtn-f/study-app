@@ -70,4 +70,13 @@ describe('the folder wheel', () => {
     expect(t.loose.map((k) => k.id)).toEqual(['loose', 'lost']);
     expect(folderTree(setActive(d, ['a1'], true)).folders.map(say)[1]).toContain('Uni(Semester 2(Analysis(a1)) ');
   });
+  it('with the Smart filter skips mixed supersets and starts at the highest whole one', () => {
+    const { d } = sample();
+    // Uni and Semester 3 are mixed and hold supersets; Algorithms is mixed too but has none inside, so it stays
+    const t = folderTree(d, true);
+    expect(t.folders.map(say)).toEqual(['Algorithms(l2 l10 ~old)', 'Languages()', '~Semester 2(~Analysis(~a1))']);
+    expect(t.loose.map((k) => k.id)).toEqual(['loose', 'lost', 's3']);
+    // all of one kind again: Uni is back as a whole
+    expect(folderTree(setActive(d, ['old', 'a1'], true), true).folders.map((n) => n.group.title)).toEqual(['Languages', 'Uni']);
+  });
 });

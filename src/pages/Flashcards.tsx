@@ -45,7 +45,7 @@ import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { confirmDialog } from '../components/Confirm';
 import { MainButton } from '../components/Liquid';
-import { CARDS_FOLDED, CARDS_VIEW, CARDS_WHEEL, cardsView, cardsWheel, type CardsView } from '../lib/homePrefs';
+import { CARDS_AUTO, CARDS_FOLDED, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, type CardsView } from '../lib/homePrefs';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { openCardExport } from '../components/CardExport';
 import { openStudyOptions } from '../components/StudyOptions';
@@ -143,7 +143,8 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       }),
     );
   }, [data]);
-  const wheelFolders = useMemo(() => folderTree(data).folders, [data]);
+  const auto = cardsAuto(ui);
+  const wheelFolders = useMemo(() => folderTree(data, auto).folders, [data, auto]);
   const folded = ui[CARDS_FOLDED] === '1' && !q;
   /** the sets that are due now in any superset (so nothing moves when one is opened), the fullest first */
   const dueSets = data.decks
@@ -452,6 +453,8 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       data={data}
       openId={openId}
       wheel={wheelFolders.length > 0 && !(wide && q) ? wheelOn : undefined}
+      smart={auto}
+      onSmart={() => setUi(CARDS_AUTO, auto ? '0' : '1')}
       onWheel={() => (wide ? setUi(CARDS_WHEEL, wheelOn ? '0' : '1') : setPopped(!popped))}
       onOpen={open}
       onMenu={(e, g) => show(atPointer(e), groupItems(g))}
@@ -620,7 +623,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
 /* ------------------------------------------------------------------ folders */
 
 /** what is shown: all sets or the open superset (its arrow goes one up); the button shows or hides the wheel */
-function FolderBar({ data, openId, wheel, onWheel, onOpen, onMenu, onMore, drop, dropOn, children }: { data: Dataset; openId: string; wheel?: boolean; onWheel: () => void; onMore?: (e: MouseEvent) => void; onOpen: (id: string) => void; onMenu: (e: MouseEvent, g: DeckGroup) => void; drop: DropProps; dropOn: string | null; children: ReactNode }) {
+function FolderBar({ data, openId, wheel, onWheel, smart, onSmart, onOpen, onMenu, onMore, drop, dropOn, children }: { data: Dataset; openId: string; wheel?: boolean; onWheel: () => void; smart: boolean; onSmart: () => void; onMore?: (e: MouseEvent) => void; onOpen: (id: string) => void; onMenu: (e: MouseEvent, g: DeckGroup) => void; drop: DropProps; dropOn: string | null; children: ReactNode }) {
   const path = groupPath(data, openId || null);
   const last = path[path.length - 1];
   const above = path[path.length - 2];
@@ -643,6 +646,12 @@ function FolderBar({ data, openId, wheel, onWheel, onOpen, onMenu, onMore, drop,
         {wheel !== undefined && (
           <button className={`pl-chip tree ${wheel ? 'on' : ''}`} onClick={onWheel} aria-pressed={wheel} aria-label="Folder wheel" title={wheel ? 'Hide the folder wheel' : 'Show the folder wheel'}>
             <Icon name="layers" size={16} />
+          </button>
+        )}
+        {wheel && (
+          <button className={`pl-smart ${smart ? 'on' : ''}`} role="switch" aria-checked={smart} onClick={onSmart} title={smart ? 'On: folders are grouped, the wheel starts where the sets are' : 'Off: every folder is shown, from the top level down'}>
+            Smart filter
+            <span className={`switch ${smart ? 'on' : ''}`} aria-hidden="true" />
           </button>
         )}
       </div>
