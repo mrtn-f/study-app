@@ -13,6 +13,7 @@ import { uid } from './ids';
 import { uploadFile, fileUrl } from './api';
 import { DEMO } from '../demo';
 import { setImageResolver } from './markdown';
+import { galleriesAs, galleryName, galleryWords } from './gallery';
 import { stripLineGens } from './lineGen';
 import { embedsAsLinks } from './embed';
 import { stripDiagrams } from './mermaidMd';
@@ -50,7 +51,7 @@ export function renameNote(i: Pick<Item, 'title' | 'content' | 'autoTitle'>, tit
 
 /** the first line of text names a note that has no title of its own; a to-do there becomes "todo: …" */
 export function titleFrom(md: string): string {
-  const line = stripDiagrams(stripLineGens(md)).split('\n').find((l) => !blankLine(l) && !/^!\[/.test(l.trim()));
+  const line = galleriesAs(stripDiagrams(stripLineGens(md)), galleryName).split('\n').find((l) => !blankLine(l) && !/^!\[/.test(l.trim()));
   if (!line) return UNTITLED;
   const todo = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s*(.*)$/.exec(line);
   const text = hideEscapes(mathToText(todo ? todo[1] : line))
@@ -61,9 +62,9 @@ export function titleFrom(md: string): string {
   return (todo ? `todo: ${t}`.trim() : t).slice(0, 60) || UNTITLED;
 }
 
-/** titles taken from the text by an older version still show a formula's code ("Why is \\det(A - …"): taken again */
+/** titles taken from the text by an older version still show code (a formula's "Why is \\det(A - …", "::: gallery m"): taken again */
 export const freshTitle = (i: Item): Item => {
-  if (!i.autoTitle || !i.title.includes('\\') || !i.content) return i;
+  if (!i.autoTitle || !(i.title.includes('\\') || i.title.startsWith(':::')) || !i.content) return i;
   const title = titleFrom(i.content);
   return title === i.title ? i : { ...i, title };
 };
@@ -81,7 +82,7 @@ export function splitPastedTitle(text: string): { first: string; rest: string } 
 /** text of a note for previews: no title line, no Markdown marks */
 export function snippet(md = '', title = '', len = 160, auto = false): string {
   return showEscapes(
-    hideEscapes(mathToText(embedsAsLinks(stripDiagrams(stripLineGens(splitTitleLine(md, title, auto).body)))))
+    hideEscapes(mathToText(embedsAsLinks(galleriesAs(stripDiagrams(stripLineGens(splitTitleLine(md, title, auto).body)), galleryWords))))
       .replace(/\[\[[^\]|\n]*\|([^\]\n]+)\]\]/g, '$1')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
       .replace(/&nbsp;/g, ' ')

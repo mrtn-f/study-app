@@ -7,12 +7,16 @@
  * The string in your hand (`hold` / `aim` / `drop`): while a link is being made its line hangs from the start to the
  * cursor like a cord, pulls towards a card or passage under it, and either lands (the new link then swings out) or
  * springs back. It is drawn outside React, frame by frame. A removed link is cut in the middle.
+ *
+ * A link that would cross a card takes the shortest way around it (lib/linkRoute.ts), worked out in the workspace's own
+ * measure so scrolling and zooming don't change it. When its way changes it glides over from the old one (`shapes`).
  */
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { Excerpt, LinkEnd, WsLink } from '../../types';
 import { spotBox } from '../../lib/pdfDom';
 import { LINK_COLORS } from '../../lib/pdfWorkspace';
 import { calm } from '../../lib/motion';
+import { along, flow, flowPath, onCurve, over, polyline, ports, route, spread, type Port, type Pt, type RBox, type Route, type Seg } from '../../lib/linkRoute';
 import { Icon } from '../Icon';
 
 export interface LineApi {
@@ -71,7 +75,18 @@ interface Line {
   label?: string;
   /** the card at one end is being dragged and this line stays with the faded card at its old place */
   ghost?: boolean;
+  /** both ends are in the workspace: the line stays in it */
+  ws?: boolean;
 }
+/** how a line was drawn last, and how far that still is from where it belongs now */
+interface Shape {
+  key: string;
+  pts: Pt[];
+  gap: Pt[] | null;
+  t0: number;
+}
+const GLIDE = 240;
+const SAMPLES = 40;
 
 const PAD = 7;
 
@@ -114,6 +129,11 @@ export function LinkLayer({
   const swing = useRef(new Map<string, number>());
   const clock = useRef(0);
   const again = useRef<() => void>(() => undefined);
+  const shapes = useRef(new Map<string, Shape>());
+  /** ways already worked out, good as long as the cards lie where they lay */
+  const ways = useRef({ cards: '', known: new Map<string, (Route & { segs: Seg[] }) | null>() });
+  const clip = useRef<SVGRectElement>(null);
+  const clipId = `lnk${useId().replace(/\W/g, '')}`;
 
   const geometry = useCallback(() => {
     const host = root.current;
@@ -172,7 +192,7 @@ export function LinkLayer({
       y = Math.max(p.top + PAD, Math.min(p.bottom - PAD, y));
       return { x: x - o.left, y: y - o.top, nx, ny, off };
     };
-    const curve = (a: End, b: End, t0?: number): { d: string; mid: [number, number] } => {
+    const curve = (a: End, b: End, t0?: number): { d: string; mid: [number, number]; pts: Pt[] } => {
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       const k = Math.max(18, Math.min(140, dist * 0.42));
       const c1 = [a.x + a.nx * k, a.y + a.ny * k], c2 = [b.x + b.nx * k, b.y + b.ny * k];
@@ -185,18 +205,73 @@ export function LinkLayer({
       const f = (n: number) => n.toFixed(1);
       return {
         d: `M${f(a.x)} ${f(a.y)}C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(b.x)} ${f(b.y)}`,
+        pts: onCurve([a.x, a.y], [c1[0], c1[1]], [c2[0], c2[1]], [b.x, b.y], SAMPLES),
         mid: [(a.x + 3 * c1[0] + 3 * c2[0] + b.x) / 8, (a.y + 3 * c1[1] + 3 * c2[1] + b.y) / 8],
       };
     };
-    return { o, wr, boxOf, attach, curve, solo: solo?.dataset.solo };
+    /** what a link shouldn't cross: cards, folded groups, and open groups that hold neither end. In the workspace's own measure */
+    const canvas = ws?.querySelector<HTMLElement>('.ws-canvas');
+    const cards = () => {
+      if (!ws || !canvas) return null;
+      const c = canvas.getBoundingClientRect();
+      const zoom = c.width / (canvas.offsetWidth || 1) || 1;
+      const boxes = [...canvas.querySelectorAll<HTMLElement>('[data-x], [data-g]')].map((el): RBox => {
+        const r = el.getBoundingClientRect();
+        return { id: el.dataset.x ?? el.dataset.g!, l: (r.left - c.left) / zoom, t: (r.top - c.top) / zoom, r: (r.right - c.left) / zoom, b: (r.bottom - c.top) / zoom };
+      });
+      return { boxes, zoom, x: c.left - o.left, y: c.top - o.top };
+    };
+    return { o, wr, boxOf, attach, curve, cards, solo: solo?.dataset.solo };
   }, [root]);
 
   const compute = useCallback(() => {
     const geo = geometry();
     if (!geo) return;
-    const { boxOf, attach, curve, solo } = geo;
+    const { o, wr, boxOf, attach, curve, cards, solo } = geo;
     const { links, threads, docId, homeId } = st.current;
     const out: Line[] = [];
+    const inWs = cards();
+    if (inWs) {
+      const now = inWs.boxes.map((b) => `${b.id}${Math.round(b.l)},${Math.round(b.t)},${Math.round(b.r)},${Math.round(b.b)}`).join(';');
+      if (ways.current.cards !== now || ways.current.known.size > 400) ways.current = { cards: now, known: new Map() };
+    }
+    if (clip.current && wr) for (const [k, v] of Object.entries({ x: wr.left - o.left, y: wr.top - o.top, width: wr.width, height: wr.height })) clip.current.setAttribute(k, String(Math.round(v)));
+    /** the way around the cards between two ends, null when the direct line is free or there is none */
+    const around = (id: string, A: Box, B: Box, a: End, b: End, direct: Pt[]): { a: End; b: End; segs: Seg[]; key: string } | null => {
+      if (!inWs || (A.side === 'pdf' && B.side === 'pdf')) return null;
+      const { zoom: z, x: ox, y: oy } = inWs;
+      const own = ([x, y]: Pt): Pt => [(x - ox) / z, (y - oy) / z];
+      const box = (q: Box): RBox => ({ id: '', l: (q.l - o.left - ox) / z, t: (q.t - o.top - oy) / z, r: (q.r - o.left - ox) / z, b: (q.b - o.top - oy) / z });
+      const pa = own([a.x, a.y]), pb = own([b.x, b.y]);
+      const holds = (q: RBox, [x, y]: Pt) => x > q.l - 3 && x < q.r + 3 && y > q.t - 3 && y < q.b + 3;
+      const others = inWs.boxes.filter((q) => !holds(q, pa) && !holds(q, pb));
+      const was = shapes.current.get(id)?.key ?? '';
+      // once around, it only goes straight again when there is a little room
+      if (!over(direct.map(own), others, was ? 7 : 1)) return null;
+      const ends = (q: Box, e: End, p: Pt, to: Pt): { ports: Port[]; self: RBox[] } => {
+        if (q.side === 'pdf' || e.off) return { ports: [{ x: p[0], y: p[1], nx: e.nx, ny: e.ny }], self: [] };
+        const r = box(q);
+        return { ports: ports(r, to), self: [r] };
+      };
+      const ea = ends(A, a, pa, pb), eb = ends(B, b, pb, pa);
+      const k = [id, ...pa, ...pb].map((n) => (typeof n === 'number' ? Math.round(n) : n)).join();
+      let w = ways.current.known.get(k);
+      if (w === undefined) {
+        const self = [...ea.self, ...eb.self];
+        const r = route(ea.ports, eb.ports, [...others, ...self], was);
+        ways.current.known.set(k, (w = r && { ...r, segs: flow(r, others, self) }));
+      }
+      if (!w) return null;
+      const back = (x: number, y: number): Pt => [x * z + ox, y * z + oy];
+      const end = (q: Port, e: End): End => {
+        const [x, y] = back(q.x, q.y);
+        return { x, y, nx: q.nx, ny: q.ny, off: e.off };
+      };
+      const ra = end(w.a, a), rb = end(w.b, b);
+      return { a: ra, b: rb, segs: w.segs.map((s) => s.map(([x, y]) => back(x, y)) as Seg), key: w.key };
+    };
+    const drawn = new Set<string>();
+    let gliding = false;
     const line = (id: string, A: Box | null, B: Box | null, color: string, extra: Partial<Line> = {}) => {
       if (!A || !B) return;
       const same = A.side === B.side;
@@ -204,11 +279,38 @@ export function LinkLayer({
       const b = attach(B, (A.l + A.r) / 2, (A.t + A.b) / 2, same);
       // both ends out of sight: nothing to see
       if (a.off && b.off && (same || extra.thread)) return;
-      out.push({ id, color, a, b, ...curve(a, b, swing.current.get(id)), ...extra });
+      const c = curve(a, b, swing.current.get(id));
+      const w = around(id, A, B, a, b, c.pts);
+      const ws = same && A.side === 'ws';
+      const key = w?.key ?? '';
+      let pts = w ? spread(along([w.a.x, w.a.y], w.segs), SAMPLES) : c.pts;
+      const old = shapes.current.get(id);
+      const shape: Shape = { key, pts, gap: old?.gap ?? null, t0: old?.t0 ?? 0 };
+      // another way than a moment ago: it glides over instead of jumping
+      if (old && old.key !== key && !calm()) (shape.gap = old.pts.map((p, i) => [p[0] - pts[i][0], p[1] - pts[i][1]])), (shape.t0 = clock.current);
+      const u = shape.gap ? (clock.current - shape.t0) / GLIDE : 1;
+      if (u >= 1) shape.gap = null;
+      // a new link that goes around cards swings as well
+      const t0 = swing.current.get(id);
+      const wave = w && t0 !== undefined ? 9 * Math.exp(-(clock.current - t0) / 150) * Math.cos((clock.current - t0) / 42) : 0;
+      if (shape.gap || wave) {
+        const left = shape.gap ? 1 - u * u * (3 - 2 * u) : 0;
+        pts = pts.map((p, i) => [p[0] + (shape.gap?.[i][0] ?? 0) * left, p[1] + (shape.gap?.[i][1] ?? 0) * left + wave * Math.sin((Math.PI * i) / SAMPLES)]);
+      }
+      if (shape.gap) gliding = true;
+      shape.pts = pts;
+      shapes.current.set(id, shape);
+      drawn.add(id);
+      const ends = w ?? { a, b };
+      if (!shape.gap && !wave) out.push({ id, color, a: ends.a, b: ends.b, ws, ...(w ? { d: flowPath([w.a.x, w.a.y], w.segs), mid: pts[SAMPLES / 2] } : { d: c.d, mid: c.mid }), ...extra });
+      else out.push({ id, color, a: { ...ends.a, x: pts[0][0], y: pts[0][1] }, b: { ...ends.b, x: pts[SAMPLES][0], y: pts[SAMPLES][1] }, ws, d: polyline(pts), mid: pts[SAMPLES / 2], ...extra });
     };
     /** while its card is dragged a line is there twice: to the old place, and to the card in the hand */
     const both = (id: string, a: LinkEnd, b: LinkEnd, color: string, extra: Partial<Line>) => {
       const held = !!solo && (('card' in a && a.card === solo) || ('card' in b && b.card === solo));
+      // the card has landed: its line is the one that was in the hand
+      const hand = !held && shapes.current.get(`${id}~held`);
+      if (hand) shapes.current.set(id, hand);
       line(id, boxOf(a), boxOf(b), color, held ? { ...extra, ghost: true } : extra);
       if (held) line(`${id}~held`, boxOf(a, true), boxOf(b, true), color, extra);
     };
@@ -217,7 +319,8 @@ export function LinkLayer({
     for (const l of links) if (!(away(l.a) && away(l.b))) both(l.id, l.a, l.b, l.color, { label: l.label });
     setLines((old) => (JSON.stringify(old) === JSON.stringify(out) ? old : out));
     for (const [id, t0] of swing.current) if (clock.current - t0 > 900) swing.current.delete(id);
-    if (swing.current.size) again.current();
+    for (const id of shapes.current.keys()) if (!drawn.has(id)) shapes.current.delete(id);
+    if (swing.current.size || gliding) again.current();
   }, [geometry]);
 
   const raf = useRef(0);
@@ -417,10 +520,13 @@ export function LinkLayer({
   return (
     <div className={`lnk-layer ${canPick ? 'pick' : ''}`}>
       <svg aria-hidden>
+        <clipPath id={clipId}>
+          <rect ref={clip} />
+        </clipPath>
         {lines.map((l) => (
           <g key={l.id} className={`lnk ${l.thread ? 'thread' : ''} ${l.ghost ? 'ghost' : ''} ${selected === l.id ? 'on' : ''}`} style={{ ['--lc' as string]: l.color } as CSSProperties}>
-            {!l.thread && <path className="hit" d={l.d} data-link={l.id} onClick={() => onSelect(selected === l.id ? null : l.id)} />}
-            <path className="ln" d={l.d} />
+            {!l.thread && <path className="hit" d={l.d} clipPath={l.ws ? `url(#${clipId})` : undefined} data-link={l.id} onClick={() => onSelect(selected === l.id ? null : l.id)} />}
+            <path className="ln" d={l.d} clipPath={l.ws ? `url(#${clipId})` : undefined} />
             {[l.a, l.b].map((e, i) =>
               e.off ? (
                 <g key={i} transform={`translate(${e.x} ${e.y})`} className="off" onClick={() => {

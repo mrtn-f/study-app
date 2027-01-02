@@ -129,6 +129,8 @@
 .rt-menu button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; text-align: left; }
 .rt-menu button:hover, .rt-menu button.on { background: var(--btn-bg); }
 .rt-menu button svg { margin-left: auto; color: var(--accent); }
+.rt-more { left: auto; right: 0; }
+.rt-menu .rt-ico svg { margin: 0; color: inherit; }
 .rt-colors { left: auto; right: 0; min-width: 0; }
 .rt-swatches { display: flex; gap: 6px; padding: 4px 6px 6px; }
 .rt-swatches .sw { width: 24px; height: 24px; border-radius: 7px; background: var(--hl); box-shadow: inset 0 0 0 1px #0002; }
@@ -662,10 +664,18 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .rt .lg-input:focus { border-color: var(--accent); background: var(--input-bg); box-shadow: 0 0 0 4px var(--accent-soft); }
 .rt .lg-x {
   position: absolute; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: none; color: var(--muted);
-  font-size: 18px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.15s, background 0.15s;
+  font-size: 18px; line-height: 1; cursor: pointer; opacity: 0.7; transition: opacity 0.15s, background 0.15s;
 }
-.rt .linegen:hover .lg-x { opacity: 0.7; }
+/* ✕ clears the line, so it is only there while it holds text */
+.rt .lg-input:placeholder-shown + .lg-x { opacity: 0; visibility: hidden; }
 .rt .lg-x:hover { opacity: 1; background: var(--btn-hover); }
+/* the bin stands outside, right of the line; its box starts at the line, so the pointer never leaves on the way */
+.rt .lg-del {
+  position: absolute; left: 100%; width: 38px; height: 42px; padding: 0 0 0 6px; display: grid; place-items: center; border: 0; background: none;
+  color: var(--muted); cursor: pointer; opacity: 0; transition: opacity 0.15s, color 0.15s;
+}
+.rt .linegen:is(:hover, :focus-within) .lg-del { opacity: 0.7; }
+.rt .lg-del:hover { opacity: 1; color: var(--text); }
 .rt .linegen.lg-flash .lg-input { animation: lgFlash 0.7s ease-out; }
 @keyframes lgFlash { 0% { box-shadow: 0 0 0 10px var(--accent-soft); } 100% { box-shadow: 0 0 0 4px var(--accent-soft); } }
 
@@ -758,9 +768,9 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fx-empty p { margin: 0; font-size: 13.5px; }
 /* list */
 .fx-list { display: flex; flex-direction: column; }
-.fx-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px 110px 26px; align-items: center; gap: 10px; padding: 0 14px; min-height: 52px; font-size: 16px; cursor: default; user-select: none; border-top: 1px solid var(--line); }
+.fx-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px 110px 26px; align-items: center; gap: 12px; padding: 0 12px; min-height: 40px; font-size: 15px; cursor: default; user-select: none; border-top: 1px solid var(--line); }
 .fx-row:first-child { border-top: 0; }
-.fx-th { min-height: 32px; font-size: 11.5px; color: var(--muted); }
+.fx-th { min-height: 30px; font-size: 12.5px; color: var(--muted); }
 .fx-th .fx-col { text-align: left; font-weight: 600; letter-spacing: 0.02em; color: inherit; padding: 0; }
 .fx-th .fx-col.on { color: var(--text); }
 .fx-th .fx-col.on::after { content: ' ↓'; }
@@ -768,7 +778,7 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fx-row:not(.fx-th):hover { background: var(--panel-hover); }
 .fx-col { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-row .c-kind, .fx-row .c-date { color: var(--muted); font-size: 13.5px; }
-.fx-row .c-name { display: flex; align-items: center; gap: 13px; }
+.fx-row .c-name { display: flex; align-items: center; gap: 10px; }
 .fx-row .c-name .fx-name { font-weight: 500; }
 .fx-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-where { flex: none; font-size: 11.5px; color: var(--faint, var(--muted)); max-width: 40%; overflow: hidden; text-overflow: ellipsis; }

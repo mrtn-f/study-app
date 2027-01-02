@@ -59,6 +59,8 @@ interface SlashItem {
   id: string;
   label: string;
   hint?: string;
+  /** another name that finds it too */
+  also?: string;
   icon: string;
   keys?: string;
   group: 'Suggested' | 'Basic blocks' | 'Inline';
@@ -283,6 +285,7 @@ export function RichEditor({
   const [bubble, setBubble] = useState<Pos | null>(null);
   const [blockMenu, setBlockMenu] = useState(false);
   const [hlMenu, setHlMenu] = useState(false);
+  const [moreMenu, setMoreMenu] = useState(false);
   /** "Move to section": the headings of the page, while its menu is open */
   const [moveMenu, setMoveMenu] = useState<{ el: HTMLElement; text: string; level: number }[] | null>(null);
   const [slash, setSlash] = useState<(Pos & { q: string; sel: number }) | null>(null);
@@ -463,6 +466,7 @@ export function RichEditor({
         setBubble(null);
         setBlockMenu(false);
         setHlMenu(false);
+        setMoreMenu(false);
         setMoveMenu(null);
         return;
       }
@@ -640,6 +644,7 @@ export function RichEditor({
   const highlightButton = () => {
     setBlockMenu(false);
     setMoveMenu(null);
+    setMoreMenu(false);
     if (active.hl || markAt(window.getSelection())) return setHlMenu(!hlMenu);
     setHlMenu(false);
     wrapInline('mark', 'hl-yellow');
@@ -658,6 +663,7 @@ export function RichEditor({
     keepRange();
     setBlockMenu(false);
     setHlMenu(false);
+    setMoreMenu(false);
     setMoveMenu(moveMenu ? null : sectionTargets());
   };
   /**
@@ -1213,7 +1219,7 @@ export function RichEditor({
       { id: 'code', label: 'Code block', icon: '</>', keys: '```', group: 'Basic blocks', run: () => setBlock('pre') },
       { id: 'mathb', label: 'Math block', icon: '∑', keys: '$$', group: 'Basic blocks', run: () => openMath(true) },
       { id: 'mermaid', label: 'Diagram', hint: 'Mermaid: flowchart, mind map, timeline …', icon: '◇', keys: '```mermaid', group: 'Basic blocks', run: () => openDiagram() },
-      { id: 'linegen', label: 'Line generator', hint: 'Type a line, ↵ adds it to the list or text above', icon: '↵', group: 'Basic blocks', run: () => insertLineGen() },
+      { id: 'linegen', label: 'Quick line', also: 'line generator', hint: 'Type a line, ↵ adds it to the list or text above', icon: '↵', group: 'Basic blocks', run: () => insertLineGen() },
       {
         id: 'hr',
         label: 'Divider',
@@ -1251,7 +1257,7 @@ export function RichEditor({
     if (!q) return slashItems;
     const seen = new Set<string>();
     return slashItems.filter((i) => {
-      const hit = i.label.toLowerCase().includes(q) || i.id.startsWith(q) || i.keys === q;
+      const hit = i.label.toLowerCase().includes(q) || i.also?.includes(q) || i.id.startsWith(q) || i.keys === q;
       if (!hit || seen.has(i.label)) return false;
       seen.add(i.label);
       return true;
@@ -1395,7 +1401,7 @@ export function RichEditor({
       e.preventDefault();
       const g = lineGensIn(root)[n];
       if (g) jumpToGen(g.el, 0.75);
-      else toast(`No line generator ${n + 1} in this page. Type “/line” to add one.`);
+      else toast(`No quick line ${n + 1} in this page. Type “/line” to add one.`);
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -2554,6 +2560,14 @@ export function RichEditor({
     const gen = el.closest('.linegen') as HTMLElement | null;
     if (gen) {
       if (el.closest('.lg-x')) {
+        // ✕ empties the line, as if its text was selected and deleted: ⌘Z in it brings the text back
+        const input = gen.querySelector<HTMLInputElement>('.lg-input')!;
+        input.focus({ preventScroll: true });
+        input.select();
+        if (!document.execCommand('delete') || input.value) input.value = '';
+        save();
+      } else if (el.closest('.lg-del')) {
+        hist.current?.cut();
         const next = gen.nextElementSibling;
         gen.remove();
         if (next) caretIn(next as HTMLElement, true);
@@ -3359,7 +3373,7 @@ export function RichEditor({
           }}
         >
           <div className="rt-row">
-            <button className="rt-type" onClick={() => (keepRange(), setBlockMenu(!blockMenu), setHlMenu(false), setMoveMenu(null))}>
+            <button className="rt-type" onClick={() => (keepRange(), setBlockMenu(!blockMenu), setHlMenu(false), setMoreMenu(false), setMoveMenu(null))}>
               {blockLabel} <Icon name="chevronDown" size={12} stroke={2.2} />
             </button>
             <span className="rt-sep" />
@@ -3375,9 +3389,6 @@ export function RichEditor({
             <button className={active.s ? 'on' : ''} onClick={() => fmt('strikeThrough')} title={`Strikethrough  ${MOD}⇧X`}>
               <s>S</s>
             </button>
-            <button onClick={() => wrapInline('code')} title="Code">
-              {'</>'}
-            </button>
             <span className="rt-sep" />
             <button className="rt-hl" onClick={highlightButton} title={active.hl ? 'Highlight colour' : `Highlight in yellow  ${MOD}E · click again for colours`}>
               <span className={`rt-hl-swatch ${active.hl ? `hl-${active.hl} on` : ''}`} />
@@ -3389,17 +3400,9 @@ export function RichEditor({
               √x
             </button>
             <span className="rt-sep" />
-            <button className={moveMenu ? 'on' : ''} onClick={openMove} title="Move to the end of a section" aria-label="Move to a section">
-              <MoveGlyph />
-            </button>
             {onComment && (
               <button onClick={() => (setBubble(null), onComment())} title={`Comment  ${COMMENT_KEY}`} aria-label="Comment">
                 <CommentGlyph size={15} />
-              </button>
-            )}
-            {selfId && (
-              <button className="rt-card" onClick={() => openCardFromSelection() && setBubble(null)} title="Card from the selected text" aria-label="Card">
-                <Icon name="cards" size={15} /> Card
               </button>
             )}
             {onAsk && (
@@ -3407,7 +3410,25 @@ export function RichEditor({
                 <ClaudeMark size={15} />
               </button>
             )}
+            <button className={moreMenu || moveMenu ? 'on' : ''} onClick={() => (keepRange(), setBlockMenu(false), setHlMenu(false), setMoveMenu(null), setMoreMenu(!moreMenu && !moveMenu))} title="More" aria-label="More" aria-haspopup="menu" aria-expanded={moreMenu}>
+              <Icon name="more" size={16} />
+            </button>
           </div>
+          {moreMenu && (
+            <div className="rt-menu rt-more" role="menu">
+              <button role="menuitem" onClick={() => (setMoreMenu(false), wrapInline('code'))}>
+                <span className="rt-ico">{'</>'}</span> Code
+              </button>
+              {selfId && (
+                <button role="menuitem" onClick={() => (setMoreMenu(false), openCardFromSelection() && setBubble(null))}>
+                  <span className="rt-ico"><Icon name="cards" size={15} /></span> Card from these words
+                </button>
+              )}
+              <button role="menuitem" onClick={openMove}>
+                <span className="rt-ico"><MoveGlyph /></span> Move to a section
+              </button>
+            </div>
+          )}
           {moveMenu && (
             <div className="rt-menu rt-move">
               <p className="rt-k">Move to the end of</p>

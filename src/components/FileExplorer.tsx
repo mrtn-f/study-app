@@ -9,7 +9,7 @@
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
  *   were in last is kept: coming back to the Library (or a new tab) opens there (`ui['fx.folder']`).
  * - Favourites: the star on a file or folder lists it in the collapsible section above the others.
- * - Views: list (Name / Kind / Modified, click a column to sort; size only in the sort menu), icons (folders and sheets), previews (first pages;
+ * - Views: list (Name / Type / Changed, click a column to sort; size only in the sort menu), icons (folders and sheets), previews (first pages;
  *   folders with their pages sticking out): FileShapes.tsx
  *   (`ui['fx.view']`, `ui['fx.sort']`; Favourites folded away: `ui['fx.favs']`).
  * - Select: click, ⌘-click adds, ⇧-click a range, ⌘A all, arrows move. Rename (F2 / double-click the name / menu),
@@ -28,7 +28,7 @@ import { createFolder, timeAgo } from '../lib/actions';
 import { newLibraryPage } from './NewFileMenu';
 import { createNotebook } from '../lib/notebook';
 import { restore } from '../lib/bin';
-import { itemDetail } from '../lib/derived';
+import { KIND_LABEL } from '../lib/derived';
 import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
 import { binEntries, copyEntries, countInside, foldCrumbs, FOLDER_MIME, moveEntries, nothing, OPEN_FOLDER, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder, spring, SPRING_DELAY_MS } from '../lib/explorer';
@@ -70,8 +70,8 @@ const VIEWS: { id: BinView; label: string }[] = [
 ];
 const SORTS: { id: Sort; label: string }[] = [
   { id: 'name', label: 'Name' },
-  { id: 'kind', label: 'Kind' },
-  { id: 'date', label: 'Modified' },
+  { id: 'kind', label: 'Type' },
+  { id: 'date', label: 'Changed' },
   { id: 'size', label: 'Size' },
 ];
 
@@ -93,12 +93,31 @@ function entriesOf(d: Dataset, folderId: string | null, query: string, starred =
   const folders = d.folders.filter((f) => inLibrary(f) && (starred ? f.starred : q ? f.name.toLowerCase().includes(q) : f.parentId === folderId));
   const items = d.items.filter((i) => inLibrary(i) && (starred ? i.starred : q ? i.title.toLowerCase().includes(q) : i.folderId === folderId));
   const where = (id: string | null) => (q ? trail(d, id).map((f) => f.name).join(' / ') || 'Library' : undefined);
+  const latest = lastChanges(d);
   return [
-    ...folders.map((f): Entry => ({ key: keyOf('folder', f.id), kind: 'folder', id: f.id, name: f.name, folder: f, what: 'Folder', date: f.createdAt, size: countInside(d, f.id), where: where(f.parentId) })),
+    ...folders.map((f): Entry => ({ key: keyOf('folder', f.id), kind: 'folder', id: f.id, name: f.name, folder: f, what: inFolder(countInside(d, f.id)), date: Math.max(f.createdAt ?? 0, latest.get(f.id) ?? 0), size: countInside(d, f.id), where: where(f.parentId) })),
     ...items.map(
-      (i): Entry => ({ key: keyOf('item', i.id), kind: 'item', id: i.id, name: i.title, item: i, what: itemDetail(i), date: i.updatedAt ?? i.createdAt, size: i.size ?? 0, where: where(i.folderId) }),
+      (i): Entry => ({ key: keyOf('item', i.id), kind: 'item', id: i.id, name: i.title, item: i, what: typeOf(i), date: i.updatedAt ?? i.createdAt, size: i.size ?? 0, where: where(i.folderId) }),
     ),
   ];
+}
+
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const inFolder = (n: number) => (n ? `Folder, ${many(n, 'file')}` : 'Folder, empty');
+/** what it is, and how long */
+const typeOf = (i: Item) => `${KIND_LABEL[i.kind]}${i.kind === 'pdf' && i.pages ? `, ${many(i.pages, 'page')}` : i.kind === 'notebook' ? `, ${many(i.sheets?.length ?? 0, 'page')}` : ''}`;
+/** when something in a folder (or in one inside it) was changed last */
+function lastChanges(d: Dataset): Map<string, number> {
+  const up = new Map(d.folders.map((f) => [f.id, f.parentId]));
+  const out = new Map<string, number>();
+  for (const i of d.items) {
+    const at = i.updatedAt ?? i.createdAt ?? 0;
+    for (let id = i.folderId, n = 0; id && n < 40; id = up.get(id) ?? null, n++) {
+      if ((out.get(id) ?? 0) >= at) break;
+      out.set(id, at);
+    }
+  }
+  return out;
 }
 
 function sortEntries(list: Entry[], sort: Sort): Entry[] {
@@ -542,8 +561,8 @@ export function FileExplorer() {
   });
   const cls = (en: Entry, base: string) =>
     `${base} ${sel.has(en.key) ? 'sel' : ''} ${target === en.key ? 'drop' : ''} ${holding === en.key ? 'holding' : ''} ${clipboard?.mode === 'cut' && (en.kind === 'folder' ? clipboard.p.folders : clipboard.p.items).includes(en.id) ? 'cut' : ''}`;
-  const icon = (en: Entry, size: number) =>
-    bold && en.kind === 'item' ? (
+  const icon = (en: Entry, size: number, row = false) =>
+    bold && !row && en.kind === 'item' ? (
       <KindWord kind={en.item!.kind} />
     ) : en.kind === 'folder' ? (
       <span className="fx-ico folder" style={{ color: en.folder!.color }}>
@@ -718,7 +737,7 @@ export function FileExplorer() {
         ) : view === 'list' ? (
           <div className="fx-list">
             <div className="fx-row fx-th" role="presentation">
-              {SORTS.filter((s) => (bold ? s.id === 'name' : s.id !== 'size')).map((s) => (
+              {(['name', 'kind', 'date'] as const).map((id) => SORTS.find((s) => s.id === id)!).map((s) => (
                 <button key={s.id} className={`fx-col c-${s.id} ${sort === s.id ? 'on' : ''}`} onClick={(e) => (e.stopPropagation(), setUi('fx.sort', s.id))}>
                   {s.label}
                 </button>
@@ -728,16 +747,12 @@ export function FileExplorer() {
             {list.map((en) => (
               <div key={en.key} className={cls(en, 'fx-row')} {...common(en)}>
                 <span className="fx-col c-name">
-                  {icon(en, 21)}
+                  {icon(en, 19, true)}
                   {nameOf(en)}
                   {en.where && <span className="fx-where">{en.where}</span>}
                 </span>
-                {!bold && (
-                  <>
-                    <span className="fx-col c-kind">{en.kind === 'folder' ? 'Folder' : en.what}</span>
-                    <span className="fx-col c-date">{en.kind === 'folder' ? '—' : timeAgo(en.date)}</span>
-                  </>
-                )}
+                <span className="fx-col c-kind">{en.what}</span>
+                <span className="fx-col c-date">{en.date ? timeAgo(en.date) : ''}</span>
                 {starButton(en)}
               </div>
             ))}

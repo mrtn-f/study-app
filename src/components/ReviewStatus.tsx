@@ -42,15 +42,21 @@ export function useFileDue(item: Item | undefined): boolean {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => !!item && fileDue(data, item), [item?.id, item?.reviewDue, item?.uniTasks, item?.readAt, data.projects, data.cards, data.reviews]);
 }
-/** "Mark for review" → "Marked for review" → "Finished". A document that its project has planned for today is marked by itself */
-export function ReviewChip({ item, small }: { item: Item; small?: boolean }) {
+/** a document has its button in the bar only while it is marked or due, and for the rest of the day it was finished. Otherwise
+ *  "Mark for review" is in its menu, in the right-click menu and in ⌘K */
+export function useReviewShown(item: Item | undefined): boolean {
+  return useFileDue(item) || !!(item && doneToday(item));
+}
+const doneToday = (item: Item) => !!item.reviewedAt && todayKey(new Date(item.reviewedAt)) === todayKey();
+/** "Finish" → "Finished". A document that its project has planned for today is marked by itself */
+export function ReviewChip({ item }: { item: Item }) {
   const { data, update } = useStore();
   const on = useFileDue(item);
-  const finished = !on && !!item.reviewedAt && todayKey(new Date(item.reviewedAt)) === todayKey();
+  const finished = !on && doneToday(item);
   // as it was before "Finished", to take that back
   const before = useRef<Dataset | null>(null);
   const task = item.uniTasks?.find((l) => !l.done && !l.gone && !l.passive);
-  if (small && !on && !finished) return null;
+  if (!on && !finished) return null;
   const click = () => {
     if (finished) return update((d) => (before.current ? unfinish(d, before.current, item.id) : markForReview(d, item.id)));
     if (on) before.current = data;
@@ -59,13 +65,12 @@ export function ReviewChip({ item, small }: { item: Item; small?: boolean }) {
   return (
     <button
       className={`tb-chip rv ${on ? 'on' : ''} ${finished ? 'fin' : ''}`}
-      title={finished ? 'Click to open it again' : on ? (task ? `Click when you are finished: checks off “${linkLabel(task)}” in MyCalendar` : 'Click when you are finished: it leaves the list of what is due') : 'It then stands under “Due” on Home'}
+      title={finished ? 'Click to open it again' : (task ? `Click when you are finished: checks off “${linkLabel(task)}” in MyCalendar` : 'Click when you are finished: it leaves the list of what is due')}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={click}
     >
       {finished ? <Icon name="check" size={14} stroke={2.6} /> : <i className="rv-o" aria-hidden="true" />}
-      <span>{finished ? 'Finished' : on ? 'Marked for review' : 'Mark for review'}</span>
-      {on && <span className="rv-h" aria-hidden="true">Finish</span>}
+      <span>{finished ? 'Finished' : 'Finish'}</span>
     </button>
   );
 }

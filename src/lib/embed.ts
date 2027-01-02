@@ -19,6 +19,8 @@ export interface Embed {
 }
 
 export const EMBED_H = 420;
+/** pages and pictures without a chosen height are shown whole, but never higher than this */
+export const EMBED_PAGE = 560;
 export const EMBED_MIN = 160;
 export const EMBED_MAX = 1400;
 export const clampH = (h: number) => Math.round(Math.max(EMBED_MIN, Math.min(EMBED_MAX, h)));

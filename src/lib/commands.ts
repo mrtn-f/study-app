@@ -95,7 +95,7 @@ import { openLibraryAsk } from '../components/LibraryAsk';
 import { LINKS_KEY, linksSplit } from './docLinks';
 import { AUTOCORRECT_KEY, autocorrectOn } from './autocorrect';
 import { BAR_DEFAULTS, TOOLBOX_MODE, TOOLBOX_OPEN, rowKey, toolboxKey, type BarKind } from './toolbox';
-import { RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
+import { HIDDEN_KEY, HIDDEN_LOOKS, hiddenLook, RESOLVED_KEY as COMMENTS_RESOLVED, SHOW_KEY as COMMENTS_SHOW, shown as shownComments } from './comments';
 import { findIsOpen, findStep, openFind } from '../components/FindBar';
 import { canJumpToLeftOff, jumpToLeftOff } from '../components/LeftOff';
 import { LEFT_OFF_KEY, leftOffShown } from './leftOff';
@@ -1462,7 +1462,7 @@ export const ACTIONS: Action[] = [
     title: 'Comment on the selection',
     hint: 'A comment block beside the selected words of a note, page or PDF',
     icon: 'comment',
-    keys: '⌥⌘C',
+    keys: '⇧⌘C',
     keywords: 'comment annotate remark margin note feedback add new',
     run: () => {
       if (!commentOnSelection()) toast('Select some words in a note, page or PDF first, then run it again');
@@ -1473,7 +1473,7 @@ export const ACTIONS: Action[] = [
     title: 'Add a comment on a spot',
     hint: 'A numbered pin on a page of the open notebook or on the open picture: click the spot, then write',
     icon: 'comment',
-    keys: '⌥⌘C',
+    keys: '⇧⌘C',
     keywords: 'comment pin spot place mark annotate notebook handwriting picture image photo remark',
     when: (c) => pinsFocused(c),
     run: () => startSpotComment(),
@@ -1509,6 +1509,19 @@ export const ACTIONS: Action[] = [
       const on = shownComments(c.data.settings.ui);
       c.setUi(COMMENTS_SHOW, on ? '0' : '1');
       toast(on ? 'Comments hidden' : 'Comments shown');
+    },
+  },
+  {
+    id: 'comments-hidden-look',
+    title: 'Hidden comments: boxes, numbers or nothing',
+    hint: 'What stays beside the text while comments are hidden; each run takes the next one',
+    icon: 'comment',
+    keywords: 'comments collapsed hidden look small boxes icons numbers marks margin nothing setting',
+    run: (c) => {
+      const n = HIDDEN_LOOKS.findIndex(([v]) => v === hiddenLook(c.data.settings.ui));
+      const [v, name] = HIDDEN_LOOKS[(n + 1) % HIDDEN_LOOKS.length];
+      c.setUi(HIDDEN_KEY, v);
+      toast(`Hidden comments: ${name.toLowerCase()}`);
     },
   },
   {
@@ -1617,7 +1630,7 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'linegen',
-    title: 'Insert a line generator',
+    title: 'Insert a quick line',
     hint: `Type a line, ↵ adds it to the list or text above; ${lineGenKeyLabel(0)} … jumps to it`,
     icon: 'edit',
     keywords: 'line generator append add lines list bullet todo to-do numbered quick entry input slash drag move grip',
@@ -1627,7 +1640,7 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'linegen-jump',
-    title: 'Jump to a line generator',
+    title: 'Jump to a quick line',
     hint: `The first one in the page you are editing (${lineGenKeyLabel(0)} … ${lineGenKeyLabel(8)} pick one)`,
     icon: 'edit',
     keywords: 'line generator go focus shortcut quick menu',

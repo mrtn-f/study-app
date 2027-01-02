@@ -81,6 +81,7 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'doc-links', section: 'notes', label: 'Links to other documents', hint: 'Open them in a split window or in the same window', keywords: 'link wiki page document open split window beside tab click' },
   { id: 'line-spacing', section: 'notes', label: 'Line spacing', hint: 'Tight or roomy lines in notes', keywords: 'enter paragraph gap spacing editor text' },
   { id: 'comments-confirm', section: 'comments', label: 'Ask before marking a comment done', keywords: 'resolve confirm done tick comments' },
+  { id: 'comments-hidden', section: 'comments', label: 'Hidden comments', keywords: 'collapsed look boxes icons numbers marks margin nothing hide comments' },
   { id: 'comments-deleted', section: 'comments', label: 'Deleted comments in the history', keywords: 'deleted removed restore comment history' },
   { id: 'pdf-auto', section: 'pdfs', label: 'Highlights go to the workspace', hint: 'Every highlight in a PDF also becomes a card', keywords: 'pdf auto excerpt highlight card liquidtext annotation' },
   { id: 'pdf-threads', section: 'pdfs', label: 'Lines from cards to their passage', hint: 'For the picked card, all of them, or none', keywords: 'pdf workspace thread line excerpt source link liquidtext' },
