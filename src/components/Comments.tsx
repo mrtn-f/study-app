@@ -1145,10 +1145,16 @@ function Block({
     const long = el.scrollHeight > el.clientHeight + 2;
     if (long !== aiLong) setAiLong(long);
   });
+  // measured again only when its words, width or type changed: every try makes the browser lay the page out
+  const cutFor = useRef('');
   useLayoutEffect(() => {
     const el = tx.current;
     if (!el || edit) return;
-    const lh = parseFloat(getComputedStyle(el).lineHeight) || 19;
+    const st = getComputedStyle(el);
+    const key = [el.clientWidth, st.font, st.letterSpacing, c.text].join('\n');
+    if (key === cutFor.current) return;
+    cutFor.current = key;
+    const lh = parseFloat(st.lineHeight) || 19;
     const max = lh * LINES + 2;
     const probe = el.cloneNode(false) as HTMLElement;
     probe.style.cssText = `position:absolute;visibility:hidden;max-height:none;width:${el.clientWidth}px`;

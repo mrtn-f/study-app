@@ -8,6 +8,7 @@
  *
  * A new pin is only kept once its comment has text: Escape, an empty field or leaving it empty drops it.
  */
+import { onScreen } from '../lib/onScreen';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import type { Item, NoteComment } from '../types';
 import { useStore, useUi } from '../store';
@@ -241,7 +242,7 @@ export function usePins(item: Item, host: HTMLElement | null): Pins {
 
   useEffect(() => {
     if (!host) return;
-    const here = () => host.getClientRects().length > 0 && inFocusedWindow(host);
+    const here = () => onScreen(host) && inFocusedWindow(host);
     const spot = () => here() && start();
     const key = (e: KeyboardEvent) => {
       if (isCommentKey(e) && here()) (e.preventDefault(), placing ? setPlacing(false) : start());

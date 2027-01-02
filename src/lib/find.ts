@@ -10,6 +10,7 @@
  * Views with text that isn't all in the DOM (a PDF only renders the text layer of pages near the screen) register a
  * `FindProvider` for their element (`registerFindProvider`): it searches everything and scrolls a match's page in.
  */
+import { onScreen } from './onScreen';
 
 export interface FindOptions {
   caseSensitive: boolean;
@@ -202,6 +203,6 @@ export function registerFindProvider(el: HTMLElement, p: FindProvider) {
 }
 /** the provider of an element inside `root` (or root itself) */
 export function providerIn(root: Element): { el: HTMLElement; p: FindProvider } | null {
-  for (const [el, p] of providers) if (el.isConnected && (root === el || root.contains(el)) && el.getClientRects().length) return { el, p };
+  for (const [el, p] of providers) if ((root === el || root.contains(el)) && onScreen(el)) return { el, p };
   return null;
 }

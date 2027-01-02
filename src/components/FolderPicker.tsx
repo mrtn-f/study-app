@@ -3,6 +3,7 @@
  * goes before it is created), "Copy to Library" and the import window. `Popover` places a small panel under a button,
  * portalled to <body> so panes with backdrop-filter don't break its fixed position.
  */
+import { LIBRARY_LEFT } from '../lib/onScreen';
 import { viewH } from '../lib/viewport';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -110,10 +111,12 @@ export function Popover({
     };
     const t = window.setTimeout(() => document.addEventListener('pointerdown', down, true), 0);
     window.addEventListener('keydown', key, true);
+    window.addEventListener(LIBRARY_LEFT, onClose);
     return () => {
       window.clearTimeout(t);
       document.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key, true);
+      window.removeEventListener(LIBRARY_LEFT, onClose);
     };
   }, [onClose, hold]);
   const [fit, setFit] = useState<{ top: number; max?: number }>();

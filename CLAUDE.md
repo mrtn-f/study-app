@@ -17,6 +17,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Azure backend | `npm run azure:deploy` (`azure/functions/src/index.ts`); Claude's API key on it: `npm run azure:claude-key` |
 | Prove saving is safe | `node scripts/check-saving.mjs [checkout] [--electron]` (needs Playwright) after changes to store, merge, sync or API |
 | Prove own start screens stay still | `npm run build:demo`, then `node scripts/check-home.mjs [folder for pictures]` (Playwright) after changes to Home, widgets or their styles |
+| Prove the Library, tabs and typing stay fluent | `npx vite build`, then `node scripts/check-speed.mjs [folder for pictures]` (Playwright, a big made-up library) after changes to the Library, tabs, the editor, comments or broad style rules |
 | App icons | `node scripts/app-icons.mjs` after adding / changing a logo |
 
 ## Rules (always)
@@ -35,6 +36,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 - Keep `docs/FEATURE_STATUS.md` (shown-but-not-done list) current. Extend the Markdown round-trip test
   (`tests/features.test.ts`) when adding syntax.
 - Never change the dataset in place (server and window share it: `docs/FEATURES.md` "Only what changed").
+- Tabs in the back and the Library behind another page stay laid out: ask "on screen?" with `onScreen()` (`lib/onScreen.ts`), never with sizes alone. No `:has()` rule that ends in a bare `*` or `:not(…)` (`tests/styles.test.ts`).
 - Popovers are portalled to `<body>` (backdrop-filter breaks `position: fixed`).
 
 ## Core / data
@@ -78,7 +80,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Lecture page (documents, cards, quiz, summary, still open) | `src/pages/Lecture.tsx`, `lib/lectures.ts` (pure: which documents are one lecture, known cards, read), `lib/lectureSteps.ts` (pure: what it needs to be done), `styles/exam.css`; open with `nav.openStudy('lecture', itemId)` |
 | Focus timer (pill in every frame's bar, stats, MyCalendar write) | `components/FocusTimer.tsx`, `lib/focus.ts` (pure), `styles/focus.css`, `syncFocus` in `server/calendar.ts` |
 | MyCalendar habit (what earns it, the one place that ticks) | `lib/habit.ts` (pure), `components/HabitTick.tsx` |
-| Library (navigator + windows) | `src/pages/Library.tsx`, `components/LibraryRecent.tsx`, `lib/homePrefs.ts` (Recent + Notes page prefs), `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` (+ `FileShapes.tsx`, `styles/shapes.css`: folders and pages in its icon / preview views) + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
+| Library (navigator + windows; stays laid out behind other pages: `LibraryKept`, `lib/onScreen.ts`) | `src/pages/Library.tsx`, `components/LibraryRecent.tsx`, `lib/homePrefs.ts` (Recent + Notes page prefs), `components/Navigator.tsx`, `LiquidNav.tsx`, `FileExplorer.tsx` (+ `FileShapes.tsx`, `styles/shapes.css`: folders and pages in its icon / preview views) + `lib/explorer.ts`, `NewFileMenu.tsx`, `ImportDialog.tsx`, `FolderPicker.tsx`, `DocMenu.tsx`, `lib/spaces.ts` |
 | Tabs / splits / floating windows (start page in a tab: home button, "+", split's file chooser) | `src/workspace.tsx`, `components/WindowManager.tsx`, `lib/tabOrder.ts`, `lib/windowUi.ts` (what each window keeps for itself) |
 | Share button + document menu of Library documents, Export… (one window per kind) | `components/DocButtons.tsx`, `DocMenu.tsx`, `notes/ShareMenu.tsx`, `openExport.ts`, `lib/reveal.ts` (Show in navigator) |
 | Button box top right of documents (fold, drag buttons), one row with the tabs on iPad / iPhone (`ViewBar`) | `components/ToolBox.tsx`, `lib/toolbox.ts` (every top-bar button id), `styles/toolbox.css` |

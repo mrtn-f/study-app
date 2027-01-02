@@ -9,9 +9,10 @@
  *   - floating windows: drag by the tab bar, resize from the corner
  */
 import { resolveWiki } from '../lib/links';
+import { TAB_SHOWN } from '../lib/onScreen';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import { groupsOf, HOME, useWorkspace, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
-import { useStore } from '../store';
+import { groupsOf, HOME, useWorkspace, WorkspaceStill, type Float, type Group, type Node, type Tab, type Zone } from '../workspace';
+import { StoreStill, useStore } from '../store';
 import { useNav } from '../nav';
 import type { CardSource, Dataset } from '../types';
 import { Icon, itemIcon } from './Icon';
@@ -41,6 +42,9 @@ export const ITEM_MIME = 'application/x-mystudy-item';
 
 let draggingKind: 'tab' | 'item' | null = null;
 
+/** the Library is the open page; while another one is, its documents stay laid out in the back (pages/Library.tsx) */
+export const LibraryShown = createContext(true);
+
 /** the Library start page, also shown inside windows (new tab, home button) */
 const Home = createContext<ReactNode>(null);
 
@@ -69,6 +73,7 @@ export function WindowManager({ empty }: { empty: ReactNode }) {
   const w = useWorkspace();
   const { data, loaded } = useStore();
   const [dragging, setDragging] = useState(false);
+  const page = useContext(LibraryShown);
 
   // a file moved to the Bin closes its tabs (Undo brings the file back, not the tab)
   useEffect(() => {
@@ -134,7 +139,7 @@ export function WindowManager({ empty }: { empty: ReactNode }) {
   return (
     <div className={`wm ${dragging ? 'dragging' : ''}`}>
       <Home.Provider value={empty}>
-      <div className="wm-tree">{w.ws.root ? <NodeView node={w.ws.root} /> : empty}</div>
+      <div className="wm-tree">{w.ws.root ? <NodeView node={w.ws.root} /> : page && empty}</div>
       {dragging && w.ws.root && (
         <>
           {(['left', 'right', 'top', 'bottom'] as const).map((z) => (
@@ -254,6 +259,7 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
   const { setWindowUi } = w;
   const own = useMemo(() => ({ ui: group.ui, set: (k: string, v: string) => setWindowUi(group.id, k, v) }), [group.ui, group.id, setWindowUi]);
   const home = useContext(Home);
+  const page = useContext(LibraryShown);
   const atHome = group.active === HOME;
   const active = atHome ? undefined : (group.tabs.find((t) => t.id === group.active) ?? group.tabs[0]);
   const doc = active?.kind === 'item' ? data.items.find((i) => i.id === active.ref) : undefined;
@@ -446,19 +452,38 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
       <div className="wm-body" ref={body} onDragOver={over} onDragLeave={() => setZone(null)} onDrop={drop}>
         {group.tabs.map((t) => (
           <div key={t.id} className="wm-content" data-ref={t.ref} hidden={t.id !== active?.id}>
-            <WindowUiCtx.Provider value={own}>
-              <DocTab.Provider value={docOf(t)}>
-                <BarSlot.Provider value={sharesRow(docOf(t)?.item) ? { el: t.id === active?.id ? slot : null, window: inBox } : null}>
-                  <TabContent tab={t} active={t.id === active?.id} narrow={!!float} />
-                </BarSlot.Provider>
-              </DocTab.Provider>
-            </WindowUiCtx.Provider>
+            {(page || t.kind === 'item') && <TabStill active={page && t.id === active?.id}>
+              <WindowUiCtx.Provider value={own}>
+                <DocTab.Provider value={docOf(t)}>
+                  <BarSlot.Provider value={sharesRow(docOf(t)?.item) ? { el: t.id === active?.id ? slot : null, window: inBox } : null}>
+                    <TabContent tab={t} active={page && t.id === active?.id} narrow={!!float} />
+                  </BarSlot.Provider>
+                </DocTab.Provider>
+              </WindowUiCtx.Provider>
+            </TabStill>}
           </div>
         ))}
-        {atHome && <div className="wm-content">{home}</div>}
+        {atHome && page && <div className="wm-content">{home}</div>}
         {zone && <div className={`wm-drop ${zone}`} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * A tab behind another one costs nothing: it is built when it is shown for the first time, and while hidden it stays as it
+ * was (drawn once more as it goes to the back, so it can save where you left off; up to date again as it comes forward).
+ * Before, opening the Library built every open document, and each word typed drew all of them again.
+ */
+function TabStill({ active, children }: { active: boolean; children: ReactNode }) {
+  const kept = useRef<{ active: boolean; el: ReactNode }>({ active, el: active ? children : null });
+  const k = kept.current;
+  useEffect(() => void window.dispatchEvent(new Event(TAB_SHOWN)), [active]);
+  if (active || k.active) kept.current = { active, el: active || k.el ? children : null };
+  return (
+    <StoreStill still={!active}>
+      <WorkspaceStill still={!active}>{kept.current.el}</WorkspaceStill>
+    </StoreStill>
   );
 }
 
