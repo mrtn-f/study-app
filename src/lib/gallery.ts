@@ -144,6 +144,36 @@ export function galleryHtml(g: Gallery, resolve: (src: string) => string, editab
   );
 }
 
+/**
+ * For paper: every picture whole (its cutout doesn't count), one below the other, its header and caption below it.
+ * `height` = how high a picture may be (CSS length), so that it and its words stay on one page.
+ */
+export function wholeGalleryHtml(g: Gallery, resolve: (src: string) => string, height: (p: GalleryPic) => string): string {
+  const pics = g.pics
+    .filter((p) => safeSrc(p.src))
+    .map(
+      (p) =>
+        `<figure><img src="${esc(resolve(p.src))}" alt="${esc(p.head)}" style="max-height:${height(p)}">` +
+        (p.head || p.cap ? `<figcaption>${p.head ? `<b>${esc(p.head)}</b>` : ''}${p.cap ? `<span>${esc(p.cap)}</span>` : ''}</figcaption>` : '') +
+        `</figure>`,
+    );
+  return `<div class="g-whole">${pics.join('')}</div>`;
+}
+
+const PAPER = { A4: [210, 297], A5: [148, 210], Letter: [216, 279] } as const;
+/**
+ * How high a picture may be on this paper (mm): the page without its margins and the lines its header and caption
+ * take (estimated from their length), at least a third of the page. `zoom` = the text size the page is printed in.
+ */
+export function wholeHeight(p: Pick<GalleryPic, 'head' | 'cap'>, paper: keyof typeof PAPER = 'A4', landscape = false, zoom = 1): number {
+  const [w, h] = landscape ? [PAPER[paper][1], PAPER[paper][0]] : PAPER[paper];
+  const perLine = Math.max(20, (w - 50) / (2.1 * zoom));
+  const rows = (t: string) => Math.ceil(t.length / perLine);
+  const page = h - 34;
+  const words = (rows(p.head) + rows(p.cap)) * 6 * zoom + 8;
+  return Math.round(Math.max(page / 3, page - words) / zoom);
+}
+
 /** an empty gallery for the "/gallery" block */
 export const NEW_GALLERY: Gallery = { size: 'm', pics: [] };
 

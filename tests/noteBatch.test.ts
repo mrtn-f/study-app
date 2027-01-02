@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Folder, type Item } from '../src/types';
 import { restoreOf } from '../src/lib/bin';
-import { binNotes, collectionPath, ensureCollectionPath, exportFiles, moveNotes, noteMarkdown, notePlainText, parseNoteFile, pinNotes, relinkImages, upTo } from '../src/lib/noteBatch';
+import { binNotes, collectionPath, ensureCollectionPath, exportFiles, hasGallery, moveNotes, noteMarkdown, notePlainText, parseNoteFile, pinNotes, relinkImages, upTo } from '../src/lib/noteBatch';
+import { wholeGalleryHtml, wholeHeight } from '../src/lib/gallery';
 import { notesBulk } from '../mcp/tools';
 
 const note = (id: string, title: string, content: string, patch: Partial<Item> = {}): Item => ({ id, kind: 'note', space: 'pages', title, folderId: null, createdAt: 0, updatedAt: 0, content, ...patch });
@@ -87,5 +88,35 @@ describe('connector: notes_bulk', () => {
     const ex = notesBulk(base(), { notes: ['Plan', 'Sorting'], action: 'export' });
     expect(ex.text).toContain('# Sorting\n\nQuick ==sort==');
     expect(ex.text).not.toContain('file:abcd1');
+  });
+});
+
+describe('PDF with whole gallery pictures', () => {
+  const pics = [
+    { src: 'file:b_1', head: 'A <b>', cap: 'Words', crop: { x: 10, y: 10, z: 3 } },
+    { src: 'file:b_2', head: '', cap: '' },
+  ];
+  it('shows each picture uncut with its words below it', () => {
+    const html = wholeGalleryHtml({ size: 's', scroll: true, pics }, (s) => `/x/${s}`, () => '200mm');
+    expect(html.match(/<figure>/g)).toHaveLength(2);
+    expect(html).toContain('<img src="/x/file:b_1" alt="A &lt;b&gt;" style="max-height:200mm"><figcaption><b>A &lt;b&gt;</b><span>Words</span></figcaption>');
+    expect(html).not.toMatch(/scale|g-scroll|object-/);
+    expect(html.match(/<figcaption>/g)).toHaveLength(1);
+  });
+  it('leaves room for the words on every paper, and less for the picture when they are long', () => {
+    const long = { head: 'Head', cap: 'word '.repeat(200) };
+    for (const paper of ['A4', 'A5', 'Letter'] as const)
+      for (const wide of [false, true]) {
+        const short = wholeHeight({ head: 'Head', cap: 'x' }, paper, wide);
+        expect(short).toBeLessThan((wide ? { A4: 210, A5: 148, Letter: 216 } : { A4: 297, A5: 210, Letter: 279 })[paper] - 40);
+        expect(wholeHeight(long, paper, wide)).toBeLessThan(short);
+      }
+    expect(wholeHeight({ head: '', cap: 'word '.repeat(5000) })).toBe(Math.round((297 - 34) / 3));
+  });
+  it('is offered only for notes with pictures in a gallery', () => {
+    const n = (content: string) => ({ content }) as Item;
+    expect(hasGallery(n('a\n\n::: gallery m scroll\n![H](file:b_1) c\n:::'))).toBe(true);
+    expect(hasGallery(n('::: gallery m\n:::'))).toBe(false);
+    expect(hasGallery(n('![H](file:b_1)'))).toBe(false);
   });
 });
