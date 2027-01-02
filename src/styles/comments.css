@@ -337,7 +337,8 @@
 .cm-print-list small { color: #999; }
 
 /* ------------------------------------------------------------------ hidden comments: small boxes that open on hover */
-.cm-col.mini { right: calc(12px + var(--cm-shift, 0px) * 1.25); }
+/* well clear of the chapter bars (16 px are kept for them, they start 26 px from the edge) */
+.cm-col.mini { right: calc(12px + var(--cm-shift, 0px) * 2.1); }
 .cm-block.mini {
   left: auto;
   right: 0;
@@ -353,6 +354,7 @@
 }
 .cm-block.mini::before { top: 7px; bottom: 7px; }
 .cm-block.mini > :not(.cm-mini-icon) { display: none; }
+.cm-block.mini:not(:hover) > :not(.cm-mini-icon) { display: none !important; }
 .cm-mini-icon { display: grid; place-items: center; color: var(--cm); }
 .cm-block.mini:hover {
   width: var(--cm-w, 240px);
@@ -368,6 +370,17 @@
 .cm-block.mini:hover .cm-quote { display: -webkit-box; }
 .cm-block.mini:hover > .cm-mini-icon { display: none; }
 .cm-block.mini:hover .cm-ul { display: grid; }
+
+/* or a number beside their line, which opens the comments of that line (CommentMarks) */
+.cm-mark {
+  position: absolute; z-index: 4; width: 28px; height: 24px; display: grid; place-items: center; border-radius: 12px; font-size: 12.5px; font-weight: 650;
+  font-variant-numeric: tabular-nums; color: var(--text); background: color-mix(in srgb, var(--cm) 22%, transparent); transition: background 0.15s; animation: cmIn 0.28s ease-out;
+}
+.cm-mark:hover, .cm-mark.on { background: color-mix(in srgb, var(--cm) 48%, transparent); }
+.cm-mark.cm-ai { --cm: #d97757; }
+.note-read > .cm-mark, .note-rich > .cm-mark { margin: 0; max-width: none; }
+.cm-col.one { z-index: 6; animation: cmIn 0.18s ease-out; }
+.cm-col.one .cm-block { box-shadow: 0 0 0 1px var(--line-strong, var(--line)), 0 14px 30px -12px #0008; }
 
 /* ------------------------------------------------------------------ floating menu over a selection (read view) */
 .cm-selmenu { animation: toastIn 0.14s ease-out; }

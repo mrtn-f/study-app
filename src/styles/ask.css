@@ -448,7 +448,7 @@
     box-shadow 0.2s;
   z-index: 1;
 }
-/* beside a card a box grows towards the card (over it), never out of the stage */
+/* beside a card a box grows away from the card into the free space (`.beside`, AskBox measures it); where there is none, over it */
 .side-left .ask-box,
 .side-row .ask-box {
   left: 0;
@@ -471,6 +471,20 @@
 .ask-box.open {
   width: 340px;
   cursor: default;
+}
+.side-right .ask-box.beside {
+  right: auto;
+  left: 0;
+}
+.side-left .ask-box.beside {
+  left: auto;
+  right: 0;
+}
+.ask-box.beside:is(:hover, :focus-visible, .open) {
+  width: var(--room);
+}
+.ask-box.beside .ask-box-a {
+  max-height: min(66vh, 620px);
 }
 .ask-box-q {
   display: flex;

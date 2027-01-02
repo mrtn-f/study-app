@@ -47,7 +47,7 @@ export interface ContinueEntry {
   at: number;
 }
 
-const KIND_LABEL: Record<string, string> = { note: 'Page', pdf: 'PDF', image: 'Image', file: 'File', notebook: 'Notebook' };
+export const KIND_LABEL: Record<string, string> = { note: 'Page', pdf: 'PDF', image: 'Image', file: 'File', notebook: 'Notebook' };
 const KIND_COLOR: Record<string, string> = { note: '#8b7cf0', pdf: '#e9a05a', image: '#5b9df0', file: '#8b8e99', notebook: '#4fb99f' };
 
 export function itemDetail(i: Item) {

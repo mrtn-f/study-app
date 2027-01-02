@@ -13,6 +13,7 @@ import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { Icon } from '../components/Icon';
+import { PageTitle } from '../components/PageTitle';
 import { openExamDialog, useCalendarExams } from '../components/ExamDialog';
 import { comingExams, daysUntil, examPlan, examScope, knownShare, longDay, type ExamPlan, type PlanLecture } from '../lib/examPlan';
 import { setRead } from '../lib/lectures';
@@ -54,6 +55,7 @@ export function ExamPage() {
       </div>
     );
   const over = plan.daysLeft < 0;
+  const project = data.projects?.find((p) => p.id === x.projectId);
   const del = async () => {
     if (!(await confirmDialog({ title: `Delete the plan for “${x.title}”?`, body: 'Your documents, cards and quizzes stay.', ok: 'Delete', danger: true }))) return;
     update((d) => ({ ...d, exams: d.exams?.filter((e) => e.id !== x.id) }));
@@ -70,8 +72,7 @@ export function ExamPage() {
   return (
     <div className="page xp">
       <header className="page-head xp-head">
-        <div>
-          <h1>{x.title}</h1>
+        <PageTitle title={x.title} to={project?.title ?? ''} back={project && (() => nav.upTo('project', project.id))}>
           <p className="xp-sub">
             <Icon name="calendar" size={16} /> {longDay(x.date)}
             {x.eventId && ', from MyCalendar'}
@@ -79,7 +80,7 @@ export function ExamPage() {
               <Icon name="more" size={16} />
             </button>
           </p>
-        </div>
+        </PageTitle>
         <div className="xp-left">
           {plan.daysLeft > 0 ? (
             <>

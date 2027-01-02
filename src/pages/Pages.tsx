@@ -39,6 +39,7 @@ import { ITEM_MIME } from '../components/WindowManager';
 import { MOD } from '../components/Search';
 import { pickNote, SelectButton, SelectMark, useNoteSelection } from '../components/notes/Selection';
 import { usePageDrop } from '../components/notes/PageDrop';
+import { openSettings } from '../lib/commands';
 import { NotesPrefsRows } from '../components/notes/NotesPrefs';
 import { notesPrefs } from '../lib/homePrefs';
 import { SideDoc, type Beside } from '../components/DocLinks';
@@ -343,7 +344,7 @@ function NotesHome({ preview }: { preview?: boolean }) {
               {prefsAt && (
                 <Popover at={prefsAt} onClose={() => setPrefsAt(null)} width={320}>
                   <p className="np-k">Notes page</p>
-                  <NotesPrefsRows />
+                  <NotesPrefsRows onMore={() => openSettings({ nav }, 'collections-open')} />
                 </Popover>
               )}
             </div>

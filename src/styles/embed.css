@@ -37,6 +37,26 @@
 .emb-grip::after { content: ''; position: absolute; left: 23px; bottom: 4px; width: 44px; height: 4px; border-radius: 2px; background: var(--muted); box-shadow: 0 0 0 1.5px var(--panel); opacity: 0.45; transition: opacity 0.15s; }
 .emb:hover .emb-grip::after, .emb-grip:focus-visible::after { opacity: 0.9; }
 
+/* a PDF, notebook or picture: just the page, its name below */
+.emb.bare { flex-direction: column; overflow: visible; border-radius: 0; background: none; box-shadow: none; }
+.emb-sheet { position: relative; flex: 1; min-height: 0; display: flex; }
+.emb.bare .emb-in { margin: 0; border-radius: 10px; }
+.emb-in.pages.one { padding: 0; background: none; scroll-snap-type: y mandatory; scrollbar-width: none; outline: none; }
+.emb-in.pages.one::-webkit-scrollbar { display: none; }
+.emb-in.pages.one:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.emb-turn { height: 100%; display: grid; place-items: center; scroll-snap-align: start; scroll-snap-stop: always; }
+.emb-turn > .emb-page { margin: 0; border-radius: 10px; }
+.emb.bare .emb-in.pic { padding: 0; }
+.emb.bare .emb-in.pic > .emb-pic { inset: 0; width: 100%; height: 100%; }
+.emb-cap { flex: none; height: 30px; margin: 0; padding-top: 8px; font-size: 13px; line-height: 20px; text-align: center; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.emb-acts { position: absolute; right: 10px; top: 10px; display: flex; gap: 2px; padding: 4px; border-radius: 13px; background: var(--panel-solid); box-shadow: 0 8px 24px -12px #000a, 0 0 0 1px var(--line-strong); opacity: 0; transition: opacity 0.15s; }
+.emb-acts button:not(.emb-i) { height: 30px; padding: 0 11px; border-radius: 9px; color: var(--text); font-size: 13px; font-weight: 600; }
+.emb-acts button:not(.emb-i):hover { background: var(--btn-hover); }
+.emb.bare:is(:hover, :focus-within) .emb-acts { opacity: 1; }
+.emb.bare .emb-grip { opacity: 0; transition: opacity 0.15s; }
+.emb.bare:is(:hover, :focus-within) .emb-grip { opacity: 1; }
+@media (hover: none) { .emb.bare :is(.emb-acts, .emb-grip) { opacity: 1; } }
+
 .emb.card { align-items: center; gap: 2px; padding-right: 8px; }
 .emb-open { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; text-align: left; color: inherit; }
 .emb-open:hover { background: var(--btn-bg); }
@@ -48,13 +68,33 @@
 .emb.card.gone { padding-left: 10px; gap: 12px; }
 .emb.card.gone .emb-tx { flex: 1; }
 
-.emb-pop { width: 330px; }
+.emb-pop { width: 360px; overflow: hidden; }
+.emb-pop > * { flex: none; }
+.emb-pop .rt-link-hits { max-height: 150px; }
+/* the app's own files below the search */
+.emb-br { flex: 1 1 250px; min-height: 130px; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.emb-br-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; font-size: 13px; }
+.emb-br-top b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emb-br-top .seg-pick { flex: none; }
+.emb-br-back { min-width: 0; display: flex; align-items: center; gap: 5px; height: 30px; margin-left: -6px; padding: 0 9px 0 6px; border-radius: 8px; color: var(--text); }
+.emb-br-list { flex: 1; min-height: 0; margin: 0 -6px; overflow-y: auto; }
+.emb-br-list button { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 11px; padding: 4px 8px; border-radius: 8px; color: var(--text); font-size: 13.5px; text-align: left; }
+.emb-br-list button:hover, .emb-br-back:hover { background: var(--btn-bg); }
+.emb-br-list button > svg { flex: none; color: var(--muted); }
+.emb-br-list button > svg:first-child { width: 20px; }
+.emb-br-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emb-br-list small { color: var(--muted); font-size: 12px; }
+.emb-br-list .imp-fd { width: 20px; height: 14px; margin-top: 3px; }
+.emb-br-list .imp-fd::before { top: -3px; width: 10px; height: 6px; }
+.emb-br-list .rt-hint { padding: 6px 8px; }
+:root[data-native] .emb-br-list button { min-height: 44px; }
 .emb-up { display: flex; align-items: center; gap: 10px; height: 36px; margin: 0 -6px -4px; padding: 0 8px; border-radius: 8px; color: var(--text); font-size: 13.5px; font-weight: 600; text-align: left; }
 .emb-up:hover { background: var(--btn-bg); }
 
 /* fingers */
 :root[data-native] .emb header { height: 50px; }
 :root[data-native] .emb header button:not(.emb-i) { height: 38px; padding: 0 13px; font-size: 14px; }
+:root[data-native] .emb-acts button:not(.emb-i) { height: 38px; padding: 0 13px; font-size: 14px; }
 :root[data-native] .emb-i { width: 38px; height: 38px; }
 :root[data-native] .emb-grip { width: 120px; height: 26px; margin-left: -60px; }
 :root[data-native] .emb-grip::after { left: 38px; }

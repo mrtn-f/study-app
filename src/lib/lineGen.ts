@@ -1,6 +1,6 @@
 /*
- * Line generator: a block for notes and pages ("/line generator", Insert → Line generator, ⌘K "Insert a line
- * generator"). Saved as an empty ```linegen fence (```linegen todo / ul / ol for one that starts its own list). In the Text editor it is a big outlined line with an input:
+ * Quick line (called line generator until Jan 2027, and in the code): a block for notes and pages ("/line", Insert → Quick line, ⌘K "Insert a quick
+ * line"). Saved as an empty ```linegen fence (```linegen todo / ul / ol for one that starts its own list). In the Text editor it is a big outlined line with an input:
  * type, press Enter, and the line is appended to the block above it (a new item when that block is a bulleted,
  * numbered or to-do list, a new paragraph in a quote, a new line in a code block, otherwise a new paragraph). The
  * input empties for the next line. Every generator of the page is listed in a small dock beside the editor
@@ -22,9 +22,10 @@ export const MAX_LINEGEN_KEYS = 9;
 
 export const lineGenHtml = (kind = '', draft = '') =>
   `<div class="linegen" contenteditable="false"${LIST_KINDS.includes(kind) ? ` data-kind="${kind}"` : ''}>` +
-  '<span class="lg-grip" title="Drag to move the line generator" aria-hidden="true">⠿</span>' +
-  `<input class="lg-input" type="text"${draft.trim() ? ` value="${escAttr(draft.trim())}"` : ''} placeholder="Write a line, ↵ adds it above" aria-label="Line generator: Enter adds the line to the block above" spellcheck="true">` +
-  '<button class="lg-x" type="button" tabindex="-1" title="Remove the line generator" aria-label="Remove the line generator">×</button>' +
+  '<span class="lg-grip" title="Drag to move the line" aria-hidden="true">⠿</span>' +
+  `<input class="lg-input" type="text"${draft.trim() ? ` value="${escAttr(draft.trim())}"` : ''} placeholder="Write a line, ↵ adds it above" aria-label="Quick line: Enter adds the line to the block above" spellcheck="true">` +
+  '<button class="lg-x" type="button" tabindex="-1" title="Clear the line" aria-label="Clear the line">×</button>' +
+  '<button class="lg-del" type="button" tabindex="-1" title="Remove the quick line" aria-label="Remove the quick line"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>' +
   '</div>';
 
 /** Markdown without its line generator fences (titles, previews, search text) */
@@ -58,7 +59,7 @@ export function lineGensIn(root: HTMLElement): { el: HTMLElement; label: string;
         break;
       }
     const kind = targetKind(prev, el);
-    const what = clip(heading) || clip(prev?.textContent ?? '') || `Line generator ${n + 1}`;
+    const what = clip(heading) || clip(prev?.textContent ?? '') || `Quick line ${n + 1}`;
     return { el, label: what, kind };
   });
 }

@@ -3,6 +3,7 @@
  * Ribbed Glass), the Home page (lib/home.ts) and the colour theme (lib/themes.ts), notes / comments / notebooks, a pointer to the flashcard review options (Flashcards page), shortcuts, the way to
  * Claude (Claude Code login or an API key, kept on this Mac only) and the connector, sync, the link to MyCalendar (components/CalendarSetup.tsx), backups.
  */
+import { HIDDEN_KEY, HIDDEN_LOOKS, hiddenLook } from '../lib/comments';
 import { LINKS_KEY, linksSplit } from '../lib/docLinks';
 import { LEFT_OFF_KEY, leftOffShown } from '../lib/leftOff';
 import { LogoSettings } from '../components/AppLogo';
@@ -44,8 +45,10 @@ import { hasExamples, removeExamples } from '../lib/seed';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { Icon } from '../components/Icon';
+import { FanSettings } from '../components/notes/CollectionFan';
 import { NotesPrefsRows } from '../components/notes/NotesPrefs';
-import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
+import { autoCollapse, BAR_FILES, BAR_OPEN, BAR_PLACE, BAR_SLIM, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
+import { BarPreview } from '../components/BarPreview';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, searchSettings, sectionOf, takeSettingsTarget, type SettingsCat } from '../lib/settingsIndex';
 import { CalendarSettings } from '../components/CalendarSetup';
 import { AUTO_EXCERPT, DOCK_OFF, PINCH_FOLD, THREADS } from '../lib/pdfBus';
@@ -1131,7 +1134,10 @@ function NoteSettings() {
           <b>Notes start page</b>
           <p className="muted">What it shows. The wheel at its top right has the same options.</p>
         </div>
-        <NotesPrefsRows />
+        <NotesPrefsRows inSettings />
+      </div>
+      <div className="set-row col" data-sid="collections-open">
+        <FanSettings />
       </div>
       <div className="set-row" data-sid="line-spacing">
         <div>
@@ -1266,6 +1272,10 @@ function BoldRows() {
   const { ui, setUi } = useUi();
   if (data.settings.design !== 'bold') return null;
   const auto = autoCollapse(ui);
+  const slim = ui[BAR_SLIM] !== '0';
+  const files = ui[BAR_FILES] !== '0';
+  const place = ui[BAR_PLACE] !== '0';
+  const tree = ui[BAR_OPEN] !== '0';
   const accents = ui[BOLD_ACCENTS] === '1';
   const metal = ui[BOLD_METAL] === '1';
   return (
@@ -1277,6 +1287,41 @@ function BoldRows() {
         </div>
         <button className={`switch ${auto ? 'on' : ''}`} role="switch" aria-checked={auto} aria-label="Auto collapse the sidebar" onClick={() => setUi(BOLD_COLLAPSE, auto ? '0' : '1')} />
       </div>
+      {!NATIVE && (
+        <div className="bar-set">
+          <BarPreview />
+          <div className="bar-rows">
+            <div className={`set-row ${!auto ? 'is-off' : ''}`} data-sid="bar-slim">
+              <div>
+                <b>Folders and files in the closed sidebar</b>
+                <p className="muted">{auto ? 'Their first three letters stand below the icons. Off: only the menu.' : 'Counts once the sidebar collapses by itself (Auto collapse).'}</p>
+              </div>
+              <button className={`switch ${slim ? 'on' : ''}`} role="switch" aria-checked={slim} aria-label="Folders and files in the closed sidebar" disabled={!auto} onClick={() => setUi(BAR_SLIM, slim ? '0' : '1')} />
+            </div>
+            <div className={`set-row ${!auto || !slim ? 'is-off' : ''}`} data-sid="bar-files">
+              <div>
+                <b>Files and notes in the closed sidebar</b>
+                <p className="muted">Three small grey letters for each file and note. Off: only the folders.</p>
+              </div>
+              <button className={`switch ${files ? 'on' : ''}`} role="switch" aria-checked={files} aria-label="Files and notes in the closed sidebar" disabled={!auto || !slim} onClick={() => setUi(BAR_FILES, files ? '0' : '1')} />
+            </div>
+            <div className={`set-row ${!auto || !slim ? 'is-off' : ''}`} data-sid="bar-place">
+              <div>
+                <b>Names in their place in the closed sidebar</b>
+                <p className="muted">{place ? 'Each name stands at the height it has in the open sidebar, so nothing moves when it opens.' : 'The names are one list that starts at the top, wherever they stand in the open sidebar.'}</p>
+              </div>
+              <button className={`switch ${place ? 'on' : ''}`} role="switch" aria-checked={place} aria-label="Names in their place in the closed sidebar" disabled={!auto || !slim} onClick={() => setUi(BAR_PLACE, place ? '0' : '1')} />
+            </div>
+            <div className="set-row" data-sid="bar-open">
+              <div>
+                <b>Folders and files in the open sidebar</b>
+                <p className="muted">The list of your folders and files below the menu. Off: only the menu.</p>
+              </div>
+              <button className={`switch ${tree ? 'on' : ''}`} role="switch" aria-checked={tree} aria-label="Folders and files in the open sidebar" onClick={() => setUi(BAR_OPEN, tree ? '0' : '1')} />
+            </div>
+          </div>
+        </div>
+      )}
       <div className="set-row" data-sid="bold-accents">
         <div>
           <b>Colour accents</b>
@@ -1381,6 +1426,7 @@ function CommentSettings() {
   const { ui, setUi } = useUi();
   const on = ui['comments.confirmResolve'] === '1';
   const gone = ui['comments.showDeleted'] !== '0';
+  const look = hiddenLook(ui);
   return (
     <section className="set-group" data-sid="comments">
       <h2>Comments</h2>
@@ -1393,6 +1439,21 @@ function CommentSettings() {
           {([true, false] as const).map((v) => (
             <button key={String(v)} role="radio" aria-checked={on === v} className={on === v ? 'on' : ''} onClick={() => setUi('comments.confirmResolve', v ? '1' : '0')}>
               {v ? 'Ask' : 'Don’t ask'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row" data-sid="comments-hidden">
+        <div>
+          <b>Hidden comments</b>
+          <p className="muted">
+            What stays beside the text when comments are hidden: {look === '' ? 'a small box at the edge that opens while you point at it.' : look === 'marks' ? 'a number beside the line. A click opens its comments, one line at a time.' : 'nothing, until you show them again.'}
+          </p>
+        </div>
+        <div className="seg-pick" role="radiogroup" aria-label="Hidden comments">
+          {HIDDEN_LOOKS.map(([v, name]) => (
+            <button key={v} role="radio" aria-checked={look === v} className={look === v ? 'on' : ''} onClick={() => setUi(HIDDEN_KEY, v)}>
+              {name}
             </button>
           ))}
         </div>

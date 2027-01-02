@@ -82,8 +82,8 @@ export function LineGenDock({ root, gens, onJump }: { root: HTMLElement | null; 
 
   if (!pos || !gens.length) return null;
   return createPortal(
-    <nav className={`lg-dock ${pos.narrow ? 'narrow' : ''}`} style={pos.narrow ? { right: pos.right, top: pos.top } : { left: pos.left, top: pos.top }} aria-label="Line generators" onMouseDown={(e) => e.preventDefault()}>
-      <p className="lg-dock-k">Line generators</p>
+    <nav className={`lg-dock ${pos.narrow ? 'narrow' : ''}`} style={pos.narrow ? { right: pos.right, top: pos.top } : { left: pos.left, top: pos.top }} aria-label="Quick lines" onMouseDown={(e) => e.preventDefault()}>
+      <p className="lg-dock-k">Quick lines</p>
       {gens.map((g, n) => (
         <button
           key={n}

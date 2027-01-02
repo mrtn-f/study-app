@@ -3,9 +3,11 @@
  * Settings → Notes. Per device.
  */
 import { useUi } from '../../store';
+import { COLL_OPEN, collOpen } from '../../lib/collectionFan';
 import { NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, notesPrefs } from '../../lib/homePrefs';
 
-export function NotesPrefsRows() {
+/** `inSettings`: how collections open has its own setting there, with the sliders */
+export function NotesPrefsRows({ inSettings, onMore }: { inSettings?: boolean; onMore?: () => void }) {
   const { ui, setUi } = useUi();
   const p = notesPrefs(ui);
   const pick = (label: string, key: string, now: string, opts: [string, string][]) => (
@@ -40,6 +42,16 @@ export function NotesPrefsRows() {
       {flip('Show temporary notes', NOTES_TEMP, p.temp)}
       {pick('Pinned rows', NOTES_PIN_ROWS, String(p.pinRows), rows)}
       {pick('Latest rows', NOTES_LATEST_ROWS, String(p.latestRows), rows)}
+      {!inSettings &&
+        pick('Collections open as', COLL_OPEN, collOpen(ui), [
+          ['circle', 'Half circle'],
+          ['row', 'Row'],
+        ])}
+      {onMore && collOpen(ui) === 'circle' && (
+        <button className="np-row" onClick={onMore}>
+          <span>Adjust the half circle…</span>
+        </button>
+      )}
     </div>
   );
 }
