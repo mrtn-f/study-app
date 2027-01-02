@@ -86,7 +86,7 @@ opens (one click goes on with another screen and keeps what was changed; right-c
 The four fixed Homes stay as they are: Customize shows the fixed page on the grid, and only a first change (or +) makes an own screen of it. With five screens the fixed page can be looked at there, not changed.
 Home has no Import button (drop files anywhere, or the Library's Import).
 - **Arranging:** a mouse drags at once, a finger after a short hold; the corner changes the size; ⋯ = size, look (Box / Open / Card), what it shows (a folder, a document, own words), take off; arrow keys move,
-  ⇧ + arrows resize, Delete takes off. The bar at the bottom adds widgets (tap or drag in), starts from a layout (`PRESETS`), renames, undoes, cancels. Leaving the page keeps the changes; Cancel drops them. Taking a widget
+  ⇧ + arrows resize, Delete takes off. The bar at the bottom adds widgets (tap or drag in), each with a small picture of itself (the real widget scaled down, `Mini` in `HomeGrid.tsx`, drawn when it comes into view), starts from a layout (`PRESETS`), renames, undoes, cancels. Leaving the page keeps the changes; Cancel drops them. Taking a widget
   off deletes no data, so it has Undo instead of a question; deleting a screen asks.
 - **Grid:** 12 columns on the Mac, 6 from 481 px, 2 below (`colsFor`), rows of 22 + 16 px, packed upwards without holes (`pack`). Each width keeps its own arrangement (`layouts`); a width without one gets it from the widest
   (`refit`), adding / taking off goes to all (`setLayout`).
@@ -1003,8 +1003,13 @@ Library folder and has **sessions** (lectures and exercises) with a day, documen
   **catch-up mode** everything is spread evenly until the chosen day, days off stay free; otherwise about 45 minutes a day per
   project. What is due soon comes first.
 - **Home "Your term"** (`components/Term.tsx`, the default once there is a project; Settings → Design → Home brings the
-  others back): one line per project, **Time** (by day, with today and the exam) or **Sessions** (lined up by number), the marks in the middle of the line; exercises get a second line only when some are shown (`termMarks`); below it
+  others back): one line per project, **Time** (by day, with today) or **Sessions** (lined up by number), the marks in the middle of the line; exercises get a second line only when some are shown (`termMarks`); below it
   today's plan or the week and what is due. "Cards to review" there leaves out new cards of projects, they are in the plan.
+- **Exam in "Your term"** (`EndPill` in `Term.tsx`): all exams in one column at the right (on a phone beside the course's name). Shows the days left, a click flips it to the date. Each exam remembers its side per device
+  (`home.term.dates`, `flipDate` in `lib/home.ts`); ⌘K "Your term: exams as days left / dates" turns all.
+- **Exams widget** (`ExamFigures.tsx`, measures in `lib/examFigures.ts`): three designs of one widget (`DESIGNS` in `lib/homeGrid.ts`, kept in `opt`): **Rings**
+  (days left in a ring of what you know), **Glasses** (fill with what you know), **Road** (one line from a month before the first exam, or 4 days before today when that is earlier, to the last one; with several exams at most half of the line lies behind today, a quarter in a phase of two weeks or more; white up to today: `roadStart`). A click on Exams in the bar lists
+  them, one is chosen; ⋯ → Design changes it. Without `opt` it is the lines of the fixed pages, so customizing those changes nothing. An exam opens its plan.
 - **Project page** (`pages/Project.tsx`): lectures, exercises, own plan, exam. **Back** above the title leads to the screen before (`nav.back`, Home after a reload; ⌘K "Back to the screen before"). ⋯: edit, pause, delete (asks; documents, cards and exam plan stay).
 - Demo mode has three projects (`lib/demoProjects.ts`) and stand-in texts instead of Claude.
 

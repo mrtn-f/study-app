@@ -7,7 +7,7 @@
  */
 import type { Dataset, Design } from '../types';
 import { openCalendarSetup } from '../components/CalendarSetup';
-import { HOMES, HOME_STYLE, homeStyle, TERM_DAYS, TERM_VIEW, withHome } from './home';
+import { HOMES, HOME_STYLE, homeStyle, TERM_DATES, TERM_DAYS, TERM_VIEW, withHome } from './home';
 import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profilesOf, showFixed } from './homeGrid';
 import { homeBus } from './homeBus';
 import { openCatchUp, openProjectFiles, openProjectWizard } from './projectBus';
@@ -982,6 +982,7 @@ export const ACTIONS: Action[] = [
   { id: 'project-files', title: 'Add slides to a project', hint: 'They join their lecture, and Claude writes what you chose', icon: 'upload', keywords: 'lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
   { id: 'project-catch', title: 'Catch up in a project', hint: 'Pick a day, everything open is spread until then', icon: 'calendar', keywords: 'behind schedule plan date deadline project', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
   { id: 'project-week', title: 'Plan for today and the week', hint: 'What your projects have scheduled, day by day', icon: 'calendar', keywords: 'schedule week today list projects plan', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROFILE, ''), c.setUi(HOME_STYLE, 'projects'), c.setUi(TERM_DAYS, 'week'), c.nav.go('start')) },
+  { id: 'home-term-dates', title: 'Your term: exams as days left / dates', hint: 'Turns over all exams on the lines of your projects', icon: 'calendar', keywords: 'home term exam countdown days left date flip', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(TERM_DATES, c.data.settings.ui[TERM_DATES] ? '' : '*'), c.nav.go('start')) },
   { id: 'home-term-view', title: 'Your term: Time / Sessions', hint: 'Lectures by their days, or lined up by their numbers', icon: 'columns', keywords: 'home term time sessions dots projects toggle', when: (c) => !!c.data.projects?.length, run: (c) => c.setUi(TERM_VIEW, c.data.settings.ui[TERM_VIEW] === 'sessions' ? 'time' : 'sessions') },
   { id: 'new-exam', title: 'Plan an exam', hint: 'Its day, what it covers, and a portion for every day until then', icon: 'calendar', keywords: 'exam plan klausur prüfung test midterm final prepare schedule study days', run: () => openExamDialog() },
   {

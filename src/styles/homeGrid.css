@@ -143,12 +143,23 @@
 .ht-tabs button:last-child { margin-left: auto; }
 .ht-list { display: flex; gap: 10px; margin: 0 -24px; padding: 0 24px 4px; overflow-x: auto; overscroll-behavior-x: contain; }
 .ht-add, .ht-pre { flex: none; height: 84px; box-sizing: border-box; padding: 11px 14px; border-radius: 15px; background: var(--btn-bg); color: var(--text); text-align: left; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
-.ht-add { width: 186px; cursor: grab; touch-action: pan-x; }
+.ht-add { position: relative; width: 206px; height: auto; padding: 8px 8px 0; cursor: grab; touch-action: pan-x; }
+.ht-mini { position: relative; height: 108px; overflow: hidden; border-radius: 9px; background: var(--stage-solid); }
+.ht-seen { display: block; height: 100%; }
+.ht-mini .hw { top: 50%; left: 0; transform-origin: 0 50%; }
+.ht-mini .hw > .hw-in { box-shadow: none; }
+.ht-mini .hw:not(.low) > .hw-in { border-radius: 0; inset: 0; }
+.ht-add > button { width: 100%; height: 38px; padding: 0 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text); font-size: 14.5px; font-weight: 600; text-align: left; cursor: inherit; }
+.ht-add > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-add > button::after { content: ''; position: absolute; inset: 0; border-radius: 15px; }
+.ht-add > button > svg { flex: none; color: var(--muted); }
+.ht-add.many { cursor: pointer; touch-action: auto; }
+.ht-add small { flex: none; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.ht-of { display: flex; align-items: center; gap: 12px; height: 32px; margin: 10px 0; }
+.ht-of .btn { height: 32px; padding: 0 13px 0 8px; }
+.ht-of b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 600; }
 :is(.ht-add, .ht-pre):hover { background: var(--btn-hover); }
-.ht-add b { display: flex; align-items: center; gap: 9px; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
-.ht-add span { display: block; margin-top: 4px; font-size: 13px; line-height: 1.3; color: var(--muted); }
-.ht-add.has { opacity: 0.55; }
-.ht-pre { width: 146px; display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 600; }
+.ht-pre { width: 206px; height: 154px; display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 600; }
 .ht-pre > span { position: relative; flex: 1; }
 .ht-pre i { position: absolute; border-radius: 3px; background: color-mix(in srgb, var(--text) 28%, transparent); }
 .ht-pre i.card { background: var(--card-bg); }
@@ -175,9 +186,11 @@
   .ht-top input { flex: 1; width: 60px; }
   .ht-tabs { margin: 8px 0; }
   .ht-tabs button:last-child { margin-left: 0; }
-  .ht-add { width: auto; height: 46px; padding: 0 14px; }
-  .ht-add span { display: none; }
-  .ht-pre { width: 116px; height: 72px; }
+  .ht-add { width: 152px; padding: 6px 6px 0; }
+  .ht-mini { height: 80px; }
+  .ht-seen { width: 190px; height: 108px; zoom: 0.74; }
+  .ht-add > button { height: 34px; font-size: 13.5px; }
+  .ht-pre { width: 152px; height: 120px; }
 }
 @container hm (max-width: 330px) {
   .ht-top input { flex: 1 0 calc(100% - 50px); }

@@ -209,10 +209,10 @@ export interface TermLine {
   today: number | null;
   at: (day: string) => number;
 }
-/** the days the lines on Home run over: from the first lecture to the last one or the last exam */
-export function termLine(d: Dataset, projects: Project[], now = Date.now()): TermLine | null {
+/** the days the lines on Home run over: from the first lecture to the last one; the exams have a column of their own */
+export function termLine(projects: Project[], now = Date.now()): TermLine | null {
   const today = todayKey(new Date(now));
-  const days = [...projects.flatMap((p) => p.sessions.flatMap((s) => (s.date && !s.off ? [s.date] : []))), ...(d.exams ?? []).filter((x) => projects.some((p) => p.id === x.projectId)).map((x) => x.date), ...projects.flatMap((p) => p.catchUp?.until ?? [])].sort();
+  const days = [...projects.flatMap((p) => p.sessions.flatMap((s) => (s.date && !s.off ? [s.date] : []))), ...projects.flatMap((p) => p.catchUp?.until ?? [])].sort();
   if (!days.length) return null;
   const from = plusDays(days[0] < today ? days[0] : today, -3);
   const to = plusDays(days[days.length - 1] > today ? days[days.length - 1] : today, 3);
