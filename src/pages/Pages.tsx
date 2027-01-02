@@ -453,7 +453,7 @@ export function CollectionHead({ c, count, onBack }: { c: Folder; count: number;
         <p className="eyebrow">COLLECTION · {count} NOTE{count === 1 ? '' : 'S'}</p>
         <div className="cv-name">
           <button className="cv-color" style={{ background: c.color }} onClick={(e) => setColors(e.currentTarget.getBoundingClientRect())} aria-label="Collection colour" title="Colour" />
-          <input key={c.id} defaultValue={c.name} onBlur={(e) => e.target.value.trim() && set({ name: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Collection name" />
+          <input key={c.id + c.name} defaultValue={c.name} onBlur={(e) => e.target.value.trim() && set({ name: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="Collection name" />
         </div>
       </div>
       <button
@@ -559,10 +559,11 @@ function NoteCard({ p, onOpen, onMenu, i = 0, order, pin }: { p: Item; onOpen: (
 }
 
 /** Enter opens the New note box only when the keyboard is free: nothing focused that takes Enter itself, no dialog,
- *  menu or popover open, the ⌘N side window not in use */
-function enterOpensBox(): boolean {
-  const a = document.activeElement as HTMLElement | null;
-  if (a && a !== document.body && a.closest('input, textarea, select, button, a, [contenteditable="true"], [role="button"], [role="dialog"], [role="alertdialog"], [role="menu"], .qn')) return false;
+ *  menu or popover open, the ⌘N side window not in use. `from` is where the Enter was typed: a field that Enter just
+ *  closed or left (renaming a note or a collection) has already lost the focus by now */
+function enterOpensBox(from: EventTarget | null): boolean {
+  const taken = 'input, textarea, select, button, a, [contenteditable="true"], [role="button"], [role="dialog"], [role="alertdialog"], [role="menu"], .qn';
+  if ([from, document.activeElement].some((a) => a instanceof Element && a.closest(taken))) return false;
   // the backup nudge is a non-blocking dialog and doesn't count
   return !document.querySelector('.fp-pop, .nc-back, .ctx-menu, .rt-pop, .modal, .cl-win, [aria-modal="true"]');
 }
@@ -597,7 +598,7 @@ function FreshNote({ collectionId, keep }: { collectionId: string | null; keep?:
     };
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
-      if (!enterOpensBox()) return;
+      if (!enterOpensBox(e.target)) return;
       e.preventDefault();
       go();
     };
