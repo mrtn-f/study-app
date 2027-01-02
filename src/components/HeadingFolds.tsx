@@ -35,7 +35,7 @@ export const foldAll = (fold: boolean) => window.dispatchEvent(new CustomEvent(F
 export const LOCK_EVENT = 'mystudy:fold-lock-all';
 export const lockAll = (lock: boolean) => window.dispatchEvent(new CustomEvent(LOCK_EVENT, { detail: lock }));
 
-type Spot = { key: string; y: number; h: number; folded: boolean; locked: boolean; level: number; x?: number; caret?: boolean; lx: number; ly: number };
+type Spot = { key: string; y: number; h: number; folded: boolean; locked: boolean; level: number; x?: number; caret?: boolean; lx: number; ly: number; gap: { top: number; left: number; w: number; h: number } | null };
 
 /** width of the " …" a folded heading gets (CSS ::after), to put the padlock after it */
 let measure: CanvasRenderingContext2D | null | undefined;
@@ -75,6 +75,8 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
   const foldedRef = useRef(folded);
   foldedRef.current = folded;
   const [snap, setSnap] = useState('');
+  /** just clicked, the pointer still on it: its hover look (the other state) waits for the next time */
+  const [held, setHeld] = useState('');
 
   useEffect(() => setFolded(startFolds(memory.get(id), locksRef.current)), [id]);
   useEffect(() => void memory.set(id, folded), [id, folded]);
@@ -114,7 +116,10 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
     let clip = page.parentElement;
     while (clip && clip !== document.body && getComputedStyle(clip).overflowX === 'visible' && getComputedStyle(clip).overflowY === 'visible') clip = clip.parentElement;
     const min = (clip?.getBoundingClientRect().left ?? 0) + 4;
-    const ax = Math.max(page.getBoundingClientRect().left - 26, min, lr.left - 60) - lr.left;
+    let bx = Math.max(page.getBoundingClientRect().left - 26, lr.left - 60);
+    // little room: nearer to the text than to the window's edge
+    if (bx < min + 10) bx = Math.max(min, Math.min(lr.left - 28, min + 10));
+    const ax = bx - lr.left;
     setX(ax);
     // the padlock goes left of the arrow when the margin has room for it, else after the heading's text
     const leftLock = ax - 24 + lr.left >= min ? ax - 24 : null;
@@ -137,15 +142,17 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
           // the padlock: after the text (and its " …" when folded), after the arrow when that sits there too
           const tail = right + (isFolded ? dotsWidth(h.el) : 0) - lr.left;
           const ly = mid - lr.top;
+          // the strip from the window's edge to the heading's first letter, as tall as the heading
+          const gap = place === 'left' && lr.left > min ? { top: r.top - lr.top, left: min - lr.left, w: lr.left - min, h: r.height } : null;
           if (place === 'after') {
             const sel = window.getSelection();
             const caret = !!sel?.anchorNode && h.el.contains(sel.anchorNode) && document.activeElement === root;
             const ax = Math.min(tail + 6, lr.width - 24);
-            return { key: h.key, y: mid - lr.top - 11, h: 22, folded: isFolded, locked, level: h.level, x: ax, caret, lx: Math.min(ax + 22, lr.width - 22), ly };
+            return { gap, key: h.key, y: mid - lr.top - 11, h: 22, folded: isFolded, locked, level: h.level, x: ax, caret, lx: Math.min(ax + 22, lr.width - 22), ly };
           }
           const h2 = Math.min(r.height, lh);
-          if (leftLock !== null) return { key: h.key, y: r.top - lr.top, h: h2, folded: isFolded, locked, level: h.level, lx: leftLock, ly: r.top - lr.top + h2 / 2 };
-          return { key: h.key, y: r.top - lr.top, h: h2, folded: isFolded, locked, level: h.level, lx: Math.min(tail + 6, lr.width - 22), ly };
+          if (leftLock !== null) return { gap, key: h.key, y: r.top - lr.top, h: h2, folded: isFolded, locked, level: h.level, lx: leftLock, ly: r.top - lr.top + h2 / 2 };
+          return { gap, key: h.key, y: r.top - lr.top, h: h2, folded: isFolded, locked, level: h.level, lx: Math.min(tail + 6, lr.width - 22), ly };
         }),
     );
   }, [root, edge, place]);
@@ -224,6 +231,7 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
     const on = !locksRef.current.includes(key);
     update((d) => setFoldLocks(d, id, [key], on, headings(root).map((h) => h.key)));
     setSnap(key);
+    setHeld(key);
   };
 
   const toggle = (key: string) =>
@@ -236,6 +244,8 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
 
   return (
     <div ref={layer} className="hf-layer" aria-hidden={!spots.length}>
+      {/* the pointer between arrow and heading still counts as on the text, so the arrows stay */}
+      {spots.map((s) => s.gap && <i key={`gap:${s.key}`} className="hf-gap" style={{ top: s.gap.top, left: s.gap.left, width: s.gap.w, height: s.gap.h }} />)}
       {spots.filter((s) => s.folded || !s.caret).map((s) => (
         <button
           key={s.key}
@@ -258,10 +268,11 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
           .map((s) => (
             <button
               key={`lock:${s.key}`}
-              className={`hf-lock ${s.locked ? 'locked' : ''} ${s.folded ? 'folded' : ''} ${snap === s.key ? 'snap' : ''}`}
+              className={`hf-lock ${s.locked ? 'locked' : ''} ${s.folded ? 'folded' : ''} ${snap === s.key ? 'snap' : ''} ${held === s.key ? 'held' : ''}`}
               style={{ top: s.ly, left: s.lx }}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => toggleLock(s.key)}
+              onMouseLeave={() => setHeld('')}
               onAnimationEnd={() => setSnap('')}
               title={s.locked ? 'Unlock: open this section again when the page opens' : 'Lock: keep this section folded whenever the page opens'}
               aria-label={s.locked ? 'Unlock this section' : 'Lock this section folded'}
