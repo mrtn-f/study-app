@@ -5,7 +5,7 @@
  * somewhere fast:
  *   - the wheel: point at a superset and what is inside fans out, any depth in one movement; a click shows its sets,
  *     a click on a set shows it where it lies
- *     (ui 'cards.group' narrows the sets, Review and Stats to one). In a narrow window its button opens it above the sets
+ *     (ui 'cards.group' narrows the sets and Stats to one; Review always studies every active set). In a narrow window its button opens it above the sets
  *   - the search: names, folders and what the cards say (also "/"), ↵ opens the first, in both sections
  * The wheel takes dropped sets and supersets; dragging between the Active and Inactive sections switches them.
  * A pile opens with its cards laid out (DeckEditor in components/Workshop.tsx), its play button starts the review.
@@ -121,8 +121,9 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     setPicked(allOn ? picked.filter((id) => !ids.includes(id)) : [...picked, ...ids]);
   };
 
-  // what "Review" studies: the selection, else the open folder, else every active set
-  const scope = picked.length ? 'sel' : openId ? `g:${openId}` : '';
+  // what "Review" studies: the selection, else every active set up to its own limit (the same number as the side bar,
+  // whatever folder is open; one superset with its own limit is reviewed from its menu)
+  const scope = picked.length ? 'sel' : '';
   const due = queueFor(data, scope).length;
   const hits = useMemo(() => cardHits(data, q), [data, q]);
   const active = useMemo(() => pileRuns(data, openId, false, q, hits), [data, openId, q, hits]);
@@ -369,9 +370,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     </button>
   );
 
-  // names the open superset, so it is clear the count is that superset's (its own limit can cap it) and not every set's
-  const inName = current ? (current.title.length > 20 ? current.title.slice(0, 19).trimEnd() + '…' : current.title) : '';
-  const reviewLabel = due ? `Review ${due}${picked.length ? ' selected' : current ? ` in ${inName}` : ''}` : picked.length ? 'Selection caught up' : current ? `${inName} caught up` : 'All caught up';
+  const reviewLabel = due ? `Review ${due}${picked.length ? ' selected' : ''}` : picked.length ? 'Selection caught up' : 'All caught up';
   const empty = !data.decks.length && !data.deckGroups.length;
   // a set clicked on the wheel: its folder opens, the page goes to it and it lights up; the next click opens it as usual
   const [found, setFound] = useState<{ id: string } | null>(null);
