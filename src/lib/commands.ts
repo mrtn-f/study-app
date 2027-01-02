@@ -11,6 +11,7 @@ import { HOMES, HOME_STYLE, homeStyle, TERM_DATES, TERM_DAYS, TERM_VIEW, withHom
 import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profilesOf, showFixed } from './homeGrid';
 import { homeBus } from './homeBus';
 import { openArrange, openCatchUp, openProjectFiles, openProjectWizard, sendWhole } from './projectBus';
+import { pickProjects } from './projectFiles';
 import { finishProject, reopenProject } from './projectWeek';
 import { openProjectExport } from '../components/ProjectExport';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
@@ -982,6 +983,7 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'new-project', title: 'New study project', hint: 'A course, research, a language, a book, a talk, with what Claude writes for it', icon: 'plus', keywords: 'course uni school semester term lectures slides create project study research thesis papers language book talk seminar type kind', run: () => openProjectWizard() },
+  { id: 'project-import', title: 'Import a project', hint: 'From a .mystudy file, with its documents, cards, quizzes and dates', icon: 'download', keywords: 'open restore mystudy file bring in shared course project', run: (c) => void pickProjects(c.update, c.nav) },
   { id: 'project-prompts', title: 'What Claude writes for a project', hint: 'Its texts, and the prompt of each: default or your own', icon: 'sparkle', keywords: 'prompt style description claude review flashcards quiz default project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'make') },
   { id: 'project-files', title: 'Add files to a project', hint: 'They join their lecture or theme, and Claude writes what you chose', icon: 'upload', keywords: 'papers lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
   { id: 'project-catch', title: 'Plan a project', hint: 'Catch up until a day: an order, or your own timeline', icon: 'calendar', keywords: 'catch up behind schedule plan date deadline project order timeline simple advanced', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
@@ -1160,8 +1162,9 @@ export const ACTIONS: Action[] = [
   { id: 'export-cards', title: 'Export flashcards', hint: 'Anki .apkg, Card Markdown or CSV', icon: 'download', keywords: 'anki apkg csv markdown deck sets download save', run: () => openCardExport() },
   { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights workshop', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
-  { id: 'go-back', title: 'Back to the screen before', hint: 'Such as from a project to Home', icon: 'chevronLeft', keywords: 'previous return last page leave project', run: (c) => void (c.nav.back() || c.nav.go('start')) },
+  { id: 'go-back', title: 'Back to the screen before', hint: 'Such as from a project to all projects', icon: 'chevronLeft', keywords: 'previous return last page leave project', run: (c) => void (c.nav.back() || c.nav.go('start')) },
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },
+  { id: 'go-projects', title: 'Go to Projects', hint: 'All of them, with how far each is', icon: 'layers', keywords: 'study projects courses all list overview', keys: navKeyLabel('projects'), run: (c) => c.nav.go('projects') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: navKeyLabel('library'), run: (c) => c.nav.go('library') },
   { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
   { id: 'focus-start', title: 'Start focus timer', hint: '25 minutes on one lecture', icon: 'clock', keywords: 'pomodoro study time session concentrate clock countdown', run: () => startFocus() },

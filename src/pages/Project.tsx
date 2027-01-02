@@ -2,7 +2,7 @@
  * One study project (lib/projects.ts, nav page 'project'): what it is made of in order (lectures, papers by theme, units …,
  * words from lib/projectTypes.ts), with what is done, what Claude is writing and what is missing; beside it today's plan, the
  * goal, the exercise points and the texts over everything. `<id>#compare` and `<id>#map` are pages of their own
- * (ProjectWhole.tsx). Belongs to Home. Its slides: ProjectWizard.
+ * (ProjectWhole.tsx). Belongs to Projects (Projects.tsx). Its slides: ProjectWizard.
  */
 import { Fragment, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,6 +14,7 @@ import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { Icon } from '../components/Icon';
 import { PlanCard, whenDue } from '../components/ProjectSteps';
 import { useOpenSession } from '../components/Term';
+import { useProjectActions } from '../components/ProjectMenu';
 import { useShowFolder } from '../components/DocPlace';
 import { NeedPick } from '../components/DoneRules';
 import { openProjectExport } from '../components/ProjectExport';
@@ -21,11 +22,11 @@ import { AcrossCard, WholePage } from '../components/ProjectWhole';
 import { SmallWindow } from '../components/SmallWindow';
 import { toast } from '../components/Toast';
 import { openArrange, openCatchUp, openProjectFiles, openProjectWizard } from '../lib/projectBus';
-import { askForAll, needsOf, patchProject, patchSession, projectOf, projectState, removeProject, removeSession, setSessionDone, setTaskDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
+import { askForAll, needsOf, patchProject, patchSession, projectOf, projectState, removeSession, setSessionDone, setTaskDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
 import { daysUntil } from '../lib/examPlan';
 import { wholeDocs } from '../lib/projectAcross';
 import { setupOf, typeOf, wordsOf } from '../lib/projectTypes';
-import { closeLookBack, finishProject, lookBack, neededPercent, points, reopenProject } from '../lib/projectWeek';
+import { closeLookBack, lookBack, neededPercent, points, reopenProject } from '../lib/projectWeek';
 import { todayKey, uid } from '../lib/ids';
 import { NATIVE } from '../native/platform';
 import '../styles/exam.css';
@@ -78,18 +79,7 @@ function View({ p }: { p: Project }) {
     update((d) => askForAll(d, p.id).data);
     toast(NATIVE ? `Your Mac writes ${plural(n, 'text')} as soon as MyStudy is open there` : `Claude writes ${plural(n, 'text')}, one after the other`);
   };
-  const del = async () => {
-    if (!(await confirmDialog({ title: `Delete the project “${p.title}”?`, body: 'Its documents, cards, quizzes and the exam plan stay. Its dates and tasks go.', ok: 'Delete', danger: true }))) return;
-    const old = data;
-    update((d) => removeProject(d, p.id));
-    nav.go('start');
-    toast(`Project “${p.title}” deleted`, { label: 'Undo', run: () => update((d) => ({ ...d, projects: [...(d.projects ?? []), old.projects!.find((x) => x.id === p.id)!], exams: d.exams?.map((x) => (old.exams?.find((y) => y.id === x.id)?.projectId === p.id ? { ...x, projectId: p.id } : x)) })) });
-  };
-  const finish = async () => {
-    if (!(await confirmDialog({ title: `Finish “${p.title}”?`, body: 'It leaves the plan and the start screen, and nothing is written for it any more. Its documents stay, and a few of its cards still come up each day so you don’t forget them. You can open it again at any time.', ok: 'Finish' }))) return;
-    update((d) => finishProject(d, p.id));
-    toast(`“${p.title}” is finished`, { label: 'Undo', run: () => update((d) => reopenProject(d, p.id)) });
-  };
+  const { del, finish, state } = useProjectActions();
   const more: MenuItem[] = [
     { label: 'Edit project', icon: 'edit', run: () => openProjectWizard(p.id) },
     { label: 'What Claude writes', icon: 'sparkle', run: () => openProjectWizard(p.id, 'make') },
@@ -98,14 +88,8 @@ function View({ p }: { p: Project }) {
     ...(st.writing ? [{ label: 'Stop writing', icon: 'x', run: () => update((d) => stopWriting(d, p.id)) }] : []),
     { label: 'Export project …', icon: 'download', run: () => openProjectExport(p.id) },
     { label: 'Save as my own kind …', icon: 'plus', run: () => setKindName(true) },
-    ...(p.finished
-      ? [{ label: 'Open it again', icon: 'play', run: () => update((d) => reopenProject(d, p.id)) }]
-      : [
-          { label: p.paused ? 'Go on with it' : 'Pause project', icon: p.paused ? 'play' : 'pause', run: () => update((d) => patchProject(d, p.id, { paused: !p.paused || undefined })) },
-          { label: 'Finish project', icon: 'check', run: () => void finish() },
-        ]),
-    ...(data.projects ?? []).filter((x) => x.id !== p.id && !x.finished).slice(0, 6).map((x) => ({ label: x.title, icon: 'layers', run: () => nav.openStudy('project', x.id) })),
-    { label: 'Delete project', icon: 'trash', danger: true, run: () => void del() },
+    ...state(p),
+    { label: 'Delete project', icon: 'trash', danger: true, run: () => void del(p) },
   ];
   const add = () => {
     const s: ProjectSession = { id: uid('se'), kind: 'lecture' };
@@ -132,16 +116,13 @@ function View({ p }: { p: Project }) {
     <div className="page xp pg">
       <header className="page-head xp-head">
         <div>
-          <button className="btn small pg-back" onClick={() => nav.back() || nav.go('start')} title="Back to the screen before">
+          <button className="btn small pg-back" onClick={() => nav.back() || nav.go('projects')} title="Back to the screen before">
             <Icon name="chevronLeft" size={14} /> Back
           </button>
           <h1>{p.title}</h1>
           <p className="xp-sub">
             {standing(p, st)}
             {st.lectures > 0 && (t.id === 'course' || p.paused || p.pace || p.catchUp) && `, ${st.done} of ${st.lectures} ${(st.lectures === 1 ? t.unit.one : t.unit.many).toLowerCase()} ${t.done}`}
-            <button className="icon-btn" data-pop-toggle aria-haspopup="menu" aria-label="More" onClick={(e) => drop(e, more)}>
-              <Icon name="more" size={16} />
-            </button>
           </p>
         </div>
         <div className="lib-acts">
@@ -160,6 +141,9 @@ function View({ p }: { p: Project }) {
           )}
           <button className="btn primary" onClick={() => openProjectFiles(p.id)}>
             <Icon name="upload" size={15} /> {t.addDocs}
+          </button>
+          <button className="btn" data-pop-toggle aria-haspopup="menu" title="Edit, dates, export, pause, finish, delete" onClick={(e) => drop(e, more)}>
+            <Icon name="more" size={17} stroke={3.4} /> More
           </button>
         </div>
       </header>
@@ -214,7 +198,7 @@ function View({ p }: { p: Project }) {
           {(over || p.finished) && (
             <div className="pg-say">
               <span>{p.finished ? 'This project is finished. A few of its cards still come up each day.' : `Everything here is ${t.done} and its last day is over.`}</span>
-              <button className="btn small" onClick={() => (p.finished ? update((d) => reopenProject(d, p.id)) : void finish())}>
+              <button className="btn small" onClick={() => (p.finished ? update((d) => reopenProject(d, p.id)) : void finish(p))}>
                 {p.finished ? 'Open it again' : 'Finish project'}
               </button>
             </div>
@@ -437,7 +421,7 @@ function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; 
           </button>
         )}
         <button className="icon-btn" data-pop-toggle aria-haspopup="menu" aria-label={`More for ${x.name}`} onClick={(e) => onMenu(e, items)}>
-          <Icon name="more" size={16} />
+          <Icon name="more" size={17} stroke={3} />
         </button>
       </div>
       {x.look !== 'off' && s.tasks?.map((t) => (

@@ -1,6 +1,8 @@
 /* Files that come into a study project: into its folder (sheets into "Exercises"), then to their lecture (lib/projects.ts). */
 import type { Dataset, Project } from '../types';
-import { importLibraryFiles } from './actions';
+import { toast } from '../components/Toast';
+import { importLibraryFiles, isStudyFile } from './actions';
+import { pickFiles } from './pickFiles';
 import { hold } from './projectBus';
 import { addDocs, exerciseFolder, kindFor, OLD_EXAMS, patchProject, placeAll, UNSORTED } from './projects';
 
@@ -39,3 +41,25 @@ export async function bringFiles(update: Update, p: Project, files: File[], to?:
     hold.n--;
   }
 }
+
+type Go = { openStudy: (page: 'project', id: string) => void };
+/** projects out of .mystudy files (drag and drop, or `pickProjects`): one is opened, several stay in the list. A file with only
+ *  documents comes into the Library as with the import there */
+export async function importProjects(update: Update, nav: Go, files: File[]): Promise<void> {
+  const ours = files.filter((f) => isStudyFile(f.name));
+  if (!ours.length) return void toast('A project comes as a .mystudy file, from “Export project” in MyStudy');
+  const ids: string[] = [];
+  let docs = 0;
+  for (const f of ours) {
+    try {
+      const before = ids.length;
+      await importLibraryFiles(update, [f], null, (id) => ids.push(id));
+      if (ids.length === before) docs++;
+    } catch (e) {
+      toast(`“${f.name}” could not be imported: ${(e as Error).message}`);
+    }
+  }
+  if (docs) toast(docs === 1 ? 'This file holds no project, its documents are in the Library now' : `${docs} files hold no project, their documents are in the Library now`);
+  if (ids.length === 1) nav.openStudy('project', ids[0]);
+}
+export const pickProjects = (update: Update, nav: Go) => pickFiles('.mystudy').then((f) => (f.length ? importProjects(update, nav, f) : undefined)).catch((e: Error) => void toast(`Import failed: ${e.message}`));

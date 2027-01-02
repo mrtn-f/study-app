@@ -297,7 +297,7 @@ source:). The Library doesn't show sets, so never make a folder for them; deleti
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
 
-Study projects (Home, New project): one per course, thesis, language, book or talk, on a Library folder. Its kind (type) decides
+Study projects (Projects in the sidebar, New project; Import project there takes a .mystudy file with a project): one per course, thesis, language, book or talk, on a Library folder. Its kind (type) decides
 the words (lectures, papers, units, chapters, sources), the texts on offer, the dates and what counts as done; projects without one are
 courses. Dates come from MyCalendar, a calendar file or are typed in. For each part with documents the open Mac app has Claude write
 what the project asks for (make); each text follows the project's own prompt (project_plan shows them, by their id). A lecture review

@@ -139,7 +139,7 @@ At the top left (`LogoMark`: A rail) every μ logo is redrawn in the theme's log
 `--logo-bg` / `--logo-ink` (`src/lib/tintedLogos.ts`: tile rect dropped, ink → `currentColor`, light colours →
 see-through ink, Night μ / μ flashcards cut out with masks); the picker, tab icon and app icons keep the originals. A new
 logo file needs an entry there too.
-**Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
+**Shortcuts** (`src/lib/shortcuts.ts`): pages by letter (⌥⌘S Start, ⌥⌘P Projects, ⌥⌘L Library, ⌥⌘N Notes, ⌥⌘F Flashcards, ⌥⌘Q Quizzes,
 ⌥⌘W a new card set, ⌥⌘B Bin, ⌘, Settings; ⌘H stays macOS's Hide). ⌘1 … ⌘0 run up to 10 favourite actions
 (`ui['cmd.favorites']`, star in the ⌘K search or Settings → Shortcuts).
 A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
@@ -1035,7 +1035,11 @@ make, `event` = an appointment.
   them, one is chosen; ⋯ → Design changes it. Without `opt` it is the lines of the fixed pages, so customizing those changes nothing. An exam opens its plan.
 - **Marked for review** and due files are one thing (`fileDue`, `finishFile`): a marked file and a project file that is due show "Marked for review" in
   their bar; a click says "Finished", ticks the task (also in MyCalendar) and takes it off Due.
-- **Project page** (`pages/Project.tsx`): its parts, plan, goals, points, texts over everything; buttons for its folder, files and plan. A part opens its own page
+- **Projects section** (`pages/Projects.tsx`, nav page `projects` between Home and the Library, ⌥⌘P, ⌘K "Go to Projects"; on the iPhone under More): every project in one row
+  (`projectRows` in `lib/projectList.ts`, `tests/projectList.test.ts`): how far it is, files and cards, what is open today (else the next date), days until its exam or deadline; paused and
+  finished ones in lists of their own below. A click opens the project, ⋯ or a right click its menu (`ProjectMenu.tsx`, the same actions as on its page). **Import project** takes `.mystudy` files (also dropped on
+  the page, ⌘K "Import a project"): one is opened, several stay in the list, a file without a project goes to the Library with a note about it. The project page belongs to this section.
+- **Project page** (`pages/Project.tsx`): its parts, plan, goals, points, texts over everything; buttons for its folder, files and plan, and **More** for everything else. A part opens its own page
   (`pages/Lecture.tsx`) with "+ Add …" lines for texts that are missing; the button at its top goes up to the project (`nav.upTo`, so Back there doesn't return). Documents show their
   project and card sets below the title (`DocPlace.tsx`).
 - **Export** (`ProjectExport.tsx`, choices kept per device in `ui['project.export']`). **Simple:** one `.mystudy` file (`projectBundle` in `lib/studyFile.ts`), with or without comments, cards

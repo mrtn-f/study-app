@@ -24,6 +24,7 @@ import { BinPage } from './pages/Bin';
 import { ExamPage } from './pages/Exam';
 import { LecturePage } from './pages/Lecture';
 import { ProjectPage } from './pages/Project';
+import { ProjectsPage } from './pages/Projects';
 import { ProjectHost } from './components/ProjectHost';
 import { CalendarSetupHost } from './components/CalendarSetup';
 import { ExamDialogHost } from './components/ExamDialog';
@@ -122,6 +123,7 @@ export function App() {
 
 export const RAIL: { page: Page; label: string; icon: string }[] = [
   { page: 'start', label: 'Home', icon: 'home' },
+  { page: 'projects', label: 'Projects', icon: 'layers' },
   { page: 'library', label: 'Library', icon: 'folder' },
   { page: 'pages', label: 'Notes', icon: 'page' },
   { page: 'flashcards', label: 'Cards', icon: 'cards' },
@@ -220,6 +222,7 @@ function PageView({ page }: { page: Page }) {
   return (
     <>
       {page === 'start' && <HomePage />}
+      {page === 'projects' && <ProjectsPage />}
       {page === 'library' && <LibraryPage />}
       {page === 'pages' && <PagesPage />}
       {page === 'flashcards' && <PractisePage mode="flashcards" />}

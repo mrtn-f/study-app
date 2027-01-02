@@ -15,7 +15,7 @@ import { NATIVE } from './platform';
 import { useSwipeBack } from './swipeBack';
 import { useWorkspace } from '../workspace';
 
-const MAIN = 4; // the first four sections get a tab, the rest go under More
+const MAIN: Page[] = ['library', 'pages', 'flashcards']; // beside Home these get a tab, the rest go under More
 
 export function usePhone() {
   const q = '(max-width: 760px)';
@@ -46,7 +46,7 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
     setFiles(true);
     return true;
   });
-  const tabs = rail.filter((r) => r.page !== 'start').slice(0, MAIN - 1);
+  const tabs = rail.filter((r) => MAIN.includes(r.page));
   const rest: { page?: Page; label: string; icon: string; run?: () => void }[] = [
     ...rail.filter((r) => r.page !== 'start' && !tabs.includes(r)),
     { page: 'bin', label: 'Bin', icon: 'trash' },
@@ -65,7 +65,7 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
       {p === 'flashcards' && due > 0 && <span className="pt-badge">{due}</span>}
     </button>
   );
-  const moreOn = rest.some((r) => r.page === nav.page);
+  const moreOn = rest.some((r) => r.page === sectionOf(nav.page));
   // scrolling down anywhere in the page shrinks the tab bar (iOS 26 style); up brings it back
   const [mini, setMini] = useState(false);
   useEffect(() => {
@@ -109,7 +109,7 @@ export function PhoneShell({ rail, children }: { rail: { page: Page; label: stri
               <button
                 key={r.label}
                 role="menuitem"
-                className={r.page && nav.page === r.page ? 'on' : ''}
+                className={sectionOf(nav.page) === r.page ? 'on' : ''}
                 onClick={() => (r.run ? (setMore(false), r.run()) : go(r.page!))}
               >
                 <Icon name={r.icon} size={20} stroke={2} />

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { useWorkspace, type TabKind, type Where } from './workspace';
 import { useStore } from './store';
 
-export type Page = 'start' | 'library' | 'pages' | 'flashcards' | 'quizzes' | 'workshop' | 'settings' | 'bin' | 'exam' | 'lecture' | 'project';
+export type Page = 'start' | 'projects' | 'library' | 'pages' | 'flashcards' | 'quizzes' | 'workshop' | 'settings' | 'bin' | 'exam' | 'lecture' | 'project';
 /** the pages that show one exam, lecture or project (`studyId`); 'start' only as the way back */
 export type StudyPage = 'exam' | 'lecture' | 'project' | 'start';
 
@@ -39,8 +39,8 @@ const storedPage = () => {
 };
 const storedStudy = () => sessionStorage.getItem('mystudy/studyId') ?? '';
 
-/** the section a page belongs to (making and editing sets is part of Flashcards, the exam plan and the projects of Home, a lecture of the Library) */
-export const sectionOf = (p: Page): Page => (p === 'workshop' ? 'flashcards' : p === 'exam' || p === 'project' ? 'start' : p === 'lecture' ? 'library' : p);
+/** the section a page belongs to (making and editing sets is part of Flashcards, the exam plan of Home, a project of the Projects, a lecture of the Library) */
+export const sectionOf = (p: Page): Page => (p === 'workshop' ? 'flashcards' : p === 'exam' ? 'start' : p === 'project' ? 'projects' : p === 'lecture' ? 'library' : p);
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const { update, data } = useStore();
