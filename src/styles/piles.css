@@ -25,9 +25,6 @@
 .pl-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 340px) minmax(max-content, 1fr); align-items: center; gap: 12px; min-height: 40px; margin: 10px 0 -8px; }
 .pl-body > * { flex: none; }
 .pl-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.pl-side .tb-seg { padding: 0 11px !important; font-size: 14px; }
-.pl-side .tb-seg.drop { box-shadow: inset 0 0 0 2px var(--accent); }
-.pl-other { margin: 0 0 8px; font-size: 14.5px; font-weight: 600; color: var(--muted); }
 .pl-tools .tb-seg { display: grid; place-items: center; padding: 0 9px; }
 .pl-way > b { min-width: 0; margin-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--fat, inherit); font-size: 20px; line-height: 32px; font-weight: min(700, var(--fat-w, 700)); letter-spacing: -0.02em; }
 .pl-way > .pl-chip:first-child { margin-left: -8px; }
@@ -37,19 +34,6 @@
 .pl-chip:hover { background: var(--btn-bg); color: var(--text); }
 .pl-chip.on { background: var(--btn-bg); color: var(--text); font-weight: 600; }
 .pl-chip.tree { padding: 0 9px; }
-.pl-smart { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 30px; margin-left: 4px; padding: 0 7px 0 13px; border-radius: 15px; background: var(--btn-bg); color: var(--muted); font-size: 13.5px; font-weight: 500; white-space: nowrap; transition: color 0.15s; }
-.pl-smart:hover, .pl-smart.on { color: var(--text); }
-/* the name keeps its room, the search field gives way */
-.flashcards:not(.narrow) .pl-bar:has(.pl-smart) { grid-template-columns: minmax(264px, 1fr) minmax(60px, 340px) minmax(max-content, 1fr); }
-.flashcards:not(.narrow) .pl-bar:has(.pl-smart):has(.pl-way > .pl-chip:first-child) { grid-template-columns: minmax(366px, 1fr) minmax(60px, 340px) minmax(max-content, 1fr); }
-@media (max-width: 940px) {
-  .pl-smart { gap: 0; padding: 0 7px; font-size: 0; }
-  .flashcards:not(.narrow) .pl-bar:has(.pl-smart) { grid-template-columns: minmax(186px, 1fr) minmax(60px, 340px) minmax(max-content, 1fr); }
-  .flashcards:not(.narrow) .pl-bar:has(.pl-smart):has(.pl-way > .pl-chip:first-child) { grid-template-columns: minmax(284px, 1fr) minmax(60px, 340px) minmax(max-content, 1fr); }
-}
-.pl-smart .switch { width: 30px; height: 18px; }
-.pl-smart .switch::after { width: 12px; height: 12px; }
-.pl-smart .switch.on::after { transform: translateX(12px); }
 .pl-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .pl-find { display: flex; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 10px 0 13px; border-radius: 11px; background: var(--btn-bg); color: var(--muted); }
 .pl-find:focus-within { box-shadow: 0 0 0 2px var(--accent); }
@@ -96,7 +80,6 @@
 .flashcards.narrow .pl-bar { grid-template-columns: minmax(0, 1fr) auto auto; }
 .flashcards.narrow .pl-tools { display: contents; }
 .flashcards.narrow .pl-find { grid-column: 1; grid-row: 2; }
-.flashcards.narrow .pl-side { grid-column: 2 / -1; grid-row: 2; justify-self: end; }
 
 /* ------------------------------------------------------------------ the sets: a grid of piles, or rows */
 .pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--w), 1fr)); gap: 24px 23px; padding-top: 6px; }
@@ -247,3 +230,14 @@
 .card-view.has-foot .gap-accepts { position: absolute; left: 96px; right: 96px; bottom: 12px; min-height: 30px; align-items: center; }
 .gap-accept { display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; background: none; border: 0; color: var(--card-ink, inherit); opacity: 0.6; font-size: 13px; }
 .gap-accept:hover { opacity: 1; }
+
+/* Active, and below it Inactive */
+.pl-sec { border-radius: 16px; padding: 2px 0 10px; }
+.pl-sec.drop { background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.pl-sech { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+.pl-sech > :is(button, span) { display: inline-flex; align-items: center; gap: 7px; font: inherit; color: var(--text); }
+.pl-sech button svg { transition: transform 0.18s; }
+.pl-sech button[aria-expanded='true'] svg { transform: rotate(90deg); }
+.pl-sech small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.pl-drophint { margin: 0; padding: 18px; border-radius: 14px; border: 1.5px dashed var(--line-strong, var(--line)); color: var(--muted); font-size: 14px; text-align: center; }
+.pl-sec + .pl-sec { margin-top: 22px; }

@@ -62,21 +62,12 @@ describe('the sets on the Flashcards page', () => {
 });
 
 describe('the folder wheel', () => {
-  const say = (n: FolderNode): string => `${n.group.title}(${[...n.folders.map(say), ...n.decks.map((k) => k.id)].join(' ')})`;
-  const tree = (d: Dataset, inactive: boolean, auto: boolean) => {
-    const t = folderTree(d, inactive, auto);
-    return [...t.folders.map(say), t.loose.map((k) => k.id).join(' ')];
-  };
-  it('has every superset with sets of its side when the sorting is off', () => {
+  const say = (n: FolderNode): string => `${n.group.off ? '~' : ''}${n.group.title}(${[...n.folders.map(say), ...n.decks.map((k) => (k.off ? '~' : '') + k.id)].join(' ')})`;
+  it('has every superset and set, the inactive ones marked', () => {
     const { d } = sample();
-    expect(tree(d, false, false)).toEqual(['Languages()', 'Uni(Semester 3(Algorithms(l2 l10) s3))', 'loose lost']);
-    expect(tree(d, true, false)).toEqual(['Uni(Semester 2(Analysis(a1)) Semester 3(Algorithms(old)))', '']);
-  });
-  it('sorted, skips mixed supersets and starts at the highest whole one', () => {
-    const { d } = sample();
-    // Uni and Semester 3 are mixed: Algorithms has nothing inside and stays with its own sets, s3 lies loose
-    expect(tree(d, false, true)).toEqual(['Algorithms(l2 l10)', 'Languages()', 'loose lost s3']);
-    expect(tree(d, true, true)).toEqual(['Algorithms(old)', 'Semester 2(Analysis(a1))', '']);
-    expect(tree(setActive(d, ['old', 'a1'], true), false, true)).toEqual(['Languages()', 'Uni(Semester 2(Analysis(a1)) Semester 3(Algorithms(l2 l10 old) s3))', 'loose lost']);
+    const t = folderTree(d);
+    expect(t.folders.map(say)).toEqual(['Languages()', 'Uni(~Semester 2(~Analysis(~a1)) Semester 3(Algorithms(l2 l10 ~old) s3))']);
+    expect(t.loose.map((k) => k.id)).toEqual(['loose', 'lost']);
+    expect(folderTree(setActive(d, ['a1'], true)).folders.map(say)[1]).toContain('Uni(Semester 2(Analysis(a1)) ');
   });
 });
