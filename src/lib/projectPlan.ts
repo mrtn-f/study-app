@@ -4,6 +4,7 @@
  *   catch-up mode   everything up to the chosen day, in equal portions
  *                   in one of four orders, or on an own timeline (CatchUpPlan.bars: when lectures, exercises and cards
  *                   are worked on, and who gets how much of a day on which they overlap)
+ *                   What counts is the appointment: one that is over and has no files yet is planned like the others
  *                   Lectures still to come until then are in it, from their day on, with the cards and the quiz they will get
  *                   An exercise waits for the lectures before it (`waitsFor`), so no sheet comes before its content
  *                   Reading a lecture and solving a sheet are big steps (`isBig`): one a day as long as the days allow it
@@ -117,7 +118,7 @@ export function stepsOf(d: Dataset, p: Project, now: number, until: string, gues
     const from = s.date && s.date > today ? s.date : undefined;
     if (s.kind === 'exercise') {
       const due = s.due ?? byRule('exercise') ?? s.date;
-      if (x.docs.length || (due && due >= today) || whole || (!s.date && s.title))
+      if (x.docs.length || due || whole || s.title)
         add(x, { key: `${s.id}:ex`, kind: 'exercise', title: t.single ? `Work on ${x.name}` : x.name, minutes: t.single ? 90 : 45, done: whole, ...(s.due || byRule('exercise') ? { handIn: true } : {}), ...(due && due >= today ? { due, from: plusDays(due, -6) > today ? plusDays(due, -6) : undefined } : {}) });
     } else if (s.kind === 'lecture') {
       const due = byRule('read') ?? x.due;
@@ -125,9 +126,10 @@ export function stepsOf(d: Dataset, p: Project, now: number, until: string, gues
       const start = x.due && p.pace ? [plusDays(x.due, 1 - Math.ceil(7 / p.pace.n))].find((y) => y > today) : from;
       if (!x.docs.length) {
         if (t.id === 'course' && x.held && !whole) add(x, { key: `${s.id}:up`, kind: 'upload', title: `Add the slides of ${x.name}`, minutes: 0 });
-        else if (t.id === 'course' || s.date || p.pace || whole) add(x, { key: `${s.id}:read`, kind: 'read', title: x.name, minutes: DAILY, from: start, due, done: whole });
-        // still to come: with what Claude writes for it then
-        if (s.date && !x.held && !whole && (guess || p.auto)) {
+        // the appointment counts, with or without a file
+        if (t.id === 'course' || s.date || p.pace || whole) add(x, { key: `${s.id}:read`, kind: 'read', title: x.name, minutes: DAILY, from: start, due, done: whole });
+        // with what Claude writes for it once its files are there
+        if (s.date && !whole && (guess || p.auto)) {
           if (p.make.includes('cards') || p.make.includes('vocab')) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: 10, from: start });
           if (p.make.includes('quiz') || p.make.includes('practice')) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, minutes: 8, from: start });
         }
@@ -290,7 +292,7 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now(), guess = fa
   return {
     project: p,
     days: keys.map((day) => ({ day, steps: plan.get(day)!, minutes: sum(plan.get(day)!.filter((x) => x.done === undefined)), rest: study.length > 0 && rest(day) })),
-    open: open.length,
+    open: open.filter((x) => x.kind !== 'upload').length,
     minutes: sum(open),
     later: left.length,
     ...(missing ? { missing } : {}),

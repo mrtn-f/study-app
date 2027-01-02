@@ -1035,6 +1035,7 @@ make, `event` = an appointment.
 - **Plan** (`lib/projectPlan.ts`, `PlanEditor.tsx`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. Until a chosen day,
   an exercise waits for reading the lectures before it (`waitsFor`; with a day to hand it in, or "Keep up first", only for its own ones; "The other way round" doesn't wait), and
   lectures held until the last day are in it from their day on, with the cards and quiz they will get (also after the end of an own timeline's bar).
+  The **appointment counts, not its files**: a lecture or sheet that is over and has no file yet is planned like the others (only its day decides), next to the line that asks for the slides.
   Reading a lecture and solving a sheet are **big steps** (`isBig`, `bigShare`): one a day while there are enough days, cards and quizzes fill the rest; with more of them than days no day stays without one.
   A sheet to hand in may need more on the days before it. The same on an own timeline inside the bars; with minutes a day set, those count first. A click on a day of the strip lists its tasks (over 42 days: its week).
   **simple** = an order (one after the other in any order, or together), **advanced** = a timeline with a bar per kind of work, overlaps and the share of
