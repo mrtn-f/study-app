@@ -387,6 +387,8 @@ function TopicMap({ p }: { p: Project }) {
           // in the middle of the part of the line that is seen
           const far = Math.hypot(b.x - a.x, b.y - a.y) || 1;
           const k = (a.r + (far - a.r - b.r) / 2) / far;
+          // only where it has room, the list beside it has them all
+          if (l.label.length * 7.5 > far - a.r - b.r) return null;
           return <g key={`l${i}`} className="on"><text x={a.x + (b.x - a.x) * k} y={a.y + (b.y - a.y) * k} dominantBaseline="central">{l.label}</text></g>;
         })}
         {m.topics.map((x) => {

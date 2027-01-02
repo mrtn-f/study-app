@@ -102,7 +102,9 @@ export function buildSummary(raw: string, places: Place[], diagrams = false): { 
   for (const line of held(raw.replace(/^\s*#\s+.*\n/, ''), diagrams).split('\n')) {
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
     const links = fence ? '' : linksFor(nums(line), places);
-    const rest = line.replace(HELD, '').replace(/[ \t]+$/, '');
+    const pages = new Set(nums(line).map((n) => places.find((p) => p.n === n)?.section));
+    // "(p. 2)" says nothing more when the link behind the line is page 2
+    const rest = line.replace(HELD, '').replace(/\s*\((?:pp?\.|page|S\.|Seite)\s*(\d+)\)/gi, (m, p: string) => (links && pages.has(`p${p}`) && !/\|\s*$/.test(line) ? '' : m)).replace(/[ \t]+$/, '');
     // a table cell or a formula on its own line can't take a link behind it
     if (!links || /\|$/.test(rest)) out.push(rest);
     else if (/\$\$$/.test(rest)) out.push(rest, '', links);

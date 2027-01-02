@@ -73,6 +73,14 @@ describe('review with pictures and diagrams', () => {
 });
 
 describe('summary', () => {
+  it('a page that is written out and linked is there once', () => {
+    const { content } = buildSummary('## A\n- 60 students (p. 3). [src 5]\n- Other page (p. 9) stays [src 5]\n| x | (p. 3) [src 5] |', places);
+    const page = places.find((p) => p.n === 5)!;
+    expect(content).toMatch(/- 60 students\. \[\[id:/);
+    expect(content).toContain('Other page (p. 9) stays [[id:');
+    expect(content).toContain('| x | (p. 3) |');
+    expect(page.section).toBe('p3');
+  });
   it('links every point and drops numbers that do not exist', () => {
     const { content } = buildSummary('# Title\n## Points\n- Heat flows [src 2]\n- Two places [src 3, 5]\n- Made up [src 99]\n- Twice [src 2][src 2]', places);
     expect(content).toBe('## Points\n- Heat flows [[id:n1#heat-q|Lecture 4, Heat Q]]\n- Two places [[id:n1#light|Lecture 4, Light]] [[id:p1#p3|Slides 4, p. 3]]\n- Made up\n- Twice [[id:n1#heat-q|Lecture 4, Heat Q]]\n');
