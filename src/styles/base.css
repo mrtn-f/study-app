@@ -879,8 +879,27 @@ body.resizing * {
   display: flex;
   flex-direction: column;
 }
-.wm-content[hidden] {
+.wm-content[hidden], .page-kept[hidden] {
   display: none;
+}
+.page-kept {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* tabs in the back and the Library behind another page keep their layout, so showing them again takes no time.
+   "On screen?" is asked with lib/onScreen.ts: they still have a size. */
+@supports (content-visibility: hidden) {
+  :root:not([data-native]) :is(.wm-content, .page-kept)[hidden] {
+    display: flex;
+    content-visibility: hidden;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    /* nothing that is inherited here (pointer-events, visibility, color …): it would restyle the whole document on every switch */
+  }
 }
 .wm-drop {
   position: absolute;

@@ -3,6 +3,7 @@
  * preview, which can be closed: 'source'), an outline of its headings, [[links]] to other pages, math and ==highlights==.
  * Card source links open it scrolled to a heading (anchor = heading slug) and flash that section.
  */
+import { onScreen } from '../lib/onScreen';
 import { DocScroll } from '../components/DocScroll';
 import { diagramMd, EXAMPLES } from '../lib/mermaidMd';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -163,7 +164,7 @@ export function NoteView({
   useEffect(() => {
     const on = (e: Event) => {
       const el = viewRef.current;
-      if (plain || !active || !el?.getClientRects().length || !inFocusedWindow(el)) return;
+      if (plain || !active || !el || !onScreen(el) || !inFocusedWindow(el)) return;
       e.preventDefault();
       if ((e as CustomEvent<string>).detail === 'preview') changeMode(mode === 'split' ? 'source' : 'split');
       else changeMode(mode === 'edit' ? 'split' : 'edit');

@@ -370,6 +370,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{trouble && !demo ? <DataTrouble kind={trouble} onDone={() => void reload()} /> : children}</Ctx.Provider>;
 }
 
+/** what is inside sees the data as it was when `still` began, so a hidden tab isn't drawn again with every change */
+export function StoreStill({ still, children }: { still: boolean; children: ReactNode }) {
+  const now = useStore();
+  const kept = useRef(now);
+  if (!still) kept.current = now;
+  return <Ctx.Provider value={kept.current}>{children}</Ctx.Provider>;
+}
+
 export function useStore() {
   const s = useContext(Ctx);
   if (!s) throw new Error('useStore outside StoreProvider');

@@ -7,6 +7,7 @@
  * Saving: only after the reader moved in the document (wheel, touch, keys, a click, a jump), so opening a file and
  * closing it again keeps the old spot; leaving within the first screen clears it.
  */
+import { onScreen } from '../lib/onScreen';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import type { InkStroke, Item, LeftOff as Spot } from '../types';
@@ -29,7 +30,7 @@ interface View {
 const views = new Set<View>();
 const visible = (v: View) => {
   const p = v.pane();
-  return !!p && p.isConnected && p.getClientRects().length > 0;
+  return onScreen(p);
 };
 /** the view in front: the one holding the focus, else the one used last */
 function front(): View | null {
@@ -250,8 +251,8 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
   const place = (fresh = false) => {
     const { pane: p, lo: l, mode: m, item: it } = st.current;
     if (!p || !l) return setPos(null);
-    // a tab in the background (display: none) has no layout: keep the last place until it shows again
-    if (!p.getClientRects().length) return;
+    // a tab in the background is not laid out again: keep the last place until it shows again
+    if (!onScreen(p)) return;
     const { y, el, gap } = locate(m, p, l, it, fresh);
     const pr = p.getBoundingClientRect();
     const host = (m.kind === 'text' ? m.root : el) ?? p;
@@ -308,7 +309,7 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
   }, [pane, lo?.at]);
   const look = () => {
     const { pane: p, pos: q } = st.current;
-    if (!p || !q || !p.getClientRects().length) return setAway(null);
+    if (!p || !q || !onScreen(p)) return setAway(null);
     const top = p.scrollTop, bottom = top + p.clientHeight;
     if (q.y >= top + 8 && q.y <= bottom - 8) {
       if (settled.current) setSeen(true);
@@ -332,7 +333,7 @@ export function LeftOff({ item, pane, mode, active = true, landed = false }: { i
       raf = requestAnimationFrame(() => {
         look();
         const { pane: p, mode: m } = st.current;
-        if (moved.current && p && p.getClientRects().length) cap.current = capture(m, p);
+        if (moved.current && p && onScreen(p)) cap.current = capture(m, p);
       });
     };
     const opts = { passive: true } as const;
@@ -482,7 +483,7 @@ function JumpPill({ pane, dir, when, onJump, onClose }: { pane: HTMLElement; dir
     let raf = 0;
     const measure = () => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => setBox(pane.getClientRects().length ? pane.getBoundingClientRect() : null));
+      raf = requestAnimationFrame(() => setBox(onScreen(pane) ? pane.getBoundingClientRect() : null));
     };
     measure();
     const ro = new ResizeObserver(measure);

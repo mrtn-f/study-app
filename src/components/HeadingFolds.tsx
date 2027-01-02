@@ -17,6 +17,7 @@
  * - `place="after"` (narrow editors: the New note box, the ⌘N side window) puts the arrow right after the heading's
  *   text instead of left of the page, and only once the caret has left that heading, so it never covers the text.
  */
+import { onScreen } from '../lib/onScreen';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { inFocusedWindow } from '../lib/windowUi';
@@ -217,7 +218,7 @@ export function HeadingFolds({ root, id, edge = '.ne-page, .note-read', place = 
 
   useEffect(() => {
     const on = (e: Event) => {
-      if (!root || !id || !root.getClientRects().length || !inFocusedWindow(root)) return; // only the text in use, not hidden tabs or other windows
+      if (!root || !id || !onScreen(root) || !inFocusedWindow(root)) return; // only the text in use, not hidden tabs or other windows
       const keys = headings(root).map((h) => h.key);
       const lock = (e as CustomEvent<boolean>).detail;
       update((d) => setFoldLocks(d, id, lock ? keys.filter((k) => foldedRef.current.has(k)) : keys, lock, keys));

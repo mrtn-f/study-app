@@ -15,6 +15,7 @@
  * The text search itself is pure (src/lib/find.ts); views can register a provider (PdfView does) for text that isn't
  * all in the DOM.
  */
+import { onScreen } from '../lib/onScreen';
 import { viewH } from '../lib/viewport';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -101,7 +102,7 @@ function alike(text: string, m: Match, spot: FindSpot): number {
   return n + k;
 }
 
-const visible = (el: Element | null): el is HTMLElement => !!el && el.isConnected && el.getClientRects().length > 0;
+const visible = (el: Element | null): el is HTMLElement => onScreen(el);
 
 interface Target {
   root: HTMLElement;

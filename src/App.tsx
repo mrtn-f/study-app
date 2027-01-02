@@ -15,7 +15,7 @@ import { HomePage } from './pages/Home';
 import { SideShell } from './components/SideShell';
 import { BoldShell } from './components/BoldShell';
 import { BOLD_ACCENTS, BOLD_METAL } from './lib/bold';
-import { LibraryPage } from './pages/Library';
+import { LibraryKept } from './pages/Library';
 import { PagesPage } from './pages/Pages';
 import { PractisePage } from './pages/Practise';
 import { Workshop } from './components/Workshop';
@@ -74,6 +74,8 @@ import { BacklinksHost } from './components/Backlinks';
 import { CardFromTextHost } from './components/CardFromText';
 import './styles/ribbed.css';
 import './styles/bold.css';
+// pdf.js's styles, here and not with the viewer: a stylesheet that arrives later restyles every open document
+import 'pdfjs-dist/web/pdf_viewer.css';
 
 export function App() {
   const { loaded, demo } = useStore();
@@ -225,7 +227,7 @@ function PageView({ page }: { page: Page }) {
     <>
       {page === 'start' && <HomePage />}
       {page === 'projects' && <ProjectsPage />}
-      {page === 'library' && <LibraryPage />}
+      <LibraryKept shown={page === 'library'} />
       {page === 'pages' && <PagesPage />}
       {page === 'flashcards' && <PractisePage mode="flashcards" />}
       {page === 'quizzes' && <PractisePage mode="quizzes" />}

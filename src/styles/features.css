@@ -112,7 +112,8 @@
 .rt .math-atom:hover { background: var(--accent-soft); }
 .rt a.wiki { cursor: pointer; }
 .rt li > input[type='checkbox'] { margin: 0 6px 0 -2px; vertical-align: -1px; accent-color: var(--accent); }
-.rt ::selection { background: var(--accent-soft); }
+/* the Mac app (Chromium) hands it down; ".rt ::selection" alone was a third of all style work in a document. WebKit needs it spelled out */
+.rt::selection, :root[data-native] .rt ::selection { background: var(--accent-soft); }
 
 .rt-pop { position: fixed; z-index: 7600; background: var(--panel-solid); color: var(--text); border-radius: 12px; box-shadow: 0 18px 50px -12px #0009, 0 0 0 1px var(--line-strong);
   font-size: 13.5px; animation: rtIn 0.12s ease-out; }

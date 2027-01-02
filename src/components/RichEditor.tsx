@@ -8,6 +8,7 @@
  *   videos: paste a YouTube / Vimeo link on an empty line, "/video", or drop a short clip (lib/video.ts, VideoLayer.tsx)
  *   pictures: paste / drop them (also as part of copied HTML), "/gallery" makes a picture grid (lib/gallery.ts)
  */
+import { onScreen, TAB_SHOWN } from '../lib/onScreen';
 import { viewH } from '../lib/viewport';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -233,6 +234,15 @@ export function pasteIntoTitle(e: React.ClipboardEvent<HTMLInputElement>, curren
   }, 40);
 }
 
+let defaultsSet = false;
+/** how the browser's own commands write; they count for the whole window, and each call lays the page out */
+function editorDefaults() {
+  if (defaultsSet) return;
+  defaultsSet = true;
+  document.execCommand('defaultParagraphSeparator', false, 'p');
+  document.execCommand('styleWithCSS', false, 'false');
+}
+
 export function RichEditor({
   value,
   onChange,
@@ -285,6 +295,7 @@ export function RichEditor({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+  useLayoutEffect(editorDefaults, []); // before the text is in
   useLayoutEffect(() => setRootEl(ref.current), []);
   const last = useRef<string | null>(null);
   const timer = useRef(0);
@@ -371,10 +382,7 @@ export function RichEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    document.execCommand('defaultParagraphSeparator', false, 'p');
-    document.execCommand('styleWithCSS', false, 'false');
-  }, []);
+
 
   // the latest onChange: a save from a timer or the unmount must not use an old one (it would undo a title set since)
   const onChangeRef = useRef(onChange);
@@ -403,6 +411,17 @@ export function RichEditor({
     else timer.current = window.setTimeout(run, 250);
   }, []);
   useEffect(() => () => save(true), [save]);
+  // its tab or the Library went to the back (a shortcut, no click that would close them): save, and no menu stays over the next page
+  useEffect(() => {
+    const on = () => {
+      if (onScreen(ref.current)) return;
+      save(true);
+      setBubble(null), setSlash(null), setMath(null), setLink(null), setCard(null), setLangMenu(null);
+      setBlockMenu(false), setHlMenu(false), setMoreMenu(false), setMoveMenu(null);
+    };
+    window.addEventListener(TAB_SHOWN, on);
+    return () => window.removeEventListener(TAB_SHOWN, on);
+  }, [save]);
   // the window closes, or someone else's version arrives: hand over the last words now (store.tsx)
   useEffect(() => {
     const now = () => save(true);
@@ -1404,7 +1423,7 @@ export function RichEditor({
       const act = activeEditorEl();
       // focus anywhere in the notes sidebar (its header, the knobs, not only the text): that note's generators
       const side = document.activeElement?.closest('.qn');
-      if (side ? !side.contains(root) : !(root.contains(document.activeElement) || act === root || (!act && document.querySelectorAll('.rt').length === 1))) return;
+      if (side ? !side.contains(root) : !(root.contains(document.activeElement) || act === root || (!act && onScreen(root) && Array.from(document.querySelectorAll('.rt')).filter(onScreen).length === 1))) return;
       e.preventDefault();
       const g = lineGensIn(root)[n];
       if (g) jumpToGen(g.el, 0.75);
