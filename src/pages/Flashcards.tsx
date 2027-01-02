@@ -172,6 +172,14 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
   }, []);
 
   /* ---------------------------------------------------------------- moving */
+  /** what is being dragged: a drag only tells its content when it is dropped */
+  const dragged = useRef<ReturnType<typeof readDrag>>(null);
+  /** every dragged set comes from the other section, so the drop only switches it */
+  const crosses = (dr: ReturnType<typeof readDrag>, off: boolean) => {
+    if (!dr) return false;
+    const ids = dr.kind === 'deck' ? [dr.id] : decksInGroup(data, dr.id).map((x) => x.id);
+    return ids.length > 0 && ids.every((x) => !!data.decks.find((k) => k.id === x)?.inactive !== off);
+  };
   const drop: DropProps = (id, off) => {
     const k = id === undefined ? (off ? 'inactive' : 'active') : `${id ?? 'root'}${off === undefined ? '' : off ? '-off' : '-on'}`;
     return {
@@ -179,7 +187,8 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
         if (!e.dataTransfer.types.includes(DRAG_MIME)) return;
         e.preventDefault();
         e.stopPropagation();
-        setDropOn(k);
+        // switching is shown by the line alone, not by what the set happens to be over
+        setDropOn(off !== undefined && crosses(dragged.current, off) ? 'line' : k);
       },
       onDragLeave: (e) => {
         if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropOn((cur) => (cur === k ? null : cur));
@@ -192,7 +201,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
         e.stopPropagation();
         const ids = dr.kind === 'deck' ? [dr.id] : decksInGroup(data, dr.id).map((x) => x.id);
         // from one section into the other only switches: the sets stay in their supersets
-        const across = off !== undefined && ids.length > 0 && ids.every((x) => !!data.decks.find((k) => k.id === x)?.inactive !== off);
+        const across = off !== undefined && crosses(dr, off);
         const moves = !across && id !== undefined && (dr.kind === 'deck' || (dr.id !== id && !wouldLoop(data, dr.id, id)));
         transition(() =>
           update((d) => {
@@ -418,7 +427,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     const n = runs.reduce((sum, r) => sum + r.decks.length, 0);
     const shut = off && folded;
     return (
-      <section className={`pl-sec ${dropOn === (off ? 'inactive' : 'active') ? 'drop' : ''}`} {...drop(undefined, off)} aria-label={off ? 'Inactive sets' : 'Active sets'}>
+      <section className={`pl-sec ${off ? 'off' : ''} ${off && dropOn === 'line' ? 'over' : ''}`} {...drop(undefined, off)} aria-label={off ? 'Inactive sets' : 'Active sets'}>
         {off ? (
           <h2 className="pl-sech">
             <button aria-expanded={!shut} onClick={() => setUi(CARDS_FOLDED, shut ? '' : '1')}>
@@ -433,7 +442,7 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
             </span>
           </h2>
         )}
-        {!shut && (runs.length ? <div className={box}>{cells(runs, off)}</div> : !q && <p className="pl-drophint">{off ? 'Drag a set here to stop studying it.' : inactive.some((r) => r.decks.length) ? 'No active sets here. Drag one up to study it.' : 'No sets here yet.'}</p>)}
+        {!shut && (runs.length ? <div className={box}>{cells(runs, off)}</div> : !q && <p className="pl-drophint">{off ? 'Drag a set below the line to stop studying it.' : inactive.some((r) => r.decks.length) ? 'No active sets here. Drag one up to study it.' : 'No sets here yet.'}</p>)}
       </section>
     );
   };
@@ -486,6 +495,12 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
     </FolderBar>
   );
 
+  /** anywhere on the page below the line is Inactive, not only on the section itself */
+  const belowLine = (e: DragEvent) => {
+    const line = (e.currentTarget as HTMLElement).querySelector('.pl-sec.off');
+    return !!line && e.dataTransfer.types.includes(DRAG_MIME) && e.clientY >= line.getBoundingClientRect().top;
+  };
+
   return (
     <div
       ref={page}
@@ -534,6 +549,17 @@ export function FlashcardsHome({ start }: { start: (s: Session) => void }) {
       <div
         className="page-body pl-body"
         key={stats ? 'stats' : 'sets'}
+        onDragStart={(e) => (dragged.current = readDrag(e))}
+        onDragEnd={() => {
+          dragged.current = null;
+          setDropOn(null);
+        }}
+        onDragOver={(e) => {
+          if (!belowLine(e)) return setDropOn((cur) => (cur === 'line' ? null : cur));
+          e.preventDefault();
+          setDropOn('line');
+        }}
+        onDrop={(e) => belowLine(e) && drop(undefined, true).onDrop(e)}
         onContextMenu={(e) => show(atPointer(e), [due > 0 && { label: `Review ${due}`, icon: 'play', run: () => review(scope) }, ...newItems, ...moreItems])}
       >
         {empty ? (
