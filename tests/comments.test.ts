@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addComment, anchorAt, CONFIRM_KEY, confirmDefault, findQuote, historyOf, indexParts, layoutBlocks, openComments, patchComment, removeComment, resolveComment, restoreComment, together } from '../src/lib/comments';
+import { bandRows } from '../src/lib/comments';
 import type { Item } from '../src/types';
 
 describe('comment anchors', () => {
@@ -194,5 +195,22 @@ describe('deleted comments, groups', () => {
     expect(t.b).toBe(100);
     expect(t.a).toBe(150);
     expect(t.x).toBeLessThan(100);
+  });
+});
+
+describe('the band behind commented words', () => {
+  const li = {};
+  it('is one even box per row, formulas with exponents included', () => {
+    const rows = bandRows([
+      { l: 10, t: 100, r: 60, b: 120, line: li },
+      { l: 64, t: 97, r: 80, b: 119, line: li },
+      { l: 84, t: 100, r: 200, b: 120, line: li },
+      { l: 10, t: 125, r: 90, b: 145, line: li },
+    ]);
+    expect(rows).toEqual([{ l: 10, t: 97, r: 200, b: 120 }, { l: 10, t: 125, r: 90, b: 145 }]);
+  });
+  it('tight rows leave room for the line between them, other blocks beside it stay apart', () => {
+    expect(bandRows([{ l: 0, t: 0, r: 50, b: 20, line: li }, { l: 0, t: 19, r: 50, b: 39, line: li }])[1].t).toBe(23);
+    expect(bandRows([{ l: 0, t: 0, r: 50, b: 20, line: {} }, { l: 90, t: 0, r: 140, b: 20, line: {} }])).toHaveLength(2);
   });
 });

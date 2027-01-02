@@ -326,3 +326,28 @@ export function commentsText(item: Pick<Item, 'comments'>): string {
   const rows = list.map((c) => `• ${onWhat(c)}${c.page ? ` (p. ${c.page})` : ''}: ${commentBody(c).replace(/\n+/g, ' ')}${c.resolved ? ' [done]' : ''} (added ${fmtTime(c.createdAt)}${c.resolvedAt && c.resolved ? `, done ${fmtTime(c.resolvedAt)}` : ''})`);
   return `\n————————————\nComments\n\n${rows.join('\n')}\n`;
 }
+
+/** a box behind commented words (px) */
+export type Row = { l: number; t: number; r: number; b: number };
+/**
+ * The boxes of a comment's words (pieces of text and formulas, in reading order) as one even box per row: pieces of the
+ * same line that are beside each other become one, as tall as the tallest. `line` = the paragraph, list item … they are in.
+ */
+export function bandRows(parts: (Row & { line?: unknown })[]): Row[] {
+  const rows: (Row & { line?: unknown })[] = [];
+  for (const p of parts) {
+    const c = rows[rows.length - 1];
+    const over = c ? Math.min(c.b, p.b) - Math.max(c.t, p.t) : 0;
+    if (c && c.line === p.line && over > Math.min(c.b - c.t, p.b - p.t) / 2) {
+      c.l = Math.min(c.l, p.l);
+      c.r = Math.max(c.r, p.r);
+      c.t = Math.min(c.t, p.t);
+      c.b = Math.max(c.b, p.b);
+    } else rows.push({ ...p });
+  }
+  // tight lines: a row starts below the line under the one above it
+  return rows.map(({ l, t, r, b }, i) => {
+    const up = rows[i - 1];
+    return { l, t: up && up.b <= b && up.b + 3 > t && up.l < r && up.r > l ? Math.min(up.b + 3, b) : t, r, b };
+  });
+}
