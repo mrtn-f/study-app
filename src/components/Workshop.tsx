@@ -4,6 +4,7 @@
  * and With Claude (the Deck Tailor: turns a deck or notes into cards; then import or download). Plus the editor of one
  * set (its cards laid out, DeckEditor) and the format guide. What is rarely needed sits behind `More`.
  */
+import { drawnCards } from '../lib/drawPicture';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Card, CardSource, CardType, Deck } from '../types';
 import { useStore } from '../store';
@@ -1375,7 +1376,7 @@ function DeckTailor() {
           extra,
         },
       });
-      setResult(r.markdown);
+      setResult(await drawnCards(r.markdown));
     } catch (e) {
       setError((e as Error).message);
     } finally {

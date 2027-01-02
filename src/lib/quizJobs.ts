@@ -3,6 +3,7 @@
  * /api/claude/quiz and adds the QuizSet when the answer arrives. Running / failed jobs show as cards on the Quizzes page.
  */
 import { cardsAbout } from './studyStyle';
+import { drawnCards } from './drawPicture';
 import type { ClaudeWish, Dataset, Item, QuizSet } from '../types';
 import { uid } from './ids';
 import { api, fileUrl, uploadFile, type ClaudeStatus } from './api';
@@ -181,9 +182,10 @@ export async function createQuiz(
       json: { docs, context, count: req.count, language: req.language, extra: req.extra, title: req.title, cards: cardsAbout(data, job.itemIds) },
     });
     if (!r.markdown) throw new Error(r.error || 'Claude sent no quiz.');
+    const markdown = await drawnCards(r.markdown);
     let made: QuizSet | undefined;
     update((d) => {
-      const { quiz } = quizFromMarkdown(d, r.markdown!, { sources: items, title: req.title, folderId, origin: 'Claude' });
+      const { quiz } = quizFromMarkdown(d, markdown, { sources: items, title: req.title, folderId, origin: 'Claude' });
       if (!quiz.questions.length) return d;
       made = quiz;
       return { ...d, quizSets: [...d.quizSets, quiz] };
@@ -219,10 +221,11 @@ export async function writeWish(data: Dataset, w: ClaudeWish): Promise<(d: Datas
   if (!docs.some((x) => x.text.trim()) && !context.length) throw new Error('These documents have no readable text.');
   const r = await api<{ markdown?: string; error?: string }>('/api/claude/quiz', { method: 'POST', json: { docs, context: [...context, ...like.map((x) => ({ name: `Old exam: ${x.title}`, kind: 'text' as const, text: x.text }))], count: q.count, language: q.language, extra: q.extra, style: q.style, title: q.wanted, cards: cardsAbout(data, q.itemIds), ...(q.exam ? { exam: { minutes: q.exam.minutes, like: like.length > 0 } } : {}) } });
   if (!r.markdown) throw new Error(r.error || 'Claude sent no quiz.');
-  if (!quizFromMarkdown(data, r.markdown, { sources: items }).quiz.questions.length) throw new Error('Claude’s answer had no questions.');
+  const markdown = await drawnCards(r.markdown);
+  if (!quizFromMarkdown(data, markdown, { sources: items }).quiz.questions.length) throw new Error('Claude’s answer had no questions.');
   return (d) => {
     if (!d.wishes?.some((x) => x.id === w.id)) return d; // taken back meanwhile
-    const { quiz } = quizFromMarkdown(d, r.markdown!, { sources: items, title: q.wanted, folderId: commonFolder(d, items), origin: 'Claude' });
+    const { quiz } = quizFromMarkdown(d, markdown, { sources: items, title: q.wanted, folderId: commonFolder(d, items), origin: 'Claude' });
     const made = { ...quiz, id: `quiz_${w.id}`, ...(q.exam ? { exam: { minutes: q.exam.minutes } } : {}) };
     return dropWish({ ...d, quizSets: [...d.quizSets.filter((z) => z.id !== made.id), made] }, w.id);
   };

@@ -16,6 +16,7 @@ export const DEFAULT_REVIEW_PROMPT = `Go through the lecture section by section,
 - Use an analogy where it helps.
 - Add slides as pictures where they show something useful, like a visualization, a graph, a diagram or a photo. Not slides that are only text. Pictures that belong together go into a gallery.
 - Draw a diagram (Mermaid) where a process, a structure or a relation is easier to see than to read.
+- Draw a graphic of your own when it fits and the slides don't show one, like a filled-in scoring matrix with coloured cells, a small plot or an example worked out step by step.
 - Use the other tools of the editor where they help: tables, code blocks, formulas and quotes.
 Highlight what is important, sparingly: yellow = a key statement, green = the bigger goal of a section, pink = a typical trap. Explain the colours in one line at the top. Start a paragraph with *Background* when it goes beyond the slides.
 Don't drop any information from the lecture: every definition, formula, example and detail has its place.
@@ -59,6 +60,7 @@ Highlight the pattern itself in yellow and typical mistakes in pink.`,
   reading: `Write a short text or dialogue at my level that uses this unit's words and grammar in a real situation. At most five new words, explained below. End with three questions about it.`,
   practice: `Practise using the language: gap texts, translating short sentences both ways, putting words in order and correcting mistakes. No questions about grammar terms.`,
   chapter: `Summarise the chapter: what it is about, its ideas with an example each, and what I can do with it. Keep it under two pages.
+When it fits, draw a graphic of your own, like a worked example or a small plot.
 Highlight the key statement of each idea in yellow.`,
   outline: `Suggest an outline for my talk from these sources: one message, three to five parts, and the slides with their key statement. Keep to the length I have. Say which source supports what.`,
   questions: `Ask the questions my audience or examiners would ask after this talk, from easy to hard, each with a good short answer and its source.`,

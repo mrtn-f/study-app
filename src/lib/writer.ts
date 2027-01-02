@@ -3,6 +3,7 @@
  * numbered places (a section of a note, a page of a PDF); it cites the numbers as [src 3], and the links are made here,
  * so a number that doesn't exist gives no link. Pure (tests/writer.test.ts).
  */
+import { replaceDrawings } from './drawing';
 import type { Dataset, Item, MadeKind } from '../types';
 import { headingsOf } from './ids';
 import { linkText } from './links';
@@ -125,12 +126,18 @@ export function picturedPlaces(raw: string, places: Place[]): Place[] {
 /** a header or caption: plain words, nothing that could be read as a link or HTML */
 const words = (s: string | undefined) => (s ?? '').replace(HELD, '').replace(/[[\]<>`\\*_|=]/g, '').replace(/:\/\/|\bwww\./gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 
-/** a lecture review: like a summary, with diagrams, pages as pictures (`files`: place number → stored picture and its height / width) and the
+/** a lecture review: like a summary, with diagrams, pages as pictures (`files`: place number → stored picture and its height / width), drawings as pictures (`drawn`: by their order) and the
  *  solutions of its exercises folded away */
-export function buildReview(raw: string, places: Place[], files: ReadonlyMap<number, { id: string; ratio: number }> = new Map()): { content: string; foldLocks: string[] } {
+export function buildReview(raw: string, places: Place[], files: ReadonlyMap<number, { id: string; ratio: number }> = new Map(), drawn: ReadonlyMap<number, { id: string; ratio: number }> = new Map()): { content: string; foldLocks: string[] } {
   const pics: GalleryPic[] = [];
   const used = new Set<number>();
-  const text = raw.replace(/\u0002/g, '').replace(PICTURE, (_, no: string, head?: string, cap?: string) => {
+  const own = replaceDrawings(raw.replace(/\u0002/g, ''), (d, k) => {
+    const file = drawn.get(k);
+    if (!file) return '';
+    pics.push({ src: `file:${file.id}`, crop: wholeCrop(file.ratio), head: words(d.head) || 'Graphic', cap: words(d.cap) });
+    return `\u0002${pics.length - 1}\u0002`;
+  });
+  const text = own.replace(PICTURE, (_, no: string, head?: string, cap?: string) => {
     const n = Number(no);
     const file = files.get(n);
     const p = places.find((x) => x.n === n);
@@ -144,7 +151,7 @@ export function buildReview(raw: string, places: Place[], files: ReadonlyMap<num
     .content.replace(/(?:^[ \t]*\u0002\d+\u0002[ \t]*(?:\n\s*|(?![\s\S])))+/gm, (run) => {
       const list = [...run.matchAll(/\u0002(\d+)\u0002/g)].map((m) => pics[Number(m[1])]);
       const [p] = list;
-      return `\n${list.length > 1 ? galleryMarkdown({ size: 'm', pics: list }) : `![${p.head || 'Slide'}](${p.src})\n\n*${p.cap}*`}\n\n`;
+      return `\n${list.length > 1 ? galleryMarkdown({ size: 'm', pics: list }) : `![${p.head || 'Slide'}](${p.src})${p.cap ? `\n\n*${p.cap}*` : ''}`}\n\n`;
     })
     .replace(/\n{3,}/g, '\n\n')
     .trim() + '\n';

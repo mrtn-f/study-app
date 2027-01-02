@@ -10,3 +10,4 @@ release
 electron/dist
 dist-ios
 mcp/sql-wasm.wasm
+mcp/resvg.wasm
