@@ -7,7 +7,7 @@ import { fileIdsOf } from '../src/lib/files';
 import { addStudyFile, extrasFor, packStudyFile, readStudyFile } from '../src/lib/studyFile';
 import { askedSide } from '../src/lib/studyOptions';
 import { cardToAnkiFields } from '../src/lib/anki';
-import { labelsPrompt, parseLabels } from '../server/labels';
+import { labelsPrompt, parseLabels } from '../src/lib/claudeLabels';
 
 const boxes: Box[] = [
   { id: 'a', r: [0.1, 0.1, 0.2, 0.1], label: 'Outer membrane' },

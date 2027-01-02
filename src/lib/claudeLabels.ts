@@ -2,7 +2,7 @@
  * "Read the labels" of a picture card: the picture and the boxes go to Claude, one label per box comes back
  * (POST /api/claude/labels, components/HideParts.tsx).
  */
-import { askClaude, askImages } from './claude';
+import { askImages, type AskFn } from './claudePrompts';
 
 export interface LabelsRequest {
   image: { mime: string; data: string };
@@ -27,7 +27,7 @@ export function parseLabels(answer: string, count: number): string[] {
   return Array.from({ length: count }, (_, i) => (typeof list[i] === 'string' ? (list[i] as string).replace(/\s+/g, ' ').trim().slice(0, 200) : ''));
 }
 
-export async function readLabels(r: LabelsRequest): Promise<string[]> {
+export async function readLabels(r: LabelsRequest, askClaude: AskFn): Promise<string[]> {
   if (!Array.isArray(r.boxes) || !r.boxes.length || r.boxes.length > 80 || !r.boxes.every((b) => Array.isArray(b) && b.length === 4)) throw new Error('No boxes to read');
   const images = askImages({ question: '', about: 'image', image: { ...r.image, name: 'picture' } });
   if (!images.length) throw new Error('That picture can’t be sent to Claude');

@@ -1,6 +1,6 @@
 /*
  * How flashcard sets and quizzes are made unless somebody says otherwise: the default prompts of a study project (shown
- * in its slides, lib/projects.ts), of Create quiz and the Deck Tailor (server/claude.ts), and what the connector tells
+ * in its slides, lib/projects.ts), of Create quiz and the Deck Tailor (lib/claudePrompts.ts), and what the connector tells
  * Claude (mcp/server.ts). Marten's own description, one text for all of them. Pure.
  */
 import type { Dataset } from '../types';

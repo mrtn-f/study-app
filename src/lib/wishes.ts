@@ -1,5 +1,5 @@
 /*
- * Claude on the iPad and iPhone. Claude only runs on the Mac, so a question or a quiz asked for on another device waits
+ * Claude on the iPad and iPhone without an API key on the server (native/claude.ts). Then a question or a quiz asked for there waits
  * as a `ClaudeWish` in the synced data; MyStudy on the Mac answers it (components/ClaudeWishes.tsx) and the answer syncs
  * back to where it was asked: a saved question on the card / document, a comment on the words, or a new quiz.
  * Pure functions.

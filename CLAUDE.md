@@ -14,7 +14,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Mac app (Electron) | `npm run app:release` (build + install to /Applications with `scripts/install-app.sh`; run on the Mac), `app:dev` = dev window. `docs/MACOS_APP.md` |
 | iPad / iPhone (Capacitor) | `npm run ios:open` → Xcode ▶; `ios:preview` = native build in a browser (:5184). `docs/IOS_APP.md` |
 | Connector bundle | `npm run build:mcp` → `mcp/study-mcp.mjs` (+ `sql-wasm.wasm`) |
-| Azure backend | `npm run azure:deploy` (`azure/functions/src/index.ts`) |
+| Azure backend | `npm run azure:deploy` (`azure/functions/src/index.ts`); Claude's API key on it: `npm run azure:claude-key` |
 | Prove saving is safe | `node scripts/check-saving.mjs [checkout] [--electron]` (needs Playwright) after changes to store, merge, sync or API |
 | Prove own start screens stay still | `npm run build:demo`, then `node scripts/check-home.mjs [folder for pictures]` (Playwright) after changes to Home, widgets or their styles |
 | App icons | `node scripts/app-icons.mjs` after adding / changing a logo |
@@ -139,7 +139,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 |---|---|
 | Card format (Card Markdown, CSV) | `lib/cardFormat.ts`, `lib/importers.ts`, `lib/formatGuide.ts`, `docs/CARD_FORMAT.md` |
 | Anki import / export | `lib/anki.ts`, `lib/apkg.ts`, `mcp/anki.ts`, `components/AnkiLayout.tsx`, `CardExport.tsx`, `lib/ankiAudio.ts` |
-| Picture cards (hidden parts of a picture) | `lib/hideParts.ts` (pure, also connector), `components/HideParts.tsx` (window, `openHideParts`), `HiddenPicture.tsx`, `styles/hide.css`, `server/labels.ts` (read the labels) |
+| Picture cards (hidden parts of a picture) | `lib/hideParts.ts` (pure, also connector), `components/HideParts.tsx` (window, `openHideParts`), `HiddenPicture.tsx`, `styles/hide.css`, `lib/claudeLabels.ts` (read the labels) |
 | Audio on cards | `lib/sounds.ts`, `lib/audio.ts` |
 | Cards read aloud, pinyin | `lib/speech.ts` (words, language, voice; pure + playing), `lib/pinyin.ts`, `CardView.tsx`, `components/StudyOptions.tsx` |
 | Gap answers (variations, checking modes) | `gapMatches`, `GAP_MODES`, `setGapAnswers` in `lib/cardFormat.ts`, `GapText` in `components/CardView.tsx`, `GapVariations` in `Workshop.tsx` |
@@ -147,13 +147,14 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Supersets, active / inactive | `lib/supersets.ts`, `lib/transition.ts` (in `pages/Flashcards.tsx`) |
 | Card options (☰ in a review, ⇧@ out of rotation, next review date) | `components/CardMenu.tsx`, `lib/cardActions.ts` (pure, also connector), `components/AutoArea.tsx` (growing text boxes) |
 | Highlight sweep | `components/HighlightSweep.tsx` |
-| Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `server/claude.ts` (`/api/claude/tailor`) |
-| Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `server/claude.ts` (`quizPrompt`) |
-| Summaries + exercises written from documents (`Item.made`) | `components/Writer.tsx` (`openWriter`, `WriterHost`), `lib/writer.ts` (pure: numbered places, links, note), `lib/writerJobs.ts`, `lib/pdfSheets.ts` (PDF pages as pictures for reviews), `lib/modelText.ts` (no links / HTML from the model), `server/claudeWrite.ts`, `styles/writer.css` |
-| Ask your library | `components/LibraryAsk.tsx` (`openLibraryAsk`), `lib/libraryAsk.ts` (pure: passages, citations, also connector), `lib/libraryJobs.ts`, `server/claudeLibrary.ts`, `styles/libraryAsk.css` |
+| Making sets, a set laid out (`DeckEditor`), import, Deck Tailor (inside Flashcards, nav page `workshop`) | `components/Workshop.tsx`, `lib/claudePrompts.ts` (`tailorPrompt`) |
+| Quizzes | `lib/quizzes.ts`, `lib/quizJobs.ts`, `CreateQuizDialog` in `pages/Practise.tsx`, `lib/claudePrompts.ts` (`quizPrompt`) |
+| Summaries + exercises written from documents (`Item.made`) | `components/Writer.tsx` (`openWriter`, `WriterHost`), `lib/writer.ts` (pure: numbered places, links, note), `lib/writerJobs.ts`, `lib/pdfSheets.ts` (PDF pages as pictures for reviews), `lib/modelText.ts` (no links / HTML from the model), `lib/claudeWrite.ts`, `styles/writer.css` |
+| Ask your library | `components/LibraryAsk.tsx` (`openLibraryAsk`), `lib/libraryAsk.ts` (pure: passages, citations, also connector), `lib/libraryJobs.ts`, `lib/claudeLibrary.ts`, `styles/libraryAsk.css` |
 | Card from selected text (note / PDF menu, ⌘K); back to the quoted words | `components/CardFromText.tsx`, `lib/textCard.ts` (pure), `lib/textCardDom.ts` (selection, `aimQuote`), `styles/cardText.css` |
-| Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `server/claude.ts` (`askPrompt`, CLI first, else API key in `secrets.json`) |
-| Claude for the iPad / iPhone (questions + quizzes wait for the Mac) | `lib/wishes.ts` (pure), `components/ClaudeWishes.tsx`, `lib/quizJobs.ts` |
+| Ask Claude | `components/AskClaude.tsx`, `lib/asks.ts`, `styles/ask.css`, `lib/claudePrompts.ts` (`askPrompt`) |
+| How Claude is reached: what is asked (same everywhere), on the Mac, on the iPad / iPhone | `lib/claudeRoutes.ts` (every `/api/claude/…` request), `lib/claudePrompts.ts`, `lib/claudeApi.ts` (model, price, errors); Mac: `server/claude.ts` (CLI first, else API key in `secrets.json`); iPad / iPhone: `native/claude.ts` → `azure/functions/src/claude.ts` (key on the server, limit per day), `azure/claude-key.sh` (`npm run azure:claude-key`) |
+| Claude for the iPad / iPhone without a key on the server (questions + quizzes wait for the Mac) | `lib/wishes.ts` (pure), `components/ClaudeWishes.tsx`, `lib/quizJobs.ts` |
 | Connector (`my-study`) | `mcp/launcher.ts` (entry; switches to a new bundle while running), `mcp/server.ts`, `mcp/tools.ts`, `mcp/images.ts` (pictures from paths / web), `docs/CONNECTOR.md` |
 
 ## Tests

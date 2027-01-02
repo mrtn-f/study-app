@@ -246,15 +246,16 @@ export function decodeCode(code: string): { url: string; token: string } | null 
   }
 }
 
-const call = async (path: string, init: RequestInit = {}) => {
+/** one request to the cloud backend, with this device's access; `errors`: the caller reads its error replies itself */
+export const call = async (path: string, init: RequestInit = {}, ms = 30_000, errors = false) => {
   if (!conf) throw new Error('not connected');
   const res = await fetch(conf.url + path, {
     ...init,
     headers: { Authorization: `Bearer ${conf.token}`, ...(typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) },
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(ms),
   });
   if (res.status === 401) throw new Error('the cloud rejected the access key');
-  if (res.status >= 500) throw new Error(`cloud error ${res.status}`);
+  if (res.status >= 500 && !errors) throw new Error(`cloud error ${res.status}`);
   return res;
 };
 

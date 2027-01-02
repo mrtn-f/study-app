@@ -146,7 +146,7 @@ describe('follow-up questions', () => {
   });
 
   it('puts the earlier conversation into the prompt of a follow-up', async () => {
-    const { askPrompt } = await import('../server/claude');
+    const { askPrompt } = await import('../src/lib/claudePrompts');
     const p = askPrompt({ question: 'And then?', about: 'selection', selection: 'words', history: [{ q: 'Why?', a: 'Because.' }] });
     expect(p.prompt).toContain('<earlier_conversation>');
     expect(p.prompt).toContain('<your_answer>\nBecause.\n</your_answer>');

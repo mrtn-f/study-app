@@ -8,12 +8,12 @@ import {
   placeAll, placeDocs, projectState, removeProject, removeSession, sessionStates, setSessionDone, setTaskDone, settle, startSessions, standing, stopWriting, thisTerm, tryAgain, unasked, unlinkedTasks, wishId, type CalendarCourse, type NewProject,
 } from '../src/lib/projects';
 import { cardsAbout, DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../src/lib/studyStyle';
-import { quizPrompt, tailorPrompt } from '../server/claude';
+import { quizPrompt, tailorPrompt } from '../src/lib/claudePrompts';
 import { addCardSet, cardSetId, cardText } from '../src/lib/projectJobs';
 import { merge3 } from '../src/lib/merge';
 import { uniCarriers, pushUni, waitingLinks } from '../src/lib/uniLinks';
 import { fileIdsOf } from '../src/lib/files';
-import { writePrompt } from '../server/claudeWrite';
+import { writePrompt } from '../src/lib/claudeWrite';
 import { projectLecture, projectSet, projectText } from '../mcp/projects';
 
 const NOW = new Date(2026, 11, 29, 12).getTime(); // a Tuesday
