@@ -529,12 +529,13 @@ export function studyQueue(d: Dataset, scope: string, now = aboutNow()): Card[] 
   const decks = decksInScope(d, scope);
   if (!decks.length) return [];
   // only what was opened is shared out: a set alone uses its own limit, a superset samples its sets (with its own
-  // limit and those inside it), supersets above the one opened don't count; Review all / the selection: every superset
+  // limit and those inside it), supersets above the one opened don't count; Review all / the selection: only each
+  // active set's own limit (no superset caps them, Marten Jan 2)
   let cache = lastShare.get(d);
   if (!cache || cache.now !== now) lastShare.set(d, (cache = { now, byScope: new Map() }));
   let shared = cache.byScope.get(scope);
   if (!shared) {
-    const caps: Set<string> | 'all' = !scope || scope === 'sel' ? 'all' : scope.startsWith('g:') ? subtreeGroupIds(d, scope.slice(2)) : new Set<string>();
+    const caps: Set<string> | 'all' = scope.startsWith('g:') ? subtreeGroupIds(d, scope.slice(2)) : new Set<string>();
     shared = shareOut(d, decks, now, caps);
     cache.byScope.set(scope, shared);
   }

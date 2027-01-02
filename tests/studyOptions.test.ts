@@ -84,9 +84,11 @@ describe('review options', () => {
     const q = count(studyQueue(d, `g:${alg}`, NOW));
     expect((q.a1 ?? 0) + (q.a2 ?? 0)).toBe(6);
     expect(q.a1 ?? 0).toBeLessThanOrEqual(6);
-    // the same sample again (it holds for the day), and Review all samples the same way
+    // the same sample again (it holds for the day)
     expect(count(studyQueue(d, `g:${alg}`, NOW))).toEqual(q);
-    expect(count(studyQueue(d, '', NOW))).toEqual({ ...q, t: 10 });
+    // Review all (and a selection) take every active set up to its own limit: no superset caps them
+    expect(count(studyQueue(d, '', NOW))).toEqual({ a1: 10, a2: 10, t: 10 });
+    expect(count(studyQueue(setOptions(d, `g:${uni}`, { newPerDay: 3, reviewsPerDay: 3 }), '', NOW))).toEqual({ a1: 10, a2: 10, t: 10 });
     // a set opened on its own uses only its own limit; after the superset's review it has what's left of it
     expect(studyQueue(d, 'a1', NOW)).toHaveLength(10);
     const done = learn(d, studyQueue(d, `g:${alg}`, NOW).map((c) => c.id));
