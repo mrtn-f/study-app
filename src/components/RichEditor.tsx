@@ -1356,8 +1356,10 @@ export function RichEditor({
       all[Math.min(at, all.length - 1)]?.querySelector<HTMLInputElement>('.lg-input')?.focus({ preventScroll: true });
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.altKey) {
       e.preventDefault();
+      // ⌘↵ adds the line too; around the editor (the ⌘N side window) it would mean "done"
+      e.stopPropagation();
       const text = input.value;
       if (!text.trim()) return;
       hist.current?.cut();
