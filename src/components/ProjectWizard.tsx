@@ -18,7 +18,7 @@ import { pickFiles } from '../lib/pickFiles';
 import { PROJECT_EVENTS } from '../lib/projectBus';
 import { canPickFolder, documentsIn, pathOf, pickFolder, readDrop, withPath, type Staged } from '../lib/readFolder';
 import { bringFiles } from '../lib/projectFiles';
-import { askForAll, buckets, carrySessions, createProject, docsOf, editProject, looseDocs, OLD_EXAMS, patchProject, projectOf, unasked, unsorted, UNSORTED, type CalendarCourse, type NewProject } from '../lib/projects';
+import { askForAll, buckets, carrySessions, createProject, docsOf, editProject, examIsFree, looseDocs, OLD_EXAMS, patchProject, projectOf, unasked, unsorted, UNSORTED, type CalendarCourse, type NewProject } from '../lib/projects';
 import { guessType, makeName, promptOf, promptsFor, typeOf, TYPES } from '../lib/projectTypes';
 import { inLibrary } from '../lib/spaces';
 import { ManageTimeline } from './ManageTimeline';
@@ -510,7 +510,7 @@ function Goals({ p, goals, onGoals, onChange }: { p: Project; goals: Goal[]; onG
   const t = typeOf(p);
   const course = t.id === 'course';
   const exams = useCalendarExams();
-  const free = course ? exams.filter((e) => !goals.some((g) => g.eventId === e.id) && !data.exams?.some((x) => x.eventId === e.id)).slice(0, 4) : [];
+  const free = course ? exams.filter((e) => !goals.some((g) => g.eventId === e.id) && examIsFree(data, p.id, e.id)) : [];
   const fresh = (): Goal => ({ key: uid('go'), title: '', date: '', exam: course });
   const list = goals.length ? goals : [{ ...fresh(), key: 'first' }];
   const put = (key: string, patch: Partial<Goal>) => onGoals(list.map((g) => (g.key === key ? { ...g, ...patch, key: key === 'first' ? uid('go') : key } : g)));

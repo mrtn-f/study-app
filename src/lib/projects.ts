@@ -755,6 +755,9 @@ export function editProject(d: Dataset, id: string, o: NewProject, now = Date.no
   return { ...d, projects: d.projects!.map((x) => (x.id === id ? next : x)), exams: withExams(d, id, next.folderId, o, now) };
 }
 /** the project's exams to come are exactly these; those that are over stay */
+/** an exam of MyCalendar can be chosen for this project unless another one has it. One that only has an exam plan left (its
+ *  project was deleted) can: the plan then belongs to the new project (`withExams`) */
+export const examIsFree = (d: Dataset, projectId: string, eventId: string): boolean => !d.exams?.some((x) => x.eventId === eventId && x.projectId && x.projectId !== projectId && projectOf(d, x.projectId));
 function withExams(d: Dataset, id: string, folderId: string, o: NewProject, now: number): Exam[] | undefined {
   const wanted = o.exams ?? (o.exam ? [o.exam] : []);
   const left = (d.exams ?? []).filter((x) => x.projectId === id && x.date >= todayKey(new Date(now)));
@@ -767,6 +770,12 @@ function withExams(d: Dataset, id: string, folderId: string, o: NewProject, now:
     const wid = 'id' in w ? w.id : undefined;
     const old = free().find((x) => x.id === wid) ?? (wid ? undefined : (free().find((x) => w.eventId && x.eventId === w.eventId) ?? (wanted.length === 1 ? free()[0] : undefined)));
     if (old) gone.delete(old);
+    // a plan without a project for the same appointment is taken over, with what it covers
+    const lone = old || !w.eventId ? undefined : d.exams?.find((x) => x.eventId === w.eventId && !next.has(x) && !(x.projectId && projectOf(d, x.projectId)));
+    if (lone) {
+      next.set(lone, { ...lone, title: w.title, date: w.date, projectId: id, folderIds: [...new Set([...lone.folderIds, folderId])], restDays: o.restDays?.length ? o.restDays : lone.restDays, updatedAt: now });
+      continue;
+    }
     const x: Exam = { ...(old ?? { id: uid('x'), folderIds: [folderId], projectId: id, createdAt: now }), title: w.title, date: w.date, eventId: w.eventId, restDays: o.restDays?.length ? o.restDays : undefined, updatedAt: now };
     if (old) next.set(old, x);
     else fresh.push(x);

@@ -1104,6 +1104,8 @@ out documents (`skip`) and days off (`restDays`); the plan is worked out fresh e
 - **Made** with New → Exam plan on Home or ⌘K "Plan an exam". Exams in MyCalendar (`/api/calendar/exams`: single appointments
   whose title names an exam / Klausur / Prüfung) are offered; the folder whose name is in the title is ticked. Moving the
   appointment moves the exam (`followCalendar`), with a toast.
+- **Chosen for a study project:** the exam slide offers every exam in MyCalendar that no other project has (`examIsFree`). After a project is
+  deleted its exam plan stays without a project, the exam can be chosen again, and that plan is taken over instead of a second one being made (`withExams`).
 - **Lectures**: documents of a folder with the same lecture number are one (`lib/lectures.ts`). A card is *known* with an
   interval of 7 days or more that isn't overdue. Read = the tick (`Item.readAt`) or a done uni task.
 - **Today**: due cards of the exam, new cards (all are introduced before the last fifth of the days, at most 10 days), one

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Item, type Project, type ProjectSession } from '../src/types';
-import { bringBack, buckets, carrySessions, editProject, everySecondWeek, followDates, otherWeeks, isOldExam, moveDocs, OLD_EXAMS, onDay, patchSession, placeAll, projectOf, removeSession, sessionStates, settle, tasksOfSession } from '../src/lib/projects';
+import { bringBack, buckets, carrySessions, createProject, editProject, examIsFree, removeProject, everySecondWeek, followDates, otherWeeks, isOldExam, moveDocs, OLD_EXAMS, onDay, patchSession, placeAll, projectOf, removeSession, sessionStates, settle, tasksOfSession } from '../src/lib/projects';
 import { projectLecture } from '../mcp/projects';
 
 const NOW = new Date(2027, 0, 2, 7).getTime();
@@ -121,5 +121,27 @@ describe('appointments changed while a project is edited', () => {
   it('nothing changed, nothing happens to the appointments', () => {
     const d = world();
     expect(P(carrySessions(d, 'p', P(d), P(d), NOW)).sessions).toEqual(P(d).sessions);
+  });
+});
+
+describe('an exam of MyCalendar chosen for a project', () => {
+  const o = { title: 'DP', color: '', make: [], auto: false, folderId: 'f' } as const;
+  const exam = { title: 'DP exam', date: '2027-02-10', eventId: 'ev' };
+  const made = () => createProject(world({}, { projects: [] }), { ...o, make: [], exams: [exam] }, NOW, 'p').data;
+  it('can be chosen again after its project was deleted, without a second exam plan', () => {
+    const d = made();
+    expect([examIsFree(d, 'q', 'ev'), examIsFree(d, 'p', 'ev')]).toEqual([false, true]);
+    const gone = removeProject(d, 'p');
+    expect(examIsFree(gone, 'q', 'ev')).toBe(true);
+    const again = createProject(gone, { ...o, make: [], exams: [exam] }, NOW, 'q').data;
+    expect(again.exams).toMatchObject([{ id: d.exams![0].id, projectId: 'q', eventId: 'ev', folderIds: ['f'] }]);
+    expect(examIsFree(again, 'p2', 'ev')).toBe(false);
+  });
+  it('taken off and chosen again in the same window stays the same exam', () => {
+    const d = made();
+    const out = editProject(d, 'p', { ...o, make: [], exams: [exam] }, NOW);
+    expect(out.exams).toHaveLength(1);
+    expect(out.exams![0].id).toBe(d.exams![0].id);
+    expect(editProject(d, 'p', { ...o, make: [], exams: [] }, NOW).exams).toEqual([]);
   });
 });
