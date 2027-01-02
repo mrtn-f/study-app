@@ -1406,3 +1406,5 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .typed-hint.out { height: 0 !important; opacity: 0; overflow: hidden; margin-top: -8px; transition: height 0.16s ease, opacity 0.12s ease, margin 0.16s ease; }
 @keyframes thIn { from { opacity: 0; } to { opacity: 1; } }
 @media (hover: none) { .typed-hint { display: none; } }
+.bk-progress.unknown span { width: 35%; animation: bkSlide 1.1s ease-in-out infinite alternate; }
+@keyframes bkSlide { to { transform: translateX(186%); } }

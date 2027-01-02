@@ -72,3 +72,16 @@ describe('backups: list and restore', () => {
     expect(() => b.restoreBackup(join(root, 'empty'))).toThrow(/no MyStudy backup/);
   });
 });
+
+describe('backup with progress', () => {
+  it('copies the files one by one and reports the bytes', async () => {
+    mkdirSync(join(dataDir, 'files'), { recursive: true });
+    writeFileSync(join(dataDir, 'files', 'big'), 'x'.repeat(1000));
+    const seen: { done: number; total: number }[] = [];
+    const made = await b.backupSteps(join(root, 'steps'), (p) => seen.push(p));
+    expect(readFileSync(join(made.path, 'files', 'big'), 'utf8')).toHaveLength(1000);
+    expect(seen[0].done).toBe(0);
+    expect(seen.at(-1)!.done).toBe(seen.at(-1)!.total);
+    expect(seen.at(-1)!.total).toBeGreaterThanOrEqual(1000);
+  });
+});
