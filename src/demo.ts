@@ -168,6 +168,8 @@ const reply = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 if (DEMO) {
+  /** the preview's pretend backup fills its bar over 2.5 s */
+  let backupStarted = 0;
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -229,6 +231,7 @@ if (DEMO) {
       await new Promise((r) => setTimeout(r, 2500));
       return reply({ markdown: sampleQuiz(body?.docs ?? [], body?.context ?? []) });
     }
+    if (path === '/api/backup/progress') return reply({ done: Math.min(100, Math.round((Date.now() - backupStarted) / 25)), total: 100 });
     if (path === '/api/backup/pick') return reply({ path: '/Volumes/USB Stick/Uni' });
     if (path === '/api/backup/list') {
       const at = Date.now() - 12 * 864e5;
@@ -238,6 +241,8 @@ if (DEMO) {
     if (path === '/api/backup/restore') return reply({ error: 'The browser preview has no backups to restore. In the app this replaces your data with the backup.' }, 400);
     if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: '~/Documents/MyStudy Backups', volumes: [{ name: 'USB Stick', path: '/Volumes/USB Stick' }] });
     if (path === '/api/backup' && method === 'POST') {
+      backupStarted = Date.now();
+      await new Promise((r) => setTimeout(r, 2600));
       const dir = (body?.dir as string) || '~/Documents/MyStudy Backups';
       return reply({ path: `${dir}/MyStudy Backup ${new Date().toISOString().slice(0, 10)} (preview — nothing was copied)`, at: Date.now() });
     }

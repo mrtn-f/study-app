@@ -26,6 +26,7 @@
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
  *   GET     /api/image-proxy?url=…  a web picture for a paste (no CORS on the server), local only
  *   GET     /api/clipboard/rich  text + pictures of the Mac's clipboard (RTFD from Notes, Pages …), Mac only
+ *   GET     /api/backup/progress  {done, total} bytes of the backup being made
  *   POST    /api/backup/pick     the Mac's folder window → {path} ('' = cancelled)
  *   GET     /api/backup/list?dir=…  backups found there (+ default folder, drives);  POST /api/backup/restore {path}
  *   POST    /api/backup/start-empty   only while the data file is damaged or missing: begin with an empty library
@@ -47,7 +48,7 @@ import { resolve } from 'node:path';
 import { keepState, versionList } from './versions';
 import { versionsReply } from '../src/lib/versionsApi';
 import { DATA_DIR, DATA_FILE } from './paths';
-import { backupNow, chooseFolder, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup } from './backup';
+import { backupSteps, chooseFolder, DEFAULT_BACKUP_DIR, listBackups, listVolumes, restoreBackup, type BackupProgress } from './backup';
 import { downloadAll, ensureLocal, kick, noteUse, readSyncConf, saveSyncConf, setCrossDevice, startSync, syncAfterRecovery, syncStatus, windowSeen } from './sync';
 import { readRichClipboard } from './clipboard';
 
@@ -87,6 +88,9 @@ function json(res: ServerResponse, body: unknown, status = 200) {
 }
 
 const isLocal = (req: IncomingMessage) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+
+/** how far the running backup is (bytes), asked by the window while it waits */
+let backupProgress: BackupProgress = { done: 0, total: 0 };
 
 /**
  * The request comes from MyStudy's own page, or from a program without a page (the connector's tests, curl):
@@ -246,12 +250,14 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     const r = await claudeRoute(path, JSON.parse((await readBody(req, 60 * 1024 * 1024)).toString('utf8')), askClaude);
     if (r) return json(res, r.body, r.status);
   }
+  if (path === '/api/backup/progress' && req.method === 'GET') return json(res, backupProgress);
   if (path === '/api/backup' && req.method === 'GET') return json(res, { defaultDir: DEFAULT_BACKUP_DIR, volumes: listVolumes() });
   if (path === '/api/backup' && req.method === 'POST') {
     if (!isLocal(req)) return json(res, { error: 'only from this Mac' }, 403);
     const { dir } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
     try {
-      return json(res, backupNow(typeof dir === 'string' ? dir : undefined));
+      backupProgress = { done: 0, total: 0 };
+      return json(res, await backupSteps(typeof dir === 'string' ? dir : undefined, (p) => (backupProgress = p)));
     } catch (e) {
       return json(res, { error: (e as Error).message }, 400);
     }
