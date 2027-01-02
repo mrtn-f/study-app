@@ -26,7 +26,8 @@ export interface WheelNode<G extends WheelItem = WheelItem, K extends WheelItem 
   decks: K[];
 }
 type Entry<G extends WheelItem, K extends WheelItem> = { id: string; group?: WheelNode<G, K>; deck?: K };
-const REST = 262;
+/** the stage at rest: room for the longest name on the first ring (96 from the edge + at most 176) */
+const REST = 276;
 /** the rings: their centre lies left of the page, this far from the first one */
 const RADIUS = 410;
 

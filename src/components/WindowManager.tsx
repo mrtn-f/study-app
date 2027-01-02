@@ -543,7 +543,7 @@ function TabBody({ tab, active, narrow, openDoc }: { tab: Tab; active: boolean; 
         <FileExplorer />
       </div>
     );
-  if (tab.kind === 'review') return <Review deckId={tab.ref} embedded onSource={onSource} onWiki={onWiki} onClose={() => w.close(tab.id)} />;
+  if (tab.kind === 'review') return <Review keep={tab.id} deckId={tab.ref} embedded onSource={onSource} onWiki={onWiki} onClose={() => w.close(tab.id)} />;
   if (tab.kind === 'quiz') return <Quiz deckId={tab.ref} embedded onSource={onSource} onWiki={onWiki} onClose={() => w.close(tab.id)} />;
   if (tab.kind === 'deck')
     return (

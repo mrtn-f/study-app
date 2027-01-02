@@ -248,13 +248,15 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
           <button
             key={m.label}
             role="menuitem"
+            title={m.label}
             className={m.danger ? 'danger' : ''}
             onClick={() => {
               onClose();
               m.run();
             }}
           >
-            {m.icon && <Icon name={m.icon} size={14} />} {m.label}
+            {m.icon && <Icon name={m.icon} size={14} />}
+            <span className="ctx-label">{m.label}</span>
           </button>
         ))}
       </div>

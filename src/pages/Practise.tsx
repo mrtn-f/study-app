@@ -115,7 +115,7 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
     <div className={`page practise session ${sideItem && !folded ? 'with-side' : ''}`}>
       <div className="session-main">
         {session.kind === 'review' ? (
-          <Review key={session.deckId} deckId={session.deckId} onStep={column ? setStep : undefined} onSource={onSource} onWiki={onWiki} onClose={close} onQuiz={quiz} />
+          <Review key={session.deckId} keep={session} deckId={session.deckId} onStep={column ? setStep : undefined} onSource={onSource} onWiki={onWiki} onClose={close} onQuiz={quiz} />
         ) : (
           <Quiz key={session.deckId} deckId={session.deckId} onSource={onSource} onWiki={onWiki} onClose={close} />
         )}
@@ -132,7 +132,8 @@ function SessionView({ session, onClose }: { session: Session; onClose: () => vo
             <span>
               <Icon name="link" size={14} /> {sideItem.title}
             </span>
-            <button className="btn small" onClick={() => nav.openItem(sideItem.id, shown!.anchor)}>
+            {/* coming back to the page goes on with this session */}
+            <button className="btn small" onClick={() => ((pendingSession.v = session), nav.openItem(sideItem.id, shown!.anchor))}>
               Open in Library
             </button>
             {!!sideItem.comments?.length && (

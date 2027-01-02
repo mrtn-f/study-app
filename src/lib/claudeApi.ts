@@ -51,6 +51,16 @@ export async function askApi(client: Anthropic, system: string, prompt: string, 
   };
 }
 
+/** why a request to Claude got no answer at all, in words that say what to do; undefined = the server's own words stand */
+export function reachTrouble(e: unknown, online: boolean): string | undefined {
+  if (!online) return 'You’re offline. Connect to the internet and try again.';
+  const name = (e as { name?: string } | undefined)?.name;
+  if (name === 'TimeoutError') return 'Claude took too long to answer. Try again.';
+  // fetch itself failed, or what came back was not from MyStudy
+  if (name === 'TypeError' || name === 'SyntaxError') return 'Couldn’t reach Claude. Check your connection and try again.';
+  return undefined;
+}
+
 /** an error of the API in words that say what to do */
 export function apiTrouble(e: unknown, renew = 'Save a new one in Settings → Claude.'): string {
   const { status, error, message } = (e ?? {}) as { status?: number; error?: { error?: { message?: string } }; message?: string };

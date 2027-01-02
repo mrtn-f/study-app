@@ -35,6 +35,8 @@ export function LibraryAskHost() {
   thread = ids;
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<ClaudeStatus | null>(null);
+  // "Try again" after the server couldn't be reached: ask it for its status once more
+  const [looked, setLooked] = useState(0);
   const { data, update } = useStore();
   const nav = useNav();
   const running = useSyncExternalStore(libraryJobs.subscribe, libraryJobs.list);
@@ -78,7 +80,7 @@ export function LibraryAskHost() {
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [open]);
+  }, [open, looked]);
 
   const saved = data.libraryAsks ?? [];
   const turns = ids.flatMap((id) => {
@@ -128,6 +130,7 @@ export function LibraryAskHost() {
         ref={input}
         autoFocus
         value={q}
+        readOnly={busy}
         rows={Math.min(4, Math.max(1, q.split('\n').length))}
         placeholder={follow ? 'Ask a follow-up…' : 'What do you want to know?'}
         aria-label="Your question"
@@ -165,7 +168,16 @@ export function LibraryAskHost() {
           </button>
         </div>
         {!follow && field}
-        {!DEMO && status && !status.available && <p className={status.queue ? 'muted small la-why' : 'cq-warn la-why'}>{status.reason}</p>}
+        {!DEMO && status && !status.available && (
+          <p className={status.queue ? 'muted small la-why' : 'cq-warn la-why'}>
+            {status.reason}
+            {!status.queue && (
+              <button className="btn small" onClick={() => setLooked((n) => n + 1)}>
+                Try again
+              </button>
+            )}
+          </p>
+        )}
         <div className="la-body" ref={body}>
           {follow
             ? turns.map(({ id, a, r }) => {

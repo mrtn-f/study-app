@@ -3,24 +3,38 @@ import { useEffect, useState } from 'react';
 import { DEMO, demoFileUrl, demoUpload } from '../demo';
 import { demoState, hasDemoFile } from './demoData';
 import { setImageProxy } from './clipboard';
+import { reachTrouble } from './claudeApi';
 import { NATIVE } from '../native/platform';
 import { deviceStore } from '../native/storage';
 import { ensureFile as ensureDeviceFile } from '../native/sync';
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+const ASK_LIMIT_MS = 7 * 60_000;
 
 export async function api<T = unknown>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const { json, ...rest } = init ?? {};
-  const res = await fetch(BASE + path, {
-    ...rest,
-    headers: json !== undefined ? { 'Content-Type': 'application/json', ...(rest.headers ?? {}) } : rest.headers,
-    body: json !== undefined ? JSON.stringify(json) : rest.body,
-  });
-  // iPad / iPhone: the dataset itself, handed over inside the app (src/native/api.ts)
-  const direct = (res as { direct?: unknown }).direct;
-  const text = direct ? '' : await res.text();
-  const body = direct ?? (text ? JSON.parse(text) : undefined);
+  const claude = path.startsWith('/api/claude/') && rest.method === 'POST';
+  // a question never waits for ever (the Mac's server gives up after 6 min; the iPad / iPhone keep their own time)
+  const limit = claude && !NATIVE && /\/(ask|library)(\/|$)/.test(path) ? AbortSignal.timeout?.(ASK_LIMIT_MS) : undefined;
+  let res: Response;
+  let body: unknown;
+  try {
+    res = await fetch(BASE + path, {
+      ...rest,
+      signal: rest.signal ?? limit,
+      headers: json !== undefined ? { 'Content-Type': 'application/json', ...(rest.headers ?? {}) } : rest.headers,
+      body: json !== undefined ? JSON.stringify(json) : rest.body,
+    });
+    // iPad / iPhone: the dataset itself, handed over inside the app (src/native/api.ts)
+    const direct = (res as { direct?: unknown }).direct;
+    const text = direct ? '' : await res.text();
+    body = direct ?? (text ? JSON.parse(text) : undefined);
+  } catch (e) {
+    const why = claude ? reachTrouble(e, navigator.onLine) : undefined;
+    throw why ? new Error(why) : e;
+  }
   if (!res.ok) {
-    const err = new Error((body as { error?: string } | undefined)?.error ?? `HTTP ${res.status}`) as Error & { status: number; body: unknown };
+    const own = (body as { error?: string } | undefined)?.error ?? `HTTP ${res.status}`;
+    const err = new Error((claude ? reachTrouble(undefined, navigator.onLine) : undefined) ?? own) as Error & { status: number; body: unknown };
     err.status = res.status;
     err.body = body;
     throw err;

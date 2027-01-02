@@ -54,7 +54,8 @@ function prepare(root: HTMLElement): Run {
           continue;
         }
         const word = document.createElement('span');
-        word.className = 'hw';
+        // not `hw`: that is a box on the Home grid (homeGrid.css)
+        word.className = 'hl-w';
         for (const ch of Array.from(part)) {
           const c = document.createElement('span');
           c.className = 'hc';
@@ -83,13 +84,11 @@ function prepare(root: HTMLElement): Run {
  */
 export function useHighlightSweep(root: RefObject<HTMLElement>, key: string, play: boolean) {
   const { style, stretch, speed } = useHighlightPrefs();
+  // after every render: React writes the card's class list anew (e.g. when the answer turns up) and would drop these
   useLayoutEffect(() => {
-    const el = root.current;
-    if (!el || style !== 'reveal') return;
-    el.classList.add('hl-reveal');
-    el.classList.toggle('hl-stretch', stretch);
-    return () => el.classList.remove('hl-reveal', 'hl-stretch');
-  }, [root, style, stretch]);
+    root.current?.classList.toggle('hl-reveal', style === 'reveal');
+    root.current?.classList.toggle('hl-stretch', style === 'reveal' && stretch);
+  });
 
   useEffect(() => {
     const el = root.current;

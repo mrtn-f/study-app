@@ -19,7 +19,6 @@ import { HomePreview } from './Home';
 import { SOFT, THEMES, softOn, swatch, themeOf, withDesign, type ThemeDef } from '../lib/themes';
 import { AUTOCORRECT_KEY, autocorrectOn } from '../lib/autocorrect';
 import { TOOLBOX_MODE } from '../lib/toolbox';
-import { useWorkspace } from '../workspace';
 import { useStore } from '../store';
 import { api, type ClaudeStatus } from '../lib/api';
 import { FOCUS_SOUND } from '../components/FocusTimer';
@@ -1381,8 +1380,6 @@ function PdfSettings() {
 function CommentSettings() {
   const { ui, setUi } = useUi();
   const on = ui['comments.confirmResolve'] === '1';
-  const { followUi } = useWorkspace();
-  const shownAll = ui['comments.show'] !== '0';
   const gone = ui['comments.showDeleted'] !== '0';
   return (
     <section className="set-group" data-sid="comments">
@@ -1396,19 +1393,6 @@ function CommentSettings() {
           {([true, false] as const).map((v) => (
             <button key={String(v)} role="radio" aria-checked={on === v} className={on === v ? 'on' : ''} onClick={() => setUi('comments.confirmResolve', v ? '1' : '0')}>
               {v ? 'Ask' : 'Don’t ask'}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="set-row" data-sid="comments-show">
-        <div>
-          <b>Show comments</b>
-          <p className="muted">Beside notes, pages and PDFs. The speech bubble in a document’s top bar does the same, in a split view only for that window.</p>
-        </div>
-        <div className="seg-pick" role="radiogroup" aria-label="Show comments">
-          {([true, false] as const).map((v) => (
-            <button key={String(v)} role="radio" aria-checked={shownAll === v} className={shownAll === v ? 'on' : ''} onClick={() => (setUi('comments.show', v ? '1' : '0'), followUi('comments.show'))}>
-              {v ? 'Shown' : 'Hidden'}
             </button>
           ))}
         </div>

@@ -725,8 +725,10 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - Card types: basic, mc, gap, tf; highlights `==…==` sweep in with a shimmer only while `card.seenAt` is unset.
   Flashcards → Review options → Card look → Highlights (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
   invisible cursor reads the card and lights highlighted letters as it passes), `cards.hlStretch` (letters stretch
-  as it passes), `cards.hlSpeed` (chars/s). Rating buttons are milky glass (`.grade` in features.css).
+  as it passes), `cards.hlSpeed` (chars/s); a made-up card below previews either style ("Play again" starts it over). Rating buttons are milky glass (`.grade` in features.css).
   `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
+  A review keeps its place, the turned card and filled gaps when a link splits the window or "Open in Library" leads away
+  (`kept` in Review.tsx, by tab or session; not across a reload).
 - SRS: SM-2 variant in `src/lib/srs.ts` (`schedule(…, options)`). Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
   A flashcard day starts at **3 am** (`studyDay` in `lib/ids.ts`): cards counted in days are due from 3 am, daily limits and
   "today only" reset then. Rating buttons show only once the card is turned. Pencil and ☰ sit at the card's bottom right; the pencil edits the
@@ -920,7 +922,7 @@ NoteView / PdfView / NoteEditor (Notes page only). The selection menus (RichEdit
 `[data-ask-item]` root around the selection. `AskHost` (in App) is the prompt: question + checkbox (default off) that adds
 the card's lecture (`source.itemId` / the set's `sourceItemId`; a quiz's documents) or the selection's whole document;
 a document ask always sends the document (`readDocs` from quizJobs: note Markdown / PDF text). Then the answer bubble:
-changing words + bouncing dots (`Waiting`), the answer typed in (`Typed`, half-open Markdown closed by `partial`) while
+changing words + bouncing dots (`Waiting`; the question stays in the field, read-only; a failure says why in plain words, `reachTrouble`, with "Try again"), the answer typed in (`Typed`, half-open Markdown closed by `partial`) while
 the bubble's height follows (`Bubble`). The bookmark top right saves (`saveAsk`) as is or as Claude's shorter version
 (`POST /api/claude/ask/summary` → JSON, `parseSummary`). Saved: `Card.asks`, `QuizQuestion.asks`, `Item.asks`
 (`AskNote`: q, a, at, quote?, page?, short?). Shown by `AskAround` (boxes left / right of the card, below it when the stage
