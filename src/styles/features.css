@@ -236,7 +236,9 @@
 .ph-fresh-title::placeholder { color: var(--faint, var(--muted)); }
 .ph-fresh-acts { display: flex; align-items: center; gap: 6px; }
 .ph-temp-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); padding: 0 8px; height: 30px; border-radius: 9px; background: var(--btn-bg); }
-.ph-temp-pick select { background: none; border: 0; color: inherit; font: inherit; outline: none; cursor: pointer; }
+.ph-temp-pick select { background: none; border: 0; color: inherit; font: inherit; outline: none; box-shadow: none; cursor: pointer; }
+/* the focus ring goes round the whole field (icon or colour dot included), not the select inside it */
+.ph-temp-pick:focus-within { box-shadow: 0 0 0 3px var(--accent-soft); }
 .ph-fresh .rt { min-height: 90px; padding-bottom: 12px; }
 .ph-folders { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px; }
 .ph-folder { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 12px; background: var(--panel); box-shadow: var(--panel-shadow); font-size: 13.5px; }
