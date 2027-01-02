@@ -4,6 +4,7 @@
  * letter, which would restart a player standing in it. Rendered beside the text (`root`) in a positioned box, so it
  * scrolls along. `VideoPop` is the small window to add or edit a video.
  */
+import { onScreen, TAB_SHOWN } from '../lib/onScreen';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_CLIP_MB, parseTime, parseVideo, siteName, timeLabel, timeLink, videoOfElement, videoUrl, type Video } from '../lib/video';
@@ -50,7 +51,7 @@ export function VideoLayer({ root }: { root: HTMLElement | null }) {
         }
         const r = frame.getBoundingClientRect();
         // folded away, or its tab is in the back
-        const shown = r.width > 0;
+        const shown = r.width > 0 && onScreen(frame);
         if (!shown && l.box.style.display !== 'none') l.player?.pause();
         Object.assign(l.box.style, { display: shown ? '' : 'none', left: `${r.left - o.left}px`, top: `${r.top - o.top}px`, width: `${r.width}px`, height: `${r.height}px` });
       }
@@ -112,12 +113,14 @@ export function VideoLayer({ root }: { root: HTMLElement | null }) {
     const ro = new ResizeObserver(soon);
     ro.observe(root);
     window.addEventListener('resize', soon);
+    window.addEventListener(TAB_SHOWN, soon);
     return () => {
       root.removeEventListener('click', onClick, true);
       root.removeEventListener('mousedown', onDown, true);
       mo.disconnect();
       ro.disconnect();
       window.removeEventListener('resize', soon);
+      window.removeEventListener(TAB_SHOWN, soon);
       cancelAnimationFrame(raf);
       for (const l of [...live]) drop(l);
     };

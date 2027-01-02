@@ -407,7 +407,8 @@
 .cstack.as-circle .cs-stage .cs-card:not(.cs-top) { pointer-events: none; }
 .cstack.fanned .cs-stage { opacity: 0; }
 .cs-grid > * { transition: opacity 0.25s; }
-.cs-grid:has(.fanned) > :not(.fanned) { opacity: 0.3; }
+/* the tile is named on both sides: with a bare ":not(.fanned)" every change on any page restyled the whole app (tests/styles.test.ts) */
+.cs-grid:has(> .cstack.fanned) > :is(.cstack, .cs-new):not(.fanned) { opacity: 0.3; }
 .cf { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: visible; }
 .cf.closing { pointer-events: none; }
 .cf-card { z-index: calc(20 - var(--j)); cursor: pointer; background: color-mix(in srgb, var(--cc) 9%, var(--panel-solid)); transform-origin: 50% 50%; transform: rotate(5deg) translate(8px, -6px);

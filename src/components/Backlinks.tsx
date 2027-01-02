@@ -2,6 +2,7 @@
  * "Linked from": the quiet line at the end of a note's / page's text, the same list in the document menu of PDFs,
  * notebooks and pictures, and ⌘K "Show what links here" (lib/backlinks.ts finds them). Never part of the text.
  */
+import { onScreen } from '../lib/onScreen';
 import { useEffect, useRef, useState } from 'react';
 import type { Item } from '../types';
 import { backlinksOf, type Backlink } from '../lib/backlinks';
@@ -75,7 +76,7 @@ export function Backlinks({ item }: { item: Item }) {
   useEffect(() => {
     const show = (e: Event) => {
       const el = ref.current;
-      if ((e as CustomEvent<string>).detail !== item.id || !el?.getClientRects().length || !inFocusedWindow(el)) return;
+      if ((e as CustomEvent<string>).detail !== item.id || !onScreen(el) || !inFocusedWindow(el)) return;
       e.preventDefault();
       setUi(OPEN_KEY, '1');
       // after the search box has closed and the list is there

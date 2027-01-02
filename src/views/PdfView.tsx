@@ -21,7 +21,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { createPortal, flushSync } from 'react-dom';
 import { pdfjs } from '../lib/pdfjs';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import 'pdfjs-dist/web/pdf_viewer.css';
 import type { Excerpt, InkStroke, Item, LinkEnd, NoteComment, PageRect, PdfMark, WsLink } from '../types';
 import { useStore, useUi } from '../store';
 import { ensureFile, fileUrl, uploadFile } from '../lib/api';

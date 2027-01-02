@@ -2,6 +2,7 @@
  * The page side of "Card from selected text": what is selected in a note (RichEditor, [data-card-item]) or a PDF page,
  * as card drafts; and going back to a card's quoted words, which works on whatever view opens the document.
  */
+import { onScreen } from './onScreen';
 import type { CardSource } from '../types';
 import { collectText, rangeOf, type TextMap } from './find';
 import { blocks, escapeText, htmlToMarkdown, inline } from './htmlToMarkdown';
@@ -146,7 +147,7 @@ export function aimQuote(s: CardSource) {
   const tick = () => {
     if (token !== aim) return;
     for (const root of document.querySelectorAll<HTMLElement>(where)) {
-      if (!root.getClientRects().length) continue;
+      if (!onScreen(root)) continue;
       const map = collectText(root);
       let from = 0;
       if (anchor && !page) {

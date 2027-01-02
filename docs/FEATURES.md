@@ -501,6 +501,18 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   Joining: `takeRemote` takes the cloud copy (own copy kept), else merged. Engine tested against a fake backend in
   `tests/sync.test.ts`.
 
+## Fluent with many documents open
+
+- **Only the tab in front is built.** A tab is built when it is shown for the first time (`TabStill` in `WindowManager.tsx`), not when the Library opens.
+  Behind another one it keeps the data it had (`StoreStill`, `WorkspaceStill`) and isn't drawn again with every change; coming forward it is up to date at once.
+- **What is in the back stays laid out** (`content-visibility: hidden`, `base.css`): hidden tabs, and the Library behind another page (`LibraryKept` in `pages/Library.tsx`; only its
+  documents: start page, reviews and quizzes are built anew, so none of their keys work from another page). Nothing inherited may be set there: it would restyle every element on each switch.
+  The iPhone / iPad app hides with `display: none` and leaves the Library as before (memory).
+- Such an element still has a size, so "is it on screen?" is `onScreen()` (`lib/onScreen.ts`). Events: `TAB_SHOWN` (videos pause, the editor saves and closes its menus), `LIBRARY_LEFT` (menus close).
+- **Styles:** a `:has()` rule ending in a bare `:not(…)` or `*` made every change on any page restyle the whole app (the Library froze on Jan 2 2027); `.rt ::selection` alone was a third of the
+  style work; `--cm-room` / `--cm-shift` are registered as not inherited; pdf.js's stylesheet loads at the start (a late one restyles everything). `tests/styles.test.ts` guards the first ones.
+- Long comments are measured again only when their words, width or type change. `scripts/check-speed.mjs` checks all of this in a big made-up library.
+
 ## Library + Notes (two spaces)
 
 - **Library** = files and notes for courses; **Notes** (was "Pages"; ids, nav page and data keep `'pages'`) = quick notes

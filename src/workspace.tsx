@@ -490,6 +490,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/** like StoreStill (store.tsx), for the windows and tabs */
+export function WorkspaceStill({ still, children }: { still: boolean; children: ReactNode }) {
+  const now = useWorkspace();
+  const kept = useRef(now);
+  if (!still) kept.current = now;
+  return <Ctx.Provider value={kept.current}>{children}</Ctx.Provider>;
+}
+
 export function useWorkspace() {
   const w = useContext(Ctx);
   if (!w) throw new Error('useWorkspace outside WorkspaceProvider');

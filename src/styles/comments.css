@@ -7,6 +7,10 @@
 }
 
 /* room on the right of the scroller for the column (--cm-room is set by the component while comments are shown) */
+/* they count for the scroller itself (the column takes its own over), so setting them doesn't restyle the whole text */
+@property --cm-room { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --cm-shift { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.cm-col { --cm-shift: inherit; }
 .note-read { position: relative; padding-right: calc(40px + var(--cm-room, 0px)); }
 .note-view.narrow .note-read { padding-right: calc(20px + var(--cm-room, 0px)); }
 .ne-scroll { padding-right: var(--cm-room, 0px); }
