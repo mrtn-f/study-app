@@ -1,6 +1,6 @@
 /*
  * Study projects behind the scenes, mounted once in App: keeps them in step (lib/projects.ts `settle`: uni tasks, old
- * exams), follows the dates in MyCalendar, and shows the windows that ask for a lecture's slides
+ * exams), follows the dates in MyCalendar, writes down what each day's plan had (lib/projectLeft.ts), and shows the windows that ask for a lecture's slides
  * and for the day to catch up by. The slides for a new project: ProjectWizard.tsx.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +10,8 @@ import { useStore } from '../store';
 import { api, fileUrl } from '../lib/api';
 import { topicOfSlide } from '../lib/lectureNames';
 import { firstSlide } from '../lib/pdfText';
+import { studyDay, todayKey } from '../lib/ids';
+import { keepDays } from '../lib/projectLeft';
 import { hold, openArrange, PROJECT_EVENTS, REFRESH_COURSES } from '../lib/projectBus';
 import { bringFiles } from '../lib/projectFiles';
 import { addDocs, followCourses, goalOf, looseDocs, patchProject, projectOf, sessionNames, settle, UNSORTED, withoutTopic, type CalendarCourse } from '../lib/projects';
@@ -19,6 +21,7 @@ import { ArrangeHost } from './ArrangeFiles';
 import { PlanEditor } from './PlanEditor';
 import { DropZone, ProjectWizardHost } from './ProjectWizard';
 import { Icon } from './Icon';
+import { LeftOverHost } from './LeftOver';
 import { Slides } from './Slides';
 import { TemplatesHost } from './Templates';
 import { toast } from './Toast';
@@ -26,13 +29,19 @@ import { toast } from './Toast';
 export function ProjectHost() {
   const { data, update, loaded, offline } = useStore();
   const has = !!data.projects?.length;
+  // a new day begins while the app stays open
+  const [day, setDay] = useState(() => todayKey(new Date(studyDay())));
+  useEffect(() => {
+    const t = window.setInterval(() => setDay(todayKey(new Date(studyDay()))), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
   const works = loaded && !offline && has;
   useEffect(() => {
     if (!works) return;
     // a moment later, so a whole import is settled once
-    const t = window.setTimeout(() => !hold.n && update((d) => settle(d)), 250);
+    const t = window.setTimeout(() => !hold.n && update((d) => keepDays(settle(d))), 250);
     return () => window.clearTimeout(t);
-  }, [works, data.projects, data.items, data.folders, data.cards, data.reviews, data.uniTasks, data.wishes, data.settings, update]);
+  }, [works, data.projects, data.items, data.folders, data.cards, data.reviews, data.uniTasks, data.wishes, data.settings, day, update]);
 
   useEffect(() => {
     if (!works || NATIVE) return;
@@ -80,6 +89,7 @@ export function ProjectHost() {
       <ProjectWizardHost />
       <ArrangeHost />
       <TemplatesHost />
+      <LeftOverHost works={works} day={day} />
       {files && <Files key={files.id + files.sessionId} {...files} onClose={() => setFiles(null)} />}
       {until !== null && <Plan key={until} id={until} onClose={() => setUntil(null)} />}
     </>

@@ -22,6 +22,9 @@ export const TEMPLATES = 'mystudy:project-templates';
 export const openTemplates = (from = '') => send(TEMPLATES, { from });
 /** asks for the documents of a lecture ('' = of the project: they go to "Not sorted") */
 export const openProjectFiles = (id: string, sessionId = '') => send(FILES, { id, sessionId });
+/** what happens with tasks a day left open ('' = of all projects; components/LeftOver.tsx) */
+export const LEFT = 'mystudy:project-left';
+export const openLeftOver = (id = '') => send(LEFT, { id });
 export const openCatchUp = (id: string) => send(CATCH, { id });
 /** > 0 while files are brought in for a project: ProjectHost waits until all of them are there */
 export const hold = { n: 0 };

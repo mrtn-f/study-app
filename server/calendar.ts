@@ -1,17 +1,19 @@
 /*
  * MyCalendar link: appointments, courses, exams and habits from MyCalendar's data file (same Mac), and ticking the habits
- * linked in Settings → MyCalendar when you have studied (src/lib/habit.ts). Only three things are ever written (rev
+ * linked in Settings → MyCalendar when you have studied (src/lib/habit.ts). Only four things are ever written (rev
  * bumped like MyCalendar's own connector does, so the open MyCalendar app reloads): those habits, the uni tasks linked to
- * reviewed files and lectures (src/lib/uniLinks.ts), and one appointment per finished focus round (syncFocus; added once,
- * never changed or brought back). What Settings → MyCalendar turns off is neither read nor written (`linkOn`).
+ * reviewed files and lectures (src/lib/uniLinks.ts), one appointment per finished focus round (syncFocus; added once,
+ * never changed or brought back), and the study tasks of its Today page (`user.study`, syncStudy). What Settings → MyCalendar turns off is neither read nor written (`linkOn`).
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Dataset, Settings } from '../src/types';
+import { calendarTasks, takeTicks, type CalendarStudy } from '../src/lib/calendarTasks';
+import { sameJson } from '../src/lib/patch';
 import { kindFor, type CalendarCourse } from '../src/lib/projects';
 import { pushUni, uniCarriers, uniStates, type CalUni, type UniState } from '../src/lib/uniLinks';
 import { CALENDAR_FILE, DATA_DIR, DATA_FILE } from './paths';
-import { peekData, withLock, writeData } from './store';
+import { currentRev, peekData, withLock, writeData } from './store';
 
 interface Recurrence {
   freq: 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -72,7 +74,7 @@ export interface CalendarToday {
   habits: TodayHabit[];
 }
 
-type Part = 'calendarUni' | 'calendarToday' | 'calendarExams' | 'calendarCourses' | 'focusToCalendar';
+type Part = 'calendarUni' | 'calendarToday' | 'calendarExams' | 'calendarCourses' | 'focusToCalendar' | 'calendarStudy';
 /** the link is on, and this part of it (Settings → MyCalendar); without a data file yet everything is */
 export function linkOn(part?: Part, s: Partial<Settings> | undefined = existsSync(DATA_FILE) ? peekData().settings : undefined): boolean {
   return s?.calendarLink !== false && (!part || s?.[part] !== false);
@@ -81,7 +83,7 @@ export function linkOn(part?: Part, s: Partial<Settings> | undefined = existsSyn
 const DAY = 86_400_000;
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-function readCalendar(): { raw: Record<string, unknown> & { rev?: number }; user: { events?: CalEvent[]; habits?: Habit[]; uni?: CalUni } } | null {
+function readCalendar(): { raw: Record<string, unknown> & { rev?: number }; user: { events?: CalEvent[]; habits?: Habit[]; uni?: CalUni; study?: CalendarStudy } } | null {
   if (!existsSync(CALENDAR_FILE)) return null;
   try {
     const raw = JSON.parse(readFileSync(CALENDAR_FILE, 'utf8'));
@@ -275,4 +277,41 @@ export function syncFocus(now = Date.now()): number {
     writeData({ ...d, focus: d.focus!.map((f) => (ids.has(f.id) ? { ...f, eventId: focusEventId(f.id) } : f)) });
     return fresh.length;
   });
+}
+
+/** what both files and the day looked like the last time */
+let studied = '';
+const look = (now: number) => `${currentRev()} ${existsSync(CALENDAR_FILE) ? statSync(CALENDAR_FILE).mtimeMs : 0} ${Math.floor(now / 3_600_000)}`;
+/** the tasks of the plans for MyCalendar's Today page; first what was ticked there is carried out here. Called every few seconds: looks at
+ *  nothing but the two files' state unless one of them (or the hour) has changed. Returns what it wrote */
+export function syncStudy(now = Date.now()): { ticked: boolean; written: boolean } {
+  const none = { ticked: false, written: false };
+  if (!existsSync(DATA_FILE) || look(now) === studied) return none;
+  const on = linkOn('calendarStudy');
+  const before = readCalendar();
+  if (!before || (!on && !before.user.study)) {
+    studied = look(now);
+    return none;
+  }
+  if (on && before.user.study?.tasks?.some((t) => t.asked))
+    none.ticked = withLock(() => {
+      const d = peekData();
+      const next = takeTicks(d, before.user.study!.tasks, now);
+      if (next !== d) writeData(next);
+      return next !== d;
+    });
+  // read again right before writing, as MyCalendar saves the same file
+  const tasks = on ? calendarTasks(peekData(), now) : undefined;
+  const cal = readCalendar();
+  if (!cal) return none;
+  // ticked while this was worked out: that comes first
+  const late = on && !sameJson(cal.user.study, before.user.study);
+  if (!late && !sameJson(cal.user.study, tasks && { tasks })) {
+    if (tasks) cal.user.study = { tasks };
+    else delete cal.user.study;
+    writeCalendar(cal.raw);
+    none.written = true;
+  }
+  if (!late) studied = look(now);
+  return none;
 }

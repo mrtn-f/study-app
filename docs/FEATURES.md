@@ -989,14 +989,19 @@ arrives. A failed one keeps its reason and "Try again". Without sync the device 
 
 Settings → **MyCalendar** (its own tab, `components/CalendarSetup.tsx`): what is linked now, one row per part with
 "Change", and **Set up step by step** (also ⌘K "Set up MyCalendar"): slides (`components/Slides.tsx`), one part each: link
-on / off → uni tasks → habits → lectures and appointments → exams → focus time → what is linked. Every answer is saved at once.
+on / off → uni tasks → study tasks → habits → lectures and appointments → exams → focus time → what is linked. Every answer is saved at once.
 `server/calendar.ts` reads MyCalendar's data file (override `MYCALENDAR_DATA_FILE`); written are only the linked habits,
-linked uni tasks and focus rounds. What is off is neither read nor written (`linkOn`). All settings live in `Settings`
-(`calendarLink`, `calendarUni`, `calendarUniTick`, `habitLinks`, `calendarCourses`, `calendarToday`, `calendarExams`, `focusToCalendar`).
+linked uni tasks, focus rounds and the study tasks. What is off is neither read nor written (`linkOn`). All settings live in `Settings`
+(`calendarLink`, `calendarUni`, `calendarUniTick`, `habitLinks`, `calendarCourses`, `calendarToday`, `calendarExams`, `calendarStudy`, `focusToCalendar`).
 - **Habits** (`lib/habit.ts` decides, `components/HabitTick.tsx` is the only place that ticks): several, each with its own
   rule: every due card is done, one card set is done, anything was studied, everything planned for today in all projects, or
   in one project. An older single habit is taken over. Only on the Mac, also for studying that synced from the iPad / iPhone,
   today only, never in demo mode, once a day (unticked in MyCalendar, it stays open).
+- **Study tasks** (`lib/calendarTasks.ts`, `syncStudy`, every 5 s while the app runs, only when one of the two files or the hour changed): the plans
+  of all projects for two weeks, files marked for review and "Review your due cards" stand in MyCalendar's `user.study` and on its Today page on their
+  day. This app writes the whole list; MyCalendar only ticks (`done`, `asked`), which is carried out here like a tick on Home and then confirmed by the
+  next list. Ticks from MyCalendar's iPhone app arrive through its own sync. Cards and quizzes can't be ticked there. Turned off, the list is taken away
+  once. On MyCalendar's side: `src/lib/study.ts`, `components/StudyTasks.tsx`.
 - **Uni tasks**: ticked when a document is marked reviewed and when a project's lecture is worked through (or only the first).
 
 ## Study projects
@@ -1075,6 +1080,12 @@ make, `event` = an appointment.
   kept in `mystudy:exam:<quizId>` on the device and the clock goes on when it is closed; open questions are marked by yourself at the end; the result
   is a normal `QuizResult` with `points`. It belongs to no single lecture.
 - **Exercise points** (`ProjectSession.points`, `Project.admission`, `lib/projectWeek.ts`): added up, with what the sheets left have to bring.
+- **Unfinished tasks** (`lib/projectLeft.ts`, pure; `components/LeftOver.tsx`): `ProjectHost` writes down which steps today has (`Project.dayPlan`).
+  On the next study day (3 am), what is still open of them, and of the days the app wasn't opened, becomes `leftOver`, and a window on Home or a
+  project page asks once a day: **on top of today** (`onTop`: the steps stand first on that day, or the next one that isn't a day off, and the rest is
+  planned without them, so the days after stay as they were) or **spread over the plan** (everything moves along in its order, the oldest first).
+  Without an answer the plan is spread, and the plan card keeps a line "Decide what happens". Done late, a task is no longer asked about. Also ⌘K
+  "Unfinished tasks", and `project_set` `unfinished` in the connector. Both answers can be undone.
 - **Look back**: once a week on the project page: done, slipped, and a changed plan to accept (`lookBack`, `Project.lookedBack` = its Monday).
 - **Finish** (asks): no plan, nothing is written any more, five of its cards a day still come up (a limit on its superset); "Open it again" undoes it.
 - **Home "Your term"** (`components/Term.tsx`, the default once there is a project; Settings → Design → Home brings the
