@@ -7,7 +7,7 @@ import type { Exam } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { comingExams, knownShare } from '../lib/examPlan';
-import { examName, ringsFor, roadFor, tilesFor, wave, TILE_GAP } from '../lib/examFigures';
+import { examName, ringsFor, roadFor, roadStart, tilesFor, wave, TILE_GAP } from '../lib/examFigures';
 import { daysLeftWords } from '../lib/home';
 import { daysBetween } from '../lib/projects';
 import { todayKey } from '../lib/ids';
@@ -110,18 +110,22 @@ function Glasses({ list, w, h }: { list: One[]; w: number; h: number }) {
 }
 
 function Road({ list, w, h }: { list: One[]; w: number; h: number }) {
-  const r = roadFor(list.map((o) => o.days), w, h);
+  const { data } = useStore();
+  const now = new Date(useContext(HomeCtx).now);
+  const start = roadStart((data.exams ?? []).map((x) => daysBetween(todayKey(now), x.date)));
+  const r = roadFor(list.map((o) => o.days), start, now, w, h);
   const top = (r.names ? 26 : 0) + r.pin;
   const line = top + 18;
   return (
     <div className="xf-road" style={{ height: line + 4 + (r.ticks ? 24 : 0) }}>
       <svg width={w} height={line + 16} aria-hidden="true">
         <rect className="way" x={0} y={line - 2} width={w} height={5} rx={2.5} />
-        <rect className="next" x={0} y={line - 2} width={Math.max(5, r.stops[0].at)} height={5} rx={2.5} />
-        {r.ticks && r.weeks.map((x) => <rect key={x} className="week" x={x} y={line + 7} width={1.5} height={5} />)}
+        <rect className="next" x={0} y={line - 2} width={r.today} height={5} rx={2.5} />
         {r.stops.map((s, i) => <path key={list[i].x.id} className="stem" d={`M${s.x} ${top - 2}L${s.at} ${line}`} />)}
+        <circle className="here" cx={r.today} cy={line + 0.5} r={6} />
       </svg>
-      {r.ticks && <small className="xf-today">Today</small>}
+      {r.ticks && r.months.map((m) => <small key={m.label} className="xf-day" style={{ left: m.x }}>{m.label}</small>)}
+      {r.ticks && <small className="xf-day now" style={{ left: Math.max(18, r.today) }}>Today</small>}
       {r.stops.map((s, i) => (
         <Exam1 key={list[i].x.id} o={list[i]} className="xf-stop" style={{ left: s.x, width: Math.max(r.pin, s.room) }}>
           {(known) => (

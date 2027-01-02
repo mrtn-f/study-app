@@ -91,7 +91,7 @@ export const DESIGNS: Partial<Record<WidgetType, DesignOf[]>> = {
   exams: [
     { id: 'rings', name: 'Rings', desc: 'Days left in a ring that fills with what you know', size: [6, 6], mini: 400 },
     { id: 'glass', name: 'Glasses', desc: 'A glass per exam that fills as you learn', size: [6, 6], mini: 400 },
-    { id: 'road', name: 'Road', desc: 'All exams on one line from today', size: [12, 5], mini: 440 },
+    { id: 'road', name: 'Road', desc: 'Your exams on one line, with today on it', size: [12, 5], mini: 440 },
   ],
 };
 const sizeIn = (t: WidgetType, opt?: string) => DESIGNS[t]?.find((d) => d.id === opt)?.size ?? WIDGETS[t].size;

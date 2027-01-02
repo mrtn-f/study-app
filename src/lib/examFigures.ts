@@ -61,10 +61,24 @@ export function spread(xs: number[], gap: number, lo: number, hi: number): numbe
   for (let i = out.length - 1, top = hi; i >= 0; i--, top = out[i + 1] - gap) out[i] = Math.min(out[i], top);
   return out;
 }
-export interface Road { pin: number; names: boolean; ticks: boolean; weeks: number[]; stops: { at: number; x: number; room: number }[] }
+const BEFORE = 30;
+const BUFFER = 4;
+/**
+ * the day the road starts on, counted from today (≤ 0): a month before the first exam of the phase, or a few days before
+ * today when that is still further back. `days` = all exams, past ones too: exams at most a month apart are one phase, so
+ * the start stays where it is when the first one is over
+ */
+export function roadStart(days: number[]): number {
+  const all = [...days].sort((a, b) => a - b);
+  let i = all.findIndex((d) => d >= 0);
+  if (i < 0) return -BUFFER;
+  while (i > 0 && all[i] - all[i - 1] <= BEFORE) i--;
+  return Math.min(all[i] - BEFORE, -BUFFER);
+}
+export interface Road { pin: number; names: boolean; ticks: boolean; today: number; months: { label: string; x: number }[]; stops: { at: number; x: number; room: number }[] }
 const STOP = 88;
-/** one line from today to the last exam shown: `at` = its day on the line, `x` = where its pin has room, `room` = for its name */
-export function roadFor(days: number[], w: number, h: number): Road {
+/** one line from `start` (roadStart) to the last exam shown, `now` = today: `at` = its day on the line, `x` = where its pin has room, `room` = for its name */
+export function roadFor(days: number[], start: number, now: Date, w: number, h: number): Road {
   const names = h >= 112;
   const ticks = h >= 84;
   const pin = Math.max(32, Math.min(80, h - 22 - (names ? 26 : 0) - (ticks ? 24 : 0)));
@@ -72,11 +86,19 @@ export function roadFor(days: number[], w: number, h: number): Road {
   const shown = days.slice(0, Math.max(1, Math.floor(w / gap)));
   const last = Math.max(7, ...shown);
   const end = w - gap / 2;
-  const at = shown.map((d) => (Math.max(0, d) / last) * end);
+  const on = (d: number) => ((d - start) / (last - start)) * end;
+  const at = shown.map((d) => on(Math.max(0, d)));
   const xs = spread(at, gap, gap / 2, end);
-  const weeks = end / (last / 7) >= 9 ? Array.from({ length: Math.floor(last / 7) + 1 }, (_, i) => ((i * 7) / last) * end) : [];
+  // a month stands where it begins, unless the word "Today" is there or the edge
+  const today = on(0);
+  const months: Road['months'] = [];
+  for (let d = Math.ceil(start); d <= last; d++) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, 12);
+    const x = on(d);
+    if (day.getDate() === 1 && Math.abs(x - today) > 48 && x < w - 28) months.push({ label: day.toLocaleDateString('en-GB', { month: 'short' }), x });
+  }
   return {
-    pin, names, ticks, weeks,
+    pin, names, ticks, today, months,
     stops: xs.map((x, i) => ({ at: at[i], x, room: Math.min(190, 2 * Math.min(x, w - x, ...[xs[i - 1], xs[i + 1]].flatMap((o) => (o === undefined ? [] : [Math.abs(o - x) / 2 - 3])))) })),
   };
 }
