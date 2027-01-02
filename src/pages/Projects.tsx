@@ -1,7 +1,8 @@
 /*
- * All study projects (nav page 'projects', between Home and the Library): the one that needs work the most large with today's
- * plan, the others as small cards (lib/projectList.ts), or the whole term as lines (TermLines in components/Term.tsx); paused
- * and finished ones in rows below. A click opens the project's page (pages/Project.tsx). New ones are set up in slides, or come in from a .mystudy file (button, or dropped on the page).
+ * All study projects (nav page 'projects', between Home and the Library) in two tabs. Projects: a card for each active one
+ * with its days left, its next weeks and what is next today; paused and finished ones in rows below. Plan: all of them together
+ * as a picture (components/PlanBoard.tsx). A click opens the project's page (pages/Project.tsx), a right click its menu. New ones are
+ * set up in slides, or come in from a .mystudy file (button, or dropped on the page).
  */
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { useStore, useUi } from '../store';
@@ -10,13 +11,13 @@ import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { useCalendarExams } from '../components/ExamDialog';
 import { Icon } from '../components/Icon';
 import { useProjectActions } from '../components/ProjectMenu';
-import { hours, PlanCard, useOpenStep } from '../components/ProjectSteps';
+import { PlanBoard, STEP_ICON } from '../components/PlanBoard';
+import { useOpenStep } from '../components/ProjectSteps';
 import { ViewSwitch } from '../components/ProjectViews';
-import { TermLines } from '../components/Term';
-import { daysLeftWords } from '../lib/home';
 import { openProjectWizard, openTemplates } from '../lib/projectBus';
 import { importProjects, pickProjects } from '../lib/projectFiles';
-import { neediest, projectRows, PROJECTS_VIEW, type ListGroup, type ProjectRow } from '../lib/projectList';
+import { PLAN_VIEW, planBoard, PROJECTS_TAB, type BoardDay, type BoardProject } from '../lib/projectBoard';
+import { projectRows, type ListGroup, type ProjectRow } from '../lib/projectList';
 import { dayName, standing, weekdayName } from '../lib/projects';
 import { typeOf } from '../lib/projectTypes';
 import '../styles/projects.css';
@@ -38,11 +39,9 @@ export function ProjectsPage() {
   const [pop, setPop] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [over, setOver] = useState(false);
   const active = rows.filter((r) => r.group === 'active');
-  const steps = active.reduce((n, r) => n + r.today.length, 0);
-  const minutes = active.reduce((n, r) => n + r.minutes, 0);
-  const first = useMemo(() => neediest(rows), [rows]);
   const { ui, setUi } = useUi();
-  const graph = ui[PROJECTS_VIEW] === 'graph';
+  const plan = ui[PROJECTS_TAB] === 'plan' && active.length > 0;
+  const board = useMemo(() => (plan || !data.projects?.length ? null : planBoard(data, now)), [data, now, plan]);
   const more = (r: ProjectRow) => (x: number, y: number) => setPop(pop ? null : { x, y, items: menu(r.p) });
   const open = (r: ProjectRow) => nav.openStudy('project', r.p.id);
   const files = (e: DragEvent) => e.dataTransfer.types.includes('Files');
@@ -54,9 +53,11 @@ export function ProjectsPage() {
       <button className="btn" onClick={() => void pickProjects(update, nav)}>
         <Icon name="download" size={15} /> Import project
       </button>
-      <button className="btn primary" onClick={() => openProjectWizard()}>
-        <Icon name="plus" size={15} /> New project
-      </button>
+      {!active.length && (
+        <button className="btn primary" onClick={() => openProjectWizard()}>
+          <Icon name="plus" size={15} /> New project
+        </button>
+      )}
     </>
   );
   return (
@@ -72,15 +73,19 @@ export function ProjectsPage() {
       }}
     >
       <header className="page-head xp-head">
-        <div>
-          <h1>Projects</h1>
-          {rows.length > 0 && <p className="xp-sub">{steps ? `${plural(steps, 'step')} for today, ${hours(minutes)}` : active.length ? 'Nothing open for today' : 'None of them is active'}</p>}
-        </div>
-        {rows.length > 0 && (
-          <div className="lib-acts">
-            {active.length > 0 && <ViewSwitch label="Show them as" value={graph} onPick={(on) => setUi(PROJECTS_VIEW, on ? 'graph' : '')} names={['Cards', 'Timeline']} />}
-            {buttons}
+        {active.length > 0 ? (
+          <h1 className="pa-tabs">
+            <button aria-current={plan ? undefined : 'page'} onClick={() => setUi(PROJECTS_TAB, '')}>Projects</button>
+            <button aria-current={plan ? 'page' : undefined} onClick={() => setUi(PROJECTS_TAB, 'plan')}>Plan</button>
+          </h1>
+        ) : (
+          <div>
+            <h1>Projects</h1>
+            {rows.length > 0 && <p className="xp-sub">None of them is active</p>}
           </div>
+        )}
+        {rows.length > 0 && (
+          <div className="lib-acts">{plan ? <ViewSwitch label="How the plan is shown" value={ui[PLAN_VIEW] === 'each'} onPick={(on) => setUi(PLAN_VIEW, on ? 'each' : '')} names={['All together', 'Each project']} /> : buttons}</div>
         )}
       </header>
       <div className="page-body">
@@ -91,25 +96,18 @@ export function ProjectsPage() {
             <div className="lib-acts">{buttons}</div>
           </section>
         )}
-        {first &&
-          (graph ? (
-            <div className="hm pa-term">
-              <TermLines now={now} plain />
-              <Today rows={active} />
-            </div>
-          ) : (
-            <>
-              <Big r={first} now={now} alone={active.length === 1} open={() => open(first)} onMenu={more(first)} />
-              {active.length > 1 && (
-                <section className="pa-grid" aria-label="The others">
-                  {active.filter((r) => r !== first).map((r) => (
-                    <Small key={r.p.id} r={r} open={() => open(r)} onMenu={more(r)} />
-                  ))}
-                </section>
-              )}
-            </>
-          ))}
-        {GROUPS.map(([g, name]) => {
+        {plan && <PlanBoard now={now} onMenu={(b, x, y) => setPop({ x, y, items: menu(b.p) })} />}
+        {board && active.length > 0 && (
+          <section className="pa-grid" aria-label="Active projects">
+            {active.map((r) => (
+              <Card key={r.p.id} r={r} b={board.projects.find((b) => b.p.id === r.p.id)!} days={board.days} open={() => open(r)} onMenu={more(r)} />
+            ))}
+            <button className="pa-card pa-new" onClick={() => openProjectWizard()}>
+              <Icon name="plus" size={28} stroke={1.6} /> New project
+            </button>
+          </section>
+        )}
+        {!plan && GROUPS.map(([g, name]) => {
           const list = rows.filter((r) => r.group === g);
           if (!list.length) return null;
           return (
@@ -140,79 +138,35 @@ const More = ({ r, onMenu }: Pick<CardProps, 'r' | 'onMenu'>) => (
   </button>
 );
 
-/** the one that needs work the most, with its plan for today */
-function Big({ r, now, alone, open, onMenu }: CardProps & { now: number; alone: boolean }) {
-  const { st, goal } = r;
-  const how = says(r);
-  const done = far(r);
-  const [n, left] = goal ? daysLeftWords(goal.days) : ['', ''];
-  return (
-    <section className="xp-card pa-big" aria-label={r.p.title} onContextMenu={(e) => (e.preventDefault(), onMenu(e.clientX, e.clientY))}>
-      <div className="pa-lead">
-        <div className="pa-top">
-          <p>{alone ? typeOf(r.p).name : r.today.length ? 'Needs you most' : 'Next'}</p>
-          <More r={r} onMenu={onMenu} />
-        </div>
-        <h2><button onClick={open}>{r.p.title}</button></h2>
-        {/* "2 of 4 papers read" says it twice */}
-        <p>{/^\d+ of /.test(how) ? how : `${how}, ${done}`}</p>
-        {st.lectures > 0 && <i className="pa-bar" aria-hidden="true"><i style={{ width: `${(st.done / st.lectures) * 100}%` }} /></i>}
-        {goal && (
-          <div className="pa-days">
-            <b>{goal.days > 1 ? goal.days : n}</b>
-            <span>
-              {goal.days > 1 ? `days until ${goal.examId ? 'the exam' : goal.title}` : left || goal.title}
-              <br />
-              {weekdayName(goal.date)}
-            </span>
-          </div>
-        )}
-      </div>
-      <PlanCard project={r.p} now={now} bare columns={1} rows={4} />
-    </section>
-  );
-}
-
-function Small({ r, open, onMenu }: CardProps) {
+/** one that is worked on: the days left, what its next four weeks look like, and a button that starts what is next today */
+function Card({ r, b, days, open, onMenu }: CardProps & { b: BoardProject; days: BoardDay[] }) {
+  const openStep = useOpenStep({ page: 'projects', id: '' });
   const { st, goal } = r;
   const next = r.today.find((x) => x.kind !== 'upload' && !x.missing) ?? r.today[0];
-  const [n] = goal ? daysLeftWords(goal.days) : [''];
+  const bars = days.slice(0, 28).map((d) => d.steps.reduce((n, s) => n + (s.of.p.id === r.p.id ? s.x.minutes : 0), 0));
+  const most = Math.max(60, ...bars);
   return (
-    <article className="pa-card" onContextMenu={(e) => (e.preventDefault(), onMenu(e.clientX, e.clientY))}>
+    <article className="pa-card" data-tone={b.tone} onContextMenu={(e) => (e.preventDefault(), onMenu(e.clientX, e.clientY))}>
       <div className="pa-top">
-        <h2><button onClick={open}>{r.p.title}</button></h2>
-        <More r={r} onMenu={onMenu} />
+        <div>
+          <h2><button onClick={open}>{r.p.title}</button></h2>
+          <p>{[goal ? `${goal.examId ? 'Exam' : goal.title}, ${dayName(goal.date)}` : far(r), (st.writing || st.failed || (goal && st.behind)) && says(r)].filter(Boolean).join(' · ')}</p>
+        </div>
+        {goal && <span className="pa-left"><b>{goal.days}</b>{goal.days === 1 ? 'day' : 'days'}</span>}
       </div>
-      <p>{[says(r), goal && `${goal.examId ? 'exam' : goal.title} ${goal.days > 1 ? `in ${n}` : n.toLowerCase()}`].filter(Boolean).join(', ')}</p>
-      <p className="pa-then">{next ? <>{next.title}<span>{r.minutes > 0 ? `${hours(r.minutes)} today` : ''}</span></> : st.next?.s.date ? <>{st.next.name}<span>{weekdayName(st.next.s.date)}</span></> : 'Nothing planned'}</p>
-      <i className="pa-bar" title={far(r)} aria-label={far(r)} role="img"><i style={{ width: `${st.lectures ? (st.done / st.lectures) * 100 : 0}%` }} /></i>
-    </article>
-  );
-}
-
-/** below the lines: today's minutes, project by project */
-function Today({ rows }: { rows: ProjectRow[] }) {
-  const nav = useNav();
-  const openStep = useOpenStep({ page: 'projects', id: '' });
-  const busy = rows.filter((r) => r.today.length).sort((a, b) => b.minutes - a.minutes);
-  const first = neediest(rows);
-  const step = first?.today.find((x) => x.kind !== 'upload' && !x.missing) ?? first?.today[0];
-  return (
-    <section className="xp-card pa-today" aria-label="Today">
-      <h2>{busy.length ? `Today, ${hours(busy.reduce((n, r) => n + r.minutes, 0))}` : 'Done for today'}</h2>
-      <div>
-        {busy.map((r) => (
-          <button key={r.p.id} onClick={() => nav.openStudy('project', r.p.id)}>
-            <b>{r.minutes ? hours(r.minutes) : plural(r.today.length, 'step')}</b> {r.p.title}
-          </button>
-        ))}
+      <div className="pa-bars" role="img" aria-label={`The next four weeks: ${bars.filter(Boolean).length} days with something to do`}>
+        {bars.map((m, i) => <i key={i} className={!m ? 'none' : i || !next ? '' : 'lit'} style={m ? { height: `${12 + (m / most) * 88}%` } : undefined} />)}
       </div>
-      {step && (
-        <button className="btn primary pj-start" title={step.title} onClick={() => openStep(step)}>
-          Start
+      {next ? (
+        <button className="pa-next" title={`Start: ${next.title}`} onClick={() => openStep(next)}>
+          <Icon name={STEP_ICON[next.kind]} size={19} />
+          <b>{next.title}</b>
+          {next.minutes > 0 && <span>{next.minutes} min</span>}
         </button>
+      ) : (
+        <p className="pa-next free"><Icon name={r.ready ? 'check' : 'calendar'} size={18} />{r.ready ? 'Done for today' : st.next?.s.date ? `${weekdayName(st.next.s.date)}: ${st.next.name}` : 'Nothing planned today'}</p>
       )}
-    </section>
+    </article>
   );
 }
 

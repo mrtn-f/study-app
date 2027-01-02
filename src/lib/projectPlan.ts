@@ -216,7 +216,9 @@ export function inPlanOrder(steps: Step[], order: CatchUpPlan['order'], today: s
   return [...steps.filter((x) => rank(x) === 0), ...steps.filter((x) => rank(x) === 1)];
 }
 
-export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPlan {
+/** `far`: a project without a catch-up day goes on until this day, as far as its lectures have dates. The first two weeks stay as they
+ *  are without it, and the numbers (open, minutes, later) too */
+export function projectPlan(d: Dataset, p: Project, now = Date.now(), far?: string): ProjectPlan {
   const today = todayKey(new Date(studyDay(now)));
   const c = p.catchUp;
   const until = c ? (c.until < today ? today : c.until) : plusDays(today, HORIZON - 1);
@@ -250,7 +252,17 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPl
     left = r.left;
     missing = {};
     for (const x of left) missing[trackOf(x)] = (missing[trackOf(x)] ?? 0) + x.minutes;
-  } else
+  } else fill(days);
+  const later = left.length;
+  if (!c && far && far > until && every.length) {
+    const have = new Set(every.map((x) => x.key));
+    left.push(...inPlanOrder(stepsOf(d, p, now, far), undefined, today).filter((x) => x.done === undefined && !have.has(x.key)));
+    const more = Array.from({ length: daysBetween(until, far) }, (_, i) => plusDays(until, i + 1));
+    for (const k of more) plan.set(k, []);
+    keys.push(...more);
+    fill(study.length ? more.filter((k) => !rest(k)) : more);
+  }
+  function fill(days: string[]) {
     days.forEach((day, i) => {
       const next = days[i + 1];
       const last = i === days.length - 1;
@@ -298,12 +310,13 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPl
       }
       here.push(...here.splice(at).sort((a, b) => open.indexOf(a) - open.indexOf(b)));
     });
+  }
   return {
     project: p,
     days: keys.map((day) => ({ day, steps: plan.get(day)!, minutes: sum(plan.get(day)!.filter((x) => x.done === undefined)), rest: study.length > 0 && rest(day) })),
     open: every.filter((x) => x.done === undefined && x.kind !== 'upload').length,
     minutes: sum(every.filter((x) => x.done === undefined)),
-    later: left.length,
+    later,
     ...(missing ? { missing } : {}),
   };
 }
