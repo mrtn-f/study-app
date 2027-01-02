@@ -17,7 +17,7 @@ import { PROJECTS_VIEW, PROJECT_VIEW } from './projectList';
 import { finishProject, reopenProject } from './projectWeek';
 import { openProjectExport } from '../components/ProjectExport';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
-import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
+import { BAR_FILES, BAR_OPEN, BAR_PLACE, BAR_SLIM, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
 import { CARDS_AUTO, CARDS_FOLDED, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
@@ -1928,6 +1928,10 @@ export const ACTIONS: Action[] = [
     run: (c) => c.update((d) => ({ ...d, settings: { ...d.settings, ui: { ...d.settings.ui, [SIDE_HIDDEN]: d.settings.ui[SIDE_HIDDEN] === '1' ? '0' : '1' } } })),
   },
   uiSwitch('bold-collapse', 'Auto collapse the sidebar on or off', 'Design B: slim until you point at it, or always open', 'sidebar', 'sidebar static hover minimize slim files', BOLD_COLLAPSE, true, ['The sidebar collapses by itself', 'The sidebar stays open'], (c) => c.data.settings.design === 'bold' && !NATIVE),
+  uiSwitch('bar-slim', 'Folders and files in the closed sidebar on or off', 'Design B: their short names below the icons', 'folder', 'sidebar slim collapsed listing tree hide show letters', BAR_SLIM, true, ['The closed sidebar shows your folders', 'The closed sidebar shows only the menu'], (c) => c.data.settings.design === 'bold' && !NATIVE),
+  uiSwitch('bar-files', 'Files and notes in the closed sidebar on or off', 'Design B: small grey letters between the folders', 'page', 'sidebar slim collapsed files notes pinned letters grey short names', BAR_FILES, true, ['Files and notes show in the closed sidebar', 'Only folders show in the closed sidebar'], (c) => c.data.settings.design === 'bold' && !NATIVE),
+  uiSwitch('bar-place', 'Closed sidebar: names in place or as a list', 'Design B: at the height they have in the open sidebar, or from the top', 'list', 'sidebar slim collapsed position height order top folders', BAR_PLACE, true, ['Names stand where they are in the open sidebar', 'Names are a list from the top'], (c) => c.data.settings.design === 'bold' && !NATIVE),
+  uiSwitch('bar-open', 'Folders and files in the open sidebar on or off', 'Design B: the tree below the menu', 'sidebar', 'sidebar expanded listing tree navigator hide show', BAR_OPEN, true, ['The open sidebar shows your folders and files', 'The open sidebar shows only the menu'], (c) => c.data.settings.design === 'bold' && !NATIVE),
   uiSwitch('bold-accents', 'Colour accents on or off', 'Design B: small touches of colour', 'sparkle', 'colour color accent subtle tint design b', BOLD_ACCENTS, false, ['Colour accents on', 'Colour accents off'], (c) => c.data.settings.design === 'bold'),
   uiSwitch('bold-metal', 'Moving metal on or off', 'Design B: a metallic shimmer on buttons and selections', 'sparkle', 'metallic animation liquid shimmer effect design b', BOLD_METAL, false, ['Moving metal on', 'Moving metal off'], (c) => c.data.settings.design === 'bold'),
   uiSwitch('notes-heads', 'Notes page: headlines only, or with text', 'What the boxes on the Notes page show', 'page', 'headlines preview body text big notes start page', NOTES_SHOW, false, ['Notes show their headlines', 'Notes show their text'], undefined, ['heads', 'text']),

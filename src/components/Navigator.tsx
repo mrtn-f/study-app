@@ -18,7 +18,7 @@ import { createFolder, createNote, deleteFolder, deleteItem } from '../lib/actio
 import { FOLDER_MIME, moveEntries, PICK_MIME, REVEAL_EVENT, setsStay, trail, type Picked } from '../lib/explorer';
 import { DECK_COLORS } from '../lib/palette';
 import { copyToLibrary, inLibrary, inPages, leftLabel } from '../lib/spaces';
-import { shortName } from '../lib/bold';
+import { shortName, softName } from '../lib/bold';
 import { Icon, itemIcon } from './Icon';
 import { ITEM_MIME } from './WindowManager';
 import { LiquidNav } from './LiquidNav';
@@ -304,6 +304,7 @@ export function Navigator({ space = 'library', embedded = false, floating = fals
         className={`tr file ${activeItem === i.id ? 'on' : ''} ${flash === i.id ? 'flash' : ''} ${isPages && sel.has(i.id) ? 'ns-on' : ''} ${isPages && depth ? 'in-coll' : ''} ${pin ? `pin-row ${pin.cls(i.id)}` : ''}`}
         style={{ '--d': depth, paddingLeft: 10 + depth * (isPages ? 26 : 16), ...(isPages && depth ? { '--guide': `${10 + (depth - 1) * 16 + 5}px` } : {}) } as CSSProperties}
         data-nid={isPages ? i.id : undefined}
+        data-soft={softName(i.title)}
         tabIndex={0}
         draggable
         onDragStart={(e) => {
@@ -353,6 +354,7 @@ export function Navigator({ space = 'library', embedded = false, floating = fals
         <div
           data-id={f.id}
           data-short={depth ? undefined : shortName(f.name)}
+          data-soft={depth ? shortName(f.name) : undefined}
           className={`tr folder ${selFolder === f.id ? 'sel' : ''} ${flash === f.id ? 'flash' : ''}`}
           style={{ '--d': depth, paddingLeft: 10 + depth * 16 } as CSSProperties}
           tabIndex={0}

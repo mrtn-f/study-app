@@ -48,10 +48,24 @@
 .bs-tree { position: absolute; inset: 0; width: 271px; display: flex; flex-direction: column; }
 .bs.open .bs-tree { animation: bs-tree-in 0.16s; }
 @keyframes bs-tree-in { from { opacity: 0; } }
-/* slim: of the tree only the top folders' three letters, each in its own row, so nothing moves when the bar opens */
+/* slim: of the tree only the top folders' three letters, with .soft also files, notes and folders further in; each in its
+   own row, so nothing moves when the bar opens */
 .bs:not(.open) .bs-tree * { visibility: hidden; }
-.bs:not(.open) .bs-tree [data-short] { position: relative; }
-.bs:not(.open) .bs-tree [data-short]::after { content: attr(data-short); position: absolute; left: 0; top: 0; bottom: 0; width: 52px; display: grid; place-items: center; visibility: visible; font-family: var(--fat); font-size: 13.5px; font-weight: 400; color: var(--nav-ink); }
+.bs:not(.open) .bs-tree :is([data-short], [data-soft]) { position: relative; }
+.bs:not(.open) .bs-tree [data-short]::after { content: attr(data-short); }
+.bs.soft:not(.open) .bs-tree [data-soft]::after { content: attr(data-soft); }
+.bs:not(.open) .bs-tree :is([data-short], [data-soft])::after { position: absolute; left: 0; top: 0; bottom: 0; width: 52px; display: grid; place-items: center; visibility: visible; font-family: var(--fat); font-size: 13.5px; font-weight: 400; color: var(--nav-ink); }
+.bs.soft:not(.open) .bs-tree .file[data-soft]::after { font-family: inherit; font-size: 12.5px; opacity: 0.58; }
+.bs.soft:not(.open) .bs-tree .file[data-soft].on::after { opacity: 1; }
+/* .pack: not in their places but one list from the top, so everything without a name there takes no room */
+.bs.pack:not(.open) .bs-tree :not([data-short], [data-soft], :has([data-short], [data-soft])) { display: none; }
+.bs.pack:not(.open, .soft) .bs-tree [data-soft] { display: none; }
+.bs.pack:not(.open) .bs-tree .nav-unsorted { min-height: 0; }
+.bs.pack:not(.open) .bs-tree [data-short] { min-height: 38px; }
+/* the tree switched off in the closed or in the open bar */
+.bs.no-slim:not(.open) .bs-tree, .bs.no-open.open:not(.asked) .bs-tree { display: none; }
+/* a name on its way out (lib/barMotion.ts) */
+.bs-ghost { position: absolute; left: 0; width: 52px; text-align: center; white-space: nowrap; pointer-events: none; transform: translateY(-50%); }
 /* Settings, Bin and the auto-collapse switch in one row; slim: only the gear, in the column of the icons above it */
 .bs-foot { flex: none; display: flex; align-items: center; gap: 2px; }
 .bs-foot > button { height: 38px; border-radius: 12px; display: grid; place-items: center; color: var(--nav-ink); }
@@ -167,6 +181,18 @@
   animation: boldMetal 9s linear infinite alternate;
 }
 @keyframes boldMetal { to { background-position: 100% 0; } }
+
+/* Settings → Design: both states of the bar side by side (components/BarPreview.tsx) */
+.bar-set { display: flex; flex-wrap: wrap; gap: 8px 36px; align-items: center; margin: 6px 0 12px; }
+.bar-rows { flex: 1 1 300px; }
+.bar-rows :is(b, .switch) { transition: opacity 0.25s; }
+.bar-pre { flex: none; display: flex; gap: 20px; isolation: isolate; pointer-events: none; user-select: none; }
+.bar-pre figure { transition: opacity 0.25s; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.bar-pre figure.unused { opacity: 0.45; }
+.bar-pre figcaption { font-size: 12.5px; }
+.bar-pre .bs { height: 520px; }
+.bar-pre .bs .bs-bar { border-radius: 16px; box-shadow: none; border: 1px solid var(--line); }
+.bar-pre .nav-tree { overflow: hidden; }
 
 @media (max-width: 900px) {
   .shell.bold :is(.lib-home, .pages-home, .page-head, .page-body) { padding-left: 22px; padding-right: 22px; }

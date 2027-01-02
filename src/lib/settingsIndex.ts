@@ -61,6 +61,8 @@ export interface SettingEntry {
   native?: boolean;
   /** only on the iPad */
   tablet?: boolean;
+  /** only on the Mac and in the browser */
+  desktop?: boolean;
 }
 
 export const SETTINGS: SettingEntry[] = [
@@ -68,6 +70,10 @@ export const SETTINGS: SettingEntry[] = [
   { id: 'start-page', section: 'design', label: 'Home', hint: 'Four fixed pages, or up to five of your own', keywords: 'start page home own custom widgets profiles screens layout cards due today notes timeline preview' },
   { id: 'menu-bar', tablet: true, section: 'design', label: 'Menu bar', hint: 'Top, bottom, left or right, or drag it there', keywords: 'ipad tab bar position move dock edge floating sidebar full screen' },
   { id: 'bold-collapse', section: 'design', label: 'Auto collapse the sidebar', hint: 'Design B: slim until you point at it, or always open', keywords: 'sidebar static hover minimize slim bold' },
+  { id: 'bar-slim', desktop: true, section: 'design', label: 'Folders and files in the closed sidebar', hint: 'Design B: short names below the icons, or only the menu', keywords: 'sidebar slim collapsed listing tree hide letters bold preview' },
+  { id: 'bar-files', desktop: true, section: 'design', label: 'Files and notes in the closed sidebar', hint: 'Design B: small grey letters between the folders', keywords: 'sidebar slim collapsed pinned notes files letters grey bold' },
+  { id: 'bar-place', desktop: true, section: 'design', label: 'Names in their place in the closed sidebar', hint: 'Design B: at the height of the open sidebar, or a list from the top', keywords: 'sidebar slim collapsed position height order list folders bold' },
+  { id: 'bar-open', desktop: true, section: 'design', label: 'Folders and files in the open sidebar', hint: 'Design B: the tree below the menu, or only the menu', keywords: 'sidebar expanded listing tree navigator hide bold' },
   { id: 'bold-accents', section: 'design', label: 'Colour accents', hint: 'Design B: small touches of colour for folders, collections and files', keywords: 'colour color accent subtle bold tint dots' },
   { id: 'bold-metal', section: 'design', label: 'Moving metal', hint: 'Design B: a metallic shimmer on buttons and selections', keywords: 'metallic animation liquid shimmer bold button selection effect' },
   { id: 'theme-pick', section: 'theme', label: 'Colour theme', hint: 'Eclipse, Prism, Moon Garden, Espresso, Daylight and more', keywords: 'colour color dark light mode palette look' },
@@ -163,6 +169,7 @@ export function searchSettings(q: string): SettingHit[] {
   const out: SettingHit[] = [];
   SETTINGS.forEach((entry, order) => {
     if (entry.native && (typeof document === 'undefined' || document.documentElement.dataset.native !== '1')) return;
+    if (entry.desktop && typeof document !== 'undefined' && document.documentElement.dataset.native === '1') return;
     if (entry.tablet && (typeof document === 'undefined' || document.documentElement.dataset.native !== '1' || document.documentElement.dataset.device !== 'tablet')) return;
     const section = SETTINGS_SECTIONS.find((s) => s.id === entry.section);
     if (!section) return;
