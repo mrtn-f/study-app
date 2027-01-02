@@ -9,6 +9,9 @@
  *   paragraph, as pasted text has them, count one by one) becomes a bulleted,
  *   numbered or to-do item, keeping its text; when all of them already are that kind, they become paragraphs again.
  * - `indentItems` / `outdentItems` (Tab / ⇧Tab): sub-points; `nextBox`: Tab from one to-do box to the next.
+ * - `splitItem` (Enter), `joinBack` / `joinNext` (Backspace at the start, Delete at the end of a line), `deleteLines`
+ *   (a selection over several lines): done by hand where there are sub-points, which the browser loses or leaves
+ *   hanging under an empty line. Lines that aren't edited keep their depth.
  *   To-do items are `<li><input type="checkbox">&nbsp;text</li>`, as renderMarkdown makes them.
  */
 
@@ -27,7 +30,9 @@ function keepSelection<T>(root: HTMLElement, fn: () => T): T {
   const out = fn();
   if (a && s && root.contains(a.sn) && root.contains(a.en)) {
     try {
-      s.setBaseAndExtent(a.sn, a.so, a.en, a.eo);
+      // (an item that became a text line can be shorter than it was)
+      const fit = (n: Node, o: number) => Math.min(o, n.nodeType === 3 ? (n as Text).length : n.childNodes.length);
+      s.setBaseAndExtent(a.sn, fit(a.sn, a.so), a.en, fit(a.en, a.eo));
     } catch {
       /* offsets no longer fit: leave the browser's caret */
     }
@@ -338,6 +343,20 @@ const parentItem = (li: Element): HTMLElement | null => (li.parentElement?.paren
 /** the last list inside an item */
 const subList = (li: Element): HTMLElement | null => (Array.from(li.children).filter((c) => isList(c)).pop() as HTMLElement | undefined) ?? null;
 
+/** an item's own line, without its sub-points */
+function lineOf(li: Element): Range {
+  const line = document.createRange();
+  line.selectNodeContents(li);
+  const sub = Array.from(li.children).find((c) => isList(c));
+  if (sub) line.setEndBefore(sub);
+  return line;
+}
+/** does a range touch the item's own line? (one that only ends at its very start doesn't) */
+const touches = (li: Element, r: Range) => {
+  const line = lineOf(li);
+  return r.compareBoundaryPoints(Range.END_TO_START, line) < 0 && r.compareBoundaryPoints(Range.START_TO_END, line) >= 0;
+};
+
 /** the items whose own line a range touches (the caret's item), without the sub-points of items that are in it too */
 export function itemsIn(root: HTMLElement, r: Range): HTMLElement[] {
   const li = (n: Node) => {
@@ -345,42 +364,71 @@ export function itemsIn(root: HTMLElement, r: Range): HTMLElement[] {
     return el && root.contains(el) ? el : null;
   };
   if (r.collapsed) return [li(r.startContainer)].filter((x): x is HTMLElement => !!x);
-  const own = (el: HTMLElement) => {
-    const line = document.createRange();
-    line.selectNodeContents(el);
-    const sub = Array.from(el.children).find((c) => isList(c));
-    if (sub) line.setEndBefore(sub);
-    // a range that only ends at the item's very start doesn't take it
-    return r.compareBoundaryPoints(Range.END_TO_START, line) < 0 && r.compareBoundaryPoints(Range.START_TO_END, line) >= 0;
-  };
-  const hit = (Array.from(root.querySelectorAll('li')) as HTMLElement[]).filter(own);
+  const hit = (Array.from(root.querySelectorAll('li')) as HTMLElement[]).filter((el) => touches(el, r));
   return hit.filter((el) => !hit.some((o) => o !== el && o.contains(el)));
 }
 
-/** Tab: the touched items become sub-points of the item above them (the first item of a list has none: it stays) */
+/**
+ * Tab: the touched items become sub-points of the item above them (the first item of a list has none: it stays).
+ * Their own sub-points stay at their depth, beside them now; only the ones that are selected too go deeper with them.
+ */
 export function indentItems(root: HTMLElement, r: Range): boolean {
   const items = itemsIn(root, r);
+  const last = lastTouched(root, r);
   let done = false;
   keepSelection(root, () => {
     for (const li of items) {
       const up = li.previousElementSibling;
       if (up?.tagName !== 'LI') continue;
-      let sub = subList(up);
-      if (!sub) {
-        sub = document.createElement(li.parentElement!.tagName.toLowerCase());
-        up.append(sub);
+      const own = subList(li);
+      const sub = subList(up);
+      const stay = last && li.contains(last) ? takeBelow(li, last) : [];
+      if (sub) sub.append(li, ...stay);
+      else {
+        // its sub-points' list is the one it goes into (numbers stay numbers)
+        const list = document.createElement((stay.length && own ? own : li.parentElement!).tagName.toLowerCase());
+        up.append(list);
+        list.append(li, ...stay);
       }
-      sub.append(li);
       done = true;
     }
   });
   return done;
+}
+/** the last item whose own line the range touches */
+function lastTouched(root: HTMLElement, r: Range): HTMLElement | null {
+  const tops = itemsIn(root, r);
+  let at = tops[tops.length - 1] ?? null;
+  while (at && !r.collapsed) {
+    const sub = subList(at);
+    const hit = sub && (Array.from(sub.children) as HTMLElement[]).filter((li) => touches(li, r)).pop();
+    if (!hit) break;
+    at = hit;
+  }
+  return at;
+}
+/** the sub-points of `li` below its line `last`, taken out (each level's go behind the item they were under) */
+function takeBelow(li: HTMLElement, last: HTMLElement): Element[] {
+  const sub = subList(li);
+  if (!sub) return [];
+  const kids = Array.from(sub.children);
+  const k = last === li ? -1 : kids.findIndex((c) => c.contains(last));
+  if (k >= 0) kids[k].after(...takeBelow(kids[k] as HTMLElement, last));
+  const out = Array.from(sub.children).slice(k < 0 ? 0 : k + 1);
+  // the ones just taken out of kids[k] are as deep as kids[k]: they stay in the list, the others leave it
+  const own = k < 0 ? out : out.filter((c) => kids.includes(c));
+  own.forEach((c) => c.remove());
+  if (!sub.children.length) sub.remove();
+  return own;
 }
 
 /** ⇧Tab: the touched items go one level up, behind the item they were under; at the top level they become plain text */
 export function outdentItems(root: HTMLElement, r: Range): boolean {
   const items = itemsIn(root, r);
   if (!items.length) return false;
+  const s = window.getSelection();
+  const at = s?.isCollapsed ? s.anchorNode : null;
+  let line: HTMLElement | undefined;
   keepSelection(root, () => {
     // neighbours move together
     const groups: HTMLElement[][] = [];
@@ -392,7 +440,10 @@ export function outdentItems(root: HTMLElement, r: Range): boolean {
     for (const g of groups) {
       const host = parentItem(g[0]);
       if (!host) {
-        if (g[0].parentElement?.parentElement === root) itemsToParagraphs(g);
+        if (g[0].parentElement?.parentElement === root) {
+          const ps = itemsToParagraphs(g);
+          line = ps[g.findIndex((li) => li === at)];
+        }
         continue;
       }
       const list = g[0].parentElement!;
@@ -412,6 +463,247 @@ export function outdentItems(root: HTMLElement, r: Range): boolean {
       if (!list.children.length) list.remove();
     }
   });
+  // the caret was in an empty item itself, which is gone: into the line it became
+  if (line) s!.collapse(line, 0);
+  return true;
+}
+
+/* ---------------------------------------------------------------- Enter, Backspace, Delete around sub-points */
+
+const ATOMS = 'img, .math-atom, mermaid-diagram';
+const bare = (x: string) => !x.replace(/[\u200b\u00a0\s]/g, '');
+const blankPart = (r: Range) => bare(r.toString()) && !r.cloneContents().querySelector(ATOMS);
+const itemAt = (root: HTMLElement, n: Node | null): HTMLElement | null => {
+  const li = ((n instanceof Element ? n : n?.parentElement)?.closest('li') ?? null) as HTMLElement | null;
+  return li && root.contains(li) ? li : null;
+};
+const atStart = (line: Range, r: Range) => {
+  const pre = line.cloneRange();
+  pre.setEnd(r.startContainer, r.startOffset);
+  return blankPart(pre);
+};
+const atEnd = (line: Range, r: Range) => {
+  const post = line.cloneRange();
+  post.setStart(r.endContainer, r.endOffset);
+  return blankPart(post);
+};
+const inLine = (li: HTMLElement, r: Range) => {
+  const line = lineOf(li);
+  return line.comparePoint(r.startContainer, r.startOffset) === 0 && line.comparePoint(r.endContainer, r.endOffset) === 0;
+};
+/** the to-do box of an item and the space behind it go */
+function dropBox(li: HTMLElement): boolean {
+  const box = boxOf(li);
+  if (!box) return false;
+  const next = box.nextSibling;
+  box.remove();
+  if (next?.nodeType === 3) (next as Text).data = (next as Text).data.replace(/^[\u00a0 ]/, '');
+  return true;
+}
+function caretTo(n: Node, o: number) {
+  window.getSelection()?.collapse(n, o);
+}
+
+/* `begin` is called right before something changes (the editor starts a new undo step there) */
+
+/** is an item's own line empty? */
+export const emptyLine = (li: Element): boolean => blankPart(lineOf(li));
+
+/**
+ * Enter in an item with sub-points: the new line is as deep as the lines below it, so it becomes the first sub-point (a
+ * to-do when they are) and they stay where they are. At the start of the item the new line goes above it.
+ * False: an item without sub-points, which is split well already.
+ */
+export function splitItem(root: HTMLElement, r: Range, begin = () => {}): boolean {
+  const li = itemAt(root, r.startContainer);
+  const sub = li && subList(li);
+  if (!li || !inLine(li, r)) return false;
+  const line = lineOf(li);
+  const startOfTodo = !!boxOf(li) && r.collapsed && atStart(line, r) && !blankPart(line);
+  // (a to-do keeps its own box and tick when a line is added above it)
+  if (!sub && !startOfTodo) return false;
+  begin();
+  r.deleteContents();
+  const fresh = (todo: boolean) => {
+    const el = document.createElement('li');
+    if (todo) {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      el.append(box, document.createTextNode('\u00a0'));
+    }
+    return el;
+  };
+  if (!blankPart(line) && atStart(line, r)) {
+    const el = fresh(!!boxOf(li));
+    if (!el.firstChild) el.append(document.createElement('br'));
+    li.before(el);
+    return true;
+  }
+  if (!sub) return false;
+  const first = sub.firstElementChild;
+  const el = fresh(!!first && !!boxOf(first));
+  const pad = el.lastChild;
+  const empty = atEnd(line, r);
+  if (empty) {
+    if (!pad) el.append(document.createElement('br'));
+  } else {
+    const tail = line.cloneRange();
+    tail.setStart(r.startContainer, r.startOffset);
+    el.append(tail.extractContents());
+  }
+  // (an empty item keeps its place to write)
+  if (blankPart(lineOf(li)) && !boxOf(li) && !li.querySelector(':scope > br')) li.prepend(document.createElement('br'));
+  sub.prepend(el);
+  if (pad) caretTo(pad, 1);
+  else caretTo(el, 0);
+  return true;
+}
+
+/** the line of text right above an item: the item above it (the deepest last one), the one it is under, or the text above the list */
+function lineAbove(root: HTMLElement, li: HTMLElement): HTMLElement | null {
+  const deepest = (el: HTMLElement): HTMLElement => {
+    const last = subList(el)?.lastElementChild as HTMLElement | null | undefined;
+    return last ? deepest(last) : el;
+  };
+  const prev = li.previousElementSibling as HTMLElement | null;
+  if (prev) return deepest(prev);
+  const up = parentItem(li);
+  if (up) return up;
+  const above = li.parentElement === root ? null : (li.parentElement!.previousElementSibling as HTMLElement | null);
+  if (above && isList(above) && above.lastElementChild) return deepest(above.lastElementChild as HTMLElement);
+  return above && /^(P|H[1-6])$/.test(above.tagName) && !isAtomBlock(above) && !above.classList.contains('ne-title-row') ? above : null;
+}
+/** the item whose line comes right below an item's own line */
+function lineBelow(li: HTMLElement): HTMLElement | null {
+  const first = subList(li)?.firstElementChild as HTMLElement | null | undefined;
+  for (let at: HTMLElement | null = first ?? li; at; at = parentItem(at)) {
+    if (at === first) return first;
+    if (at.nextElementSibling) return at.nextElementSibling as HTMLElement;
+  }
+  return null;
+}
+
+/** an item's words go to the end of the line above it, the item goes; its sub-points stay as deep as they can */
+function joinInto(above: HTMLElement, li: HTMLElement): [Node, number] {
+  dropBox(li);
+  const words: Node[] = [];
+  for (const c of Array.from(li.childNodes)) if (!isList(c)) words.push(...(c.nodeName === 'P' ? Array.from(c.childNodes) : [c]));
+  const real = words.filter((n) => n.nodeName !== 'BR' && !(n.nodeType === 3 && !(n as Text).data));
+  const line = lineOf(above);
+  // a <br> that only held the empty line open, and the line break Markdown leaves before a sub-list
+  const host = (above.querySelector(':scope > p:last-of-type') as HTMLElement | null) ?? above;
+  const end = host === above ? line.endOffset : host.childNodes.length;
+  const old = Array.from(host.childNodes).slice(0, end);
+  const before = host.childNodes[end] ?? null;
+  const last = old[old.length - 1];
+  if (last?.nodeName === 'BR' && (real.length || old.length > 1)) old.pop()!.parentNode!.removeChild(last);
+  const tail = old[old.length - 1];
+  if (tail?.nodeType === 3) (tail as Text).data = (tail as Text).data.replace(/\n\s*$/, '');
+  if (real[0]?.nodeType === 3) (real[0] as Text).data = (real[0] as Text).data.replace(/^[ \n\t]+/, '');
+  for (const n of real) host.insertBefore(n, before);
+  if (!Array.from(host.childNodes).some((n) => !isList(n) && !(n.nodeType === 3 && !(n as Text).data))) host.prepend(document.createElement('br'));
+  const at: [Node, number] = tail?.nodeType === 3 ? [tail, (tail as Text).length] : [host, tail ? Array.prototype.indexOf.call(host.childNodes, tail) + 1 : 0];
+
+  const sub = subList(li);
+  const kids = sub ? Array.from(sub.children) : [];
+  const list = li.parentElement!;
+  const prev = li.previousElementSibling;
+  if (kids.length && prev) {
+    let to = subList(prev);
+    if (!to) {
+      to = document.createElement(sub!.tagName.toLowerCase());
+      prev.append(to);
+    }
+    to.append(...kids);
+    li.remove();
+  } else li.replaceWith(...kids);
+  if (!list.children.length) list.remove();
+  return at;
+}
+
+/**
+ * Backspace at the start of an item (the caller lets a sub-point go a level up first, if it has words): a to-do loses
+ * its box, otherwise its words join the line above. False: nothing above to join, or not at the start of an item.
+ */
+export function joinBack(root: HTMLElement, r: Range, begin = () => {}): boolean {
+  const li = r.collapsed ? itemAt(root, r.startContainer) : null;
+  if (!li || !inLine(li, r) || !atStart(lineOf(li), r)) return false;
+  const above = lineAbove(root, li);
+  if (boxOf(li) && !emptyLine(li)) {
+    begin();
+    dropBox(li);
+    caretTo(li, 0);
+    return true;
+  }
+  if (!above && (!subList(li) || li.parentElement?.parentElement !== root)) return false;
+  begin();
+  if (!above) return outdentItems(root, r);
+  caretTo(...joinInto(above, li));
+  return true;
+}
+
+/** Delete at the end of an item: the item below joins it. False: no item below, or not at the end of one. */
+export function joinNext(root: HTMLElement, r: Range, begin = () => {}): boolean {
+  const li = r.collapsed ? itemAt(root, r.startContainer) : null;
+  if (!li || !inLine(li, r) || !atEnd(lineOf(li), r)) return false;
+  const next = lineBelow(li);
+  if (!next) return false;
+  begin();
+  const todo = boxOf(li)?.nextSibling;
+  const empty = blankPart(lineOf(li));
+  const at = joinInto(li, next);
+  if (empty && todo?.nodeType === 3 && li.contains(todo)) caretTo(todo, Math.min(1, (todo as Text).length));
+  else caretTo(...at);
+  return true;
+}
+
+/**
+ * The first and last line of a selection over several lines that ends in a list (one that only ends at the start of the
+ * next line doesn't count). Pictures' galleries, videos … in between: not this function's business, null.
+ */
+function severalLines(root: HTMLElement, r: Range): [HTMLElement, HTMLElement] | null {
+  if (r.collapsed) return null;
+  const b = itemAt(root, r.endContainer);
+  if (!b || !inLine(b, lineStart(r, false)) || !touches(b, r)) return null;
+  const a = itemAt(root, r.startContainer) ?? (Array.from(root.children) as HTMLElement[]).find((el) => el.contains(r.startContainer));
+  if (!a || a === b || (a.tagName === 'LI' ? !inLine(a, lineStart(r, true)) : !/^(P|H[1-6])$/.test(a.tagName) || a.classList.contains('ne-title-row'))) return null;
+  return r.cloneContents().querySelector('.gallery, .linegen, .vid-block, .emb-block, mermaid-diagram') ? null : [a, b];
+}
+const lineStart = (r: Range, start: boolean) => {
+  const c = r.cloneRange();
+  c.collapse(start);
+  return c;
+};
+
+/** deletes a selection over several items: what is left of the last line joins the first; no empty lines stay behind */
+export function deleteLines(root: HTMLElement, r: Range, begin = () => {}): boolean {
+  const ends = severalLines(root, r);
+  if (!ends) return false;
+  begin();
+  const [a, b] = ends;
+  const all = Array.from(root.querySelectorAll<HTMLElement>('li'));
+  const lines = all.slice(a.tagName === 'LI' ? all.indexOf(a) + 1 : all.findIndex((li) => r.intersectsNode(li)), all.indexOf(b) + 1);
+  const box = boxOf(a);
+  const keep = box && lineOf(a).comparePoint(r.startContainer, r.startOffset) === 0 && r.comparePoint(a, 0) < 0 && r.intersectsNode(box) ? box : null;
+  if (keep) r.setStartAfter(keep);
+  const sel = window.getSelection();
+  r.deleteContents();
+  if (!blankPart(lineOf(a)) || boxOf(a)) a.normalize();
+  let at: [Node, number] = [r.startContainer, r.startOffset];
+  for (const li of lines) if (root.contains(li)) at = joinInto(a, li);
+  if (boxOf(a) && blankPart(lineOf(a))) {
+    const pad = boxOf(a)!.nextSibling;
+    if (pad?.nodeType === 3 && (pad as Text).data) {
+      // (a plain space at the end of a line isn't drawn)
+      (pad as Text).data = '\u00a0';
+      at = [pad, 1];
+    } else {
+      const t = document.createTextNode('\u00a0');
+      boxOf(a)!.after(t);
+      at = [t, 1];
+    }
+  }
+  sel?.collapse(at[0], Math.min(at[1], at[0].nodeType === 3 ? (at[0] as Text).length : at[0].childNodes.length));
   return true;
 }
 

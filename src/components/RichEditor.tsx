@@ -24,7 +24,7 @@ import { MOD } from './Search';
 import { COMMENT_KEY, CommentGlyph } from './Comments';
 import { ClaudeMark } from './AskClaude';
 import { HeadingFolds } from './HeadingFolds';
-import { indentItems, nextBox, outdentItems, toggleList, unnest, type ListKind, plainAfterMark } from '../lib/editorLists';
+import { deleteLines, emptyLine, indentItems, joinBack, joinNext, nextBox, outdentItems, splitItem, toggleList, unnest, type ListKind, plainAfterMark } from '../lib/editorLists';
 import { caretPlace, createHistory, patchHtml, revealCaret, scrollPaneOf, type EditorHistory } from '../lib/editorHistory';
 import { autocorrectOn, correctionFor } from '../lib/autocorrect';
 import { COMMIT, useUi } from '../store';
@@ -1907,6 +1907,13 @@ export function RichEditor({
     const root = ref.current;
     if (!root) return;
     {
+      // several list lines selected and deleted, cut or typed over: none of them leaves an empty line behind
+      const sel = window.getSelection();
+      if ((e.inputType === 'insertText' || /^delete(?!ByDrag)/.test(e.inputType)) && sel?.rangeCount && !galleryField(e.target) && deleteLines(root, sel.getRangeAt(0), () => hist.current?.cut())) {
+        if (e.inputType === 'insertText') return;
+        e.preventDefault();
+        return after();
+      }
       if (!e.inputType.startsWith('delete') || e.inputType === 'deleteByCut' || e.inputType === 'deleteByDrag') return;
       if (galleryField(e.target) || (e.target as HTMLElement).closest?.('.linegen')) return;
       const s = window.getSelection();
@@ -2037,11 +2044,24 @@ export function RichEditor({
     e.stopPropagation();
     return true;
   };
-  /** Tab / ⇧Tab in a list: sub-points; Enter on an empty sub-point and Backspace at its start: one level up */
+  /**
+   * Tab / ⇧Tab in a list: sub-points; Enter on an empty sub-point and Backspace at its start: one level up. Enter above
+   * sub-points starts the new line at their depth; Backspace / Delete between two items joins them, sub-points stay
+   */
   const listKeys = (e: RKeyboardEvent<HTMLDivElement>): boolean => {
     const root = ref.current;
     const s = window.getSelection();
-    if (!root || !s?.rangeCount || e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (!root || !s?.rangeCount || e.nativeEvent.isComposing) return false;
+    const own = (fn: (root: HTMLElement, r: Range, begin: () => void) => boolean) => {
+      if (!fn(root, s.getRangeAt(0), () => hist.current?.cut())) return false;
+      e.preventDefault();
+      after();
+      return true;
+    };
+    if (e.key === 'Delete') return own(joinNext);
+    if (e.metaKey || e.ctrlKey || e.altKey) return e.key === 'Backspace' && own(joinBack);
+    // Enter over several selected lines: they go, the caret stays on the first
+    if (e.key === 'Enter' && !e.shiftKey && own(deleteLines)) return true;
     const n = s.anchorNode;
     const li = (n instanceof Element ? n : n?.parentElement)?.closest('li') as HTMLElement | null;
     if (!li || !root.contains(li)) return false;
@@ -2052,18 +2072,21 @@ export function RichEditor({
       if (e.shiftKey ? outdentItems(root, r) : indentItems(root, r)) after();
       return true;
     }
-    if (!s.isCollapsed || li.parentElement?.parentElement?.tagName !== 'LI' || e.shiftKey) return false;
+    if (e.key === 'Enter' && !e.shiftKey && own(splitItem)) return true;
+    if (!s.isCollapsed || (e.key !== 'Enter' && e.key !== 'Backspace') || (e.key === 'Enter' && e.shiftKey)) return false;
     const blank = (x: string) => !x.replace(/[\u200b\u00a0\s]/g, '');
-    let up = false;
-    if (e.key === 'Enter') up = blank(li.textContent ?? '') && !li.querySelector('img, .math-atom, ul, ol');
-    else if (e.key === 'Backspace') {
+    const sub = li.parentElement?.parentElement?.tagName === 'LI';
+    const empty = blank(li.textContent ?? '') && !li.querySelector('img, .math-atom, ul, ol');
+    if (e.key === 'Backspace') {
       const pre = document.createRange();
       pre.setStart(li, 0);
       pre.setEnd(r.startContainer, r.startOffset);
       // (the space after a to-do box counts as its start)
-      up = !pre.toString().replace(/[\u200b\u00a0]/g, '') && !pre.cloneContents().querySelector('img, .math-atom');
-    }
-    if (!up) return false;
+      if (!blank(pre.toString()) || pre.cloneContents().querySelector('img, .math-atom')) return false;
+      // an empty line with lines of its list below it just goes; the last one goes a level up
+      const gone = li.querySelector('ul, ol') ? emptyLine(li) : empty && !!li.nextElementSibling;
+      if (!sub || gone) return own(joinBack);
+    } else if (!sub || !empty) return false;
     e.preventDefault();
     hist.current?.cut();
     outdentItems(root, r);
