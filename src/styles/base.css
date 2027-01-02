@@ -1212,6 +1212,16 @@ body.resizing * {
   font-size: 12px;
   font-weight: 600;
 }
+button.chip { color: inherit; cursor: pointer; }
+button.chip:hover { background: var(--accent-soft-2, var(--btn-hover)); text-decoration: underline; text-underline-offset: 3px; }
+.rv { position: relative; }
+.rv-o { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; opacity: 0.7; }
+.rv-h { display: none; }
+.rv.fin { background: var(--text); color: var(--panel-solid); }
+@media (hover: hover) {
+  .rv.on:hover > span:not(.rv-h) { visibility: hidden; }
+  .rv.on:hover .rv-h { display: grid; place-items: center; position: absolute; inset: 0 0 0 20px; font-weight: 600; }
+}
 /* "On this page" (PageMinimap.tsx): pinned = the heading list beside the page; mini = bars that open on hover */
 .note-outline.pinned {
   width: 200px;

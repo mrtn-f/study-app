@@ -152,3 +152,58 @@
   .modal.sw { padding: 22px 20px; }
   .pd-take { flex-wrap: wrap; }
 }
+
+/* across everything: the card on the project's page, the comparison, the map (ProjectWhole.tsx) */
+.pw-side { margin-top: 6px; }
+.pw-side h2, .pw-two h2 { margin: 0 0 8px; font-size: 20px; }
+.pw-line { width: 100%; min-height: 54px; padding: 8px 0; display: flex; align-items: center; gap: 12px; text-align: left; border-top: 1px solid var(--line); color: var(--text); font-size: 15px; }
+.pw-line > span { flex: 1; min-width: 0; }
+.pw-line b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.pw-line b + span { display: block; margin-top: 1px; font-size: 13.5px; color: var(--muted); }
+.pw-line svg { flex: none; color: var(--muted); }
+.pw-line.add { min-height: 46px; color: var(--muted); }
+button.pw-line:hover b, .pw-line.add:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.pw-line.add:hover { color: var(--text); }
+.pw-docs { max-height: 34vh; overflow: auto; }
+.pw-docs .sl-line { min-height: 48px; padding: 4px 0; }
+.pw-cols { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pw-cols > span { position: relative; }
+.sw .pw-cols input { width: 158px; height: 38px; padding-right: 32px; }
+.pw-cols .icon-btn { position: absolute; right: 2px; top: 3px; }
+.pw-table { overflow: auto; border-block: 1px solid var(--line); }
+.pw-table table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.45; }
+.pw-table :is(th, td) { min-width: 150px; padding: 12px 16px 12px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); font-weight: 400; }
+.pw-table tr:last-child > * { border-bottom: 0; }
+.pw-table thead th { position: sticky; top: 0; z-index: 1; background: var(--stage-solid, var(--panel-solid)); }
+.pw-table thead button { font-weight: 600; color: var(--muted); }
+.pw-table th[aria-sort] button, .pw-table thead button:hover { color: var(--text); }
+.pw-table tbody th { position: sticky; left: 0; background: var(--stage-solid, var(--panel-solid)); max-width: 220px; }
+.pw-open { font-weight: 600; text-align: left; color: var(--text); overflow-wrap: anywhere; }
+.pw-open:hover, .pw-page:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pw-cell { display: block; text-align: left; color: var(--text); cursor: text; }
+.pw-cell.muted { color: var(--muted); }
+.pw-cell:hover { background: var(--btn-bg); border-radius: 5px; box-shadow: 0 0 0 4px var(--btn-bg); }
+.pw-table textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--accent); background: var(--btn-bg); color: var(--text); font: inherit; outline: 0; }
+.pw-page { margin-top: 3px; font-size: 13px; color: var(--muted); }
+.pw-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 26px 48px; margin-top: 32px; }
+.pw-two p { margin: 0 0 10px; font-size: 15px; line-height: 1.5; }
+.pw-map { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 30px; align-items: start; }
+.pw-map svg { width: 100%; height: auto; max-height: 72vh; }
+.pw-map line { stroke: var(--line-strong); stroke-width: 1.5; }
+.pw-map .on line { stroke: var(--text); }
+.pw-map text { text-anchor: middle; font-size: 13.5px; fill: var(--muted); }
+.pw-map .on text { paint-order: stroke; stroke: var(--stage-solid, var(--panel-solid)); stroke-width: 6px; stroke-linejoin: round; }
+.tp { cursor: pointer; outline: 0; }
+.tp circle { fill: var(--panel-solid); stroke: var(--line-strong); stroke-width: 1.5; transition: fill 0.15s; }
+.tp text { fill: var(--text); font-weight: 550; pointer-events: none; }
+.tp.main text { font-size: 16px; font-weight: 650; }
+.tp.main circle { fill: color-mix(in srgb, var(--pc) 26%, var(--panel-solid)); stroke: transparent; }
+.tp:is(:hover, .near) circle { stroke: var(--text); }
+.tp:focus-visible circle { stroke: var(--accent); stroke-width: 3; }
+.tp.none circle { stroke-dasharray: 5 5; stroke: var(--muted); fill: var(--stage-solid, var(--panel-solid)); }
+.tp.sel circle { fill: var(--text); stroke: var(--text); }
+.tp.sel text { fill: var(--panel-solid); }
+.pw-map aside h2 { margin: 0; font-size: 22px; }
+.pw-map aside p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.pw-map aside h3 { margin: 22px 0 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+@container xp (max-width: 900px) { .pw-map { grid-template-columns: minmax(0, 1fr); } }

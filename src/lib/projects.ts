@@ -31,6 +31,9 @@ const bareName = (title: string) => title.replace(/\.(pdf|md|txt)$/i, '');
 export const projectOf = (d: Dataset, id: string) => d.projects?.find((p) => p.id === id);
 /** the project a document belongs to */
 export const lectureProject = (d: Dataset, itemId: string) => d.projects?.find((p) => p.sessions.some((s) => s.itemIds?.includes(itemId)));
+/** the project a document belongs to: as one of its files, as a text written from them, or because it was made for the whole */
+export const projectOfItem = (d: Dataset, item: Item) =>
+  d.projects?.find((p) => p.sessions.some((s) => s.itemIds?.some((i) => i === item.id || item.made?.from.includes(i))) || p.oldExams?.includes(item.id) || item.id === growId(p, 'sheet') || item.id === growId(p, 'glossary'));
 export const activeProjects = (d: Dataset) => (d.projects ?? []).filter((p) => !p.paused);
 export const docsOf = (d: Dataset, s: ProjectSession): Item[] => (s.itemIds ?? []).flatMap((id) => d.items.find((i) => i.id === id) ?? []);
 

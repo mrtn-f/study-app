@@ -250,7 +250,7 @@ const uiSwitch = (id: string, title: string, hint: string, icon: string, keyword
 });
 
 /** the project that is open, else the first one */
-const currentProject = (c: ActionCtx) => (c.nav.page === 'project' && c.nav.studyId) || c.data.projects?.[0]?.id || '';
+const currentProject = (c: ActionCtx) => (c.nav.page === 'project' && c.nav.studyId.split('#')[0]) || c.data.projects?.[0]?.id || '';
 
 /** the four Home pages (lib/home.ts); 'start-cards' and 'design-glass' keep old ids so ⌘1 … ⌘0 favourites still work */
 const HOME_IDS = { panels: 'start-cards', number: 'design-glass', timeline: 'home-timeline', projects: 'home-projects' } as const;

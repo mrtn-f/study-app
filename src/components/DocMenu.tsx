@@ -17,7 +17,8 @@ import { FolderList, Popover } from './FolderPicker';
 import { openExport } from './openExport';
 import { openVersions } from './Versions';
 import { openUniLink, toggleReview } from './ReviewStatus';
-import { toReview } from '../lib/uniLinks';
+import { fileDue } from '../lib/projectPlan';
+import { projectOfItem } from '../lib/projects';
 import { toggleDarkPages } from '../lib/pdfDark';
 import { Icon } from './Icon';
 import { BacklinkList, linkedFrom, useBacklinks } from './Backlinks';
@@ -84,6 +85,7 @@ export async function downloadAnnotatedPdf(i: Item) {
 
 export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId: string; at: DOMRect; root: HTMLElement | null; onClose: () => void }) {
   const { data, update } = useStore();
+  const project = projectOfItem(data, item);
   const nav = useNav();
   const w = useWorkspace();
   const [step, setStep] = useState<'main' | 'rename' | 'move' | 'links'>('main');
@@ -171,6 +173,7 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
         <div className="ctx-menu dm" role="menu">
           {row('folder', 'Show in navigator', done(() => revealInNavigator(item.id, true)))}
           {lectureOf(data, item.id) && row('layers', 'Lecture page', done(() => nav.openStudy('lecture', item.id)))}
+          {project && row('layers', `Project ${project.title}`, done(() => nav.openStudy('project', project.id)))}
           {row('edit', 'Rename…', () => setStep('rename'))}
           {row('copy', 'Duplicate', done(duplicate))}
           {row('folder', 'Move to…', () => setStep('move'))}
@@ -185,7 +188,7 @@ export function DocMenu({ item, tabId, at, root, onClose }: { item: Item; tabId:
             </button>
           )}
           <p className="dm-k" aria-hidden="true" />
-          {row('check', toReview(item) ? 'Mark as reviewed' : 'Mark for review (Up next)', done(() => toggleReview(data, update, item)))}
+          {row('check', fileDue(data, item) ? 'Finished' : 'Mark for review', done(() => toggleReview(data, update, item)))}
           {row('calendar', 'Link to a uni task…', done(() => openUniLink([item.id])))}
           {row('x', 'Close tab', done(() => w.close(tabId)))}
           {row('trash', 'Delete…', done(() => void del()), 'danger')}

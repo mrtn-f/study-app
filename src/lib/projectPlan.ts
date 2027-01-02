@@ -39,6 +39,8 @@ export interface Step {
   late?: string;
   /** task: the rule it comes from */
   rule?: string;
+  /** kind 'text': the note that is read */
+  textId?: string;
   /** done (epoch ms) */
   done?: number;
 }
@@ -122,7 +124,7 @@ export function stepsOf(d: Dataset, p: Project, now: number, until: string, gues
       } else {
         add(x, { key: `${s.id}:read`, kind: 'read', title: `Read ${x.name}`, minutes: between((pagesOf(x) ?? wordsOf(x) / 250) * 1.5, 10, 60), from: start, due, done: x.read ? (x.readAt ?? 0) : whole });
         const needsText = x.needs.some((n) => n.need === 'review') || byRule('review');
-        if (x.text && needsText) add(x, { key: `${s.id}:text`, kind: 'text', title: `Read “${x.text.title}”`, minutes: between((x.text.content ?? '').split(/\s+/).length / 200, 5, 40), from: start, due: byRule('review'), done: x.text.readAt || whole });
+        if (x.text && needsText) add(x, { key: `${s.id}:text`, kind: 'text', title: `Read “${x.text.title}”`, minutes: between((x.text.content ?? '').split(/\s+/).length / 200, 5, 40), from: start, due: byRule('review'), done: x.text.readAt || whole, textId: x.text.id });
         if (x.cards) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: between(x.cards * 0.5, 3, 40), from: start, due: byRule('cards'), done: x.seen === x.cards ? (x.seenAt ?? 0) : whole });
         else if (guess && (p.make.includes('cards') || p.make.includes('vocab'))) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: 10, from: start });
         const quizzes = projectQuizzes(d, x);
@@ -393,6 +395,6 @@ export function termLine(d: Dataset, projects: Project[], now = Date.now()): Ter
 
 /** the marks on a project's line; `two` = exercises stand on a second line of their own, which only makes sense when some are shown */
 export function termMarks<T extends { s: ProjectSession; look: string }>(all: T[], byNumber: boolean): { shown: T[]; two: boolean } {
-  const shown = all.filter((x) => x.look !== 'off' && (byNumber || x.s.date));
+  const shown = all.filter((x) => x.look !== 'off' && (byNumber ? x.s.kind !== 'event' : x.s.date));
   return { shown, two: shown.some((x) => x.s.kind === 'exercise') };
 }
