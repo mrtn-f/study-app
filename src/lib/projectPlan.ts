@@ -2,20 +2,26 @@
  * What to do on which day for the study projects (lib/projects.ts): every open step of a project (add the slides, read,
  * see the cards once, take the quiz, solve the sheet, a task) spread over the days that are left.
  *   catch-up mode   everything up to the chosen day, in equal portions
+ *                   in one of four orders, or on an own timeline (CatchUpPlan.bars: when lectures, exercises and cards
+ *                   are worked on, and who gets how much of a day on which they overlap)
  *   otherwise       about 45 minutes a day per project, the oldest lecture first
+ * Rules (Project.rules) give steps a day they are due: "read the slides 2 days after the lecture".
  * Nothing of it is stored: it is worked out from what is open now, so a missed day spreads over the rest. What was done
  * today still counts towards today, so the list doesn't refill while you work. Pure (tests/projectPlan.test.ts).
  */
-import type { Dataset, Exam, Project, ProjectSession, ProjectTask, QuizSet } from '../types';
+import type { CatchUpPlan, Dataset, DueRule, Exam, Item, PlanTrack, Project, ProjectSession, ProjectTask, QuizSet } from '../types';
 import { studyDay, studyDayStart, todayKey } from './ids';
-import { daysBetween, plusDays, projectQuizzes, sessionName, sessionStates, unlinkedTasks, activeProjects, type SessionState } from './projects';
+import { lectureOfDocs, setRead } from './lectures';
+import { typeOf } from './projectTypes';
+import { daysBetween, docsOf, plusDays, projectOf, projectQuizzes, sessionStates, setSessionDone, unlinkedTasks, activeProjects, type SessionState } from './projects';
+import { markReviewed, reviewDay, toReview } from './uniLinks';
 import { lastAttempt } from './quizzes';
 
 export interface Step {
   key: string;
   projectId: string;
-  /** upload: a held lecture has no slides yet */
-  kind: 'upload' | 'read' | 'cards' | 'quiz' | 'exercise' | 'task';
+  /** upload: a held lecture has no slides yet; text: the review (or summary) written about it */
+  kind: 'upload' | 'read' | 'text' | 'cards' | 'quiz' | 'exercise' | 'task';
   title: string;
   minutes: number;
   s: ProjectSession;
@@ -29,6 +35,12 @@ export interface Step {
   from?: string;
   /** done before this day begins, or on it */
   due?: string;
+  /** it was due on this day, which is over */
+  late?: string;
+  /** task: the rule it comes from */
+  rule?: string;
+  /** kind 'text': the note that is read */
+  textId?: string;
   /** done (epoch ms) */
   done?: number;
 }
@@ -44,8 +56,10 @@ export interface ProjectPlan {
   /** open steps in all, and their minutes */
   open: number;
   minutes: number;
-  /** open steps that have no day yet (only without a catch-up day) */
+  /** open steps that have no day yet (without a catch-up day, or when the own timeline has no room for them) */
   later: number;
+  /** own timeline: minutes of each track that find no room */
+  missing?: Partial<Record<PlanTrack, number>>;
 }
 
 /** minutes a day for a project without a catch-up day */
@@ -55,44 +69,90 @@ const pagesOf = (x: SessionState) => x.docs.find((i) => i.kind === 'pdf')?.pages
 const wordsOf = (x: SessionState) => x.docs.reduce((n, i) => n + (i.kind === 'note' ? (i.content ?? '').split(/\s+/).length : 0), 0);
 const between = (n: number, a: number, b: number) => Math.round(Math.min(b, Math.max(a, n)));
 
-/** every step of a project up to `until`: open ones, and those done since `since` */
-export function stepsOf(d: Dataset, p: Project, now: number, until: string): Step[] {
+export const trackOf = (x: Pick<Step, 'kind' | 's'>): PlanTrack => (x.kind === 'cards' || x.kind === 'quiz' ? 'cards' : x.s.kind === 'exercise' ? 'second' : 'units');
+/** the tracks a project's plan can have: those with something in them */
+export function tracksOf(d: Dataset, p: Project, now = Date.now(), until = plusDays(todayKey(new Date(now)), 120)): PlanTrack[] {
+  const have = new Set(stepsOf(d, { ...p, paused: undefined }, now, until).map(trackOf));
+  return (['units', 'second', 'cards'] as const).filter((t) => have.has(t) || (t === 'cards' && p.make.some((m) => m === 'cards' || m === 'vocab' || m === 'quiz' || m === 'practice')) || t === 'units');
+}
+/** the day a rule gives something of this session; before the rule was made nothing is due by it */
+export const ruleDay = (r: DueRule, s: ProjectSession): string | undefined => {
+  if (!s.date || s.off || r.on !== s.kind) return undefined;
+  const day = plusDays(s.date, r.days);
+  return r.from && day < r.from ? undefined : day;
+};
+
+/** every step of a project up to `until`: open ones, and those done since `since`; `guess` = also the cards and quizzes that
+ *  are still to be written (to look at a plan before it is made) */
+export function stepsOf(d: Dataset, p: Project, now: number, until: string, guess = false): Step[] {
   const today = todayKey(new Date(studyDay(now)));
   const since = studyDayStart(now);
+  const t = typeOf(p);
   const out: Step[] = [];
   const add = (x: SessionState, st: Omit<Step, 'projectId' | 's' | 'itemId'>) => {
     if (st.done !== undefined && st.done < since) return;
-    out.push({ ...st, projectId: p.id, s: x.s, ...(x.docs[0] ? { itemId: x.docs[0].id } : {}) });
+    // a day that has passed is no longer planned for, but it is still said
+    const { due, ...rest } = st;
+    out.push({ ...rest, ...(due ? (due >= today ? { due } : st.done === undefined ? { late: due } : {}) : {}), projectId: p.id, s: x.s, ...(x.docs[0] ? { itemId: x.docs[0].id } : {}) });
   };
   for (const x of sessionStates(d, p, now)) {
     if (x.look === 'off') continue;
     const s = x.s;
-    if (s.date && s.date > until) continue;
-    const from = s.date && s.date > today ? s.date : undefined;
+    const byRule = (what: DueRule['what']) => (p.rules ?? []).filter((r) => r.what === what).flatMap((r) => ruleDay(r, s) ?? []).sort()[0];
     // ticked as a whole: its steps are done with it
     const whole = s.done;
-    if (s.kind === 'exercise') {
-      const due = s.due ?? s.date;
-      if (x.docs.length || (due && due >= today) || whole)
-        add(x, { key: `${s.id}:ex`, kind: 'exercise', title: x.name, minutes: 45, done: whole, ...(due && due >= today ? { due, from: plusDays(due, -6) > today ? plusDays(due, -6) : undefined } : {}) });
-    } else if (!x.docs.length) {
-      if (x.held && !whole) add(x, { key: `${s.id}:up`, kind: 'upload', title: `Add the slides of ${x.name}`, minutes: 0 });
-      else if (!whole) add(x, { key: `${s.id}:read`, kind: 'read', title: x.name, minutes: DAILY, from });
-      else add(x, { key: `${s.id}:read`, kind: 'read', title: x.name, minutes: DAILY, done: whole });
-    } else {
-      add(x, { key: `${s.id}:read`, kind: 'read', title: `Read ${x.name}`, minutes: between((pagesOf(x) ?? wordsOf(x) / 250) * 1.5, 10, 60), from, done: x.read ? (x.readAt ?? 0) : whole });
-      if (x.cards) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: between(x.cards * 0.5, 3, 40), from, done: x.seen === x.cards ? (x.seenAt ?? 0) : whole });
-      for (const quiz of projectQuizzes(d, x).slice(0, 1)) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, quiz, minutes: between(quiz.questions.length * 0.75, 3, 30), from, done: lastAttempt(d, quiz.id)?.at ?? whole });
+    for (const r of p.rules ?? []) {
+      const due = r.what === 'task' ? ruleDay(r, s) : undefined;
+      if (!due || (due > until && plusDays(due, -6) > until)) continue;
+      const from = r.days > 0 && s.date! > today ? s.date : plusDays(due, -6) > today ? plusDays(due, -6) : undefined;
+      if (from && from > until) continue;
+      add(x, { key: `${s.id}:${r.id}`, kind: 'task', title: `${r.title}, ${x.name}`, rule: r.id, minutes: 15, from, due, done: s.ruled?.[r.id] ?? (s.kind === 'event' ? undefined : whole) });
     }
-    for (const t of s.tasks ?? []) add(x, { key: t.id, kind: 'task', title: t.title, task: t, minutes: 15, from: from ?? undefined, due: t.due && t.due >= today ? t.due : undefined, done: t.done ?? whole });
+    if (s.date && s.date > until) continue;
+    const from = s.date && s.date > today ? s.date : undefined;
+    if (s.kind === 'exercise') {
+      const due = s.due ?? byRule('exercise') ?? s.date;
+      if (x.docs.length || (due && due >= today) || whole || (!s.date && s.title))
+        add(x, { key: `${s.id}:ex`, kind: 'exercise', title: t.single ? `Work on ${x.name}` : x.name, minutes: t.single ? 90 : 45, done: whole, ...(due && due >= today ? { due, from: plusDays(due, -6) > today ? plusDays(due, -6) : undefined } : {}) });
+    } else if (s.kind === 'lecture') {
+      const due = byRule('read') ?? x.due;
+      // at a pace, a chapter comes when its turn is there
+      const start = x.due && p.pace ? [plusDays(x.due, 1 - Math.ceil(7 / p.pace.n))].find((y) => y > today) : from;
+      if (!x.docs.length) {
+        if (t.id === 'course' && x.held && !whole) add(x, { key: `${s.id}:up`, kind: 'upload', title: `Add the slides of ${x.name}`, minutes: 0 });
+        else if (t.id === 'course' || s.date || p.pace || whole) add(x, { key: `${s.id}:read`, kind: 'read', title: x.name, minutes: DAILY, from: start, due, done: whole });
+      } else {
+        add(x, { key: `${s.id}:read`, kind: 'read', title: `Read ${x.name}`, minutes: between((pagesOf(x) ?? wordsOf(x) / 250) * 1.5, 10, 60), from: start, due, done: x.read ? (x.readAt ?? 0) : whole });
+        const needsText = x.needs.some((n) => n.need === 'review') || byRule('review');
+        if (x.text && needsText) add(x, { key: `${s.id}:text`, kind: 'text', title: `Read “${x.text.title}”`, minutes: between((x.text.content ?? '').split(/\s+/).length / 200, 5, 40), from: start, due: byRule('review'), done: x.text.readAt || whole, textId: x.text.id });
+        if (x.cards) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: between(x.cards * 0.5, 3, 40), from: start, due: byRule('cards'), done: x.seen === x.cards ? (x.seenAt ?? 0) : whole });
+        else if (guess && (p.make.includes('cards') || p.make.includes('vocab'))) add(x, { key: `${s.id}:cards`, kind: 'cards', title: `Cards of ${x.name}`, minutes: 10, from: start });
+        const quizzes = projectQuizzes(d, x);
+        if (guess && !quizzes.length && (p.make.includes('quiz') || p.make.includes('practice'))) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, minutes: 8, from: start });
+        for (const quiz of quizzes.slice(0, 1)) add(x, { key: `${s.id}:quiz`, kind: 'quiz', title: `Quiz on ${x.name}`, quiz, minutes: between(quiz.questions.length * 0.75, 3, 30), from: start, due: byRule('quiz'), done: lastAttempt(d, quiz.id)?.at ?? whole });
+      }
+    }
+    for (const k of s.tasks ?? []) add(x, { key: k.id, kind: 'task', title: k.title, task: k, minutes: 15, from: from ?? undefined, due: k.due, done: k.done ?? whole });
   }
   return out;
 }
 
-export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPlan {
+/** the steps in the order the user chose */
+export function inPlanOrder(steps: Step[], order: CatchUpPlan['order'], today: string): Step[] {
+  if (!order || order === 'together') return steps;
+  const rank = (x: Step) => {
+    if (order === 'new') return x.s.date && x.s.date >= plusDays(today, -6) ? 0 : 1;
+    const second = x.s.kind === 'exercise';
+    return (order === 'seq' ? second : !second) ? 1 : 0;
+  };
+  return [...steps.filter((x) => rank(x) === 0), ...steps.filter((x) => rank(x) === 1)];
+}
+
+export function projectPlan(d: Dataset, p: Project, now = Date.now(), guess = false): ProjectPlan {
   const today = todayKey(new Date(studyDay(now)));
-  const until = p.catchUp ? (p.catchUp.until < today ? today : p.catchUp.until) : plusDays(today, HORIZON - 1);
-  const all = p.paused ? [] : stepsOf(d, p, now, until);
+  const c = p.catchUp;
+  const until = c ? (c.until < today ? today : c.until) : plusDays(today, HORIZON - 1);
+  const all = p.paused ? [] : inPlanOrder(stepsOf(d, p, now, until, guess), c?.bars ? undefined : c?.order, today);
   const open = all.filter((x) => x.done === undefined);
   const n = Math.max(0, daysBetween(today, until)) + 1;
   const keys = Array.from({ length: n }, (_, i) => plusDays(today, i));
@@ -105,31 +165,89 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now()): ProjectPl
   plan.get(today)!.push(...did);
   const sum = (list: Step[]) => list.reduce((m, x) => m + x.minutes, 0);
   let left = [...open];
-  days.forEach((day, i) => {
-    const next = days[i + 1];
-    const last = i === days.length - 1;
-    let used = day === today ? sum(did) : 0;
-    const quota = p.catchUp ? (sum(left) + used) / (days.length - i) : DAILY;
-    const here = plan.get(day)!;
-    const take = (x: Step) => (here.push(x), (used += x.minutes), (left = left.filter((y) => y !== x)));
-    // what is due before the next day of studying comes first
-    for (const x of [...left]) if (x.due && (!next || x.due <= next) && (!x.from || x.from <= day)) take(x);
-    let full = false;
-    for (const x of [...left]) {
-      if (x.from && x.from > day && !(last && p.catchUp)) continue;
-      if (!(last && p.catchUp) && used > 0 && used + x.minutes > quota * 1.2) full = true;
-      // the order of a lecture is kept: nothing jumps ahead of what didn't fit
-      if (full) break;
-      take(x);
-    }
-  });
+  let missing: ProjectPlan['missing'];
+  if (c?.bars) {
+    const r = onBars(c, left, did, days, today);
+    for (const [day, steps] of r.plan) plan.get(day)!.push(...steps);
+    left = r.left;
+    missing = {};
+    for (const x of left) missing[trackOf(x)] = (missing[trackOf(x)] ?? 0) + x.minutes;
+  } else
+    days.forEach((day, i) => {
+      const next = days[i + 1];
+      const last = i === days.length - 1;
+      let used = day === today ? sum(did) : 0;
+      const quota = c ? (sum(left) + used) / (days.length - i) : DAILY;
+      const here = plan.get(day)!;
+      const take = (x: Step) => (here.push(x), (used += x.minutes), (left = left.filter((y) => y !== x)));
+      // what is due before the next day of studying comes first, and what is late already
+      for (const x of [...left]) if ((x.late && !c) || (x.due && (!next || x.due <= next) && (!x.from || x.from <= day))) take(x);
+      let full = false;
+      for (const x of [...left]) {
+        if (x.from && x.from > day && !(last && c)) continue;
+        if (!(last && c) && used > 0 && used + x.minutes > quota * 1.2) full = true;
+        // the order of a lecture is kept: nothing jumps ahead of what didn't fit
+        if (full) break;
+        take(x);
+      }
+    });
   return {
     project: p,
     days: keys.map((day) => ({ day, steps: plan.get(day)!, minutes: sum(plan.get(day)!.filter((x) => x.done === undefined)), rest: study.length > 0 && rest(day) })),
     open: open.length,
     minutes: sum(open),
     later: left.length,
+    ...(missing ? { missing } : {}),
   };
+}
+
+/** own timeline: a track's steps only go on the days of its bar. With minutes a day, each track gets its share of them, and what
+ *  finds no room is left over; without, a track is spread evenly over its bar. A missed day stays inside the bar */
+function onBars(c: CatchUpPlan, open: Step[], did: Step[], days: string[], today: string): { plan: Map<string, Step[]>; left: Step[] } {
+  const plan = new Map<string, Step[]>(days.map((k) => [k, []]));
+  const queue = new Map<PlanTrack, Step[]>();
+  for (const x of open) queue.set(trackOf(x), [...(queue.get(trackOf(x)) ?? []), x]);
+  const bar = (t: PlanTrack) => (c.bars ?? []).filter((b) => b.track === t);
+  const on = (t: PlanTrack, day: string) => bar(t).some((b) => b.from <= day && day <= b.to);
+  const credit = new Map<PlanTrack, number>();
+  days.forEach((day, i) => {
+    const next = days[i + 1];
+    const here = plan.get(day)!;
+    // what is due doesn't wait for its bar
+    for (const [t, q] of queue) {
+      const now = q.filter((x) => x.due && (!next || x.due <= next) && (!x.from || x.from <= day));
+      here.push(...now);
+      queue.set(t, q.filter((x) => !now.includes(x)));
+    }
+    const ready = (t: PlanTrack) => (queue.get(t) ?? []).filter((x) => !x.from || x.from <= day);
+    const active = [...queue.keys()].filter((t) => on(t, day) && ready(t).length);
+    const share = (t: PlanTrack) => c.shares?.[day]?.[t] ?? 1;
+    const whole = active.reduce((m, t) => m + share(t), 0) || 1;
+    for (const t of active) {
+      const ahead = days.slice(i).filter((k) => on(t, k)).length;
+      const done = day === today ? did.filter((x) => trackOf(x) === t).reduce((m, x) => m + x.minutes, 0) : 0;
+      const q = queue.get(t)!;
+      const even = (q.reduce((m, x) => m + x.minutes, 0) + done) / ahead;
+      let room = (credit.get(t) ?? 0) + (c.minutes ? (c.minutes * share(t)) / whole : even) - done;
+      for (const x of ready(t)) {
+        // half a step over is fine, the next day then begins with less
+        if (x.minutes && room < x.minutes / 2 && !(ahead === 1 && !c.minutes)) break;
+        here.push(x);
+        room -= x.minutes;
+        queue.set(t, queue.get(t)!.filter((y) => y !== x));
+      }
+      credit.set(t, queue.get(t)!.length ? room : 0);
+    }
+  });
+  return { plan, left: open.filter((x) => [...queue.values()].some((q) => q.includes(x))) };
+}
+
+/** a first timeline to change: lectures first, exercises from the middle on, cards along with both */
+export function firstBars(tracks: PlanTrack[], from: string, until: string): NonNullable<CatchUpPlan['bars']> {
+  const n = Math.max(1, daysBetween(from, until));
+  const at = (f: number) => plusDays(from, Math.round(n * f));
+  const span: Record<PlanTrack, [number, number]> = { units: [0, tracks.includes('second') ? 0.6 : 0.8], second: [0.45, 1], cards: [0.15, 1] };
+  return tracks.map((track) => ({ track, from: at(span[track][0]), to: at(span[track][1]) }));
 }
 
 /** the steps as they are shown: what only waits for slides is one line per project */
@@ -175,29 +293,75 @@ export interface DueEntry {
   /** the project's name, or the course */
   of: string;
   projectId?: string;
-  kind: 'exercise' | 'task' | 'exam' | 'uni';
+  /** file: a document marked for review · step: something of a lecture that a rule gives a day */
+  kind: 'exercise' | 'task' | 'exam' | 'uni' | 'file' | 'step' | 'goal';
+  item?: Item;
+  step?: Step;
   s?: ProjectSession;
   task?: ProjectTask;
   exam?: Exam;
   overdue: boolean;
 }
-/** sheets to hand in, tasks with a day, MyCalendar's uni tasks and exams, the most urgent first */
+/** files marked for review, sheets to hand in, tasks with a day, MyCalendar's uni tasks, exams and deadlines, the most urgent first */
 export function dueList(d: Dataset, now = Date.now(), days = 21): DueEntry[] {
   const today = todayKey(new Date(now));
   const end = plusDays(today, days);
   const out: DueEntry[] = [];
   const projects = activeProjects(d);
-  for (const p of projects)
+  const said = new Set<string>();
+  for (const p of projects) {
+    const of = p.title;
     for (const x of sessionStates(d, p, now)) {
       if (x.look === 'off') continue;
-      const of = p.title;
-      const due = x.s.due ?? x.s.date;
-      if (x.s.kind === 'exercise' && !x.done && due && due <= end && (due >= today || x.docs.length)) out.push({ key: x.s.id, date: due, title: sessionName(x.s, x.no), of, projectId: p.id, kind: 'exercise', s: x.s, overdue: due < today });
+      const due = x.s.due ?? (p.rules ?? []).filter((r) => r.what === 'exercise').flatMap((r) => ruleDay(r, x.s) ?? [])[0] ?? x.s.date;
+      if (x.s.kind === 'exercise' && !x.done && due && due <= end && (due >= today || x.docs.length)) {
+        out.push({ key: x.s.id, date: due, title: x.name, of, projectId: p.id, kind: 'exercise', s: x.s, overdue: due < today, ...(x.docs[0] ? { item: x.docs[0] } : {}) });
+        x.docs.forEach((i) => said.add(i.id));
+      }
       for (const t of x.s.tasks ?? []) if (t.due && !t.done && !x.s.done && t.due <= end) out.push({ key: t.id, date: t.due, title: t.title, of, projectId: p.id, kind: 'task', s: x.s, task: t, overdue: t.due < today });
     }
-  for (const t of unlinkedTasks(d)) if (t.due && !t.passive && t.due <= end) out.push({ key: `u${t.id}`, date: t.due, title: t.title, of: t.course ?? 'MyCalendar', kind: 'uni', overdue: t.due < today });
+    if (p.rules?.length || p.pace)
+      for (const x of stepsOf(d, p, now, end)) {
+        const day = x.due ?? x.late;
+        if (!day || day > end || x.done !== undefined || x.kind === 'exercise' || x.task) continue;
+        out.push({ key: x.key, date: day, title: x.title, of, projectId: p.id, kind: 'step', s: x.s, step: x, overdue: day < today });
+        if (x.kind === 'read') x.s.itemIds?.forEach((i) => said.add(i));
+      }
+    for (const g of p.goals ?? []) if (g.date >= today && g.date <= plusDays(today, 120)) out.push({ key: g.id, date: g.date, title: g.title, of: '', projectId: p.id, kind: 'goal', overdue: false });
+  }
+  for (const i of d.items) {
+    if (!toReview(i) || said.has(i.id)) continue;
+    const day = reviewDay(i) ?? today;
+    // marked by hand: it stands there as today's until it is finished
+    if (day <= end) out.push({ key: `f${i.id}`, date: i.reviewDue && day < today ? today : day, title: i.title, of: 'Marked for review', kind: 'file', item: i, overdue: false });
+  }
+  const shown = new Set(out.flatMap((x) => x.item?.uniTasks?.map((l) => l.id) ?? []));
+  for (const t of unlinkedTasks(d)) if (t.due && !t.passive && t.due <= end && !shown.has(t.id)) out.push({ key: `u${t.id}`, date: t.due, title: t.title, of: t.course ?? 'MyCalendar', kind: 'uni', overdue: t.due < today });
   for (const x of d.exams ?? []) if (x.date >= today && x.date <= plusDays(today, 60)) out.push({ key: x.id, date: x.date, title: x.title, of: '', ...(x.projectId ? { projectId: x.projectId } : {}), kind: 'exam', exam: x, overdue: false });
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+}
+
+/* ------------------------------------------------------------------ one document: marked for review, or finished */
+
+/** what its project has planned with this document for today (or what is late) */
+export function stepOfFile(d: Dataset, item: Item, now = Date.now()): Step | undefined {
+  const made = item.made?.from[0];
+  const p = activeProjects(d).find((x) => x.sessions.some((s) => s.itemIds?.includes(made ?? item.id)));
+  if (!p) return undefined;
+  return projectPlan(d, p, now).days[0].steps.find((x) => x.done === undefined && (made ? x.kind === 'text' && x.title === `Read “${item.title}”` : (x.kind === 'read' || x.kind === 'exercise') && !!x.s.itemIds?.includes(item.id)));
+}
+/** marked by hand, by a uni task, or because its project has it planned for today */
+export const fileDue = (d: Dataset, item: Item, now = Date.now()) => toReview(item) || !!stepOfFile(d, item, now);
+/** finished: the mark goes, its uni tasks are ticked, and in a project the lecture is read or the sheet done */
+export function finishFile(d: Dataset, itemId: string, now = Date.now()): Dataset {
+  const out = markReviewed(d, itemId, now);
+  const item = out.items.find((i) => i.id === itemId);
+  if (item?.made) return { ...out, items: out.items.map((i) => (i.id === itemId ? { ...i, readAt: now } : i)) };
+  const p = out.projects?.find((x) => x.sessions.some((s) => s.itemIds?.includes(itemId)));
+  const s = p?.sessions.find((x) => x.itemIds?.includes(itemId));
+  if (!p || !s) return out;
+  if (s.kind === 'exercise') return setSessionDone(out, p.id, s, true, now);
+  return setRead(out, lectureOfDocs(out, docsOf(out, projectOf(out, p.id)!.sessions.find((x) => x.id === s.id)!)), true, now);
 }
 
 /* ------------------------------------------------------------------ the term as a picture (Home) */
@@ -231,6 +395,6 @@ export function termLine(projects: Project[], now = Date.now()): TermLine | null
 
 /** the marks on a project's line; `two` = exercises stand on a second line of their own, which only makes sense when some are shown */
 export function termMarks<T extends { s: ProjectSession; look: string }>(all: T[], byNumber: boolean): { shown: T[]; two: boolean } {
-  const shown = all.filter((x) => x.look !== 'off' && (byNumber || x.s.date));
+  const shown = all.filter((x) => x.look !== 'off' && (byNumber ? x.s.kind !== 'event' : x.s.date));
   return { shown, two: shown.some((x) => x.s.kind === 'exercise') };
 }

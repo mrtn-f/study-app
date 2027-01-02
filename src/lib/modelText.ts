@@ -43,3 +43,7 @@ export function safeMarkdown(md: string, diagrams = false): string {
   }
   return out + text(md.slice(at));
 }
+
+/** one line of plain words for a table, a map or a name: nothing in it can become a link, a picture or HTML ("p < 0.05" stays) */
+export const inlineText = (s: string) =>
+  noAuto(s.replace(/[\u0000-\u001f]+/g, ' ').replace(/\[\s*src[^\]]*\]/gi, '').replace(/<(?![\s\d=])/g, '').replace(/\[/g, '(').replace(/\]/g, ')').replace(/[`\\*]|==|~~/g, '').replace(/\|/g, '/').replace(/\$/g, '').replace(/\s+/g, ' ').trim());

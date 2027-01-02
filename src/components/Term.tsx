@@ -3,16 +3,19 @@
  * numbers (Sessions); below it today's plan or the week, and what is due. Styles: styles/projects.css.
  */
 import { useMemo, type CSSProperties } from 'react';
+import type { Dataset } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { daysLeftWords, flipDate, showsDate, TERM_DATES, TERM_VIEW } from '../lib/home';
 import { todayKey } from '../lib/ids';
 import { openProjectFiles, openProjectWizard } from '../lib/projectBus';
-import { activeProjects, dayName, daysBetween, examOf, projectState, standing, weekdayName, type SessionState } from '../lib/projects';
-import { dueList, termLine, termMarks, type DueEntry } from '../lib/projectPlan';
+import { activeProjects, dayName, daysBetween, examOf, goalOf, projectOf, projectState, setSessionDone, setTaskDone, standing, weekdayName, type SessionState } from '../lib/projects';
+import { dueList, finishFile, termLine, termMarks, type DueEntry } from '../lib/projectPlan';
 import { useCalendarExams } from './ExamDialog';
 import { Icon } from './Icon';
-import { PlanCard } from './ProjectSteps';
+import { PlanCard, tickStep, useOpenStep } from './ProjectSteps';
+import { toggleReview } from './ReviewStatus';
+import { toast } from './Toast';
 
 export function useOpenSession() {
   const nav = useNav();
@@ -33,13 +36,13 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
   const open = useOpenSession();
   useCalendarExams();
   const projects = useMemo(() => activeProjects(data), [data]);
-  const states = useMemo(() => projects.map((p) => ({ p, st: projectState(data, p, now), exam: examOf(data, p, now) })), [data, projects, now]);
+  const states = useMemo(() => projects.map((p) => ({ p, st: projectState(data, p, now), exam: examOf(data, p, now), goal: goalOf(data, p, now) })), [data, projects, now]);
   const line = useMemo(() => termLine(projects, now), [projects, now]);
   if (!projects.length)
     return (
       <section className="tm-none">
         <h2>No study project yet</h2>
-        <p>A project is one course: its lectures, exercises and exam. You see here what is done, what is open and what comes next.</p>
+        <p>A project is a course, a thesis, a language or whatever else you work on. You see here what is done, what is open and what comes next.</p>
         <button className="btn primary big" onClick={() => openProjectWizard()}>
           New project
         </button>
@@ -50,7 +53,7 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
   // with many lectures only every other number is written
   const step = cols > 24 ? 5 : cols > 16 ? 2 : 1;
   return (
-    <section className={`tm ${states.some((x) => x.exam) ? 'exams' : ''}`} data-part="term" aria-label="Your term">
+    <section className={`tm ${states.some((x) => x.exam ?? x.goal) ? 'exams' : ''}`} data-part="term" aria-label="Your term">
       <header>
         <h2>Your term</h2>
         <div className="seg-pick" role="radiogroup" aria-label="Lectures by">
@@ -78,7 +81,7 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
           {!sessions && <span className="mid now" style={{ left: `${line!.today}%` }}>Today</span>}
         </div>
         {!sessions && <div className="tm-now" aria-hidden="true"><i style={{ left: `${line!.today}%` }} /></div>}
-        {states.map(({ p, st, exam }) => {
+        {states.map(({ p, st, exam, goal }) => {
           const { shown, two } = termMarks(st.sessions, sessions);
           return (
             <div key={p.id} className="tm-row">
@@ -92,9 +95,9 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
                     <i className={`tm-dot ${x.look} ${x.s.kind === 'exercise' ? 'ex' : ''}`} />
                   </button>
                 ))}
-                {!shown.length && <span className="tm-free">{st.sessions.length ? 'Its lectures have no days. Switch to Sessions to see them.' : 'No lectures yet'}</span>}
+                {!shown.length && <span className="tm-free">{st.sessions.length ? 'Nothing in it has a day. Switch to Sessions to see it.' : 'Nothing in it yet'}</span>}
               </div>
-              {exam && <EndPill id={exam.id} title={exam.title} date={exam.date} now={now} all={states.flatMap((x) => x.exam?.id ?? [])} still={preview} />}
+              {(exam ?? goal) && <EndPill id={exam?.id ?? `goal_${p.id}`} title={(exam ?? goal)!.title} date={(exam ?? goal)!.date} word={exam ? 'Exam' : 'Due'} now={now} all={states.flatMap((x) => x.exam?.id ?? (x.goal ? `goal_${x.p.id}` : []))} still={preview} />}
             </div>
           );
         })}
@@ -103,8 +106,8 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
   );
 }
 
-/** the exam of a course, all of them in one column at the right: the days left, a click turns it over to its date. Which side is up is remembered for each one */
-function EndPill({ id, title, date, now, all, still }: { id: string; title: string; date: string; now: number; all: string[]; still?: boolean }) {
+/** the exam of a course, or the next goal of a project, all of them in one column at the right: the days left, a click turns it over to its date. Which side is up is remembered for each one */
+function EndPill({ id, title, date, word, now, all, still }: { id: string; title: string; date: string; word: string; now: number; all: string[]; still?: boolean }) {
   const { ui, setUi } = useUi();
   const back = showsDate(ui[TERM_DATES], id);
   const [n, left] = daysLeftWords(daysBetween(todayKey(new Date(now)), date));
@@ -117,46 +120,65 @@ function EndPill({ id, title, date, now, all, still }: { id: string; title: stri
       onClick={() => setUi(TERM_DATES, flipDate(ui[TERM_DATES], id, all))}
     >
       <span>{n}<i>{left}</i></span>
-      <span><i>Exam </i>{dayName(date)}</span>
+      <span><i>{word} </i>{dayName(date)}</span>
     </button>
   );
 }
 
-/** `max`: only as many rows as a box has room for */
+/** `max`: as many whole rows as a box has room for, the rest is a scroll away as on the fixed page */
 export function DueList({ now, max }: { now: number; max?: number }) {
-  const { data } = useStore();
+  const { data, update } = useStore();
   const nav = useNav();
   const today = todayKey(new Date(now));
-  const due = useMemo(() => dueList(data, now).slice(0, max), [data, now, max]);
+  const due = useMemo(() => dueList(data, now), [data, now]);
+  const openStep = useOpenStep({ page: 'start', id: '' });
   const openDue = (x: DueEntry) => {
+    if (x.step) return openStep(x.step);
+    if (x.item) return nav.openItem(x.item.id);
     if (x.kind === 'exam') return nav.openStudy(x.projectId ? 'project' : 'exam', x.projectId ?? x.exam!.id);
     if (x.projectId) nav.openStudy('project', x.projectId);
   };
+  /** what can be finished right here */
+  const finish = (d: Dataset, x: DueEntry) =>
+    x.step ? tickStep(d, x.step, true) : x.kind === 'file' ? finishFile(d, x.item!.id) : x.task ? setTaskDone(d, x.projectId!, x.s!, x.task.id, true) : x.item ? finishFile(d, x.item.id) : setSessionDone(d, x.projectId!, x.s!, true);
+  const done = (x: DueEntry) => {
+    const before = data;
+    if (x.kind === 'file') return toggleReview(data, update, x.item!);
+    update((d) => finish(d, x));
+    // back to what it was: only the project and the document it is about
+    toast(`“${x.title}” is finished`, { label: 'Undo', run: () => update((d) => ({ ...d, projects: d.projects?.map((p) => (p.id === x.projectId ? { ...p, sessions: p.sessions.map((s) => (s.id === x.s?.id ? (projectOf(before, p.id)?.sessions.find((y) => y.id === s.id) ?? s) : s)) } : p)), items: d.items.map((i) => (x.s?.itemIds?.includes(i.id) || i.id === x.step?.textId ? { ...i, readAt: before.items.find((y) => y.id === i.id)?.readAt } : i)) })) });
+  };
+  const byHand = (x: DueEntry) => x.kind === 'file' || x.kind === 'task' || x.kind === 'exercise' || (!!x.step && !['cards', 'quiz', 'upload'].includes(x.step.kind));
   return (
     <section className="tm-due" data-part="due" aria-label="Due">
       <h2>Due</h2>
-      <div>
-        {due.map((x) => {
-          const inside = (
-            <>
-              <b className={x.overdue ? 'late' : ''}>{x.overdue ? dayName(x.date) : x.date === today ? 'Today' : weekdayName(x.date).replace(/ [A-Z][a-z]+$/, x.date.slice(0, 7) === today.slice(0, 7) ? '' : '$&')}</b>
-              <span>
-                <span className="hm-t">{x.title}</span>
-                <span className="hm-m">{x.overdue ? [x.of, 'overdue'].filter(Boolean).join(', ') : x.kind === 'exam' ? 'Exam' : x.of}</span>
-              </span>
-            </>
-          );
-          return x.kind === 'uni' ? (
-            <div key={x.key} className="tm-line" title="From MyCalendar’s uni tasks">{inside}</div>
-          ) : (
-            <button key={x.key} className="tm-line" onClick={() => openDue(x)}>{inside}</button>
-          );
-        })}
-        {!due.length && <p className="hm-none">Nothing to hand in for the next three weeks.</p>}
+      <div style={max ? { maxHeight: max * 58 + 1 } : undefined}>
+        {due.map((x) => (
+          <div key={x.key} className="tm-line">
+            <b className={x.overdue ? 'late' : ''}>{x.overdue ? dayName(x.date) : x.date === today ? 'Today' : weekdayName(x.date).replace(/ [A-Z][a-z]+$/, x.date.slice(0, 7) === today.slice(0, 7) ? '' : '$&')}</b>
+            {x.kind === 'uni' ? (
+              <span title="From MyCalendar’s uni tasks"><DueText x={x} /></span>
+            ) : (
+              <button className="tm-open" onClick={() => openDue(x)}><DueText x={x} /></button>
+            )}
+            {byHand(x) && (
+              <button className="tm-fin" aria-label={`Finished: ${x.title}`} title="Finished" onClick={() => done(x)}>
+                <Icon name="check" size={15} stroke={2.4} />
+              </button>
+            )}
+          </div>
+        ))}
+        {!due.length && <p className="hm-none">Nothing is due in the next three weeks.</p>}
       </div>
     </section>
   );
 }
+const DueText = ({ x }: { x: DueEntry }) => (
+  <>
+    <span className="hm-t">{x.title}</span>
+    <span className="hm-m">{x.overdue ? [x.of, 'overdue'].filter(Boolean).join(', ') : x.kind === 'exam' ? 'Exam' : x.kind === 'goal' ? 'Deadline' : x.of}</span>
+  </>
+);
 
 export function Term({ now, preview }: { now: number; preview?: boolean }) {
   const { data } = useStore();

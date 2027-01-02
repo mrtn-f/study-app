@@ -70,6 +70,10 @@
 .lec-t > span { font-size: 13.5px; color: var(--muted); }
 .lec-t .muted { font-weight: 400; }
 button.lec-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
+button.lec-add { width: 100%; text-align: left; font-size: 15.5px; color: var(--muted); }
+button.lec-add:hover { color: var(--text); }
+button.lec-add:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.lib-acts .btn.icon { width: 36px; padding: 0; justify-content: center; }
 .lec-row .xp-bar { flex: 0 1 150px; }
 .lec-links { margin-top: 30px; }
 .lec-links h2 { margin: 0 0 8px; font-size: 17px; }

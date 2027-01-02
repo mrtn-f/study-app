@@ -1,13 +1,15 @@
 /*
- * "To review": the chip in a document's bar, the window that links files to MyCalendar's uni tasks (openUniLink(ids),
+ * "Marked for review" and "Finished": the chip in a document's bar, the window that links files to MyCalendar's uni tasks (openUniLink(ids),
  * mounted once in App) and the exchange with MyCalendar (<UniSync />). Rules in lib/uniLinks.ts.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dataset, Item, UniTaskRef } from '../types';
 import { useStore } from '../store';
 import { api } from '../lib/api';
+import { todayKey } from '../lib/ids';
+import { fileDue, finishFile } from '../lib/projectPlan';
 import { NATIVE } from '../native/platform';
-import { linkLabel, linkTask, markForReview, markReviewed, othersOpen, pullUni, toReview, waitingLinks, undoReviewed, unlinkTask, type UniState } from '../lib/uniLinks';
+import { linkLabel, linkTask, markForReview, othersOpen, pullUni, waitingLinks, undoReviewed, unlinkTask, type UniState } from '../lib/uniLinks';
 import { Icon } from './Icon';
 import { toast } from './Toast';
 
@@ -23,32 +25,61 @@ type Update = (fn: (d: Dataset) => Dataset) => void;
 
 /** marks a document reviewed (and its uni tasks done) or for review; says what happens in MyCalendar */
 export function toggleReview(data: Dataset, update: Update, item: Item) {
-  if (!toReview(item)) return update((d) => markForReview(d, item.id));
+  if (!fileDue(data, item)) return update((d) => markForReview(d, item.id));
   const links = (item.uniTasks ?? []).filter((l) => !l.done && !l.gone);
-  update((d) => markReviewed(d, item.id));
+  update((d) => finishFile(d, item.id));
   if (!links.length) return;
   const waiting = links.map((l) => ({ l, files: othersOpen(data, l.id, item.id) })).find((x) => x.files.length);
   const text = waiting
-    ? `Reviewed. “${linkLabel(waiting.l)}” is checked off once ${waiting.files.length === 1 ? `“${waiting.files[0].title}”` : `${waiting.files.length} more files`} ${waiting.files.length === 1 ? 'is' : 'are'} reviewed too`
-    : `Reviewed. ${links.length === 1 ? `“${linkLabel(links[0])}”` : `${links.length} uni tasks`} ${NATIVE ? 'will be checked off in MyCalendar when your Mac syncs' : 'checked off in MyCalendar'}`;
-  toast(text, { label: 'Undo', run: () => update((d) => undoReviewed(d, item)) });
+    ? `Finished. “${linkLabel(waiting.l)}” is checked off once ${waiting.files.length === 1 ? `“${waiting.files[0].title}”` : `${waiting.files.length} more files`} ${waiting.files.length === 1 ? 'is' : 'are'} reviewed too`
+    : `Finished. ${links.length === 1 ? `“${linkLabel(links[0])}”` : `${links.length} uni tasks`} ${NATIVE ? 'will be checked off in MyCalendar when your Mac syncs' : 'checked off in MyCalendar'}`;
+  toast(text, { label: 'Undo', run: () => update((d) => unfinish(d, data, item.id)) });
 }
 
+/** fileDue, worked out again only when something it depends on has changed (typing in a note changes the dataset each time) */
+export function useFileDue(item: Item | undefined): boolean {
+  const { data } = useStore();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => !!item && fileDue(data, item), [item?.id, item?.reviewDue, item?.uniTasks, item?.readAt, data.projects, data.cards, data.reviews]);
+}
+/** "Mark for review" → "Marked for review" → "Finished". A document that its project has planned for today is marked by itself */
 export function ReviewChip({ item, small }: { item: Item; small?: boolean }) {
   const { data, update } = useStore();
-  const on = toReview(item);
+  const on = useFileDue(item);
+  const finished = !on && !!item.reviewedAt && todayKey(new Date(item.reviewedAt)) === todayKey();
+  // as it was before "Finished", to take that back
+  const before = useRef<Dataset | null>(null);
   const task = item.uniTasks?.find((l) => !l.done && !l.gone && !l.passive);
-  if (small && !on) return null;
+  if (small && !on && !finished) return null;
+  const click = () => {
+    if (finished) return update((d) => (before.current ? unfinish(d, before.current, item.id) : markForReview(d, item.id)));
+    if (on) before.current = data;
+    toggleReview(data, update, item);
+  };
   return (
     <button
-      className={`tb-chip ${on ? 'on' : ''}`}
-      title={on ? (task ? `Click when you have reviewed it: checks off “${linkLabel(task)}” in MyCalendar` : 'Click when you have reviewed it') : 'Shows in Up next on the start page'}
+      className={`tb-chip rv ${on ? 'on' : ''} ${finished ? 'fin' : ''}`}
+      title={finished ? 'Click to open it again' : on ? (task ? `Click when you are finished: checks off “${linkLabel(task)}” in MyCalendar` : 'Click when you are finished: it leaves the list of what is due') : 'It then stands under “Due” on Home'}
       onPointerDown={(e) => e.stopPropagation()}
-      onClick={() => toggleReview(data, update, item)}
+      onClick={click}
     >
-      <Icon name="check" size={14} /> {on ? 'To review' : 'Mark for review'}
+      {finished ? <Icon name="check" size={14} stroke={2.6} /> : <i className="rv-o" aria-hidden="true" />}
+      <span>{finished ? 'Finished' : on ? 'Marked for review' : 'Mark for review'}</span>
+      {on && <span className="rv-h" aria-hidden="true">Finish</span>}
     </button>
   );
+}
+/** the document and its lecture are as they were */
+function unfinish(d: Dataset, before: Dataset, id: string): Dataset {
+  const was = before.items.find((i) => i.id === id);
+  const out = was ? undoReviewed(d, was) : d;
+  const p = before.projects?.find((x) => x.sessions.some((s) => s.itemIds?.includes(id)));
+  const s = p?.sessions.find((x) => x.itemIds?.includes(id));
+  return {
+    ...out,
+    items: out.items.map((i) => (i.id === id || s?.itemIds?.includes(i.id) ? { ...i, readAt: before.items.find((y) => y.id === i.id)?.readAt } : i)),
+    projects: s ? out.projects?.map((x) => (x.id === p!.id ? { ...x, sessions: x.sessions.map((y) => (y.id === s.id ? { ...y, done: s.done } : y)) } : x)) : out.projects,
+  };
 }
 
 /** ticks MyCalendar's tasks for what was reviewed here and brings its uni tasks in: on start, every minute, when the

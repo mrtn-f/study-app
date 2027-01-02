@@ -5,6 +5,7 @@
  * `deckId` 'qz:<id>' runs a QuizSet instead (a quiz Claude made from documents): all its questions, shuffled;
  * 'mix:<id>,<id>' mixes questions of several (lib/quizPage.ts). Right / wrong is kept per question (`marks`): the strip at
  * the bottom shows it and leads back to an answered question. Answering never moves the card: the explanation comes out below.
+ * A QuizSet with `exam` runs as a timed practice exam instead (MockExam.tsx).
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Card, CardSource, QuizResult } from '../types';
@@ -15,6 +16,7 @@ import { attemptMarks, mixIds, mixQuestions, scoreOf } from '../lib/quizPage';
 import { newSrs } from '../lib/importers';
 import { plainText } from '../lib/markdown';
 import { CardView, type Outcome } from './CardView';
+import { MockExam } from './MockExam';
 import { AskAround, AskButton } from './AskClaude';
 import type { AskTarget } from '../lib/asks';
 import { Icon } from './Icon';
@@ -30,19 +32,22 @@ function toQuizCard(c: Card, pool: Card[]): Card {
   return { ...c, type: 'mc', back: undefined, options: [{ text: answer, correct: true }, ...picks.map((o) => ({ text: o.back!.trim(), correct: false }))] };
 }
 
-export function Quiz({
-  deckId,
-  onSource,
-  onWiki,
-  onClose,
-  embedded,
-}: {
+interface QuizProps {
   deckId: string;
   onSource?: (s: CardSource) => void;
   onWiki?: (t: string) => void;
   onClose?: () => void;
   embedded?: boolean;
-}) {
+}
+
+/** a practice exam runs as a whole (MockExam), everything else question by question */
+export function Quiz(props: QuizProps) {
+  const { data } = useStore();
+  const set = props.deckId.startsWith('qz:') ? data.quizSets.find((z) => z.id === props.deckId.slice(3)) : undefined;
+  return set?.exam && set.questions.length ? <MockExam key={set.id} set={set} {...props} /> : <StepQuiz {...props} />;
+}
+
+function StepQuiz({ deckId, onSource, onWiki, onClose, embedded }: QuizProps) {
   const { data, update } = useStore();
   const quizId = deckId.startsWith('qz:') ? deckId.slice(3) : undefined;
   const set = quizId ? data.quizSets.find((z) => z.id === quizId) : undefined;

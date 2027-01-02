@@ -13,7 +13,8 @@ export interface Slide {
   title: string;
   /** one line below the title */
   text?: ReactNode;
-  body: ReactNode;
+  /** `go` leads to another slide */
+  body: ReactNode | ((go: (id: string) => void) => ReactNode);
   /** false = Next has to wait for an answer */
   ready?: boolean;
   /** shows Skip; it runs first (to forget what was entered) */
@@ -22,7 +23,7 @@ export interface Slide {
   next?: string;
 }
 
-export function Slides({ label, slides, start, free, done, onDone, onClose }: { label: string; slides: Slide[]; start?: string; free?: boolean; done: string; onDone: () => void; onClose: () => void }) {
+export function Slides({ label, slides, start, free, wide, done, onDone, onClose }: { label: string; slides: Slide[]; start?: string; free?: boolean; wide?: boolean; done: string; onDone: () => void; onClose: () => void }) {
   const [at, setAt] = useState(start ?? slides[0].id);
   // an answer can take the next slide away: then the one that took its place
   const was = useRef(0);
@@ -45,7 +46,7 @@ export function Slides({ label, slides, start, free, done, onDone, onClose }: { 
   const ready = s.ready !== false;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('.confirm-back')) return;
+      if (e.key !== 'Escape' || document.querySelector('.confirm-back, .sw-back')) return;
       e.stopPropagation();
       onClose();
     };
@@ -60,7 +61,7 @@ export function Slides({ label, slides, start, free, done, onDone, onClose }: { 
   }, [s.id]);
   return createPortal(
     <div className="modal-back sl-back">
-      <form ref={box} className="modal sl" role="dialog" aria-modal="true" aria-label={label} onSubmit={(e) => (e.preventDefault(), ready && next())}>
+      <form ref={box} className={`modal sl ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={label} onSubmit={(e) => (e.preventDefault(), ready && next())}>
         <header className="sl-top">
           <div className="sl-dots" role="group" aria-label={`Step ${n + 1} of ${slides.length}`}>
             {slides.map((x, i) => (
@@ -74,7 +75,7 @@ export function Slides({ label, slides, start, free, done, onDone, onClose }: { 
         <div key={s.id} className={`sl-body ${back ? 'back' : ''}`} ref={body}>
           <h2>{s.title}</h2>
           {s.text && <p className="sl-text">{s.text}</p>}
-          {s.body}
+          {typeof s.body === 'function' ? s.body((id) => slides.some((x) => x.id === id) && go(slides.findIndex((x) => x.id === id))) : s.body}
         </div>
         <footer className="sl-foot">
           {n > 0 && (

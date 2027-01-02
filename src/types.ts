@@ -288,13 +288,15 @@ export interface Item {
   leftOff?: LeftOff;
   /** questions asked Claude about this document (or words selected in it) and saved with the bookmark — lib/asks.ts */
   asks?: AskNote[];
+  /** marked for review and finished (epoch ms) */
+  reviewedAt?: number;
   /** marked as read on the lecture page / exam plan (lib/lectures.ts), epoch ms */
   readAt?: number;
   /** written by Claude from other documents: a one-page summary, or practice problems with worked solutions */
   made?: { kind: MadeKind; from: string[]; at: number };
 }
 /** what Claude writes as a note: one page, practice problems, or a whole lecture explained (projects) */
-export type MadeKind = 'summary' | 'exercises' | 'review';
+export type MadeKind = 'summary' | 'exercises' | 'review' | 'paper' | 'critique' | 'facts' | 'grammar' | 'reading' | 'chapter' | 'gaps' | 'outline' | 'notes' | 'questions' | 'sheet' | 'glossary';
 
 /** an open uni task of MyCalendar */
 export interface UniTaskRef {
@@ -533,6 +535,8 @@ export interface QuizSet {
   /** Library folder it is filed under in the Quizzes page (the folder of its documents) */
   folderId: string | null;
   questions: QuizQuestion[];
+  /** a practice exam: answered against the clock, results at the end */
+  exam?: { minutes: number };
   createdAt: number;
   updatedAt: number;
   origin?: string;
@@ -560,7 +564,15 @@ export interface QuizResult {
   cardIds: string[];
   /** one letter per answered question in the order of `cardIds`: 1 right, 0 wrong, - unknown; missing in older attempts */
   marks?: string;
+  /** a practice exam: points reached and possible */
+  points?: { got: number; of: number };
+  /** a practice exam's answers and points per question, in the order of `cardIds` (kept for the latest attempt only);
+   *  `got` null = an open question not marked yet */
+  exam?: { answers: ExamAnswer[]; got: (number | null)[] };
 }
+
+/** mc: option indices · gap: the typed words · tf: the choice · open: the text · null: not answered */
+export type ExamAnswer = number[] | string[] | string | boolean | null;
 
 /** an exam and what it covers (lib/examPlan.ts, pages/Exam.tsx) */
 export interface Exam {
@@ -584,8 +596,13 @@ export interface Exam {
 
 /* ---------------------------------------------------------------- study projects (lib/projects.ts) */
 
-/** what is written for every lecture of a project */
-export type ProjectMake = 'review' | 'cards' | 'quiz' | 'exercises' | 'summary';
+/** what kind of project it is: words, dates, texts and the goal follow it (lib/projectTypes.ts); unset = a course */
+export type ProjectType = 'course' | 'research' | 'language' | 'book' | 'talk' | 'mix';
+
+/** what is written for every lecture, paper, unit … of a project */
+export type ProjectMake = 'review' | 'cards' | 'quiz' | 'exercises' | 'summary' | 'paper' | 'critique' | 'facts' | 'vocab' | 'grammar' | 'reading' | 'practice' | 'chapter';
+/** what is written about everything in it, when asked for (`sheet` and `glossary` can grow with each lecture) */
+export type ProjectWhole = 'compare' | 'map' | 'gaps' | 'outline' | 'notes' | 'questions' | 'sheet' | 'glossary' | 'mock';
 
 export interface ProjectTask {
   id: string;
@@ -596,60 +613,155 @@ export interface ProjectTask {
   done?: number;
 }
 
-/** one lecture or one exercise of a project: its day, and the documents once they are there */
+/** what has to be done before a lecture counts as worked through */
+export type ProjectNeed = 'read' | 'review' | 'cards' | 'quiz' | 'exercise';
+
+/** something that is due some days before (-) or after (+) every lecture, exercise … */
+export interface DueRule {
+  id: string;
+  on: ProjectSession['kind'];
+  what: ProjectNeed | 'task';
+  /** what = 'task': its words */
+  title?: string;
+  days: number;
+  /** the day it was made: earlier dates are left alone */
+  from?: string;
+}
+
+/** one lecture or one exercise of a project: its day, and the documents once they are there. In other kinds of projects
+ *  'lecture' is the paper, unit, chapter …, 'exercise' the user's own chapter or part; 'event' = an appointment without documents */
 export interface ProjectSession {
   id: string;
-  kind: 'lecture' | 'exercise';
+  kind: 'lecture' | 'exercise' | 'event';
   /** YYYY-MM-DD; unset = material without a day */
   date?: string;
   /** "10:15" */
   time?: string;
   /** its own name; unset = "Lecture 5" by its place in the row */
   title?: string;
+  /** the theme it is listed under (papers, sources) */
+  group?: string;
   /** the course in MyCalendar it comes from: day and time follow it */
   course?: string;
   itemIds?: string[];
   tasks?: ProjectTask[];
   /** exercise: the day it is handed in (unset = its own day) */
   due?: string;
+  /** exercise: what was reached, of how many points */
+  points?: { got: number; of: number };
   /** cancelled, or left out by the user */
   off?: boolean;
   /** ticked by hand, or in MyCalendar (epoch ms) */
   done?: number;
+  /** what this one needs to be done (unset = Project.needs) */
+  needs?: ProjectNeed[];
+  /** tasks that come from a rule (DueRule.id) and when they were ticked */
+  ruled?: Record<string, number>;
   /** what Claude was already asked to write, so nothing is written twice */
-  asked?: ProjectMake[];
+  asked?: (ProjectMake | ProjectWhole)[];
   /** the uni tasks in MyCalendar that belong to it (lib/uniLinks.ts) */
   uniTasks?: UniLink[];
+}
+
+/** the lines of the plan: reading and the like · exercises, own chapters · cards and quizzes */
+export type PlanTrack = 'units' | 'second' | 'cards';
+export interface CatchUpPlan {
+  until: string;
+  from: string;
+  /** in which order (unset = together, by their days) */
+  order?: 'seq' | 'rev' | 'together' | 'new';
+  /** own timeline: when each track is worked on; unset = simple mode */
+  bars?: { track: PlanTrack; from: string; to: string }[];
+  /** days on which tracks overlap: how much of the time each one gets (unset = the same) */
+  shares?: Record<string, Partial<Record<PlanTrack, number>>>;
+  /** minutes a day (own timeline; unset = whatever it takes) */
+  minutes?: number;
+}
+
+/** a comparison of papers: one row each, every cell with the page it is from */
+export interface ProjectCompare {
+  cols: { id: string; name: string }[];
+  rows: { itemId: string; cells: Record<string, { text: string; page?: number }> }[];
+  /** where they agree and where not (Markdown) */
+  agree?: string;
+  differ?: string;
+  at: number;
+}
+/** the topics of all documents and how they are related */
+export interface ProjectMap {
+  topics: { id: string; name: string; text: string; main?: boolean; items: { itemId: string; page?: number }[] }[];
+  links: { a: string; b: string; label?: string }[];
+  /** the documents it was made from */
+  from: string[];
+  at: number;
 }
 
 export interface Project {
   id: string;
   title: string;
   color: string;
+  type?: ProjectType;
+  /** a course at school: lessons, homework, tests */
+  school?: boolean;
   /** the Library folder its documents are in; exercise sheets go to a folder "Exercises" inside */
   folderId: string;
-  /** courses of MyCalendar's uni tab (id = the course's name) */
+  /** courses of MyCalendar's uni tab (id = the course's name), or other appointments there */
   courses?: { id: string; kind: ProjectSession['kind'] }[];
   sessions: ProjectSession[];
+  /** themes that papers are listed under, in order */
+  groups?: string[];
+  /** old exams: models for practice exams, not read as lectures */
+  oldExams?: string[];
   /** what is written for every lecture */
   make: ProjectMake[];
   /** written by itself as soon as a lecture has its documents */
   auto: boolean;
+  /** look-up sheet and glossary that grow with every lecture */
+  keep?: ('sheet' | 'glossary')[];
   /** how the lecture reviews are written ('' or unset = DEFAULT_REVIEW_PROMPT) */
   reviewPrompt?: string;
   /** how its flashcards and quizzes are made ('' or unset = lib/studyStyle.ts) */
   cardsPrompt?: string;
   quizPrompt?: string;
+  /** own prompts of all other texts (unset = PROMPTS in lib/projectTypes.ts) */
+  prompts?: Partial<Record<ProjectMake | ProjectWhole, string>>;
   /** what Claude should know about it (added to everything it writes) */
   about?: string;
   /** documents in its folder that were taken out of it by hand */
   skip?: string[];
+  /** what counts as done (unset = as the kind of project has it) */
+  needs?: ProjectNeed[];
+  rules?: DueRule[];
+  /** percent of the exercise points needed to be allowed into the exam */
+  admission?: number;
+  /** deadlines that are no exams (those are Dataset.exams) */
+  goals?: { id: string; title: string; date: string }[];
+  /** language: where it should lead ("HSK 3"), and new words a day */
+  level?: string;
+  words?: number;
+  /** chapters a week, counted from a day */
+  pace?: { n: number; from: string };
+  compare?: ProjectCompare;
+  map?: ProjectMap;
   /** everything done by this day, spread from `from` on */
-  catchUp?: { until: string; from: string };
+  catchUp?: CatchUpPlan;
   /** weekdays without studying, 0 = Sunday */
   restDays?: number[];
   /** set aside: no plan, never "behind", nothing written */
   paused?: boolean;
+  /** finished (epoch ms): paused for good, its cards come up with the others */
+  finished?: number;
+  /** the last week whose look back was closed (its Monday) */
+  lookedBack?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** a project's setup under a name of its own, to start others with */
+export interface OwnProjectType {
+  id: string;
+  name: string;
+  setup: Pick<Project, 'type' | 'school' | 'make' | 'auto' | 'keep' | 'reviewPrompt' | 'cardsPrompt' | 'quizPrompt' | 'prompts' | 'about' | 'needs' | 'rules' | 'admission' | 'level' | 'words' | 'restDays'>;
   createdAt: number;
   updatedAt: number;
 }
@@ -755,6 +867,7 @@ export interface Dataset {
   wishes?: ClaudeWish[];
   exams?: Exam[];
   projects?: Project[];
+  projectTypes?: OwnProjectType[];
   focus?: FocusLog[];
   libraryAsks?: LibraryAsk[];
   /** cloud sync shared by all devices: cross-device sync on / off (set on the Mac, lib/storageModes.ts) */
@@ -792,13 +905,20 @@ export interface ClaudeWish {
     /** how the quiz is made (a project's prompt); unset = the default */
     style?: string;
     context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; fileId?: string }[];
+    /** a practice exam of this many minutes, like these old ones */
+    exam?: { minutes: number; like?: string[] };
   };
+  /** a comparison or a topic map for a project (Project.compare, Project.map) */
+  across?: { make: 'compare' | 'map'; itemIds: string[]; prompt: string; cols?: { id: string; name: string }[] };
   /** written for a project's lecture (lib/projects.ts) */
-  project?: { id: string; sessionId: string; make: ProjectMake };
+  project?: { id: string; sessionId: string; make: ProjectMake | ProjectWhole };
   /** flashcards to write from documents, as a set of their own */
   cards?: { title: string; itemIds: string[]; extra: string; group: string; style?: string };
   /** a summary, exercises or a lecture review to write (Item.made) */
-  write?: { kind: MadeKind; itemIds: string[]; title: string; language: string; extra: string; count?: number; replace?: string };
+  write?: { kind: MadeKind; itemIds: string[]; title: string; language: string; extra: string; count?: number; replace?: string;
+    /** only what these documents add, put into `replace` (look-up sheet, glossary) */
+    grow?: boolean;
+  };
   /** a question about the whole library: `LibraryAsk.id` takes the answer */
   library?: { question: string; saveAs: string; history?: { q: string; a: string }[] };
 }

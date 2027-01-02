@@ -3,7 +3,7 @@
  * a small window with the format — Markdown, PDF or plain text — and its options: title on top, pictures, and for
  * several notes one file each (a .zip, folders = collections, pictures in images/) or all in one file.
  * A Library page (openExport.ts) also has the MyStudy file with its cards and quizzes; Markdown and text can be copied
- * instead of saved. The choices are remembered (`ui['notes.export']`). PDF goes through the print window ("Save as PDF").
+ * instead of saved. The choices are remembered (`ui['notes.export']`). PDF goes through the print window ("Save as PDF"), in the Mac app it is saved right away.
  * Open it with `openNoteExport(ids, page?)` — `page` = the open note's page, printed as it is (free pictures, drawing).
  */
 import { useEffect, useState } from 'react';
@@ -16,7 +16,7 @@ import { isNote, splitTitleLine } from '../../lib/notes';
 import { EXPORT_DEFAULTS, exportFiles, imageIdsOf, relinkImages, safeName, upTo, type ExportFormat, type ExportOptions } from '../../lib/noteBatch';
 import { Icon } from '../Icon';
 import { toast } from '../Toast';
-import { printNote } from './ShareMenu';
+import { printNote, shellPdf } from './ShareMenu';
 import { useBundle } from '../BundleExport';
 import { downloadBlob } from '../../lib/notebookExport';
 import { Glyph } from './glyphs';
@@ -69,6 +69,8 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
   const [busy, setBusy] = useState(false);
   const notes = ids.map((id) => data.items.find((i) => i.id === id && (isNote(i) || i.kind === 'note'))).filter((i): i is Item => !!i);
   const many = notes.length > 1;
+  /** the Mac app saves a PDF without the print window */
+  const direct = !!shellPdf();
   const pics = notes.some((n) => imageIdsOf(n.content ?? '').length);
   const cms = notes.reduce((k, n) => k + (n.comments?.length ?? 0), 0);
   const library = notes.length > 0 && notes.every((n) => !n.space);
@@ -137,7 +139,7 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
               <b>
                 {f.label} <small>{f.ext}</small>
               </b>
-              <span>{f.hint}</span>
+              <span>{f.id === 'pdf' && direct ? 'Looks like the page.' : f.hint}</span>
             </button>
           ))}
         </div>
@@ -173,7 +175,7 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
           )}
           {o.format === 'pdf' && (
             <>
-              {pick('Paper', 'You can still change it in the print window', o.paper ?? 'A4', [['A4', 'A4'], ['A5', 'A5'], ['Letter', 'Letter']], (v) => set({ paper: v }))}
+              {pick('Paper', direct ? 'How large the pages are' : 'You can still change it in the print window', o.paper ?? 'A4', [['A4', 'A4'], ['A5', 'A5'], ['Letter', 'Letter']], (v) => set({ paper: v }))}
               {pick('Direction', o.landscape ? 'Wide pages' : 'Tall pages', o.landscape ? 'l' : 'p', [['p', 'Portrait'], ['l', 'Landscape']], (v) => set({ landscape: v === 'l' }))}
               {pick('Text size', 'Everything on the page grows or shrinks with it', o.textSize ?? 'normal', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], (v) => set({ textSize: v }))}
             </>
@@ -207,7 +209,7 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
             </button>
           )}
           <button className="btn primary" autoFocus onClick={() => void run()} disabled={busy}>
-            <Icon name="download" size={14} /> {busy ? 'Exporting…' : fmt === 'pdf' ? 'Print / Save as PDF' : zip ? 'Export .zip' : 'Export'}
+            <Icon name="download" size={14} /> {busy ? 'Exporting…' : fmt === 'pdf' && !direct ? 'Print / Save as PDF' : zip ? 'Export .zip' : 'Export'}
           </button>
         </div>
       </div>
@@ -346,6 +348,10 @@ function printNotes(notes: Item[], title: boolean, page: HTMLElement | null, com
     if (!title) clone.querySelectorAll('input.ne-title').forEach((n) => n.remove());
     return printNote(clone, notes[0].title, false, css);
   }
+  printNote(printPage(notes, title, comments), notes.length === 1 ? notes[0].title : `Notes (${notes.length})`, false, css);
+}
+/** notes laid out for paper, each on its own page */
+export function printPage(notes: Item[], title = true, comments = false): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'nx-print';
   notes.forEach((n, k) => {
@@ -357,5 +363,5 @@ function printNotes(notes: Item[], title: boolean, page: HTMLElement | null, com
     if (comments && n.comments?.length) printComments(div, n);
     wrap.append(div);
   });
-  printNote(wrap, notes.length === 1 ? notes[0].title : `Notes (${notes.length})`, false, css);
+  return wrap;
 }

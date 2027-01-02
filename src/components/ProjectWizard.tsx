@@ -1,35 +1,46 @@
 /*
- * A new study project, one question per slide (components/Slides.tsx): name, folder, courses from MyCalendar, own dates
- * with tasks, documents, what Claude writes, the review prompt, notes for Claude, exam, catching up, and all of it once
- * more at the end. The same slides change a project later (openProjectWizard(id, step)). Pure part: lib/projects.ts.
+ * A new study project, one question per slide (components/Slides.tsx): name, kind, folder, dates, documents and where they
+ * belong, what Claude writes, when something counts as done, where it leads, the plan, and all of it once more at the end.
+ * The same slides change a project later (openProjectWizard(id, step)). The slides work on a draft project, shown through a
+ * copy of the dataset in which the chosen files already are documents. Pure parts: lib/projects.ts, lib/projectTypes.ts.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Project, ProjectMake } from '../types';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { Dataset, Item, Project, ProjectSession } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { api } from '../lib/api';
 import { folderFor, longDay } from '../lib/examPlan';
+import { renameEntry } from '../lib/explorer';
 import { HOME_STYLE } from '../lib/home';
-import { todayKey } from '../lib/ids';
+import { todayKey, uid } from '../lib/ids';
 import { DECK_COLORS } from '../lib/palette';
 import { pickFiles } from '../lib/pickFiles';
 import { PROJECT_EVENTS } from '../lib/projectBus';
 import { bringFiles } from '../lib/projectFiles';
-import {
-  askForAll, createProject, dayName, daysBetween, DEFAULT_REVIEW_PROMPT, editProject, examOf, kindFor, looseDocs, MAKES, ownSessions, placeAll, plusDays, projectOf, startSessions, thisTerm, unasked, weekdayName,
-  type CalendarCourse, type NewProject, type OwnDate,
-} from '../lib/projects';
-import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../lib/studyStyle';
-import { projectPlan } from '../lib/projectPlan';
+import { askForAll, buckets, createProject, docsOf, editProject, looseDocs, OLD_EXAMS, patchProject, placeAll, projectOf, unasked, unsorted, UNSORTED, type CalendarCourse, type NewProject } from '../lib/projects';
+import { guessType, makeName, promptOf, promptsFor, typeOf, TYPES } from '../lib/projectTypes';
+import { inLibrary } from '../lib/spaces';
+import { ArrangeFiles } from './ArrangeFiles';
+import { confirmDialog } from './Confirm';
+import { DoneRules } from './DoneRules';
 import { useCalendarExams } from './ExamDialog';
 import { useFolderRows } from './FolderPicker';
 import { Icon } from './Icon';
-import { hours } from './ProjectSteps';
+import { PlanEditor } from './PlanEditor';
+import { ProjectDates, type DatesState } from './ProjectDates';
+import { PromptList } from './PromptList';
 import { Pick, Slides, SwitchRow, type Slide } from './Slides';
 import { toast } from './Toast';
+import '../styles/projectSetup.css';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-export const WEEK: [number, string][] = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
+export interface Calendar {
+  connected: boolean;
+  courses: CalendarCourse[];
+  /** appointments that are no uni courses */
+  others?: CalendarCourse[];
+  semesterEnd?: string;
+}
 
 export function ProjectWizardHost() {
   const [open, setOpen] = useState<{ id: string; step: string; n: number } | null>(null);
@@ -42,12 +53,12 @@ export function ProjectWizardHost() {
   return open && <Wizard key={open.n} id={open.id} step={open.step} onClose={() => setOpen(null)} />;
 }
 
-/** the courses of MyCalendar's uni tab (nothing on the iPad and iPhone, or while the link is off) */
-export function useCourses(): { connected: boolean; courses: CalendarCourse[]; semesterEnd?: string } | null {
-  const [r, set] = useState<{ connected: boolean; courses: CalendarCourse[]; semesterEnd?: string } | null>(null);
+/** the appointments in MyCalendar (nothing on the iPad and iPhone, or while the link is off) */
+export function useCourses(): Calendar | null {
+  const [r, set] = useState<Calendar | null>(null);
   useEffect(() => {
     let alive = true;
-    api<{ connected: boolean; courses: CalendarCourse[]; semesterEnd?: string }>('/api/calendar/courses')
+    api<Calendar>('/api/calendar/courses')
       .then((x) => alive && set(x))
       .catch(() => alive && set({ connected: false, courses: [] }));
     return () => void (alive = false);
@@ -55,430 +66,499 @@ export function useCourses(): { connected: boolean; courses: CalendarCourse[]; s
   return r;
 }
 
-/** the state of the slides; what is left empty is not part of the project */
-interface Form extends Omit<NewProject, 'catchUp' | 'courses' | 'own'> {
-  courses: NonNullable<NewProject['courses']>;
-  own: OwnDate[];
-  catchUp: string;
-  examTitle: string;
-  examDate: string;
+/** the folder that is made with the project, until it exists */
+const NEW_FOLDER = '#new';
+interface Goal {
+  key: string;
+  id?: string;
+  title: string;
+  date: string;
+  eventId?: string;
+  /** an exam (Dataset.exams), not just a day (Project.goals) */
+  exam: boolean;
 }
-/** the texts whose prompt can be changed, in the order of their slides */
-const PROMPTS = [
-  { make: 'review', key: 'reviewPrompt', text: DEFAULT_REVIEW_PROMPT, id: 'prompt', title: 'How should the reviews be written?', hint: 'This is what Claude is told for every lecture review. Change it as you like.', label: 'Prompt for the reviews' },
-  { make: 'cards', key: 'cardsPrompt', text: DEFAULT_CARDS_PROMPT, id: 'cards-prompt', title: 'How should the flashcards be?', hint: 'This is what Claude is told for every set. Change it as you like.', label: 'Prompt for the flashcards' },
-  { make: 'quiz', key: 'quizPrompt', text: DEFAULT_QUIZ_PROMPT, id: 'quiz-prompt', title: 'How should the quizzes be?', hint: 'This is what Claude is told for every quiz. It also sees what the flashcards ask.', label: 'Prompt for the quizzes' },
-] as const;
-
-const fromProject = (p: Project, x?: { title: string; date: string; eventId?: string }): Form => ({
-  title: p.title, color: p.color, folderId: p.folderId, courses: p.courses ?? [], own: [], make: p.make, auto: p.auto, reviewPrompt: p.reviewPrompt ?? '', cardsPrompt: p.cardsPrompt ?? '', quizPrompt: p.quizPrompt ?? '', about: p.about ?? '',
-  catchUp: p.catchUp?.until ?? '', restDays: p.restDays ?? [], examTitle: x?.title ?? '', examDate: x?.date ?? '', exam: x,
-});
+interface Draft {
+  p: Project;
+  folder: { name: string; parentId: string | null };
+  files: { id: string; f: File }[];
+  /** new names for documents, chosen here */
+  names: Record<string, string>;
+  dates: DatesState;
+  goals: Goal[];
+  /** the files were arranged by hand: `p.sessions` holds the files too, not only the dates */
+  arranged: boolean;
+}
+const fake = (x: Draft['files'][number], folderId: string): Item => ({ id: x.id, kind: /\.(md|markdown|txt)$/i.test(x.f.name) ? 'note' : 'pdf', title: x.f.name, folderId, pages: 20, createdAt: 0, updatedAt: 0 } as Item);
 
 function Wizard({ id, step, onClose }: { id: string; step: string; onClose: () => void }) {
   const { data, update } = useStore();
   const nav = useNav();
   const old = projectOf(data, id);
-  const [f, setF] = useState<Form>(() =>
-    old ? fromProject(old, examOf(data, old)) : { title: '', color: DECK_COLORS[(data.projects?.length ?? 0) % DECK_COLORS.length], courses: [], own: [], make: ['review', 'cards', 'quiz'], auto: true, reviewPrompt: '', cardsPrompt: '', quizPrompt: '', about: '', catchUp: '', restDays: [], examTitle: '', examDate: '' },
-  );
-  const set = (p: Partial<Form>) => setF((v) => ({ ...v, ...p }));
-  const [files, setFiles] = useState<File[]>([]);
+  const today = todayKey();
+  const [s, setS] = useState<Draft>(() => {
+    const now = Date.now();
+    const p: Project = old ?? { id: uid('p'), title: '', color: DECK_COLORS[(data.projects?.length ?? 0) % DECK_COLORS.length], folderId: NEW_FOLDER, type: 'course', sessions: [], make: TYPES[0].on, auto: true, createdAt: now, updatedAt: now };
+    return {
+      p, folder: { name: '', parentId: null }, files: [], names: {}, dates: { added: [] }, arranged: !!old,
+      goals: [...(data.exams ?? []).filter((x) => x.projectId === p.id && x.date >= today).map((x) => ({ key: x.id, id: x.id, title: x.title, date: x.date, eventId: x.eventId, exam: true })), ...(p.goals ?? []).map((g) => ({ ...g, key: g.id, exam: false }))],
+    };
+  });
+  const [byHand, setByHand] = useState(!!old);
   const [writeNow, setWriteNow] = useState(true);
   const cal = useCourses();
-  const exams = useCalendarExams();
-  const folders = useFolderRows('library');
-  const today = todayKey();
-  const loose = useMemo(() => (f.folderId && !old ? looseDocs(data, f.folderId) : []), [data, f.folderId, old]);
-  const courses = useMemo(() => {
-    const words = f.title.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-    const fits = (c: CalendarCourse) => words.filter((w) => c.name.toLowerCase().includes(w)).length;
-    return [...(cal?.courses ?? [])].sort((a, b) => fits(b) - fits(a) || a.name.localeCompare(b.name));
-  }, [cal, f.title]);
-  const lectures = useMemo(() => startSessions({ courses: f.courses, calendar: cal?.courses, own: f.own }), [f.courses, f.own, cal]);
-  const count = lectures.length + (old?.sessions.filter((s) => !s.course || !f.courses.some((c) => c.id === s.course)).length ?? 0);
-  const docs = files.length + loose.length;
-  const slideDocs = files.filter((x) => kindFor(x.name) === 'lecture' && /\.(pdf|md|txt)$/i.test(x.name)).length + loose.filter((i) => i.kind !== 'notebook' && kindFor(i.title) === 'lecture').length;
+  const t = typeOf(s.p);
+  const title = s.p.title.trim();
 
-  const own = Object.fromEntries(PROMPTS.map(({ key, text }) => [key, f[key]?.trim() === text ? '' : f[key]]));
-  const result = (): NewProject => ({
-    title: f.title.trim(), color: f.color, folderId: f.folderId, courses: f.courses, calendar: cal?.courses, own: f.own, make: f.make, auto: f.auto,
-    ...own, about: f.about, restDays: f.restDays, catchUp: f.catchUp || undefined,
-    exam: f.examDate ? { title: f.examTitle.trim() || `${f.title.trim()} exam`, date: f.examDate, eventId: f.exam?.date === f.examDate ? f.exam.eventId : undefined } : undefined,
+  /* the dataset as it would be: with the new folder, the new files and the draft */
+  const world = (x: Draft, p: Project): Dataset => ({
+    ...data,
+    folders: p.folderId === NEW_FOLDER ? [...data.folders, { id: NEW_FOLDER, name: x.folder.name || p.title, parentId: null, color: p.color, createdAt: 0 }] : data.folders,
+    items: [...(Object.keys(x.names).length ? data.items.map((i) => (x.names[i.id] ? { ...i, title: x.names[i.id] } : i)) : data.items), ...x.files.map((f) => ({ ...fake(f, p.folderId), ...(x.names[f.id] ? { title: x.names[f.id] } : {}) }))],
+    projects: [...(data.projects ?? []).filter((y) => y.id !== p.id), p],
   });
+  /* until they are arranged by hand, the files follow the dates, the kind and the folder by themselves */
+  const view = useMemo(() => {
+    const d = world(s, s.p);
+    if (s.arranged) return d;
+    return placeAll(d, s.p.id, unsorted(d, s.p).map((i) => i.id), Date.now(), false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s, data]);
+  const p = projectOf(view, s.p.id)!;
+  const set = (patch: Partial<Project>) => setS((x) => ({ ...x, p: { ...x.p, ...patch } }));
+  /** anything that changes which files there are, or what they can belong to: arranged by hand = only the new ones find a place */
+  const again = (x: Draft): Draft => {
+    if (!x.arranged || old) return x;
+    const d = world(x, x.p);
+    return { ...x, p: projectOf(placeAll(d, x.p.id, unsorted(d, x.p).filter((i) => !x.p.skip?.includes(i.id)).map((i) => i.id), Date.now(), false), x.p.id)! };
+  };
+  /** back to the files following by themselves */
+  const loosen = (q: Project): Project => ({ ...q, sessions: q.sessions.filter((y) => y.date || y.course).map((y) => ({ ...y, itemIds: undefined, group: undefined })), groups: undefined, oldExams: undefined, skip: undefined });
+  const arrange = (fn: (d: Dataset) => Dataset) =>
+    setS((x) => {
+      const d0 = x.arranged ? world(x, x.p) : placeAll(world(x, x.p), x.p.id, unsorted(world(x, x.p), x.p).map((i) => i.id), Date.now(), false);
+      const d = fn(d0);
+      const names = { ...x.names };
+      for (const i of d.items) {
+        const was = d0.items.find((y) => y.id === i.id);
+        if (was && was.title !== i.title) names[i.id] = i.title;
+      }
+      return { ...x, names, p: projectOf(d, x.p.id)!, arranged: true };
+    });
+  const files = view.items.length - data.items.length;
+  const loose = useMemo(() => (old || s.p.folderId === NEW_FOLDER ? [] : looseDocs(data, s.p.folderId)), [data, old, s.p.folderId]);
+  const units = p.sessions.filter((x) => x.kind === 'lecture' && docsOf(view, x).some((i) => i.kind !== 'notebook'));
 
+  /* --------------------------------------------------------------------- saving */
+  const goals = s.goals.filter((g) => g.date);
+  const next = [...goals].filter((g) => g.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
   const save = () => {
-    const o = result();
+    const calendar = [...(cal?.courses ?? []), ...(cal?.others ?? [])];
+    const plan = s.p.catchUp;
+    const name = (g: Goal) => g.title.trim() || `${title} ${t.goal.name}`;
+    const o: NewProject = {
+      ...s.p, title, courses: s.p.courses, calendar, catchUp: plan?.until, plan: plan && { order: plan.order, bars: plan.bars, shares: plan.shares, minutes: plan.minutes },
+      exams: goals.filter((g) => g.exam).map((g) => ({ id: g.id, title: name(g), date: g.date, eventId: g.eventId })),
+      goals: goals.filter((g) => !g.exam).map((g) => ({ id: g.id ?? g.key, title: name(g), date: g.date })),
+      sessions: undefined, folderId: s.p.folderId === NEW_FOLDER ? undefined : s.p.folderId, folder: { name: s.folder.name.trim() || title, parentId: s.folder.parentId },
+    };
+    const rename = (d: Dataset) => Object.entries(s.names).reduce((x, [i, n]) => (x.items.some((y) => y.id === i) ? renameEntry(x, 'item', i, n) : x), d);
     onClose();
     if (old) {
-      update((d) => editProject(d, old.id, o));
-      const next = editProject(data, old.id, o);
-      const missing = unasked(next, projectOf(next, old.id)!);
-      if (missing && o.make.some((m) => !old.make.includes(m))) toast(`${plural(missing, 'text')} could be written for the lectures already there`, { label: 'Write them', run: () => update((d) => askForAll(d, old.id).data) });
+      const mine = new Set(s.dates.added.flatMap((a) => a.ids));
+      const added = s.p.sessions.filter((x) => mine.has(x.id));
+      const change = (d: Dataset) => {
+        const out = editProject(d, old.id, o);
+        return added.length ? patchProject(out, old.id, (q) => ({ sessions: [...q.sessions, ...added] })) : out;
+      };
+      const then = change(data);
+      update(change);
+      const missing = unasked(then, projectOf(then, old.id)!);
+      if (missing && s.p.make.some((m) => !old.make.includes(m))) toast(`${plural(missing, 'text')} could be written for the ${t.unit.many.toLowerCase()} already there`, { label: 'Write them', run: () => update((d) => askForAll(d, old.id).data) });
       return;
     }
+    // the files don't exist yet: their places stay free until they are there
+    const isNew = new Set(s.files.map((x) => x.id));
+    const real = (ids?: string[]) => ids?.filter((i) => !isNew.has(i));
+    const place = new Map<string, string>();
+    for (const x of p.sessions) for (const i of x.itemIds ?? []) if (isNew.has(i)) place.set(i, x.id);
+    for (const i of p.oldExams ?? []) if (isNew.has(i)) place.set(i, OLD_EXAMS);
+    const sessions: ProjectSession[] = p.sessions.map((x) => ({ ...x, itemIds: real(x.itemIds) }));
     const first = !data.projects?.length;
-    const made = createProject(data, o);
-    const p = projectOf(made.data, made.id)!;
+    let made: Project | undefined;
     update((d) => {
-      const r = createProject(d, { ...o, folderId: o.folderId }, Date.now(), made.id).data;
+      let out = createProject(rename(d), { ...o, sessions, groups: p.groups, oldExams: real(p.oldExams), skip: real(p.skip) }, Date.now(), p.id).data;
       // the first project brings the Home that shows it
-      const out = first ? { ...r, settings: { ...r.settings, ui: { ...r.settings.ui, [HOME_STYLE]: '' } } } : r;
-      return placeAll(out, made.id, loose.map((i) => i.id), Date.now(), writeNow);
+      if (first) out = { ...out, settings: { ...out.settings, ui: { ...out.settings.ui, [HOME_STYLE]: '' } } };
+      if (writeNow) out = askForAll(out, p.id).data;
+      made = projectOf(out, p.id);
+      return out;
     });
-    let now = p;
-    update((d) => ((now = projectOf(d, made.id)!), d));
-    nav.openStudy('project', made.id);
-    if (files.length) void bringFiles(update, now, files, undefined, writeNow).catch((e: Error) => toast(`Not every file could be added: ${e.message}`));
+    nav.openStudy('project', p.id);
+    if (!s.files.length || !made) return;
+    // a file carries its new name from the start
+    const list = s.files.map((x) => {
+      const n = s.names[x.id];
+      const ext = /\.[a-z0-9]{1,8}$/i.exec(x.f.name)?.[0] ?? '';
+      return { id: x.id, f: n ? new File([x.f], n.toLowerCase().endsWith(ext.toLowerCase()) ? n : n + ext, { type: x.f.type, lastModified: x.f.lastModified }) : x.f };
+    });
+    void bringFiles(update, made, list.map((x) => x.f), (f) => place.get(list.find((x) => x.f === f)!.id) ?? UNSORTED, writeNow)
+      .catch((e: Error) => toast(`Not every file could be added: ${e.message}`))
+      // a lecture that only existed for a file that couldn't be read goes again
+      .finally(() => update((d) => patchProject(d, p.id, (q) => ({ sessions: q.sessions.filter((x) => x.itemIds?.length || x.date || ![...place.values()].includes(x.id) || !x.id.startsWith('se_')) }))));
   };
 
   /* ------------------------------------------------------------------ the slides */
-  const toggle = (m: ProjectMake) => set({ make: MAKES.filter((x) => (x.id === m ? !f.make.includes(m) : f.make.includes(x.id))).map((x) => x.id) });
+  const custom = promptsFor(t).filter((m) => promptOf(s.p, m).own).length;
+  const places = buckets(view, p).filter((b) => b.docs.length);
+  const left = old ? 0 : unsorted(view, p).length;
   const slides: (Slide | false)[] = [
     {
       id: 'name',
       title: old ? 'Name and colour' : 'What is the project called?',
-      text: old ? undefined : 'Usually the name of the course.',
-      ready: !!f.title.trim(),
+      ready: !!title,
       body: (
         <div className="sl-field">
-          <input type="text" className="sl-big" data-first value={f.title} aria-label="Name" placeholder="Linear Algebra" onChange={(e) => set({ title: e.target.value })} />
+          <input type="text" className="sl-big" data-first value={s.p.title} aria-label="Name" placeholder={t.example} onChange={(e) => { const v = e.target.value; setS((x) => { const g = byHand ? undefined : (guessType(v) ?? 'course'); return { ...x, p: { ...x.p, title: v, ...(g && g !== x.p.type ? { type: g, make: TYPES.find((y) => y.id === g)!.on } : {}) } }; }); }} />
           <div className="sl-colors" role="radiogroup" aria-label="Colour">
             {DECK_COLORS.map((c, i) => (
-              <button key={c} type="button" role="radio" aria-checked={f.color === c} aria-label={`Colour ${i + 1}`} style={{ '--c': c } as React.CSSProperties} onClick={() => set({ color: c })} />
+              <button key={c} type="button" role="radio" aria-checked={s.p.color === c} aria-label={`Colour ${i + 1}`} style={{ '--c': c } as CSSProperties} onClick={() => set({ color: c })} />
             ))}
           </div>
         </div>
       ),
     },
-    !old &&
-      folders.length > 0 && {
-        id: 'folder',
-        title: 'Where do its documents live?',
-        text: 'A project uses a folder of your Library. What is in it already is taken over.',
-        body: (
-          <div className="sl-picks" role="radiogroup" aria-label="Folder">
-            <Pick on={!f.folderId} icon="folderPlus" title="A new folder" text={`“${f.title.trim()}” in the Library`} onClick={() => set({ folderId: undefined })} />
-            {[...folders].sort((a, b) => +(b.f.id === folderFor(data, f.title)) - +(a.f.id === folderFor(data, f.title))).filter(({ f: x }) => !data.projects?.some((p) => p.folderId === x.id)).map(({ f: x, path }) => {
-              const n = looseDocs(data, x.id).length;
-              return <Pick key={x.id} on={f.folderId === x.id} icon="folder" title={path} text={n ? plural(n, 'document') : 'Empty'} onClick={() => set({ folderId: x.id })} />;
-            })}
-          </div>
-        ),
-      },
-    courses.length > 0 && {
-      id: 'courses',
-      title: 'Which appointments belong to it?',
-      text: 'From your uni timetable in MyCalendar. Every date becomes a lecture or an exercise, and moves when it moves there.',
-      skip: () => set({ courses: old?.courses ?? [] }),
-      body: (
-        <div className="sl-list">
-          {courses.map((c) => {
-            const mine = f.courses.find((x) => x.id === c.name);
-            const dates = thisTerm(c.dates);
-            const next = dates.find((x) => x.date >= today);
-            return (
-              <div key={c.name} className="sl-line">
-                <button type="button" className="sl-hit" role="checkbox" aria-checked={!!mine} onClick={() => set({ courses: mine ? f.courses.filter((x) => x !== mine) : [...f.courses, { id: c.name, kind: c.kind }] })}>
-                  <span className="sl-check" role="presentation" aria-checked={!!mine}>{mine && <Icon name="check" size={14} stroke={3} />}</span>
-                  <span>
-                    <b>{c.name}</b>
-                    <span>{plural(dates.length, 'date')}{next ? `, next ${weekdayName(next.date)}` : ''}</span>
-                  </span>
-                </button>
-                {mine && (
-                  <select aria-label={`${c.name} is`} value={mine.kind} onChange={(e) => set({ courses: f.courses.map((x) => (x === mine ? { ...x, kind: e.target.value as typeof x.kind } : x)) })}>
-                    <option value="lecture">Lectures</option>
-                    <option value="exercise">Exercises</option>
-                  </select>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      ),
+    {
+      id: 'type',
+      title: old ? 'Another kind of project?' : 'What kind of project is it?',
+      text: old ? 'Nothing gets lost when you change it. Texts, files and progress stay.' : 'It decides what everything is called, what Claude can write and what counts as done. You can change it later.',
+      body: <TypePick p={s.p} guess={!byHand && !old ? guessType(title) : undefined} onPick={(patch) => { setByHand(true); setS((x) => { const q = { ...x.p, ...patch }; return typeOf(q).single !== typeOf(x.p).single && !old ? { ...x, arranged: false, p: loosen(q) } : { ...x, p: q }; }); }} />,
+    },
+    !old && {
+      id: 'folder',
+      title: 'Where do its files live?',
+      text: 'In a folder of your Library. Files that are in it already come along and stay where they are.',
+      body: <FolderPick title={title} folderId={s.p.folderId} folder={s.folder} onChange={(folderId, folder) => setS((x) => (folderId === x.p.folderId ? { ...x, folder } : { ...x, folder, arranged: false, p: { ...loosen(x.p), folderId } }))} />,
     },
     {
-      id: 'own',
-      title: courses.length ? 'Any other dates?' : 'When are its lectures?',
-      text: 'Once or every week. Tasks you attach come with each of them.',
-      skip: () => set({ own: [] }),
-      body: <OwnDates own={f.own} end={cal?.semesterEnd} onChange={(own) => set({ own })} />,
+      id: 'dates',
+      title: old ? 'More dates' : t.datesTitle,
+      text: old ? 'They are added to the ones it has. Single dates are changed on the project’s page.' : 'You can also do without dates, or add them later.',
+      skip: old ? undefined : () => setS((x) => again({ ...x, dates: { added: [] }, p: { ...x.p, courses: undefined, pace: undefined, sessions: x.p.sessions.filter((y) => y.itemIds?.length).map((y) => ({ ...y, date: undefined, time: undefined, course: undefined, tasks: undefined })) } })),
+      body: <ProjectDates p={s.p} sessions={s.p.sessions} state={s.dates} onState={(dates) => setS((x) => ({ ...x, dates }))} calendar={cal} end={cal?.semesterEnd} onChange={(patch) => setS((x) => again({ ...x, p: { ...x.p, ...patch } }))} />,
     },
     !old && {
       id: 'files',
-      title: 'Add what you already have',
-      text: count ? 'Slides, notes and exercise sheets. Their names decide which lecture they belong to.' : 'Slides, notes and exercise sheets. Each becomes a lecture or an exercise by its name.',
-      skip: () => setFiles([]),
-      body: <DropFiles files={files} onChange={setFiles} note={loose.length ? `${plural(loose.length, 'document')} from the folder “${data.folders.find((x) => x.id === f.folderId)?.name}” ${loose.length === 1 ? 'comes' : 'come'} along.` : ''} />,
-    },
-    {
-      id: 'make',
-      title: 'What should Claude write for each lecture?',
-      text: 'It starts by itself as soon as a lecture has its slides.',
-      skip: () => set({ make: old?.make ?? [] }),
-      body: (
-        <div className="sl-picks">
-          {MAKES.map((m) => (
-            <Pick key={m.id} multi on={f.make.includes(m.id)} title={m.name} text={m.desc} onClick={() => toggle(m.id)} />
-          ))}
-          {old && <SwitchRow on={f.auto} title="By itself when slides are added" onChange={(auto) => set({ auto })} />}
-        </div>
-      ),
-    },
-    // one slide for each text with a prompt of its own
-    ...PROMPTS.map(({ make, key, text, id: slide, title, hint, label }) =>
-      f.make.includes(make) && {
-        id: slide,
-        title,
-        text: hint,
-        skip: () => set({ [key]: old?.[key] ?? '' }),
-        body: (
-          <div className="sl-field">
-            <textarea aria-label={label} value={f[key] || text} onChange={(e) => set({ [key]: e.target.value || ' ' })} />
-            {!!f[key]?.trim() && f[key] !== text && (
-              <button type="button" className="btn sl-add" onClick={() => set({ [key]: '' })}>
-                Back to the default
-              </button>
-            )}
-          </div>
-        ),
-      },
-    ),
-    f.make.length > 0 && {
-      id: 'about',
-      title: 'Anything Claude should know?',
-      text: 'It reads this with every text it writes for the project.',
-      skip: () => set({ about: old?.about ?? '' }),
-      body: (
-        <div className="sl-field">
-          <textarea data-first aria-label="About the course" style={{ minHeight: 150 }} value={f.about} placeholder="The exam is written and has no multiple choice. Proofs matter more than calculating. Write in English." onChange={(e) => set({ about: e.target.value })} />
-        </div>
-      ),
-    },
-    {
-      id: 'exam',
-      title: 'When is the exam?',
-      text: 'It gets an exam plan with a portion for every day until then.',
-      skip: () => (old ? undefined : set({ examDate: '', examTitle: '', exam: undefined })),
+      title: files || loose.length ? 'Is everything in the right place?' : 'Add what you already have',
+      text: files || loose.length ? `Drag a file to where it belongs, or click it. ${s.p.folderId === NEW_FOLDER ? '' : 'Nothing is moved in your Library.'}` : `Their names decide where they belong. You see it here and can change it.`,
       body: (
         <>
-          {exams.length > 0 && (
-            <div className="sl-picks" role="radiogroup" aria-label="From MyCalendar">
-              {exams.filter((e) => e.id === f.exam?.eventId || !data.exams?.some((x) => x.eventId === e.id)).slice(0, 4).map((e) => (
-                <Pick key={e.id} on={f.exam?.eventId === e.id && f.examDate === e.date} icon="calendar" title={e.title} text={longDay(e.date)} onClick={() => set({ exam: { title: e.title, date: e.date, eventId: e.id }, examTitle: e.title, examDate: e.date })} />
-              ))}
-            </div>
-          )}
-          <p className="sl-k">{exams.length ? 'Or type it in' : 'Day and name'}</p>
-          <div className="sl-row">
-            <label>
-              <input type="date" aria-label="Day" min={today} value={f.examDate} onChange={(e) => set({ examDate: e.target.value })} />
-            </label>
-            <label style={{ flex: 2 }}>
-              <input type="text" aria-label="Name" value={f.examTitle} placeholder={`${f.title.trim() || 'Course'} exam`} onChange={(e) => set({ examTitle: e.target.value })} />
-            </label>
-          </div>
+          <div style={{ height: 22 }} />
+          <DropZone title="Drop files here" text="or click to choose them" small={files + loose.length > 0} onFiles={(more) => setS((x) => again({ ...x, files: [...x.files, ...more.filter((f) => !x.files.some((y) => y.f.name === f.name && y.f.size === f.size)).map((f) => ({ id: uid('nf'), f }))] }))} />
+          {loose.length > 0 && <p className="sl-hint">{plural(loose.length, 'file')} from “{data.folders.find((x) => x.id === s.p.folderId)?.name}” and its subfolders {loose.length === 1 ? 'is' : 'are'} here already.</p>}
+          {files + loose.length > 0 && <ArrangeFiles d={view} id={p.id} apply={arrange} onRemove={(i) => setS((x) => (x.files.some((y) => y.id === i) ? { ...x, files: x.files.filter((y) => y.id !== i), p: { ...x.p, oldExams: x.p.oldExams?.filter((y) => y !== i), sessions: x.p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')) } } : { ...x, arranged: true, p: { ...projectOf(view, p.id)!, sessions: p.sessions.map((y) => ({ ...y, itemIds: y.itemIds?.filter((z) => z !== i) })).filter((y) => y.itemIds?.length || y.date || !y.id.startsWith('se_')), skip: [...(p.skip ?? []), i] } }))} />}
         </>
       ),
     },
     {
-      id: 'catch',
-      title: 'Do you have to catch up?',
-      text: 'Pick the day everything should be done by. All of the material is then spread over the days until it.',
-      skip: () => (old ? undefined : set({ catchUp: '' })),
-      body: <CatchUp until={f.catchUp} rest={f.restDays ?? []} exam={f.examDate} onChange={(until, restDays) => set({ catchUp: until, restDays })} />,
+      id: 'make',
+      title: 'What should Claude write?',
+      text: `It starts by itself when a ${t.unit.one.toLowerCase()} gets its files. “Custom” opens the prompt, so you can read and change it.`,
+      body: (
+        <>
+          <PromptList p={s.p} onChange={set} />
+          {old && (
+            <div className="sl-list" style={{ marginTop: 22 }}>
+              <SwitchRow on={s.p.auto} title="By itself when files are added" text="Off: you ask for each text on the project’s page" onChange={(auto) => set({ auto })} />
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      id: 'done',
+      title: `When is a ${t.unit.one.toLowerCase()} ${t.done}?`,
+      text: 'Everything you tick has to be done. Progress, today’s plan and “behind” follow from it.',
+      body: <DoneRules p={s.p} onChange={set} />,
+    },
+    {
+      id: 'goal',
+      title: t.goal.title,
+      text: t.goal.text,
+      skip: () => (old ? undefined : setS((x) => ({ ...x, goals: [], p: { ...x.p, level: undefined, words: undefined } }))),
+      body: <Goals p={s.p} goals={s.goals} onGoals={(g) => setS((x) => ({ ...x, goals: g }))} onChange={set} />,
+    },
+    {
+      id: 'plan',
+      title: t.planTitle,
+      text: 'You can turn this on at any time.',
+      skip: () => (old ? undefined : set({ catchUp: undefined })),
+      body: <PlanEditor d={view} p={p} goal={next?.date} onChange={set} />,
     },
     {
       id: 'end',
-      title: old ? 'Save the changes?' : `${f.title.trim()} is ready`,
-      body: (
+      title: old ? 'Save the changes?' : `${title} is ready`,
+      body: (go) => (
         <div className="sl-list sl-sum">
           {(
             [
-              ['name', 'Name', f.title],
-              ['courses', 'Lectures', [count ? plural(count, 'date') : 'No dates', f.courses.map((c) => c.id).join(', ')].filter(Boolean).join(', ')],
-              !old && ['files', 'Documents', docs ? plural(docs, 'document') : 'None yet'],
-              ['make', 'Claude writes', f.make.length ? MAKES.filter((m) => f.make.includes(m.id)).map((m) => m.name).join(', ') : 'Nothing'],
-              ['exam', 'Exam', f.examDate ? longDay(f.examDate) : 'None'],
-              ['catch', 'Catch up', f.catchUp ? `Everything done by ${longDay(f.catchUp)}` : 'Off'],
+              ['name', 'Name', s.p.title],
+              ['type', 'Kind', t.name],
+              !old && ['folder', 'Folder', s.p.folderId === NEW_FOLDER ? `${s.folder.name.trim() || title}, new` : (data.folders.find((x) => x.id === s.p.folderId)?.name ?? '')],
+              !old && ['dates', 'Dates', p.sessions.some((x) => x.date) ? plural(p.sessions.filter((x) => x.date).length, 'date') : s.p.pace ? `${plural(s.p.pace.n, t.unit.one.toLowerCase())} a week` : 'None'],
+              !old && ['files', 'Files', files + loose.length ? `${files + loose.length - left} in ${plural(places.length, 'section')}${left ? `, ${left} not sorted` : ''}` : 'None yet'],
+              ['make', 'Claude writes', s.p.make.length ? `${s.p.make.map((m) => makeName(t, m)).join(', ')}${custom ? `. ${plural(custom, 'own prompt')}` : ''}` : 'Nothing'],
+              ['goal', t.goal.name[0].toUpperCase() + t.goal.name.slice(1), goals.length ? goals.map((g) => longDay(g.date)).join(', ') : s.p.level || 'None'],
+              ['plan', 'Plan', s.p.catchUp ? `Done by ${longDay(s.p.catchUp.until)}${s.p.catchUp.bars ? ', your own timeline' : ''}` : 'Off'],
             ] as (false | [string, string, string])[]
           ).map((x) => x && (
             <div key={x[0]} className="sl-line">
               <b>{x[1]}</b>
               <span>{x[2]}</span>
+              <button type="button" className="btn ghost small" aria-label={`Change: ${x[1]}`} onClick={() => go(x[0])}>
+                Change
+              </button>
             </div>
           ))}
-          {!old && slideDocs > 0 && f.make.length > 0 && (
-            <SwitchRow on={writeNow} title={`Write for the ${plural(slideDocs, 'lecture')} already here`} text={`About ${plural(slideDocs * f.make.length, 'text')}, one after the other. This uses your Claude plan`} onChange={setWriteNow} />
+          {!old && units.length > 0 && s.p.make.length > 0 && (
+            <SwitchRow on={writeNow} title={`Write for the ${units.length === 1 ? t.unit.one.toLowerCase() : `${units.length} ${t.unit.many.toLowerCase()}`} already here`} text={`About ${plural(units.length * s.p.make.length, 'text')}, one after the other. This uses your Claude plan`} onChange={setWriteNow} />
           )}
         </div>
       ),
     },
   ];
-  const shown = slides.filter((s): s is Slide => !!s);
-  // the calendar answers after the first slide is there: wait when one of its slides was asked for
-  if (step && !shown.some((s) => s.id === step) && !cal) return null;
-  return <Slides label={old ? `Edit ${old.title}` : 'New project'} slides={shown} start={shown.some((s) => s.id === step) ? step : undefined} free={!!old} done={old ? 'Save' : 'Create project'} onDone={save} onClose={onClose} />;
+  const shown = slides.filter((x): x is Slide => !!x);
+  return <Slides wide label={old ? `Edit ${old.title}` : 'New project'} slides={shown} start={shown.some((x) => x.id === step) ? step : undefined} free={!!old} done={old ? 'Save' : 'Create project'} onDone={save} onClose={onClose} />;
 }
 
-/** a day until which everything is done, the days off, and what that means a day (`plan` = an existing project) */
-export function CatchUp({ until, rest, exam, plan, onChange }: { until: string; rest: number[]; exam?: string; plan?: Project; onChange: (until: string, rest: number[]) => void }) {
-  const { data } = useStore();
-  const today = todayKey();
-  const quick = [
-    ...(exam && exam > plusDays(today, 8) ? [[plusDays(exam, -7), 'A week before the exam']] : []),
-    [plusDays(today, 14), 'In two weeks'],
-    [plusDays(today, 28), 'In four weeks'],
-  ];
-  const p = plan && until ? projectPlan(data, { ...plan, catchUp: { until, from: today }, restDays: rest }) : undefined;
-  const days = p?.days.filter((d) => !d.rest).length ?? 0;
+/* ---------------------------------------------------------------------- the kind */
+function TypePick({ p, guess, onPick }: { p: Project; guess?: string; onPick: (patch: Partial<Project>) => void }) {
+  const { data, update } = useStore();
+  const t = typeOf(p);
+  const own = data.projectTypes ?? [];
   return (
     <>
-      <div className="sl-field">
-        <div className="sl-week" style={{ marginBottom: 14 }}>
-          {quick.map(([day, name]) => (
-            <button key={name} type="button" aria-pressed={until === day} className={until === day ? 'on' : ''} style={{ padding: '0 16px' }} onClick={() => onChange(until === day ? '' : day, rest)}>
-              {name}
-            </button>
-          ))}
-        </div>
-        <input type="date" aria-label="Done by" min={plusDays(today, 1)} value={until} onChange={(e) => onChange(e.target.value, rest)} />
-        {until && <span style={{ display: 'inline', marginLeft: 14, fontWeight: 400 }}>{plural(daysBetween(today, until), 'day')} from now</span>}
+      <div className="ty-grid" role="radiogroup" aria-label="Kind">
+        {TYPES.map((x) => (
+          <button key={x.id} type="button" role="radio" aria-checked={t.id === x.id} className={`ty ${t.id === x.id ? 'on' : ''}`} onClick={() => t.id !== x.id && onPick({ type: x.id, make: x.on, school: undefined, needs: undefined })}>
+            <Icon name={x.icon} size={26} />
+            {guess === x.id && <em>Fits the name</em>}
+            <b>{x.name}</b>
+            <span>{x.desc}</span>
+          </button>
+        ))}
       </div>
-      {until && (
+      {own.length > 0 && (
         <>
-          <p className="sl-k">Days off</p>
-          <div className="sl-week">
-            {WEEK.map(([n, label]) => (
-              <button key={n} type="button" aria-pressed={rest.includes(n)} className={rest.includes(n) ? 'on' : ''} disabled={!rest.includes(n) && rest.length >= 6} onClick={() => onChange(until, rest.includes(n) ? rest.filter((x) => x !== n) : [...rest, n])}>
-                {label}
-              </button>
+          <p className="sl-k">Your own kinds</p>
+          <div className="sl-list">
+            {own.map((o) => (
+              <div key={o.id} className="sl-line">
+                <span className="sl-grow">
+                  <b>{o.name}</b>
+                  <span>{typeOf(o.setup).name}, writes {o.setup.make.map((m) => makeName(typeOf(o.setup), m).toLowerCase()).join(', ') || 'nothing'}</span>
+                </span>
+                <button type="button" className="btn" onClick={() => (onPick(o.setup), toast(`Set up like “${o.name}”`))}>
+                  Use
+                </button>
+                <button type="button" className="icon-btn" aria-label={`Delete ${o.name}`} onClick={() => void confirmDialog({ title: `Delete the kind “${o.name}”?`, body: 'Projects made with it stay as they are.', ok: 'Delete', danger: true }).then((ok) => ok && update((d) => ({ ...d, projectTypes: d.projectTypes?.filter((x) => x.id !== o.id) })))}>
+                  <Icon name="trash" size={15} />
+                </button>
+              </div>
             ))}
           </div>
         </>
       )}
-      {p && <p className="sl-hint">{p.open ? `${plural(p.open, 'step')} are open, about ${hours(Math.round(p.minutes / Math.max(1, days)))} a day.` : 'Nothing is open right now.'}</p>}
+      <dl className="ty-what">
+        {t.id === 'course' && (
+          <div>
+            <dt>Where</dt>
+            <dd>
+              <div className="seg-pick" role="radiogroup" aria-label="Uni or school">
+                {([[undefined, 'Uni'], [true, 'School']] as const).map(([v, name]) => (
+                  <button key={name} type="button" role="radio" aria-checked={p.school === v} className={p.school === v ? 'on' : ''} onClick={() => onPick({ school: v })}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </dd>
+          </div>
+        )}
+        {([['Made of', t.parts], ['Dates', t.when], ['Leads to', t.goalText], ['Claude can write', [...t.make, ...t.whole].slice(0, 9).map((m) => makeName(t, m)).join(', ')]] as const).map(([a, b]) => (
+          <div key={a}>
+            <dt>{a}</dt>
+            <dd>{b}</dd>
+          </div>
+        ))}
+      </dl>
     </>
   );
 }
 
-/** dates typed in: the list and the form for one more */
-function OwnDates({ own, end, onChange }: { own: OwnDate[]; end?: string; onChange: (own: OwnDate[]) => void }) {
-  const last = end && end > todayKey() ? end : plusDays(todayKey(), 98);
-  const [form, setForm] = useState<(OwnDate & { text: string }) | null>(null);
-  const fresh = () => setForm({ kind: own.some((o) => o.kind === 'lecture') ? 'exercise' : 'lecture', date: todayKey(), until: last, text: '' });
-  const say = (o: OwnDate) => {
-    const n = ownSessions(o).length;
-    return `${o.until ? `${plural(n, 'week')}, from ${weekdayName(o.date)} to ${dayName(o.until)}` : longDay(o.date)}${o.time ? `, ${o.time}` : ''}${o.tasks?.length ? `. With ${o.tasks.join(', ')}` : ''}`;
-  };
+/* -------------------------------------------------------------------- the folder */
+function FolderPick({ title, folderId, folder, onChange }: { title: string; folderId: string; folder: { name: string; parentId: string | null }; onChange: (folderId: string, folder: { name: string; parentId: string | null }) => void }) {
+  const { data } = useStore();
+  const rows = useFolderRows('library');
+  const fits = folderFor(data, title);
+  const [open, setOpen] = useState<Set<string>>(() => {
+    // the way to a folder that is chosen or fits is open
+    const out = new Set<string>();
+    for (let f = data.folders.find((x) => x.id === (folderId === NEW_FOLDER ? fits : folderId)); f; f = data.folders.find((x) => x.id === f!.parentId)) out.add(f.id);
+    return out;
+  });
+  const counts = useMemo(() => {
+    const own = new Map<string, number>();
+    for (const i of data.items) if (i.folderId && inLibrary(i) && ['pdf', 'note', 'notebook'].includes(i.kind) && !i.made) own.set(i.folderId, (own.get(i.folderId) ?? 0) + 1);
+    const sum = new Map<string, number>();
+    const walk = (id: string): number => {
+      const n = (own.get(id) ?? 0) + data.folders.filter((f) => f.parentId === id).reduce((a, f) => a + walk(f.id), 0);
+      sum.set(id, n);
+      return n;
+    };
+    for (const { f } of rows) if (!sum.has(f.id)) walk(f.id);
+    return sum;
+  }, [data.items, data.folders, rows]);
+  const used = new Map((data.projects ?? []).map((p) => [p.folderId, p.title]));
+  const fresh = folderId === NEW_FOLDER;
+  // inside the chosen folder: these come along
+  const inside = new Set<string>();
+  if (!fresh) for (const { f } of rows) if (f.parentId && (f.parentId === folderId || inside.has(f.parentId))) inside.add(f.id);
+  const shown = rows.filter(({ f }) => {
+    for (let x = data.folders.find((y) => y.id === f.parentId); x; x = data.folders.find((y) => y.id === x!.parentId)) if (!open.has(x.id)) return false;
+    return true;
+  });
+  const start = rows.find(({ f }) => f.id === fits && !used.has(f.id)) ?? rows.find(({ f }) => !used.has(f.id));
   return (
     <>
-      {own.length > 0 && (
-        <div className="sl-list">
-          {own.map((o, i) => (
-            <div key={i} className="sl-line">
-              <Icon name={o.until ? 'loop' : 'calendar'} size={18} />
-              <span className="sl-grow">
-                <b>{o.kind === 'lecture' ? 'Lecture' : 'Exercise'}{o.until ? ` every ${new Date(`${o.date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}` : ''}</b>
-                <span>{say(o)}</span>
-              </span>
-              <button type="button" className="icon-btn" aria-label="Remove" onClick={() => onChange(own.filter((_, k) => k !== i))}>
-                <Icon name="x" size={16} />
-              </button>
-            </div>
+      {rows.length > 0 && (
+        <div className="seg-pick pd-from" role="radiogroup" aria-label="Folder">
+          <button type="button" role="radio" aria-checked={fresh} className={fresh ? 'on' : ''} onClick={() => onChange(NEW_FOLDER, folder)}>
+            A new folder
+          </button>
+          <button type="button" role="radio" aria-checked={!fresh} className={fresh ? '' : 'on'} disabled={!start} onClick={() => fresh && start && (onChange(start.f.id, folder), setOpen(new Set([...open, start.f.id])))}>
+            One that exists
+          </button>
+        </div>
+      )}
+      {fresh ? (
+        <div className="sl-row" style={{ marginTop: 22 }}>
+          <label className="sl-field" style={{ flex: 2 }}>
+            <span>Name</span>
+            <input type="text" value={folder.name} placeholder={title} onChange={(e) => onChange(NEW_FOLDER, { ...folder, name: e.target.value })} />
+          </label>
+          <label className="sl-field" style={{ flex: 2 }}>
+            <span>In</span>
+            <select value={folder.parentId ?? ''} onChange={(e) => onChange(NEW_FOLDER, { ...folder, parentId: e.target.value || null })}>
+              <option value="">Library</option>
+              {rows.map(({ f, path }) => <option key={f.id} value={f.id}>{path}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : (
+        <>
+          <div className="fo-tree" role="tree" aria-label="Library">
+            {shown.map(({ f, depth }) => {
+              const kids = rows.some((r) => r.f.parentId === f.id);
+              const n = counts.get(f.id) ?? 0;
+              const on = f.id === folderId;
+              const other = used.get(f.id);
+              return (
+                <div key={f.id} role="treeitem" aria-selected={on} aria-expanded={kids ? open.has(f.id) : undefined} aria-level={depth + 1} className={`fo-row ${on ? 'on' : inside.has(f.id) ? 'in' : ''}`} style={{ paddingLeft: 6 + depth * 22 }}>
+                  {kids ? (
+                    <button type="button" className="fo-tw" aria-label={open.has(f.id) ? `Close ${f.name}` : `Open ${f.name}`} onClick={() => setOpen((o) => { const x = new Set(o); if (!x.delete(f.id)) x.add(f.id); return x; })}>
+                      <Icon name={open.has(f.id) ? 'chevronDown' : 'chevronRight'} size={14} />
+                    </button>
+                  ) : (
+                    <span className="fo-tw" />
+                  )}
+                  <button type="button" className="fo-name" disabled={!!other} title={other ? `Belongs to the project ${other}` : undefined} onClick={() => (onChange(f.id, folder), setOpen((o) => new Set([...o, f.id])))}>
+                    <Icon name="folder" size={17} />
+                    <span>{f.name}</span>
+                    <em>{other ? `Project ${other}` : inside.has(f.id) ? `comes along${n ? `, ${n}` : ''}` : n ? plural(n, 'file') : 'Empty'}</em>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <p className="sl-hint">Subfolders come along, and files added to them later. Files in a folder called “Exercises” count as exercises.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------------- the goal */
+function Goals({ p, goals, onGoals, onChange }: { p: Project; goals: Goal[]; onGoals: (g: Goal[]) => void; onChange: (patch: Partial<Project>) => void }) {
+  const { data } = useStore();
+  const t = typeOf(p);
+  const course = t.id === 'course';
+  const exams = useCalendarExams();
+  const free = course ? exams.filter((e) => !goals.some((g) => g.eventId === e.id) && !data.exams?.some((x) => x.eventId === e.id)).slice(0, 4) : [];
+  const fresh = (): Goal => ({ key: uid('go'), title: '', date: '', exam: course });
+  const list = goals.length ? goals : [{ ...fresh(), key: 'first' }];
+  const put = (key: string, patch: Partial<Goal>) => onGoals(list.map((g) => (g.key === key ? { ...g, ...patch, key: key === 'first' ? uid('go') : key } : g)));
+  return (
+    <>
+      {t.id === 'language' && (
+        <div className="sl-row" style={{ marginTop: 22 }}>
+          <label className="sl-field">
+            <span>Level</span>
+            <input type="text" list="levels" value={p.level ?? ''} placeholder="B1, HSK 3" onChange={(e) => onChange({ level: e.target.value })} />
+            <datalist id="levels">{['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6'].map((x) => <option key={x} value={x} />)}</datalist>
+          </label>
+          <label className="sl-field">
+            <span>New words a day</span>
+            <select value={p.words ?? 0} onChange={(e) => onChange({ words: Number(e.target.value) || undefined })}>
+              <option value={0}>As set for all cards</option>
+              {[5, 8, 10, 15, 20, 30].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <span style={{ flex: 1 }} />
+        </div>
+      )}
+      {free.length > 0 && (
+        <div className="sl-picks">
+          {free.map((e) => (
+            <Pick key={e.id} on={false} icon="calendar" title={e.title} text={`${longDay(e.date)}, from MyCalendar`} onClick={() => onGoals([...goals.filter((g) => g.date || g.title), { key: uid('go'), title: e.title, date: e.date, eventId: e.id, exam: true }])} />
           ))}
         </div>
       )}
-      {form ? (
-        <div className="sl-form">
-          <div className="sl-row">
+      <div className="go-list">
+        {list.map((g, i) => (
+          <div key={i} className="sl-row">
             <label className="sl-field">
-              <span>What</span>
-              <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as OwnDate['kind'] })}>
-                <option value="lecture">Lecture</option>
-                <option value="exercise">Exercise</option>
-              </select>
+              {i === 0 && <span>Day</span>}
+              <input type="date" aria-label="Day" value={g.date} onChange={(e) => put(g.key, { date: e.target.value, eventId: undefined })} />
             </label>
-            <label className="sl-field">
-              <span>{form.until ? 'First day' : 'Day'}</span>
-              <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+            <label className="sl-field" style={{ flex: 2 }}>
+              {i === 0 && <span>Name</span>}
+              <input type="text" aria-label="Name" value={g.title} placeholder={`${p.title.trim()} ${t.goal.name}`} onChange={(e) => put(g.key, { title: e.target.value })} />
             </label>
-            <label className="sl-field">
-              <span>Time</span>
-              <input type="time" value={form.time ?? ''} onChange={(e) => setForm({ ...form, time: e.target.value || undefined })} />
-            </label>
-          </div>
-          <div className="sl-row">
-            <label className="sl-field">
-              <span>Repeats</span>
-              <select value={form.until ? 'week' : 'once'} onChange={(e) => setForm({ ...form, until: e.target.value === 'week' ? last : undefined })}>
-                <option value="week">Every week</option>
-                <option value="once">Once</option>
-              </select>
-            </label>
-            {form.until && (
-              <label className="sl-field">
-                <span>Until</span>
-                <input type="date" min={form.date} value={form.until} onChange={(e) => setForm({ ...form, until: e.target.value || last })} />
-              </label>
+            {goals.length > 0 ? (
+              <button type="button" className="icon-btn" aria-label="Remove this day" onClick={() => onGoals(goals.filter((x) => x.key !== g.key))}>
+                <Icon name="x" size={16} />
+              </button>
+            ) : (
+              <span style={{ width: 32 }} />
             )}
-            <span style={{ flex: 1 }} />
           </div>
-          <label className="sl-field">
-            <span>Tasks that come with it, one per line</span>
-            <textarea value={form.text} placeholder={'Hand in the sheet\nRead the next chapter'} onChange={(e) => setForm({ ...form, text: e.target.value })} />
-          </label>
-          <div className="sl-row">
-            <button type="button" className="btn primary" disabled={!form.date || (!!form.until && form.until < form.date)} onClick={() => { const { text, ...o } = form; const tasks = text.split('\n').map((t) => t.trim()).filter(Boolean); onChange([...own, { ...o, ...(tasks.length ? { tasks } : {}) }]); setForm(null); }}>
-              Add
-            </button>
-            <button type="button" className="btn ghost" onClick={() => setForm(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button type="button" className="btn sl-add" onClick={fresh}>
-          <Icon name="plus" size={15} /> Add {own.length ? 'another date' : 'a date'}
+        ))}
+      </div>
+      {goals.length > 0 && goals.every((g) => g.date) && (
+        <button type="button" className="btn sl-add" onClick={() => onGoals([...goals, fresh()])}>
+          <Icon name="plus" size={15} /> Another day
         </button>
       )}
     </>
   );
 }
 
-/** files to drop or pick, with a list of what was chosen */
-export function DropFiles({ files, onChange, note }: { files: File[]; onChange: (f: File[]) => void; note?: string }) {
-  const add = (more: File[]) => onChange([...files, ...more.filter((x) => !files.some((y) => y.name === x.name && y.size === x.size))]);
-  return (
-    <>
-      <DropZone title="Drop files here" text="or click to choose them" onFiles={add} />
-      {note && <p className="sl-hint">{note}</p>}
-      {files.length > 0 && (
-        <div className="sl-list">
-          {[...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((x) => (
-            <div key={x.name + x.size} className="sl-line">
-              <Icon name={/\.pdf$/i.test(x.name) ? 'pdf' : 'file'} size={18} />
-              <span className="sl-grow">
-                <b>{x.name}</b>
-              </span>
-              <span className="muted">{kindFor(x.name) === 'exercise' ? 'Exercise' : 'Lecture'}</span>
-              <button type="button" className="icon-btn" aria-label={`Remove ${x.name}`} onClick={() => onChange(files.filter((y) => y !== x))}>
-                <Icon name="x" size={16} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-export function DropZone({ title, text, busy, onFiles }: { title: string; text: string; busy?: boolean; onFiles: (f: File[]) => void }) {
+/* --------------------------------------------------------------------- the files */
+export function DropZone({ title, text, busy, small, onFiles }: { title: string; text: string; busy?: boolean; small?: boolean; onFiles: (f: File[]) => void }) {
   const [over, setOver] = useState(false);
   return (
     <button
       type="button"
-      className={`sl-drop ${over ? 'over' : ''}`}
+      className={`sl-drop ${over ? 'over' : ''} ${small ? 'small' : ''}`}
       disabled={busy}
       onClick={() => void pickFiles('.pdf,.md,.txt,application/pdf').then((f) => f.length && onFiles(f))}
       onDragOver={(e) => (e.preventDefault(), setOver(true))}

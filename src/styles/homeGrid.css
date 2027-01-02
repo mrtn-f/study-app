@@ -57,7 +57,7 @@
 /* beside another box it keeps some distance, like on the fixed page */
 .hw.plain.in .tm-due { padding-left: 28px; }
 .hw:not(.plain) .tm-due { padding: 0; }
-.hw .tm-due > div { min-height: 0; max-height: none; overflow: hidden; }
+.hw .tm-due > div { min-height: 0; box-sizing: border-box; }
 .hw .pj-card { flex: 1; min-height: 0; margin: 0; padding: 0; }
 .hw .pj-body { flex: 1; min-height: 0; margin: 0 calc(-1 * var(--bx)) calc(-1 * var(--by)); padding: 0 var(--bx) var(--by); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to top, transparent, black max(var(--by), 20px)); mask-image: linear-gradient(to top, transparent, black max(var(--by), 20px)); }
 .hw .pj-body::-webkit-scrollbar { display: none; }

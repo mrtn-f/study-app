@@ -88,6 +88,28 @@ let unsaved = false;
 let quitting = false;
 ipcMain.on('unsaved', (_e, on) => (unsaved = on === true));
 app.on('before-quit', () => (quitting = true));
+
+/* a page of the app as a PDF: written into a hidden window on the app's own address, so its styles, fonts and pictures load */
+ipcMain.handle('pdf', async (e, html: unknown): Promise<Uint8Array> => {
+  if (!win || e.sender !== win.webContents || typeof html !== 'string') throw new Error('not allowed');
+  const w = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  try {
+    await w.loadURL(new URL('/api/info', win.webContents.getURL()).href);
+    await w.webContents.executeJavaScript(`new Promise((done) => {
+      setTimeout(done, 20000);
+      document.open();
+      document.write(${JSON.stringify(html).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')});
+      document.close();
+      const pictures = [...document.images].map((i) => i.decode().catch(() => undefined));
+      const styles = [...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.sheet || new Promise((ok) => (l.onload = l.onerror = ok)));
+      Promise.all([...pictures, ...styles]).then(() => document.fonts.ready).then(() => setTimeout(done, 50));
+    })`);
+    return await w.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, pageSize: 'A4', margins: { top: 0.6, bottom: 0.6, left: 0.6, right: 0.6 } });
+  } finally {
+    w.destroy();
+  }
+});
 async function saveThenClose(w: BrowserWindow, saved: () => void) {
   const save = w.webContents.executeJavaScript('window.mystudySave?.()').catch(() => undefined);
   await Promise.race([save, new Promise((r) => setTimeout(r, 5000))]);

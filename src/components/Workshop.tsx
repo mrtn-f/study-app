@@ -5,12 +5,13 @@
  * set (its cards laid out, DeckEditor) and the format guide. What is rarely needed sits behind `More`.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Card, CardSource, CardType, Dataset, Deck } from '../types';
+import type { Card, CardSource, CardType, Deck } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { cardAnswer, cardFace, GAP_MODES, parseCardMarkdown, setGapAnswers, splitGaps, toCardMarkdown, type Gap, type ParseResult } from '../lib/cardFormat';
 import { setFolder } from '../lib/explorer';
-import { importParsed, newSrs, parseAnyCardText, resolveSource, toCsv, CSV_COLUMNS, CSV_HIDE } from '../lib/importers';
+import { importParsed, newSrs, parseAnyCardText, resolveSource } from '../lib/importers';
+import { deckMarkdown, fileName } from '../lib/deckText';
 import { deleteDeck } from '../lib/actions';
 import { ankiTextToPackage, ankiToParsed, mimeOf, usedMedia, type AnkiLayouts, type AnkiPackage } from '../lib/anki';
 import { restorableCount, restoreSounds } from '../lib/ankiAudio';
@@ -30,7 +31,7 @@ import { AutoArea } from './AutoArea';
 import { setCardsOff } from '../lib/cardActions';
 import { HiddenPicture } from './HiddenPicture';
 import { openHideParts } from './HideParts';
-import { deletePictureCard, hideLines, keepBoxIds } from '../lib/hideParts';
+import { deletePictureCard, keepBoxIds } from '../lib/hideParts';
 import { aimQuote } from '../lib/textCardDom';
 import { Icon } from './Icon';
 import { ContextMenu, type MenuItem } from './FolderPicker';
@@ -46,43 +47,6 @@ export const pendingImport: { files: File[] } = { files: [] };
 
 const TYPE_NAME: Record<CardType, string> = { basic: 'Q & A', mc: 'Multiple choice', gap: 'Gap text', tf: 'True / false' };
 
-const titleOfFn = (d: Dataset) => (id: string) => d.items.find((i) => i.id === id)?.title;
-
-export function deckMarkdown(d: Dataset, deck: Deck, opts: { asks?: boolean } = {}) {
-  const cards = d.cards.filter((c) => c.deckId === deck.id);
-  const source = deck.sourceItemId ? d.items.find((i) => i.id === deck.sourceItemId)?.title : undefined;
-  return toCardMarkdown(
-    { deck: deck.title, description: deck.description, folder: d.folders.find((f) => f.id === deck.folderId)?.name, superset: pathLabel(d, deck.groupId).replace(/ › /g, ' / ') || undefined, source },
-    cards,
-    titleOfFn(d),
-    opts,
-  );
-}
-
-export function deckCsv(d: Dataset, deck: Deck) {
-  const cards = d.cards.filter((c) => c.deckId === deck.id);
-  const titleOf = titleOfFn(d);
-  const ref = (s?: CardSource) => {
-    if (!s) return '';
-    const t = (s.itemId && titleOf(s.itemId)) || s.title || '';
-    return s.page ? `[[${t}#p${s.page}]]` : s.label || s.anchor ? `[[${t}#${s.label ?? s.anchor}]]` : t ? `[[${t}]]` : '';
-  };
-  const pictures = cards.some((c) => c.hide);
-  const rows = cards.map((c) => [
-    c.type,
-    c.front,
-    c.type === 'tf' ? String(!!c.truth) : c.back ?? '',
-    (c.options ?? []).map((o) => (o.correct ? '*' : '') + o.text).join('|'),
-    c.explanation ?? '',
-    ref(c.source),
-    c.hint ?? '',
-    (c.tags ?? []).join(' '),
-    ...(pictures ? [c.hide ? hideLines(c.hide).join('\n') : ''] : []),
-  ]);
-  return toCsv([[...CSV_COLUMNS, ...(pictures ? [CSV_HIDE] : [])], ...rows]);
-}
-
-export const fileName = (t: string) => t.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'cards';
 
 /* ================================================================== page */
 

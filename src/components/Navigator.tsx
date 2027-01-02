@@ -78,10 +78,11 @@ export function Navigator({ space = 'library', embedded = false, floating = fals
     const on = (e: Event) => {
       const { id, open: show } = (e as CustomEvent<{ id: string; open: boolean }>).detail;
       const item = data.items.find((i) => i.id === id);
-      if (!item || !inLibrary(item)) return;
+      const folder = item ? undefined : data.folders.find((f) => f.id === id);
+      if (folder ? !inLibrary(folder) : !item || !inLibrary(item)) return;
       const s = new Set(open);
       const before = s.size;
-      for (const f of trail(data, item.folderId)) s.add(f.id);
+      for (const f of trail(data, folder ? id : item!.folderId)) s.add(f.id);
       if (s.size !== before) setUi(`${prefix}.open`, [...s].join(','));
       if (show && collapsed) setUi(`${prefix}.collapsed`, '0');
       setQ('');
@@ -349,7 +350,8 @@ export function Navigator({ space = 'library', embedded = false, floating = fals
     return (
       <div key={f.id}>
         <div
-          className={`tr folder ${selFolder === f.id ? 'sel' : ''}`}
+          data-id={f.id}
+          className={`tr folder ${selFolder === f.id ? 'sel' : ''} ${flash === f.id ? 'flash' : ''}`}
           style={{ '--d': depth, paddingLeft: 10 + depth * 16 } as CSSProperties}
           tabIndex={0}
           draggable={renaming !== f.id}

@@ -3,6 +3,12 @@ export const REFRESH_COURSES = 'mystudy:courses';
 const NEW = 'mystudy:project-new';
 const FILES = 'mystudy:project-files';
 const CATCH = 'mystudy:project-catch';
+/** which file belongs where (components/ArrangeFiles.tsx) */
+export const ARRANGE = 'mystudy:project-arrange';
+export const openArrange = (id: string) => send(ARRANGE, { id });
+/** asks the open project page for a text over everything ('' = only shows the list) */
+export const WHOLE = 'mystudy:project-whole';
+export const sendWhole = (what: string) => send(WHOLE, { id: what });
 export const PROJECT_EVENTS = { NEW, FILES, CATCH };
 const send = (name: string, detail: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
 /** the slides for a new project; `id` = change this one instead, at `step` */

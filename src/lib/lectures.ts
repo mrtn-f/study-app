@@ -90,10 +90,10 @@ export function lectureCards(d: Dataset, l: Lecture): Card[] {
   return d.cards.filter((c) => (c.source?.itemId ? ids.has(c.source.itemId) : decks.has(c.deckId)));
 }
 
-/** quizzes about this lecture only; one over several lectures counts for none of them */
+/** quizzes about this lecture only; one over several lectures counts for none of them, nor does a practice exam */
 export function lectureQuizzes(d: Dataset, l: Lecture): QuizSet[] {
   const ids = idsOf(l);
-  return d.quizSets.filter((z) => z.sourceItemIds.length > 0 && z.sourceItemIds.every((id) => ids.has(id) || !d.items.some((i) => i.id === id)) && z.sourceItemIds.some((id) => ids.has(id)));
+  return d.quizSets.filter((z) => !z.exam && z.sourceItemIds.length > 0 && z.sourceItemIds.every((id) => ids.has(id) || !d.items.some((i) => i.id === id)) && z.sourceItemIds.some((id) => ids.has(id)));
 }
 
 export interface LectureState {

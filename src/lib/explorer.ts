@@ -161,7 +161,7 @@ export function binEntries(d: Dataset, p: Picked, now = Date.now()): { data: Dat
 export const FOLDER_MIME = 'application/x-mystudy-folder';
 export const PICK_MIME = 'application/x-mystudy-pick';
 
-/** show a Library file in the navigator: its folders fold open and the row scrolls into view (`open` also un-collapses it) */
+/** show a Library file or folder in the navigator: its folders fold open and the row scrolls into view (`open` also un-collapses it) */
 export const REVEAL_EVENT = 'mystudy:reveal';
 export const revealInNavigator = (itemId: string, open = false) => window.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: { id: itemId, open } }));
 

@@ -9,12 +9,13 @@ import { linkText } from './links';
 import { safeMarkdown } from './modelText';
 import { noteLines } from './searchInside';
 import { lectureOf } from './lectures';
+import { MADE_NAME } from './projectTypes';
 import { commonFolder } from './quizzes';
 import { binEntries } from './explorer';
 import { galleryMarkdown, wholeCrop, type GalleryPic } from './gallery';
 
 export type { MadeKind };
-export const KIND_NAME: Record<MadeKind, string> = { summary: 'Summary', exercises: 'Exercises', review: 'Review' };
+export const KIND_NAME = MADE_NAME;
 
 export interface Place {
   n: number;
@@ -101,7 +102,9 @@ export function buildSummary(raw: string, places: Place[], diagrams = false): { 
   for (const line of held(raw.replace(/^\s*#\s+.*\n/, ''), diagrams).split('\n')) {
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
     const links = fence ? '' : linksFor(nums(line), places);
-    const rest = line.replace(HELD, '').replace(/[ \t]+$/, '');
+    const pages = new Set(nums(line).map((n) => places.find((p) => p.n === n)?.section));
+    // "(p. 2)" says nothing more when the link behind the line is page 2
+    const rest = line.replace(HELD, '').replace(/\s*\((?:pp?\.|page|S\.|Seite)\s*(\d+)\)/gi, (m, p: string) => (links && pages.has(`p${p}`) && !/\|\s*$/.test(line) ? '' : m)).replace(/[ \t]+$/, '');
     // a table cell or a formula on its own line can't take a link behind it
     if (!links || /\|$/.test(rest)) out.push(rest);
     else if (/\$\$$/.test(rest)) out.push(rest, '', links);
@@ -205,7 +208,7 @@ export const madeFor = (d: Dataset, kind: MadeKind, ids: string[]) =>
   d.items.find((i) => i.made?.kind === kind && i.made.from.length === ids.length && ids.every((id) => i.made!.from.includes(id)));
 
 /** adds the finished note beside its documents; `replace` = a note to write over (its old text goes to the Bin) */
-export function addMade(d: Dataset, o: { id: string; kind: MadeKind; from: string[]; content: string; foldLocks: string[]; replace?: string; now?: number }): { data: Dataset; id: string } {
+export function addMade(d: Dataset, o: { id: string; kind: MadeKind; from: string[]; content: string; foldLocks: string[]; replace?: string; now?: number; title?: string; folderId?: string }): { data: Dataset; id: string } {
   const now = o.now ?? Date.now();
   const sources = o.from.map((id) => d.items.find((i) => i.id === id)).filter((i): i is Item => !!i);
   const made = { kind: o.kind, from: o.from, at: now };
@@ -217,10 +220,19 @@ export function addMade(d: Dataset, o: { id: string; kind: MadeKind; from: strin
     return { data: { ...next, items: next.items.map((i) => (i.id === old.id ? { ...i, ...patch } : i)) }, id: old.id };
   }
   const notes = sources.length > 0 && sources.every((i) => i.space === 'pages');
-  const title = madeTitle(d, o.kind, sources);
+  const title = o.title ?? madeTitle(d, o.kind, sources);
   const taken = new Set(d.items.map((i) => i.title));
   let name = title;
   for (let n = 2; taken.has(name); n++) name = `${title} (${n})`;
-  const item: Item = { id: o.id, kind: 'note', title: name, folderId: notes ? sources[0].folderId : commonFolder(d, sources), createdAt: now, ...(notes ? { space: 'pages' as const } : {}), ...patch };
+  const item: Item = { id: o.id, kind: 'note', title: name, folderId: notes ? sources[0].folderId : (d.folders.some((f) => f.id === o.folderId) ? o.folderId! : commonFolder(d, sources)), createdAt: now, ...(notes ? { space: 'pages' as const } : {}), ...patch };
   return { data: { ...d, items: [...d.items.filter((i) => i.id !== o.id), item] }, id: o.id };
+}
+
+/** a note that grows with every lecture (look-up sheet, glossary): made once in the project's folder, then only its text changes */
+export function addGrown(d: Dataset, o: { id: string; kind: MadeKind; from: string[]; content: string; title: string; folderId?: string; now?: number }): Dataset {
+  const now = o.now ?? Date.now();
+  const old = d.items.find((i) => i.id === o.id);
+  const made = { kind: o.kind, from: [...new Set([...(old?.made?.from ?? []), ...o.from])], at: now };
+  if (old) return { ...d, items: d.items.map((i) => (i.id === o.id ? { ...i, content: o.content, made, updatedAt: now } : i)) };
+  return { ...d, items: [...d.items, { id: o.id, kind: 'note', title: o.title, folderId: d.folders.some((f) => f.id === o.folderId) ? o.folderId! : null, createdAt: now, updatedAt: now, content: o.content, made }] };
 }

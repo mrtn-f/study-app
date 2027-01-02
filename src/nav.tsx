@@ -19,6 +19,8 @@ interface Nav {
   /** the exam ('' = the list), the document whose lecture is shown, or the project, on the pages 'exam', 'lecture' and 'project' */
   studyId: string;
   openStudy: (page: StudyPage, id: string) => void;
+  /** up to the page this one belongs to: as if this one had never been opened, so "back" there doesn't return here */
+  upTo: (page: StudyPage, id: string) => void;
   /** open in the workspace and switch to the Library (a page of the Pages section opens there instead) */
   openTab: (kind: TabKind, ref: string, opts?: { anchor?: string; where?: Where; stay?: boolean }) => void;
   openItem: (itemId: string, anchor?: string, where?: Where) => void;
@@ -105,6 +107,16 @@ export function NavProvider({ children }: { children: ReactNode }) {
 
   const openStudy = useCallback((p: StudyPage, id: string) => show(p, () => (setStudyId(id), sessionStorage.setItem('mystudy/studyId', id))), [show]);
 
+  const upTo = useCallback(
+    (p: StudyPage, id: string) => {
+      const at = trail.current.map((x) => x.page === p && x.studyId === id).lastIndexOf(true);
+      const keep = at < 0 ? trail.current.slice() : trail.current.slice(0, at);
+      openStudy(p, id);
+      trail.current = keep;
+    },
+    [openStudy],
+  );
+
   const go = useCallback((p: Page) => show(p, () => p === 'pages' && (setPageId(''), sessionStorage.setItem('mystudy/pageId', ''))), [show]);
 
   const openTab = useCallback(
@@ -142,12 +154,13 @@ export function NavProvider({ children }: { children: ReactNode }) {
       pageAnchor,
       studyId,
       openStudy,
+      upTo,
       openTab,
       openItem,
       workshop,
       openWorkshop,
     }),
-    [page, go, back, pageId, openPage, pageAnchor, studyId, openStudy, openTab, openItem, workshop, openWorkshop],
+    [page, go, back, pageId, openPage, pageAnchor, studyId, openStudy, upTo, openTab, openItem, workshop, openWorkshop],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

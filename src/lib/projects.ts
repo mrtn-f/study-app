@@ -7,44 +7,33 @@
  * Writing goes through the queue the iPad uses too (Dataset.wishes), so it survives a restart and happens once, on the Mac.
  * What to do on which day: lib/projectPlan.ts. Pure (tests/projects.test.ts).
  */
-import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from './studyStyle';
-import type { ClaudeWish, Dataset, Exam, Item, Project, ProjectMake, ProjectSession, ProjectTask, UniLink, UniTaskRef } from '../types';
+import type { CatchUpPlan, ClaudeWish, Dataset, Exam, Item, MadeKind, Project, ProjectMake, ProjectNeed, ProjectSession, ProjectTask, ProjectWhole, UniLink, UniTaskRef } from '../types';
 import { startOfDay, todayKey, uid } from './ids';
 import { isRead, lectureCards, lectureOfDocs, lectureQuizzes, type Lecture } from './lectures';
 import { lectureNo } from './quizPage';
+import { DEFAULT_REVIEW_PROMPT, makeForm, MADE_NAME, MAKES, promptOf, typeOf, wordsOf } from './projectTypes';
 import { isNew } from './srs';
+import { lastAttempt } from './quizzes';
 import { writable } from './writer';
 
-export const MAKES: { id: ProjectMake; name: string; desc: string }[] = [
-  { id: 'review', name: 'Lecture review', desc: 'The whole lecture explained in simple words' },
-  { id: 'cards', name: 'Flashcards', desc: 'A card set for each lecture' },
-  { id: 'quiz', name: 'Quiz', desc: '10 questions for each lecture' },
-  { id: 'exercises', name: 'Exercises', desc: '5 problems with worked solutions' },
-  { id: 'summary', name: 'Summary', desc: 'The lecture on one page' },
-];
-
-/** used when a project has no prompt of its own; shown in the slide where it is written */
-export const DEFAULT_REVIEW_PROMPT = `Go through the lecture section by section, in its order. For each section:
-- Start with its main goal: what it wants to show, in one or two sentences.
-- Explain what it is for, in simple words.
-- Explain every concept so that someone who knows nothing about the topic understands it. Say what each new word means.
-- Use an analogy where it helps.
-- Add slides as pictures where they show something useful, like a visualization, a graph, a diagram or a photo. Not slides that are only text. Pictures that belong together go into a gallery.
-- Draw a diagram (Mermaid) where a process, a structure or a relation is easier to see than to read.
-- Use the other tools of the editor where they help: tables, code blocks, formulas and quotes.
-Highlight what is important, sparingly: yellow = a key statement, green = the bigger goal of a section, pink = a typical trap. Explain the colours in one line at the top. Start a paragraph with *Background* when it goes beyond the slides.
-Don't drop any information from the lecture: every definition, formula, example and detail has its place.
-At the end, write a summary of the whole lecture, then exercises to apply what was learned, each with its solution.`;
+export { DEFAULT_REVIEW_PROMPT, MAKES };
 
 const EXERCISE = /exercise|übung|uebung|tutorial|tutorium|sheet|blatt|assignment|homework|hausaufgabe|problem set|(^|[^a-z])(ue|ex)([^a-z]|$)/i;
 /** "Linear Algebra UE", "Sheet 4.pdf" → an exercise */
-export const kindFor = (name: string): ProjectSession['kind'] => (EXERCISE.test(name) ? 'exercise' : 'lecture');
+export const kindFor = (name: string): 'lecture' | 'exercise' => (EXERCISE.test(name) ? 'exercise' : 'lecture');
+/** the same in a project: where every paper is one, a note is the user's own chapter */
+export const kindIn = (p: Pick<Project, 'type' | 'school'>, name: string, kind?: Item['kind']): 'lecture' | 'exercise' =>
+  typeOf(p).single ? ((kind ? kind !== 'pdf' : /\.(md|txt)$/i.test(name)) ? 'exercise' : 'lecture') : kindFor(name);
+const bareName = (title: string) => title.replace(/\.(pdf|md|txt)$/i, '');
 
 /* ------------------------------------------------------------------ the row of lectures */
 
 export const projectOf = (d: Dataset, id: string) => d.projects?.find((p) => p.id === id);
 /** the project a document belongs to */
 export const lectureProject = (d: Dataset, itemId: string) => d.projects?.find((p) => p.sessions.some((s) => s.itemIds?.includes(itemId)));
+/** the project a document belongs to: as one of its files, as a text written from them, or because it was made for the whole */
+export const projectOfItem = (d: Dataset, item: Item) =>
+  d.projects?.find((p) => p.sessions.some((s) => s.itemIds?.some((i) => i === item.id || item.made?.from.includes(i))) || p.oldExams?.includes(item.id) || item.id === growId(p, 'sheet') || item.id === growId(p, 'glossary'));
 export const activeProjects = (d: Dataset) => (d.projects ?? []).filter((p) => !p.paused);
 export const docsOf = (d: Dataset, s: ProjectSession): Item[] => (s.itemIds ?? []).flatMap((id) => d.items.find((i) => i.id === id) ?? []);
 
@@ -70,7 +59,7 @@ export function numbers(p: Project, names?: Map<string, string>): Map<string, nu
   }
   return out;
 }
-export const sessionName = (s: ProjectSession, no?: number) => s.title ?? `${s.kind === 'exercise' ? 'Exercise' : 'Lecture'}${no ? ` ${no}` : ''}`;
+export const sessionName = (s: ProjectSession, no?: number, p?: Pick<Project, 'type' | 'school'>) => s.title ?? `${wordsOf(typeOf(p), s.kind).one}${no ? ` ${no}` : ''}`;
 export const itemNames = (d: Dataset) => new Map(d.items.map((i) => [i.id, i.title]));
 
 /** it has begun: its day is over, or today after its time */
@@ -95,36 +84,84 @@ export interface SessionState {
   /** when the last card was seen for the first time */
   seenAt?: number;
   done: boolean;
+  /** what it needs to be done, and what of it is */
+  needs: { need: ProjectNeed; ok: boolean }[];
+  /** Claude's text about it, when reading it is one of the needs */
+  text?: Item;
+  textRead: boolean;
+  /** when its quiz was taken */
+  quizAt?: number;
+  /** it should be done by this day (a pace, or a rule about all of it) */
+  due?: string;
   /** done = worked through · open = held and not done · empty = held, nothing there to work with (exercises) · soon · off */
   look: 'done' | 'open' | 'empty' | 'soon' | 'off';
   /** what Claude is writing, or could not write */
   wishes: ClaudeWish[];
 }
 
+/** the text a unit is learned from, when one was written */
+const TEXTS = ['review', 'chapter', 'paper', 'grammar', 'summary'] as const;
+const textOf = (l: Lecture | undefined) => {
+  const ids = new Set(l?.docs.map((i) => i.id));
+  return TEXTS.flatMap((k) => l?.made.find((i) => i.made!.kind === k && i.made!.from.every((x) => ids.has(x))) ?? [])[0];
+};
+export const needsOf = (p: Project, s: ProjectSession): ProjectNeed[] => s.needs ?? p.needs ?? typeOf(p).needs;
+
+/** chapters at a pace: session → the day it should be done by */
+export function paceDays(p: Project, names?: Map<string, string>): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!p.pace || p.pace.n <= 0) return out;
+  const { n, from } = p.pace;
+  inOrder(p.sessions.filter((s) => s.kind === 'lecture' && !s.off && !s.date), names).forEach((s, i) => out.set(s.id, plusDays(from, Math.ceil(((i + 1) * 7) / n) - 1)));
+  return out;
+}
+
 export function sessionStates(d: Dataset, p: Project, now = Date.now()): SessionState[] {
   const names = itemNames(d);
   const nos = numbers(p, names);
+  const pace = paceDays(p, names);
   return inOrder(p.sessions, names).map((s) => {
     const docs = docsOf(d, s);
+    const unit = s.kind === 'lecture';
     const lecture = docs.length ? lectureOfDocs(d, docs) : undefined;
-    const cards = lecture && s.kind === 'lecture' ? lectureCards(d, lecture) : [];
+    const cards = lecture && unit ? lectureCards(d, lecture) : [];
     const seen = cards.filter((c) => !isNew(c));
     const read = !!lecture && isRead(lecture);
     const wishes = (d.wishes ?? []).filter((w) => w.project?.sessionId === s.id && w.project.id === p.id);
-    const through = s.kind === 'lecture' && read && seen.length === cards.length && !wishes.some((w) => w.cards && !w.error);
-    const done = !!s.done || through;
+    const text = unit ? textOf(lecture) : undefined;
+    const textRead = !!text?.readAt;
+    const quizAt = unit && lecture ? lectureQuizzes(d, lecture).flatMap((z) => lastAttempt(d, z.id)?.at ?? [])[0] : undefined;
+    const want = unit ? needsOf(p, s) : [];
+    // the exercise of the same number belongs to it
+    const sheet = want.includes('exercise') ? p.sessions.find((x) => x.kind === 'exercise' && !x.off && nos.get(x.id) === nos.get(s.id)) : undefined;
+    const needs = want.flatMap((need): SessionState['needs'] => {
+      if (need === 'read') return [{ need, ok: read }];
+      if (need === 'cards') return cards.length ? [{ need, ok: seen.length === cards.length }] : wishes.some((w) => w.cards && !w.error) ? [{ need, ok: false }] : [];
+      if (need === 'review') return text ? [{ need, ok: textRead }] : wishes.some((w) => w.write && !w.error) ? [{ need, ok: false }] : [];
+      if (need === 'quiz') return lecture && lectureQuizzes(d, lecture).length ? [{ need, ok: !!quizAt }] : wishes.some((w) => w.quiz && !w.error) ? [{ need, ok: false }] : [];
+      return sheet ? [{ need, ok: !!sheet.done }] : [];
+    });
+    const through = unit && !!lecture && needs.length > 0 && needs.every((x) => x.ok);
     const held = isHeld(s, now);
+    // an appointment that is over and had nothing to do is done
+    const over = s.kind === 'event' && held && !!s.date && (s.tasks ?? []).every((t) => t.done);
+    const done = !!s.done || through || over;
     const something = docs.length > 0 || !!s.tasks?.length;
+    const no = nos.get(s.id);
     return {
-      s, no: nos.get(s.id), name: sessionName(s, nos.get(s.id)), docs, lecture, held, read, cards: cards.length, seen: seen.length, done, wishes,
+      s, no, name: sessionName(s, no, p), docs, lecture, held, read, cards: cards.length, seen: seen.length, needs, text, textRead, done, wishes,
+      ...(quizAt ? { quizAt } : {}),
+      ...(pace.has(s.id) ? { due: pace.get(s.id) } : {}),
       ...(read ? { readAt: Math.max(0, ...docs.map((i) => i.readAt ?? 0)) } : {}),
       ...(seen.length ? { seenAt: Math.max(...seen.map((c) => c.seenAt ?? 0)) } : {}),
-      look: s.off ? 'off' : done ? 'done' : !held ? 'soon' : s.kind === 'exercise' && !something ? 'empty' : 'open',
+      look: s.off ? 'off' : done ? 'done' : !held ? 'soon' : s.kind === 'exercise' && !something && !s.title ? 'empty' : 'open',
     };
   });
 }
 
-export const isBehind = (x: SessionState) => x.look === 'open' && x.s.kind === 'lecture';
+/** courses: held and not worked through; where a pace is set: its day has passed. A paper still to be read is not behind */
+export const isBehind = (x: SessionState, p?: Pick<Project, 'type' | 'school'>, today = todayKey()) =>
+  x.look === 'open' && x.s.kind === 'lecture' && (x.due ? x.due < today : typeOf(p).id === 'course' || !!x.s.date);
 export interface ProjectState {
   sessions: SessionState[];
   behind: number;
@@ -142,7 +179,7 @@ export function projectState(d: Dataset, p: Project, now = Date.now()): ProjectS
   const w = sessions.flatMap((x) => x.wishes);
   return {
     sessions,
-    behind: p.paused ? 0 : sessions.filter(isBehind).length,
+    behind: p.paused ? 0 : sessions.filter((x) => isBehind(x, p, todayKey(new Date(now)))).length,
     done: lectures.filter((x) => x.done).length,
     lectures: lectures.length,
     next: sessions.find((x) => x.look === 'soon'),
@@ -150,8 +187,16 @@ export function projectState(d: Dataset, p: Project, now = Date.now()): ProjectS
     failed: w.filter((x) => x.error).length,
   };
 }
-export const standing = (p: Project, s: ProjectState) =>
-  p.paused ? 'Paused' : p.catchUp ? `Catching up until ${dayName(p.catchUp.until)}` : s.behind ? `${s.behind} behind` : s.sessions.some((x) => x.look !== 'off') ? 'Up to date' : 'Nothing in it yet';
+/** how it stands, in a few words: a course can be behind, papers and chapters are counted */
+export const standing = (p: Project, s: ProjectState) => {
+  const t = typeOf(p);
+  if (p.finished) return 'Finished';
+  if (p.paused) return 'Paused';
+  if (p.catchUp) return `${t.id === 'course' ? 'Catching up' : 'Planned'} until ${dayName(p.catchUp.until)}`;
+  if (s.behind) return `${s.behind} behind`;
+  if (!s.sessions.some((x) => x.look !== 'off')) return 'Nothing in it yet';
+  return t.id === 'course' || p.pace ? 'Up to date' : s.lectures ? `${s.done} of ${s.lectures} ${t.unit.many.toLowerCase()} ${t.done}` : 'Up to date';
+};
 
 const PALE = { day: 'numeric', month: 'short' } as const;
 export const dayName = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString('en-GB', PALE);
@@ -171,15 +216,19 @@ export interface OwnDate {
   time?: string;
   /** every week until this day; unset = once */
   until?: string;
+  /** weeks between two of them (unset = every week) */
+  every?: number;
+  /** its name; unset = by its number */
+  title?: string;
   /** what has to be done for each of them */
   tasks?: string[];
 }
 /** a typed date as sessions: one, or one a week (each with its own copy of the tasks) */
 export function ownSessions(o: OwnDate): ProjectSession[] {
   const out: ProjectSession[] = [];
-  for (let day = o.date, n = 0; n < 60 && (n === 0 || (o.until && day <= o.until)); day = plusDays(day, 7), n++)
+  for (let day = o.date, n = 0; n < 60 && (n === 0 || (o.until && day <= o.until)); day = plusDays(day, 7 * (o.every ?? 1)), n++)
     out.push({
-      id: uid('se'), kind: o.kind, date: day, ...(o.time ? { time: o.time } : {}),
+      id: uid('se'), kind: o.kind, date: day, ...(o.time ? { time: o.time } : {}), ...(o.title ? { title: o.title } : {}),
       ...(o.tasks?.length ? { tasks: o.tasks.map((title): ProjectTask => ({ id: uid('tk'), title })) } : {}),
     });
   return out;
@@ -223,9 +272,10 @@ export function followDates(p: Project, courses: CalendarCourse[], now = Date.no
     const left = new Set(mine);
     const next = new Map<string, ProjectSession>();
     const fresh: ProjectSession[] = [];
+    const named = c.kind === 'event' ? { title: c.id } : {};
     const put = (s: ProjectSession, x: CourseDate) => {
       left.delete(s);
-      if (s.date !== x.date || s.time !== x.time || s.kind !== c.kind) next.set(s.id, { ...s, date: x.date, time: x.time, kind: c.kind });
+      if (s.date !== x.date || s.time !== x.time || s.kind !== c.kind) next.set(s.id, { ...s, date: x.date, time: x.time, kind: c.kind, ...(c.kind === 'event' && !s.title ? { title: c.id } : {}) });
     };
     const open: CourseDate[] = [];
     for (const x of dates) {
@@ -237,7 +287,7 @@ export function followDates(p: Project, courses: CalendarCourse[], now = Date.no
       // a new date near one that is gone: it was moved
       const moved = [...left].filter((s) => s.date && Math.abs(daysBetween(s.date, x.date)) <= 6).sort((a, b) => Math.abs(daysBetween(a.date!, x.date)) - Math.abs(daysBetween(b.date!, x.date)))[0];
       if (moved) put(moved, x);
-      else if (!sessions.some((s) => s.id === x.id)) fresh.push({ id: x.id, kind: c.kind, date: x.date, ...(x.time ? { time: x.time } : {}), course: c.id });
+      else if (!sessions.some((s) => s.id === x.id)) fresh.push({ id: x.id, kind: c.kind, date: x.date, ...(x.time ? { time: x.time } : {}), ...named, course: c.id });
     }
     const gone = new Set([...left].filter((s) => !s.itemIds?.length && !s.tasks?.length && !s.done && !s.off).map((s) => s.id));
     // the calendar lost the course's dates (an import that went wrong): nothing is thrown away
@@ -279,7 +329,19 @@ const openLink = (l: UniLink): UniLink => (!l.done || l.gone ? l : { ...l, done:
 export const setTaskDone = (d: Dataset, id: string, s: ProjectSession, taskId: string, on: boolean, now = Date.now()): Dataset =>
   patchSession(d, id, s.id, { tasks: s.tasks?.map((t) => (t.id === taskId ? { ...t, done: on ? now : undefined } : t)) }, now);
 
-export const wishId = (sessionId: string, make: ProjectMake) => `pj_${sessionId}_${make}`;
+/** a task that comes from a rule */
+export const setRuled = (d: Dataset, id: string, s: ProjectSession, rule: string, on: boolean, now = Date.now()): Dataset => {
+  const { [rule]: _, ...rest } = s.ruled ?? {};
+  return patchSession(d, id, s.id, { ruled: on ? { ...rest, [rule]: now } : rest }, now);
+};
+
+export const wishId = (sessionId: string, make: ProjectMake | ProjectWhole) => `pj_${sessionId}_${make}`;
+
+/** what Claude is told about the project with every text */
+export const aboutOf = (p: Project) =>
+  [p.level?.trim() && `My level or goal: ${p.level.trim()}`, p.about?.trim() && `About this ${typeOf(p).id === 'course' ? 'course' : 'project'}: ${p.about.trim()}`].filter(Boolean).join('\n\n');
+/** the note that grows with every lecture (look-up sheet, glossary), the same on every device */
+export const growId = (p: Project, kind: 'sheet' | 'glossary') => `${kind}_${p.id}`;
 
 /** asks Claude for everything of `makes` this lecture was not asked for yet */
 export function askFor(d: Dataset, id: string, sessionId: string, makes?: ProjectMake[], now = Date.now()): Dataset {
@@ -288,18 +350,28 @@ export function askFor(d: Dataset, id: string, sessionId: string, makes?: Projec
   if (!p || !s || s.kind !== 'lecture') return d;
   const itemIds = docsOf(d, s).filter(writable).map((i) => i.id);
   const todo = (makes ?? p.make).filter((m) => !s.asked?.includes(m));
-  if (!itemIds.length || !todo.length) return d;
-  const name = sessionName(s, numbers(p, itemNames(d)).get(s.id));
-  const extra = p.about?.trim() ? `About this course: ${p.about.trim()}` : '';
+  const grow = makes ? [] : (p.keep ?? []).filter((m) => !s.asked?.includes(m));
+  if (!itemIds.length || (!todo.length && !grow.length)) return d;
+  const name = sessionName(s, numbers(p, itemNames(d)).get(s.id), p);
+  const extra = aboutOf(p);
+  const title = `${p.title}: ${name}`;
   const wish = (make: ProjectMake): ClaudeWish => {
     const base = { id: wishId(s.id, make), at: now, project: { id: p.id, sessionId: s.id, make } };
-    if (make === 'cards') return { ...base, cards: { title: `${p.title}: ${name}`, itemIds, extra, style: p.cardsPrompt?.trim() || DEFAULT_CARDS_PROMPT, group: p.title.replace(/[/›>]/g, ' ') } };
-    if (make === 'quiz') return { ...base, quiz: { title: `${p.title}: ${name}`, itemIds, count: 10, language: '', extra, style: p.quizPrompt?.trim() || DEFAULT_QUIZ_PROMPT, wanted: `${p.title}: ${name}` } };
-    const prompt = make === 'review' ? [p.reviewPrompt?.trim() || DEFAULT_REVIEW_PROMPT, extra].filter(Boolean).join('\n\n') : extra;
-    return { ...base, write: { kind: make, itemIds, title: `${make === 'review' ? 'Review' : make === 'exercises' ? 'Exercises' : 'Summary'}: ${name}`, language: '', extra: prompt, count: 5 } };
+    const style = promptOf(p, make).text;
+    const form = makeForm(make);
+    if (form === 'cards') return { ...base, cards: { title: make === 'vocab' && p.make.includes('cards') ? `${title}, words` : title, itemIds, extra, style, group: p.title.replace(/[/›>]/g, ' ') } };
+    if (form === 'quiz') {
+      const wanted = make === 'practice' ? `${title}, practice` : title;
+      return { ...base, quiz: { title: wanted, itemIds, count: 10, language: '', extra, style, wanted } };
+    }
+    return { ...base, write: { kind: make as MadeKind, itemIds, title: `${MADE_NAME[make as MadeKind]}: ${name}`, language: '', extra: [style, extra].filter(Boolean).join('\n\n'), count: 5 } };
   };
-  const fresh = todo.map(wish).filter((w) => !d.wishes?.some((x) => x.id === w.id));
-  const next = patchSession(d, id, sessionId, { asked: [...(s.asked ?? []), ...todo] }, now);
+  const growing = (kind: 'sheet' | 'glossary'): ClaudeWish => ({
+    id: wishId(s.id, kind), at: now, project: { id: p.id, sessionId: s.id, make: kind },
+    write: { kind, itemIds, title: `${MADE_NAME[kind]}: ${name}`, language: '', extra: [promptOf(p, kind).text, extra].filter(Boolean).join('\n\n'), replace: growId(p, kind), grow: true },
+  });
+  const fresh = [...todo.map(wish), ...grow.map(growing)].filter((w) => !d.wishes?.some((x) => x.id === w.id));
+  const next = patchSession(d, id, sessionId, { asked: [...(s.asked ?? []), ...todo, ...grow] }, now);
   return { ...next, wishes: [...(d.wishes ?? []), ...fresh] };
 }
 /** one text again, also when it was asked for before and is gone (or failed) */
@@ -340,7 +412,7 @@ export const stopWriting = (d: Dataset, id: string): Dataset => {
 };
 
 /** documents go to a lecture or an exercise ('' = one of their own); with "by itself" on, Claude gets to work */
-export function addDocs(d: Dataset, id: string, sessionId: string, itemIds: string[], now = Date.now(), write = true): Dataset {
+export function addDocs(d: Dataset, id: string, sessionId: string, itemIds: string[], now = Date.now(), write = true, group?: string): Dataset {
   const p = projectOf(d, id);
   if (!p || !itemIds.length) return d;
   const take = new Set(itemIds);
@@ -349,17 +421,26 @@ export function addDocs(d: Dataset, id: string, sessionId: string, itemIds: stri
   if (!sessions.some((s) => s.id === to)) {
     to = `se_${itemIds[0]}`;
     const title = d.items.find((i) => i.id === itemIds[0])?.title ?? '';
-    sessions = [...sessions, { id: to, kind: kindFor(title), itemIds: [], ...(lectureNo(title) === undefined ? { title: title.replace(/\.(pdf|md)$/i, '') } : {}) }];
+    const t = typeOf(p);
+    // a lecture with a number is called by it; everything else keeps its own name
+    sessions = [...sessions, { id: to, kind: kindIn(p, title, d.items.find((i) => i.id === itemIds[0])?.kind), itemIds: [], ...(t.id !== 'course' || lectureNo(title) === undefined ? { title: bareName(title) } : {}), ...(group && t.single ? { group } : {}) }];
   }
   sessions = sessions.map((s) => (s.id === to ? { ...s, off: undefined, itemIds: [...new Set([...(s.itemIds ?? []), ...itemIds])] } : s));
-  const out = patchProject(d, id, { sessions }, now);
+  const exams = p.oldExams?.filter((i) => !take.has(i));
+  const out = patchProject(d, id, { sessions, ...(p.oldExams ? { oldExams: exams!.length ? exams : undefined } : {}), ...(p.skip ? { skip: p.skip.filter((i) => !take.has(i)) } : {}) }, now);
   return write && p.auto && !p.paused ? askFor(out, id, to, undefined, now) : out;
 }
 
+const OLD_EXAM = /old exam|past exam|mock exam|altklausur|probeklausur|klausur|\bexam\s*(ws|ss|20\d\d)|(20\d\d|ws|ss)\s*exam\b/i;
+/** an exam of earlier years: a model for practice exams, no lecture */
+export const isOldExam = (p: Pick<Project, 'type' | 'school'>, title: string) => typeOf(p).whole.includes('mock') && OLD_EXAM.test(title);
+
 /** which lecture each document belongs to: by the number in its name, else the empty ones that were held, in order; '' = none fits */
-export function placeDocs(p: Project, docs: { id: string; title: string }[], names?: Map<string, string>, now = Date.now()): Map<string, string> {
+export function placeDocs(p: Project, docs: { id: string; title: string; kind?: Item['kind'] }[], names?: Map<string, string>, now = Date.now()): Map<string, string> {
   const nos = numbers(p, names);
   const out = new Map<string, string>();
+  // every paper is one of its own
+  if (typeOf(p).single) return new Map(docs.map((i) => [i.id, '']));
   const used = new Set<string>();
   const list = (kind: ProjectSession['kind']) => inOrder(p.sessions.filter((s) => s.kind === kind && !s.off), names);
   const sorted = [...docs].sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
@@ -387,6 +468,10 @@ export function placeAll(d0: Dataset, id: string, itemIds: string[], now = Date.
   for (const i of items) {
     const p = projectOf(d, id);
     if (!p) return d0;
+    if (isOldExam(p, i.title)) {
+      d = patchProject(d, id, { oldExams: [...new Set([...(p.oldExams ?? []), i.id])] }, now);
+      continue;
+    }
     const session = placeDocs(p, [i], itemNames(d), now).get(i.id) ?? '';
     d = addDocs(d, id, session, [i.id], now, false);
     to.set(i.id, projectOf(d, id)!.sessions.find((s) => s.itemIds?.includes(i.id))!.id);
@@ -396,10 +481,12 @@ export function placeAll(d0: Dataset, id: string, itemIds: string[], now = Date.
   if (write && p?.auto && !p.paused) for (const s of new Set(to.values())) d = askFor(d, id, s, undefined, now);
   return d;
 }
+/** documents that a project has already, in a lecture or as an old exam */
+const taken = (d: Dataset) => new Set((d.projects ?? []).flatMap((p) => [...p.sessions.flatMap((s) => s.itemIds ?? []), ...(p.oldExams ?? [])]));
 /** documents in the project's folder that no lecture has yet */
 export function looseDocs(d: Dataset, folderId: string): Item[] {
   const inside = folderTree(d, folderId);
-  const known = new Set((d.projects ?? []).flatMap((p) => p.sessions.flatMap((s) => s.itemIds ?? [])));
+  const known = taken(d);
   return d.items.filter((i) => i.folderId && inside.has(i.folderId) && i.space !== 'pages' && !i.made && !known.has(i.id) && ['pdf', 'note', 'notebook'].includes(i.kind));
 }
 
@@ -409,9 +496,10 @@ export function settle(d0: Dataset, now = Date.now()): Dataset {
   let d = d0;
   for (const p0 of d0.projects ?? []) {
     const inside = folderTree(d, p0.folderId);
-    const known = new Set((d.projects ?? []).flatMap((p) => p.sessions.flatMap((s) => s.itemIds ?? [])));
+    const known = taken(d);
+    const alone = typeOf(p0).single;
     // a PDF is taken as it is; a note or notebook only when its name says which lecture it is
-    const fresh = d.items.filter((i) => i.folderId && inside.has(i.folderId) && i.space !== 'pages' && !i.made && !known.has(i.id) && !p0.skip?.includes(i.id) && i.createdAt > p0.createdAt && (i.kind === 'pdf' || ((i.kind === 'note' || i.kind === 'notebook') && lectureNo(i.title) !== undefined)));
+    const fresh = d.items.filter((i) => i.folderId && inside.has(i.folderId) && i.space !== 'pages' && !i.made && !known.has(i.id) && !p0.skip?.includes(i.id) && i.createdAt > p0.createdAt && (i.kind === 'pdf' || (!alone && (i.kind === 'note' || i.kind === 'notebook') && lectureNo(i.title) !== undefined)));
     if (fresh.length) d = placeAll(d, p0.id, fresh.map((i) => i.id), now);
     if (d.settings.calendarUni === false || d.settings.calendarLink === false) continue;
     const p = projectOf(d, p0.id)!;
@@ -446,11 +534,16 @@ export function folderTree(d: Dataset, folderId: string): Set<string> {
 
 /* ------------------------------------------------------------------ a new project */
 
-export interface NewProject {
+/** the parts of a project that are set as they are */
+type Plain = Partial<Pick<Project, 'type' | 'school' | 'keep' | 'prompts' | 'needs' | 'rules' | 'admission' | 'goals' | 'level' | 'words' | 'pace' | 'groups' | 'oldExams' | 'skip'>>;
+const PLAIN = ['type', 'school', 'keep', 'prompts', 'needs', 'rules', 'admission', 'goals', 'level', 'words', 'pace', 'groups'] as const;
+const isEmpty = (v: unknown) => v === undefined || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && v !== null && !Array.isArray(v) && !Object.keys(v).length);
+export interface NewProject extends Plain {
   title: string;
   color: string;
-  /** an existing Library folder, else one with the project's name is made */
+  /** an existing Library folder, else one is made: with the project's name or this one, in the Library or in a folder */
   folderId?: string;
+  folder?: { name: string; parentId: string | null };
   courses?: { id: string; kind: ProjectSession['kind'] }[];
   /** the dates of those courses, as MyCalendar gave them */
   calendar?: CalendarCourse[];
@@ -461,8 +554,14 @@ export interface NewProject {
   cardsPrompt?: string;
   quizPrompt?: string;
   about?: string;
+  /** all exams to come; `exam` = just one */
+  exams?: { id?: string; title: string; date: string; eventId?: string }[];
   exam?: { title: string; date: string; eventId?: string };
   catchUp?: string;
+  /** how it is spread: order, own timeline */
+  plan?: Partial<CatchUpPlan>;
+  /** the sessions as they were arranged by hand (else from `courses` and `own`) */
+  sessions?: ProjectSession[];
   restDays?: number[];
 }
 /** the sessions a new project begins with (the wizard shows them before it exists) */
@@ -475,20 +574,21 @@ export function createProject(d: Dataset, o: NewProject, now = Date.now(), id = 
   let folderId = o.folderId && folders.some((f) => f.id === o.folderId) ? o.folderId : '';
   if (!folderId) {
     folderId = uid('f');
-    folders = [...folders, { id: folderId, name: o.title.replace(/\//g, '-'), parentId: null, color: o.color, createdAt: now }];
+    folders = [...folders, { id: folderId, name: (o.folder?.name.trim() || o.title).replace(/\//g, '-'), parentId: o.folder?.parentId && folders.some((f) => f.id === o.folder!.parentId) ? o.folder.parentId : null, color: o.color, createdAt: now }];
   }
   const p: Project = {
     id, title: o.title, color: o.color, folderId, make: o.make, auto: o.auto, createdAt: now, updatedAt: now,
     ...(o.courses?.length ? { courses: o.courses } : {}),
-    sessions: startSessions(o, now),
+    sessions: o.sessions ?? startSessions(o, now),
+    ...Object.fromEntries([...PLAIN, 'oldExams' as const, 'skip' as const].filter((k) => !isEmpty(o[k])).map((k) => [k, o[k]])),
     ...(o.reviewPrompt?.trim() ? { reviewPrompt: o.reviewPrompt.trim() } : {}),
     ...(o.cardsPrompt?.trim() ? { cardsPrompt: o.cardsPrompt.trim() } : {}),
     ...(o.quizPrompt?.trim() ? { quizPrompt: o.quizPrompt.trim() } : {}),
     ...(o.about?.trim() ? { about: o.about.trim() } : {}),
-    ...(o.catchUp ? { catchUp: { until: o.catchUp, from: todayKey(new Date(now)) } } : {}),
+    ...(o.catchUp ? { catchUp: { ...o.plan, until: o.catchUp, from: todayKey(new Date(now)) } } : {}),
     ...(o.restDays?.length ? { restDays: o.restDays } : {}),
   };
-  return { data: { ...d, folders, projects: [...(d.projects ?? []), p], ...(o.exam ? { exams: withExam(d, id, folderId, o, now) } : {}) }, id };
+  return { data: { ...d, folders, projects: [...(d.projects ?? []), p], ...(o.exam || o.exams?.length ? { exams: withExams(d, id, folderId, o, now) } : {}) }, id };
 }
 /** changes from the slides ("Edit project"): dates of a course that was taken off go, unless something is in them */
 export function editProject(d: Dataset, id: string, o: NewProject, now = Date.now()): Dataset {
@@ -499,17 +599,32 @@ export function editProject(d: Dataset, id: string, o: NewProject, now = Date.no
   const next: Project = {
     ...p, title: o.title, color: o.color, make: o.make, auto: o.auto, courses: courses.length ? courses : undefined,
     reviewPrompt: o.reviewPrompt?.trim() || undefined, cardsPrompt: o.cardsPrompt?.trim() || undefined, quizPrompt: o.quizPrompt?.trim() || undefined, about: o.about?.trim() || undefined, restDays: o.restDays?.length ? o.restDays : undefined,
-    catchUp: o.catchUp ? (p.catchUp?.until === o.catchUp ? p.catchUp : { until: o.catchUp, from: todayKey(new Date(now)) }) : undefined,
+    // what isn't named stays as it was
+    ...Object.fromEntries(PLAIN.filter((k) => k in o).map((k) => [k, isEmpty(o[k]) ? undefined : o[k]])),
+    catchUp: o.catchUp ? (p.catchUp?.until === o.catchUp && !o.plan ? p.catchUp : { ...o.plan, until: o.catchUp, from: p.catchUp?.until === o.catchUp ? p.catchUp.from : todayKey(new Date(now)) }) : undefined,
     sessions: [...kept, ...(o.own ?? []).flatMap(ownSessions)], updatedAt: now,
   };
   next.sessions = followDates(next, o.calendar ?? [], now);
-  return { ...d, projects: d.projects!.map((x) => (x.id === id ? next : x)), exams: withExam(d, id, next.folderId, o, now) };
+  return { ...d, projects: d.projects!.map((x) => (x.id === id ? next : x)), exams: withExams(d, id, next.folderId, o, now) };
 }
-function withExam(d: Dataset, id: string, folderId: string, o: NewProject, now: number): Exam[] | undefined {
-  const old = d.exams?.find((x) => x.projectId === id && x.date >= todayKey(new Date(now)));
-  if (!o.exam) return old ? d.exams!.filter((x) => x !== old) : d.exams;
-  const x: Exam = { ...(old ?? { id: uid('x'), folderIds: [folderId], projectId: id, createdAt: now }), title: o.exam.title, date: o.exam.date, eventId: o.exam.eventId, restDays: o.restDays?.length ? o.restDays : undefined, updatedAt: now };
-  return old ? d.exams!.map((e) => (e === old ? x : e)) : [...(d.exams ?? []), x];
+/** the project's exams to come are exactly these; those that are over stay */
+function withExams(d: Dataset, id: string, folderId: string, o: NewProject, now: number): Exam[] | undefined {
+  const wanted = o.exams ?? (o.exam ? [o.exam] : []);
+  const left = (d.exams ?? []).filter((x) => x.projectId === id && x.date >= todayKey(new Date(now)));
+  if (!wanted.length && !left.length) return d.exams;
+  const gone = new Set(left);
+  const next = new Map<Exam, Exam>();
+  const fresh: Exam[] = [];
+  const free = () => left.filter((x) => gone.has(x));
+  for (const w of wanted) {
+    const wid = 'id' in w ? w.id : undefined;
+    const old = free().find((x) => x.id === wid) ?? (wid ? undefined : (free().find((x) => w.eventId && x.eventId === w.eventId) ?? (wanted.length === 1 ? free()[0] : undefined)));
+    if (old) gone.delete(old);
+    const x: Exam = { ...(old ?? { id: uid('x'), folderIds: [folderId], projectId: id, createdAt: now }), title: w.title, date: w.date, eventId: w.eventId, restDays: o.restDays?.length ? o.restDays : undefined, updatedAt: now };
+    if (old) next.set(old, x);
+    else fresh.push(x);
+  }
+  return [...(d.exams ?? []).filter((x) => !gone.has(x)).map((x) => next.get(x) ?? x), ...fresh];
 }
 
 /** the project goes, its documents, cards and quizzes stay; so does its exam plan, on its own */
@@ -530,6 +645,11 @@ export function exerciseFolder(d: Dataset, p: Project, now = Date.now()): { data
 }
 export const examOf = (d: Dataset, p: Project, now = Date.now()): Exam | undefined =>
   (d.exams ?? []).filter((x) => x.projectId === p.id && x.date >= todayKey(new Date(now))).sort((a, b) => a.date.localeCompare(b.date))[0];
+/** the next day it all leads to: an exam, or a deadline */
+export function goalOf(d: Dataset, p: Project, now = Date.now()): { title: string; date: string; examId?: string } | undefined {
+  const today = todayKey(new Date(now));
+  return [...(d.exams ?? []).filter((x) => x.projectId === p.id).map((x) => ({ title: x.title, date: x.date, examId: x.id })), ...(p.goals ?? [])].filter((x) => x.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+}
 export const projectQuizzes = (d: Dataset, x: SessionState) => (x.lecture ? lectureQuizzes(d, x.lecture).filter((z) => z.questions.length) : []);
 
 /** MyCalendar's open uni tasks that no session has taken */
@@ -537,4 +657,115 @@ export function unlinkedTasks(d: Dataset): UniTaskRef[] {
   if (d.settings.calendarLink === false || d.settings.calendarUni === false) return [];
   const taken = new Set((d.projects ?? []).flatMap((p) => p.sessions.flatMap((s) => s.uniTasks?.map((l) => l.id) ?? [])));
   return (d.uniTasks ?? []).filter((t) => !taken.has(t.id));
+}
+
+/* ------------------------------------------------------------------ where the files belong */
+
+/** a place for files: a lecture or exercise, a theme of papers, or one of the two below */
+export interface Bucket {
+  id: string;
+  title: string;
+  sub: string;
+  docs: Item[];
+  /** it can get another name / go (its files are then not sorted) */
+  own: boolean;
+}
+export const UNSORTED = '#none';
+export const OLD_EXAMS = '#exams';
+const OWN_PARTS = '#own';
+const THEME = '#g:';
+
+/** in its folder, and in no lecture */
+export const unsorted = (d: Dataset, p: Project): Item[] => {
+  const known = taken(d);
+  const inside = folderTree(d, p.folderId);
+  return d.items.filter((i) => i.folderId && inside.has(i.folderId) && i.space !== 'pages' && !i.made && !known.has(i.id) && ['pdf', 'note', 'notebook'].includes(i.kind));
+};
+export function buckets(d: Dataset, p: Project): Bucket[] {
+  const t = typeOf(p);
+  const names = itemNames(d);
+  const nos = numbers(p, names);
+  const rows: Bucket[] = [];
+  const list = inOrder(p.sessions.filter((s) => s.kind !== 'event' && !s.off), names);
+  if (t.single) {
+    const units = list.filter((s) => s.kind === 'lecture');
+    const themes = [...new Set([...(p.groups ?? []), ...units.flatMap((s) => s.group ?? [])])];
+    for (const g of themes) rows.push({ id: THEME + g, title: g, sub: '', docs: units.filter((s) => s.group === g).flatMap((s) => docsOf(d, s)), own: true });
+    const rest = units.filter((s) => !s.group).flatMap((s) => docsOf(d, s));
+    if (rest.length || !themes.length) rows.unshift({ id: THEME, title: themes.length ? 'Without a theme' : t.unit.many, sub: '', docs: rest, own: false });
+    rows.push({ id: OWN_PARTS, title: t.second.many, sub: '', docs: list.filter((s) => s.kind === 'exercise').flatMap((s) => docsOf(d, s)), own: false });
+  } else
+    for (const kind of ['lecture', 'exercise'] as const)
+      for (const s of list.filter((x) => x.kind === kind)) rows.push({ id: s.id, title: sessionName(s, nos.get(s.id), p), sub: s.date ? weekdayName(s.date) : '', docs: docsOf(d, s), own: true });
+  if (t.whole.includes('mock')) rows.push({ id: OLD_EXAMS, title: 'Old exams', sub: 'Models for practice exams', docs: (p.oldExams ?? []).flatMap((i) => d.items.find((x) => x.id === i) ?? []), own: false });
+  return rows;
+}
+/** which place a file is in */
+export const bucketOf = (d: Dataset, p: Project, itemId: string) => buckets(d, p).find((b) => b.docs.some((i) => i.id === itemId))?.id ?? UNSORTED;
+
+/** a lecture that only existed for a file that left it again */
+const hollow = (s: ProjectSession) => !s.itemIds?.length && !s.date && !s.course && !s.tasks?.length && !s.done && s.id.startsWith('se_');
+/** takes files out of every lecture; what was written from them is theirs and moves with them */
+function takeOut(d: Dataset, id: string, ids: Set<string>, now: number): { d: Dataset; asked: ProjectSession['asked'] } {
+  const asked = new Set<ProjectMake | ProjectWhole>();
+  const out = patchProject(d, id, (p) => ({
+    oldExams: p.oldExams?.filter((i) => !ids.has(i)),
+    sessions: p.sessions.flatMap((s) => {
+      if (!s.itemIds?.some((i) => ids.has(i))) return [s];
+      const itemIds = s.itemIds.filter((i) => !ids.has(i));
+      if (!itemIds.length) s.asked?.forEach((m) => asked.add(m));
+      const next = { ...s, itemIds, ...(itemIds.length ? {} : { asked: undefined }) };
+      return hollow(next) ? [] : [next];
+    }),
+  }), now);
+  return { d: out, asked: [...asked] };
+}
+/** files go to another place. Nothing is written again: their cards, quizzes and texts come along */
+export function moveDocs(d0: Dataset, id: string, itemIds: string[], to: string, now = Date.now()): Dataset {
+  const p0 = projectOf(d0, id);
+  const ids = itemIds.filter((i) => p0 && bucketOf(d0, p0, i) !== to);
+  if (!p0 || !ids.length) return d0;
+  if (to.startsWith(THEME) || to === OWN_PARTS) {
+    // a paper stays the same unit, only its theme changes
+    const group = to === OWN_PARTS ? undefined : to.slice(THEME.length) || undefined;
+    const kind = to === OWN_PARTS ? 'exercise' : 'lecture';
+    let d = d0;
+    for (const i of ids) if (!projectOf(d, id)!.sessions.some((s) => s.itemIds?.includes(i))) d = addDocs(d, id, '', [i], now, false);
+    return patchProject(d, id, (p) => ({ sessions: p.sessions.map((s) => (s.itemIds?.some((i) => ids.includes(i)) ? { ...s, kind, group } : s)), ...(group && !p.groups?.includes(group) ? { groups: [...(p.groups ?? []), group] } : {}) }), now);
+  }
+  const set = new Set(ids);
+  const { d, asked } = takeOut(d0, id, set, now);
+  if (to === UNSORTED) return patchProject(d, id, (p) => ({ skip: [...new Set([...(p.skip ?? []), ...ids])] }), now);
+  if (to === OLD_EXAMS) return patchProject(d, id, (p) => ({ oldExams: [...new Set([...(p.oldExams ?? []), ...ids])], skip: p.skip?.filter((i) => !set.has(i)) }), now);
+  const out = addDocs(d, id, to, ids, now, false);
+  const s = projectOf(out, id)!.sessions.find((x) => x.itemIds?.includes(ids[0]))!;
+  return asked?.length ? patchSession(out, id, s.id, { asked: [...new Set([...(s.asked ?? []), ...asked])] }, now) : out;
+}
+/** a new place with a name; `itemId` = this file starts it */
+export function addSection(d: Dataset, id: string, title: string, kind: 'lecture' | 'exercise' = 'lecture', now = Date.now(), newId = uid('sec')): { data: Dataset; id: string } {
+  const p = projectOf(d, id);
+  if (!p) return { data: d, id: '' };
+  const name = title.trim() || `New ${typeOf(p).unit.one.toLowerCase()}`;
+  if (typeOf(p).single) return { data: patchProject(d, id, { groups: [...new Set([...(p.groups ?? []), name])] }, now), id: THEME + name };
+  return { data: patchProject(d, id, { sessions: [...p.sessions, { id: newId, kind, title: name }] }, now), id: newId };
+}
+export function renameSection(d: Dataset, id: string, bucket: string, title: string, now = Date.now()): Dataset {
+  const name = title.trim();
+  if (bucket.startsWith(THEME)) {
+    const old = bucket.slice(THEME.length);
+    return !name || !old ? d : patchProject(d, id, (p) => ({ groups: [...new Set((p.groups ?? [old]).map((g) => (g === old ? name : g)))], sessions: p.sessions.map((s) => (s.group === old ? { ...s, group: name } : s)) }), now);
+  }
+  // no name: called by its number again
+  return patchSession(d, id, bucket, { title: name || undefined }, now);
+}
+/** the place goes, its files stay in the folder */
+export function removeSection(d: Dataset, id: string, bucket: string, now = Date.now()): Dataset {
+  const p = projectOf(d, id);
+  if (!p) return d;
+  if (bucket.startsWith(THEME)) {
+    const old = bucket.slice(THEME.length);
+    return patchProject(d, id, { groups: p.groups?.filter((g) => g !== old), sessions: p.sessions.map((s) => (s.group === old ? { ...s, group: undefined } : s)) }, now);
+  }
+  const s = p.sessions.find((x) => x.id === bucket);
+  return s ? removeSession(d, id, s) : d;
 }

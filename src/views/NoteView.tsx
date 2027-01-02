@@ -30,6 +30,7 @@ import { ViewBar } from '../components/ToolBox';
 import { useDocButtons, useReviewItem } from '../components/DocButtons';
 import { CommentSidebar, CommentsToggle, HistoryToggle, flashRange, TextComments, type CommentHandle } from '../components/Comments';
 import { ReviewChip } from '../components/ReviewStatus';
+import { DocPlace } from '../components/DocPlace';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
 import { LeftOff } from '../components/LeftOff';
 import { useTextWidth } from '../components/TextWidth';
@@ -86,7 +87,6 @@ export function NoteView({
   const [mapPane, setMapPane] = useState<HTMLDivElement | null>(null);
   const [headCount, setHeadCount] = useState(0);
   const folder = data.folders.find((f) => f.id === item.folderId);
-  const linkedDecks = data.decks.filter((d) => d.sourceItemId === item.id || data.cards.some((c) => c.deckId === d.id && c.source?.itemId === item.id));
 
   const setContent = (v: string) => update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, content: v, updatedAt: Date.now() } : i)) }));
   const viewRef = useRef<HTMLDivElement>(null);
@@ -265,16 +265,6 @@ export function NoteView({
     }
   };
 
-  const deckChips = linkedDecks.length > 0 && (
-    <div className="chips">
-      {linkedDecks.map((d) => (
-        <span key={d.id} className="chip">
-          <Icon name="cards" size={13} /> {d.title}
-        </span>
-      ))}
-    </div>
-  );
-
   return (
     <div ref={viewRef} data-ask-item={item.id} className={`note-view mode-${mode} ${narrow ? 'narrow' : ''} ${tw.className}`} style={tw.style}>
       {tw.menu}
@@ -345,7 +335,7 @@ export function NoteView({
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
-              {deckChips}
+              <DocPlace item={item} />
             </div>
             <RichEditor key={item.id} followLinks foldId={item.id} value={body} onChange={setBody} pages={pages} selfId={item.id} onImage={storeImage} onWiki={(t) => onWiki(t, item.id)} onComment={() => cmHandle.current?.start()} onAsk={() => askAboutSelection({ itemId: item.id, cm: cmHandle.current?.anchor() ?? undefined })} />
             {leftOff && <Backlinks item={item} />}
@@ -410,7 +400,7 @@ export function NoteView({
             <div className="note-head">
               <p className="crumb">{folder ? folder.name : item.space === 'pages' ? 'Pages' : 'Library'} /</p>
               <input ref={titleRef(item.id)} className="note-title" value={item.title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} aria-label="Page title" />
-              {deckChips}
+              <DocPlace item={item} />
             </div>
             <ReadFolds id={item.id}>
               <Md className="note-md" src={stripTitle(content, item.title)} onWiki={(t) => onWiki(t, item.id)} />

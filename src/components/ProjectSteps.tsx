@@ -14,7 +14,7 @@ import { TERM_DAYS } from '../lib/home';
 import { studyDay, todayKey } from '../lib/ids';
 import { lectureOfDocs, setRead } from '../lib/lectures';
 import { openProjectFiles } from '../lib/projectBus';
-import { dayName, docsOf, plusDays, projectOf, setSessionDone, setTaskDone, weekdayName } from '../lib/projects';
+import { dayName, docsOf, plusDays, projectOf, setRuled, setSessionDone, setTaskDone, weekdayName } from '../lib/projects';
 import { projectPlan, shownSteps, weekPlan, type Step } from '../lib/projectPlan';
 import { Icon } from './Icon';
 import '../styles/projects.css';
@@ -27,6 +27,8 @@ export const whenDue = (day: string, today = todayKey()) => (day < today ? `sinc
 export function tickStep(d: Dataset, x: Step, on: boolean): Dataset {
   const s = projectOf(d, x.projectId)?.sessions.find((y) => y.id === x.s.id);
   if (!s) return d;
+  if (x.rule) return setRuled(d, x.projectId, s, x.rule, on);
+  if (x.textId) return { ...d, items: d.items.map((i) => (i.id === x.textId ? { ...i, readAt: on ? Date.now() : undefined } : i)) };
   if (x.task) return setTaskDone(d, x.projectId, s, x.task.id, on);
   const docs = docsOf(d, s);
   if (x.kind === 'read' && docs.length) return setRead(d, lectureOfDocs(d, docs), on);
@@ -39,6 +41,7 @@ export function useOpenStep(back: { page: StudyPage; id: string }) {
   return (x: Step) => {
     if (x.kind === 'cards') return start({ kind: 'review', deckId: lectureScope(x.itemId!), back });
     if (x.kind === 'quiz') return start({ kind: 'quiz', deckId: `qz:${x.quiz!.id}`, back });
+    if (x.textId) return nav.openItem(x.textId);
     if (x.kind === 'read' && x.itemId) return nav.openStudy('lecture', x.itemId);
     if (x.kind === 'exercise' && x.itemId) return nav.openItem(x.itemId);
     if (x.kind === 'upload' || x.kind === 'read') return openProjectFiles(x.projectId, x.more ? '' : x.s.id);
@@ -48,16 +51,16 @@ export function useOpenStep(back: { page: StudyPage; id: string }) {
 
 /** so many steps are listed at first, so Home fits the window */
 const ROOM = 8;
-const ICON = { upload: 'upload', cards: 'cards', quiz: 'quiz', read: 'circle', exercise: 'circle', task: 'circle' } as const;
+const ICON = { text: 'circle', upload: 'upload', cards: 'cards', quiz: 'quiz', read: 'circle', exercise: 'circle', task: 'circle' } as const;
 export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; open: (x: Step) => void; today?: string }) {
   const { update } = useStore();
   const done = x.done !== undefined;
-  const byHand = x.kind === 'read' || x.kind === 'exercise' || x.kind === 'task';
-  const due = x.due && !done ? `due ${whenDue(x.due, today)}` : '';
+  const byHand = x.kind === 'read' || x.kind === 'text' || x.kind === 'exercise' || x.kind === 'task';
+  const due = done ? '' : x.due ? `due ${whenDue(x.due, today)}` : x.late ? `overdue ${whenDue(x.late, today)}` : '';
   return (
     <div className={`pj-step ${done ? 'done' : ''}`}>
       {byHand ? (
-        <button className="pj-tick" role="checkbox" aria-checked={done} aria-label={x.title} title={done ? 'Not done yet' : x.kind === 'read' ? 'Mark as read' : 'Done'} onClick={() => update((d) => tickStep(d, x, !done))}>
+        <button className="pj-tick" role="checkbox" aria-checked={done} aria-label={x.title} title={done ? 'Not done yet' : x.kind === 'read' || x.kind === 'text' ? 'Mark as read' : 'Done'} onClick={() => update((d) => tickStep(d, x, !done))}>
           {done && <Icon name="check" size={13} stroke={3} />}
         </button>
       ) : (

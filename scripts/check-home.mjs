@@ -215,6 +215,9 @@ async function plan() {
   check('no button is cut off', !(await page.evaluate(cut)).length, await page.evaluate(cut));
   await shot(page, 'mac-plan-two-columns');
   await press(page, 'Customize');
+  // with many projects above it the grip is under the bar with the widgets
+  await w.locator('.hw-size').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await still(page);
   const grip = await w.locator('.hw-size').boundingBox();
   const grid = await page.locator('.hg').evaluate((e) => e.clientWidth);
   await page.mouse.move(grip.x + 18, grip.y + 10);
