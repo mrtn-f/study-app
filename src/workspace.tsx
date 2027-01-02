@@ -13,7 +13,7 @@ import { uid } from './lib/ids';
 import { useStore } from './store';
 import { isUntouchedNew } from './lib/explorer';
 import { placeAt, swapTab } from './lib/tabOrder';
-import { windowUiAfter, withoutUi } from './lib/windowUi';
+import { windowUiAfter } from './lib/windowUi';
 
 export type TabKind = 'item' | 'review' | 'quiz' | 'deck' | 'home' | 'files';
 /** `Group.active` while the group shows the Library start page over its tabs */
@@ -187,8 +187,6 @@ interface WorkspaceApi {
   setAnchor: (tabId: string, anchor: string) => void;
   /** an interface choice made in one window (lib/windowUi.ts) */
   setWindowUi: (groupId: string, key: string, value: string) => void;
-  /** every window follows the device setting again (Settings changed it) */
-  followUi: (key: string) => void;
 }
 
 const Ctx = createContext<WorkspaceApi | null>(null);
@@ -484,11 +482,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     [update],
   );
-  const followUi = useCallback((key: string) => setWs((s) => allGroups(s).reduce((x, g) => withGroup(x, g.id, (y) => ({ ...y, ui: withoutUi(y.ui, key) })), s)), []);
 
   const value = useMemo(
-    () => ({ ws, open, openAt, close, back, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi }),
-    [ws, open, openAt, close, back, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi, followUi],
+    () => ({ ws, open, openAt, close, back, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi }),
+    [ws, open, openAt, close, back, activate, focusGroup, moveTab, placeTab, moveTabToEdge, floatTab, dockFloat, updateFloat, raiseFloat, setRatio, splitGroup, newTab, showHome, closeAll, setAnchor, setWindowUi],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

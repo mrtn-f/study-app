@@ -94,6 +94,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Shortcuts, favourites ⌘1–⌘0 | `src/lib/shortcuts.ts` |
 | Themes / designs | `lib/themes.ts` (`THEMES`, `applyTheme`, `settingsFrom`), `lib/palette.ts`, `styles/themes.css`, `styles/designs.css` |
 | Logos / app icon | `lib/logos.ts`, `lib/tintedLogos.ts`, `components/AppLogo.tsx`, `src/assets/logos/`, `build/app-icons/` |
+| Tooltips (one for the whole app, made from `title`) | `components/Tooltips.tsx`, `lib/tooltip.ts` (pure: place, keys) |
 | Toasts, confirm, icons | `components/Toast.tsx`, `Confirm.tsx` (`confirmDialog`), `notes/Confirm.tsx` (`confirmNote`), `Icon.tsx` |
 | Styles | `styles/fonts.css` (fonts from npm, no internet needed), `styles/base.css` (page headings), `features.css`, `cards.css`, `ask.css`, `comments.css`, `ink.css`, `pdf.css`, `notes.css`, `notes-batch.css`, `piles.css`, `wheel.css` |
 
@@ -102,7 +103,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Feature | Files |
 |---|---|
 | Markdown note view (Edit / Split with a preview that closes) | `views/NoteView.tsx`, `lib/markdown.ts` (render), `lib/htmlToMarkdown.ts` (save back) |
-| Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts` (sub-points: Tab, Enter, joining and deleting lines; to-do boxes), `lib/autocorrect.ts` (!= → ≠), `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
+| Rich text editor | `components/RichEditor.tsx`, `lib/editorHistory.ts` (undo), `lib/editorLists.ts` (sub-points: Tab, Enter, joining and deleting lines; to-do boxes), `lib/markLines.ts` (highlighting several lines at once), `lib/autocorrect.ts` (!= → ≠), `lib/titleRow.ts`, `lib/clipboard.ts`, `lib/edgeScroll.ts`, `lib/highlight.ts` (code langs) |
 | Links (web, pages, sections, files; own text) | `lib/links.ts` (pure, `resolveWiki`), `components/LinkPop.tsx` (window + card on a link), links inside PDFs: `lib/pdfLinks.ts` |
 | Links between documents: where they open, preview on hover, document beside a note | `lib/docLinks.ts` (pure), `components/DocLinks.tsx`, `styles/docLinks.css` |
 | "Linked from" (which documents link here) | `lib/backlinks.ts` (pure, also connector), `components/Backlinks.tsx`, `styles/backlinks.css` |

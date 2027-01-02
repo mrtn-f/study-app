@@ -4,7 +4,8 @@
  * window (`ui['comments.show']`, lib/comments.ts, lib/windowUi.ts).
  *
  *   TextComments   notes and pages: anchors are quotes, found in the rendered text (read view, Text editor, Notes
- *                  editor); the underline is a CSS Custom Highlight, so nothing is written into the editor's DOM.
+ *                  editor); the band and line under the words are drawn in a layer behind the text (`Bands`), so
+ *                  nothing is written into the editor's DOM.
  *   CommentColumn  the blocks themselves, laid out so they never overlap (`layoutBlocks`); PdfView uses it directly
  *                  with positions from the page + rectangles it saved.
  *   CommentsToggle the top-bar switch (speech bubble + number of open comments).
@@ -23,7 +24,7 @@ import { toast } from './Toast';
 import { imageSrc, renderMarkdown } from '../lib/markdown';
 import '../styles/comments.css';
 import { ClaudeMark, askAboutSelection, askFollowUpOnComment } from './AskClaude';
-import { addComment, anchorAt, onWhat, picKey, picLabel, CONFIRM_KEY, SIDE_KEY, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
+import { addComment, anchorAt, onWhat, picKey, picLabel, CONFIRM_KEY, SIDE_KEY, bandRows, type Row, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
 import { confirmDialog } from './Confirm';
 import { pinLabel, takesPins } from '../lib/pins';
 
@@ -221,7 +222,6 @@ export function commentOnSelection(): boolean {
 /* ---------------------------------------------------------------- underline (CSS Custom Highlight API) */
 
 const HL = typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined';
-const painted = new Map<symbol, { all: Range[]; on: Range[] }>();
 /** the words of a comment shown from the history flash for a moment (also done ones and hidden comments) */
 let flashTimer = 0;
 export function flashRange(r: Range) {
@@ -230,13 +230,41 @@ export function flashRange(r: Range) {
   CSS.highlights.set('mystudy-comment-flash', new Highlight(r));
   flashTimer = window.setTimeout(() => CSS.highlights.delete('mystudy-comment-flash'), 2400);
 }
-function paint() {
-  if (!HL) return;
-  const all: Range[] = [];
-  const on: Range[] = [];
-  painted.forEach((p) => (all.push(...p.all), on.push(...p.on)));
-  CSS.highlights.set('mystudy-comment', new Highlight(...all));
-  CSS.highlights.set('mystudy-comment-on', new Highlight(...on));
+/* ---------------------------------------------------------------- the band + line under commented words */
+
+const LINE = 'p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, pre, figcaption, summary, div';
+/** where the words of a comment are, one box per row, relative to `box`: a formula counts as a whole, not letter by letter */
+function bandsOf(ns: Text[], from: [number, number], to: [number, number], box: DOMRect): Row[] {
+  const parts: (Row & { line: unknown })[] = [];
+  const add = (r: DOMRect, line: unknown) => r.width > 0 && r.height > 0 && parts.push({ l: r.left - box.left, t: r.top - box.top, r: r.right - box.left, b: r.bottom - box.top, line });
+  let math: Element | null = null;
+  const rg = document.createRange();
+  for (let i = from[0]; i <= to[0]; i++) {
+    const n = ns[i];
+    const line = n.parentElement?.closest(LINE);
+    const k = n.parentElement?.closest('.katex');
+    if (k) {
+      if (k !== math) for (const b of k.querySelectorAll('.base')) add(b.getBoundingClientRect(), line);
+      math = k;
+      continue;
+    }
+    rg.setStart(n, i === from[0] ? from[1] : 0);
+    rg.setEnd(n, i === to[0] ? to[1] + 1 : n.length);
+    if (rg.toString().trim()) for (const r of rg.getClientRects()) add(r, line);
+  }
+  return bandRows(parts);
+}
+
+/** behind the text: an even band per row with a line below it. Highlights and code keep their own colour on top of it */
+function Bands({ all, on }: { all: Row[]; on: Row[] }) {
+  const box = (r: Row, i: number, line = false) => <i key={i} style={{ left: r.l, top: line ? r.b : r.t, width: r.r - r.l, height: line ? undefined : r.b - r.t }} />;
+  return (
+    <div className="cm-bands" aria-hidden>
+      <div className="soft">{all.map((r, i) => box(r, i))}</div>
+      <div className="strong">{on.map((r, i) => box(r, i))}</div>
+      <div className="lines">{[...all, ...on].map((r, i) => box(r, i, true))}</div>
+    </div>
+  );
 }
 
 /* ---------------------------------------------------------------- notes + pages */
@@ -383,7 +411,7 @@ export function TextComments({
   const [sel, setSel] = useState<DOMRect | null>(null);
   const ranges = useRef<Record<string, Range>>({});
   const picEls = useRef<Record<string, HTMLImageElement>>({});
-  const me = useMemo(() => Symbol('comments'), []);
+  const [bands, setBands] = useState<{ all: Row[]; on: Row[] }>(NO_BANDS);
 
   const nodes = useCallback((): Text[] => {
     if (!root) return [];
@@ -432,6 +460,13 @@ export function TextComments({
     return () => (mo.disconnect(), ro.disconnect(), cancelAnimationFrame(raf));
   }, [root, host]);
 
+  // something beside the page came or went: the new width counts at once, not a frame later
+  useLayoutEffect(() => {
+    if (!host || host.clientWidth === hostW) return;
+    setRoom(roomFor(host.clientWidth));
+    setHostW(host.clientWidth);
+  });
+
   // hidden comments stay as small boxes with a comment icon (mini), which open on hover
   const beside = !!host?.closest('.session-side'); // the lecture beside a flashcard: too slim for the column = small boxes too
   const mini = !on || (beside && !room);
@@ -462,8 +497,7 @@ export function TextComments({
   useLayoutEffect(() => {
     if (!root || !host || !visible) {
       ranges.current = {};
-      painted.delete(me);
-      paint();
+      setBands(NO_BANDS);
       return;
     }
     const ns = nodes();
@@ -472,6 +506,8 @@ export function TextComments({
     const next: Record<string, number | null> = {};
     const rs: Record<string, Range> = {};
     const pe: Record<string, HTMLImageElement> = {};
+    const rows: Record<string, Row[]> = {};
+    const box = root.parentElement!.getBoundingClientRect();
     for (const c of list) {
       if (c.pic) {
         const img = findPic(root, c, skip);
@@ -489,6 +525,7 @@ export function TextComments({
       r.setStart(ns[s[0]], s[1]);
       r.setEnd(ns[e[0]], e[1] + 1);
       rs[c.id] = r;
+      rows[c.id] = bandsOf(ns, s, e, box);
       next[c.id] = topOf(r, root) - hb.top + host.scrollTop;
     }
     ranges.current = rs;
@@ -497,10 +534,9 @@ export function TextComments({
     // an unticked comment (hoverOnly) and every hidden one light their words only while the block is pointed at
     const quiet = (id: string) => mini || !!list.find((c) => c.id === id)?.hoverOnly;
     const lit = hover ? [hover] : act.filter((id) => !quiet(id));
-    painted.set(me, { all: mini ? [] : list.filter((c) => !c.resolved && !c.hoverOnly && rs[c.id]).map((c) => rs[c.id]), on: lit.filter((id) => rs[id]).map((id) => rs[id]) });
-    paint();
-  }, [root, host, visible, mini, list, tick, act, hover, nodes, me, skip]);
-  useEffect(() => () => void (painted.delete(me), paint()), [me]);
+    const drawn = { all: mini ? [] : list.filter((c) => !c.resolved && !c.hoverOnly).flatMap((c) => rows[c.id] ?? []), on: lit.flatMap((id) => rows[id] ?? []) };
+    setBands((o) => (JSON.stringify(o) === JSON.stringify(drawn) ? o : drawn));
+  }, [root, host, visible, mini, list, tick, act, hover, nodes, skip]);
 
   const start = useCallback(
     (given?: Range) => {
@@ -653,6 +689,7 @@ export function TextComments({
           onFresh={setFresh}
         />
       )}
+      {root?.parentElement && (bands.all.length > 0 || bands.on.length > 0) && createPortal(<Bands {...bands} />, root.parentElement)}
       {sel && (
         <SelectionMenu
           at={sel}
@@ -744,6 +781,7 @@ function textBetween(ns: Text[], a: [number, number], b: [number, number]): stri
   return s + ' ' + ns[b[0]].data.slice(0, b[1] + 1);
 }
 
+const NO_BANDS: { all: Row[]; on: Row[] } = { all: [], on: [] };
 const same1 = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const same = (a: Record<string, number | null>, b: Record<string, number | null>) => {
   const ka = Object.keys(a);
@@ -801,6 +839,8 @@ export function CommentColumn({
   const els = useRef<Record<string, HTMLDivElement | null>>({});
   const [h, setH] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<string | null>(null);
+  /** where the comment being edited was when that began: it keeps still while it grows, the others make room */
+  const editAt = useRef(0);
 
   const acts = (Array.isArray(active) ? active : active ? [active] : []).filter((id) => want[id] != null);
   const placed = comments.filter((c) => want[c.id] != null);
@@ -819,8 +859,8 @@ export function CommentColumn({
     return () => ro.disconnect();
   }, [comments, mini]);
   const tops = layoutBlocks(
-    placed.map((c) => ({ id: c.id, want: want[c.id]!, h: h[c.id] ?? 60 })),
-    acts.length ? acts : null,
+    placed.map((c) => ({ id: c.id, want: editing === c.id ? editAt.current : want[c.id]!, h: h[c.id] ?? 60 })),
+    editing && want[editing] != null ? editing : acts.length ? acts : null,
   );
 
   // pointing at a block shows it as active at once: outlined, slid out, its words lit, and a thin line from it to its
@@ -857,12 +897,12 @@ export function CommentColumn({
       }}
     >
       {link && Math.abs(link.from - link.to) > 6 && (
-        <svg className="cm-link" style={{ top: Math.min(link.from, link.to) - 2, height: Math.abs(link.from - link.to) + 4 }} viewBox={`0 0 30 ${Math.abs(link.from - link.to) + 4}`} preserveAspectRatio="none" aria-hidden>
+        <svg className="cm-link" style={{ top: Math.min(link.from, link.to) - 2, height: Math.abs(link.from - link.to) + 4 }} viewBox={`0 0 16 ${Math.abs(link.from - link.to) + 4}`} preserveAspectRatio="none" aria-hidden>
           <path
             d={(() => {
               const h = Math.abs(link.from - link.to);
               const [a, b] = link.from < link.to ? [2, h + 2] : [h + 2, 2];
-              return `M0 ${a} C 18 ${a}, 12 ${b}, 30 ${b}`;
+              return `M0 ${a} C 10 ${a}, 6 ${b}, 16 ${b}`;
             })()}
           />
         </svg>
@@ -878,7 +918,7 @@ export function CommentColumn({
           mini={mini}
           refEl={(el) => (els.current[c.id] = el)}
           onHover={(x) => point(x ? c.id : null)}
-          onEdit={() => setEditing(c.id)}
+          onEdit={() => ((editAt.current = tops[c.id] ?? 0), setEditing(c.id))}
           number={numbers?.[c.id]}
           onDraft={draft?.id === c.id ? draft : undefined}
           onSave={(text) => {

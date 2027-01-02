@@ -550,23 +550,20 @@ function WideGlyph({ wide }: { wide: boolean }) {
   );
 }
 
-/** list buttons: three markers stacked, each with a line beside it (dots / 1 2 3 / boxes) */
+/** list buttons: three dots, or 1 2 / a ticked and an empty box (two rows, so they stay sharp this small), each with a line */
 export function ListGlyph({ kind }: { kind: 'ul' | 'ol' | 'todo' }) {
-  const line = { stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const };
+  const line = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true" className="nfb-list">
-      {[3.5, 9, 14.5].map((y, n) => (
-        <g key={y}>
-          {kind === 'ul' && <circle cx="3" cy={y} r="1.6" fill="currentColor" />}
-          {kind === 'ol' && (
-            <text x="3" y={y + 2.6} textAnchor="middle" fontSize="7.4" fontWeight="700" fill="currentColor" fontFamily="system-ui, sans-serif">
-              {n + 1}
-            </text>
-          )}
-          {kind === 'todo' && <rect x="0.9" y={y - 2.2} width="4.4" height="4.4" rx="1.1" fill={n === 0 ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.2" />}
-          <line x1="8" x2="19" y1={y} y2={y} {...line} />
-        </g>
-      ))}
+      {kind === 'ul' && [3.5, 9, 14.5].map((y) => <circle key={y} cx="3" cy={y} r="1.6" fill="currentColor" />)}
+      {kind === 'ol' && <path d="M2 2.6 3.6 1.5V7.5 M1.4 11.9a1.75 1.75 0 1 1 3.1 1.2L1.3 16.5H5" strokeWidth="1.4" {...line} />}
+      {kind === 'todo' && (
+        <>
+          <path fillRule="evenodd" fill="currentColor" d="M1.9 1h3.7a1.4 1.4 0 0 1 1.4 1.4v3.7a1.4 1.4 0 0 1-1.4 1.4H1.9A1.4 1.4 0 0 1 .5 6.1V2.4A1.4 1.4 0 0 1 1.9 1Zm3.2 1.7L3.2 4.7l-.9-.9-.8.8 1.7 1.7 2.7-2.8Z" />
+          <rect x="1.1" y="11.1" width="5.3" height="5.3" rx="1.1" strokeWidth="1.2" {...line} />
+        </>
+      )}
+      {(kind === 'ul' ? [3.5, 9, 14.5] : [4.5, 13.5]).map((y) => <path key={y} d={`M${kind === 'ul' ? 8 : 10} ${y}H19`} strokeWidth="1.7" {...line} />)}
     </svg>
   );
 }

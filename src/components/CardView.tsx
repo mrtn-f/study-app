@@ -44,6 +44,16 @@ interface Props {
   kicker?: string;
   /** where the explanation goes instead of inside the card (a quiz shows it below); the card then keeps its size when answered */
   aside?: HTMLElement | null;
+  /** how far the card was, filled in as it goes: a card built anew with it (same object) looks as it was left */
+  memory?: CardMemory;
+}
+
+export interface CardMemory {
+  done?: Outcome | null;
+  picked?: number[];
+  hint?: boolean;
+  /** what stands in the gaps */
+  vals?: string[];
 }
 
 export function Md({ src, className, animate, onWiki, inline, ruby }: { src: string; className?: string; animate?: boolean; onWiki?: (t: string) => void; inline?: boolean; ruby?: (html: string) => string }) {
@@ -117,11 +127,18 @@ export function sourceLabel(s: CardSource) {
   return [s.title, where].filter(Boolean).join(' › ') || 'Source';
 }
 
-export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, answered, compact, large, corner, kicker, foot, aside }: Props) {
-  const [done, setDone] = useState<Outcome | null>(showAnswer ? 'revealed' : (answered ?? null));
-  const [picked, setPicked] = useState<number[]>([]);
-  const [hint, setHint] = useState(false);
+export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnswer, answered, compact, large, corner, kicker, foot, aside, memory }: Props) {
+  const [done, setDone] = useState<Outcome | null>(memory?.done ?? (showAnswer ? 'revealed' : (answered ?? null)));
+  const [picked, setPicked] = useState<number[]>(memory?.picked ?? []);
+  const [hint, setHint] = useState(!!memory?.hint);
   useEffect(() => {
+    if (memory) Object.assign(memory, { done, picked, hint });
+  }, [memory, done, picked, hint]);
+  // starts over for another card only, not when it is first built (it may come with its memory)
+  const shown = useRef(`${card.id}:${showAnswer}`);
+  useEffect(() => {
+    if (shown.current === `${card.id}:${showAnswer}`) return;
+    shown.current = `${card.id}:${showAnswer}`;
     setDone(showAnswer ? 'revealed' : (answered ?? null));
     setPicked([]);
     setHint(false);
@@ -318,7 +335,7 @@ export function CardView({ card, animate, onAnswered, onSource, onWiki, showAnsw
       {hint && card.hint && (!done || aside) && <Md className="cv-hint" src={card.hint} />}
 
       {card.type === 'gap' ? (
-        <GapText card={card} ruby={ruby} animate={animate} done={done} onCheck={(ok) => finish(ok ? 'right' : 'wrong')} onReveal={() => finish('revealed')} onWiki={onWiki} />
+        <GapText card={card} ruby={ruby} animate={animate} done={done} onCheck={(ok) => finish(ok ? 'right' : 'wrong')} onReveal={() => finish('revealed')} onWiki={onWiki} memory={memory} />
       ) : (
         (!!card.front || !card.hide) && <Md className="cv-front" src={card.front} animate={animate} onWiki={onWiki} ruby={ruby} />
       )}
@@ -416,7 +433,9 @@ function GapText({
   onReveal,
   onWiki,
   ruby,
+  memory,
 }: {
+  memory?: CardMemory;
   ruby?: (html: string) => string;
   card: Card;
   animate?: boolean;
@@ -437,8 +456,14 @@ function GapText({
   }, [src, ruby]);
   const ref = useRef<HTMLDivElement>(null);
   const [slots, setSlots] = useState<HTMLElement[]>([]);
-  const [vals, setVals] = useState<string[]>([]);
+  const [vals, setVals] = useState<string[]>(() => memory?.vals ?? gaps.map(() => ''));
   useEffect(() => {
+    if (memory) memory.vals = vals;
+  }, [memory, vals]);
+  const filled = useRef(card.id);
+  useEffect(() => {
+    if (filled.current === card.id) return;
+    filled.current = card.id;
     setVals(gaps.map(() => ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id]);

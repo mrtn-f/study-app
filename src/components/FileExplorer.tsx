@@ -4,7 +4,7 @@
  *
  * - One bar: path, search (centred), sort, view, + (new folder / page / notebook, import). Below it a dashed box that
  *   reaches to the end of the page and scrolls inside. Design B shows names only, with fat words for the file's kind.
- * - Browse: breadcrumb (every crumb is a drop target). Holding a drag on a crumb
+ * - Browse: breadcrumb (every crumb is a drop target; in a narrow row the upper folders go behind "…"). Holding a drag on a crumb
  *   or a folder blinks it, then opens that folder (a folder in the list waits a moment first). The drag picture is just the icon and name, ⌘↑ / the back arrow goes up, one click opens a folder,
  *   double-click (a tap on the iPad) a file. A search finds files and folders anywhere in the Library. The folder you
  *   were in last is kept: coming back to the Library (or a new tab) opens there (`ui['fx.folder']`).
@@ -18,7 +18,7 @@
  * - Files from the computer dropped onto the explorer (or onto a folder in it) are imported right there.
  * - Dragging out: onto the navigator's folders (moves), onto a window (opens).
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import type { Dataset, Folder, Item } from '../types';
 import { useStore, useUi } from '../store';
@@ -31,7 +31,7 @@ import { restore } from '../lib/bin';
 import { itemDetail } from '../lib/derived';
 import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
-import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, OPEN_FOLDER, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder, spring, SPRING_DELAY_MS } from '../lib/explorer';
+import { binEntries, copyEntries, countInside, foldCrumbs, FOLDER_MIME, moveEntries, nothing, OPEN_FOLDER, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder, spring, SPRING_DELAY_MS } from '../lib/explorer';
 import { inFocusedWindow } from '../lib/windowUi';
 import { Icon, itemIcon } from './Icon';
 import { KindWord } from './KindWord';
@@ -161,6 +161,28 @@ export function FileExplorer() {
   useEffect(() => load.cancel, [load]);
 
   const crumbs = trail(data, folderId);
+  // a path too long for its row keeps the nearest folders whole and puts the upper ones behind "…"
+  const path = useRef<HTMLElement>(null);
+  const [fold, setFold] = useState(0);
+  const names = crumbs.map((f) => f.name).join('\n');
+  useLayoutEffect(() => {
+    const nav = path.current;
+    if (!nav) return;
+    const fit = () => {
+      nav.classList.add('measuring');
+      const widths = Array.from(nav.querySelectorAll<HTMLElement>('.fx-crumb-wrap:not(.more)'), (el) => el.offsetWidth + 2);
+      const more = (nav.querySelector<HTMLElement>('.fx-crumb-wrap.more')?.offsetWidth ?? 0) + 2;
+      nav.classList.remove('measuring');
+      setFold(foldCrumbs(widths, nav.clientWidth + 2, more));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(nav);
+    // the fonts of the names can arrive after the first look
+    void document.fonts?.ready.then(() => nav.isConnected && fit());
+    return () => ro.disconnect();
+  }, [names, top]);
+  const folded = Math.min(fold, crumbs.length);
   const list = useMemo(() => sortEntries(entriesOf(data, folderId, q), sort), [data, folderId, q, sort]);
   const byKey = useMemo(() => new Map(list.map((e) => [e.key, e])), [list]);
   const selected = list.filter((e) => sel.has(e.key));
@@ -546,12 +568,34 @@ export function FileExplorer() {
           <button className="tb-btn" disabled={!folderId} onClick={() => go(crumbs[crumbs.length - 2]?.id ?? null)} title="Up one folder (⌘↑)" aria-label="Up one folder">
             <Icon name="chevronLeft" size={15} stroke={2.2} />
           </button>
-          <nav className="fx-crumbs" aria-label="Folder path">
+          <nav className="fx-crumbs" aria-label="Folder path" ref={path}>
+            {/* always there, so that it can be measured */}
+            <span className={`fx-crumb-wrap more ${folded ? '' : 'fold'}`}>
+              <button
+                className={`fx-crumb ${holding === 'more' ? 'holding' : ''}`}
+                title="The folders above"
+                aria-label="The folders above"
+                aria-haspopup="menu"
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const above = [null, ...crumbs].slice(0, folded);
+                  setMenu({ x: r.left, y: r.bottom + 6, items: above.map((f) => ({ label: f?.name ?? top, icon: 'folder', run: () => go(f?.id ?? null) })) });
+                }}
+                // a drag resting here opens the nearest of them, from where the next one up is in sight
+                onDragOver={() => {
+                  const up = crumbs[folded - 1]?.id ?? null;
+                  load.hover('more', () => go(up));
+                }}
+                onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && load.leave('more')}
+              >
+                …
+              </button>
+            </span>
             {[null, ...crumbs].map((f, n) => {
               const key = `c:${f?.id ?? ''}`;
               const last = n === crumbs.length;
               return (
-                <span key={key} className="fx-crumb-wrap">
+                <span key={key} className={`fx-crumb-wrap ${last ? 'last' : ''} ${n < folded ? 'fold' : ''}`}>
                   {n > 0 && <Icon name="chevronRight" size={11} stroke={2.2} />}
                   <button
                     className={`fx-crumb ${f ? '' : 'top'} ${last ? 'on' : ''} ${target === key ? 'drop' : ''} ${holding === key ? 'holding' : ''}`}
@@ -571,10 +615,10 @@ export function FileExplorer() {
                   >
                     {f ? (
                       <>
-                        <span className="dot" style={{ background: f.color }} /> {f.name}
+                        <span className="dot" style={{ background: f.color }} /> <span className="fx-crumb-name">{f.name}</span>
                       </>
                     ) : (
-                      top
+                      <span className="fx-crumb-name">{top}</span>
                     )}
                   </button>
                 </span>

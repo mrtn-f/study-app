@@ -42,6 +42,12 @@ const showEscapes = (s: string) => s.replace(/\ue000(\d+)\ue001/g, (_, n: string
 /** a line with nothing but empty-line markers (`&nbsp;`, nbsp, zero-width spaces) */
 const blankLine = (l: string) => !l.replace(/&nbsp;|[\u00a0\u200b\s]/g, '');
 
+/** a note renamed from a list or menu: the name is now a typed one (a guessed one would be replaced by the first line
+ *  at the next edit), and a "# heading" that carried the old name leaves the text, as when typing into the title */
+export function renameNote(i: Pick<Item, 'title' | 'content' | 'autoTitle'>, title: string): Partial<Item> {
+  return { title, autoTitle: false, content: splitTitleLine(i.content ?? '', i.title, i.autoTitle).body };
+}
+
 /** the first line of text names a note that has no title of its own; a to-do there becomes "todo: …" */
 export function titleFrom(md: string): string {
   const line = stripDiagrams(stripLineGens(md)).split('\n').find((l) => !blankLine(l) && !/^!\[/.test(l.trim()));

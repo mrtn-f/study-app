@@ -100,7 +100,7 @@ Home has no Import button (drop files anywhere, or the Library's Import).
 - iPad / iPhone: the menu bar / dock is hidden while arranging; with the iPad's bar at the top Customize stands in the free corner, because the bar lies over the header.
 **Design B · Bold** (`settings.design = 'bold'`, Dec 2026, replaced B · Launcher; layout in `src/styles/bold.css`, comes with Espresso):
 one bar on the left holds menu and tree (`components/BoldShell.tsx`; the trees are design C's), the page goes edge to edge. The bar collapses to 76 px
-by itself (icons, due badges, folders as three letters: `shortName`) and opens over the page while pointed at or focused; the switch "Auto collapse" at its
+by itself (icons, due badges, the top folders as three letters, `shortName`, drawn on the tree's own rows so each stands at the height of its entry in the open bar) and opens over the page while pointed at or focused; the switch "Auto collapse" at its
 bottom keeps it open instead (`ui['bold.collapse']`). The tree reaches the bar's edge, so its scroll bar runs along it. No file icons or kinds in its tree, file names stand further in than their folder (`--d` = depth).
 Headlines, page names and a file's kind (`KindWord`: PDF, FILE, NOTEBOOK; on Home NOTE for one from the Notes space) are printed in Archivo Black; the explorer is titled "Explorer" and shows only names.
 Options (Settings → Design, ⌘K, off by default): **Colour accents** (`ui['bold.accents']`, `html[data-accents]`: folder / collection dots and stacks, tinted kind words)
@@ -145,6 +145,11 @@ logo file needs an entry there too.
 A favourite can also open a fixed note (`note:<id>` in the same list; Settings → Shortcuts → "Open a fixed note…" shows a
 note picker on top of that row, `NotePick` in Settings.tsx; ⌘K "Put this note on a shortcut").
 
+
+**Tooltips** (`components/Tooltips.tsx`, mounted once in App.tsx; `lib/tooltip.ts`): every `title` shows as the app's own
+rounded box in the theme's colours after 0.5 s of mouse rest, below the element (above if there is no room), inside the
+window, keys (⌘⌥M) set lighter. The title is put aside while the pointer is on the element, so the system's box never
+comes. Gone on click, scroll, key press, leaving, or when the element goes; never for a finger. Write `title` as before.
 
 ## Search + actions (⌘K)
 
@@ -258,7 +263,7 @@ syntax right); hides on release (macOS sends no keyup
 for `/` while ⌘ is down, so it listens for the modifier). Split view: drag the divider (`ui['note.split']`, double-click
 resets). **Line generator** (`src/lib/lineGen.ts`, dock `components/LineGenDock.tsx`): `/line generator` puts an
 outlined input below the caret's block (saved as ```` ```linegen ```` / ```` ```linegen todo|ul|ol ````, rendered only in the editor);
-↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); a triple click selects only its own line (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). The dock beside the editor lists the page's
+↵ appends the line to the block above (list item / to-do / paragraph); inside a list it splits the list (`splitListAfter`); its grip ⠿ drags it elsewhere (`genSpots` / `detachGen` / `placeGen`, drop line `.lg-drop`); ⌘↵ adds the line too (it doesn't close the ⌘N window); a triple click selects only its own line, in a list entry over several rows only the row clicked (`tri` in RichEditor, Chrome runs past non-editable blocks). Shortcuts / dock scroll the generator to ¾ of the pane (`jumpToGen(g, 0.75)`). Unsent text in it is saved as the fence's one line. Backspace / Delete never delete it (`galleryGuard` + the `beforeinput` guard cover `.linegen` too); several pasted lines become one line each (`pasteIntoGen`, markers off via `genLine`). The dock beside the editor lists the page's
 generators with ⌃⌥1 … ⌃⌥9 (Alt+Shift elsewhere). Code blocks: highlight.js core with common languages (`src/lib/highlight.ts`; add one there). The round trip
 Markdown → editor → Markdown is tested in `tests/features.test.ts`; extend it when adding syntax.
 
@@ -374,8 +379,8 @@ into the colour window, "Page" loses its word, then hand, shapes, laser, text (l
 `Item.comments` (`NoteComment`), pure helpers in `src/lib/comments.ts` (anchors, layout, add / patch / remove; shared
 with the connector's `comments` tool), UI in `src/components/Comments.tsx` + `src/styles/comments.css`. A note comment is
 anchored to its words (`quote` + `prefix`, matched ignoring whitespace, so the Text editor and the Notes editor agree);
-nothing is written into the Markdown. The words are underlined with the CSS Custom Highlight API (`::highlight(mystudy-comment)`).
-Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Switching comments off leaves the text's left edge where it was with them on (pages, notes, PDFs); only a text that had become narrower than 640 px for them grows again, to the right. Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
+nothing is written into the Markdown. The words get a band and a line drawn behind the text (`.cm-bands`).
+Beside the "On this page" bars (`bars` prop) the column keeps clear of them: it sits 28 px beside a centred text (the text stays at its usual spot while the column fits before the bars), else the text moves left, then narrows to 480 px, then the column narrows (`fitBesideBars`, `--cm-shift`). Switching comments off leaves the text's left edge where it was with them on (pages, notes, PDFs); only a text that had become narrower than 640 px for them grows again, to the right. The commented words get one even band per row with an unbroken line below it, drawn behind the text (`Bands`, `bandRows`), so highlights keep their colour and formulas don't make it jump. A comment being edited keeps its place while it grows. The toolbar's "On this page" button glides text, comments and list to their places (`glideOutline`). Only the bars themselves open the heading list on hover (`.note-outline.mini` ignores the pointer, `.pm-bars` is as tall as its bars).
 PDF comments keep `page` + `rects` like excerpts (`.cmark` in PdfPage). Blocks sit in a column on the right of the scroller,
 which gets `--cm-room` as extra right padding (PdfView fits pages to the width without it); `layoutBlocks` keeps them level
 with their words without overlapping (the active one exactly). Blocks that would overlap spread evenly around their words, so a crowd doesn't push
@@ -504,7 +509,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   prefs in `lib/homePrefs.ts`) as cards, list or first pages (`ui['lib.recentView']`), in one row sideways or two rows down (`ui['lib.recentRows']`);
   the explorer fills the rest of the page and scrolls inside its dashed outline.
 - **File explorer** (`FileExplorer.tsx`, below Recent on the Library start page; pure changes in `src/lib/explorer.ts`,
-  shared with the connector's `library_organize`): one bar: breadcrumb (drop target), search in the middle, sort, view
+  shared with the connector's `library_organize`): one bar: breadcrumb (drop target; in a narrow row the upper folders go behind a "…" menu, `foldCrumbs` in lib/explorer.ts), search in the middle, sort, view
   and one + (page, notebook, folder, import) at the right; list / icons / previews (`ui['fx.view']`, `fx.sort`; `FileShapes.tsx`, `styles/shapes.css`: folders in
   their colour, sheets with the file's kind; in the previews first pages in their own shape and folders with up to three pages sticking out). One click
   opens a folder (⌘-click / right-click selects it), a double-click a file. The last folder is kept
@@ -593,7 +598,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
 - Notes screen: a "New note" box that flows open (liquid, `.fn`) on click; typing creates the note (title = first line
   unless typed), deleting everything **uncreates** it (`uncreate`, no Bin), clicking away while empty folds it back.
   Then Pinned, Temporary, Latest, and **collections** (= the Notes section's folders, with a colour) as fanned stacks
-  (`Collections.tsx`): newest note on top, two fanned behind; hover lifts them into a row above + an "All n" card that
+  (`Collections.tsx`): the cover's headline is the collection's name (then the newest note's title, lighter, its text and the
+  number of notes), two notes fanned behind; hover lifts them into a row above + an "All n" card that
   opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
 - A note is always editing (`NoteEditor.tsx`, no Split): format bar (H1–H3, B I U S, lists, to-do,
   highlight) + **Insert** top right (menu: picture, video and document as large buttons (`INS_TOP`), then rows from most to least used: link, to-do, table, gallery, drawing,
@@ -602,7 +608,7 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   "Set free"; free pictures (`Item.floats`) and the drawing (`Item.sketch`, pen / marker / eraser, pressure) live in
   `NoteCanvas.tsx`, px of the note page. `gcFiles` keeps `file:` ids that notes use.
 - **Notes start page** (`pages/Pages.tsx`): only the title, a Select icon and a settings wheel (`notes/NotesPrefs.tsx`, also Settings → Notes): headlines only
-  (big; a collection's cover then carries its name and number of notes, with no label below) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
+  (big; a collection's cover then carries only its name and number of notes) or with text, keep the quick note open, show temporary notes, one or two rows for Pinned and Latest (one row scrolls sideways) (`lib/homePrefs.ts`).
   Dropping files or text anywhere on the page and ⌘V outside a field add notes (`notes/PageDrop.tsx`; files go through the import window).
 - Share button (`ShareMenu.tsx`): Move to Library (`moveToLibrary`), Copy (text + HTML), Export Markdown / PDF (print
   window), system share sheet (where `navigator.share` exists), WhatsApp, Mail, Message.
@@ -669,10 +675,10 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   the very start of the text jumps into the title row (an empty first line goes with Backspace; a list item on the
   first line loses its bullet first).
 - Folding headings (`HeadingFolds.tsx`, in RichEditor and NoteView's preview): an arrow left of the page beside every
-  h1–h4 folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
+  h1–h4 (also shown while the pointer is between the arrow and the heading) folds its section (`hf-hidden` / `hf-folded` classes, re-applied on every change, never saved); the caret moving
   into a folded section opens it. Fold state per note while it is open (kept across Edit ↔ Split); a reopened note starts
   unfolded except **locked** sections: a padlock beside a folded heading (`.hf-lock`, shackle closes on hover / opens on
-  hover when locked) saves it to `Item.foldLocks` (`src/lib/foldLocks.ts`, heading keys `H2:Text:0`), folded every time
+  hover when locked; right after a click only the next time the pointer comes) saves it to `Item.foldLocks` (`src/lib/foldLocks.ts`, heading keys `H2:Text:0`), folded every time
   the note or Library page opens until unlocked. Actions "Fold / Unfold all sections", "Lock folded sections",
   "Unlock all sections".
 - "All n" window (`CollectionList`, also `openCollectionList(id)` from anywhere via `CollectionListHost`): fixed size, big
@@ -719,8 +725,10 @@ empty line above (`enterAtStart`), not one with the heading or highlight.
 - Card types: basic, mc, gap, tf; highlights `==…==` sweep in with a shimmer only while `card.seenAt` is unset.
   Flashcards → Review options → Card look → Highlights (`HighlightSweep.tsx`): `cards.hlStyle` marker (default) | reveal (an
   invisible cursor reads the card and lights highlighted letters as it passes), `cards.hlStretch` (letters stretch
-  as it passes), `cards.hlSpeed` (chars/s). Rating buttons are milky glass (`.grade` in features.css).
+  as it passes), `cards.hlSpeed` (chars/s); a made-up card below previews either style ("Play again" starts it over). Rating buttons are milky glass (`.grade` in features.css).
   `@source` links resolve to a note + heading anchor (`resolveSource`), "Show in notes" opens it beside the card.
+  A review keeps its place, the turned card and filled gaps when a link splits the window or "Open in Library" leads away
+  (`kept` in Review.tsx, by tab or session; not across a reload).
 - SRS: SM-2 variant in `src/lib/srs.ts` (`schedule(…, options)`). Reviews (`Review.tsx`), quizzes (`Quiz.tsx`, basic cards become MC).
   A flashcard day starts at **3 am** (`studyDay` in `lib/ids.ts`): cards counted in days are due from 3 am, daily limits and
   "today only" reset then. Rating buttons show only once the card is turned. Pencil and ☰ sit at the card's bottom right; the pencil edits the
@@ -914,7 +922,7 @@ NoteView / PdfView / NoteEditor (Notes page only). The selection menus (RichEdit
 `[data-ask-item]` root around the selection. `AskHost` (in App) is the prompt: question + checkbox (default off) that adds
 the card's lecture (`source.itemId` / the set's `sourceItemId`; a quiz's documents) or the selection's whole document;
 a document ask always sends the document (`readDocs` from quizJobs: note Markdown / PDF text). Then the answer bubble:
-changing words + bouncing dots (`Waiting`), the answer typed in (`Typed`, half-open Markdown closed by `partial`) while
+changing words + bouncing dots (`Waiting`; the question stays in the field, read-only; a failure says why in plain words, `reachTrouble`, with "Try again"), the answer typed in (`Typed`, half-open Markdown closed by `partial`) while
 the bubble's height follows (`Bubble`). The bookmark top right saves (`saveAsk`) as is or as Claude's shorter version
 (`POST /api/claude/ask/summary` → JSON, `parseSummary`). Saved: `Card.asks`, `QuizQuestion.asks`, `Item.asks`
 (`AskNote`: q, a, at, quote?, page?, short?). Shown by `AskAround` (boxes left / right of the card, below it when the stage

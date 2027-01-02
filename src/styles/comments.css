@@ -16,8 +16,13 @@
 .note-read > .cm-col, .note-rich > .cm-col { max-width: none; margin: 0; }
 
 /* the words a comment is on */
-::highlight(mystudy-comment) { background-color: var(--cm-soft); text-decoration: underline 2px var(--cm); text-underline-offset: 3px; }
-::highlight(mystudy-comment-on) { background-color: var(--cm-strong); text-decoration: underline 2px var(--cm); text-underline-offset: 3px; }
+.rt-wrap { isolation: isolate; }
+.cm-bands { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+/* each layer is see-through as a whole, so comments on the same words don't add up */
+.cm-bands > .soft { opacity: 0.2; }
+.cm-bands > .strong { opacity: 0.4; }
+.cm-bands i { position: absolute; background: var(--cm); }
+.cm-bands > .lines i { height: 2px; }
 
 /* ------------------------------------------------------------------ the column + blocks */
 .cm-col {
@@ -31,8 +36,9 @@
 }
 .cm-link {
   position: absolute;
-  left: -40px;
-  width: 30px;
+  /* from the edge of the text (28 px beside the column) to the slid-out block */
+  left: -26px;
+  width: 16px;
   overflow: visible;
   pointer-events: none;
   animation: cmLink 0.15s ease-out;

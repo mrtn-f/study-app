@@ -18,6 +18,7 @@ import { createFolder, createNote, deleteFolder, deleteItem } from '../lib/actio
 import { FOLDER_MIME, moveEntries, PICK_MIME, REVEAL_EVENT, setsStay, trail, type Picked } from '../lib/explorer';
 import { DECK_COLORS } from '../lib/palette';
 import { copyToLibrary, inLibrary, inPages, leftLabel } from '../lib/spaces';
+import { shortName } from '../lib/bold';
 import { Icon, itemIcon } from './Icon';
 import { ITEM_MIME } from './WindowManager';
 import { LiquidNav } from './LiquidNav';
@@ -31,7 +32,7 @@ import { confirmDialog } from './Confirm';
 import { pickNote, useNoteSelection } from './notes/Selection';
 import { openNoteImport } from './notes/ImportNotes';
 import { usePinDrag } from './notes/PinDrag';
-import { sortPinned } from '../lib/notes';
+import { isNote, renameNote, sortPinned } from '../lib/notes';
 
 
 
@@ -324,7 +325,7 @@ export function Navigator({ space = 'library', embedded = false, floating = fals
         title={i.title}
       >
         <Icon name={i.pinned ? 'pin' : itemIcon(i.kind)} size={14} />
-        {renaming === i.id ? renameInput(i.title, (v) => setItem(i.id, { title: v, updatedAt: Date.now() })) : <span className="tr-label">{i.title}</span>}
+        {renaming === i.id ? renameInput(i.title, (v) => v !== i.title && setItem(i.id, { ...(isNote(i) ? renameNote(i, v) : { title: v }), updatedAt: Date.now() })) : <span className="tr-label">{i.title}</span>}
         {i.expiresAt && (
           <span className="tr-temp" title={`Temporary — goes to the Bin ${leftLabel(i.expiresAt)}`}>
             <Icon name="clock" size={12} />
@@ -351,6 +352,7 @@ export function Navigator({ space = 'library', embedded = false, floating = fals
       <div key={f.id}>
         <div
           data-id={f.id}
+          data-short={depth ? undefined : shortName(f.name)}
           className={`tr folder ${selFolder === f.id ? 'sel' : ''} ${flash === f.id ? 'flash' : ''}`}
           style={{ '--d': depth, paddingLeft: 10 + depth * 16 } as CSSProperties}
           tabIndex={0}

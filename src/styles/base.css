@@ -490,7 +490,9 @@ body.resizing * {
   margin: 0 4px 10px;
 }
 .nav-actions button {
-  flex: 1;
+  /* by their words, not three equal thirds: "Collection" is wider than a third and would touch the pill's edges */
+  flex: auto;
+  padding: 0 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -819,6 +821,11 @@ body.resizing * {
 }
 .wm-tab.ins-after::after {
   right: -2.5px;
+}
+/* only the title gives way in a narrow tab: a long one squeezed the file's icon to half its size */
+.wm-tab > svg,
+.wm-tab-x {
+  flex: none;
 }
 .wm-tab-title {
   overflow: hidden;
@@ -1770,6 +1777,11 @@ button.chip:hover { background: var(--accent-soft-2, var(--btn-hover)); text-dec
   flex: 1;
   min-height: 0;
   display: flex;
+}
+/* the document never gets wider than its column: a PDF sizes its pages by the width it has, plus the room for the
+   comments, so left to its content it kept growing out of the window */
+.side-body > * {
+  min-width: 0;
 }
 
 /* ------------------------------------------------------------------ settings */

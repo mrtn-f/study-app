@@ -6,6 +6,9 @@
  */
 import type React from 'react';
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { calm } from '../lib/motion';
+import { NATIVE } from '../native/platform';
 
 export type MapHeading = { level: number; text: string; el: HTMLElement };
 
@@ -92,6 +95,39 @@ function useHeadings(scroller: HTMLElement | null, rootSel: string) {
   return { heads, active, place };
 }
 
+/**
+ * Pins / unpins the list (`change`) with a short glide. The page is laid out once in its new width; then the text, the
+ * comments and the list slide to their places, instead of the text wrapping anew on the way.
+ */
+export function glideOutline(pane: HTMLElement | null, change: () => void) {
+  const body = pane?.parentElement;
+  // on the iPad everything a tap changes glides already (native/smooth.ts)
+  if (!pane || !body || NATIVE || calm()) return change();
+  const kids = () => Array.from(pane.children).filter((k): k is HTMLElement => k instanceof HTMLElement);
+  const from = new Map(kids().map((k) => [k, k.getBoundingClientRect().left]));
+  const old = body.querySelector<HTMLElement>(':scope > .note-outline.pinned');
+  const spot = old && { box: old.getBoundingClientRect(), in: body.getBoundingClientRect() };
+  // no easing of the room for the comments on top of this
+  pane.style.transition = 'none';
+  flushSync(change);
+  const how = { duration: 260, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' };
+  const runs = kids().map((k) => {
+    const d = (from.get(k) ?? NaN) - k.getBoundingClientRect().left;
+    return Math.abs(d) >= 1 ? k.animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], how) : null;
+  });
+  const now = body.querySelector<HTMLElement>(':scope > .note-outline');
+  if (now && now !== old) now.animate(now.matches('.pinned') ? [{ transform: 'translateX(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ opacity: 0 }, { opacity: 1 }], how);
+  if (old && spot && !old.isConnected) {
+    // the list leaves as a picture of itself
+    const ghost = old.cloneNode(true) as HTMLElement;
+    ghost.inert = true;
+    Object.assign(ghost.style, { position: 'absolute', top: `${spot.box.top - spot.in.top}px`, left: `${spot.box.left - spot.in.left}px`, height: `${spot.box.height}px`, boxSizing: 'border-box', pointerEvents: 'none' });
+    body.append(ghost);
+    ghost.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(60px)', opacity: 0 }], { ...how, duration: 180, fill: 'forwards' }).finished.finally(() => ghost.remove());
+  }
+  void Promise.allSettled(runs.map((r) => r?.finished)).then(() => (pane.style.transition = ''));
+}
+
 export function PageMinimap({
   scroller,
   rootSel,
@@ -129,9 +165,10 @@ export function PageMinimap({
       ))}
     </div>
   );
-  if (pinned) return <nav className="note-outline pinned" aria-label="On this page">{list}</nav>;
+  if (pinned) return <nav key="list" className="note-outline pinned" aria-label="On this page">{list}</nav>;
   return (
     <nav
+      key="bars"
       className="note-outline mini"
       aria-label="On this page"
       style={place ? { top: place.top, height: place.height, right: place.right } : { visibility: 'hidden' }}

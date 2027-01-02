@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { deleteLines, indentItems, joinBack, joinNext, outdentItems, splitItem } from '../src/lib/editorLists';
 import { htmlToMarkdown } from '../src/lib/htmlToMarkdown';
 import { renderMarkdown } from '../src/lib/markdown';
+import { markLines, overLines } from '../src/lib/markLines';
 
 let root: HTMLElement;
 const open = (s: string) => {
@@ -179,5 +180,26 @@ describe('hundreds of random steps', () => {
         open(md());
       }
     }
+  });
+});
+
+describe('highlighting several lines at once', () => {
+  it('every list item gets a highlight of its own, again takes them off', () => {
+    open('1. one\n2. two\n3. three');
+    expect(markLines(root, sel(spot('one', 'start'), spot('three', 'end')))).toBe(true);
+    expect(md()).toBe('1. ==one==\n2. ==two==\n3. ==three==');
+    markLines(root, getSelection()!.getRangeAt(0), 'hl-green');
+    expect(md()).toBe('1. =={green}one==\n2. =={green}two==\n3. =={green}three==');
+    markLines(root, getSelection()!.getRangeAt(0));
+    expect(md()).toBe('1. one\n2. two\n3. three');
+  });
+  it('bullets with sub-points, from the middle of a word, and the paragraph after them', () => {
+    open('- alpha **bold**\n  - beta\n\ngamma\n\n```\ncode\n```');
+    markLines(root, sel(spot('alpha', 2), spot('gamma', 3)));
+    expect(md()).toBe('- al==pha **bold**==\n  - ==beta==\n\n==gam==ma\n\n```\ncode\n```');
+  });
+  it('one line is not several', () => {
+    open('- alpha\n- beta');
+    expect(overLines(root, sel(spot('alpha', 'start'), spot('alpha', 'end')))).toBe(false);
   });
 });

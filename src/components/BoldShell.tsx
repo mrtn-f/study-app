@@ -1,7 +1,7 @@
 /*
  * The frame of design B (Bold) on the Mac and in the browser: the menu and the file navigator are one bar on the left,
  * the page goes edge to edge beside it. "Auto collapse" (the switch at the bottom, ui 'bold.collapse') keeps the bar
- * slim: icons, and folders as three letters. It opens over the page while pointed at (or reached with Tab). Switched
+ * slim: icons, and of the tree only the top folders as three letters, each at the height of its own row. It opens over the page while pointed at (or reached with Tab). Switched
  * off, it stays open and the page makes room. The trees are the same as in design C (SideShell.tsx, Navigator).
  * The iPad and iPhone keep their own frames (native/TabletShell, PhoneShell).
  */
@@ -11,9 +11,8 @@ import { sectionOf, useNav, type Page } from '../nav';
 import { queueFor } from '../lib/derived';
 import { quizDue } from '../lib/quizzes';
 import { navKeyLabel } from '../lib/shortcuts';
-import { inLibrary, inPages } from '../lib/spaces';
 import { OneSidebar } from '../lib/oneSidebar';
-import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL, shortName } from '../lib/bold';
+import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
 import { Icon } from './Icon';
 import { useOpenOnReveal } from '../lib/reveal';
 import { Liquid } from './Liquid';
@@ -57,17 +56,6 @@ function Bar() {
   const quizzesDue = useMemo(() => data.quizSets.filter((z) => quizDue(data, z) <= Date.now()).length, [data]);
   const badge = (p: Page) => (p === 'flashcards' ? cardsDue : p === 'quizzes' ? quizzesDue : 0);
 
-  // what the slim bar shows of the tree: the top folders (collections, supersets) as three letters
-  const short = useMemo(() => {
-    const top =
-      on === 'flashcards'
-        ? data.deckGroups.filter((g) => !g.parentId).map((g) => ({ id: g.id, name: g.title }))
-        : on === 'quizzes'
-          ? []
-          : data.folders.filter((f) => !f.parentId && (on === 'pages' ? inPages(f) : inLibrary(f))).map((f) => ({ id: f.id, name: f.name }));
-    return top.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 12);
-  }, [data.deckGroups, data.folders, on]);
-
   const enter = () => {
     window.clearTimeout(timer.current);
     setOver(true);
@@ -109,11 +97,6 @@ function Bar() {
           ))}
         </div>
         <div className="bs-mid">
-          <div className="bs-short" aria-hidden="true">
-            {short.map((f) => (
-              <span key={f.id}>{shortName(f.name)}</span>
-            ))}
-          </div>
           <div className="bs-tree" {...(open ? {} : ({ inert: '' } as object))}>
             {on === 'pages' ? <Navigator key="pages" space="pages" embedded /> : on === 'flashcards' ? <CardTree setMenu={setMenu} /> : on === 'quizzes' ? <QuizTree /> : <Navigator key="library" embedded />}
           </div>

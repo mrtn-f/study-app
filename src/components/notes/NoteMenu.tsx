@@ -11,7 +11,7 @@ import { ContextMenu, Popover, type MenuItem } from '../FolderPicker';
 import { Icon } from '../Icon';
 import { toast } from '../Toast';
 import { deleteItem } from '../../lib/actions';
-import { isCollection, isEmptyNote, uncreate } from '../../lib/notes';
+import { isCollection, isEmptyNote, renameNote, uncreate } from '../../lib/notes';
 import { setSidebar, sidebarIds } from '../../lib/sidebarNotes';
 import { pinToSidebar } from './QuickNote';
 import { ShareMenu, shareText } from './ShareMenu';
@@ -98,7 +98,7 @@ export function useNoteMenu(onOpen: (id: string) => void) {
           </div>
         </Popover>
       )}
-      {sub?.kind === 'rename' && <Rename n={sub.n} at={sub.at} onClose={() => setSub(null)} onSave={(t) => set(sub.n.id, { title: t })} />}
+      {sub?.kind === 'rename' && <Rename n={sub.n} at={sub.at} onClose={() => setSub(null)} onSave={(t) => t !== sub.n.title && set(sub.n.id, renameNote(sub.n, t))} />}
     </>
   );
 

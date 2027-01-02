@@ -30,6 +30,7 @@ import { autocorrectOn, correctionFor } from '../lib/autocorrect';
 import { COMMIT, useUi } from '../store';
 import { splitPastedTitle } from '../lib/notes';
 import { caretInto, ensureTitleRow, isTitleRow, titleRowHtml, titleRowOf, titleRowText } from '../lib/titleRow';
+import { markLines, overLines } from '../lib/markLines';
 import { CODE_LANGUAGES, codeLanguageName, highlightCode } from '../lib/highlight';
 import { galleryHtml, galleryItemHtml, galleryOfElement, NEW_GALLERY } from '../lib/gallery';
 import { embedHtml, embedMd, embedOfElement, type Embed } from '../lib/embed';
@@ -593,6 +594,14 @@ export function RichEditor({
   const wrapInline = (tag: 'code' | 'mark', cls = '') => {
     const s = window.getSelection();
     if (!s?.rangeCount) return;
+    // over several lines: each one gets its own highlight
+    const root = ref.current;
+    if (tag === 'mark' && root && !s.isCollapsed && overLines(root, s.getRangeAt(0))) {
+      if (!clampOutOfTitle()) return;
+      hist.current?.cut();
+      markLines(root, s.getRangeAt(0), cls);
+      return after();
+    }
     const inside = markAt(s, tag);
     if (inside) {
       if (tag === 'mark' && cls && !inside.classList.contains(cls)) {
@@ -1347,8 +1356,10 @@ export function RichEditor({
       all[Math.min(at, all.length - 1)]?.querySelector<HTMLInputElement>('.lg-input')?.focus({ preventScroll: true });
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.altKey) {
       e.preventDefault();
+      // ⌘↵ adds the line too; around the editor (the ⌘N side window) it would mean "done"
+      e.stopPropagation();
       const text = input.value;
       if (!text.trim()) return;
       hist.current?.cut();
@@ -1459,6 +1470,16 @@ export function RichEditor({
       const sel = window.getSelection();
       sel?.removeAllRanges();
       sel?.addRange(r);
+      // a list entry running over several rows: only the row that was clicked
+      const at = line.tagName === 'LI' ? document.caretRangeFromPoint?.(e.clientX, e.clientY) : null;
+      if (!sel || !at || !r.isPointInRange(at.startContainer, at.startOffset)) return;
+      sel.collapse(at.startContainer, at.startOffset);
+      sel.modify('move', 'backward', 'lineboundary');
+      sel.modify('extend', 'forward', 'lineboundary');
+      const row = sel.rangeCount ? sel.getRangeAt(0) : null;
+      if (row && !row.collapsed && r.isPointInRange(row.startContainer, row.startOffset) && r.isPointInRange(row.endContainer, row.endOffset)) return;
+      sel.removeAllRanges();
+      sel.addRange(r);
     };
     root.addEventListener('pointerdown', down);
     root.addEventListener('mousedown', tri);
