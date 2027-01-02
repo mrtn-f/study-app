@@ -1091,3 +1091,4 @@ not searched (they repeat the documents). On iPad / iPhone the question waits fo
 - **Menus stay on screen:** a popover that would pass the bottom edge moves up (right-click menus never flip above the pointer); one taller than the window scrolls, 8 px from the edges (`Popover` in FolderPicker.tsx).
 
 - **Ask Claude window**: the window itself never scrolls; a long answer / conversation scrolls inside the answer bubble (`.ask-bubble`, its bar inside its rounded box) and new follow-ups scroll it to the end. Scroll bars everywhere are only the slim thumb (`base.css`): don't set `scrollbar-width` / `scrollbar-color` without a transparent track, as Chromium then draws its own bar with a track.
+- **Backup progress:** the backup window shows a bar (bytes copied, `GET /api/backup/progress`, `backupSteps` in server/backup.ts); on iPad / iPhone it just moves until the share sheet opens.
