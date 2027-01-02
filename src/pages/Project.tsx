@@ -21,8 +21,8 @@ import { openProjectExport } from '../components/ProjectExport';
 import { AcrossCard, WholePage } from '../components/ProjectWhole';
 import { SmallWindow } from '../components/SmallWindow';
 import { toast } from '../components/Toast';
-import { openArrange, openCatchUp, openProjectFiles, openProjectWizard } from '../lib/projectBus';
-import { askForAll, needsOf, patchProject, patchSession, projectOf, projectState, removeSession, setSessionDone, setTaskDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
+import { openArrange, openCatchUp, openNames, openProjectFiles, openProjectWizard } from '../lib/projectBus';
+import { askForAll, needsOf, patchProject, patchSession, projectOf, projectState, removeSession, sessionNames, setSessionDone, setTaskDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
 import { daysUntil } from '../lib/examPlan';
 import { wholeDocs } from '../lib/projectAcross';
 import { setupOf, typeOf, wordsOf } from '../lib/projectTypes';
@@ -83,6 +83,7 @@ function View({ p }: { p: Project }) {
   const more: MenuItem[] = [
     { label: 'Edit project', icon: 'edit', run: () => openProjectWizard(p.id) },
     { label: 'What Claude writes', icon: 'sparkle', run: () => openProjectWizard(p.id, 'make') },
+    ...(t.single ? [] : [{ label: 'Names and topics', icon: 'text', run: () => openNames(p.id) }]),
     { label: 'Dates', icon: 'calendar', run: () => openProjectWizard(p.id, 'dates') },
     { label: `When ${t.unit.many.toLowerCase()} are done`, icon: 'check', run: () => openProjectWizard(p.id, 'done') },
     ...(st.writing ? [{ label: 'Stop writing', icon: 'x', run: () => update((d) => stopWriting(d, p.id)) }] : []),
@@ -377,15 +378,14 @@ function Row({ p, x, onMenu, onEdit, onPoints }: { p: Project; x: SessionState; 
   const writing = x.wishes.filter((w) => !w.error).length;
   const t = typeOf(p);
   const empty = !x.docs.length && x.look === 'open' && s.kind === 'lecture';
-  const titles = x.docs.map((i) => i.title.replace(/\.(pdf|md)$/i, ''));
   // what is still missing, by what counts as done here
   const left = (x.look === 'open' && x.docs.length ? x.needs : []).filter((n) => !n.ok).map((n) => (n.need === 'cards' ? (x.cards ? `${x.seen} of ${plural(x.cards, 'card')} seen` : '') : n.need === 'read' ? 'not read yet' : n.need === 'review' ? 'text not read yet' : n.need === 'quiz' ? 'quiz not done' : `${t.second.one.toLowerCase()} not done`));
   const about = [
+    x.sub,
     s.date && `${weekdayName(s.date)}${s.time ? `, ${s.time}` : ''}`,
     s.due && !x.done && `due ${whenDue(s.due)}`,
     x.look === 'off' ? 'cancelled' : writing ? `Claude is writing ${plural(writing, 'text')}` : x.done ? '' : left.filter(Boolean).join(', '),
     s.points && `${num(s.points.got)} of ${num(s.points.of)} points`,
-    titles.length > 0 && titles.join(', ') !== x.name && titles.join(', '),
   ].filter(Boolean);
   const remove = async () => {
     if (!(await confirmDialog({ title: `Remove ${x.name}?`, body: x.docs.length ? 'Its documents and cards stay in the Library.' : undefined, ok: 'Remove', danger: true }))) return;
@@ -445,7 +445,10 @@ function EditSession({ p, s, onClose }: { p: Project; s: ProjectSession; onClose
   const t = typeOf(p);
   const [needs, setNeeds] = useState<ProjectNeed[] | undefined>(s.needs);
   const [theme, setTheme] = useState(s.group ?? '');
-  const [v, setV] = useState({ kind: s.kind, title: s.title ?? '', date: s.date ?? '', time: s.time ?? '', due: s.due ?? '', tasks: (s.tasks ?? []).map((t) => t.title).join('\n') });
+  const { data } = useStore();
+  // what its documents say it is about
+  const found = sessionNames(data, { ...p, sessions: [{ ...s, topic: undefined }] }).get(s.id)!.topic;
+  const [v, setV] = useState({ kind: s.kind, title: s.title ?? '', topic: s.topic ?? found, date: s.date ?? '', time: s.time ?? '', due: s.due ?? '', tasks: (s.tasks ?? []).map((t) => t.title).join('\n') });
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());
     window.addEventListener('keydown', key, true);
@@ -459,7 +462,7 @@ function EditSession({ p, s, onClose }: { p: Project; s: ProjectSession; onClose
       const i = left.findIndex((t) => t.title === title);
       return i >= 0 ? left.splice(i, 1)[0] : { id: uid('tk'), title };
     });
-    const next: ProjectSession = { ...s, kind: v.kind, title: v.title.trim() || undefined, date: v.date || undefined, time: v.date && v.time ? v.time : undefined, due: v.due || undefined, tasks: tasks.length ? tasks : undefined, needs: v.kind === 'lecture' ? needs : undefined, group: v.kind === 'lecture' ? theme.trim() || undefined : undefined };
+    const next: ProjectSession = { ...s, kind: v.kind, title: v.title.trim() || undefined, topic: v.topic.trim() === found ? undefined : v.topic.trim(), date: v.date || undefined, time: v.date && v.time ? v.time : undefined, due: v.due || undefined, tasks: tasks.length ? tasks : undefined, needs: v.kind === 'lecture' ? needs : undefined, group: v.kind === 'lecture' ? theme.trim() || undefined : undefined };
     update((d) => patchProject(d, p.id, (q) => ({ ...(next.group && !q.groups?.includes(next.group) ? { groups: [...(q.groups ?? []), next.group] } : {}), sessions: q.sessions.some((x) => x.id === s.id) ? q.sessions.map((x) => (x.id === s.id ? { ...x, ...next } : x)) : [...q.sessions, next] })));
     onClose();
   };
@@ -478,6 +481,12 @@ function EditSession({ p, s, onClose }: { p: Project; s: ProjectSession; onClose
           <span>Name (empty = its number)</span>
           <input className="fp-title" autoFocus value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} />
         </label>
+        {v.kind !== 'event' && !t.single && !v.title.trim() && (
+          <label>
+            <span>Topic</span>
+            <input className="fp-title" value={v.topic} onChange={(e) => setV({ ...v, topic: e.target.value })} />
+          </label>
+        )}
         <div className="ex-two" style={{ margin: 0 }}>
           <label>
             <span>{fixed ? 'Day, from MyCalendar' : 'Day'}</span>

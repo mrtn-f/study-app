@@ -1,6 +1,6 @@
 /*
  * One lecture on one page (lib/lectures.ts): its slides and notes, its cards, its quiz, Claude's review, summary and exercises,
- * the pages that link to it, and what is still open. nav.studyId = any of its documents. Belongs to the Library.
+ * the pages that link to it, and what it needs to be done: open steps first, finished ones crossed off below (lib/lectureSteps.ts). nav.studyId = any of its documents. Belongs to the Library.
  */
 import { startFocus } from '../components/FocusTimer';
 import { useSyncExternalStore, type ReactNode } from 'react';
@@ -15,15 +15,17 @@ import { Icon } from '../components/Icon';
 import { toast } from '../components/Toast';
 import { itemDetail, queueFor } from '../lib/derived';
 import { lectureScope } from '../lib/examPlan';
-import { askAgain, lectureProject } from '../lib/projects';
+import { askAgain, lectureProject, sessionNames } from '../lib/projects';
 import { makeForm, makeName, typeOf } from '../lib/projectTypes';
 import { useShowFolder } from '../components/DocPlace';
+import { lectureSteps, type LectureStep } from '../lib/lectureSteps';
 import { lectureCards, lectureOf, lectureQuizzes, lectureState, setRead, type Lecture } from '../lib/lectures';
 import { createQuiz, quizJobs, wishJobs } from '../lib/quizJobs';
 import { writeJobs } from '../lib/writerJobs';
 import { dueLabel, folderPath, lastAttempt, openAttempt, quizDue } from '../lib/quizzes';
 import { scoreOf } from '../lib/quizPage';
 import { toReview } from '../lib/uniLinks';
+import { whenDue } from '../components/ProjectSteps';
 import { Bar } from './Exam';
 import '../styles/exam.css';
 import '../styles/projects.css';
@@ -105,6 +107,10 @@ function LectureView({ l }: { l: Lecture }) {
   const project = lectureProject(data, l.id);
   const session = project?.sessions.find((x) => x.itemIds?.includes(l.id));
   const t = typeOf(project);
+  // in a project it is called the way the project calls its lectures
+  const called = project && session ? sessionNames(data, project).get(session.id) : undefined;
+  const title = called?.name ?? l.title;
+  const unit = (session?.kind === 'exercise' ? t.second : t.unit).one;
   const showFolder = useShowFolder();
   const sets = [...new Set(cards.map((c) => c.deckId))];
   const cardWish = data.wishes?.find((w) => w.cards && w.project?.sessionId === session?.id);
@@ -119,15 +125,40 @@ function LectureView({ l }: { l: Lecture }) {
   const made = (kind: MadeKind) => l.made.find((i) => i.made?.kind === kind);
   const canWrite = l.docs.some((i) => i.kind !== 'notebook');
 
-  const open: { key: string; icon: string; title: string; run: () => void }[] = [
-    ...(!s.read ? [{ key: 'read', icon: 'file', title: 'Not read yet', run: () => nav.openItem(main.id) }] : []),
-    ...(queue.length ? [{ key: 'cards', icon: 'cards', title: `${plural(queue.length, 'card')} to review`, run: review }] : []),
+  const list = lectureSteps(data, l);
+  const open = list.steps.filter((x) => !x.done);
+  const done = list.steps.filter((x) => x.done);
+  const go = (x: LectureStep) => (x.kind === 'cards' ? (queue.length ? review : sets.length ? () => nav.openWorkshop({ deckId: sets[0] }) : undefined) : x.quizId ? () => quiz(x.quizId!) : x.itemId ? () => nav.openItem(x.itemId!) : undefined);
+  const step = (x: LectureStep) => {
+    const run = go(x);
+    const text = (
+      <>
+        <b>{x.title}</b>
+        {(x.sub || x.due) && <span>{x.sub ?? `Due ${whenDue(x.due!)}`}</span>}
+      </>
+    );
+    return (
+      <div key={x.key} className={`xp-step lec-step ${x.done ? 'done' : ''}`}>
+        {x.tick ? (
+          <button className="lec-tick" role="checkbox" aria-checked={x.done} aria-label={x.title} title={x.done ? 'Not done yet' : 'Mark as done'} onClick={() => update((d) => x.tick!(d, !x.done))}>
+            {x.done && <Icon name="check" size={13} stroke={3} />}
+          </button>
+        ) : (
+          // follows from the cards and quizzes themselves
+          <span className="lec-tick auto" title={x.done ? undefined : 'Done by itself once you have gone through it'}>
+            <Icon name={x.done ? 'check' : x.kind === 'cards' ? 'cards' : x.kind === 'quiz' ? 'quiz' : 'text'} size={x.done ? 13 : 17} stroke={x.done ? 3 : undefined} />
+          </span>
+        )}
+        {run ? <button className="lec-t" onClick={run}>{text}</button> : <span className="lec-t">{text}</span>}
+      </div>
+    );
+  };
+  // nothing it needs, but there to come back to
+  const also: { key: string; icon: string; title: string; run: () => void }[] = [
+    ...(queue.length && done.some((x) => x.kind === 'cards') ? [{ key: 'cards', icon: 'cards', title: `${plural(queue.length, 'card')} to review`, run: review }] : []),
     ...quizzes.flatMap((z) => {
-      const o = openAttempt(data, z.id);
       const last = lastAttempt(data, z.id);
-      if (o) return [{ key: z.id, icon: 'quiz', title: `Quiz stopped at question ${o.answered + 1}`, run: () => quiz(z.id) }];
-      if (!last) return [{ key: z.id, icon: 'quiz', title: 'Quiz not taken yet', run: () => quiz(z.id) }];
-      return quizDue(data, z) <= Date.now() ? [{ key: z.id, icon: 'quiz', title: `Quiz due again, ${scoreOf(last)} % last time`, run: () => quiz(z.id) }] : [];
+      return last && quizDue(data, z) <= Date.now() ? [{ key: z.id, icon: 'quiz', title: `Quiz due again, ${scoreOf(last)} % last time`, run: () => quiz(z.id) }] : [];
     }),
     ...(comments ? [{ key: 'com', icon: 'comment', title: `${plural(comments, 'open comment')}`, run: () => nav.openItem(l.docs.find((i) => i.comments?.some((c) => !c.resolved && !c.ai))!.id) }] : []),
     ...l.docs.filter((i) => toReview(i) && s.read).map((i) => ({ key: `u${i.id}`, icon: 'pin', title: `${i.title} is marked for review`, run: () => nav.openItem(i.id) })),
@@ -157,18 +188,15 @@ function LectureView({ l }: { l: Lecture }) {
               <Icon name="chevronLeft" size={14} /> {project.title}
             </button>
           )}
-          <h1>{l.title}</h1>
-          <p className="xp-sub">{folderPath(data, l.folderId).map((f) => f.name).join(' › ') || 'Library'}</p>
+          <h1>{title}</h1>
+          <p className="xp-sub">{called?.sub ? `${called.sub}, in ` : ''}{folderPath(data, l.folderId).map((f) => f.name).join(' › ') || 'Library'}</p>
         </div>
         <div className="lib-acts">
           <button className="btn icon" aria-label="Show in the Library" title="Show in the Library" onClick={() => showFolder(l.id)}>
             <Icon name="folder" size={16} />
           </button>
-          <button className="btn" onClick={() => startFocus({ itemId: l.id, title: l.title })}>
+          <button className="btn" onClick={() => startFocus({ itemId: l.id, title })}>
             <Icon name="clock" size={15} /> Focus
-          </button>
-          <button className={`btn ${s.read ? 'on' : ''}`} aria-pressed={s.read} onClick={() => update((d) => setRead(d, l, !s.read))}>
-            <Icon name="check" size={15} /> {s.read ? 'Read' : 'Mark as read'}
           </button>
         </div>
       </header>
@@ -180,6 +208,13 @@ function LectureView({ l }: { l: Lecture }) {
             ))}
           </div>
           <div className="lec-rows">
+            <Row icon="file" title={unit} sub={s.read ? 'Read' : 'Not read yet'} run={() => nav.openItem(main.id)}>
+              {!s.read && (
+                <button className="btn small" onClick={() => update((d) => setRead(d, l, true))}>
+                  Mark as read
+                </button>
+              )}
+            </Row>
             {cards.length > 0 ? (
               <Row icon="cards" title={plural(cards.length, 'card')} sub={`${s.known} you know`} run={() => (sets.length === 1 ? nav.openWorkshop({ deckId: sets[0] }) : review())}>
                 <Bar value={(s.known / cards.length) * 100} />
@@ -216,16 +251,28 @@ function LectureView({ l }: { l: Lecture }) {
         </div>
         <aside className="xp-side">
           <div className="xp-card">
-            <h2>{open.length ? 'Still open' : 'Nothing open'}</h2>
-            {!open.length && <p>Read, reviewed and quizzed.</p>}
-            {open.map((o) => (
-              <button key={o.key} className="xp-step" onClick={o.run}>
-                <Icon name={o.icon} size={19} />
-                <span>
-                  <b>{o.title}</b>
-                </span>
-              </button>
-            ))}
+            <h2>{open.length ? 'Still open' : `${unit} done`}</h2>
+            {list.byHand && open.length > 0 && <p>You marked it as done as a whole.</p>}
+            {open.map(step)}
+            {done.length > 0 && (
+              <div className="lec-done">
+                {open.length > 0 && <h3>Done</h3>}
+                {done.map(step)}
+              </div>
+            )}
+            {also.length > 0 && (
+              <div className="lec-done">
+                <h3>To come back to</h3>
+                {also.map((o) => (
+                  <button key={o.key} className="xp-step" onClick={o.run}>
+                    <Icon name={o.icon} size={19} />
+                    <span>
+                      <b>{o.title}</b>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </aside>
       </div>

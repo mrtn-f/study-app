@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readIcs } from '../src/lib/ics';
-import { about, newNames, tidy } from '../src/lib/fileNames';
+import { newNames, tidy } from '../src/lib/fileNames';
 
 const NOW = new Date(2026, 9, 1).getTime();
 const cal = (...events: string[][]) => ['BEGIN:VCALENDAR', ...events.flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
@@ -33,19 +33,20 @@ describe('a calendar file', () => {
 
 describe('names for files', () => {
   const files = [
-    { id: 'a', title: 'VL_03-Trees_final.pdf', no: 3, word: 'Lecture' },
-    { id: 'b', title: '03b heaps (1).pdf', no: 3, word: 'Lecture' },
-    { id: 'c', title: 'blatt4.pdf', no: 4, word: 'Sheet' },
-    { id: 'd', title: 'Reading list.pdf', word: 'Lecture' },
+    { id: 'a', title: 'VL_03-Trees_final.pdf', label: 'Lecture 3', topic: 'Trees' },
+    { id: 'b', title: 'trees handwritten (1).pdf', label: 'Lecture 3', topic: 'Trees' },
+    { id: 'c', title: 'blatt4.pdf', label: 'Sheet 4' },
+    { id: 'd', title: 'Reading_list.pdf' },
   ];
   it('tidies up', () => {
     expect(tidy('VL_03-Trees_final')).toBe('VL 03-Trees');
-    expect(about('VL_03-Trees_final')).toBe('Trees');
-    expect(about('blatt4')).toBe('');
+    expect([...newNames(files, { how: 'both', tidy: true }).values()]).toEqual(['VL 03-Trees.pdf', 'trees handwritten.pdf', 'Reading list.pdf']);
   });
-  it('in front of the old name, or as a new one', () => {
-    expect([...newNames(files, { mode: 'front', pad: true }).values()]).toEqual(['Lecture 03 Trees.pdf', 'Lecture 03 b heaps.pdf', 'Sheet 04.pdf']);
-    expect([...newNames(files, { mode: 'new' }).values()]).toEqual(['Lecture 3.pdf', 'Lecture 3, part 2.pdf', 'Sheet 4.pdf']);
-    expect(newNames(files, { mode: 'new' }).has('d')).toBe(false);
+  it('called like their lecture, always with its number', () => {
+    expect([...newNames(files, { how: 'both', pad: true }).values()]).toEqual(['Lecture 03 Trees.pdf', 'Lecture 03 Trees, handwritten.pdf', 'Sheet 04.pdf', 'Reading list.pdf']);
+    expect([...newNames(files, { how: 'topic' }).values()].slice(0, 2)).toEqual(['Trees, Lecture 3.pdf', 'Trees, Lecture 3, handwritten.pdf']);
+    expect(newNames(files, { how: 'plain' }).get('a')).toBe('Lecture 3.pdf');
+    const twice = [{ id: 'x', title: 'a.pdf', label: 'Lecture 1' }, { id: 'y', title: 'b.pdf', label: 'Lecture 1' }];
+    expect([...newNames(twice, { how: 'both' }).values()]).toEqual(['Lecture 1.pdf', 'Lecture 1, part 2.pdf']);
   });
 });

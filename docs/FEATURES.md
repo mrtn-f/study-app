@@ -994,8 +994,10 @@ make, `event` = an appointment.
   things, a cancelled empty one goes, one with documents stays, nothing is thrown away when a course is gone there.
 - **Files** go to the part whose number is in their name, else to the next empty one that was held (`placeDocs`). PDFs put into the project's
   folder in any way join by themselves (`settle`). **Arrange files** (`ArrangeFiles.tsx`, project page, ⌘K): drag or click a file to another part, add,
-  rename or remove sections and themes, put old exams apart. `moveDocs` takes cards, quizzes and texts along and writes nothing again; the
-  Library stays as it is. **Name the files** (`lib/fileNames.ts`): a number and a new name, or only text in front; with a preview.
+  rename or remove sections and themes, put old exams apart. **Import files** there (button or drop) puts them into "Not sorted", the first row; **Sort by name**
+  (`SortByName.tsx`, `sortByName`, ⌘K) shows where each one would go (number, topic, old exam; the rest stays), to change, with names like their lecture on request, before anything moves. `moveDocs` takes cards, quizzes and texts along and writes nothing again; the
+  Library stays as it is. **Names** (`NamesWindow.tsx`, also in ⋯ More and ⌘K): see
+  "Names of lectures" below.
 - **Written by itself**: lecture review, cards, quiz, exercises, summary, as chosen. They wait in `Dataset.wishes` with fixed
   ids (`pj_<session>_<make>`), so each is written once, on the Mac, one after the other, also after a restart or when the
   slides were added on the iPad. `ProjectSession.asked` keeps them from being written again. Failed ones show on the project
@@ -1019,7 +1021,7 @@ make, `event` = an appointment.
   agree and contradict, copy as a table) and **topic map** (sizes by documents, dashed = in none) are kept in the project and have a page
   (`<id>#compare`, `#map`); a document added later is read alone and added. Also practice exam, open questions, outline, speaker notes, likely questions;
   **look-up sheet** and **glossary** grow with every part when they are on (`Project.keep`). The window asks which documents first.
-- **Practice exam** (`QuizSet.exam`, `lib/mockExam.ts`, `MockExam.tsx`): against the clock; points from "(6 points)" in a question, else by its type; a running one is
+- **Practice exam** (`QuizSet.exam`, `lib/mockExam.ts`, `MockExam.tsx`): against the clock; old exams can be imported in its window and go to "Old exams"; points from "(6 points)" in a question, else by its type; a running one is
   kept in `mystudy:exam:<quizId>` on the device and the clock goes on when it is closed; open questions are marked by yourself at the end; the result
   is a normal `QuizResult` with `points`. It belongs to no single lecture.
 - **Exercise points** (`ProjectSession.points`, `Project.admission`, `lib/projectWeek.ts`): added up, with what the sheets left have to bring.
@@ -1035,6 +1037,13 @@ make, `event` = an appointment.
   them, one is chosen; ⋯ → Design changes it. Without `opt` it is the lines of the fixed pages, so customizing those changes nothing. An exam opens its plan.
 - **Marked for review** and due files are one thing (`fileDue`, `finishFile`): a marked file and a project file that is due show "Marked for review" in
   their bar; a click says "Finished", ticks the task (also in MyCalendar) and takes it off Due.
+- **Names of lectures** (`lib/lectureNames.ts`, `sessionNames` in `lib/projects.ts`): each lecture and exercise has a number and a topic. The topic is
+  what was typed (`ProjectSession.topic`, '' = none), else what a file name says ("LA_VL04_Eigenvalues_final.pdf"; slides before notes, handwritten last), else
+  the top of a note or the title on the first slide (`Item.heading`, read by `ProjectHost` on the Mac, one PDF after the other). `Project.naming` says how
+  they are shown everywhere: "Lecture 4: Trees" (default), the topic below, the number below, or only the number; two equal topics keep their numbers. File
+  names are not in the list any more. **Names** window: the four ways, every topic, and on request the same names for the files with a preview (`lib/fileNames.ts`; the
+  number always stays in a file name; a topic only the old name had is kept in `topic`). Papers and sources keep their titles; there it only tidies up file names.
+- **Show its folder**: the Library's start page with the explorer in that folder (`showFolder`, `OPEN_FOLDER` in `lib/explorer.ts`); open tabs stay.
 - **Projects section** (`pages/Projects.tsx`, nav page `projects` between Home and the Library, ⌥⌘P, ⌘K "Go to Projects"; on the iPhone under More): every project in one row
   (`projectRows` in `lib/projectList.ts`, `tests/projectList.test.ts`): how far it is, files and cards, what is open today (else the next date), days until its exam or deadline; paused and
   finished ones in lists of their own below. A click opens the project, ⋯ or a right click its menu (`ProjectMenu.tsx`, the same actions as on its page). **Import project** takes `.mystudy` files (also dropped on
@@ -1084,6 +1093,9 @@ out documents (`skip`) and days off (`restDays`); the plan is worked out fresh e
 `src/pages/Lecture.tsx`: the documents of one lecture as previews, its cards (Review = scope `l:<document id>`), quizzes, summary
 and exercises, "Linked from", and **Still open** (not read, cards to review, quiz not taken / unfinished / due, open comments,
 marked for review). Opened from the exam plan, the ⋯ menu of a document and ⌘K "Lecture page of this document".
+The lecture itself is the first row (Mark as read there). The card beside it lists what the lecture needs to be done (`lib/lectureSteps.ts`): in a project its
+needs, its tasks and the project's task rules, otherwise reading, cards, quizzes and a review; open steps first, finished ones crossed off below, a tick can be
+taken back. Cards and quizzes follow by themselves. What comes up again (cards, quizzes, comments, marked for review) is below as "To come back to".
 
 ## Summaries and exercises
 

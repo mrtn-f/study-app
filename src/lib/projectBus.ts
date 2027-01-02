@@ -5,7 +5,10 @@ const FILES = 'mystudy:project-files';
 const CATCH = 'mystudy:project-catch';
 /** which file belongs where (components/ArrangeFiles.tsx) */
 export const ARRANGE = 'mystudy:project-arrange';
-export const openArrange = (id: string) => send(ARRANGE, { id });
+export const openArrange = (id: string, sort = false) => send(ARRANGE, { id, sort });
+/** how its lectures are called (components/NamesWindow.tsx) */
+export const NAMES = 'mystudy:project-names';
+export const openNames = (id: string) => send(NAMES, { id });
 /** asks the open project page for a text over everything ('' = only shows the list) */
 export const WHOLE = 'mystudy:project-whole';
 export const sendWhole = (what: string) => send(WHOLE, { id: what });

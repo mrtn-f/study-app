@@ -62,6 +62,26 @@ async function read(url: string): Promise<string[]> {
   }
 }
 
+/** the lines of the first page with the size of their letters (what a lecture is about: lib/lectureNames.ts) */
+export async function firstSlide(url: string): Promise<{ text: string; size: number }[]> {
+  const { pdfjs } = await import('./pdfjs');
+  const task = pdfjs.getDocument({ url });
+  try {
+    const tc = await (await (await task.promise).getPage(1)).getTextContent();
+    const out: { text: string; size: number; y: number }[] = [];
+    for (const t of tc.items) {
+      if (!('str' in t) || !t.str) continue;
+      const size = Math.hypot(t.transform[2], t.transform[3]);
+      const last = out[out.length - 1];
+      if (last && Math.abs(last.y - t.transform[5]) < 2) ((last.text += t.str), t.str.trim() && (last.size = Math.max(last.size, size)));
+      else if (t.str.trim()) out.push({ text: t.str, size, y: t.transform[5] });
+    }
+    return out.map(({ text, size }) => ({ text, size }));
+  } finally {
+    void task.destroy();
+  }
+}
+
 const open = (items: Item[]) => items.filter((i) => i.kind === 'pdf' && i.fileId && !texts.has(i.fileId) && !failed.has(i.fileId) && fileUrl(i.fileId, i.mime));
 
 /** the text of these PDFs, reading now what isn't read yet (for Claude; a PDF that can't be read is left out) */

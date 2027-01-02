@@ -5,7 +5,7 @@
  */
 import type { ClaudeWish, Dataset, Item, MadeKind, Project, ProjectCompare, ProjectMap, ProjectWhole } from '../types';
 import { MADE_NAME, promptOf } from './projectTypes';
-import { aboutOf, docsOf, growId, itemNames, numbers, sessionName } from './projects';
+import { aboutOf, docsOf, growId, itemNames, sessionNames } from './projects';
 import { inlineText } from './modelText';
 import { linkText } from './links';
 import type { Place } from './writer';
@@ -286,5 +286,5 @@ export function growSheet(content: string, add: string, title: string): string {
 export function partName(d: Dataset, p: Project | undefined, itemIds: string[]): string {
   const s = p?.sessions.find((x) => x.itemIds?.some((i) => itemIds.includes(i)));
   const all = p?.sessions.filter((x) => x.itemIds?.some((i) => itemIds.includes(i))).length ?? 0;
-  return s && all === 1 ? sessionName(s, numbers(p!, itemNames(d)).get(s.id), p) : 'Everything';
+  return s && all === 1 ? sessionNames(d, p!).get(s.id)!.name : 'Everything';
 }

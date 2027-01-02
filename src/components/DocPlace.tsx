@@ -3,9 +3,10 @@
  * is shown in the Library (`useShowFolder`, for a project and its lectures).
  */
 import type { Item } from '../types';
-import { useStore } from '../store';
+import { useStore, useUi } from '../store';
+import { useWorkspace } from '../workspace';
 import { useNav } from '../nav';
-import { revealInNavigator } from '../lib/explorer';
+import { showFolder } from '../lib/explorer';
 import { projectOfItem } from '../lib/projects';
 import { Icon } from './Icon';
 
@@ -31,11 +32,11 @@ export function DocPlace({ item }: { item: Item }) {
   );
 }
 
-/** the Library with this folder open in the navigator, and its file in it */
+/** the Library's start page with its file explorer in this folder, or in the folder of this document */
 export function useShowFolder() {
+  const { data } = useStore();
+  const { setUi } = useUi();
   const nav = useNav();
-  return (id: string) => {
-    nav.go('library');
-    window.setTimeout(() => revealInNavigator(id, true), 60);
-  };
+  const ws = useWorkspace();
+  return (id: string) => showFolder({ data, setUi, nav, ws }, id);
 }

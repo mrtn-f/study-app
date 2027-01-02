@@ -31,7 +31,8 @@ import { restore } from '../lib/bin';
 import { itemDetail } from '../lib/derived';
 import { DECK_COLORS } from '../lib/palette';
 import { inLibrary } from '../lib/spaces';
-import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder, spring, SPRING_DELAY_MS } from '../lib/explorer';
+import { binEntries, copyEntries, countInside, FOLDER_MIME, moveEntries, nothing, OPEN_FOLDER, PICK_MIME, renameEntry, setsStay, setStar, trail, type Picked, startFolder, spring, SPRING_DELAY_MS } from '../lib/explorer';
+import { inFocusedWindow } from '../lib/windowUi';
 import { Icon, itemIcon } from './Icon';
 import { KindWord } from './KindWord';
 import { ITEM_MIME } from './WindowManager';
@@ -132,6 +133,13 @@ export function FileExplorer() {
     setSel(new Set());
     setQ('');
   };
+  const goRef = useRef(go);
+  goRef.current = go;
+  useEffect(() => {
+    const on = (e: Event) => inFocusedWindow(box.current) && goRef.current((e as CustomEvent<string>).detail || null);
+    window.addEventListener(OPEN_FOLDER, on);
+    return () => window.removeEventListener(OPEN_FOLDER, on);
+  }, []);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<string | null>(null);

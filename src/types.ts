@@ -238,6 +238,8 @@ export interface Item {
   fileId?: string;
   mime?: string;
   size?: number;
+  /** PDF of a project whose name doesn't say what it is about: the topic on its first slide ('' = none found) */
+  heading?: string;
   /** pdf reading position */
   page?: number;
   pages?: number;
@@ -637,8 +639,10 @@ export interface ProjectSession {
   date?: string;
   /** "10:15" */
   time?: string;
-  /** its own name; unset = "Lecture 5" by its place in the row */
+  /** its own name; unset = "Lecture 5" by its place in the row, with its topic (lib/lectureNames.ts) */
   title?: string;
+  /** what it is about, as typed in ('' = none); unset = found in its documents */
+  topic?: string;
   /** the theme it is listed under (papers, sources) */
   group?: string;
   /** the course in MyCalendar it comes from: day and time follow it */
@@ -696,6 +700,8 @@ export interface ProjectMap {
   at: number;
 }
 
+/** how a project's lectures are called: "Lecture 4: Trees", "Lecture 4" with the topic below, the other way round, or only the number */
+export type Naming = 'both' | 'number' | 'topic' | 'plain';
 export interface Project {
   id: string;
   title: string;
@@ -708,6 +714,7 @@ export interface Project {
   /** courses of MyCalendar's uni tab (id = the course's name), or other appointments there */
   courses?: { id: string; kind: ProjectSession['kind'] }[];
   sessions: ProjectSession[];
+  naming?: Naming;
   /** themes that papers are listed under, in order */
   groups?: string[];
   /** old exams: models for practice exams, not read as lectures */

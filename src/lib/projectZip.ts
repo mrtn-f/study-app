@@ -11,7 +11,7 @@ import { parseWiki } from './links';
 import { toCardMarkdown } from './cardFormat';
 import { collectionPath, noteMarkdown, notePlainText, safeName, upTo } from './noteBatch';
 import { compareNote, mapNote } from './projectAcross';
-import { buckets, inOrder, itemNames, numbers, projectOf, sessionName, sessionStates } from './projects';
+import { buckets, inOrder, itemNames, projectOf, sessionNames, sessionStates } from './projects';
 import { typeOf } from './projectTypes';
 import { projectBundle, type ProjectExportOptions } from './studyFile';
 
@@ -222,7 +222,7 @@ function overviewText(d: Dataset, projectId: string, o: ProjectExportOptions, gr
   const t = typeOf(p);
   const dates = o.dates !== false;
   const names = itemNames(d);
-  const nos = numbers(p, names);
+  const called = sessionNames(d, p);
   const states = new Map(sessionStates(d, p).map((s) => [s.s.id, s]));
   const day = (x: string) => new Date(`${x}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const link = (r: PartRow) => (r.kind === 'cards' || r.kind === 'quiz' || r.kind === 'compare' || r.kind === 'map' ? `[[id:${r.id}|${r.title}]]` : `[[id:${r.id}]]`);
@@ -237,7 +237,7 @@ function overviewText(d: Dataset, projectId: string, o: ProjectExportOptions, gr
       const s = sessions.get(g.id);
       const points = o.progress && s?.points ? `${s.points.got} of ${s.points.of} points` : '';
       const about = [dates && s?.date ? day(s.date) : '', o.progress && states.get(g.id)?.done ? 'done' : '', points].filter(Boolean).join(', ');
-      return [`## ${s ? sessionName(s, nos.get(s.id), p) : g.title}`, ...(about ? [about] : []), g.rows.map((r) => `- ${link(r)}${r.n === undefined ? '' : ` (${r.n} ${r.kind === 'quiz' ? 'question' : 'card'}${r.n === 1 ? '' : 's'})`}`).join('\n')];
+      return [`## ${s ? called.get(s.id)!.name : g.title}`, ...(about ? [about] : []), g.rows.map((r) => `- ${link(r)}${r.n === undefined ? '' : ` (${r.n} ${r.kind === 'quiz' ? 'question' : 'card'}${r.n === 1 ? '' : 's'})`}`).join('\n')];
     }),
   ].join('\n\n');
 }

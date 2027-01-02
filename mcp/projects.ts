@@ -1,5 +1,5 @@
 /** Connector: study projects (src/lib/projects.ts, src/lib/projectPlan.ts). Pure, tested in tests/projects.test.ts. */
-import type { Dataset, Project, ProjectMake, ProjectNeed, ProjectType, ProjectWhole } from '../src/types';
+import type { Dataset, Naming, Project, ProjectMake, ProjectNeed, ProjectType, ProjectWhole } from '../src/types';
 import { todayKey } from '../src/lib/ids';
 import { DECK_COLORS } from '../src/lib/palette';
 import { addDocs, addSection, askAgain, buckets, createProject, examOf, MAKES, moveDocs, needsOf, patchProject, patchSession, placeAll, OLD_EXAMS, projectOf, projectState, UNSORTED, sessionStates, setSessionDone, standing, type SessionState } from '../src/lib/projects';
@@ -16,7 +16,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const dayText = (d: Dataset, days: PlanDay[], one: boolean) =>
   days.map((x) => `- ${x.day}: ${x.steps.length ? x.steps.map((s) => `${s.done !== undefined ? '[done] ' : ''}${s.title}${one ? '' : ` (${projectOf(d, s.projectId)?.title})`}`).join('; ') + (x.minutes ? ` · about ${x.minutes} min` : '') : x.rest ? 'day off' : 'free'}`);
 const line = (x: SessionState) =>
-  `- ${x.name} (${x.s.id})${x.s.group ? ` · theme ${x.s.group}` : ''}${x.s.date ? ` · ${x.s.date}` : ''} · ${{ done: 'done', open: x.docs.length || x.s.kind === 'exercise' ? 'open' : 'nothing added yet', empty: 'nothing added', soon: 'to come', off: 'cancelled' }[x.look]}${x.docs.length ? ` · ${x.docs.map((i) => `${i.title} (${i.id})`).join(', ')}` : ''}${x.cards ? ` · ${x.seen} of ${x.cards} cards seen` : ''}${x.look === 'open' && x.docs.length && x.needs.some((n) => !n.ok) ? ` · still needs: ${x.needs.filter((n) => !n.ok).map((n) => n.need).join(', ')}` : ''}${x.s.points ? ` · ${x.s.points.got} of ${x.s.points.of} points` : ''}${x.wishes.length ? ` · waiting for Claude in the app: ${x.wishes.map((w) => w.project!.make + (w.error ? ` (failed: ${w.error})` : '')).join(', ')}` : ''}${x.s.tasks?.length ? ` · tasks: ${x.s.tasks.map((t) => `${t.done ? '[done] ' : ''}${t.title}`).join(', ')}` : ''}`;
+  `- ${x.name}${x.sub ? `, ${x.sub}` : ''} (${x.s.id})${x.s.group ? ` · theme ${x.s.group}` : ''}${x.s.date ? ` · ${x.s.date}` : ''} · ${{ done: 'done', open: x.docs.length || x.s.kind === 'exercise' ? 'open' : 'nothing added yet', empty: 'nothing added', soon: 'to come', off: 'cancelled' }[x.look]}${x.docs.length ? ` · ${x.docs.map((i) => `${i.title} (${i.id})`).join(', ')}` : ''}${x.cards ? ` · ${x.seen} of ${x.cards} cards seen` : ''}${x.look === 'open' && x.docs.length && x.needs.some((n) => !n.ok) ? ` · still needs: ${x.needs.filter((n) => !n.ok).map((n) => n.need).join(', ')}` : ''}${x.s.points ? ` · ${x.s.points.got} of ${x.s.points.of} points` : ''}${x.wishes.length ? ` · waiting for Claude in the app: ${x.wishes.map((w) => w.project!.make + (w.error ? ` (failed: ${w.error})` : '')).join(', ')}` : ''}${x.s.tasks?.length ? ` · tasks: ${x.s.tasks.map((t) => `${t.done ? '[done] ' : ''}${t.title}`).join(', ')}` : ''}`;
 
 export function projectText(d: Dataset, ref?: string, now = Date.now()): string {
   const all = d.projects ?? [];
@@ -61,6 +61,8 @@ export interface ProjectChange {
   title?: string;
   type?: ProjectType;
   school?: boolean;
+  /** how its lectures are called */
+  naming?: Naming;
   /** how any text is written, by its id; '' = the default */
   prompts?: Record<string, string>;
   needs?: ProjectNeed[];
@@ -90,7 +92,7 @@ const ids = new Set<string>([...MAKES.map((m) => m.id), 'compare', 'map', 'mock'
 /** the settings that are the same for a new project and one that is there */
 function settings(p: Partial<Project>, a: ProjectChange, now: number): Partial<Project> {
   let out: Partial<Project> = {
-    ...(a.type ? { type: a.type } : {}), ...(a.school !== undefined ? { school: a.school || undefined } : {}), ...(a.needs?.length ? { needs: a.needs } : {}), ...(a.keep ? { keep: a.keep.length ? a.keep : undefined } : {}),
+    ...(a.type ? { type: a.type } : {}), ...(a.school !== undefined ? { school: a.school || undefined } : {}), ...(a.naming ? { naming: a.naming === 'both' ? undefined : a.naming } : {}), ...(a.needs?.length ? { needs: a.needs } : {}), ...(a.keep ? { keep: a.keep.length ? a.keep : undefined } : {}),
     ...(a.themes ? { groups: a.themes.map((t) => t.trim()).filter(Boolean) } : {}), ...(a.goals ? { goals: a.goals.map((g, i) => ({ id: p.goals?.find((x) => x.title === g.title)?.id ?? `g${now.toString(36)}${i}`, title: g.title, date: g.date })) } : {}),
     ...(a.admission !== undefined ? { admission: a.admission > 0 ? a.admission : undefined } : {}), ...(a.level !== undefined ? { level: a.level.trim() || undefined } : {}), ...(a.words_a_day !== undefined ? { words: a.words_a_day > 0 ? Math.round(a.words_a_day) : undefined } : {}),
   };
@@ -141,6 +143,8 @@ export interface SessionChange {
   /** makes a new part with this name */
   add?: 'lecture' | 'exercise';
   title?: string;
+  /** what it is about; '' = none */
+  topic?: string;
   theme?: string;
   points?: { got: number; of: number };
   /** what this one needs to be done; [] = like the others */
@@ -165,8 +169,11 @@ export function projectLecture(d: Dataset, a: SessionChange, now = Date.now()): 
     return { d: filled, msg: `"${a.lecture.trim()}" is added.\n${buckets(filled, projectOf(filled, p.id)!).map((b) => `- ${b.title}: ${b.docs.map((i) => i.title).join(', ') || 'no files'}`).join('\n')}` };
   }
   const states = sessionStates(d, p, now);
-  const at = a.lecture?.trim() ? pick(states.map((x) => ({ id: x.s.id, title: x.name })), a.lecture, (x) => x.title, 'lecture') : undefined;
-  if (at && !at.hit) errs.push(at.err!);
+  // by its number, its topic or both
+  const said = a.lecture?.trim().toLowerCase();
+  const known = [(x: (typeof states)[number]) => x.label, (x: (typeof states)[number]) => x.topic].map((f) => states.filter((x) => f(x).toLowerCase() === said)).find((l) => l.length === 1)?.[0];
+  const at = !said ? undefined : known ? { hit: { id: known.s.id } } : pick(states.map((x) => ({ id: x.s.id, title: x.name })), a.lecture!, (x) => x.title, 'lecture');
+  if (at && 'err' in at && at.err) errs.push(at.err);
   if (errs.length) return { d, msg: `Nothing changed. ${errs.join(' ')}` };
   if (!at) return docs.length ? { d: placeAll(d, p.id, docs, now), msg: `${docs.length} document(s) added to "${p.title}", each to the lecture its name says.${p.auto && p.make.length ? ' The open Mac app now writes what the project asks for.' : ''}` } : { d, msg: 'Pass documents, or a lecture to change.' };
   const id = at.hit!.id;
@@ -180,7 +187,7 @@ export function projectLecture(d: Dataset, a: SessionChange, now = Date.now()): 
   if (a.done !== undefined) out = setSessionDone(out, p.id, s(), a.done, now);
   if (a.tasks) out = patchSession(out, p.id, id, { tasks: a.tasks.map((title, i) => s().tasks?.find((t) => t.title === title) ?? { id: `tk${now.toString(36)}${i}`, title }) }, now);
   const patch = {
-    ...(a.title !== undefined ? { title: a.title.trim() || undefined } : {}), ...(a.theme !== undefined ? { group: a.theme.trim() || undefined } : {}), ...(a.needs ? { needs: a.needs.length ? a.needs : undefined } : {}),
+    ...(a.title !== undefined ? { title: a.title.trim() || undefined } : {}), ...(a.topic !== undefined ? { topic: a.topic.trim() } : {}), ...(a.theme !== undefined ? { group: a.theme.trim() || undefined } : {}), ...(a.needs ? { needs: a.needs.length ? a.needs : undefined } : {}),
     ...(a.points ? { points: a.points.of > 0 ? a.points : undefined } : {}),
   };
   if (Object.keys(patch).length) out = patchSession(out, p.id, id, patch, now);
