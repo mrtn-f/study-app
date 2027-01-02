@@ -14,7 +14,8 @@ import { lectureProject, rolesOf } from './projects';
 import { leftOver } from './projectLeft';
 import { openArrange, openNames, openCatchUp, openLeftOver, openProjectFiles, openProjectWizard, openTemplates, sendWhole } from './projectBus';
 import { pickProjects } from './projectFiles';
-import { PROJECTS_VIEW, PROJECT_VIEW } from './projectList';
+import { PLAN_VIEW, PROJECTS_TAB } from './projectBoard';
+import { PROJECT_VIEW } from './projectList';
 import { finishProject, reopenProject } from './projectWeek';
 import { openProjectExport } from '../components/ProjectExport';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
@@ -1008,7 +1009,8 @@ export const ACTIONS: Action[] = [
   { id: 'project-ai-sort', title: 'Sort a project’s files with Claude', hint: 'It matches their names with the appointments, you look at it first', icon: 'sparkle', keywords: 'ai sorting mapping assign files lecture appointment arrange automatic project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c), 'places') },
   { id: 'project-templates', title: 'Project templates', hint: 'Edit, make or delete them, or start a project from one', icon: 'copy', keywords: 'template own kind type setup reuse project edit', run: () => openTemplates() },
   { id: 'project-template', title: 'Save a project template', hint: 'A project’s texts, prompts and rules, for the next one', icon: 'copy', keywords: 'template own kind type save setup reuse project', when: (c) => !!c.data.projects?.length, run: (c) => openTemplates(currentProject(c)) },
-  { id: 'projects-view', title: 'Projects: Cards / Timeline', hint: 'The most urgent one large, or the whole term as lines', icon: 'layers', keywords: 'graph view toggle switch projects list term overview dots', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROJECTS_VIEW, c.data.settings.ui[PROJECTS_VIEW] === 'graph' ? '' : 'graph'), c.nav.go('projects')) },
+  { id: 'projects-plan', title: 'Plan of all projects', hint: 'Today, the next days and everything until the last exam, as a picture', icon: 'calendar', keywords: 'due today week schedule overview skyline term timeline calendar projects tab', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROJECTS_TAB, 'plan'), c.nav.go('projects')) },
+  { id: 'projects-view', title: 'Plan of all projects: all together / each project', hint: 'Everything on top of each other, or one line per project', icon: 'layers', keywords: 'graph view toggle switch lanes lines skyline timeline term', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PLAN_VIEW, c.data.settings.ui[PLAN_VIEW] === 'each' ? '' : 'each'), c.setUi(PROJECTS_TAB, 'plan'), c.nav.go('projects')) },
   { id: 'project-view', title: 'Project: list / path', hint: 'Its lectures in a list with one open beside it, or as a path', icon: 'layers', keywords: 'graph view toggle switch lectures path map project', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROJECT_VIEW, c.data.settings.ui[PROJECT_VIEW] === 'graph' ? '' : 'graph'), c.nav.openStudy('project', currentProject(c))) },
   { id: 'project-names', title: 'Names of a project’s lectures', hint: 'Number, topic or both, each topic, and names for the files', icon: 'text', keywords: 'rename title topic number lecture subtext file names naming project', when: (c) => !!c.data.projects?.length, run: (c) => openNames(currentProject(c)) },
   { id: 'project-compare', title: 'Compare the documents of a project', hint: 'One table over all papers, with where they agree and where not', icon: 'columns', keywords: 'papers table research comparison project', when: (c) => !!c.data.projects?.length, run: (c) => c.nav.openStudy('project', `${currentProject(c)}#compare`) },

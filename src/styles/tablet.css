@@ -200,6 +200,8 @@
   /* six sections are wide here: a page's name and buttons stand below the bar, not behind it */
   .shell.tablet.dock-top:not(.in-doc) > .stage { padding-top: calc(var(--sat) + 40px); }
 }
+/* the Projects page switches with the two words of its title, so they stand below the bar too */
+.shell.tablet.dock-top:not(.in-doc):has(.pa-page) > .stage { padding-top: calc(var(--sat) + 40px); }
 /* where it can go, while it is dragged */
 .tt-spot { position: absolute; z-index: 59; border-radius: 30px; border: 2px dashed var(--line-strong); opacity: 0.6; pointer-events: none; transition: opacity 0.2s, background 0.2s, border-color 0.2s; animation: tabFade 0.2s ease-out; }
 .tt-spot.on { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); opacity: 1; }

@@ -1868,3 +1868,27 @@
 /* Moon Garden's wall is mid brown: the quiz ring sits on a darker disc so it stays clear */
 :root[data-theme='moonglass'] .qz-mark.going { background: #2e2721; color: #fff3df; }
 :root[data-theme='moonglass'] .qz-mark .track { stroke: #fff3df38; }
+
+/* ------------------------------------------------------------------ projects in the plan (styles/planBoard.css)
+ * --pt-c0 to 4: the colours of the projects, for icons, thin lines and the project that is pointed at. Without colours
+ * (Minimal, design B without accents) only --pt-lit shows, for today. */
+:root { --pt-lit: var(--primary-bg); --pt-lit-ink: var(--primary-ink); }
+:root[data-theme='espresso'] { --pt-c0: #e0905f; --pt-c1: #a3bd8b; --pt-c2: #86abd2; --pt-c3: #c58bb0; --pt-c4: #e8c872; }
+:root[data-theme='dusk'] { --pt-c0: #e5ad9c; --pt-c1: #96c2bf; --pt-c2: #97adde; --pt-c3: #da9dc7; --pt-c4: #e5c8a7; }
+:root[data-theme='pine'] { --pt-c0: #cea579; --pt-c1: #6cb992; --pt-c2: #7db3be; --pt-c3: #c194a7; --pt-c4: #cabe80; }
+:root[data-theme='midnight'] { --pt-c0: #c79b8e; --pt-c1: #6fb2b9; --pt-c2: #759ee5; --pt-c3: #be8cc4; --pt-c4: #c4b494; }
+:root[data-theme='bordeaux'] { --pt-c0: #dba07d; --pt-c1: #a0b69c; --pt-c2: #9bacc1; --pt-c3: #da899f; --pt-c4: #daba86; }
+:root[data-theme='ember'] { --pt-c0: #eda67c; --pt-c1: #a2c296; --pt-c2: #98bac4; --pt-c3: #e29aa0; --pt-c4: #ecc97c; }
+:root[data-theme='slate'] { --pt-c0: #eab184; --pt-c1: #86ccb0; --pt-c2: #8cc0d8; --pt-c3: #e09cb4; --pt-c4: #ead08a; }
+:root[data-theme='glass'] { --pt-c0: #f0ad86; --pt-c1: #7fccba; --pt-c2: #84b4f0; --pt-c3: #dc92e2; --pt-c4: #e9cf8c; }
+:root[data-theme='iris'] { --pt-c0: #fb9a5a; --pt-c1: #9fdccd; --pt-c2: #8fd3f0; --pt-c3: #f3a6e6; --pt-c4: #ffd29a; }
+:root[data-theme='prism'] { --pt-c0: #ffb36b; --pt-c1: #7fe0c0; --pt-c2: #6fb4ff; --pt-c3: #f09ad0; --pt-c4: #ffd890; }
+:root[data-theme='eclipse'] { --pt-c0: #e8b48a; --pt-c1: #a2c8b0; --pt-c2: #a3c0cc; --pt-c3: #deaab6; --pt-c4: #e6cf94; }
+:root[data-theme='moonnight'] { --pt-c0: #eebf92; --pt-c1: #a9cdb4; --pt-c2: #a9c4cc; --pt-c3: #e0b0b8; --pt-c4: #ecd79c; }
+:root[data-theme='moonglass'] { --pt-c0: #edcfb5; --pt-c1: #c1d5c7; --pt-c2: #c1d4d8; --pt-c3: #e7cacf; --pt-c4: #e8dcb8; }
+:root[data-theme='ribbed'] { --pt-c0: #ffc48a; --pt-c1: #84d4b0; --pt-c2: #7fa4f0; --pt-c3: #e59ac4; --pt-c4: #f2d68a; }
+:root[data-theme='daylight'] { --pt-c0: #c5906e; --pt-c1: #64a094; --pt-c2: #6ca0bb; --pt-c3: #b47ea8; --pt-c4: #bfa566; }
+:root[data-theme='sage'] { --pt-c0: #b28959; --pt-c1: #759b84; --pt-c2: #71909e; --pt-c3: #ab818b; --pt-c4: #b69f65; }
+:root[data-theme='sol'] { --pt-c0: #cc813e; --pt-c1: #748167; --pt-c2: #78898d; --pt-c3: #b67466; --pt-c4: #bf964c; }
+:root[data-theme='studio'] { --pt-c0: #ca813e; --pt-c1: #4c8d59; --pt-c2: #3599a6; --pt-c3: #bc6660; --pt-c4: #c39b34; }
+:root[data-theme='lilac'] { --pt-c0: #cc814c; --pt-c1: #4ca094; --pt-c2: #598fb5; --pt-c3: #b566a6; --pt-c4: #ca9b3e; }

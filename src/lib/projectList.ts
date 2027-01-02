@@ -48,17 +48,9 @@ export function projectRows(d: Dataset, now = Date.now()): ProjectRow[] {
   return [...of('active'), ...of('paused'), ...of('finished').sort((a, b) => b.p.finished! - a.p.finished!)];
 }
 
-/* ------------------------------------------------------------------ two ways to look at them */
-/** `settings.ui`: 'graph' = the term as lines (all projects), the lectures as a path (one project); else the cards and the list */
-export const PROJECTS_VIEW = 'projects.view';
+/* ------------------------------------------------------------------ two ways to look at one */
+/** `settings.ui`: 'graph' = the lectures as a path, else the list */
 export const PROJECT_VIEW = 'project.view';
-
-/** the active project that needs work the most: what it has to get through each day until its goal, and what is behind already.
- *  One with something open today comes before those that are done for today. */
-export function neediest(rows: ProjectRow[]): ProjectRow | undefined {
-  const need = (r: ProjectRow) => (r.today.length ? 1000 : 0) + r.st.behind + Math.max(0, r.st.lectures - r.st.done) / Math.max(1, r.goal?.days ?? 120);
-  return rows.filter((r) => r.group === 'active').reduce<ProjectRow | undefined>((a, b) => (a && need(a) >= need(b) ? a : b), undefined);
-}
 
 /** where one is in a project: the first lecture that is open and has something to work with, else the next best */
 export function currentSession(all: SessionState[]): SessionState | undefined {

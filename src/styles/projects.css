@@ -200,55 +200,6 @@ button.pg-num:hover span, .pg-goal:hover span:first-child { text-decoration: und
 .pa-page.drop .page-body { outline: 2px dashed var(--line-strong); outline-offset: -2px; border-radius: 18px; }
 :is(.pa-page, .pg) > .xp-head .lib-acts { flex: 0 1 auto; flex-wrap: wrap; }
 .pa-page .tm-none { margin-top: 24px; }
-/* the one that needs work the most, then the others */
-.pa-big { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px 56px; padding: 32px 34px; }
-.pa-big .pj-card { padding: 0; }
-.pa-lead { min-width: 0; display: flex; flex-direction: column; }
-.pa-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.pa-top .icon-btn { flex: none; margin: -6px -8px -6px 0; color: inherit; }
-.pa-page p { margin: 0; }
-.pa-big .pa-lead p { font-size: 15.5px; line-height: 1.4; color: var(--card-muted); }
-.pa-big .pa-lead h2 { margin: 4px 0 8px; font-family: var(--hf); font-size: clamp(30px, 3.6cqw, 46px); font-weight: var(--hw); line-height: 1.08; letter-spacing: -0.02em; color: var(--card-ink); }
-.pa-page :is(.pa-lead, .pa-card) h2 button { text-align: left; overflow-wrap: anywhere; color: inherit; font: inherit; letter-spacing: inherit; }
-.pa-lead h2 button:hover, .pa-card h2 button:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
-.pa-bar { display: block; height: 6px; border-radius: 3px; background: var(--btn-bg); overflow: hidden; }
-.pa-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--text); }
-.pa-lead .pa-bar { margin-top: 20px; background: color-mix(in srgb, var(--card-ink) 14%, transparent); }
-.pa-lead .pa-bar > i { background: var(--card-ink); }
-.pa-days { margin-top: auto; padding-top: 32px; display: flex; align-items: flex-end; gap: 14px; color: var(--card-muted); font-size: 15px; line-height: 1.4; }
-.pa-days b { font-family: var(--fat, var(--font)); font-size: clamp(56px, 7cqw, 92px); line-height: 0.8; font-weight: 600; letter-spacing: -0.04em; color: var(--card-ink); font-variant-numeric: lining-nums tabular-nums; }
-:root[data-design='bold'] .pa-days b { font-weight: 400; }
-.pa-grid { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; }
-.pa-card { position: relative; min-width: 0; min-height: 184px; box-sizing: border-box; padding: 22px 24px; display: flex; flex-direction: column; gap: 5px; border-radius: 22px; background: var(--btn-bg); color: var(--text); }
-:root[data-design='ribbed'] .pa-card { border-radius: 16px; }
-.pa-card:hover { background: var(--btn-hover); }
-.pa-card .pa-top { align-items: flex-start; }
-.pa-card h2 { min-width: 0; margin: 0; font-family: var(--hf); font-size: 21px; font-weight: min(700, var(--hw)); line-height: 1.2; letter-spacing: -0.01em; }
-/* the whole card opens the project */
-.pa-card h2 button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
-.pa-card h2 button:focus-visible { outline: none; }
-.pa-card:has(h2 button:focus-visible) { outline: 2px solid var(--accent); }
-.pa-card .icon-btn { position: relative; z-index: 1; }
-.pa-card p { font-size: 14px; line-height: 1.4; color: var(--muted); }
-.pa-card .pa-then { margin-top: auto; padding-top: 14px; font-size: 15px; font-weight: 600; color: var(--text); }
-.pa-then span { display: block; margin-top: 1px; font-size: 13.5px; font-weight: 400; color: var(--muted); }
-.pa-card .pa-bar { margin-top: 10px; background: color-mix(in srgb, var(--text) 14%, transparent); }
-
-/* the term as lines; the widths of the lines follow Home's box */
-.pa-term { container: hm / inline-size; }
-.pa-term .tm { margin-top: 0; }
-.tm-line-through { position: absolute; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--line-strong); }
-.tm-track.two .tm-line-through { top: 32%; }
-.pa-term .tm-hit:not(.ex) .tm-dot { background-color: var(--panel-solid); }
-.pa-term .tm-hit:not(.ex) .tm-dot.done { background-color: var(--text); }
-.pa-term .tm-hit:not(.ex) .tm-dot:is(.soon, .empty) { background-color: var(--muted); opacity: 1; }
-.pa-today { margin-top: 26px; padding: 22px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; }
-.pa-page .pa-today h2 { color: var(--card-ink); font-size: 24px; }
-.pa-today > div { flex: 1 1 300px; display: flex; flex-wrap: wrap; gap: 2px 26px; }
-.pa-today > div button { min-height: 40px; font-size: 15px; color: var(--card-muted); }
-.pa-today > div b { font-weight: 600; color: var(--card-ink); }
-.pa-today > div button:hover { text-decoration: underline; text-underline-offset: 3px; }
-
 /* paused and finished ones */
 .pa-list { border-bottom: 1px solid var(--line); }
 .pa-list > h2 { margin: 44px 0 14px; font-size: 20px; }
@@ -261,13 +212,7 @@ button.pg-num:hover span, .pg-goal:hover span:first-child { text-decoration: und
 .pa-name button:focus-visible { outline: none; }
 .pa-name button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -3px; }
 .pa-row > .icon-btn { position: relative; z-index: 1; color: var(--text); }
-@container xp (max-width: 860px) {
-  .pa-big { grid-template-columns: minmax(0, 1fr); padding: 26px; }
-  .pa-days { padding-top: 24px; }
-}
 @container xp (max-width: 620px) {
-  .pa-big { padding: 22px 20px; gap: 24px; }
-  .pa-card { min-height: 0; }
   .pa-row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 16px; }
   .pa-row > * { grid-column: 1; }
   .pa-row > .icon-btn { grid-column: 2; grid-row: 1 / span 3; }
