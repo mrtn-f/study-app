@@ -87,17 +87,20 @@
 /* ------------------------------------------------------------------ quick note (⌘N) */
 .qn { position: fixed; z-index: 7000; top: 14px; right: 14px; bottom: 14px; width: min(440px, calc(100vw - 28px)); display: flex; flex-direction: column;
   background: var(--panel-solid); color: var(--text); border-radius: 22px; box-shadow: 0 30px 80px -24px #000c, 0 0 0 1px var(--line-strong);
-  animation: qnIn 0.42s cubic-bezier(0.2, 1.15, 0.35, 1); transition: opacity 0.25s, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.25s; overflow: hidden; }
-@keyframes qnIn { from { transform: translateX(calc(100% + 30px)); } }
-.qn.closing { transform: translateX(calc(100% + 30px)); transition: transform 0.26s cubic-bezier(0.5, 0, 0.75, 0); }
+  --qn-off: 30px; animation: qnIn 0.42s cubic-bezier(0.2, 1.15, 0.35, 1); transition: opacity 0.25s, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), box-shadow 0.25s; overflow: hidden; }
+@keyframes qnIn { from { transform: translateX(calc(100% + var(--qn-off))); } }
+.qn.closing { transform: translateX(calc(100% + var(--qn-off))); transition: transform 0.26s cubic-bezier(0.5, 0, 0.75, 0); }
 .qn.away { opacity: 0.86; transform: translateX(8px) scale(0.99); box-shadow: 0 20px 50px -26px #000a, 0 0 0 1px var(--line); }
 .qn.away:hover { opacity: 1; transform: none; }
 /* sidebar notes (QuickNote.tsx): numbered switcher beside the window, or at the screen edge while tucked away */
 .qn-tabs { position: fixed; z-index: 7001; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 16px;
   background: var(--panel-solid); box-shadow: 0 14px 36px -18px #000b, 0 0 0 1px var(--line); width: 44px; overflow: hidden;
-  transition: width 0.22s cubic-bezier(.3,1.2,.5,1), right 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.2s; }
-.qn-tabs.beside { top: 60px; right: calc(min(440px, 100vw - 28px) + 22px); }
-.qn-tabs.edge { top: 50%; translate: 0 -50%; right: 0; border-radius: 14px 0 0 14px; width: 38px; padding: 6px 4px 6px 6px; opacity: 0.85; }
+  right: 0; will-change: transform; transition: width 0.22s cubic-bezier(.3,1.2,.5,1), transform 0.42s cubic-bezier(0.2, 1.15, 0.35, 1), opacity 0.2s; }
+/* beside the window the numbers move as one piece with it: the same way, time and curve as .qn (qnIn / .closing) */
+.qn-tabs.beside { top: 60px; transform: translateX(calc(-1 * (min(440px, 100vw - 28px) + 22px))); }
+.qn-tabs.edge { top: 50%; translate: 0 -50%; border-radius: 14px 0 0 14px; width: 38px; padding: 6px 4px 6px 6px; opacity: 0.85; }
+/* tucking away: sideways with the window first, then they settle at the middle of the screen edge */
+.qn-tabs.edge:not(.wide) { transition: transform 0.26s cubic-bezier(0.5, 0, 0.75, 0), top 0.24s ease 0.26s, translate 0.24s ease 0.26s, width 0.2s ease 0.26s, padding 0.2s ease 0.26s, border-radius 0.2s ease 0.26s, opacity 0.2s; }
 .qn-tabs:hover { opacity: 1; }
 /* widens only after a second of pointing (QuickNote.tsx `wide`), so a number can be clicked at once */
 .qn-tabs.wide { width: 220px; opacity: 1; }
@@ -108,7 +111,7 @@
 .qn-tab.on .qn-tab-n, .qn-tab.add.on > svg { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .qn-tab-lab { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 550; opacity: 0; transition: opacity 0.15s; padding-right: 8px; }
 .qn-tabs.wide .qn-tab-lab { opacity: 1; }
-.qn.side { border-radius: 22px; }
+.qn.side { border-radius: 22px; --qn-off: 22px; will-change: transform; }
 .qn-tab-row { position: relative; display: flex; align-items: center; min-width: 0; }
 .qn-tab-row .qn-tab { flex: 1; min-width: 0; }
 .qn-tab-x { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
