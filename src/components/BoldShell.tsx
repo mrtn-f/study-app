@@ -1,7 +1,8 @@
 /*
  * The frame of design B (Bold) on the Mac and in the browser: the menu and the file navigator are one bar on the left,
  * the page goes edge to edge beside it. "Auto collapse" (the switch at the bottom, ui 'bold.collapse') keeps the bar
- * slim: icons, and of the tree only the top folders as three letters, each at the height of its own row. It opens over the page while pointed at (or reached with Tab). Switched
+ * slim: icons, and of the tree the folders, files and notes as three letters, each at the height of its own row (what it
+ * shows closed and open is set in Settings → Design: BAR_… in lib/bold.ts). It opens over the page while pointed at (or reached with Tab). Switched
  * off, it stays open and the page makes room. The trees are the same as in design C (SideShell.tsx, Navigator).
  * The iPad and iPhone keep their own frames (native/TabletShell, PhoneShell).
  */
@@ -12,7 +13,7 @@ import { queueFor } from '../lib/derived';
 import { quizDue } from '../lib/quizzes';
 import { navKeyLabel } from '../lib/shortcuts';
 import { OneSidebar } from '../lib/oneSidebar';
-import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
+import { autoCollapse, barClasses, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
 import { Icon } from './Icon';
 import { useOpenOnReveal } from '../lib/reveal';
 import { Liquid } from './Liquid';
@@ -45,6 +46,8 @@ function Bar() {
   const { open: search } = useSpotlight();
   const [menu, setMenu] = useState<Menu>(null);
   const [over, setOver] = useState(false);
+  /** "Show in navigator" brings the tree up even while it is switched off in the open bar, until the bar is left */
+  const [asked, setAsked] = useState(false);
   const bar = useRef<HTMLElement>(null);
   const timer = useRef(0);
   const auto = autoCollapse(ui);
@@ -70,13 +73,14 @@ function Bar() {
       const typing = !!a && el.contains(a) && (a.tagName === 'INPUT' || a.matches(':focus-visible'));
       if (typing || document.querySelector(HOLDS)) return leave();
       setOver(false);
+      setAsked(false);
     }, 160);
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  useOpenOnReveal(bar, enter, leave);
+  useOpenOnReveal(bar, () => (enter(), setAsked(true)), leave);
 
   return (
-    <div className={`bs ${open ? 'open' : ''} ${auto ? 'auto' : ''}`}>
+    <div className={`bs ${open ? 'open' : ''} ${auto ? 'auto' : ''} ${barClasses(ui)} ${asked ? 'asked' : ''}`}>
       <nav className="os bs-bar" ref={bar} aria-label="Sidebar" onPointerEnter={enter} onPointerLeave={leave} onFocus={(e) => (e.target as HTMLElement).matches(':focus-visible') && enter()} onBlur={leave}>
         <button className="bs-row bs-search" onClick={search} title={`Search  ${MOD}K`} aria-label="Search">
           <span className="bs-i">
