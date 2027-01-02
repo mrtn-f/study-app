@@ -3,7 +3,7 @@ import { emptyDataset, type Dataset, type Item } from '../src/types';
 import { safeMarkdown } from '../src/lib/modelText';
 import { renderMarkdown } from '../src/lib/markdown';
 import { addMade, buildExercises, buildReview, buildSummary, madeFor, material, picturedPlaces, placesOf } from '../src/lib/writer';
-import { writeImages, writePrompt } from '../server/claudeWrite';
+import { writeImages, writePrompt } from '../src/lib/claudeWrite';
 
 const item = (patch: Partial<Item>): Item => ({ id: 'n1', kind: 'note', title: 'Lecture 4', folderId: 'f1', createdAt: 1, updatedAt: 1, ...patch });
 const note = item({ content: '# Lecture 4\n\nIntro words.\n\n## Heat $Q$\n\nHeat flows.\n\n## Empty\n\n## Light\n\n- Light is a wave.\n' });

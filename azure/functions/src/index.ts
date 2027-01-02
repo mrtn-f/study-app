@@ -1,6 +1,9 @@
 import { app, type HttpRequest, type HttpResponseInit } from '@azure/functions';
 import { BlobServiceClient, RestError, type BlockBlobClient } from '@azure/storage-blob';
+import Anthropic from '@anthropic-ai/sdk';
 import { timingSafeEqual } from 'node:crypto';
+import { apiTrouble, askApi } from '../../../src/lib/claudeApi';
+import { askClaude, claudeUsage, waitFor, type Ask } from './claude';
 import { getData, getRev, putData, type Blobs, type Reply } from './data';
 import { playerPage } from './player';
 
@@ -15,8 +18,9 @@ import { playerPage } from './player';
  *   GET  /api/files/{id}               an imported file (PDF, image …), 404 when missing
  *   PUT  /api/files/{id}               upload one (body = bytes); files never change, so an existing id is kept
  *   GET  /api/player?v=…&t=…           no auth: the page around YouTube's player for the iPad / iPhone app (player.ts)
+ *   GET  /api/claude, POST + GET /api/claude/{id}   Claude with the API key kept here (claude.ts)
  * Storage: container "mystudy" (connection string DATA_STORAGE): study-data.json, changes/<rev>
- * (data.ts) and files/<id>.
+ * (data.ts), files/<id> and claude/<id> (answers, a day or two).
  * Auth: every route except /health and /player needs `Authorization: Bearer <MYSTUDY_TOKEN>` (app setting, ≥ 32 characters).
  */
 
@@ -124,5 +128,29 @@ app.http('files', {
       if (!isPreconditionFailed(e)) throw e; // already there: files never change
     }
     return json(200, { ok: true });
+  }),
+});
+
+const key = process.env.CLAUDE_API_KEY?.trim();
+const claude: Ask = {
+  limit: Number(process.env.CLAUDE_DAILY_LIMIT) || 3,
+  send: key
+    ? (r) =>
+        askApi(new Anthropic({ apiKey: key }), r.system, r.prompt, r.images).catch((e) => {
+          throw new Error(apiTrouble(e, 'Put a new one on your server with “npm run azure:claude-key” on your Mac.'));
+        })
+    : undefined,
+};
+
+app.http('claudeUsage', { route: 'claude', methods: ['GET'], authLevel: 'anonymous', handler: guarded(async () => answer(await claudeUsage(blobs, claude))) });
+
+app.http('claude', {
+  route: 'claude/{id}',
+  methods: ['GET', 'POST'],
+  authLevel: 'anonymous',
+  handler: guarded(async (req) => {
+    const id = req.params.id ?? '';
+    if (!/^[A-Za-z0-9-]{20,64}$/.test(id)) return json(400, { error: 'bad id' });
+    return answer(req.method === 'GET' ? await waitFor(blobs, id) : await askClaude(blobs, claude, id, Buffer.from(await req.arrayBuffer()).toString('utf8')));
   }),
 });

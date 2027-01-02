@@ -16,11 +16,12 @@
  *   GET     /api/claude/status   which way to Claude is available;  POST /api/claude/key  save / remove the API key
  *   POST    /api/claude/tailor   Deck Tailor: text in → Card Markdown out
  *   POST    /api/claude/quiz     Create quiz: document texts in → quiz in Card Markdown out
- *   POST    /api/claude/write    a summary / exercises from documents → { markdown } (claudeWrite.ts)
+ *   POST    /api/claude/write    a summary / exercises from documents → { markdown } (src/lib/claudeWrite.ts)
  *   POST    /api/claude/library/words, /api/claude/library   Ask your library: search words, then the answer
  *   POST    /api/claude/ask      Ask Claude about a card / quiz question / document / selection → { answer }
  *   POST    /api/claude/ask/summary   a shorter question + answer for saving → { question, answer }
- *   POST    /api/claude/labels   a picture and boxes on it → { labels } (server/labels.ts)
+ *   POST    /api/claude/labels   a picture and boxes on it → { labels } (src/lib/claudeLabels.ts)
+ *   (every POST to Claude but the key: src/lib/claudeRoutes.ts)
  *   GET     /api/info            data folder + connector path (Settings)
  *   GET     /api/backup          default folder + connected drives;  POST /api/backup {dir}  make a backup now
  *   GET     /api/image-proxy?url=…  a web picture for a paste (no CORS on the server), local only
@@ -37,11 +38,8 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { askClaude, askImages, askPrompt, askSummaryPrompt, claudeStatus, cleanMarkdown, quizImages, quizPrompt, saveKey, tailorPrompt, type AskRequestBody, type QuizRequestBody, type TailorRequest } from './claude';
-import { readLabels, type LabelsRequest } from './labels';
-import { libraryAnswerPrompt, libraryWordsPrompt, parseWords, type LibraryAnswerBody } from './claudeLibrary';
-import { writeImages, writePrompt, type WriteRequestBody } from './claudeWrite';
-import { parseSummary } from '../src/lib/asks';
+import { askClaude, claudeStatus, saveKey } from './claude';
+import { claudeRoute } from '../src/lib/claudeRoutes';
 import { calendarCourses, calendarExams, calendarToday, linkOn, syncFocus, syncUniTasks, tickHabit } from './calendar';
 import { currentRev, dataFor, dataTrouble, DataTrouble, filePath, peekData, saveFile, saveFrom, saveThumb, thumbPath, withLock, writeData } from './store';
 import { emptyDataset } from '../src/types';
@@ -244,72 +242,9 @@ async function route(req: IncomingMessage, res: ServerResponse, url: string) {
     saveKey(String(key ?? '').trim());
     return json(res, await claudeStatus());
   }
-  if (path === '/api/claude/tailor' && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as TailorRequest;
-    const { system, prompt } = tailorPrompt(r);
-    try {
-      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt)) });
-    } catch (e) {
-      return json(res, { error: (e as Error).message }, 502);
-    }
-  }
-  if (path === '/api/claude/quiz' && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req, 60 * 1024 * 1024)).toString('utf8')) as QuizRequestBody;
-    const { system, prompt } = quizPrompt(r);
-    try {
-      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt, quizImages(r))) });
-    } catch (e) {
-      return json(res, { error: (e as Error).message }, 502);
-    }
-  }
-  if (path === '/api/claude/write' && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req, 40 * 1024 * 1024)).toString('utf8')) as WriteRequestBody;
-    const { system, prompt } = writePrompt(r);
-    try {
-      return json(res, { markdown: cleanMarkdown(await askClaude(system, prompt, writeImages(r), r.kind === 'review' ? 20 * 60_000 : undefined /* a whole lecture explained takes longer */)) });
-    } catch (e) {
-      return json(res, { error: (e as Error).message }, 502);
-    }
-  }
-  if ((path === '/api/claude/library/words' || path === '/api/claude/library') && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req, 4 * 1024 * 1024)).toString('utf8')) as LibraryAnswerBody;
-    if (!r.question?.trim()) return json(res, { error: 'Write a question first.' }, 400);
-    try {
-      const words = path.endsWith('words');
-      const { system, prompt } = words ? libraryWordsPrompt(r) : libraryAnswerPrompt(r);
-      const out = await askClaude(system, prompt);
-      return json(res, words ? { words: parseWords(out) } : { answer: out.trim() });
-    } catch (e) {
-      return json(res, { error: (e as Error).message }, 502);
-    }
-  }
-  if (path === '/api/claude/ask' && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req, 40 * 1024 * 1024)).toString('utf8')) as AskRequestBody;
-    if (!r.question?.trim()) return json(res, { error: 'Write a question first.' }, 400);
-    const { system, prompt } = askPrompt(r);
-    try {
-      return json(res, { answer: (await askClaude(system, prompt, askImages(r))).trim() });
-    } catch (e) {
-      return json(res, { error: (e as Error).message }, 502);
-    }
-  }
-  if (path === '/api/claude/ask/summary' && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req)).toString('utf8')) as { question: string; answer: string };
-    const { system, prompt } = askSummaryPrompt(r);
-    try {
-      const s = parseSummary(await askClaude(system, prompt));
-      return s ? json(res, { question: s.q, answer: s.a }) : json(res, { error: 'Claude’s summary could not be read. Try again.' }, 502);
-    } catch (e) {
-      return json(res, { error: (e as Error).message }, 502);
-    }
-  }
-  if (path === '/api/claude/labels' && req.method === 'POST') {
-    const r = JSON.parse((await readBody(req, 20 * 1024 * 1024)).toString('utf8')) as LabelsRequest;
-    try {
-      return json(res, { labels: await readLabels(r) });
-    } catch (e) {
-      return json(res, { error: (e as Error).message }, 502);
-    }
+  if (path.startsWith('/api/claude/') && req.method === 'POST') {
+    const r = await claudeRoute(path, JSON.parse((await readBody(req, 60 * 1024 * 1024)).toString('utf8')), askClaude);
+    if (r) return json(res, r.body, r.status);
   }
   if (path === '/api/backup' && req.method === 'GET') return json(res, { defaultDir: DEFAULT_BACKUP_DIR, volumes: listVolumes() });
   if (path === '/api/backup' && req.method === 'POST') {

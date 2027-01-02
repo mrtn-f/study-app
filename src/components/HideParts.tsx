@@ -16,7 +16,6 @@ import { bigEnough, groupBoxes, moveRect, pictureGroup, rectBetween, resizeRect,
 import { uid } from '../lib/ids';
 import { pathLabel } from '../lib/supersets';
 import { DECK_COLORS } from '../lib/palette';
-import { NATIVE } from '../native/platform';
 import { DEMO } from '../demo';
 import { confirmDialog } from './Confirm';
 import { toast } from './Toast';
@@ -127,9 +126,9 @@ function HideParts({ req, onClose }: { req: HideRequest; onClose: () => void }) 
   }, []);
   useEffect(() => () => void (pic?.url.startsWith('blob:') && URL.revokeObjectURL(pic.url)), [pic]);
 
-  // reading with Claude: only where it runs (the Mac), and not for a PDF's cut-out, whose words are already known
+  // reading with Claude: only where it runs (the Mac, or an iPad / iPhone with an API key), and not for a PDF's cut-out, whose words are already known
   useEffect(() => {
-    if (req.read || NATIVE || DEMO) return;
+    if (req.read || DEMO) return;
     api<ClaudeStatus>('/api/claude/status')
       .then((s) => setClaude(s.available))
       .catch(() => undefined);

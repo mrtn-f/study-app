@@ -451,31 +451,47 @@ function ClaudeSettings() {
       <h2>Claude (Deck Tailor)</h2>
       <p className={`claude-status ${status?.available ? 'ok' : 'off'}`} data-sid="claude-status">
         {status === null
-          ? 'The local server is not running.'
+          ? NATIVE ? 'Checking…' : 'The local server is not running.'
           : status.available
             ? status.via === 'cli'
               ? 'Ready — uses your Claude Code login on this Mac. Runs count towards your Claude plan.'
-              : 'Ready — uses your Anthropic API key (billed to your API account).'
-            : `Not available: ${status.reason}`}
+              : NATIVE
+                ? 'Ready — your server asks Claude with your API key, also while your Mac is off.'
+                : 'Ready — uses your Anthropic API key (billed to your API account).'
+            : status.queue
+              ? status.reason
+              : `Not available: ${status.reason}`}
       </p>
       <div className="set-row" data-sid="api-key">
         <div>
           <b>Anthropic API key</b>
           <p className="muted">
-            Only needed without Claude Code. Stored in MyStudy’s folder on this Mac (never in the browser or the repository). Uses Claude Opus 5.5 with automatic fallback to another model if a request is declined.
+            {NATIVE
+              ? status?.hasKey
+                ? 'Your key is kept on your server and never on this device. Change or remove it on your Mac with “npm run azure:claude-key”.'
+                : 'With a key on your server, Claude also answers here while your Mac is off. Add it on your Mac with “npm run azure:claude-key”. It never comes to this device.'
+              : 'Only needed without Claude Code. Stored in MyStudy’s folder on this Mac (never in the browser or the repository). Uses Claude Opus 5.5 with automatic fallback to another model if a request is declined.'}
           </p>
         </div>
-        <div className="key-field">
-          <input type="password" placeholder={status?.hasKey ? 'A key is saved' : 'sk-ant-…'} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Anthropic API key" />
-          <button className="btn" disabled={!key.trim()} onClick={() => void saveKey(key)}>
-            Save
-          </button>
-          {status?.hasKey && (
-            <button className="btn ghost" onClick={() => void saveKey('')}>
-              Remove
+        {NATIVE ? (
+          status?.limit !== undefined && (
+            <span className="muted" style={{ whiteSpace: 'nowrap' }}>
+              Today about ${(status.spent ?? 0).toFixed(2)} of ${status.limit}
+            </span>
+          )
+        ) : (
+          <div className="key-field">
+            <input type="password" placeholder={status?.hasKey ? 'A key is saved' : 'sk-ant-…'} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Anthropic API key" />
+            <button className="btn" disabled={!key.trim()} onClick={() => void saveKey(key)}>
+              Save
             </button>
-          )}
-        </div>
+            {status?.hasKey && (
+              <button className="btn ghost" onClick={() => void saveKey('')}>
+                Remove
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

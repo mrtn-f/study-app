@@ -1,0 +1,195 @@
+/*
+ * What Claude is asked: the prompts of Deck Tailor, Create quiz and Ask Claude. Pure, so the Mac's server (server/claude.ts)
+ * and the iPad / iPhone with an API key (src/native/claude.ts) ask the same. claudeRoutes.ts calls them.
+ */
+import { DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from './studyStyle';
+import { CARD_FORMAT_GUIDE } from './formatGuide';
+
+/** images handed to Claude with a request (quiz context): base64 data + MIME type */
+export interface ClaudeImage {
+  name: string;
+  mime: string;
+  data: string;
+}
+
+/** sends a request to Claude and gives its text back, whichever way it gets there; `limit` in ms */
+export type AskFn = (system: string, prompt: string, images?: ClaudeImage[], limit?: number) => Promise<string>;
+
+/* ------------------------------------------------------------------ Deck Tailor */
+
+export interface TailorRequest {
+  /** the uploaded / pasted text (CSV, Anki export, our markdown, or plain lecture notes) */
+  text: string;
+  fileName?: string;
+  /** what to do */
+  highlights: boolean;
+  choice: boolean;
+  gaps: boolean;
+  /** make new cards when the input is notes rather than cards */
+  generate: boolean;
+  /** title of a note in the library the cards should link to ([[#Section]]) */
+  sourceTitle?: string;
+  /** that note's headings, so links point at real sections */
+  sourceHeadings?: string[];
+  /** the text is a PDF: [page 3] stands before every page */
+  pages?: boolean;
+  language?: string;
+  extra?: string;
+  /** how a set made from a lecture should be (a project's prompt): the text is material, never cards */
+  style?: string;
+}
+
+const described = (what: string, style: string) => `The student describes the ${what} they want like this:\n"""\n${style.trim().slice(0, 6000)}\n"""`;
+
+export function tailorPrompt(r: TailorRequest): { system: string; prompt: string } {
+  const system = `You are the Deck Tailor inside MyStudy, a study app. You turn flashcard-like data into excellent flashcards
+written in MyStudy Card Markdown. Answer with ONLY the finished Card Markdown document (front matter + cards), no
+commentary, no code fences around the whole document.
+
+${CARD_FORMAT_GUIDE}`;
+  const asks: string[] = [];
+  asks.push('Keep every fact of the input. Keep the language of the input' + (r.language ? ` (${r.language})` : '') + '.');
+  if (r.style) asks.push(`Write a set of flashcards from this lecture. ${described('flashcards', r.style)}`, 'An overview card may have a list of steps as its answer. Never ask for the same thing twice.');
+  else asks.push('Make ONE card per fact: pick the best card type for it instead of adding a second card about the same fact.');
+  if (r.highlights) asks.push('Mark the one to three key words of each answer or explanation with ==highlight== (never whole sentences, never inside MC options or gaps — that would give the answer away).');
+  if (r.choice && !r.style)
+    asks.push('Turn cards with one short, clear answer into MC cards (3–4 options, plausible distractors taken from the same topic; keep the original answer as the correct option). Keep cards with long answers as Q cards.');
+  if (r.gaps && !r.style) asks.push('Turn definitions and fact sentences into GAP cards where a key term can be blanked ({{term}}, with a |hint where the gap would be ambiguous).');
+  if (r.generate && !r.style) asks.push(`If the input is notes or a lecture text rather than cards, write a set of cards from it instead, and the description decides, not the lines about single facts and card types above. ${described('flashcards', DEFAULT_CARDS_PROMPT)}`);
+  if (r.sourceTitle && r.pages) asks.push(`Set "source: ${r.sourceTitle}" in the front matter and add "@source [[#p3]]" to each card, with the number of the [page N] that explains the answer.`);
+  else if (r.sourceTitle) {
+    asks.push(
+      `Set "source: ${r.sourceTitle}" in the front matter and add "@source [[#Section]]" to each card, naming the section that explains the answer.` +
+        (r.sourceHeadings?.length ? ` Use exactly these section names: ${r.sourceHeadings.slice(0, 200).join(' | ')}` : ''),
+    );
+  }
+  asks.push('Add a short "? explanation" line where it helps understanding. Give the deck a short title in the front matter.');
+  if (r.extra?.trim()) asks.push(`The user adds: "${r.extra.trim().slice(0, 1500)}"`);
+  const prompt = `${r.style ? 'Make flashcards from' : 'Upgrade'} this ${r.fileName ? `file (${r.fileName})` : 'text'}:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n<input>\n${r.text.slice(0, 180_000)}\n</input>`;
+  return { system, prompt };
+}
+
+/** strips a ``` fence if Claude wrapped the answer anyway */
+export function cleanMarkdown(s: string): string {
+  const m = /^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/.exec(s.trim());
+  return (m ? m[1] : s).trim() + '\n';
+}
+
+/* ------------------------------------------------------------------ Quizzes → Create quiz */
+
+export interface QuizRequestBody {
+  docs: { title: string; kind: 'note' | 'pdf'; text: string }[];
+  count?: number;
+  /** '' = the documents' language */
+  language?: string;
+  extra?: string;
+  title?: string;
+  /** how the quiz should be (a project's prompt); unset = the default */
+  style?: string;
+  /** questions the student's flashcards on these documents already ask */
+  cards?: string[];
+  /** extra material dropped into Create quiz: example questions to imitate, or facts the quiz should use */
+  context?: { name: string; kind: 'text' | 'image'; text?: string; mime?: string; data?: string }[];
+}
+
+export const quizImages = (r: QuizRequestBody): ClaudeImage[] =>
+  (r.context ?? [])
+    .filter((c) => c.kind === 'image' && c.data && /^image\/(png|jpe?g|gif|webp)$/.test(c.mime ?? ''))
+    .slice(0, 8)
+    .map((c) => ({ name: c.name, mime: c.mime === 'image/jpg' ? 'image/jpeg' : c.mime!, data: c.data! }));
+
+export function quizPrompt(r: QuizRequestBody): { system: string; prompt: string } {
+  const n = Math.min(40, Math.max(3, Math.round(r.count ?? 10)));
+  const system = `You write exam-style quizzes inside MyStudy, a study app. You get one or more documents (lecture notes,
+slides, scripts) and write a quiz that makes the student use what they teach. Answer with ONLY the finished quiz in MyStudy
+Card Markdown (front matter + questions), no commentary, no code fences around the whole document.
+
+${CARD_FORMAT_GUIDE}`;
+  const single = r.docs.length === 1 ? r.docs[0] : undefined;
+  const asks = [
+    `Write exactly ${n} questions covering the most important ideas of ALL the documents (spread them fairly).`,
+    described('quiz', r.style?.trim() || DEFAULT_QUIZ_PROMPT),
+    'Pick the type that fits each question: MC (4 options, distractors that come from typical mistakes), GAP for a result to work out and type in, Q for longer solutions, TF seldom. Your own examples, numbers and cases are welcome, but what it takes to solve them must be taught in the documents. Check every calculation and that exactly the marked options are right.',
+    r.language?.trim() ? `Write the quiz in ${r.language.trim()}.` : 'Write the quiz in the language of the documents.',
+    'Add a short "? explanation" to every question saying why the answer is right, with the steps when something was worked out.',
+    `Put "deck: <a short quiz title>" in the front matter${r.title ? ` (use: ${r.title})` : ''}.`,
+    single
+      ? `Set "source: ${single.title}" and add "@source [[#Section]]" (a heading of the note) or "@source [[${single.title}#pN]]" (a PDF page, from the [page N] markers) where the answer is explained.`
+      : 'Add "@source [[Document title#Section]]" (or #pN for PDF pages, from the [page N] markers) where the answer is explained.',
+    'Do not use ==highlights== in questions or options.',
+  ];
+  const cards = (r.cards ?? []).filter((c) => typeof c === 'string').slice(0, 120);
+  if (cards.length) asks.push('The student learns with the flashcards listed in <flashcards>. Build on them and do not just ask the same again.');
+  const ctx = r.context ?? [];
+  if (ctx.length)
+    asks.push(
+      'The user attached extra context (below as <context>, images attached separately). Follow what the user says about it: e.g. write questions in the same style as example questions, or use the information it contains. Without such a note, use it as additional material for the quiz.',
+    );
+  if (r.extra?.trim()) asks.push(`The user adds: "${r.extra.trim().slice(0, 1500)}"`);
+  const ctxText = ctx
+    .filter((c) => c.kind === 'text' && c.text?.trim())
+    .map((c) => `<context name="${c.name.replace(/"/g, "'")}">\n${c.text!.slice(0, 40_000)}\n</context>`)
+    .join('\n\n');
+  const known = cards.length ? `<flashcards>\n${cards.map((c) => `- ${c.replace(/<\/?flashcards/gi, '').slice(0, 200)}`).join('\n')}\n</flashcards>\n\n` : '';
+  const docs = known + (ctxText ? ctxText + '\n\n' : '') + r.docs.map((d) => `<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${d.text}\n</document>`).join('\n\n');
+  return { system, prompt: `Make a quiz:\n\n${asks.map((a) => `- ${a}`).join('\n')}\n\n${docs.slice(0, 200_000)}` };
+}
+
+/* ------------------------------------------------------------------ Ask Claude (cards, quizzes, documents, selections) */
+
+export interface AskRequestBody {
+  question: string;
+  /** what the button was pressed on */
+  about: 'card' | 'quiz' | 'document' | 'selection' | 'image';
+  /** a picture from a note / page, asked about (base64, PNG / JPEG / GIF / WebP) */
+  image?: { mime: string; data: string; name?: string };
+  /** the flashcard / quiz question written out (lib/asks.ts cardText) */
+  card?: string;
+  /** the selected words (always sent for a selection) */
+  selection?: string;
+  /** PDF page of the selection / the page the reader is on */
+  page?: number;
+  /** the document asked about, or the lecture / document added as context with the checkbox */
+  docs?: { title: string; kind: 'note' | 'pdf'; text: string }[];
+  /** a follow-up: the questions asked before in this conversation and Claude's answers, oldest first */
+  history?: { q: string; a: string }[];
+}
+
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '\n[…]' : s);
+
+/** the picture of an Ask Claude request, as an image for askClaude */
+export function askImages(r: AskRequestBody): ClaudeImage[] {
+  const im = r.image;
+  if (!im?.data || !/^image\/(png|jpe?g|gif|webp)$/.test(im.mime)) return [];
+  return [{ name: im.name || 'picture', mime: im.mime === 'image/jpg' ? 'image/jpeg' : im.mime, data: im.data }];
+}
+
+export function askPrompt(r: AskRequestBody): { system: string; prompt: string } {
+  const system = `You are Claude, answering a student's question inside MyStudy, their study app. The question is about
+${r.about === 'card' ? 'one of their flashcards' : r.about === 'quiz' ? 'a quiz question' : r.about === 'selection' ? 'words they selected in a document' : r.about === 'image' ? 'a picture in one of their notes (attached as an image)' : 'a document they are reading'}; its context is given below.
+Answer clearly and to the point, like a good tutor: a direct answer first, then only as much explanation as the question
+needs (usually a short paragraph or a few bullet points). Use Markdown (bold, lists, \`code\`) and $…$ / $$…$$ for math.
+Answer in the language the question is written in. No greeting, no closing remark, no questions back.`;
+  const parts: string[] = [];
+  if (r.card) parts.push(`<${r.about === 'quiz' ? 'quiz_question' : 'flashcard'}>\n${clip(r.card, 8000)}\n</${r.about === 'quiz' ? 'quiz_question' : 'flashcard'}>`);
+  if (r.selection) parts.push(`<selected_text${r.page ? ` page="${r.page}"` : ''}>\n${clip(r.selection, 12_000)}\n</selected_text>`);
+  else if (r.page && r.about === 'document') parts.push(`(The student is reading page ${r.page} of the PDF.)`);
+  if (r.image) parts.push(`(The picture${r.image.name ? ` “${r.image.name.replace(/"/g, "'")}”` : ''} is attached as an image.)`);
+  for (const d of r.docs ?? []) parts.push(`<document title="${d.title.replace(/"/g, "'")}" kind="${d.kind}">\n${clip(d.text, Math.floor(150_000 / Math.max(1, r.docs!.length)))}\n</document>`);
+  const earlier = (r.history ?? []).filter((t) => t && typeof t.q === 'string' && typeof t.a === 'string').slice(-12);
+  if (earlier.length)
+    parts.push(
+      `<earlier_conversation>\n${earlier.map((t) => `<question>\n${clip(t.q, 4000)}\n</question>\n<your_answer>\n${clip(t.a, 12_000)}\n</your_answer>`).join('\n')}\n</earlier_conversation>\n(This is a follow-up: build on your earlier answers instead of repeating them.)`,
+    );
+  return { system, prompt: `${parts.join('\n\n')}\n\nThe student ${earlier.length ? 'follows up' : 'asks'}: ${r.question.trim().slice(0, 4000)}` };
+}
+
+export function askSummaryPrompt(r: { question: string; answer: string }): { system: string; prompt: string } {
+  return {
+    system: `You shorten a question and its answer from a study app so they can be saved as a compact note next to a
+flashcard or document. Keep every fact that matters, drop the rest. Reply with ONLY a JSON object:
+{"question": "<the question, at most about 12 words>", "answer": "<the answer in 1–3 short sentences or a few bullet points, Markdown and $math$ allowed>"}
+Keep the language of the input.`,
+    prompt: `<question>\n${r.question.slice(0, 4000)}\n</question>\n<answer>\n${r.answer.slice(0, 20_000)}\n</answer>`,
+  };
+}

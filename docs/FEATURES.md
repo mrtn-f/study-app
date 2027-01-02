@@ -237,7 +237,7 @@ is selected as a whole (⌘X / ⌘C / ⌫ act on it; ⌘C / ⌘X also write it a
 Split's preview: only Open large / Copy / Ask Claude); a click on a text picture in an editor → icon bar above it (`showPictureBar`;
 NoteEditor passes `picBar={false}` and puts `PicButtons` into its own frame). Editors register `remove` / `open` /
 `extra` with `registerPicEditor`. Ask Claude about a picture: `AskOpen.image` → `pictureData` (lib/pictureData.ts) →
-`image` in `/api/claude/ask` (`askImages` in server/claude.ts). The document is `[data-ask-item]` or `[data-pic-item]`. Pictures from Mac apps
+`image` in `/api/claude/ask` (`askImages` in lib/claudePrompts.ts). The document is `[data-ask-item]` or `[data-pic-item]`. Pictures from Mac apps
 that keep them in RTFD (Apple Notes, Pages): `GET /api/clipboard/rich` (`server/clipboard.ts`, osascript JXA), Mac only. **Gallery** (`/gallery`, `src/lib/gallery.ts`): `::: gallery m` … `:::`
 with one `![Header](src) Caption` per line, a non-editable block whose fields write data attributes that htmlToMarkdown reads.
 A click on a gallery picture opens it large (`GalleryViewer.tsx`, ← / →); a double click (editor) opens the cutout editor:
@@ -770,7 +770,7 @@ A window over the page (`components/HideParts.tsx`): draw a box over each label 
 by its corners, delete it (key or button, asks first). Each box is one card; the answers stand in the list beside the
 picture. "Hide all labels, ask one" (default) or "Hide only the one asked". Opened from the picture menu in notes, a
 Library picture, a PDF cut-out ("Hide parts"; answers are read from the page's text), a set's New menu (choose or paste a
-picture) and ⌘K. On the Mac, other pictures get "Read the labels" (Claude, `server/labels.ts`). "Edit the boxes" on such a
+picture) and ⌘K. Where Claude is available, other pictures get "Read the labels" (Claude, `lib/claudeLabels.ts`). "Edit the boxes" on such a
 card opens all cards of the picture: kept boxes keep their schedule, new boxes add cards, deleted boxes delete theirs.
 Deleting one card takes its box off the others. Card Markdown, CSV, `.mystudy` and Anki keep them (Anki: the picture with
 the covers laid over it in the card's HTML).
@@ -874,7 +874,7 @@ words added and removed since. **Restore this version** keeps the present text a
 - Several at once (`components/QuizSelection.tsx`, like notes): ⌘-click, ⇧-click for a range in page order, **Select** in the
   page head (also ⌘K "Select quizzes"), or dragging across the Lectures view. A bar at the bottom mixes, moves, resets or
   deletes them; right-clicking one of several selected does the same. Esc or ✕ ends it. **Create quiz** (`CreateQuizDialog` in `pages/Practise.tsx`) → `createQuiz` in
-  `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in server/claude.ts)
+  `src/lib/quizJobs.ts` (reads notes + PDF text with pdf.js) → `POST /api/claude/quiz` (`quizPrompt` in lib/claudePrompts.ts)
   in the background; running / failed jobs show in the grid and on the shelf. The demo build answers with a sample quiz.
 - Create quiz: a search over Library folders + documents (an arrow on a result opens `LibraryPicker`, a small file
   explorer, at that folder / the file's folder; Browse… opens it at the root) and a **context** drop zone (images → sent
@@ -919,14 +919,22 @@ saved as one thing: first Q / A as before, the rest in `AskNote.more` / `NoteCom
 saved, each new follow-up is stored at once. "Follow up" on an AI comment's foot (`askFollowUpOnComment`) or a saved box
 reopens it (`AskOpen.thread`); an AI comment lists its follow-ups under the first answer when opened (click the answer or
 "n follow-ups"). Card Markdown: `@followup` lines with their own `@answer` lines. Server: `askPrompt` /
-`askSummaryPrompt` in server/claude.ts; the demo answers with `sampleAnswer`.
+`askSummaryPrompt` in lib/claudePrompts.ts; the demo answers with `sampleAnswer`.
 Card Markdown: `@ask` / `@answer` lines (`toCardMarkdown(…, {asks})`; set download asks first via `chooseDialog`; the
 deck's Markdown editor shows them). ⌘K "Ask Claude about this" (`askFromContext`) / "… the selection".
 
-**On the iPad / iPhone** (`lib/wishes.ts`, `components/ClaudeWishes.tsx`): Claude only runs on the Mac, so with sync on a question, a follow-up or a quiz
+**On the iPad / iPhone with an API key on the server** (`native/claude.ts`, `azure/functions/src/claude.ts`): everything Claude does works there
+without the Mac. The device sends what to ask to the sync backend (same connection code), the backend adds the key and asks Claude. The key is
+an app setting there (`npm run azure:claude-key`, also `-- --limit 5` and `-- --remove`) and never reaches a device, the repo or the synced
+data. The model is fixed on the server; it only takes text and pictures. Limit per day: $3 unless set (UTC days, estimated from
+the tokens, what a request may cost is set aside first). An answer is kept under `claude/<id>` for a day or two, so a cut connection or leaving the
+app only means fetching it again, and one id is asked once. Settings → Claude shows what was used today. The Mac keeps using Claude
+Code. Texts of study projects are still written by the Mac (`ClaudeWish.project`).
+
+**Without a key there, offline, or at the limit** (`lib/wishes.ts`, `components/ClaudeWishes.tsx`): with sync on a question, a follow-up or a quiz
 waits as a `ClaudeWish` in `Dataset.wishes` (synced, merged by id). The card shows it in a dashed box "Waits for your Mac", the Quizzes page as a tile, both with
 "Take back". MyStudy on the Mac (open, Claude available) answers them one after the other and stores the answer where it was asked; the device says so when it
-arrives. A failed one keeps its reason and "Try again". Without sync the device says that sync is needed. Not on the device: Deck Tailor, "Save a shorter version".
+arrives. A failed one keeps its reason and "Try again". Without sync the device says that sync is needed. Not without a key: Deck Tailor, "Save a shorter version", reading labels.
 
 ## Review status and uni tasks
 
@@ -1036,7 +1044,7 @@ summary or practice problems with worked solutions from notes and PDFs. The note
 "Summary: …" / "Exercises: …" (`Item.made`). Every point and problem links to its section or PDF page: Claude only names
 numbered places, the app makes the links, and no link, picture or HTML written by the model is kept. Solutions are folded
 and locked (the arrow beside "Solution" opens one). Writing the same again asks: replace (old text to the Bin) or keep
-both. On iPad / iPhone it waits for the Mac.
+both. On iPad / iPhone it waits for the Mac unless the server has an API key.
 
 ## Ask your library
 
@@ -1045,7 +1053,7 @@ turns it into search words (German and English), the app searches and picks the 
 most 8 per document, 30 000 signs), and Claude answers from those only. [1], [2] … and the source list open the page,
 section or card. Citations of passages that don't exist are dropped, and no link or HTML of the model is kept. Asking
 again in the same window is a follow-up. Earlier questions are listed and can be deleted. Summaries and exercises are
-not searched (they repeat the documents). On iPad / iPhone the question waits for the Mac.
+not searched (they repeat the documents). On iPad / iPhone the question waits for the Mac unless the server has an API key.
 
 ## Focus timer
 

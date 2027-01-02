@@ -6,7 +6,8 @@
  *   /api/sync/*                cloud sync with the Azure backend (sync.ts), set up with the Mac's connection code
  *   /api/backup                "Back up now" = the share sheet with the data file (save it to Files, AirDrop …)
  *   /api/backup/list, /restore the automatic copies on the device (copies.ts)
- *   /api/calendar, /api/claude not on the device; questions and quizzes for Claude wait in the synced data (lib/wishes.ts)
+ *   /api/claude                through the cloud backend when it has an API key (claude.ts), else questions wait in the synced data for the Mac (lib/wishes.ts)
+ *   /api/calendar              not on the device
  * Installed by main.tsx before the app renders (only in the native build).
  */
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
@@ -19,6 +20,8 @@ import { keepState, versionList } from './versions';
 import { versionsReply } from '../lib/versionsApi';
 import { applyPatch, PatchMismatch, type Patch } from '../lib/patch';
 import { emptyDataset } from '../types';
+import { claudeRoute } from '../lib/claudeRoutes';
+import { askInCloud, claudeStatus } from './claude';
 
 const reply = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -26,8 +29,7 @@ const reply = (body: unknown, status = 200) =>
 /** the dataset as it is, not as text and back: both sides never change it in place (src/lib/api.ts) */
 const whole = (doc: Doc, status = 200) => Object.assign(new Response(null, { status }), { direct: doc, text: async () => JSON.stringify(doc), json: async () => JSON.parse(JSON.stringify(doc)) as unknown });
 
-const NO_MAC = 'Claude runs on your Mac. Connect this device in Settings → Sync, then questions asked here are answered there.';
-const ON_MAC = 'This runs on your Mac (Claude Code or your API key there). Use it in MyStudy on the Mac — the result syncs here.';
+const ON_MAC = 'This only runs on your Mac right now (Settings → Claude says why). What is made there syncs here.';
 
 async function backupShare() {
   const name = `MyStudy backup ${new Date().toISOString().slice(0, 10)}.json`;
@@ -112,8 +114,13 @@ export async function installNativeApi() {
       if (path === '/api/calendar/courses') return reply({ connected: false, courses: [] });
       if (path === '/api/calendar/uni') return reply({ connected: false, tasks: [] });
       if (path === '/api/calendar/tick') return reply({ ok: false });
-      if (path === '/api/claude/status' || path === '/api/claude/key') return reply(syncStatus().enabled ? { available: false, hasKey: false, queue: true, reason: 'Claude runs on your Mac. This waits there until MyStudy is open on it.' } : { available: false, hasKey: false, reason: NO_MAC });
-      if (path.startsWith('/api/claude/')) return reply({ error: ON_MAC }, 502);
+      if (path === '/api/claude/status') return reply(await claudeStatus());
+      if (path.startsWith('/api/claude/') && path !== '/api/claude/key' && method === 'POST') {
+        const st = await claudeStatus();
+        if (!st.available) return reply({ error: st.queue ? ON_MAC : st.reason }, 502);
+        const r = await claudeRoute(path, body(), askInCloud);
+        if (r) return reply(r.body, r.status);
+      }
       if (path === '/api/backup' && method === 'GET') return reply({ defaultDir: 'Share sheet (Files, iCloud Drive, AirDrop …)', volumes: [], device: true });
       if (path === '/api/backup' && method === 'POST') return reply(await backupShare());
       if (path === '/api/backup/list') return reply({ backups: copies() });

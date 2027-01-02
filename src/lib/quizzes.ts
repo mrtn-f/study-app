@@ -1,6 +1,6 @@
 /*
  * Quizzes made from documents (QuizSet). Quizzes → "Create quiz": pick notes / PDFs or whole folders, Claude writes
- * the questions in Card Markdown (POST /api/claude/quiz, server/claude.ts → quizPrompt), the result is filed under the
+ * the questions in Card Markdown (POST /api/claude/quiz, lib/claudePrompts.ts → quizPrompt), the result is filed under the
  * Library folder of its documents. Creating runs in the background (lib/quizJobs.ts), so the dialog can close at once.
  * This file is pure (the connector uses it too).
  *

@@ -95,6 +95,9 @@ export interface ClaudeStatus {
   cli?: string;
   hasKey: boolean;
   reason?: string;
+  /** iPad / iPhone: what Claude on the cloud backend cost today and may cost a day, in US dollars */
+  spent?: number;
+  limit?: number;
   /** iPad / iPhone with sync: questions wait for the Mac (lib/wishes.ts) */
   queue?: boolean;
 }

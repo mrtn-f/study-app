@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Item } from '../src/types';
 import { anchorOf, passagesText, pickPassages, readAnswer, searchTerms, sentenceOf } from '../src/lib/libraryAsk';
 import { renderMarkdown } from '../src/lib/markdown';
-import { libraryAnswerPrompt, parseWords } from '../server/claudeLibrary';
+import { libraryAnswerPrompt, parseWords } from '../src/lib/claudeLibrary';
 import { removeLibraryAsk } from '../src/lib/libraryJobs';
 
 const item = (patch: Partial<Item> & { id: string }): Item => ({ kind: 'note', title: patch.id, folderId: null, createdAt: 1, updatedAt: 1, ...patch });

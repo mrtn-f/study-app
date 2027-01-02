@@ -12,7 +12,7 @@
  *   askAboutSelection()  the selection menus (Text editor, read view, PDF) and ⌘K: the selected words always go along,
  *                 the whole document only with the checkbox. A document root says which item it is: [data-ask-item].
  *
- * Requests go to POST /api/claude/ask and /api/claude/ask/summary (server/claude.ts); the demo build answers itself.
+ * Requests go to POST /api/claude/ask and /api/claude/ask/summary (lib/claudeRoutes.ts); the demo build answers itself.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
