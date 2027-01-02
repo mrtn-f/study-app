@@ -12,7 +12,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { readData, update } from '../server/store';
 import { listBackups } from '../server/backup';
-import type { Dataset, Item, MadeKind, ProjectMake } from '../src/types';
+import type { Dataset, Item, MadeKind, ProjectMake, ProjectNeed, ProjectType, ProjectWhole } from '../src/types';
 import { cardFace, parseCardMarkdown, toCardMarkdown, type ParseResult } from '../src/lib/cardFormat';
 import { askLine } from '../src/lib/asks';
 import { importParsed, parseCardCsv } from '../src/lib/importers';
@@ -57,6 +57,8 @@ import { join } from 'node:path';
 import { FILES_DIR } from '../server/paths';
 import { examSet, examText, lectureText } from './study';
 import { projectLecture, projectSet, projectText } from './projects';
+import { TYPES, WHOLES } from '../src/lib/projectTypes';
+import { projectBundle } from '../src/lib/studyFile';
 import { MAKES } from '../src/lib/projects';
 import { habitLinks, ruleText } from '../src/lib/habit';
 import { sortPinned } from '../src/lib/notes';
@@ -292,13 +294,19 @@ source:). The Library doesn't show sets, so never make a folder for them; deleti
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
 
-Study projects (Home, New project): one per course, on a Library folder, with its lectures and exercises in order. Dates
-follow courses of MyCalendar's uni tab or are typed in. For each lecture with documents the open Mac app has Claude write
-what the project asks for (review, cards, quiz, exercises, summary); a lecture review follows the project's own prompt and
-has slides as pictures, diagrams and highlights (yellow = key statement, green = goal of a section, pink = typical trap; the first line explains them). Don't
-write those yourself while project_plan says they are waiting. A lecture is worked through once it was read and all its cards were
-seen. Catch-up mode spreads everything open until a day. project_plan shows the projects, today, the week and what is due;
-project_set makes or changes one; project_lecture adds documents, tasks, ticks a lecture or asks for one text again.
+Study projects (Home, New project): one per course, thesis, language, book or talk, on a Library folder. Its kind (type) decides
+the words (lectures, papers, units, chapters, sources), the texts on offer, the dates and what counts as done; projects without one are
+courses. Dates come from MyCalendar, a calendar file or are typed in. For each part with documents the open Mac app has Claude write
+what the project asks for (make); each text follows the project's own prompt (project_plan shows them, by their id). A lecture review
+has slides as pictures, diagrams and highlights (yellow = key statement, green = goal of a section, pink = typical trap; the first line
+explains them). Don't write those yourself while project_plan says they are waiting. What a part needs to be done is set per project or
+part (read, review, cards, quiz, exercise). Over the whole project there is a comparison table, a topic map, practice exams against the
+clock (old exams are their models), a look-up sheet, a glossary, open questions, an outline, speaker notes and likely questions:
+project_plan shows what is there, project_set write_over_all has the Mac app write one. Exercise sheets can have points, with the percent
+needed to be allowed into the exam. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan).
+project_plan shows the projects, today, the week and what is due; project_set makes, changes or finishes one; project_lecture adds or
+moves documents (their cards, quizzes and texts come along), adds parts and themes, enters points, sets tasks, ticks a part or asks for
+one text again. bundle_export with a project saves all of it as one file.
 Exam plan (Home, New → Exam plan): an exam has a day (taken from MyCalendar, or typed), the Library folders it covers and
 days off; the app works out a portion for every day (due and new cards, the quiz of the weakest read lecture, the next
 lecture to read) and spreads what was missed. exam_plan reads it, exam_set makes or changes one. Documents with the same
@@ -383,7 +391,7 @@ server.registerTool(
     }
     const rootOpts = optionsSummary(d, 'root');
     lines.push(`Review options for all sets: general limit ${d.settings.newPerDay < 0 ? 'no limit on new cards' : `${d.settings.newPerDay} new cards per day`} for every set without its own${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
-    if (d.projects?.length) lines.push('', '## Study projects (project_plan shows lectures and the plan)', ...d.projects.map((p) => `- ${p.title} (${p.id}) · folder ${folder(p.folderId)} · ${p.sessions.length} lectures and exercises${p.catchUp ? ` · catching up until ${p.catchUp.until}` : ''}${p.paused ? ' · paused' : ''}`));
+    if (d.projects?.length) lines.push('', '## Study projects (project_plan shows lectures and the plan)', ...d.projects.map((p) => `- ${p.title} (${p.id}) · ${TYPES.find((t) => t.id === p.type)?.name ?? 'Course'} · folder ${folder(p.folderId)} · ${p.sessions.length} parts${p.finished ? ' · finished' : ''}${p.catchUp ? ` · catching up until ${p.catchUp.until}` : ''}${p.paused ? ' · paused' : ''}`));
     if (d.exams?.length) lines.push('', '## Exams (exam_plan shows the plan)', ...d.exams.map((x) => `- ${x.title} (${x.id}) · ${x.date}`));
     if (d.wishes?.length) lines.push('', '## Waiting for Claude in the open Mac app (asked on the iPad / iPhone, or by a study project)', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : w.write ? `"${w.write.title}"` : w.cards ? `cards "${w.cards.title}"` : w.library ? `question about the library "${w.library.question}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
     const sy = syncStatus();
@@ -1374,26 +1382,41 @@ server.registerTool(
   },
 );
 
+const needKinds = z.enum(['read', 'review', 'cards', 'quiz', 'exercise'] as [ProjectNeed, ...ProjectNeed[]]);
 const makeKinds = z.array(z.enum(MAKES.map((m) => m.id) as [ProjectMake, ...ProjectMake[]]));
 server.registerTool(
   'project_plan',
-  { description: 'Read the study projects (one per course): how far each is, the plan for today and the week, and what is due. With "project": its lectures and exercises with documents and state, its prompt for lecture reviews, and its plan.', inputSchema: { project: z.string().optional().describe('Title or id') } },
+  { description: 'Read the study projects (a course, research, a language, a book, a talk): how far each is, the plan for today and the week, and what is due. With "project": its parts with documents and state, what counts as done, its prompts, exercise points, comparison, topic map and plan.', inputSchema: { project: z.string().optional().describe('Title or id') } },
   async (a) => text(projectText(readData(), a.project)),
 );
 server.registerTool(
   'project_set',
   {
-    description: 'Make a study project for a course, or change one (pass "project"). Dates and the exam are added in the app. Deleting is done by the user in the app.',
+    description: 'Make a study project, or change one (pass "project"). Dates, the exam and the order of the plan are set in the app. Deleting is done by the user in the app.',
     inputSchema: {
       project: z.string().optional().describe('Title or id of the project to change; leave out for a new one'),
       title: z.string().optional(),
       folder: z.string().optional().describe('New project: the Library folder its documents are in; left out = a new one'),
-      make: makeKinds.optional().describe('What is written for every lecture; replaces the present choice'),
+      type: z.enum(TYPES.map((t) => t.id) as [ProjectType, ...ProjectType[]]).optional().describe(`What kind it is: ${TYPES.map((t) => `${t.id} (${t.desc})`).join('; ')}. Can be changed without losing anything`),
+      school: z.boolean().optional().describe('A course at school: lessons, homework, tests'),
+      needs: z.array(needKinds).optional().describe('What a part needs to be done'),
+      keep: z.array(z.enum(['sheet', 'glossary'])).optional().describe('Look-up sheet / glossary that grow with every part; [] = none'),
+      themes: z.array(z.string()).optional().describe('Research, talk: the themes papers are listed under, in order'),
+      goals: z.array(z.object({ title: z.string(), date: z.string().describe('YYYY-MM-DD') })).optional().describe('Deadlines that are no exams; the whole list'),
+      admission: z.number().optional().describe('Percent of the exercise points needed to be allowed into the exam; 0 = none'),
+      level: z.string().optional().describe('Language: where it should lead, such as "B1"'),
+      words_a_day: z.number().optional().describe('Language: new words a day; 0 = no limit'),
+      finished: z.boolean().optional().describe('true = put away (no plan, a few cards still come up), only when the user says so; false = open it again'),
+      prompts: z.record(z.string(), z.string()).optional().describe('How its texts are written, by id from project_plan, such as {"paper": "…"}; "" = the default'),
+      write_over_all: z.enum(WHOLES.map((m) => m.id) as [ProjectWhole, ...ProjectWhole[]]).optional().describe(`Have the open Mac app write one text over the whole project: ${WHOLES.map((m) => `${m.id} (${m.name})`).join(', ')}. New documents are added to a comparison, map, sheet or glossary that is there`),
+      minutes: z.number().optional().describe('With write_over_all "mock": how long the practice exam takes'),
+      columns: z.array(z.string()).optional().describe('With write_over_all "compare": the columns of the table'),
+      make: makeKinds.optional().describe('What is written for every part (the kind of project has a choice of its own); replaces the present one'),
       auto: z.boolean().optional().describe('Written by itself when a lecture gets its documents (default true)'),
       review_prompt: z.string().optional().describe('How lecture reviews are written; "" = the default'),
       cards_prompt: z.string().optional().describe('How its flashcard sets are made; "" = the default'),
       quiz_prompt: z.string().optional().describe('How its quizzes are made; "" = the default'),
-      about: z.string().optional().describe('What Claude should know about the course'),
+      about: z.string().optional().describe('What Claude should know about it'),
       catch_up_until: z.string().optional().describe('YYYY-MM-DD: spread everything open until this day; "" turns it off'),
       paused: z.boolean().optional(),
     },
@@ -1403,11 +1426,17 @@ server.registerTool(
 server.registerTool(
   'project_lecture',
   {
-    description: 'Change one lecture or exercise of a study project: add Library documents to it (without "lecture" their names decide), set its tasks, mark it as done (only when the user says so), or have the open Mac app write a text for it again.',
+    description: 'Change one part (lecture, paper, unit, exercise …) of a study project: add Library documents to it or move them there (without "lecture" their names decide), add a new part or theme, name it, enter exercise points, set its tasks and what it needs, mark it as done (only when the user says so), or have the open Mac app write a text for it again.',
     inputSchema: {
       project: z.string(),
       lecture: z.string().optional().describe('"Lecture 5", its own name, or an id from project_plan'),
       documents: z.array(z.string()).optional().describe('Titles or ids'),
+      add: z.enum(['lecture', 'exercise']).optional().describe('Add a new part (for papers and sources: a theme) called what "lecture" says'),
+      to: z.enum(['old exams', 'nowhere']).optional().describe('Put the documents to the old exams (models for practice exams), or take them out of the project'),
+      title: z.string().optional().describe('Its own name; "" = called by its number'),
+      theme: z.string().optional().describe('The theme it is listed under; "" = none'),
+      points: z.object({ got: z.number(), of: z.number() }).optional().describe('Exercise: points reached; of 0 removes them'),
+      needs: z.array(needKinds).optional().describe('What this one needs to be done; [] = like the others'),
       done: z.boolean().optional(),
       tasks: z.array(z.string()).optional().describe('The whole list of its tasks'),
       write: makeKinds.optional(),
@@ -1453,14 +1482,26 @@ server.registerTool(
     description:
       'Save documents together with the flashcard sets and quizzes made from them as one MyStudy file (.mystudy) on this Mac, like "Export as a bundle" in the app. Importing it (Library → Import, or bundle_import) restores everything with the links between them; review dates and results are left out. Writes to ~/Downloads unless "to" names a folder.',
     inputSchema: {
-      documents: z.array(z.string()).min(1).describe('Titles or ids of Library documents'),
-      flashcards: z.boolean().optional().describe('Include the linked flashcard sets; default true'),
+      documents: z.array(z.string()).optional().describe('Titles or ids of Library documents'),
+      project: z.string().optional().describe('Instead of documents: a whole study project with its dates, files and texts'),
+      comments: z.boolean().optional().describe('With project: comments and marks too; default true'),
+      progress: z.boolean().optional().describe('With project: what is done and how well the cards are known; default false'),
+      flashcards: z.boolean().optional().describe('Include the linked flashcard sets; default true (with project: sets and quizzes)'),
       quizzes: z.boolean().optional().describe('Include the linked quizzes; default true'),
       to: z.string().optional().describe('Folder to write into (default ~/Downloads); "~" works'),
     },
   },
   async (a) => {
     const d = readData();
+    if (a.project?.trim()) {
+      const ref = a.project.trim().toLowerCase();
+      const hits = (d.projects ?? []).filter((p) => p.id === a.project || p.title.toLowerCase() === ref);
+      if (hits.length !== 1) return text(`Nothing exported. ${hits.length ? 'Several projects have this name, pass the id' : 'No such project'}: ${(hits.length ? hits : d.projects ?? []).map((p) => `${p.title} (${p.id})`).join(', ') || 'there are none'}.`);
+      const b = projectBundle(d, hits[0].id, { comments: a.comments ?? true, cards: a.flashcards ?? true, progress: a.progress ?? false });
+      const { bytes, problems } = await packStudyFile(b.items, storedFile, b.extras);
+      return text(`Saved ${saveExport(a.to, exportName(hits[0].title), STUDY_EXT, bytes)}: the project “${hits[0].title}” with ${b.items.length} documents, ${b.extras.decks?.length ?? 0} sets and ${b.extras.quizSets?.length ?? 0} quizzes.${left([...new Set(problems)])}`);
+    }
+    if (!a.documents?.length) return text('Pass documents, or a project.');
     const missing = a.documents.filter((r) => !findItem(d, r));
     if (missing.length) return text(`Nothing exported. Not found: ${missing.join(', ')}.`);
     const main = [...new Set(a.documents.map((r) => findItem(d, r)!))];
@@ -1497,7 +1538,7 @@ server.registerTool(
       const made = target.d.folders;
       return change((d) => ({
         d: addStudyFile({ ...d, folders: [...d.folders, ...made.filter((f) => !d.folders.some((x) => x.id === f.id))] }, s),
-        msg: `Imported ${s.items.map((i) => i.title).join(', ')}${s.extras.decks.length ? ` · sets: ${s.extras.decks.map((k) => k.title).join(', ')}` : ''}${s.extras.quizSets.length ? ` · quizzes: ${s.extras.quizSets.map((z) => z.title).join(', ')}` : ''}.`,
+        msg: `Imported ${s.extras.project ? `the project “${s.extras.project.title}”: ` : ''}${s.items.map((i) => i.title).join(', ')}${s.extras.decks.length ? ` · sets: ${s.extras.decks.map((k) => k.title).join(', ')}` : ''}${s.extras.quizSets.length ? ` · quizzes: ${s.extras.quizSets.map((z) => z.title).join(', ')}` : ''}.`,
       }));
     } catch (e) {
       return text(`Couldn't import it: ${(e as Error).message}`);

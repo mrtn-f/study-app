@@ -56,13 +56,13 @@ export function quizRead(d: Dataset, ref: string, now = Date.now()): string {
   const last = lastAttempt(d, z.id);
   const wrong = last ? z.questions.filter((_, i) => questionMarks(z, last)[i] === '0') : [];
   const info = [
-    `Quiz "${z.title}" (${z.id}) · ${z.questions.length} questions · filed under ${fpath(d, z.folderId) || 'no folder'}`,
+    `Quiz "${z.title}" (${z.id}) · ${z.questions.length} questions · filed under ${fpath(d, z.folderId) || 'no folder'}${z.exam ? ` · a practice exam of ${z.exam.minutes} minutes` : ''}`,
     docs.length ? `Documents: ${docs.join(', ')}` : 'Documents: none linked',
     `Next due: ${dueLabel(quizDue(d, z), now)}${openAttempt(d, z.id) ? ' · an attempt is unfinished' : ''}`,
     attempts.length
       ? `Attempts (newest first): ${attempts
           .slice(0, 10)
-          .map((q) => `${new Date(q.at).toISOString().slice(0, 10)} ${q.answered >= q.total ? `${q.correct}/${q.total}` : `unfinished ${q.answered}/${q.total}`}`)
+          .map((q) => `${new Date(q.at).toISOString().slice(0, 10)} ${q.answered >= q.total ? (q.points ? `${q.points.got} of ${q.points.of} points` : `${q.correct}/${q.total}`) : `unfinished ${q.answered}/${q.total}`}`)
           .join(' · ')}`
       : 'Not taken yet.',
     ...(wrong.length ? [`Wrong last time: ${wrong.map((q) => q.front.split('\n')[0]).join(' · ')}`] : []),

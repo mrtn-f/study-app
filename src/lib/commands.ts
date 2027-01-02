@@ -5,12 +5,14 @@
  * ⚠ When you add a feature, add its actions here (title in the words a user would type, keywords for other words they
  * might use). The search picks them up automatically; `when` hides an action that doesn't apply right now.
  */
-import type { Dataset, Design } from '../types';
+import type { Dataset, Design, ProjectWhole } from '../types';
 import { openCalendarSetup } from '../components/CalendarSetup';
 import { HOMES, HOME_STYLE, homeStyle, TERM_DAYS, TERM_VIEW, withHome } from './home';
 import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profilesOf, showFixed } from './homeGrid';
 import { homeBus } from './homeBus';
-import { openCatchUp, openProjectFiles, openProjectWizard } from './projectBus';
+import { openArrange, openCatchUp, openProjectFiles, openProjectWizard, sendWhole } from './projectBus';
+import { finishProject, reopenProject } from './projectWeek';
+import { openProjectExport } from '../components/ProjectExport';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
 import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
@@ -250,6 +252,8 @@ const uiSwitch = (id: string, title: string, hint: string, icon: string, keyword
 });
 
 /** the project that is open, else the first one */
+/** its page, and there the window that asks for a text over everything */
+const openWhole = (c: ActionCtx, what: ProjectWhole | '') => (c.nav.openStudy('project', currentProject(c)), window.setTimeout(() => sendWhole(what), 120));
 const currentProject = (c: ActionCtx) => (c.nav.page === 'project' && c.nav.studyId.split('#')[0]) || c.data.projects?.[0]?.id || '';
 
 /** the four Home pages (lib/home.ts); 'start-cards' and 'design-glass' keep old ids so ⌘1 … ⌘0 favourites still work */
@@ -977,10 +981,19 @@ export const ACTIONS: Action[] = [
       openCreateQuiz();
     },
   },
-  { id: 'new-project', title: 'New study project', hint: 'A course with its lectures, and what Claude writes for each', icon: 'plus', keywords: 'course uni semester term lectures slides create project study', run: () => openProjectWizard() },
-  { id: 'project-prompts', title: 'How a project writes flashcards and quizzes', hint: 'The prompts for its reviews, flashcards and quizzes', icon: 'sparkle', keywords: 'prompt style description claude review flashcards quiz default project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'make') },
-  { id: 'project-files', title: 'Add slides to a project', hint: 'They join their lecture, and Claude writes what you chose', icon: 'upload', keywords: 'lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
-  { id: 'project-catch', title: 'Catch up in a project', hint: 'Pick a day, everything open is spread until then', icon: 'calendar', keywords: 'behind schedule plan date deadline project', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
+  { id: 'new-project', title: 'New study project', hint: 'A course, research, a language, a book, a talk, with what Claude writes for it', icon: 'plus', keywords: 'course uni school semester term lectures slides create project study research thesis papers language book talk seminar type kind', run: () => openProjectWizard() },
+  { id: 'project-prompts', title: 'What Claude writes for a project', hint: 'Its texts, and the prompt of each: default or your own', icon: 'sparkle', keywords: 'prompt style description claude review flashcards quiz default project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'make') },
+  { id: 'project-files', title: 'Add files to a project', hint: 'They join their lecture or theme, and Claude writes what you chose', icon: 'upload', keywords: 'papers lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
+  { id: 'project-catch', title: 'Plan a project', hint: 'Catch up until a day: an order, or your own timeline', icon: 'calendar', keywords: 'catch up behind schedule plan date deadline project order timeline simple advanced', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
+  { id: 'project-arrange', title: 'Arrange a project’s files', hint: 'Which file belongs to which lecture or theme, new sections, names', icon: 'columns', keywords: 'sort move divide section lecture appointment theme rename number files project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c)) },
+  { id: 'project-compare', title: 'Compare the documents of a project', hint: 'One table over all papers, with where they agree and where not', icon: 'columns', keywords: 'papers table research comparison project', when: (c) => !!c.data.projects?.length, run: (c) => c.nav.openStudy('project', `${currentProject(c)}#compare`) },
+  { id: 'project-map', title: 'Topic map of a project', hint: 'The topics of all its documents and how they are linked', icon: 'mix', keywords: 'mind map overview topics links project', when: (c) => !!c.data.projects?.length, run: (c) => c.nav.openStudy('project', `${currentProject(c)}#map`) },
+  { id: 'project-mock', title: 'New practice exam for a project', hint: 'Against the clock, in the style of old exams', icon: 'clock', keywords: 'mock test timed points old exam project', when: (c) => !!c.data.projects?.length, run: (c) => openWhole(c, 'mock') },
+  { id: 'project-whole', title: 'Look-up sheet, glossary or another text over a whole project', hint: 'On its page, under “Across everything”', icon: 'text', keywords: 'cheat sheet glossary outline speaker notes open questions summary project', when: (c) => !!c.data.projects?.length, run: (c) => openWhole(c, '') },
+  { id: 'project-folder', title: 'Show a project’s folder in the Library', icon: 'folder', keywords: 'open folder files library project', when: (c) => !!c.data.projects?.length, run: (c) => { const p = c.data.projects!.find((x) => x.id === currentProject(c)); if (p) (c.nav.go('library'), window.setTimeout(() => revealInNavigator(p.folderId, true), 60)); } },
+  { id: 'project-export', title: 'Export a project', hint: 'Everything in one file, you choose what goes along', icon: 'download', keywords: 'share send mystudy bundle comments flashcards progress project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectExport(currentProject(c)) },
+  { id: 'project-done-rules', title: 'When something in a project is done', hint: 'Slides, review, cards, quiz, exercise, and tasks with their days', icon: 'check', keywords: 'complete requirement rule due task finished project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'done') },
+  { id: 'project-finish', title: 'Finish a project, or open it again', hint: 'It leaves the plan, a few of its cards still come up', icon: 'check', keywords: 'complete archive put away end reopen project', when: (c) => !!c.data.projects?.length, run: (c) => { const id = currentProject(c); const on = !c.data.projects!.find((x) => x.id === id)?.finished; c.update((d) => (on ? finishProject(d, id) : reopenProject(d, id))); } },
   { id: 'project-week', title: 'Plan for today and the week', hint: 'What your projects have scheduled, day by day', icon: 'calendar', keywords: 'schedule week today list projects plan', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROFILE, ''), c.setUi(HOME_STYLE, 'projects'), c.setUi(TERM_DAYS, 'week'), c.nav.go('start')) },
   { id: 'home-term-view', title: 'Your term: Time / Sessions', hint: 'Lectures by their days, or lined up by their numbers', icon: 'columns', keywords: 'home term time sessions dots projects toggle', when: (c) => !!c.data.projects?.length, run: (c) => c.setUi(TERM_VIEW, c.data.settings.ui[TERM_VIEW] === 'sessions' ? 'time' : 'sessions') },
   { id: 'new-exam', title: 'Plan an exam', hint: 'Its day, what it covers, and a portion for every day until then', icon: 'calendar', keywords: 'exam plan klausur prüfung test midterm final prepare schedule study days', run: () => openExamDialog() },

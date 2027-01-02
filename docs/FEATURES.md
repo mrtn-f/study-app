@@ -971,21 +971,29 @@ linked uni tasks and focus rounds. What is off is neither read nor written (`lin
 
 ## Study projects
 
-One project per course (`Dataset.projects`; pure rules in `lib/projects.ts`, tested in `tests/projects.test.ts`). It sits on a
-Library folder and has **sessions** (lectures and exercises) with a day, documents and tasks.
-- **New project** (Home, ⌘K; `components/ProjectWizard.tsx`): one slide per action: name + colour, folder, courses of
-  MyCalendar's uni tab, own dates (once or weekly, with tasks), documents, what Claude writes, prompt for the reviews, what
-  Claude should know, exam, catch-up day, overview. Next is the main button, Skip the second one. The same slides change a project.
+A course, a thesis, a language, a book or a talk (`Dataset.projects`; pure rules in `lib/projects.ts`, tested in `tests/projects.test.ts`). It
+sits on a Library folder and has **sessions** with a day, documents and tasks: `lecture` = one part to learn, `exercise` = something to
+make, `event` = an appointment.
+- **Kinds** (`Project.type`, `TYPES` in `lib/projectTypes.ts`, `tests/projectTypes.test.ts`): course (also at school), research, language, book, talk,
+  something else. The kind decides the words, the texts on offer and which are on, the kinds of dates, what counts as done, the goal, the
+  plan's words and the example text. It changes no data, so it can be changed at any time; a project without one is a course. In **research**
+  and **talk** every PDF is a part of its own under a theme (`group`), a note is the user's own chapter. **Own kinds** (`Dataset.projectTypes`,
+  ⋯ → "Save as my own kind"): the setup without documents, dates and progress. The name and the files suggest a kind (`guessType`).
+- **New project / edit** (`components/ProjectWizard.tsx`): slides on a draft; nothing is stored before the end. Name, kind, folder (new, or any
+  from a tree, with all folders inside), dates, files, what Claude writes, when something is done, goal, plan, overview.
+- **Dates** in one place (`ProjectDates.tsx`): own ones (once or weekly, with tasks), entries of a calendar file (`lib/ics.ts`, read once, a part of
+  them can be picked) or MyCalendar (uni courses, other appointments). What a project does with a date is written below it.
 - **Dates** follow MyCalendar (`followDates`, on start, focus and every 10 minutes, this term only): a moved lecture keeps its
   things, a cancelled empty one goes, one with documents stays, nothing is thrown away when a course is gone there.
-- **Documents** go to the lecture whose number is in their name, else to the next empty one that was held (`placeDocs`). PDFs
-  put into the project's folder in any way join by themselves (`settle`), sheets go to "Exercises". Removing a lecture leaves
-  its documents in the Library. An **empty lecture** asks for its slides when it is clicked.
+- **Files** go to the part whose number is in their name, else to the next empty one that was held (`placeDocs`). PDFs put into the project's
+  folder in any way join by themselves (`settle`). **Arrange files** (`ArrangeFiles.tsx`, project page, ⌘K): drag or click a file to another part, add,
+  rename or remove sections and themes, put old exams apart. `moveDocs` takes cards, quizzes and texts along and writes nothing again; the
+  Library stays as it is. **Name the files** (`lib/fileNames.ts`): a number and a new name, or only text in front; with a preview.
 - **Written by itself**: lecture review, cards, quiz, exercises, summary, as chosen. They wait in `Dataset.wishes` with fixed
   ids (`pj_<session>_<make>`), so each is written once, on the Mac, one after the other, also after a restart or when the
   slides were added on the iPad. `ProjectSession.asked` keeps them from being written again. Failed ones show on the project
   page with "Try again"; a single text is written again from the lecture page. Cards link to the slide's page.
-- **Review prompt**: `DEFAULT_REVIEW_PROMPT` unless the project has its own.
+- **Prompts** (`PromptList.tsx`, `promptOf` / `withPrompt`): every text has a default (`PROMPTS`); a switch Default / Custom per text, Custom opens it in a window.
 - **Flashcard and quiz prompts** (`cardsPrompt`, `quizPrompt`; defaults in `src/lib/studyStyle.ts`): one slide each, when that text is chosen.
   They travel in the wish as `style` and replace the general rules about card types in `tailorPrompt` / `quizPrompt`. The same defaults are used
   by Create quiz, the Deck Tailor when it writes cards from notes, and the connector. A quiz is also told what the flashcards on its
@@ -994,15 +1002,33 @@ Library folder and has **sessions** (lectures and exercises) with a day, documen
   the ones worth showing on a line `[picture 12 | Header | Caption]`; the app draws those pages sharp, stores them and puts them in whole, one
   alone with its caption below, several as a gallery (`buildReview` in writer.ts), so nothing but real pages gets in. Mermaid diagrams are kept without links, clicks and colours, one with
   a mistake is dropped (`workingDiagrams`). Highlights: yellow = key statement, green = goal of a section, pink = typical trap.
-- **Worked through** = read and every card seen once, or ticked by hand. **Behind** = held and not worked through.
-- **Plan** (`lib/projectPlan.ts`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. In
-  **catch-up mode** everything is spread evenly until the chosen day, days off stay free; otherwise about 45 minutes a day per
-  project. What is due soon comes first.
+- **Done** (`Project.needs`, `ProjectSession.needs`, `DoneRules.tsx`): read, text read, cards seen, quiz done, exercise done, as chosen per project or for a
+  single part; what there is nothing of is left out. A tick by hand always counts. **Behind**: courses = held and not done; with a pace = its day has passed.
+- **Due rules** (`Project.rules`, `ruleDay`): a task for every lecture or exercise, so many days before or after it.
+- **Plan** (`lib/projectPlan.ts`, `PlanEditor.tsx`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. Until a chosen day,
+  **simple** = an order (one after the other in any order, or together), **advanced** = a timeline with a bar per kind of work, overlaps and the share of
+  each on a day. Without a day about 45 minutes a day per project. What is due soon comes first.
+- **Over everything** (`lib/projectAcross.ts`, `ProjectWhole.tsx`, `tests/projectAcross.test.ts`): **comparison** (own columns, cells can be changed, page links, where papers
+  agree and contradict, copy as a table) and **topic map** (sizes by documents, dashed = in none) are kept in the project and have a page
+  (`<id>#compare`, `#map`); a document added later is read alone and added. Also practice exam, open questions, outline, speaker notes, likely questions;
+  **look-up sheet** and **glossary** grow with every part when they are on (`Project.keep`). The window asks which documents first.
+- **Practice exam** (`QuizSet.exam`, `lib/mockExam.ts`, `MockExam.tsx`): against the clock; points from "(6 points)" in a question, else by its type; a running one is
+  kept in `mystudy:exam:<quizId>` on the device and the clock goes on when it is closed; open questions are marked by yourself at the end; the result
+  is a normal `QuizResult` with `points`. It belongs to no single lecture.
+- **Exercise points** (`ProjectSession.points`, `Project.admission`, `lib/projectWeek.ts`): added up, with what the sheets left have to bring.
+- **Look back**: once a week on the project page: done, slipped, and a changed plan to accept (`lookBack`, `Project.lookedBack` = its Monday).
+- **Finish** (asks): no plan, nothing is written any more, five of its cards a day still come up (a limit on its superset); "Open it again" undoes it.
 - **Home "Your term"** (`components/Term.tsx`, the default once there is a project; Settings → Design → Home brings the
-  others back): one line per project, **Time** (by day, with today and the exam) or **Sessions** (lined up by number), the marks in the middle of the line; exercises get a second line only when some are shown (`termMarks`); below it
-  today's plan or the week and what is due. "Cards to review" there leaves out new cards of projects, they are in the plan.
-- **Project page** (`pages/Project.tsx`): lectures, exercises, own plan, exam. **Back** above the title leads to the screen before (`nav.back`, Home after a reload; ⌘K "Back to the screen before"). ⋯: edit, pause, delete (asks; documents, cards and exam plan stay).
-- Demo mode has three projects (`lib/demoProjects.ts`) and stand-in texts instead of Claude.
+  others back): one line per project, **Time** (by day, with today and the exam or goal) or **Sessions** (lined up by number, without appointments); exercises get a second line
+  only when some are shown (`termMarks`); below it today's plan or the week, and **Due** with a round Finished button. "Cards to review" there leaves out new cards of projects.
+- **Marked for review** and due files are one thing (`fileDue`, `finishFile`): a marked file and a project file that is due show "Marked for review" in
+  their bar; a click says "Finished", ticks the task (also in MyCalendar) and takes it off Due.
+- **Project page** (`pages/Project.tsx`): its parts, plan, goals, points, texts over everything; buttons for its folder, files and plan. A part opens its own page
+  (`pages/Lecture.tsx`) with "+ Add …" lines for texts that are missing; the button at its top goes up to the project (`nav.upTo`, so Back there doesn't return). Documents show their
+  project and card sets below the title (`DocPlace.tsx`).
+- **Export** (`ProjectExport.tsx`, `projectBundle` in `lib/studyFile.ts`): one `.mystudy` file, with or without comments, cards and quizzes, progress. MyCalendar links,
+  waiting texts and the exam's event never travel. Imported again it is called "Title (2)"; an older MyStudy says that the file is newer.
+- Demo mode has five projects (`lib/demoProjects.ts`) and stand-in texts instead of Claude.
 
 ## Small fixes (pictures, line generator, backups, deletions, iOS)
 

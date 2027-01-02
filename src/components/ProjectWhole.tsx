@@ -3,13 +3,14 @@
  * window that asks for it (which documents, columns, minutes), and the two that are pages of their own, the comparison and
  * the topic map (nav.studyId = `<project>#compare` / `#map`).
  */
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Project, ProjectCompare, ProjectWhole } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { uid } from '../lib/ids';
 import { askWhole, compareNote, compareTable, DEFAULT_COLS, layoutMap, mapNote, MAP_H, MAP_W, newFor, wholeDocs, wholeNote, wholeWish } from '../lib/projectAcross';
 import { attemptPercent } from '../lib/mockExam';
+import { WHOLE } from '../lib/projectBus';
 import { buckets, patchProject } from '../lib/projects';
 import { makeName, makeOf, typeOf } from '../lib/projectTypes';
 import { lastAttempt } from '../lib/quizzes';
@@ -37,12 +38,22 @@ export function AcrossCard({ p }: { p: Project }) {
   const start = useStartSession();
   const t = typeOf(p);
   const [ask, setAsk] = useState<ProjectWhole | null>(null);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      box.current?.scrollIntoView({ block: 'center' });
+      const what = (e as CustomEvent<{ id: string }>).detail.id as ProjectWhole | '';
+      if (what) setAsk(what);
+    };
+    window.addEventListener(WHOLE, on);
+    return () => window.removeEventListener(WHOLE, on);
+  }, []);
   const docs = wholeDocs(data, p);
   const wishOf = (w: ProjectWhole) => data.wishes?.find((x) => x.project?.id === p.id && (x.id === wholeWish(p, w) || x.id.startsWith(`${wholeWish(p, w)}_`)));
   const have: ProjectWhole[] = [...t.whole, ...(['compare', 'map', 'gaps', 'outline', 'notes', 'questions', 'sheet', 'glossary'] as const).filter((w) => !t.whole.includes(w) && (w === 'compare' ? p.compare : w === 'map' ? p.map : wholeNote(data, p, w)))];
   if (!have.length || !docs.length) return null;
   return (
-    <section className="pw-side" aria-label="Across everything">
+    <section ref={box} className="pw-side" aria-label="Across everything">
       <h2>Across everything</h2>
       {have.map((w) => {
         const wish = wishOf(w);

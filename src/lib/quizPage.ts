@@ -21,7 +21,8 @@ export function questionMarks(z: QuizSet, r?: QuizResult): string {
   return z.questions.map((q) => m[r.cardIds.indexOf(q.id)] ?? '-').join('');
 }
 
-export const scoreOf = (r: { correct: number; total: number }) => Math.round((r.correct / Math.max(1, r.total)) * 100);
+/** in percent; a practice exam counts by its points */
+export const scoreOf = (r: { correct: number; total: number; points?: { got: number; of: number } }) => Math.round(((r.points ? r.points.got : r.correct) / Math.max(1, r.points ? r.points.of : r.total)) * 100);
 
 /* ------------------------------------------------------------------ lecture order */
 
