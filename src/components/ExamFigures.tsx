@@ -7,7 +7,7 @@ import type { Exam } from '../types';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { comingExams, knownShare } from '../lib/examPlan';
-import { examName, ringsFor, roadFor, roadStart, tilesFor, wave, TILE_GAP } from '../lib/examFigures';
+import { examName, ringsFor, roadFor, tilesFor, wave, TILE_GAP } from '../lib/examFigures';
 import { daysLeftWords } from '../lib/home';
 import { daysBetween } from '../lib/projects';
 import { todayKey } from '../lib/ids';
@@ -112,8 +112,8 @@ function Glasses({ list, w, h }: { list: One[]; w: number; h: number }) {
 function Road({ list, w, h }: { list: One[]; w: number; h: number }) {
   const { data } = useStore();
   const now = new Date(useContext(HomeCtx).now);
-  const start = roadStart((data.exams ?? []).map((x) => daysBetween(todayKey(now), x.date)));
-  const r = roadFor(list.map((o) => o.days), start, now, w, h);
+  const all = (data.exams ?? []).map((x) => daysBetween(todayKey(now), x.date));
+  const r = roadFor(list.map((o) => o.days), all, now, w, h);
   const top = (r.names ? 26 : 0) + r.pin;
   const line = top + 18;
   return (

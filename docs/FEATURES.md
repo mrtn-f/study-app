@@ -1004,7 +1004,7 @@ Library folder and has **sessions** (lectures and exercises) with a day, documen
 - **Exam in "Your term"** (`EndPill` in `Term.tsx`): all exams in one column at the right (on a phone beside the course's name). Shows the days left, a click flips it to the date. Each exam remembers its side per device
   (`home.term.dates`, `flipDate` in `lib/home.ts`); ⌘K "Your term: exams as days left / dates" turns all.
 - **Exams widget** (`ExamFigures.tsx`, measures in `lib/examFigures.ts`): three designs of one widget (`DESIGNS` in `lib/homeGrid.ts`, kept in `opt`): **Rings**
-  (days left in a ring of what you know), **Glasses** (fill with what you know), **Road** (one line from a month before the first exam, or 4 days before today when that is earlier, to the last one; white up to today: `roadStart`). A click on Exams in the bar lists
+  (days left in a ring of what you know), **Glasses** (fill with what you know), **Road** (one line from a month before the first exam, or 4 days before today when that is earlier, to the last one; with several exams at most half of the line lies behind today, a quarter in a phase of two weeks or more; white up to today: `roadStart`). A click on Exams in the bar lists
   them, one is chosen; ⋯ → Design changes it. Without `opt` it is the lines of the fixed pages, so customizing those changes nothing. An exam opens its plan.
 - **Project page** (`pages/Project.tsx`): lectures, exercises, own plan, exam. **Back** above the title leads to the screen before (`nav.back`, Home after a reload; ⌘K "Back to the screen before"). ⋯: edit, pause, delete (asks; documents, cards and exam plan stay).
 - Demo mode has three projects (`lib/demoProjects.ts`) and stand-in texts instead of Claude.
