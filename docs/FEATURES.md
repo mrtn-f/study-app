@@ -610,6 +610,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   screen, a collection view, the "All n" window and the Notes sidebar; a bar at the bottom (`NoteSelectionHost`) moves,
   pins, exports or deletes them. **Export…** (`notes/ExportDialog.tsx`, `openNoteExport(ids, page?)`): Markdown / PDF /
   text, title, pictures, several notes as a .zip (collections = folders) or one file; pure parts in `lib/noteBatch.ts`.
+  PDFs of notes with a gallery have **Gallery pictures** (`galleries`): Previews (the grid) or Whole (`wholeGalleryHtml`, `wholeHeight`
+  in gallery.ts): every picture uncut, one below the other, header and caption below it, never split over two pages.
   **Import** (`notes/ImportNotes.tsx`, `openNoteImport`): .md / .txt / .html / .zip or pasted text, from the sidebar,
   the Notes screen, a file drop on either or ⌘K. Making a note temporary asks first (not in the New note box).
 - **Pinned order** (`Item.pinOrder`, `sortPinned` / `placePinned` in notes.ts, drag hook `notes/PinDrag.tsx`): drag pinned

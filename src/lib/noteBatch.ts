@@ -73,10 +73,15 @@ export interface ExportOptions {
   paper?: 'A4' | 'A5' | 'Letter';
   landscape?: boolean;
   textSize?: 'small' | 'normal' | 'large';
+  /** PDF: galleries as on the page, or every picture whole, one below the other with its words below it */
+  galleries?: 'grid' | 'whole';
 }
 export const EXPORT_DEFAULTS: ExportOptions = { format: 'md', title: true, images: true, together: false, comments: false };
 
 export const safeName = (t: string, fallback = 'Note') => (t.replace(/[\\/:*?"<>|#\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim() || fallback).slice(0, 80);
+
+/** does a note have a gallery with pictures? */
+export const hasGallery = (n: Item): boolean => /^:::[ \t]*gallery\b[^\n]*\n!\[/m.test(n.content ?? '');
 
 const IMG_RE = /!\[([^\]]*)\]\(([^)\s]+)\)\n?/g;
 

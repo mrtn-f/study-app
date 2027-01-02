@@ -63,6 +63,8 @@ export async function printHtml(page: HTMLElement, title: string, addTitle = fal
   clone.querySelectorAll('[contenteditable]').forEach((n) => n.removeAttribute('contenteditable'));
   // the title row of the editor (lib/titleRow.ts) prints as the title, also when it only shows the ghost title
   clone.querySelectorAll('input.ne-title, .ne-title-row, .rt-code-lang').forEach((n) => n.replaceWith(Object.assign(document.createElement(n.classList.contains('rt-code-lang') ? 'span' : 'h1'), { className: n.classList.contains('rt-code-lang') ? '' : 'ne-print-title', textContent: n.classList.contains('rt-code-lang') ? '' : title })));
+  // all pictures load, also the ones further down
+  clone.querySelectorAll('img[loading]').forEach((n) => n.removeAttribute('loading'));
   await inlineDiagrams(clone);
   return `<!DOCTYPE html><html data-design="bold" data-theme="daylight" data-dark="false" data-cards="light"><head><meta charset="utf-8"><base href="${document.baseURI.replace(/"/g, '&quot;')}"><title>${title.replace(/</g, '&lt;')}</title>${styles}
 <style>body{background:#fff;color:#15161c;margin:0;padding:32px}.ne-page{box-shadow:none!important;background:none!important;margin:0 auto}.nf-bar,.nf-size{display:none}.ne-print-title{font-size:30px;margin:0 0 12px}@media print{body{padding:0}}${css}</style></head>
@@ -85,7 +87,10 @@ export function printNote(page: HTMLElement | null, title: string, addTitle = fa
     w.document.write(html);
     w.document.close();
     w.focus();
-    window.setTimeout(() => w.print(), 400);
+    // the pictures first, so none is missing on paper
+    const ready = Promise.all(Array.from(w.document.images).map((i) => i.decode().catch(() => undefined)));
+    const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+    void Promise.all([wait(400), Promise.race([ready, wait(8000)])]).then(() => w.print());
   });
 }
 

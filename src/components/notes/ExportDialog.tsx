@@ -11,9 +11,10 @@ import { createPortal } from 'react-dom';
 import type { Item } from '../../types';
 import { useStore, useUi } from '../../store';
 import { fileUrl } from '../../lib/api';
-import { renderMarkdown } from '../../lib/markdown';
+import { imageSrc, renderMarkdown } from '../../lib/markdown';
+import { galleryOfElement, wholeGalleryHtml, wholeHeight } from '../../lib/gallery';
 import { isNote, splitTitleLine } from '../../lib/notes';
-import { EXPORT_DEFAULTS, exportFiles, imageIdsOf, relinkImages, safeName, upTo, type ExportFormat, type ExportOptions } from '../../lib/noteBatch';
+import { EXPORT_DEFAULTS, exportFiles, hasGallery, imageIdsOf, relinkImages, safeName, upTo, type ExportFormat, type ExportOptions } from '../../lib/noteBatch';
 import { Icon } from '../Icon';
 import { toast } from '../Toast';
 import { printNote, shellPdf } from './ShareMenu';
@@ -72,6 +73,7 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
   /** the Mac app saves a PDF without the print window */
   const direct = !!shellPdf();
   const pics = notes.some((n) => imageIdsOf(n.content ?? '').length);
+  const galleries = notes.some(hasGallery);
   const cms = notes.reduce((k, n) => k + (n.comments?.length ?? 0), 0);
   const library = notes.length > 0 && notes.every((n) => !n.space);
   const mystudy = bundled && library;
@@ -175,6 +177,17 @@ function ExportDialog({ ids, page, format, onClose }: { ids: string[]; page: HTM
           )}
           {o.format === 'pdf' && (
             <>
+              {galleries &&
+                pick(
+                  'Gallery pictures',
+                  o.galleries === 'whole' ? 'Each picture whole, one below the other, its header and caption below it' : 'Small previews side by side, as on the page',
+                  o.galleries ?? 'grid',
+                  [
+                    ['grid', 'Previews'],
+                    ['whole', 'Whole'],
+                  ],
+                  (v) => set({ galleries: v }),
+                )}
               {pick('Paper', direct ? 'How large the pages are' : 'You can still change it in the print window', o.paper ?? 'A4', [['A4', 'A4'], ['A5', 'A5'], ['Letter', 'Letter']], (v) => set({ paper: v }))}
               {pick('Direction', o.landscape ? 'Wide pages' : 'Tall pages', o.landscape ? 'l' : 'p', [['p', 'Portrait'], ['l', 'Landscape']], (v) => set({ landscape: v === 'l' }))}
               {pick('Text size', 'Everything on the page grows or shrinks with it', o.textSize ?? 'normal', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], (v) => set({ textSize: v }))}
@@ -258,7 +271,7 @@ const dataUrl = (b: Blob) =>
   });
 
 export async function exportNotes(notes: Item[], folders: Parameters<typeof exportFiles>[1], o: ExportOptions, page: HTMLElement | null = null, all: Item[] = notes) {
-  if (o.format === 'pdf') return printNotes(notes, o.title, page, !!o.comments, printCss(o));
+  if (o.format === 'pdf') return printNotes(notes, o.title, page, !!o.comments, printCss(o), o);
   const files = exportFiles(notes, folders, o, all);
   const withPics = o.format === 'md' && o.images;
   const ids = withPics ? [...new Set(files.flatMap((f) => imageIdsOf(f.text)))] : [];
@@ -342,13 +355,26 @@ function printComments(div: HTMLElement, n: Item) {
 export const printCss = (o: Pick<ExportOptions, 'paper' | 'landscape' | 'textSize'>) =>
   `@page{size:${o.paper ?? 'A4'} ${o.landscape ? 'landscape' : 'portrait'}}` + (o.textSize && o.textSize !== 'normal' ? `.ne-page{zoom:${o.textSize === 'small' ? 0.85 : 1.2}}` : '');
 
-function printNotes(notes: Item[], title: boolean, page: HTMLElement | null, comments = false, css = '') {
+/** the galleries of a page made for paper: every picture whole, one below the other (lib/gallery.ts) */
+export function wholeGalleries(root: HTMLElement, o: Pick<ExportOptions, 'paper' | 'landscape' | 'textSize'>) {
+  const zoom = o.textSize === 'small' ? 0.85 : o.textSize === 'large' ? 1.2 : 1;
+  root.querySelectorAll('.gallery').forEach((el) => {
+    const box = document.createElement('div');
+    box.innerHTML = wholeGalleryHtml(galleryOfElement(el), imageSrc, (p) => `${wholeHeight(p, o.paper, o.landscape, zoom)}mm`);
+    el.replaceWith(...Array.from(box.childNodes));
+  });
+}
+
+function printNotes(notes: Item[], title: boolean, page: HTMLElement | null, comments = false, css = '', o: Partial<ExportOptions> = {}) {
   if (notes.length === 1 && page && !comments) {
     const clone = page.cloneNode(true) as HTMLElement;
     if (!title) clone.querySelectorAll('input.ne-title').forEach((n) => n.remove());
+    if (o.galleries === 'whole') wholeGalleries(clone, o);
     return printNote(clone, notes[0].title, false, css);
   }
-  printNote(printPage(notes, title, comments), notes.length === 1 ? notes[0].title : `Notes (${notes.length})`, false, css);
+  const made = printPage(notes, title, comments);
+  if (o.galleries === 'whole') wholeGalleries(made, o);
+  printNote(made, notes.length === 1 ? notes[0].title : `Notes (${notes.length})`, false, css);
 }
 /** notes laid out for paper, each on its own page */
 export function printPage(notes: Item[], title = true, comments = false): HTMLElement {
