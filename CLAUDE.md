@@ -46,7 +46,7 @@ are in **`docs/FEATURES.md`** (grep it by feature name). **Update this map and F
 | Store (load / save / rev polling / 409 / normalise / demo) | `src/store.tsx` |
 | Local API (Vite middleware + Mac app) | `server/api.ts` (`ownPage`: who may call it), `server/store.ts` (file I/O, lock, damaged file, daily copies, `gcFiles`), `server/paths.ts` (data dir, `MYSTUDY_DATA_DIR`) |
 | Only changes are sent and stored (patches, handwriting in `data/parts/`, rounded pen points) | `src/lib/patch.ts`, `parts.ts`, `inkSize.ts` (all pure), `cloudData.ts` (both sync engines), `src/native/dataFiles.ts` (iPad disk), `azure/functions/src/data.ts` (backend logic) |
-| Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/pickFiles.ts` (the system's file window), `src/lib/ids.ts` |
+| Client API, uploads | `src/lib/api.ts`, `src/lib/files.ts`, `src/lib/pickFiles.ts` (the system's file window), `readFolder.ts` (whole folders, dropped or chosen), `src/lib/ids.ts` |
 | Shared dataset changes / derived numbers | `src/lib/actions.ts`, `src/lib/derived.ts` |
 | Demo mode / sample data | `src/store.tsx` (`setDemo`), `src/lib/demoData.ts` (`SCALE_SETS` = 203 placeholder sets), `demoNotebook.ts`, `demoHistory.ts` (reviewed sets), `demoReading.ts` (annotated PDF), `seed.ts` (old examples), `src/demo.ts` |
 | Sync (Azure) | `server/sync.ts` (Mac engine), `src/native/sync.ts` (device), `src/lib/syncClient.ts`, `merge.ts` (+ `mergeText.ts`, also used by the store on 409), `deviceState.ts`, `storageModes.ts`, `thumbs.ts`, `azure/functions` |

@@ -25,7 +25,7 @@ import { toast } from '../components/Toast';
 import { openArrange, openCatchUp, openNames, openProjectFiles, openProjectWizard, openTemplates, sendWhole, WHOLE } from '../lib/projectBus';
 import { currentSession, PROJECT_VIEW } from '../lib/projectList';
 import { projectPlan } from '../lib/projectPlan';
-import { askForAll, needsOf, onDay, patchProject, patchSession, projectOf, projectState, sessionNames, setSessionDone, standing, stopWriting, tryAgain, unasked, weekdayName, dayName, type SessionState } from '../lib/projects';
+import { askForAll, needsOf, onDay, patchProject, patchSession, projectOf, projectState, sessionNames, setSessionDone, standing, stopWriting, tryAgain, unasked, unsorted, weekdayName, dayName, type SessionState } from '../lib/projects';
 import { daysUntil } from '../lib/examPlan';
 import { wholeDocs } from '../lib/projectAcross';
 import { typeOf, wordsOf } from '../lib/projectTypes';
@@ -141,6 +141,7 @@ function View({ p }: { p: Project }) {
     window.addEventListener(WHOLE, on);
     return () => window.removeEventListener(WHOLE, on);
   }, [hidden]);
+  const waiting = useMemo(() => unsorted(data, p).filter((i) => i.kind === 'pdf' || p.skip?.includes(i.id)).length, [data, p]);
   const menuOf = useSessionMenu(p);
   const addButton = (
     <button className="btn sl-add" onClick={add}>
@@ -170,8 +171,8 @@ function View({ p }: { p: Project }) {
               <Icon name="folder" size={16} />
             </button>
           )}
-          <button className="btn" onClick={() => openArrange(p.id)}>
-            <Icon name="columns" size={15} /> Manage project
+          <button className="btn" title={waiting ? `${plural(waiting, 'file')} not sorted yet` : undefined} onClick={() => openArrange(p.id)}>
+            <Icon name="columns" size={15} /> Manage project{waiting > 0 && <small className="pg-wait">{waiting}</small>}
           </button>
           {!p.finished && (
             <button className="btn" onClick={() => openCatchUp(p.id)}>

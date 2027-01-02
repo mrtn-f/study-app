@@ -1,6 +1,7 @@
 /*
  * All dates of a study project on one page (setup slides): typed in, from a calendar file (lib/ics.ts) or from MyCalendar. Each
- * becomes a session of the draft project at once, so the files can be sorted to them on the next slide.
+ * becomes a session of the draft project at once. What was imported or linked has "Manage dates" beside it: its appointments
+ * in a window, to move, cancel, delete or thin out (ManageTimeline.tsx).
  */
 import { useState } from 'react';
 import type { Project, ProjectSession } from '../types';
@@ -29,7 +30,7 @@ const kindsOf = (p: Project) => {
   return t.dates.map((k, i) => ({ value: `${k.kind}:${i}`, kind: k.kind, name: k.name, title: k.kind === 'event' || (t.single && k.kind === 'exercise') ? k.name : undefined }));
 };
 
-export function ProjectDates({ p, state, onState, sessions, calendar, end, onChange }: { p: Project; state: DatesState; onState: (s: DatesState) => void; /** the project's sessions now */ sessions: ProjectSession[]; calendar: { connected: boolean; courses: CalendarCourse[]; others?: CalendarCourse[] } | null; end?: string; onChange: (patch: Partial<Project>) => void }) {
+export function ProjectDates({ p, state, onState, sessions, calendar, end, onChange, onManage, live }: { p: Project; state: DatesState; onState: (s: DatesState) => void; /** the project's sessions now */ sessions: ProjectSession[]; calendar: { connected: boolean; courses: CalendarCourse[]; others?: CalendarCourse[] } | null; end?: string; onChange: (patch: Partial<Project>) => void; /** shows these appointments to change them one by one */ onManage: (title: string, ids: string[]) => void; /** the project exists: what was done with a date stays when its course goes */ live?: boolean }) {
   const t = typeOf(p);
   const linked = !!calendar?.connected && (calendar.courses.length > 0 || !!calendar.others?.length);
   const [from, setFrom] = useState<'own' | 'file' | 'cal'>(p.courses?.length ? 'cal' : 'own');
@@ -80,6 +81,11 @@ export function ProjectDates({ p, state, onState, sessions, calendar, end, onCha
                 <b>{a.title}</b>
                 <span>{a.text}{a.ids.every((i) => sessions.some((s) => s.id === i)) ? '' : `. ${a.ids.filter((i) => sessions.some((s) => s.id === i)).length} of them kept`}</span>
               </span>
+              {a.ids.length > 1 && (
+                <button type="button" className="btn small" onClick={() => onManage(a.title, a.ids)}>
+                  Manage dates
+                </button>
+              )}
               <button type="button" className="icon-btn" aria-label={`Remove ${a.title}`} onClick={() => remove(a.key)}>
                 <Icon name="x" size={16} />
               </button>
@@ -89,7 +95,7 @@ export function ProjectDates({ p, state, onState, sessions, calendar, end, onCha
       )}
       {from === 'own' && <Own p={p} end={end} first={!state.added.length} onAdd={add} />}
       {from === 'file' && <FromFile p={p} state={state} onState={onState} onAdd={add} />}
-      {from === 'cal' && calendar && <FromCalendar p={p} sessions={sessions} calendar={calendar} onChange={onChange} />}
+      {from === 'cal' && calendar && <FromCalendar p={p} sessions={sessions} calendar={calendar} onChange={onChange} onManage={onManage} live={live} />}
     </>
   );
 }
@@ -274,7 +280,7 @@ function FromFile({ p, state, onState, onAdd }: { p: Project; state: DatesState;
             <button type="button" className="btn primary" disabled={!chosen.length} onClick={take}>
               Add {chosen.length ? plural(chosen.reduce((n, e) => n + e.dates.length - pick[e.name].off.length, 0), 'date') : ''}
             </button>
-            <p className="sl-hint">The file is read once. Later changes in it don’t arrive here.</p>
+            <p className="sl-hint">The file is read once. Once added, “Manage dates” moves, cancels or deletes single ones.</p>
           </div>
         </>
       )}
@@ -282,7 +288,7 @@ function FromFile({ p, state, onState, onAdd }: { p: Project; state: DatesState;
   );
 }
 
-function FromCalendar({ p, sessions, calendar, onChange }: { p: Project; sessions: ProjectSession[]; calendar: { courses: CalendarCourse[]; others?: CalendarCourse[] }; onChange: (patch: Partial<Project>) => void }) {
+function FromCalendar({ p, sessions, calendar, onChange, onManage, live }: { p: Project; sessions: ProjectSession[]; calendar: { courses: CalendarCourse[]; others?: CalendarCourse[] }; onChange: (patch: Partial<Project>) => void; onManage: (title: string, ids: string[]) => void; live?: boolean }) {
   const [q, setQ] = useState('');
   const today = todayKey();
   const all = [...calendar.courses, ...(calendar.others ?? [])];
@@ -291,7 +297,7 @@ function FromCalendar({ p, sessions, calendar, onChange }: { p: Project; session
   const on = (c: CalendarCourse) => p.courses?.find((x) => x.id === c.name);
   const list = (from: CalendarCourse[]) => from.filter((c) => on(c) || !q.trim() || c.name.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => Number(!!on(b)) - Number(!!on(a)) || fits(b) - fits(a) || a.name.localeCompare(b.name));
   const change = (courses: NonNullable<Project['courses']>) => {
-    const kept = sessions.filter((s) => !s.course || courses.some((c) => c.id === s.course));
+    const kept = sessions.filter((s) => !s.course || courses.some((c) => c.id === s.course) || (live && (s.itemIds?.length || s.tasks?.length || s.done)));
     onChange({ courses: courses.length ? courses : undefined, sessions: followDates({ ...p, courses, sessions: kept }, all) });
   };
   const toggle = (c: CalendarCourse) => change(on(c) ? p.courses!.filter((x) => x.id !== c.name) : [...(p.courses ?? []), { id: c.name, kind: typeOf(p).id === 'course' ? c.kind : 'event' }]);
@@ -299,15 +305,22 @@ function FromCalendar({ p, sessions, calendar, onChange }: { p: Project; session
     const mine = on(c);
     const dates = thisTerm(c.dates);
     const next = dates.find((x) => x.date >= today);
+    const own = mine ? sessions.filter((s) => s.course === c.name) : [];
+    const said = ([['moved', (s) => !!s.moved && !s.gone], ['cancelled', (s) => !!s.off && !s.gone], ['deleted', (s) => !!s.gone]] as [string, (s: ProjectSession) => boolean][]).flatMap(([w, f]) => { const n = own.filter(f).length; return n ? [`${n} ${w}`] : []; });
     return (
       <div key={c.name} className="sl-line">
         <button type="button" className="sl-hit" role="checkbox" aria-checked={!!mine} onClick={() => toggle(c)}>
           <span className="sl-check" role="presentation" aria-checked={!!mine}>{mine && <Icon name="check" size={14} stroke={3} />}</span>
           <span>
             <b>{c.name}</b>
-            <span>{plural(dates.length, 'date')}{next ? `, next ${weekdayName(next.date)}` : ''}</span>
+            <span>{plural(dates.length, 'date')}{said.length ? `, ${said.join(', ')}` : next ? `, next ${weekdayName(next.date)}` : ''}</span>
           </span>
         </button>
+        {own.length > 1 && (
+          <button type="button" className="btn small" onClick={() => onManage(c.name, own.map((s) => s.id))}>
+            Manage dates
+          </button>
+        )}
         {mine && (
           <select aria-label={`${c.name} is`} value={mine.kind} onChange={(e) => change(p.courses!.map((x) => (x === mine ? { ...x, kind: e.target.value as ProjectSession['kind'] } : x)))}>
             <option value="lecture">{typeOf(p).unit.many}</option>
@@ -321,7 +334,7 @@ function FromCalendar({ p, sessions, calendar, onChange }: { p: Project; session
   const others = list(calendar.others ?? []);
   return (
     <>
-      <p className="sl-hint">Linked: a date moves here when it moves in MyCalendar.</p>
+      <p className="sl-hint">Linked: a date moves here when it moves in MyCalendar. What you change under “Manage dates” only counts here.</p>
       {all.length > 8 && <input type="text" className="pd-search" aria-label="Search appointments" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />}
       {calendar.courses.length > 0 && <p className="sl-k">Uni timetable</p>}
       {calendar.courses.length > 0 && <div className="sl-list">{list(calendar.courses).map(row)}</div>}
