@@ -16,7 +16,7 @@ import { scopeTitle } from '../lib/supersets';
 import { type Grade } from '../lib/srs';
 import { askedSide, cardLabel, scheduleCard } from '../lib/studyOptions';
 import { useHabitTick } from './HabitTick';
-import { CardView, type Outcome } from './CardView';
+import { CardView, type CardMemory, type Outcome } from './CardView';
 import { AskAround, AskButton } from './AskClaude';
 import { ReviewEnd } from './ReviewEnd';
 import { Icon } from './Icon';
@@ -58,7 +58,24 @@ export interface ReviewStep {
   next: string[];
 }
 
+/** where a session stood, by its window's tab or its start page session: a link can split the window or lead away,
+ *  which builds the session anew, and it goes on where it was */
+interface Kept {
+  queue: string[];
+  pos: number;
+  outcome: Outcome | null;
+  stats: { done: number; right: number; again: number };
+  rated: Rated[];
+  back: { pos: number; outcome: Outcome } | null;
+  extra: boolean;
+  began: number;
+  /** the card in view, and what was filled in on it */
+  card: { at: string; memory: CardMemory };
+}
+const kept = new Map<unknown, Kept>();
+
 export function Review({
+  keep,
   deckId,
   onSource,
   onWiki,
@@ -67,6 +84,8 @@ export function Review({
   embedded,
   onStep,
 }: {
+  /** what to remember the session by (see `kept`) */
+  keep?: unknown;
   deckId: string;
   onSource?: (s: CardSource) => void;
   onWiki?: (t: string) => void;
@@ -78,18 +97,20 @@ export function Review({
 }) {
   const nav = useNav();
   const { data, update } = useStore();
-  const [queue, setQueue] = useState<string[]>(() => queueFor(data, deckId).map((c) => c.id));
-  const [pos, setPos] = useState(0);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [stats, setStats] = useState({ done: 0, right: 0, again: 0 });
+  const [was] = useState(() => kept.get(keep));
+  const [queue, setQueue] = useState<string[]>(() => was?.queue ?? queueFor(data, deckId).map((c) => c.id));
+  const [pos, setPos] = useState(was?.pos ?? 0);
+  const [outcome, setOutcome] = useState<Outcome | null>(was?.outcome ?? null);
+  const [stats, setStats] = useState(was?.stats ?? { done: 0, right: 0, again: 0 });
   const tickedAt = useHabitTick();
   /** the ratings given here, newest last: what each one replaced */
-  const [rated, setRated] = useState<Rated[]>([]);
+  const [rated, setRated] = useState<Rated[]>(was?.rated ?? []);
   /** the card an undo brought back, and how it had been answered */
-  const [back, setBack] = useState<{ pos: number; outcome: Outcome } | null>(null);
+  const [back, setBack] = useState<{ pos: number; outcome: Outcome } | null>(was?.back ?? null);
   /** an extra round of the hard cards: practice only, nothing is scheduled or logged */
-  const [extra, setExtra] = useState(false);
-  const began = useRef(Date.now());
+  const [extra, setExtra] = useState(was?.extra ?? false);
+  const began = useRef(was?.began ?? Date.now());
+  const inView = useRef(was?.card ?? { at: '', memory: {} as CardMemory });
   const firstSeen = useRef(new Map<string, boolean>());
 
   const card: Card | undefined = data.cards.find((c) => c.id === queue[pos]);
@@ -121,8 +142,20 @@ export function Review({
     if (!card && pos < queue.length) setQueue((q) => q.filter((id) => data.cards.some((c) => c.id === id)));
   }, [card, pos, queue, data.cards]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => (setOutcome(back?.pos === pos ? back.outcome : null), setEditing(false), setMenu(null)), [pos, queue]);
+  // another card (or order): from its front. Not when the session is built, which may be from `kept`
+  const step = useRef({ pos, queue });
+  useEffect(() => {
+    if (step.current.pos === pos && step.current.queue === queue) return;
+    step.current = { pos, queue };
+    setOutcome(back?.pos === pos ? back.outcome : null);
+    setEditing(false);
+    setMenu(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos, queue]);
+  if (inView.current.at !== `${card?.id}${pos}`) inView.current = { at: `${card?.id}${pos}`, memory: {} };
+  useEffect(() => {
+    if (keep !== undefined) kept.set(keep, { queue, pos, outcome, stats, rated, back, extra, began: began.current, card: inView.current });
+  });
 
   const answered = !!outcome;
   useEffect(() => {
@@ -169,7 +202,10 @@ export function Review({
     const before = card;
     const was = queue;
     if (!keep) setQueue((q) => q.filter((id, i) => i < pos || id !== before.id));
-    else setOutcome(null);
+    else {
+      inView.current = { ...inView.current, memory: {} };
+      setOutcome(null);
+    }
     toast(message, {
       label: 'Undo',
       run: () => {
@@ -213,7 +249,7 @@ export function Review({
   const left = queue.length - pos;
 
   // the edited card is asked again from its front
-  const toggleEdit = () => (setOutcome(null), setEditing((v) => !v));
+  const toggleEdit = () => ((inView.current = { ...inView.current, memory: {} }), setOutcome(null), setEditing((v) => !v));
 
   useEffect(() => {
     window.addEventListener(EDIT_CARD_EVENT, toggleEdit);
@@ -380,6 +416,7 @@ export function Review({
           <AskAround target={{ kind: 'card', id: card.id }}>
             <CardView
               key={card.id + pos}
+              memory={inView.current.memory}
               card={asked}
               animate={animate}
               large={!embedded}
