@@ -39,10 +39,12 @@ export const CARDS_VIEW = 'cards.view';
 export type CardsView = 'piles' | 'list';
 export const cardsView = (s: { design: string; ui: Record<string, string> }): CardsView => (s.ui[CARDS_VIEW] === 'piles' || s.ui[CARDS_VIEW] === 'list' ? s.ui[CARDS_VIEW] : s.design === 'bold' ? 'list' : 'piles');
 
-/** Cards page: the Inactive section folded away ('1'), and the folder wheel */
+/** Cards page: the Inactive section folded away ('1'), the folder wheel, and its Smart filter (`folderTree` in lib/supersets.ts) */
 export const CARDS_FOLDED = 'cards.inactiveFolded';
 export const CARDS_WHEEL = 'cards.wheel';
+export const CARDS_AUTO = 'cards.autoFolders';
 export const cardsWheel = (ui: Ui) => ui[CARDS_WHEEL] !== '0';
+export const cardsAuto = (ui: Ui) => ui[CARDS_AUTO] !== '0';
 
 /** Quizzes page: the wheel (default) or the lecture shelf, the open folder, and the folder wheel */
 export const QUIZ_VIEW = 'quiz.view';

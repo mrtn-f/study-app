@@ -15,7 +15,7 @@ import { finishProject, reopenProject } from './projectWeek';
 import { openProjectExport } from '../components/ProjectExport';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
-import { CARDS_FOLDED, CARDS_VIEW, CARDS_WHEEL, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
+import { CARDS_AUTO, CARDS_FOLDED, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import { allGroups, type useWorkspace, type Group, type Node as WsNode } from '../workspace';
@@ -1121,6 +1121,17 @@ export const ACTIONS: Action[] = [
     keywords: 'flashcards supersets folders tree navigation explorer',
     run: (c) => {
       c.setUi(CARDS_WHEEL, cardsWheel(c.data.settings.ui) ? '0' : '1');
+      c.nav.go('flashcards');
+    },
+  },
+  {
+    id: 'cards-auto-folders',
+    title: 'Cards: smart filter on or off',
+    hint: 'On: folders in the wheel are grouped. Off: every folder from the top level down',
+    icon: 'layers',
+    keywords: 'flashcards supersets sorting wheel automatic folders smart filter grouping',
+    run: (c) => {
+      c.setUi(CARDS_AUTO, cardsAuto(c.data.settings.ui) ? '0' : '1');
       c.nav.go('flashcards');
     },
   },
