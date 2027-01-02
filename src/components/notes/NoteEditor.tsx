@@ -345,7 +345,7 @@ export function NoteEditor({
     { id: 'math', label: 'Math block', glyph: 'math', hint: '$$', run: () => api.current?.run('mathb') },
     { id: 'mathi', label: 'Inline math', glyph: 'inlineMath', hint: `${MOD}⇧M`, run: () => api.current?.run('mathi') },
     { id: 'mermaid', label: 'Diagram', glyph: 'diagram', hint: 'Mermaid', run: () => api.current?.run('mermaid') },
-    { id: 'linegen', label: 'Line generator', glyph: 'linegen', hint: '↵ adds lines', run: () => api.current?.run('linegen') },
+    { id: 'linegen', label: 'Quick line', glyph: 'linegen', hint: '↵ adds lines', run: () => api.current?.run('linegen') },
   ];
 
   const keep = (e: React.MouseEvent) => e.preventDefault();

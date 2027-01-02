@@ -14,6 +14,7 @@ import { BacklinkList, useBacklinks } from '../components/Backlinks';
 import { openWriter } from '../components/Writer';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { Icon } from '../components/Icon';
+import { PageTitle } from '../components/PageTitle';
 import { toast } from '../components/Toast';
 import { itemDetail, queueFor } from '../lib/derived';
 import { lectureScope } from '../lib/examPlan';
@@ -108,15 +109,9 @@ function LectureView({ l }: { l: Lecture }) {
   return (
     <div className="page xp lec">
       <header className="page-head xp-head">
-        <div>
-          {project && (
-            <button className="btn small pg-back" onClick={() => nav.upTo('project', project.id)} title={`Back to ${project.title}`}>
-              <Icon name="chevronLeft" size={14} /> {project.title}
-            </button>
-          )}
-          <h1>{title}</h1>
+        <PageTitle title={title} to={project?.title ?? ''} back={project && (() => nav.upTo('project', project.id))}>
           <p className="xp-sub">{called?.sub ? `${called.sub}, in ` : ''}{folderPath(data, l.folderId).map((f) => f.name).join(' › ') || 'Library'}</p>
-        </div>
+        </PageTitle>
         <div className="lib-acts">
           <button className="btn icon" aria-label="Show in the Library" title="Show in the Library" onClick={() => showFolder(l.id)}>
             <Icon name="folder" size={16} />

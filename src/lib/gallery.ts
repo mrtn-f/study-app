@@ -99,6 +99,16 @@ export function parseGallery(size: string | undefined, body = '', scroll = false
   return { size: size === 's' || size === 'l' ? size : 'm', ...(scroll ? { scroll: true } : {}), pics };
 }
 
+/** the whole blocks of a text, for titles and previews */
+const ALL_RE = /^:::[ \t]*gallery(?:[ \t]+[sml])?(?:[ \t]+scroll)?[ \t]*(?:\n([\s\S]*?))?\n:::[ \t]*$/gm;
+/** what a gallery is called in a note without a title: its first header, else how many pictures it has ('' = empty) */
+export const galleryName = (g: Gallery) =>
+  g.pics.find((p) => p.head.trim())?.head.trim() ?? (g.pics.length ? `Gallery, ${g.pics.length} ${g.pics.length === 1 ? 'picture' : 'pictures'}` : '');
+/** Markdown with each gallery replaced by a line of its own (`name` decides what it says) */
+export const galleriesAs = (md: string, name: (g: Gallery) => string) => md.replace(ALL_RE, (_, body: string | undefined) => name(parseGallery('m', body)));
+/** its headers and captions as plain text, for previews */
+export const galleryWords = (g: Gallery) => g.pics.flatMap((p) => [p.head, p.cap]).filter((t) => t.trim()).join(' ');
+
 export function galleryMarkdown(g: Gallery): string {
   const lines = g.pics.filter((p) => p.src).map((p) => `![${escapeHead(oneLine(p.head))}](${p.src}${normCrop(p.crop) ? ` "crop:${cropText(normCrop(p.crop)!)}"` : ''})${p.cap.trim() ? ` ${oneLine(p.cap)}` : ''}`);
   return [`::: gallery ${g.size}${g.scroll ? ' scroll' : ''}`, ...lines, ':::'].join('\n');

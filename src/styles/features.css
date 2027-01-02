@@ -129,6 +129,8 @@
 .rt-menu button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; text-align: left; }
 .rt-menu button:hover, .rt-menu button.on { background: var(--btn-bg); }
 .rt-menu button svg { margin-left: auto; color: var(--accent); }
+.rt-more { left: auto; right: 0; }
+.rt-menu .rt-ico svg { margin: 0; color: inherit; }
 .rt-colors { left: auto; right: 0; min-width: 0; }
 .rt-swatches { display: flex; gap: 6px; padding: 4px 6px 6px; }
 .rt-swatches .sw { width: 24px; height: 24px; border-radius: 7px; background: var(--hl); box-shadow: inset 0 0 0 1px #0002; }
@@ -198,22 +200,42 @@
 .tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ------------------------------------------------------------------ import window */
-.import-modal { width: min(560px, calc(100vw - 40px)); }
-.imp-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 190px; padding: 24px; margin: 6px 0 12px;
-  border: 2px dashed var(--line-strong); border-radius: 18px; color: var(--muted); cursor: pointer; text-align: center; transition: background 0.15s, border-color 0.15s; }
-.imp-drop b { color: var(--text); font-size: 16px; font-weight: 600; }
-.imp-drop span { font-size: 12.5px; }
-.imp-drop:hover, .imp-drop:focus-visible { border-color: var(--accent); outline: none; }
-.imp-drop.over { border-color: var(--accent); background: var(--accent-soft, var(--btn-bg)); }
-.imp-drop.has { min-height: 120px; }
-.imp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.imp-dest { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
-.imp-destlist { margin-top: 6px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); }
-.imp-list { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; position: relative; }
-.imp-item { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 7px 10px; border-radius: 10px; background: var(--btn-bg); }
-.imp-item .muted { font-size: 12px; margin-left: auto; }
-.imp-clear { align-self: flex-end; font-size: 12px; color: var(--muted); padding: 2px 4px; }
-.imp-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.import-modal { width: min(600px, calc(100vw - 32px)); padding: 24px 26px; border-radius: 24px; display: flex; flex-direction: column; overflow: visible; max-height: min(92vh, 860px); }
+.imp-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.modal .imp-top h2 { margin: 0; font-size: 24px; font-weight: 650; }
+.imp-drop { flex: none; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 26px 16px; border: 1.5px dashed var(--line-strong); border-radius: 18px; color: var(--text); cursor: pointer; text-align: center; transition: background 0.15s, border-color 0.15s, padding 0.2s; }
+.imp-drop b { margin-top: 4px; font-size: 17px; font-weight: 600; }
+.imp-drop span { font-size: 13.5px; color: var(--muted); }
+.imp-drop:is(:hover, .over) { border-color: var(--accent); background: var(--btn-bg); }
+.imp-drop.has { padding: 14px 16px; }
+.imp-to { position: relative; z-index: 2; flex: none; margin: 18px 0 12px; }
+.imp-to h3 { margin: 0 0 8px; font-size: 17px; font-weight: 650; }
+.imp-pick { width: 100%; min-height: 58px; padding: 0 18px; display: flex; align-items: center; gap: 14px; border-radius: 16px; background: var(--primary-bg); color: var(--primary-ink); text-align: left; }
+.imp-pick b { min-width: 0; font-size: 17px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-pick small { margin-left: auto; flex: none; font-size: 13.5px; opacity: 0.75; }
+.imp-pick svg { flex: none; transition: rotate 0.2s; }
+.imp-pick[aria-expanded='true'] svg { rotate: 180deg; }
+.imp-pick:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.imp-fd { position: relative; flex: none; width: 27px; height: 20px; margin-top: 4px; border-radius: 3px 6px 5px 5px; background: var(--fc); }
+.imp-fd::before { content: ''; position: absolute; left: 0; top: -4px; width: 13px; height: 7px; border-radius: 3px 3px 0 0; background: inherit; filter: brightness(0.82); }
+.imp-pick .imp-fd { box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary-ink) 30%, transparent); }
+.imp-folders { position: absolute; left: 0; right: 0; top: calc(100% + 8px); padding: 8px; border-radius: 18px; background: var(--panel-solid); box-shadow: 0 0 0 1px var(--line-strong), 0 24px 50px -8px #000b; }
+.imp-folders input { width: 100%; height: 40px; padding: 0 14px; margin-bottom: 6px; border: 0; border-radius: 11px; background: var(--input-bg); color: var(--text); font: inherit; font-size: 14.5px; }
+.imp-folders > div { max-height: min(236px, 34vh); overflow: auto; }
+.imp-folders button { width: 100%; min-height: 42px; padding-right: 12px; border-radius: 11px; display: flex; align-items: center; gap: 13px; color: var(--text); text-align: left; }
+.imp-folders button:is(:hover, .on) { background: var(--btn-bg); }
+.imp-folders b { min-width: 0; font-size: 14.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-folders small { margin-left: auto; flex: none; color: var(--muted); font-size: 13px; }
+.imp-folders p { margin: 10px 12px; font-size: 14px; }
+.imp-list { flex: 0 1 auto; min-height: 62px; max-height: 300px; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0 -4px; padding: 1px 4px 2px; list-style: none; }
+.imp-list li { display: flex; align-items: center; gap: 13px; min-height: 52px; padding: 6px 8px 6px 16px; border-radius: 14px; background: var(--btn-bg); box-shadow: inset 0 0 0 1px var(--line); animation: impIn 0.25s; }
+.imp-list svg { flex: none; }
+.imp-list b { min-width: 0; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-list small { margin-left: auto; flex: none; color: var(--muted); font-size: 13px; }
+.imp-list li button { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
+.imp-list li button:hover { background: var(--btn-hover); color: var(--text); }
+@keyframes impIn { from { opacity: 0; transform: translateY(-6px); } }
+.imp-mode { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .imp-mode button { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; color: var(--text); }
 .imp-mode button span { font-size: 12px; color: var(--muted); }
 .imp-mode button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft, transparent); }
@@ -662,10 +684,18 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .rt .lg-input:focus { border-color: var(--accent); background: var(--input-bg); box-shadow: 0 0 0 4px var(--accent-soft); }
 .rt .lg-x {
   position: absolute; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: none; color: var(--muted);
-  font-size: 18px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.15s, background 0.15s;
+  font-size: 18px; line-height: 1; cursor: pointer; opacity: 0.7; transition: opacity 0.15s, background 0.15s;
 }
-.rt .linegen:hover .lg-x { opacity: 0.7; }
+/* ✕ clears the line, so it is only there while it holds text */
+.rt .lg-input:placeholder-shown + .lg-x { opacity: 0; visibility: hidden; }
 .rt .lg-x:hover { opacity: 1; background: var(--btn-hover); }
+/* the bin stands outside, right of the line; its box starts at the line, so the pointer never leaves on the way */
+.rt .lg-del {
+  position: absolute; left: 100%; width: 38px; height: 42px; padding: 0 0 0 6px; display: grid; place-items: center; border: 0; background: none;
+  color: var(--muted); cursor: pointer; opacity: 0; transition: opacity 0.15s, color 0.15s;
+}
+.rt .linegen:is(:hover, :focus-within) .lg-del { opacity: 0.7; }
+.rt .lg-del:hover { opacity: 1; color: var(--text); }
 .rt .linegen.lg-flash .lg-input { animation: lgFlash 0.7s ease-out; }
 @keyframes lgFlash { 0% { box-shadow: 0 0 0 10px var(--accent-soft); } 100% { box-shadow: 0 0 0 4px var(--accent-soft); } }
 
@@ -758,9 +788,9 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fx-empty p { margin: 0; font-size: 13.5px; }
 /* list */
 .fx-list { display: flex; flex-direction: column; }
-.fx-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px 110px 26px; align-items: center; gap: 10px; padding: 0 14px; min-height: 52px; font-size: 16px; cursor: default; user-select: none; border-top: 1px solid var(--line); }
+.fx-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px 110px 26px; align-items: center; gap: 12px; padding: 0 12px; min-height: 40px; font-size: 15px; cursor: default; user-select: none; border-top: 1px solid var(--line); }
 .fx-row:first-child { border-top: 0; }
-.fx-th { min-height: 32px; font-size: 11.5px; color: var(--muted); }
+.fx-th { min-height: 30px; font-size: 12.5px; color: var(--muted); }
 .fx-th .fx-col { text-align: left; font-weight: 600; letter-spacing: 0.02em; color: inherit; padding: 0; }
 .fx-th .fx-col.on { color: var(--text); }
 .fx-th .fx-col.on::after { content: ' ↓'; }
@@ -768,7 +798,7 @@ button.result-row:disabled { opacity: 0.55; cursor: default; }
 .fx-row:not(.fx-th):hover { background: var(--panel-hover); }
 .fx-col { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-row .c-kind, .fx-row .c-date { color: var(--muted); font-size: 13.5px; }
-.fx-row .c-name { display: flex; align-items: center; gap: 13px; }
+.fx-row .c-name { display: flex; align-items: center; gap: 10px; }
 .fx-row .c-name .fx-name { font-weight: 500; }
 .fx-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-where { flex: none; font-size: 11.5px; color: var(--faint, var(--muted)); max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
@@ -1354,7 +1384,7 @@ body:has(.lg-drop) { cursor: grabbing; user-select: none; }
 .heads .ph-card .ph-meta { margin-top: auto; }
 .cs-top small { margin-top: auto; font-size: 12.5px; color: var(--muted); transition: opacity 0.15s; }
 /* the stack is open: the cover is low, and "All n" has the number */
-@media (hover: hover) { .cs-grid.shelf .cstack:is(:hover, :focus-within) .cs-top small { opacity: 0; } }
+@media (hover: hover) { .cs-grid.shelf .cstack.as-row:is(:hover, :focus-within) .cs-top small { opacity: 0; } }
 /* the quick note keeps a writing area open */
 .ph-fresh.fn.keep.shut { height: 240px; }
 @media (hover: hover) { .ph-fresh.fn.keep.shut:hover { height: 240px; } }

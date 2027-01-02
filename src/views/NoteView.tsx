@@ -29,7 +29,7 @@ import { glideOutline, PageMinimap } from '../components/PageMinimap';
 import { ViewBar } from '../components/ToolBox';
 import { useDocButtons, useReviewItem } from '../components/DocButtons';
 import { CommentSidebar, CommentsToggle, HistoryToggle, flashRange, TextComments, type CommentHandle } from '../components/Comments';
-import { ReviewChip } from '../components/ReviewStatus';
+import { ReviewChip, useReviewShown } from '../components/ReviewStatus';
 import { DocPlace } from '../components/DocPlace';
 import { AskButton, AskRow, askAboutSelection } from '../components/AskClaude';
 import { LeftOff } from '../components/LeftOff';
@@ -144,6 +144,7 @@ export function NoteView({
     setCmHost(el);
     setMapPane(el);
   }, []);
+  const hasReview = useReviewShown(item);
   const showMap = !narrow && mode !== 'source';
   // the comment column keeps clear of the bars (not of the pinned list, which has its own column)
   const barsRoom = showMap && headCount > 1 && !pinOutline ? 16 : 0;
@@ -308,7 +309,7 @@ export function NoteView({
             },
             {
               id: 'review',
-              node: <ReviewChip item={item} />,
+              node: hasReview && <ReviewChip item={item} />,
             },
             {
               id: 'outline',

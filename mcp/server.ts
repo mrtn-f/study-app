@@ -73,7 +73,7 @@ import { binList, binMove, binRestore, commentsChange, libFolder, libraryOrganiz
 const leftOffNote = (i: Item) => (i.leftOff ? ` · left off ${describeLeftOff(i.leftOff)}, ${ago(i.leftOff.at)}` : '');
 
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
-collections, a separate space; write them with notes_write_note; a note the user is still writing in the ⌘N side window
+collections (in the app the user points at a collection and its notes fan out on a half circle, or a row: Settings → Notes), a separate space; write them with notes_write_note; a note the user is still writing in the ⌘N side window
 is a draft, saved only once it has text, and left out of study_overview until kept), flashcard sets with spaced repetition, grouped into nested supersets (e.g. "Uni / Semester 3 /
 Algorithms", "Languages / Spanish"), and Quizzes that are made from documents and filed under the Library folder of
 those documents.
@@ -199,15 +199,15 @@ Library pages open ready to edit (there is no separate read view); the "View" sw
 Split, the page's Markdown beside a preview, which its × closes so only the Markdown stays.
 
 Comments: notes, pages and PDFs can carry comments, shown in the app as blocks in the margin beside the words they are
-on (the speech bubble in the top bar shows or hides them, in a split view for that window only: hidden ones stay as small comment icons that open on hover; done ones are hidden beside the text but stay in each
+on (the speech bubble in the top bar shows or hides them, in a split view for that window only: hidden ones stay as small comment icons that open on hover, as numbers beside their line, or not at all, Settings → Comments; done ones are hidden beside the text but stay in each
 document's comment history with their times; a checkbox on each block chooses whether its words are always underlined
 or only while pointing at it; Settings → Comments can ask before a comment is marked done). The user adds them by selecting
-words (⌥⌘C). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
+words (⇧⌘C). Use the comments tool to list, add (only when the user asks, e.g. "comment on the parts I got wrong"),
 answer by editing, resolve or delete them (deleted ones are kept: list shows them, restore brings one back; the
 history can list them too, Settings → Comments); notes_read lists a note's open comments at the end, study_overview counts
 them. Comments are never part of the note's Markdown, so rewriting a note keeps them as long as their words stay.
 Handwritten notebooks and picture files take comments on a spot instead of words: numbered pins, the same list beside the
-page (the user picks the comment tool, ⌥⌘C, and clicks a spot; pins can be dragged). The comments tool lists them as
+page (the user picks the comment tool, ⇧⌘C, and clicks a spot; pins can be dragged). The comments tool lists them as
 "[pin on page 3, 20% across, 40% down]" and adds one with page plus x / y in percent (you can't see handwriting or
 pictures here, so only the page matters unless the user names a spot). Comments of a deleted notebook page stay listed as
 "deleted page". notes_read shows a notebook's comments under their page.
@@ -255,10 +255,10 @@ add one, suggest YouTube "unlisted" for longer videos) and [0:05](file:<id>#t=5)
 Notes, Library pages and flashcards draw \`\`\`mermaid fences as diagrams (flowchart, mindmap, sequenceDiagram, timeline, stateDiagram-v2,
 classDiagram, pie …). Use one when a process or structure is clearer drawn; keep it small, put labels with special characters in
 "quotes", and leave colours out (the app's theme sets them).
-Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "line generator", an input line in the app
+Notes in the app: a \`\`\`linegen fence (\`\`\`linegen todo / ul / ol) is a "quick line" (formerly "line generator"), an input line in the app
 that appends what the user types to the list or text above it (a line inside the fence is text typed there and not
 sent yet). Keep these fences where they are when you rewrite a
-note; add one only when the user asks (e.g. "put a line generator under my shopping list"). study_overview lists the
+note; add one only when the user asks (e.g. "put a quick line under my shopping list"). study_overview lists the
 notes the user put on a ⌘1 … ⌘0 shortcut ("fixed notes"); those are set in Settings → Shortcuts, not from here. It also
 lists the notes on the ⌘N sidebar (numbered notes kept beside the app, switched with a click; a quick note joins it as
 soon as it has text and leaves it when the user ticks it done); notes_organize with sidebar true / false adds a

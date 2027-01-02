@@ -11,7 +11,7 @@
  *   CommentsToggle the top-bar switch (speech bubble + number of open comments).
  *
  * New comment: select words → the comment button in the selection menu (Text editor), the small "Comment" pill (read
- * view, PDF), ⌥⌘C, or ⌘K "Comment on the selection". The block opens with the cursor in it; ⌘↵ saves, esc cancels.
+ * view, PDF), ⇧⌘C, or ⌘K "Comment on the selection". The block opens with the cursor in it; ⌘↵ saves, esc cancels.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -24,7 +24,7 @@ import { toast } from './Toast';
 import { imageSrc, renderMarkdown } from '../lib/markdown';
 import '../styles/comments.css';
 import { ClaudeMark, askAboutSelection, askFollowUpOnComment } from './AskClaude';
-import { addComment, anchorAt, onWhat, picKey, picLabel, CONFIRM_KEY, SIDE_KEY, bandRows, type Row, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel } from '../lib/comments';
+import { addComment, anchorAt, onWhat, picKey, picLabel, CONFIRM_KEY, SIDE_KEY, bandRows, type Row, findQuote, historyOf, indexParts, layoutBlocks, patchComment, removeComment, resolveComment, restoreComment, RESOLVED_KEY, shown, showDeleted, SHOW_KEY, strip, tidyQuote, together, whenLabel, hiddenLook, markGroups } from '../lib/comments';
 import { confirmDialog } from './Confirm';
 import { pinLabel, takesPins } from '../lib/pins';
 
@@ -198,12 +198,12 @@ export function CommentSidebar({ item }: { item: Item }) {
   );
 }
 
-/* ---------------------------------------------------------------- ⌘K / ⌥⌘C: comment on the selection */
+/* ---------------------------------------------------------------- ⌘K / ⇧⌘C: comment on the selection */
 
-/** ⌥⌘C (Ctrl+Alt+C): comment on the selection. ⌥⌘M too in a browser (the Mac app's Window menu takes ⌥⌘M) */
+/** ⇧⌘C (Ctrl+Shift+C): comment on the selection. ⌥⌘M too in a browser (the Mac app's Window menu takes ⌥⌘M); ⌥⌘C opens Cards */
 const MOD = isMacPlatform ? '⌘' : 'Ctrl+';
-export const COMMENT_KEY = isMacPlatform ? '⌥⌘C' : 'Ctrl+Alt+C';
-export const isCommentKey = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && (e.code === 'KeyC' || e.code === 'KeyM');
+export const COMMENT_KEY = isMacPlatform ? '⇧⌘C' : 'Ctrl+Shift+C';
+export const isCommentKey = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && ((e.shiftKey && !e.altKey && e.code === 'KeyC') || (e.altKey && !e.shiftKey && e.code === 'KeyM'));
 
 /** the comment area that last held a selection: ⌘K runs it after the search box took the focus */
 let lastPick: { start: (r?: Range) => boolean; range: Range; alive: () => boolean } | null = null;
@@ -470,7 +470,11 @@ export function TextComments({
   // hidden comments stay as small boxes with a comment icon (mini), which open on hover
   const beside = !!host?.closest('.session-side'); // the lecture beside a flashcard: too slim for the column = small boxes too
   const mini = !on || (beside && !room);
-  const visible = (room > 0 || (beside && hostW >= 240)) && list.length > 0;
+  // Settings → Comments: or as a number beside their line (marks), or not at all
+  const look = hiddenLook(ui);
+  const marks = !on && look === 'marks';
+  const visible = (room > 0 || (beside && hostW >= 240)) && list.length > 0 && (on || look !== 'none');
+  const [textRight, setTextRight] = useState(0);
   // beside the "On this page" bars: move the column left, then the text, then narrow the column (fitBesideBars)
   const wide = !!host?.closest('.tw-wide');
   // the document's own text width (components/TextWidth.tsx)
@@ -481,7 +485,10 @@ export function TextComments({
   const softMax = page ? (parseFloat(getComputedStyle(page).maxWidth) || 780) - 80 : slim ? textW - 20 : textW;
   const fit = fitBesideBars({ width: hostW, room: mini ? MINI_ROOM : room, bars: visible ? bars : 0, textMax: wide ? 0 : textW, canShrink: !mini, minText: beside ? 300 : undefined, like: mini && !beside ? room : undefined, softMax });
   // fitBesideBars counts with 40 px beside the text, a narrow note has 20
-  const space = Math.max(0, fit.room + fit.pad) + (slim && (!mini || (!beside && !wide)) ? 20 : 0);
+  const iconSpace = Math.max(0, fit.room + fit.pad) + (slim && (!mini || (!beside && !wide)) ? 20 : 0);
+  // marks: the text keeps its usual spot and only gives way where there is no room for them beside it
+  const markNeed = MARK_GAP + MARK_W + markEdge(bars);
+  const space = !marks ? iconSpace : wide || (hostW - textW) / 2 < markNeed ? markNeed - (slim ? 20 : 40) : 0;
   // the room on the right: CSS variables on the scroller (React doesn't own them, so they stay)
   useLayoutEffect(() => {
     if (!host) return;
@@ -531,6 +538,7 @@ export function TextComments({
     ranges.current = rs;
     picEls.current = pe;
     setWant((w) => (same(w, next) ? w : next));
+    setTextRight(Math.round(root.getBoundingClientRect().right - hb.left));
     // an unticked comment (hoverOnly) and every hidden one light their words only while the block is pointed at
     const quiet = (id: string) => mini || !!list.find((c) => c.id === id)?.hoverOnly;
     const lit = hover ? [hover] : act.filter((id) => !quiet(id));
@@ -658,7 +666,7 @@ export function TextComments({
     return () => document.removeEventListener('selectionchange', f);
   }, [root, start, pill, fresh]);
 
-  // ⌥⌘C (Ctrl+Alt+C): comment on the selection
+  // ⇧⌘C (Ctrl+Shift+C): comment on the selection
   useEffect(() => {
     if (!root) return;
     const key = (e: KeyboardEvent) => {
@@ -675,7 +683,8 @@ export function TextComments({
   if (!host) return null;
   return (
     <>
-      {visible && (
+      {visible && marks && <CommentMarks itemId={item.id} comments={list} want={want} x={Math.min(textRight + MARK_GAP, hostW - markEdge(bars) - MARK_W)} hostW={hostW} edge={markEdge(bars)} onHover={setHover} />}
+      {visible && !marks && (
         <CommentColumn
           itemId={item.id}
           comments={list}
@@ -705,6 +714,81 @@ export function TextComments({
     </>
   );
 }
+
+/** hidden comments as numbers beside their line: their size, how far from the text, and how far from the window's edge (with the chapter bars there: clear of them) */
+const MARK_W = 28;
+const MARK_GAP = 12;
+const markEdge = (bars: number) => (bars ? 42 : 12);
+
+/**
+ * Hidden comments as small numbers beside their line (Settings → Comments). A click opens the comments of that line
+ * beside the mark, or below it where there is no room, one line at a time; Esc or a click elsewhere closes them.
+ */
+function CommentMarks({ itemId, comments, want, x, hostW, edge, onHover, onReveal }: { itemId: string; comments: NoteComment[]; want: Record<string, number | null>; /** left edge of the marks in the scroller */ x: number; hostW: number; edge: number; onHover: (id: string | null) => void; onReveal?: (page: number, y: number) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const groups = markGroups(comments.map((c) => ({ id: c.id, y: want[c.id] ?? null })));
+  const at = open ? groups.find((g) => g.ids.includes(open)) : undefined;
+  useEffect(() => {
+    if (!at) return;
+    const away = (e: Event) => {
+      const t = e.target as Element;
+      // a comment being written stays open
+      if (t.closest?.('.cm-col.one, .cm-mark, .toasts, [role=dialog], .rt-pop') || document.querySelector('.cm-col.one textarea')) return;
+      setOpen(null);
+      onHover(null);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('.cm-col.one textarea')) return;
+      e.stopPropagation();
+      setOpen(null);
+      onHover(null);
+    };
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', esc, true);
+    return () => (document.removeEventListener('pointerdown', away), window.removeEventListener('keydown', esc, true));
+  }, [at, onHover]);
+  const width = Math.min(264, hostW - edge - 12);
+  const beside = x + MARK_W + 8 + width <= hostW - edge;
+  const shownIn = at ? comments.filter((c) => at.ids.includes(c.id)) : [];
+  return (
+    <>
+      {groups.map((g) => {
+        const first = comments.find((c) => c.id === g.ids[0])!;
+        const ai = g.ids.every((id) => comments.find((c) => c.id === id)?.ai);
+        return (
+          <button
+            key={g.ids[0]}
+            className={`cm-mark ${g === at ? 'on' : ''} ${ai ? 'cm-ai' : ''}`}
+            style={{ left: x, top: g.y }}
+            aria-expanded={g === at}
+            aria-label={g.ids.length === 1 ? `1 comment: ${first.text || first.quote}` : `${g.ids.length} comments`}
+            onMouseEnter={() => !at && onHover(g.ids[0])}
+            onMouseLeave={() => !at && onHover(null)}
+            onClick={() => (setOpen(g === at ? null : g.ids[0]), onHover(g === at ? null : g.ids[0]))}
+          >
+            {g.ids.length}
+          </button>
+        );
+      })}
+      {at && (
+        <CommentColumn
+          itemId={itemId}
+          comments={shownIn}
+          want={Object.fromEntries(shownIn.map((c) => [c.id, at.y + (beside ? 0 : MARK_W + 8)]))}
+          active={null}
+          fresh={null}
+          width={width}
+          left={beside ? x + MARK_W + 8 : hostW - edge - width}
+          onActive={NO_OP}
+          onHover={(id) => onHover(id ?? at.ids[0])}
+          onFresh={NO_OP}
+          onReveal={onReveal}
+        />
+      )}
+    </>
+  );
+}
+const NO_OP = () => undefined;
 
 /** lines a long comment shows before "… more" */
 const LINES = 5;
@@ -806,7 +890,10 @@ export function CommentColumn({
   numbers,
   draft,
   onPick,
+  left,
 }: {
+  /** the comments of one mark (CommentMarks): where they open in the scroller */
+  left?: number;
   /** pins: the number on each comment's pin */
   numbers?: Record<string, number>;
   /** pins: a comment that isn't saved yet (its pin was just placed). Saved with its text, gone when left empty */
@@ -860,7 +947,7 @@ export function CommentColumn({
   }, [comments, mini]);
   const tops = layoutBlocks(
     placed.map((c) => ({ id: c.id, want: editing === c.id ? editAt.current : want[c.id]!, h: h[c.id] ?? 60 })),
-    editing && want[editing] != null ? editing : acts.length ? acts : null,
+    left != null ? placed.map((c) => c.id) : editing && want[editing] != null ? editing : acts.length ? acts : null,
   );
 
   // pointing at a block shows it as active at once: outlined, slid out, its words lit, and a thin line from it to its
@@ -887,8 +974,8 @@ export function CommentColumn({
 
   return (
     <div
-      className={`cm-col ${mini ? 'mini' : ''}`}
-      style={{ width: mini ? MINI_H : width, height: y, ['--cm-w' as string]: `${Math.max(width, 220)}px` } as CSSProperties}
+      className={`cm-col ${mini ? 'mini' : ''} ${left != null ? 'one' : ''}`}
+      style={{ ...(left != null ? { left, right: 'auto' } : {}), width: mini ? MINI_H : width, height: y, ['--cm-w' as string]: `${Math.max(width, 220)}px` } as CSSProperties}
       onClick={(e) => {
         if (e.target === e.currentTarget) return onActive(null);
         const id = (e.target as Element).closest<HTMLElement>('[data-cm]')?.dataset.cm;
@@ -896,7 +983,7 @@ export function CommentColumn({
         if (id && !(e.target as Element).closest('button, label, textarea')) onPick?.(id);
       }}
     >
-      {link && Math.abs(link.from - link.to) > 6 && (
+      {left == null && link && Math.abs(link.from - link.to) > 6 && (
         <svg className="cm-link" style={{ top: Math.min(link.from, link.to) - 2, height: Math.abs(link.from - link.to) + 4 }} viewBox={`0 0 16 ${Math.abs(link.from - link.to) + 4}`} preserveAspectRatio="none" aria-hidden>
           <path
             d={(() => {
@@ -1328,7 +1415,10 @@ export function PageComments({
   // beside the workspace there is little room: small icons, and an opened comment lies over the page's edge
   const tight = room > 0 && room < 240;
   const mini = !on || (tight && !active && !fresh);
-  const visible = room > 0 && list.length > 0;
+  const look = hiddenLook(ui);
+  const marks = !on && look === 'marks';
+  const visible = room > 0 && list.length > 0 && (on || look !== 'none');
+  const [pageRight, setPageRight] = useState(0);
   // hidden: the pages keep their place as far as they were at their full width (1100 + 48, PdfView.tsx); else they grow
   const space = tight ? MINI_ROOM : mini ? Math.max(MINI_ROOM, Math.min(room, (host?.clientWidth ?? 0) - 1148)) : room;
   useLayoutEffect(() => {
@@ -1346,6 +1436,7 @@ export function PageComments({
       next[c.id] = y === null ? null : y - hb.top + host.scrollTop;
     }
     setWant((w) => (same(w, next) ? w : next));
+    setPageRight(Math.round((host.querySelector('.pdf-page')?.getBoundingClientRect().right ?? hb.right) - hb.left));
   }, [host, visible, list, tick]);
   useJump(item.id, host, (id) => {
     const c = (item.comments ?? []).find((x) => x.id === id) ?? item.deletedComments?.find((x) => x.id === id);
@@ -1355,6 +1446,7 @@ export function PageComments({
     else onFlash(id);
   });
   if (!host || !visible) return null;
+  if (marks) return <CommentMarks itemId={item.id} comments={list} want={want} x={Math.min(pageRight + MARK_GAP, host.clientWidth - 12 - MARK_W)} hostW={host.clientWidth} edge={12} onHover={onHover} onReveal={onReveal} />;
   // comments whose rectangles overlap show together
   const group = active ? together(list, active) : null;
   return <CommentColumn itemId={item.id} comments={list} want={want} active={group} fresh={fresh} width={(tight ? 260 : room) - 36} mini={mini} tapOpens={on} onActive={onActive} onHover={onHover} onFresh={onFresh} onReveal={onReveal} />;

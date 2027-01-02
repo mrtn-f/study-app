@@ -12,6 +12,7 @@ import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
 import { ContextMenu, type MenuItem } from '../components/FolderPicker';
 import { Icon } from '../components/Icon';
+import { PageTitle } from '../components/PageTitle';
 import { PlanCard, whenDue } from '../components/ProjectSteps';
 import { OVERVIEW, ProjectPath, SessionList, SessionPane, Tasks, useBoxWidth, useSessionMenu, ViewSwitch } from '../components/ProjectViews';
 import { useOpenSession } from '../components/Term';
@@ -154,16 +155,12 @@ function View({ p }: { p: Project }) {
   return (
     <div className="page xp pg">
       <header className="page-head xp-head">
-        <div>
-          <button className="btn small pg-back" onClick={() => nav.back() || nav.go('projects')} title="Back to the screen before">
-            <Icon name="chevronLeft" size={14} /> Back
-          </button>
-          <h1>{p.title}</h1>
+        <PageTitle title={p.title} to="the screen before" back={() => nav.back() || nav.go('projects')}>
           <p className="xp-sub">
             {standing(p, st)}
             {st.lectures > 0 && (t.id === 'course' || p.paused || p.pace || p.catchUp) && `, ${st.done} of ${st.lectures} ${(st.lectures === 1 ? t.unit.one : t.unit.many).toLowerCase()} ${t.done}`}
           </p>
-        </div>
+        </PageTitle>
         <div className="lib-acts">
           {units.length > 0 && <ViewSwitch label="Show it as" value={graph} onPick={(on) => setUi(PROJECT_VIEW, on ? 'graph' : '')} names={[t.unit.many, 'Path']} />}
           {data.folders.some((f) => f.id === p.folderId) && (

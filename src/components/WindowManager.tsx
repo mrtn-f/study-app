@@ -427,7 +427,7 @@ function GroupView({ group, float }: { group: Group; float?: Float }) {
         {oneRow && <div className="wm-tools" ref={setSlot} />}
         <div className="wm-actions" onPointerDown={(e) => e.stopPropagation()}>
               {/* a page has the chip in its own bar */}
-              {!oneRow && doc && doc.kind !== 'note' && <ReviewChip item={doc} small />}
+              {!oneRow && doc && doc.kind !== 'note' && <ReviewChip item={doc} />}
               {!oneRow && splits}
               {float ? (
                 <button className="wm-act" title="Dock into the layout" aria-label="Dock" onClick={() => w.dockFloat(float.id)}>
