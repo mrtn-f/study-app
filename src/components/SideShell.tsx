@@ -14,6 +14,7 @@ import { deckStats, queueFor } from '../lib/derived';
 import { dueLabel, openAttempt, quizDue } from '../lib/quizzes';
 import { decksInGroup, setActive, groupAllInactive } from '../lib/supersets';
 import { navKeyLabel } from '../lib/shortcuts';
+import { shortName } from '../lib/bold';
 import { askSession, OneSidebar, SIDE_HIDDEN, useRunning, type Session } from '../lib/oneSidebar';
 import { pendingSession } from '../pages/Practise';
 import { Icon } from './Icon';
@@ -243,7 +244,7 @@ export function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
     const on = !editing && !running && ui['cards.group'] === g.id;
     return (
       <div key={g.id}>
-        <div className={`os-row ${on ? 'on' : ''} ${off ? 'off' : ''}`} style={indent(depth)}>
+        <div className={`os-row ${on ? 'on' : ''} ${off ? 'off' : ''}`} style={indent(depth)} data-short={depth ? undefined : shortName(g.title)}>
           <button className={`tr-caret ${shut ? '' : 'open'}`} onClick={() => fold(g.id)} aria-expanded={!shut} aria-label={`${shut ? 'Unfold' : 'Fold'} ${g.title}`}>
             <Icon name="chevronRight" size={12} stroke={2.2} />
           </button>
