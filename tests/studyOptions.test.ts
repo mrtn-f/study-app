@@ -82,8 +82,8 @@ describe('review options', () => {
     d = more(d, 10);
     d = setOptions(d, `g:${alg}`, { newPerDay: 6 });
     const q = count(studyQueue(d, `g:${alg}`, NOW));
-    expect(q.a1 + q.a2).toBe(6);
-    expect(q.a1).toBeLessThanOrEqual(6);
+    expect((q.a1 ?? 0) + (q.a2 ?? 0)).toBe(6);
+    expect(q.a1 ?? 0).toBeLessThanOrEqual(6);
     // the same sample again (it holds for the day), and Review all samples the same way
     expect(count(studyQueue(d, `g:${alg}`, NOW))).toEqual(q);
     expect(count(studyQueue(d, '', NOW))).toEqual({ ...q, t: 10 });

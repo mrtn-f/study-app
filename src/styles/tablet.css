@@ -45,7 +45,7 @@
   & .fx-star { width: 44px; height: 44px; }
   & .fx-tile > .fx-star { top: 0; right: 0; }
   & .fx-th .fx-col { min-height: 40px; }
-  & .pl-chip, & .pl-smart { min-height: 44px; min-width: 44px; font-size: 14px; }
+  & .pl-chip { min-height: 44px; min-width: 44px; font-size: 14px; }
   & .qz-n { width: 40px; height: 40px; }
   & .ph-temp-open { min-height: 44px; align-items: center; }
   & .set-cat { min-height: 46px; font-size: 15px; }
@@ -75,10 +75,10 @@
   & .nb-toolbar[data-fit='5'] .ink-tool { min-width: 38px; }
 
   /* ---------------------------------------------------------------- a press is felt at once */
-  & :is(.btn, .tb-btn, .icon-btn, .ph-round, .tb-seg, .fx-add, .wm-act, .wm-tab, .tt-tab, .tt-round, .tt-toggle, .tt-row, .nav-actions button, .pl-chip, .pl-smart, .set-cat, .swatch) {
+  & :is(.btn, .tb-btn, .icon-btn, .ph-round, .tb-seg, .fx-add, .wm-act, .wm-tab, .tt-tab, .tt-round, .tt-toggle, .tt-row, .nav-actions button, .pl-chip, .set-cat, .swatch) {
     transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, opacity 0.2s, scale 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
   }
-  & :is(.btn, .tb-btn, .icon-btn, .ph-round, .tb-seg, .fx-add, .wm-act, .tt-tab, .tt-round, .tt-toggle, .nav-actions button, .pl-chip, .pl-smart, .swatch):active:not(:disabled) { scale: 0.93; transition-duration: 0.08s; }
+  & :is(.btn, .tb-btn, .icon-btn, .ph-round, .tb-seg, .fx-add, .wm-act, .tt-tab, .tt-round, .tt-toggle, .nav-actions button, .pl-chip, .swatch):active:not(:disabled) { scale: 0.93; transition-duration: 0.08s; }
   & :is(.tr, .wm-tab, .tt-row, .set-cat, .fx-row:not(.fx-th), .fx-tile, .lib-card, .card-tile):active { scale: 0.985; transition: scale 0.08s; }
   & :is(.tr, .fx-row, .fx-tile, .lib-card, .card-tile) { transition: background-color 0.2s, color 0.2s, scale 0.3s cubic-bezier(0.2, 1.2, 0.4, 1); }
 

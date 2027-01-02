@@ -143,15 +143,15 @@ describe('what is due', () => {
 describe('the line of the term', () => {
   it('runs from the first lecture to the exam, with today on it', () => {
     const d = base({ sessions: [se('a', '2026-11-03'), se('b', '2027-01-26')] }, { exams: [{ id: 'x', title: 'Exam', date: '2027-02-12', folderIds: [], projectId: 'p', createdAt: 0, updatedAt: 0 }] });
-    const t = termLine(d, d.projects!, NOW)!;
-    expect([t.from, t.to]).toEqual(['2026-10-31', '2027-02-15']);
-    expect(t.months.map((m) => m.label)).toEqual(['Nov', 'Dec', 'Jan', 'Feb']);
+    const t = termLine(d.projects!, NOW)!;
+    expect([t.from, t.to]).toEqual(['2026-10-31', '2027-01-29']);
+    expect(t.months.map((m) => m.label)).toEqual(['Nov', 'Dec', 'Jan']);
     expect(t.at(t.from)).toBe(0);
     expect(t.at(t.to)).toBe(100);
     expect(t.today).toBeCloseTo(t.at('2026-12-29'));
   });
   it('needs days', () => {
-    expect(termLine(base({ sessions: [se('a')] }), [proj({ sessions: [se('a')] })], NOW)).toBeNull();
+    expect(termLine([proj({ sessions: [se('a')] })], NOW)).toBeNull();
   });
 });
 

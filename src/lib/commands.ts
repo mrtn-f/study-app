@@ -7,7 +7,7 @@
  */
 import type { Dataset, Design, ProjectWhole } from '../types';
 import { openCalendarSetup } from '../components/CalendarSetup';
-import { HOMES, HOME_STYLE, homeStyle, TERM_DAYS, TERM_VIEW, withHome } from './home';
+import { HOMES, HOME_STYLE, homeStyle, TERM_DATES, TERM_DAYS, TERM_VIEW, withHome } from './home';
 import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profilesOf, showFixed } from './homeGrid';
 import { homeBus } from './homeBus';
 import { openArrange, openCatchUp, openProjectFiles, openProjectWizard, sendWhole } from './projectBus';
@@ -15,7 +15,7 @@ import { finishProject, reopenProject } from './projectWeek';
 import { openProjectExport } from '../components/ProjectExport';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
 import { BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from './bold';
-import { CARDS_AUTO, CARDS_SIDE, CARDS_VIEW, CARDS_WHEEL, cardsAuto, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
+import { CARDS_FOLDED, CARDS_VIEW, CARDS_WHEEL, cardsView, cardsWheel, NOTES_LATEST_ROWS, NOTES_PIN_ROWS, NOTES_QUICK_OPEN, NOTES_SHOW, NOTES_TEMP, QUIZ_VIEW, quizView, RECENT_ROWS, RECENT_VIEW, recentView } from './homePrefs';
 import { SIDE_HIDDEN } from './oneSidebar';
 import type { useNav } from '../nav';
 import { allGroups, type useWorkspace, type Group, type Node as WsNode } from '../workspace';
@@ -995,6 +995,7 @@ export const ACTIONS: Action[] = [
   { id: 'project-done-rules', title: 'When something in a project is done', hint: 'Slides, review, cards, quiz, exercise, and tasks with their days', icon: 'check', keywords: 'complete requirement rule due task finished project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'done') },
   { id: 'project-finish', title: 'Finish a project, or open it again', hint: 'It leaves the plan, a few of its cards still come up', icon: 'check', keywords: 'complete archive put away end reopen project', when: (c) => !!c.data.projects?.length, run: (c) => { const id = currentProject(c); const on = !c.data.projects!.find((x) => x.id === id)?.finished; c.update((d) => (on ? finishProject(d, id) : reopenProject(d, id))); } },
   { id: 'project-week', title: 'Plan for today and the week', hint: 'What your projects have scheduled, day by day', icon: 'calendar', keywords: 'schedule week today list projects plan', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROFILE, ''), c.setUi(HOME_STYLE, 'projects'), c.setUi(TERM_DAYS, 'week'), c.nav.go('start')) },
+  { id: 'home-term-dates', title: 'Your term: exams as days left / dates', hint: 'Turns over all exams on the lines of your projects', icon: 'calendar', keywords: 'home term exam countdown days left date flip', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(TERM_DATES, c.data.settings.ui[TERM_DATES] ? '' : '*'), c.nav.go('start')) },
   { id: 'home-term-view', title: 'Your term: Time / Sessions', hint: 'Lectures by their days, or lined up by their numbers', icon: 'columns', keywords: 'home term time sessions dots projects toggle', when: (c) => !!c.data.projects?.length, run: (c) => c.setUi(TERM_VIEW, c.data.settings.ui[TERM_VIEW] === 'sessions' ? 'time' : 'sessions') },
   { id: 'new-exam', title: 'Plan an exam', hint: 'Its day, what it covers, and a portion for every day until then', icon: 'calendar', keywords: 'exam plan klausur prüfung test midterm final prepare schedule study days', run: () => openExamDialog() },
   {
@@ -1102,12 +1103,12 @@ export const ACTIONS: Action[] = [
   },
   {
     id: 'cards-side',
-    title: 'Cards: active or inactive sets',
-    hint: 'Switch between the sets you study and the ones put aside',
+    title: 'Cards: show or fold the inactive sets',
+    hint: 'The section below the sets you study',
     icon: 'eye',
     keywords: 'flashcards sets archive old hidden show',
     run: (c) => {
-      c.setUi(CARDS_SIDE, c.data.settings.ui[CARDS_SIDE] === 'off' ? '' : 'off');
+      c.setUi(CARDS_FOLDED, c.data.settings.ui[CARDS_FOLDED] === '1' ? '' : '1');
       c.nav.go('flashcards');
     },
   },
@@ -1119,17 +1120,6 @@ export const ACTIONS: Action[] = [
     keywords: 'flashcards supersets folders tree navigation explorer',
     run: (c) => {
       c.setUi(CARDS_WHEEL, cardsWheel(c.data.settings.ui) ? '0' : '1');
-      c.nav.go('flashcards');
-    },
-  },
-  {
-    id: 'cards-auto-folders',
-    title: 'Cards: smart filter on or off',
-    hint: 'On: folders in the wheel are grouped. Off: every folder from the top level down',
-    icon: 'layers',
-    keywords: 'flashcards supersets sorting wheel automatic folders smart filter grouping',
-    run: (c) => {
-      c.setUi(CARDS_AUTO, cardsAuto(c.data.settings.ui) ? '0' : '1');
       c.nav.go('flashcards');
     },
   },

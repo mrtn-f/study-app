@@ -6,10 +6,10 @@ import { useMemo, type CSSProperties } from 'react';
 import type { Dataset } from '../types';
 import { useStore, useUi } from '../store';
 import { useNav } from '../nav';
-import { TERM_VIEW } from '../lib/home';
+import { daysLeftWords, flipDate, showsDate, TERM_DATES, TERM_VIEW } from '../lib/home';
 import { todayKey } from '../lib/ids';
 import { openProjectFiles, openProjectWizard } from '../lib/projectBus';
-import { activeProjects, dayName, examOf, goalOf, projectOf, projectState, setSessionDone, setTaskDone, standing, weekdayName, type SessionState } from '../lib/projects';
+import { activeProjects, dayName, daysBetween, examOf, goalOf, projectOf, projectState, setSessionDone, setTaskDone, standing, weekdayName, type SessionState } from '../lib/projects';
 import { dueList, finishFile, termLine, termMarks, type DueEntry } from '../lib/projectPlan';
 import { useCalendarExams } from './ExamDialog';
 import { Icon } from './Icon';
@@ -37,7 +37,7 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
   useCalendarExams();
   const projects = useMemo(() => activeProjects(data), [data]);
   const states = useMemo(() => projects.map((p) => ({ p, st: projectState(data, p, now), exam: examOf(data, p, now), goal: goalOf(data, p, now) })), [data, projects, now]);
-  const line = useMemo(() => termLine(data, projects, now), [data, projects, now]);
+  const line = useMemo(() => termLine(projects, now), [projects, now]);
   if (!projects.length)
     return (
       <section className="tm-none">
@@ -53,7 +53,7 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
   // with many lectures only every other number is written
   const step = cols > 24 ? 5 : cols > 16 ? 2 : 1;
   return (
-    <section className="tm" data-part="term" aria-label="Your term">
+    <section className={`tm ${states.some((x) => x.exam ?? x.goal) ? 'exams' : ''}`} data-part="term" aria-label="Your term">
       <header>
         <h2>Your term</h2>
         <div className="seg-pick" role="radiogroup" aria-label="Lectures by">
@@ -96,19 +96,8 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
                   </button>
                 ))}
                 {!shown.length && <span className="tm-free">{st.sessions.length ? 'Nothing in it has a day. Switch to Sessions to see it.' : 'Nothing in it yet'}</span>}
-                {exam && !sessions && (
-                  <button className={`tm-exam ${line!.at(exam.date) > 90 ? 'end' : ''}`} style={{ left: `${Math.min(100, line!.at(exam.date) + (line!.at(exam.date) > 90 ? 4 : 0))}%` }} title={`${exam.title}, ${weekdayName(exam.date)}`} onClick={() => nav.openStudy('exam', exam.id)}>
-                    <span>Exam </span>
-                    {dayName(exam.date)}
-                  </button>
-                )}
-                {!exam && goal && !sessions && (
-                  <button className={`tm-exam ${line!.at(goal.date) > 90 ? 'end' : ''}`} style={{ left: `${Math.min(100, line!.at(goal.date) + (line!.at(goal.date) > 90 ? 4 : 0))}%` }} title={`${goal.title}, ${weekdayName(goal.date)}`} onClick={() => nav.openStudy('project', p.id)}>
-                    <span>{goal.title} </span>
-                    {dayName(goal.date)}
-                  </button>
-                )}
               </div>
+              {(exam ?? goal) && <EndPill id={exam?.id ?? `goal_${p.id}`} title={(exam ?? goal)!.title} date={(exam ?? goal)!.date} word={exam ? 'Exam' : 'Due'} now={now} all={states.flatMap((x) => x.exam?.id ?? (x.goal ? `goal_${x.p.id}` : []))} still={preview} />}
             </div>
           );
         })}
@@ -117,12 +106,31 @@ export function TermLines({ now, preview }: { now: number; preview?: boolean }) 
   );
 }
 
-/** `max`: only as many rows as a box has room for */
+/** the exam of a course, or the next goal of a project, all of them in one column at the right: the days left, a click turns it over to its date. Which side is up is remembered for each one */
+function EndPill({ id, title, date, word, now, all, still }: { id: string; title: string; date: string; word: string; now: number; all: string[]; still?: boolean }) {
+  const { ui, setUi } = useUi();
+  const back = showsDate(ui[TERM_DATES], id);
+  const [n, left] = daysLeftWords(daysBetween(todayKey(new Date(now)), date));
+  return (
+    <button
+      className={`tm-exam ${back ? 'back' : ''}`}
+      aria-label={`${title}: ${back ? weekdayName(date) : n + left}`}
+      title={`${title}, ${back ? n + left : weekdayName(date)}`}
+      tabIndex={still ? -1 : undefined}
+      onClick={() => setUi(TERM_DATES, flipDate(ui[TERM_DATES], id, all))}
+    >
+      <span>{n}<i>{left}</i></span>
+      <span><i>{word} </i>{dayName(date)}</span>
+    </button>
+  );
+}
+
+/** `max`: as many whole rows as a box has room for, the rest is a scroll away as on the fixed page */
 export function DueList({ now, max }: { now: number; max?: number }) {
   const { data, update } = useStore();
   const nav = useNav();
   const today = todayKey(new Date(now));
-  const due = useMemo(() => dueList(data, now).slice(0, max), [data, now, max]);
+  const due = useMemo(() => dueList(data, now), [data, now]);
   const openStep = useOpenStep({ page: 'start', id: '' });
   const openDue = (x: DueEntry) => {
     if (x.step) return openStep(x.step);
@@ -144,7 +152,7 @@ export function DueList({ now, max }: { now: number; max?: number }) {
   return (
     <section className="tm-due" data-part="due" aria-label="Due">
       <h2>Due</h2>
-      <div>
+      <div style={max ? { maxHeight: max * 58 + 1 } : undefined}>
         {due.map((x) => (
           <div key={x.key} className="tm-line">
             <b className={x.overdue ? 'late' : ''}>{x.overdue ? dayName(x.date) : x.date === today ? 'Today' : weekdayName(x.date).replace(/ [A-Z][a-z]+$/, x.date.slice(0, 7) === today.slice(0, 7) ? '' : '$&')}</b>

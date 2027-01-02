@@ -236,7 +236,7 @@ function Home({ style, own, preview }: { style: HomeStyle; own?: Profile; previe
         )}
         {profile ? <HomeGrid profile={profile} now={now} cal={cal} preview={preview} edit={edit} /> : style === 'projects' ? <Term now={now} preview={preview} /> : style === 'number' ? number() : style === 'timeline' ? timeline() : panels()}
       </div>
-      {edit.editing && !preview && <HomeTray edit={edit} style={style} />}
+      {edit.editing && !preview && <HomeTray edit={edit} style={style} now={now} cal={cal} />}
       {menu && <ContextMenu {...menu} items={newItems} onClose={() => setMenu(null)} />}
     </div>
   );
