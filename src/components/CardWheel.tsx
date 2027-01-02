@@ -17,6 +17,8 @@ export interface WheelItem {
   id: string;
   title: string;
   color: string;
+  /** not studied at the moment: drawn greyed out */
+  off?: boolean;
 }
 export interface WheelNode<G extends WheelItem = WheelItem, K extends WheelItem = WheelItem> {
   group: G;
@@ -364,7 +366,7 @@ export function CardWheel<G extends WheelItem, K extends WheelItem>({
           const n = dueOf({ group: g, deck: s.deck });
           const f = s.from && spots.find((q) => q.id === s.from!.group.id && q.ring === s.ring - 1);
           const on = !!g && way.some((q) => q.group.id === g.id);
-          const cls = ['cw-node', g ? '' : 'set', on ? 'on' : '', fanned && !on && s.from?.group.id !== last ? 'dim' : '', g && shown.includes(g.id) ? 'here' : '', dropOn === s.id ? 'drop' : ''];
+          const cls = ['cw-node', g ? '' : 'set', on ? 'on' : '', fanned && !on && s.from?.group.id !== last ? 'dim' : '', g && shown.includes(g.id) ? 'here' : '', dropOn === s.id ? 'drop' : '', (g ?? s.deck!).off ? 'off' : ''];
           return (
             <button
               key={`${s.ring}:${s.id}`}

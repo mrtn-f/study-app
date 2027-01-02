@@ -109,8 +109,7 @@ silver, or the light's own colours with accents on; still with reduced motion).
 **Design C · Ribbed Glass** (`settings.design = 'ribbed'`, Dec 2026, from the "Ribbed Glass" draft; layout in `src/styles/ribbed.css`):
 one sidebar for everything (`components/SideShell.tsx`): Home, Library, Notes, Cards, Quizzes with due counts, below them a tree for the
 open page: files (Library, Home, Settings, Bin) and notes = `Navigator` with `embedded` (same drag, rename, menus; its find field is ⌘K
-here), card sets (click = study, right-click = edit, options, active / inactive; a superset opens on the Cards page; Active and Inactive both
-keep the superset folders, each showing only its own sets), or the quizzes. The headings Active / Inactive and Ready / Later fold their section
+here), card sets (click = study, right-click = edit, options, active / inactive; a superset opens on the Cards page; every superset stands there once, inactive ones greyed out), or the quizzes. The headings Sets and Ready / Later fold their section
 (`ui['cnav.shut.*']`, `ui['qnav.shut.*']`). Clicking the open page's row leads back to its overview. `ui['side.hidden']` hides it (sidebar button, ⌘K "Hide or
 show the sidebar"). Pages ask `useOneSidebar()` (`lib/oneSidebar.ts`) and then leave their own navigator out; the running session is
 shared there too (`useRunning`, `askSession`). **Review**: one header line, card, ratings below, and a
@@ -822,18 +821,18 @@ words added and removed since. **Restore this version** keeps the present text a
 - **Cards page** (`pages/Flashcards.tsx`, `styles/piles.css`): one markup, a look per design. **Due now** on top: the active sets with cards due,
   three in a row, most first, a click reviews one (A paper cards: name on top, next question below; B the number printed large with only the name beside it (`bold.css`); C dark cards with the question, the first with the ring of light
   (`ribbed.css`)); more than three: the knob (`useShelf('cards.due')`). Below one bar, then every active set in one grid, folder after folder (`pileRuns`, `tests/piles.test.ts`), as
-  piles or a list (`ui['cards.view']`, `cardsView` in lib/homePrefs.ts; B starts with the list; ⌘K "Cards: piles or list"). **Active / Inactive** in the bar switches the side
-  (`ui['cards.side']` = 'off'; an open superset with sets on one side only shows that one). Due now always holds every due set, so nothing moves when a superset is opened.
-  Click = the set's cards laid out; play on a pile / "n due" in a row = review. A set dropped on another joins its folder; dropped on Active / Inactive it switches.
+  piles or a list (`ui['cards.view']`, `cardsView` in lib/homePrefs.ts; B starts with the list; ⌘K "Cards: piles or list"). Two sections: **Active** and below it **Inactive** (folds,
+  `ui['cards.inactiveFolded']`, ⌘K). A line divides them: a set or superset dropped anywhere below it (the whole page, no target box) becomes inactive, one dragged above it active; either way it stays in its superset. Due now always holds every due set, so nothing moves when a superset is opened.
+  Click = the set's cards laid out; play on a pile / "n due" in a row = review. A set dropped on another of the same section joins its folder.
 - **Folder wheel** (`components/CardWheel.tsx`, `styles/wheel.css`): the supersets on a ring at the page's left edge, sticky beside the sets. Pointing at one fans out what is inside
   on the next ring, over the sets, down to the sets themselves; a click shows a superset's sets beside the wheel, a click on a set opens its superset, scrolls to the set and lights it up (`find` in Flashcards.tsx; the next click opens it), the hub is all sets. The rest of the page darkens meanwhile. Rings are wider than names; deep ones slide the wheel left, and it is never taller than what is left of the window. Moving outwards
   doesn't catch neighbours (`aim`: slower switch while the pointer goes right), a full ring turns with the scroll wheel, arrows / ↵ / Esc work, fingers tap once to fan and again to
   show. Dragged sets and supersets open the rings and drop on any folder. Right-click = the usual menus; in Select a click picks. The button beside the name hides it (`ui['cards.wheel']`,
   ⌘K); in a narrow window, on Stats and on phones the button opens it above. While searching it steps aside.
-- **Smart filter** (automatic folders: `folderTree` in lib/supersets.ts, tested; `ui['cards.autoFolders']`, on; pill beside the wheel's button while the wheel is there, or ⌘K). Off: every superset with sets on the shown side, from the top level down, also those that only hold another one. On: the wheel starts at the highest superset whose sets are all
-  on the shown side; mixed ones are skipped and what is in them moves up, except a mixed one without supersets inside, which keeps its sets of this side.
+- The wheel holds every superset and set (`folderTree` in lib/supersets.ts, tested); inactive ones are greyed out (a superset
+  when all its sets are). Design C's sidebar tree does the same.
 - **Getting around:** the bar names the open superset (full path in its tooltip), the arrow before it goes one up. `ui['cards.group']` narrows page, Review and Stats. "Find a set or a card" (`/`)
-  matches set and superset names and, from two letters on, the text of the cards (`cardHits`; the pile then shows the card found), on both sides; ↵ opens the first. ⋯ beside the open
+  matches set and superset names and, from two letters on, the text of the cards (`cardHits`; the pile then shows the card found), in both sections; ↵ opens the first. ⋯ beside the open
   superset: name and colour, options, remove. White + = a set or a superset; "+ New" also imports and asks Claude.
 - Select (icon): a click picks sets, or folders on the wheel; Review then studies the selection. The wheel holds review options, export, card format.
 - **Stats** (button, ⌘K "Flashcard stats"; `CardStats.tsx`, `lib/cardStats.ts`, tested): for all sets or the open superset;
