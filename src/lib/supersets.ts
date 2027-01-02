@@ -201,10 +201,12 @@ export function pileRuns(d: Dataset, openId: string, inactive: boolean, q = '', 
 export type FolderNode = { group: DeckGroup & { off: boolean }; folders: FolderNode[]; decks: (Deck & { off: boolean })[] };
 
 /**
- * Every superset as the wheel shows it, with all its sets, the active ones first. `off` marks what is inactive (a superset:
- * all of its sets), which is drawn greyed out. `loose` are the sets in no superset.
+ * The supersets as the wheel shows them, with their sets, the active ones first. `off` marks what is inactive (a superset:
+ * all of its sets), which is drawn greyed out. With `smart` (the Smart filter) a superset that mixes active and inactive
+ * sets and has supersets inside is skipped and what is in it moves up, so the wheel starts at the highest superset that is
+ * wholly one or the other. Without it every superset is there. `loose` are the sets that lie in none shown.
  */
-export function folderTree(d: Dataset): { folders: FolderNode[]; loose: Deck[] } {
+export function folderTree(d: Dataset, smart = false): { folders: FolderNode[]; loose: Deck[] } {
   const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, undefined, { numeric: true });
   const known = new Set(d.deckGroups.map((g) => g.id));
   const seen = new Set<string>();
@@ -218,6 +220,17 @@ export function folderTree(d: Dataset): { folders: FolderNode[]; loose: Deck[] }
     const folders = d.deckGroups.filter((x) => x.parentId === g.id && !seen.has(x.id)).sort(byTitle).map(node);
     return { group: { ...g, off: groupAllInactive(d, g.id) }, folders, decks: setsOf(g.id) };
   };
-  const folders = d.deckGroups.filter((g) => !g.parentId || !known.has(g.parentId)).sort(byTitle).map(node);
-  return { folders, loose: d.decks.filter((k) => !k.groupId || !known.has(k.groupId)).sort(byTitle) };
+  const folders: FolderNode[] = [];
+  const loose = d.decks.filter((k) => !k.groupId || !known.has(k.groupId));
+  const walk = (g: DeckGroup) => {
+    const below = d.deckGroups.filter((x) => x.parentId === g.id && !seen.has(x.id));
+    const all = decksInGroup(d, g.id);
+    const mixed = all.some((k) => k.inactive) && all.some((k) => !k.inactive);
+    if (!smart || !below.length || !mixed) return void folders.push(node(g));
+    seen.add(g.id);
+    loose.push(...d.decks.filter((k) => k.groupId === g.id));
+    below.forEach(walk);
+  };
+  d.deckGroups.filter((g) => !g.parentId || !known.has(g.parentId)).forEach(walk);
+  return { folders: folders.sort((a, b) => byTitle(a.group, b.group)), loose: loose.sort(byTitle) };
 }
