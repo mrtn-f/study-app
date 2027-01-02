@@ -294,7 +294,7 @@ a connected device; otherwise the block says so and offers "Open in YouTube"). N
 **Embedded documents** (`lib/embed.ts` pure, `components/EmbedLayer.tsx`): a PDF, note, page, notebook or picture shown inside the text of a note or
 page: `![[id:ITEM#section|Title|size]]` alone on its line. `section` = a heading (only that part shows) or `p12` (the PDF starts there);
 `size` = height in px or `card` (small card, a click opens it); without one it is 420 px, a short note as low as its text; PDFs, notebooks and pictures as high as their first page (at most `EMBED_PAGE`). `![[Title#Heading]]` by hand works too. Add: Insert → Document, `/document`, ⌘K;
-`EmbedPop` searches the documents (last opened first) or imports a file from the device into the Library. Like video players they stand in a
+`EmbedPop` has a search bar on top (suggestions while typing), below it the app's own files folder by folder (`Browse`: Notes or Library, starting where the document lies), and imports a file from the device into the Library. Like video players they stand in a
 layer over the blocks (`.emb-layer`), never in the editor's DOM; `data-emb-on` on the text gives the blocks their height. PDFs draw only the
 pages near the visible part (with marks and handwriting), notes are live. PDFs, notebooks and pictures lie in the text like a picture (`.emb.bare`): no frame or title bar, the name and page as caption, one whole page at a time, scrolling turns it. Buttons on hover (notes: in the header): Card, Open (a PDF opens on the page in view), × (asks;
 the document stays); the grip at the bottom changes the height. What an embedded note embeds itself shows as title cards, so nothing recurses. Without the
@@ -350,7 +350,7 @@ title instead of the id (`linksByTitle`), text exports the title.
   - **MyStudy file** (`.mystudy`, `lib/studyFile.ts`: zip of `mystudy.json` + `files/`): the PDF with everything on it, the other PDFs and the documents cards
     link to. Import (Library → Import, drop, ⌘K) gives every document and file a new id and rewrites all references (`readStudyFile`), so it is a 1:1 copy.
 - **Links run around the cards** (`lib/linkRoute.ts`, tested): a link whose direct line would cross a card, a folded group or an open group that holds neither
-  end leaves its card on the best side and takes the shortest way past them in one flowing curve (`route`, `flow`); straight as before when there is no way.
+  end leaves its card on the best side and takes the shortest way past them in the calmest curve that touches nothing (`route`, then `flow`: one single curve when there is room, else one bend, else past all corners; `unrest` weighs turns, sharp bends and changes of side); straight as before when there is no way.
   Worked out in the canvas's own measure and kept (`ways`) until a card moves, so scrolling and zooming cost nothing; it keeps its way until another is clearly
   shorter and then glides over (`shapes`, `GLIDE`). Lines between two cards stay inside the workspace (clip path).
 - **Links** (`LinkLayer.tsx`): drag from anything to anything with the link tool or a card's knob, or tap one end then the other; a double click on a card or a
@@ -544,8 +544,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   **Export… is one entry** everywhere (`openExport.ts`): the window of the document's kind holds every format and its settings. Page = `notes/ExportDialog.tsx` (Markdown
   with pictures in the file / in a folder / none, PDF with paper, direction and text size, plain text, comments, "Copy as Markdown"), PDF = `PdfExport.tsx` (also Annotated PDF and Original),
   notebook = `NotebookExport.tsx` (also Print…), picture / file = `BundleExport.tsx` (Original file); all have MyStudy = the bundle with cards and quizzes (`useBundle`).
-- **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker), folders with all
-  subfolders (kept as folders) or only their direct files, destination picker; card files go to Flashcards → New cards → Import.
+- **Import** (`ImportDialog.tsx`, `openImport({folderId, dropped})`): drop zone (click = file picker; in the Mac app one window for files and folders, `pickBoth` → `electron/pick.ts`; elsewhere ⌘K "Import a folder" chooses a folder), "Sort into" with a searchable folder list above the boxed documents (each can be left out), folders with all
+  subfolders (kept as folders) or only their direct files; card files go to Flashcards → New cards → Import.
 - `src/workspace.tsx`: split tree of tab groups + floating windows (persisted in localStorage `mystudy/workspace`). Tabs
   are notes, PDFs, review / quiz sessions or decks. Drag a tab within a tab bar (its own or
   another window's) to reorder it (`lib/tabOrder.ts`; ⌘K "Move tab left / right"). Drag a tab (or a library item) below
@@ -604,8 +604,8 @@ NoteView, the Notes page's NoteEditor, PdfView, NotebookView; connector `study_o
   unless typed), deleting everything **uncreates** it (`uncreate`, no Bin), clicking away while empty folds it back.
   Then Pinned, Temporary, Latest, and **collections** (= the Notes section's folders, with a colour) as fanned stacks
   (`Collections.tsx`): the cover's headline is the collection's name (then the newest note's title, lighter, its text and the
-  number of notes), two notes fanned behind; hover lifts them into a row above + an "All n" card that
-  opens a list window; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
+  number of notes), two notes fanned behind; pointing at it fans the notes out on a half circle + an "All n" card that
+  opens a list window (`CollectionFan.tsx`, placed by `lib/collectionFan.ts`: it turns, and in a corner narrows, to where there is room; drawn in the top layer, so no box cuts it off; one at a time; Esc, scrolling or moving away closes it; a finger's tap opens the collection at once). Settings → Notes "Collections when you point at them" (also ⌘K, and the wheel): half circle (default) or the older row (`notes.collOpen`), with sliders for spread, note size and notes shown (`notes.fanSpread` / `fanSize` / `fanCount`) and a live preview; click = collection view (`sessionStorage mystudy/collection`). Drag note cards onto a stack.
 - A note is always editing (`NoteEditor.tsx`, no Split): format bar (H1–H3, B I U S, lists, to-do,
   highlight) + **Insert** top right (menu: picture, video and document as large buttons (`INS_TOP`), then rows from most to least used: link, to-do, table, gallery, drawing,
   divider, quote, free picture, code, math, inline math, diagram, quick line). It drives `RichEditor` through `apiRef` (`RichApi`). Pictures: pasted / dropped / inserted

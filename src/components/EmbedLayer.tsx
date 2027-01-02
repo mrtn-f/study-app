@@ -13,7 +13,8 @@ import { loadPdf } from '../lib/notebook';
 import { pickFiles } from '../lib/pickFiles';
 import { useOpenDoc } from './DocLinks';
 import { useStore } from '../store';
-import type { Item, PageRect } from '../types';
+import type { Dataset, Item, PageRect } from '../types';
+import { inLibrary, inPages } from '../lib/spaces';
 import { Md } from './CardView';
 import { InkPaths } from './InkSurface';
 import { Icon, itemIcon } from './Icon';
@@ -427,7 +428,7 @@ export function EmbedPop({ at, places, self, onPick, onClose }: { at: CSSPropert
     const last = new Map(data.items.map((i) => [i.id, i.lastOpenedAt ?? i.updatedAt]));
     return places.filter((p) => p.id !== self).sort((a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0));
   }, [places, self, data.items]);
-  const hits = useMemo(() => linkHits(q, others, undefined, 7), [q, others]);
+  const hits = useMemo(() => (q.trim() ? linkHits(q, others, undefined, 5) : []), [q, others]);
   const pick = (h = hits[sel]) => {
     if (!h?.id) return;
     const title = data.items.find((i) => i.id === h.id)?.title ?? h.label;
@@ -488,12 +489,73 @@ export function EmbedPop({ at, places, self, onPick, onClose }: { at: CSSPropert
           ))}
         </div>
       ) : (
-        <p className="rt-hint">{q.trim() ? 'No document with that name.' : 'There is no other document yet.'}</p>
+        !!q.trim() && <p className="rt-hint">No document with that name.</p>
       )}
+      <Browse
+        data={data}
+        from={data.items.find((i) => i.id === self)}
+        can={new Set(others.map((p) => p.id))}
+        onPick={(i) => onPick({ target: `id:${i.id}`, title: i.title, size: i.kind === 'file' ? 'card' : undefined })}
+      />
       <button type="button" className="emb-up" disabled={busy} onClick={() => void upload()}>
         <Icon name="upload" size={14} />
         {busy ? 'Adding it to your Library…' : 'From this device…'}
       </button>
     </form>
+  );
+}
+
+/** the files of the app, folder by folder: those of the Library or the notes in their collections. Opens where the document itself lies */
+function Browse({ data, from, can, onPick }: { data: Dataset; from?: Item; can: Set<string>; onPick: (i: Item) => void }) {
+  const [space, setSpace] = useState<'notes' | 'library'>(from?.space === 'pages' ? 'notes' : 'library');
+  const [at, setAt] = useState<string | null>(from?.folderId ?? null);
+  const mine = space === 'notes' ? inPages : inLibrary;
+  const list = useRef<HTMLDivElement>(null);
+  const go = (id: string | null) => {
+    setAt(id);
+    if (list.current) list.current.scrollTop = 0;
+  };
+  const here = data.folders.find((f) => f.id === at);
+  const folders = data.folders.filter((f) => mine(f) && f.parentId === (here?.id ?? null)).sort((a, b) => a.name.localeCompare(b.name));
+  const docs = data.items.filter((i) => can.has(i.id) && mine(i) && (i.folderId ?? null) === (here?.id ?? null)).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+  const inside = (id: string) => data.folders.filter((f) => f.parentId === id).length + data.items.filter((i) => i.folderId === id && can.has(i.id)).length;
+  const keep = (e: React.MouseEvent) => e.preventDefault();
+  return (
+    <div className="emb-br">
+      <div className="emb-br-top">
+        {here ? (
+          <button type="button" className="emb-br-back" onMouseDown={keep} onClick={() => go(here.parentId)} aria-label={`Back from ${here.name}`}>
+            <Icon name="chevronLeft" size={14} />
+            <b>{here.name}</b>
+          </button>
+        ) : (
+          <b>Or choose one</b>
+        )}
+        <div className="seg-pick" role="radiogroup" aria-label="Where to look">
+          {(['notes', 'library'] as const).map((s) => (
+            <button type="button" key={s} role="radio" aria-checked={space === s} className={space === s ? 'on' : ''} onMouseDown={keep} onClick={() => (setSpace(s), go(null))}>
+              {s === 'notes' ? 'Notes' : 'Library'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="emb-br-list" ref={list}>
+        {folders.map((f) => (
+          <button type="button" key={f.id} onMouseDown={keep} onClick={() => go(f.id)}>
+            <i className="imp-fd" style={{ '--fc': f.color } as CSSProperties} />
+            <span>{f.name}</span>
+            <small>{inside(f.id) || ''}</small>
+            <Icon name="chevronRight" size={13} />
+          </button>
+        ))}
+        {docs.map((i) => (
+          <button type="button" key={i.id} onMouseDown={keep} onClick={() => onPick(i)}>
+            <Icon name={itemIcon(i.kind)} size={16} />
+            <span>{i.title || 'Untitled'}</span>
+          </button>
+        ))}
+        {!folders.length && !docs.length && <p className="rt-hint">Nothing here.</p>}
+      </div>
+    </div>
   );
 }

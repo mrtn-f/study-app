@@ -147,17 +147,69 @@ const inside = (p: Pt, b: RBox, m = LEAST) => p[0] > b.l - m && p[0] < b.r + m &
 /** a piece of a smooth line: two handles and where it ends */
 export type Seg = [Pt, Pt, Pt];
 /**
- * The way drawn as one flowing curve: out of each box at a right angle, past the corners in wide bends. Pulled tighter until it
- * touches nothing; `self` = the boxes of its two ends.
+ * The way drawn as one flowing curve. The calmest line that touches nothing wins: first a single curve from box to box, then one
+ * that bends at a corner, then the whole way past its corners, pulled tighter until it is free. `self` = the boxes of its two ends.
  */
 export function flow(w: Route, boxes: RBox[], self: RBox[]): Seg[] {
   const a: Pt = [w.a.x, w.a.y], b: Pt = [w.b.x, w.b.y];
   const corners = w.pts.slice(1, -1);
-  for (const tight of [1, 0.7, 0.45, 0.25]) {
-    const segs = bends([a, ...corners, b], w, tight);
-    if (isFree(a, segs, boxes, self)) return segs;
+  const line = [a, ...w.pts, b];
+  const long = line.reduce((n, p, i) => n + (i ? dist(line[i - 1], p) : 0), 0);
+  // only what lies around the way can be touched
+  const room = long * 0.35 + 40;
+  const l = Math.min(...line.map((p) => p[0])) - room, r = Math.max(...line.map((p) => p[0])) + room;
+  const t = Math.min(...line.map((p) => p[1])) - room, o = Math.max(...line.map((p) => p[1])) + room;
+  const near = boxes.filter((q) => q.l < r && q.r > l && q.t < o && q.b > t);
+  const tries: { segs: Seg[]; cost: number }[] = single(a, b, w);
+  for (const c of corners) for (const tight of [1, 0.7, 0.45]) tries.push({ segs: bends([a, c, b], w, tight), cost: 30 });
+  if (corners.length > 1) for (const tight of [1, 0.7, 0.45]) tries.push({ segs: bends([a, ...corners, b], w, tight), cost: 30 * corners.length });
+  for (const x of tries) x.cost += unrest(along(a, x.segs, 14), long);
+  tries.sort((x, y) => x.cost - y.cost);
+  for (const { segs } of tries) if (isFree(a, segs, near, self)) return segs;
+  const last = bends([a, ...corners, b], w, 0.25);
+  return isFree(a, last, near, self) ? last : bends([a, ...w.pts, b], w, 0.35);
+}
+/** one curve with two handles of every sensible length; where a right angle would need a hook, it leaves the box at a slant */
+function single(a: Pt, b: Pt, w: Route): { segs: Seg[]; cost: number }[] {
+  const d = dist(a, b);
+  const slants = (q: Port, to: Pt) => {
+    const side = Math.sign(q.nx * (to[1] - q.y) - q.ny * (to[0] - q.x)) || 1;
+    return [0, 30, 55, 75].map((deg) => {
+      const v = (deg * Math.PI * side) / 180;
+      return { x: q.nx * Math.cos(v) - q.ny * Math.sin(v), y: q.nx * Math.sin(v) + q.ny * Math.cos(v), deg };
+    });
+  };
+  const sb = slants(w.b, a);
+  return slants(w.a, b).flatMap((u) =>
+    sb.flatMap((v) =>
+      [0.12, 0.24, 0.4, 0.6].flatMap((m) =>
+        [0.12, 0.24, 0.4, 0.6].map((n) => ({
+          segs: [[[a[0] + u.x * d * m, a[1] + u.y * d * m], [b[0] + v.x * d * n, b[1] + v.y * d * n], b] as Seg],
+          cost: (u.deg + v.deg) * 1.3,
+        })),
+      ),
+    ),
+  );
+}
+/** how restless a line looks: all its turns in degrees, its sharpest bend, each time it changes sides, and a detour */
+export function unrest(pts: Pt[], long: number): number {
+  let turn = 0, sharp = 0, sides = 0, side = 0, len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const u: Pt = [pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]];
+    const lu = Math.hypot(...u);
+    len += lu;
+    const q = pts[i + 1];
+    if (!q) break;
+    const v: Pt = [q[0] - pts[i][0], q[1] - pts[i][1]];
+    const t = (Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * 180) / Math.PI;
+    turn += Math.abs(t);
+    sharp = Math.max(sharp, Math.abs(t) / Math.max(6, (lu + Math.hypot(...v)) / 2));
+    if (Math.abs(t) > 1.5) {
+      if (side && Math.sign(t) !== side) sides++;
+      side = Math.sign(t);
+    }
   }
-  return bends([a, ...w.pts, b], w, 0.35);
+  return turn + sharp * 22 + sides * 20 + Math.max(0, len / (long || 1) - 1) * 160;
 }
 function bends(p: Pt[], w: Route, tight: number): Seg[] {
   const reach = (d: number) => Math.max(18, Math.min(140, d * 0.42)) * tight;

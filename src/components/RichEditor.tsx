@@ -55,6 +55,13 @@ type Pos = { x: number; y: number; below?: number };
 /** Popovers open below the caret (y = caret bottom + 8), or above it when the caret is in the lower part of the window. */
 const popAt = (x: number, y: number) =>
   y > viewH() * 0.58 ? { left: x, bottom: window.innerHeight - y + 38 } : { left: x, top: y };
+/** the window that embeds a document is a tall one: it goes where there is more room, and never beyond the screen */
+const embedAt = (x: number, y: number) => {
+  const left = Math.max(12, Math.min(x, window.innerWidth - 372));
+  const below = viewH() - y - 12;
+  const above = y - 50;
+  return below >= 440 || below >= above ? { left, top: y, maxHeight: Math.min(480, below) } : { left, bottom: window.innerHeight - y + 38, maxHeight: Math.min(480, above) };
+};
 interface SlashItem {
   id: string;
   label: string;
@@ -3533,7 +3540,7 @@ export function RichEditor({
 
       {embedPop && (
         <EmbedPop
-          at={popAt(Math.max(12, Math.min(embedPop.x, window.innerWidth - 342)), embedPop.y)}
+          at={embedAt(embedPop.x, embedPop.y)}
           places={pages}
           self={selfId}
           onPick={(e) => {

@@ -68,7 +68,26 @@
 .emb.card.gone { padding-left: 10px; gap: 12px; }
 .emb.card.gone .emb-tx { flex: 1; }
 
-.emb-pop { width: 330px; }
+.emb-pop { width: 360px; overflow: hidden; }
+.emb-pop > * { flex: none; }
+.emb-pop .rt-link-hits { max-height: 150px; }
+/* the app's own files below the search */
+.emb-br { flex: 1 1 250px; min-height: 130px; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.emb-br-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; font-size: 13px; }
+.emb-br-top b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emb-br-top .seg-pick { flex: none; }
+.emb-br-back { min-width: 0; display: flex; align-items: center; gap: 5px; height: 30px; margin-left: -6px; padding: 0 9px 0 6px; border-radius: 8px; color: var(--text); }
+.emb-br-list { flex: 1; min-height: 0; margin: 0 -6px; overflow-y: auto; }
+.emb-br-list button { width: 100%; min-height: 36px; display: flex; align-items: center; gap: 11px; padding: 4px 8px; border-radius: 8px; color: var(--text); font-size: 13.5px; text-align: left; }
+.emb-br-list button:hover, .emb-br-back:hover { background: var(--btn-bg); }
+.emb-br-list button > svg { flex: none; color: var(--muted); }
+.emb-br-list button > svg:first-child { width: 20px; }
+.emb-br-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emb-br-list small { color: var(--muted); font-size: 12px; }
+.emb-br-list .imp-fd { width: 20px; height: 14px; margin-top: 3px; }
+.emb-br-list .imp-fd::before { top: -3px; width: 10px; height: 6px; }
+.emb-br-list .rt-hint { padding: 6px 8px; }
+:root[data-native] .emb-br-list button { min-height: 44px; }
 .emb-up { display: flex; align-items: center; gap: 10px; height: 36px; margin: 0 -6px -4px; padding: 0 8px; border-radius: 8px; color: var(--text); font-size: 13.5px; font-weight: 600; text-align: left; }
 .emb-up:hover { background: var(--btn-bg); }
 

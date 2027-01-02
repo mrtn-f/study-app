@@ -72,7 +72,7 @@ import { binList, binMove, binRestore, commentsChange, libFolder, libraryOrganiz
 const leftOffNote = (i: Item) => (i.leftOff ? ` · left off ${describeLeftOff(i.leftOff)}, ${ago(i.leftOff.at)}` : '');
 
 const INSTRUCTIONS = `MyStudy is the user's study app: a Library (notes, PDFs, images in nested folders), the Notes section (quick notes in
-collections, a separate space; write them with notes_write_note; a note the user is still writing in the ⌘N side window
+collections (in the app the user points at a collection and its notes fan out on a half circle, or a row: Settings → Notes), a separate space; write them with notes_write_note; a note the user is still writing in the ⌘N side window
 is a draft, saved only once it has text, and left out of study_overview until kept), flashcard sets with spaced repetition, grouped into nested supersets (e.g. "Uni / Semester 3 /
 Algorithms", "Languages / Spanish"), and Quizzes that are made from documents and filed under the Library folder of
 those documents.

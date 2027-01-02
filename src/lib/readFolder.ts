@@ -64,6 +64,23 @@ export const pickFolder = (): Promise<Staged[]> =>
     input.click();
   });
 
+interface Shell {
+  pick?: () => Promise<{ path: string[]; name: string; full: string; changed: number }[]>;
+  read?: (full: string) => Promise<Uint8Array>;
+}
+const TYPES: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', heic: 'image/heic', avif: 'image/avif', md: 'text/markdown', markdown: 'text/markdown', txt: 'text/plain', csv: 'text/csv', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' };
+/** in the Mac app one window takes files and folders (electron/pick.ts); undefined = there is none */
+export const pickBoth = (): (() => Promise<Staged[]>) | undefined => {
+  const s = (window as { mystudyShell?: Shell }).mystudyShell;
+  const { pick, read } = s ?? {};
+  if (!pick || !read) return undefined;
+  return async () => {
+    const out: Staged[] = [];
+    for (const f of await pick()) if (!hidden(f.name)) out.push({ path: f.path, file: new File([(await read(f.full)) as BlobPart], f.name, { type: TYPES[f.name.split('.').pop()!.toLowerCase()] ?? '', lastModified: f.changed }) });
+    return out;
+  };
+};
+
 /* ---------------------------------------------------------------- for a study project */
 const paths = new WeakMap<File, string[]>();
 /** the subfolders a file was in, below the chosen folder */

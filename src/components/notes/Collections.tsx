@@ -1,7 +1,7 @@
 /*
  * Collections on the Notes screen: each one is a stack of rounded cards — the newest note on top, the next two fanned
- * out behind it. Pointing at a stack lifts the two back cards into a row above it, joined by a fourth card ("All n")
- * that opens a list of every note in the collection (headline + first line). Clicking the stack opens the collection.
+ * out behind it. Pointing at a stack fans its notes out on a half circle (CollectionFan.tsx), or, as a setting, lifts the two back
+ * cards into a row above it; a last card ("All n") opens a list of every note in the collection. Clicking the stack opens the collection.
  * Notes can be dropped onto a stack to put them in.
  */
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
@@ -11,25 +11,14 @@ import type { Folder, Item } from '../../types';
 import { Icon } from '../Icon';
 import { ITEM_MIME } from '../WindowManager';
 import { isEmptyNote, isNote, notesIn, snippet } from '../../lib/notes';
+import { collOpen } from '../../lib/collectionFan';
+import { CoverText, Mini, useFan } from './CollectionFan';
 import { useNoteMenu } from './NoteMenu';
 import { pickNote, SelectButton, SelectMark, useNoteSelection } from './Selection';
 import { timeAgo } from '../../lib/actions';
 import { useStore, useUi } from '../../store';
 import { useNav } from '../../nav';
 import { Md } from '../CardView';
-
-function Mini({ n, className, style, onClick }: { n?: Item; className: string; style?: CSSProperties; onClick?: (e: React.MouseEvent) => void }) {
-  return (
-    <div className={`cs-card ${className}`} style={style} onClick={onClick} role={onClick ? 'button' : undefined}>
-      {n && (
-        <>
-          <b>{n.title}</b>
-          <span>{snippet(n.content, n.title, 220, n.autoTitle) || 'Empty note'}</span>
-        </>
-      )}
-    </div>
-  );
-}
 
 export function CollectionStack({
   c,
@@ -52,6 +41,10 @@ export function CollectionStack({
   const [list, setList] = useState(false);
   const [over, setOver] = useState(false);
   const [top, second, third] = notes;
+  const { ui } = useUi();
+  const circle = collOpen(ui) === 'circle';
+  const box = useRef<HTMLDivElement>(null);
+  const fan = useFan({ box, c, notes, heads, active: circle, onOpen, onNote: onOpenNote, onAll: () => setList(true) });
   const drop = (e: DragEvent) => {
     const id = e.dataTransfer.getData(ITEM_MIME);
     setOver(false);
@@ -62,7 +55,8 @@ export function CollectionStack({
   };
   return (
     <div
-      className={`cstack n${Math.min(3, notes.length)} ${over ? 'over' : ''}`}
+      ref={box}
+      className={`cstack ${circle ? 'as-circle' : 'as-row'} ${fan.open ? 'fanned' : ''} n${Math.min(3, notes.length)} ${over ? 'over' : ''}`}
       style={{ '--cc': c.color, '--i': i, '--k': Math.min(3, Math.max(1, notes.length)) } as CSSProperties}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(ITEM_MIME)) {
@@ -72,30 +66,24 @@ export function CollectionStack({
       }}
       onDragLeave={() => setOver(false)}
       onDrop={drop}
+      {...fan.on}
     >
       <div className="cs-stage">
         {/* the row that rises on hover: up to two notes behind the top one + "All n"; with one or two notes, just those */}
-        {notes.length > 2 && (
+        {!circle && notes.length > 2 && (
           <button className="cs-card cs-more" style={{ '--j': 2 } as CSSProperties} onClick={() => setList(true)} title={`All notes in ${c.name}`}>
             <Icon name="menu" size={16} />
             <b>All {notes.length}</b>
           </button>
         )}
-        {notes.length <= 2 && top && <Mini n={top} className="cs-r0" style={{ '--j': 0 } as CSSProperties} onClick={() => onOpenNote(top.id)} />}
+        {!circle && notes.length <= 2 && top && <Mini n={top} className="cs-r0" style={{ '--j': 0 } as CSSProperties} onClick={() => onOpenNote(top.id)} />}
         {third && <Mini n={third} className="cs-b2" style={{ '--j': 1 } as CSSProperties} onClick={() => onOpenNote(third.id)} />}
         {second && <Mini n={second} className="cs-b1" style={{ '--j': notes.length > 2 ? 0 : 1 } as CSSProperties} onClick={() => onOpenNote(second.id)} />}
         <button className="cs-card cs-top" onClick={onOpen} aria-label={`Open the collection ${c.name}`}>
-          {/* the collection's name is the cover's headline; the newest note stands below it, lighter */}
-          <b>{c.name}</b>
-          {!heads && top && (
-            <>
-              <em>{top.title}</em>
-              <span>{snippet(top.content, top.title, 260, top.autoTitle) || 'Empty note'}</span>
-            </>
-          )}
-          <small>{!top ? 'Empty. Drop notes here' : `${notes.length} note${notes.length === 1 ? '' : 's'}`}</small>
+          <CoverText name={c.name} notes={notes} heads={heads} />
         </button>
       </div>
+      {fan.node}
       {list && <CollectionList c={c} notes={notes} onClose={() => setList(false)} onPick={(id) => (setList(false), onOpenNote(id))} onOpen={() => (setList(false), onOpen())} />}
     </div>
   );

@@ -45,6 +45,7 @@ import { hasExamples, removeExamples } from '../lib/seed';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { Icon } from '../components/Icon';
+import { FanSettings } from '../components/notes/CollectionFan';
 import { NotesPrefsRows } from '../components/notes/NotesPrefs';
 import { autoCollapse, BOLD_ACCENTS, BOLD_COLLAPSE, BOLD_METAL } from '../lib/bold';
 import { SETTINGS_CATS, SETTINGS_SECTIONS, catLabel, catOf, onSettingsTarget, searchSettings, sectionOf, takeSettingsTarget, type SettingsCat } from '../lib/settingsIndex';
@@ -1132,7 +1133,10 @@ function NoteSettings() {
           <b>Notes start page</b>
           <p className="muted">What it shows. The wheel at its top right has the same options.</p>
         </div>
-        <NotesPrefsRows />
+        <NotesPrefsRows inSettings />
+      </div>
+      <div className="set-row col" data-sid="collections-open">
+        <FanSettings />
       </div>
       <div className="set-row" data-sid="line-spacing">
         <div>

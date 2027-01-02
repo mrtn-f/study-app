@@ -80,6 +80,8 @@ interface Line {
 }
 /** how a line was drawn last, and how far that still is from where it belongs now */
 interface Shape {
+  /** the line as it is meant, without a glide */
+  own: Pt[];
   key: string;
   pts: Pt[];
   gap: Pt[] | null;
@@ -89,6 +91,13 @@ const GLIDE = 240;
 const SAMPLES = 40;
 
 const PAD = 7;
+
+/** how far a line has changed its shape, besides moving with its ends */
+const leap = (a: Pt[], b: Pt[]) => {
+  const n = b.length - 1;
+  const d = a.map((p, i): Pt => [b[i][0] - p[0], b[i][1] - p[1]]);
+  return Math.max(...d.map((v, i) => Math.hypot(v[0] - d[0][0] - ((d[n][0] - d[0][0]) * i) / n, v[1] - d[0][1] - ((d[n][1] - d[0][1]) * i) / n)));
+};
 
 export function LinkLayer({
   root,
@@ -285,9 +294,9 @@ export function LinkLayer({
       const key = w?.key ?? '';
       let pts = w ? spread(along([w.a.x, w.a.y], w.segs), SAMPLES) : c.pts;
       const old = shapes.current.get(id);
-      const shape: Shape = { key, pts, gap: old?.gap ?? null, t0: old?.t0 ?? 0 };
+      const shape: Shape = { key, pts, own: pts, gap: old?.gap ?? null, t0: old?.t0 ?? 0 };
       // another way than a moment ago: it glides over instead of jumping
-      if (old && old.key !== key && !calm()) (shape.gap = old.pts.map((p, i) => [p[0] - pts[i][0], p[1] - pts[i][1]])), (shape.t0 = clock.current);
+      if (old && (old.key !== key || (w && leap(old.own, pts) > 8)) && !calm()) (shape.gap = old.pts.map((p, i) => [p[0] - pts[i][0], p[1] - pts[i][1]])), (shape.t0 = clock.current);
       const u = shape.gap ? (clock.current - shape.t0) / GLIDE : 1;
       if (u >= 1) shape.gap = null;
       // a new link that goes around cards swings as well

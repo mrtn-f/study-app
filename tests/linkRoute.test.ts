@@ -58,3 +58,26 @@ describe('links run around the boxes', () => {
     expect(p).toEqual([[0, 0], [10, 0], [10, 10], [10, 20], [10, 30]]);
   });
 });
+
+describe('a link looks calm', () => {
+  // the "why?" link of the sample PDF: a narrow lane between the cards on the left and the yellow one
+  const left = box('left', -200, -100, 303, 282), group = box('group', -200, 210, 307, 250), yellow = box('yellow', 123, 326, 200, 76);
+  const from = box('pink', -200, 498, 313, 90), to = box('top', 160, 0, 200, 68);
+  const r = go(from, to, [left, group, yellow])!;
+  const segs = flow(r, [left, group, yellow], [from, to]);
+  const pts = along([r.a.x, r.a.y], segs);
+  it('one curve is enough through a lane with room for it, and it touches nothing', () => {
+    expect(segs).toHaveLength(1);
+    expect(over(pts, [left, group, yellow])).toBe(false);
+  });
+  it('and it bends to each side once at most', () => {
+    let sides = 0, side = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const c = (pts[i][0] - pts[i - 1][0]) * (pts[i + 1][1] - pts[i][1]) - (pts[i][1] - pts[i - 1][1]) * (pts[i + 1][0] - pts[i][0]);
+      if (Math.abs(c) < 0.5) continue;
+      if (side && Math.sign(c) !== side) sides++;
+      side = Math.sign(c);
+    }
+    expect(sides).toBeLessThanOrEqual(1);
+  });
+});

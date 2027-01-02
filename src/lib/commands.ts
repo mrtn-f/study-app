@@ -50,6 +50,8 @@ import { newGroup, pickedDeckIds, PICK_KEY } from './supersets';
 import { openBackupDialog, openRestoreDialog } from '../components/Backup';
 import { NATIVE } from '../native/platform';
 import { DOCK_KEY, dockOf, DOCKS, SIDE_KEY } from './menuBar';
+import { COLL_OPEN, collOpen } from './collectionFan';
+import { canPickFolder, pickFolder } from './readFolder';
 import { openImport } from '../components/ImportDialog';
 import { newLibraryPage } from '../components/NewFileMenu';
 import { downloadAllFiles, saveSync, syncNow, syncStatus } from './syncClient';
@@ -940,7 +942,7 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'import', title: 'Import files', hint: 'PDFs, images, Markdown or card files', icon: 'upload', keywords: 'upload add open', run: () => openImport() },
-  { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => openImport() },
+  { id: 'import-folder', title: 'Import a folder', hint: 'With all subfolders, or only the files directly inside', icon: 'upload', keywords: 'directory recursive upload bulk', run: () => (canPickFolder() ? void pickFolder().then((staged) => staged.length && openImport({ staged })) : openImport()) },
   { id: 'new-temp-page', title: 'New temporary note', hint: 'Moves itself to the Bin after 24 hours', icon: 'clock', keywords: 'scratch quick throwaway expire timer page', run: (c) => addNote(c, { expiresAt: Date.now() + 24 * HOUR }) },
   { id: 'new-library-page', title: 'New page in the Library', hint: 'Opens right away; type its name', icon: 'page', keywords: 'create note file folder document', run: (c) => void newLibraryPage(c.update, c.nav, null) },
   { id: 'import-pdf', title: 'Import a PDF', icon: 'pdf', keywords: 'slides script upload', run: (c) => void pickFiles('.pdf').then((f) => importAny(c, f)) },
@@ -1509,6 +1511,18 @@ export const ACTIONS: Action[] = [
       const on = shownComments(c.data.settings.ui);
       c.setUi(COMMENTS_SHOW, on ? '0' : '1');
       toast(on ? 'Comments hidden' : 'Comments shown');
+    },
+  },
+  {
+    id: 'collections-open',
+    title: 'Collections: open as a half circle or a row',
+    hint: 'How the notes of a collection fan out when you point at it',
+    icon: 'folder',
+    keywords: 'collection stack hover fan half circle arc row notes setting',
+    run: (c) => {
+      const next = collOpen(c.data.settings.ui) === 'circle' ? 'row' : 'circle';
+      c.setUi(COLL_OPEN, next);
+      toast(next === 'circle' ? 'Collections open as a half circle' : 'Collections open as a row');
     },
   },
   {
