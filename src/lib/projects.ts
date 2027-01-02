@@ -500,8 +500,29 @@ export const removeSession = (d: Dataset, id: string, s: ProjectSession): Datase
     id,
     (p) => ({ sessions: s.course ? p.sessions.map((x) => (x.id === s.id ? { ...x, off: true, gone: true, itemIds: undefined, as: undefined } : x)) : p.sessions.filter((x) => x.id !== s.id), ...(s.itemIds?.length ? { skip: [...new Set([...(p.skip ?? []), ...s.itemIds])] } : {}) }),
   );
+/** what was changed on a draft of a project that exists (moved, cancelled, deleted and new appointments), on the project as it is now */
+export function carrySessions(d: Dataset, id: string, before: Project, after: Project, now = Date.now()): Dataset {
+  const p = projectOf(d, id);
+  if (!p) return d;
+  const was = new Map(before.sessions.map((s) => [s.id, s]));
+  const is = new Map(after.sessions.map((s) => [s.id, s]));
+  const sessions = p.sessions.flatMap((s) => {
+    const a = is.get(s.id), b = was.get(s.id);
+    // a linked course that goes takes its dates along by itself (editProject)
+    if (!a) return b && !b.course ? [] : [s];
+    if (a === b) return [s];
+    const keys = new Set([...Object.keys(a), ...Object.keys(b ?? {})]) as Set<keyof ProjectSession>;
+    return [{ ...s, ...Object.fromEntries([...keys].filter((k) => a[k] !== b?.[k]).map((k) => [k, a[k]])) }];
+  });
+  const have = new Set(sessions.map((s) => s.id));
+  sessions.push(...after.sessions.filter((s) => !have.has(s.id) && !was.has(s.id)));
+  const skip = after.skip?.filter((i) => !before.skip?.includes(i)) ?? [];
+  const live = new Set(sessions.filter((s) => !s.gone).map((s) => s.id));
+  const wishes = d.wishes?.filter((w) => !(w.project?.id === id && w.project.sessionId && was.has(w.project.sessionId) && !live.has(w.project.sessionId)));
+  return patchProject(wishes?.length === d.wishes?.length ? d : { ...d, wishes }, id, { sessions, ...(skip.length ? { skip: [...new Set([...(p.skip ?? []), ...skip])] } : {}) }, now);
+}
 /** the dates of MyCalendar that were deleted here come back, without their documents */
-export const bringBack = (d: Dataset, id: string, now = Date.now()): Dataset => patchProject(d, id, (p) => ({ sessions: p.sessions.map((s) => (s.gone ? { ...s, gone: undefined, off: undefined } : s)) }), now);
+export const bringBack = (d: Dataset, id: string, now = Date.now(), only?: string[]): Dataset => patchProject(d, id, (p) => ({ sessions: p.sessions.map((s) => (s.gone && (!only || only.includes(s.id)) ? { ...s, gone: undefined, off: undefined } : s)) }), now);
 /** what failed is tried once more */
 export const tryAgain = (d: Dataset, id: string): Dataset => ({ ...d, wishes: d.wishes?.map((w) => (w.project?.id === id && w.error ? { ...w, error: undefined } : w)) });
 /** everything a project's lectures still lack; returns how many texts that is */
@@ -608,19 +629,14 @@ export function looseDocs(d: Dataset, folderId: string): Item[] {
   return d.items.filter((i) => i.folderId && inside.has(i.folderId) && i.space !== 'pages' && !i.made && !known.has(i.id) && ['pdf', 'note', 'notebook'].includes(i.kind));
 }
 
-/** keeps projects in step, on every device: documents put into a project's folder join their lecture, uni tasks are linked to
- *  their session and ticked once it is worked through. Gives the same dataset when there is nothing to do */
+/** keeps projects in step, on every device: uni tasks are linked to their session and ticked once it is worked through, and old
+ *  exams stay out of the lectures. New documents in a project's folder are "Not sorted" until the user sorts them. Gives the same
+ *  dataset when there is nothing to do */
 export function settle(d0: Dataset, now = Date.now()): Dataset {
   let d = d0;
   for (const p00 of d0.projects ?? []) {
     d = examsApart(d, p00, now);
     const p0 = projectOf(d, p00.id)!;
-    const inside = folderTree(d, p0.folderId);
-    const known = taken(d);
-    const alone = typeOf(p0).single;
-    // a PDF is taken as it is; a note or notebook only when its name says which lecture it is
-    const fresh = d.items.filter((i) => i.folderId && inside.has(i.folderId) && i.space !== 'pages' && !i.made && !known.has(i.id) && !p0.skip?.includes(i.id) && i.createdAt > p0.createdAt && (i.kind === 'pdf' || (!alone && (i.kind === 'note' || i.kind === 'notebook') && lectureNo(i.title) !== undefined)));
-    if (fresh.length) d = placeAll(d, p0.id, fresh.map((i) => i.id), now);
     if (d.settings.calendarUni === false || d.settings.calendarLink === false) continue;
     const p = projectOf(d, p0.id)!;
     if (p.sessions.some((s) => s.course)) {

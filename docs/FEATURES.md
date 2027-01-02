@@ -991,12 +991,13 @@ make, `event` = an appointment.
 - **New project / edit** (`components/ProjectWizard.tsx`): slides on a draft; nothing is stored before the end. Name, kind, folder (new, or any
   from a tree, with all folders inside), dates, files, what Claude writes, when something is done, goal, plan, overview.
 - **Dates** in one place (`ProjectDates.tsx`): own ones (once or weekly, with tasks), entries of a calendar file (`lib/ics.ts`, read once, a part of
-  them can be picked) or MyCalendar (uni courses, other appointments). What a project does with a date is written below it. The next slide lists all of them (`ManageTimeline datesOnly`), to move, cancel, delete or thin out before the files are sorted.
+  them can be picked) or MyCalendar (uni courses, other appointments). What a project does with a date is written below it. **Manage dates** beside what was imported or linked opens its appointments in a window, and the next slide lists all of them (`ManageTimeline datesOnly`, `only`): move, cancel, delete or thin out. Both also for a project that exists (More → Dates, ⌘K); there it is a draft until Save (`carrySessions`).
 - **Dates** follow MyCalendar (`followDates`, on start, focus and every 10 minutes, this term only): a moved lecture keeps its
   things, a cancelled empty one goes, one with documents stays, nothing is thrown away when a course is gone there.
-- **Files** go to the part whose number is in their name, else to the next empty one that was held (`placeDocs`). PDFs put into the project's
-  folder in any way join by themselves (`settle`). **Manage project** (`ArrangeFiles.tsx`, project page, ⌘K; list): drag or click a file to another part, add,
-  rename or remove sections and themes, put old exams apart. **Import files** there (button or drop) puts them into "Not sorted", the first row; **Sort by name**
+- **Files** are never sorted by themselves: imported ones, and those put into the project's folder in the Library, wait in "Not sorted" (number on the Manage project button) until
+  Sort by name, AI sort or a drag. Only files added to one lecture go straight there. Sort by name uses the number in the name, else the next empty part that was held (`placeDocs`).
+  **Whole folders** (`DropZone`, `lib/readFolder.ts`): dropped or with "Choose a folder", with all subfolders, which are kept in the project's folder (`subfolder`); hidden files and other kinds than PDF, Markdown, text stay out. **Manage project** (`ArrangeFiles.tsx`, project page, ⌘K; list): drag or click a file to another part, add,
+  rename or remove sections and themes, put old exams apart. **Import** there (button or drop) puts them into "Not sorted", the first row; **Sort by name**
   (`SortByName.tsx`, `sortByName`, ⌘K) shows where each one would go (number, topic, old exam; the rest stays), to change, with names like their lecture on request, before anything moves. `moveDocs` takes cards, quizzes and texts along and writes nothing again; the
   Library stays as it is. **AI names** (in the Names window) / **AI sort** (in the Sort by name window, also when nothing is unsorted) (`ClaudeFiles.tsx`, `lib/claudeFiles.ts`, ⌘K, also in the setup; for the files in "Not sorted" or all):
   naming sends the first page of each PDF or the first 1500 characters of a note, and the next part (`STEPS`: pages 2 to 4, 5 to 12, 13 to 30) only for files where Claude asks for more, with
@@ -1034,6 +1035,8 @@ make, `event` = an appointment.
 - **Plan** (`lib/projectPlan.ts`, `PlanEditor.tsx`, `tests/projectPlan.test.ts`): nothing is stored, a missed day spreads over the rest. Until a chosen day,
   an exercise waits for reading the lectures before it (`waitsFor`; with a day to hand it in, or "Keep up first", only for its own ones; "The other way round" doesn't wait), and
   lectures held until the last day are in it from their day on, with the cards and quiz they will get (also after the end of an own timeline's bar).
+  Reading a lecture and solving a sheet are **big steps** (`isBig`, `bigShare`): one a day while there are enough days, cards and quizzes fill the rest; with more of them than days no day stays without one.
+  A sheet to hand in may need more on the days before it. The same on an own timeline inside the bars; with minutes a day set, those count first. A click on a day of the strip lists its tasks (over 42 days: its week).
   **simple** = an order (one after the other in any order, or together), **advanced** = a timeline with a bar per kind of work, overlaps and the share of
   each on a day. Without a day about 45 minutes a day per project. What is due soon comes first.
 - **Over everything** (`lib/projectAcross.ts`, `ProjectWhole.tsx`, `tests/projectAcross.test.ts`): **comparison** (own columns, cells can be changed, page links, where papers

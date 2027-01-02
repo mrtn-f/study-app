@@ -23,7 +23,7 @@ export interface Slide {
   next?: string;
 }
 
-export function Slides({ label, slides, start, free, wide, done, onDone, onClose }: { label: string; slides: Slide[]; start?: string; free?: boolean; wide?: boolean; done: string; onDone: () => void; onClose: () => void }) {
+export function Slides({ label, slides, start, free, wide, early, done, onDone, onClose }: { label: string; slides: Slide[]; start?: string; free?: boolean; wide?: boolean; /** `done` can be pressed on every slide (something that exists is changed) */ early?: boolean; done: string; onDone: () => void; onClose: () => void }) {
   const [at, setAt] = useState(start ?? slides[0].id);
   // an answer can take the next slide away: then the one that took its place
   const was = useRef(0);
@@ -84,9 +84,14 @@ export function Slides({ label, slides, start, free, wide, done, onDone, onClose
             </button>
           )}
           <span className="flex1" />
-          {s.skip && !last && (
+          {s.skip && !last && !early && (
             <button type="button" className="btn big" onClick={() => (s.skip!(), next())}>
               Skip
+            </button>
+          )}
+          {early && !last && (
+            <button type="button" className="btn big" disabled={!ready} onClick={onDone}>
+              {done}
             </button>
           )}
           <button className="btn primary big sl-next" disabled={!ready}>

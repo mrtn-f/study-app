@@ -3,10 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { emptyDataset, type Card, type Dataset, type Item, type Project, type ProjectSession } from '../src/types';
-import {
-  addDocs, askAgain, askFor, askForAll, createProject, DEFAULT_REVIEW_PROMPT, editProject, examOf, exerciseFolder, followCourses, followDates, kindFor, lectureProject, looseDocs, numbers, ownSessions,
-  placeAll, placeDocs, projectState, removeProject, removeSession, sessionStates, setSessionDone, setTaskDone, settle, startSessions, standing, stopWriting, thisTerm, tryAgain, unasked, unlinkedTasks, wishId, type CalendarCourse, type NewProject,
-} from '../src/lib/projects';
+import { addDocs, askAgain, askFor, askForAll, createProject, DEFAULT_REVIEW_PROMPT, editProject, examOf, exerciseFolder, followCourses, followDates, kindFor, lectureProject, looseDocs, numbers, ownSessions, placeAll, placeDocs, projectState, removeProject, removeSession, sessionStates, setSessionDone, setTaskDone, settle, startSessions, standing, stopWriting, thisTerm, tryAgain, unasked, unlinkedTasks, wishId, type CalendarCourse, type NewProject, unsorted, sortByName } from '../src/lib/projects';
 import { cardsAbout, DEFAULT_CARDS_PROMPT, DEFAULT_QUIZ_PROMPT } from '../src/lib/studyStyle';
 import { quizPrompt, tailorPrompt } from '../src/lib/claudePrompts';
 import { addCardSet, cardSetId, cardText } from '../src/lib/projectJobs';
@@ -251,9 +248,11 @@ describe('written by itself', () => {
 
 describe('settle', () => {
   const sessions = [se('l1', '2026-12-08', { course: 'Stat VO', time: '10:15' }), se('l2', '2026-12-15', { course: 'Stat VO', time: '10:15' })];
-  it('takes in slides that land in the folder later and has everything written', () => {
+  it('leaves slides that land in the folder later unsorted; sorted, everything is written', () => {
     const d = base({ sessions }, { items: [doc('a', 'Lecture 2.pdf', { createdAt: NOW })] });
-    const out = settle(d, LATER);
+    expect(settle(d, LATER)).toBe(d);
+    expect(unsorted(d, p0(d)).map((i) => i.id)).toEqual(['a']);
+    const out = sortByName(d, 'p', ['a'], new Map(), true, LATER);
     expect(p0(out).sessions[1].itemIds).toEqual(['a']);
     expect(wishes(out)).toHaveLength(3);
     expect(settle(out, LATER)).toBe(out);
@@ -268,7 +267,7 @@ describe('settle', () => {
     expect(looseDocs(d, 'f').map((i) => i.id)).toEqual(['old', 'note', 'skip']);
   });
   it('does not take back what was removed by hand', () => {
-    const d = settle(base({ sessions: [se('l1')] }, { items: [doc('a', 'Lecture 1.pdf', { createdAt: NOW })] }), LATER);
+    const d = addDocs(base({ sessions: [se('l1')] }, { items: [doc('a', 'Lecture 1.pdf', { createdAt: NOW })] }), 'p', 'l1', ['a'], LATER);
     const out = removeSession(d, 'p', p0(d).sessions[0]);
     expect(p0(out).sessions).toEqual([]);
     expect(wishes(out)).toEqual([]);
@@ -354,7 +353,7 @@ describe('two devices', () => {
   });
   it('asks once when both saw the same new slides', () => {
     const x = { ...b, items: b.items.map((i) => ({ ...i, createdAt: NOW })) };
-    const m = merge3(x, settle(x, NOW), settle(x, LATER));
+    const m = merge3(x, placeAll(x, 'p', ['a', 'b'], NOW), placeAll(x, 'p', ['a', 'b'], LATER));
     expect(new Set(wishes(m)).size).toBe(wishes(m).length);
     expect(p0(m).sessions.map((s) => s.itemIds)).toEqual([['a'], ['b']]);
   });

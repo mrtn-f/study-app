@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDataset, type Dataset, type Item, type Project, type ProjectSession } from '../src/types';
-import { bringBack, buckets, everySecondWeek, followDates, otherWeeks, isOldExam, moveDocs, OLD_EXAMS, onDay, patchSession, placeAll, projectOf, removeSession, sessionStates, settle, tasksOfSession } from '../src/lib/projects';
+import { bringBack, buckets, carrySessions, editProject, everySecondWeek, followDates, otherWeeks, isOldExam, moveDocs, OLD_EXAMS, onDay, patchSession, placeAll, projectOf, removeSession, sessionStates, settle, tasksOfSession } from '../src/lib/projects';
 import { projectLecture } from '../mcp/projects';
 
 const NOW = new Date(2027, 0, 2, 7).getTime();
@@ -36,12 +36,12 @@ describe('old exams stay where they are put', () => {
   it('knows them by their names, and lectures about exams are none', () => {
     for (const t of EXAMS) expect(isOldExam({ type: 'course' }, t)).toBe(true);
     for (const t of ['Lecture 3.pdf', 'Exam preparation.pdf', 'Example 2.pdf', 'Section13.pdf']) expect(isOldExam({ type: 'course' }, t)).toBe(false);
-    expect([...P(settle(world(), NOW)).oldExams!].sort()).toEqual(['e0', 'e1', 'e2', 'e3']);
+    expect([...P(placeAll(world(), 'p', ['e0', 'e1', 'e2', 'e3'], NOW)).oldExams!].sort()).toEqual(['e0', 'e1', 'e2', 'e3']);
   });
   it('one can go to a lecture again', () => {
     const d = settle(moveDocs(moveDocs(world(), 'p', ['e0'], OLD_EXAMS, NOW), 'p', ['e0'], 'l13', NOW), NOW);
     expect(P(d).sessions[0].itemIds).toEqual(['e0']);
-    expect(P(d).oldExams).not.toContain('e0');
+    expect(P(d).oldExams ?? []).not.toContain('e0');
   });
 });
 
@@ -91,5 +91,35 @@ describe('appointments in Manage project', () => {
     // MyCalendar still has every week
     const weekly = [{ name: 'UE', kind: 'exercise' as const, dates: days.map((date, i) => ({ id: `x${i + 1}`, date, time: '10:15' })) }];
     expect(followDates(P(r), weekly, NOW)).toBe(P(r).sessions);
+  });
+});
+
+describe('appointments changed while a project is edited', () => {
+  const calendar = course(['c1', '2027-01-11'], ['c2', '2027-01-18'], ['c3', '2027-01-25']).map((c) => ({ ...c, name: 'VO' }));
+  it('moved, cancelled, deleted and new ones arrive, the rest stays as it is now', () => {
+    const start = world({ courses: [{ id: 'VO', kind: 'lecture' }], sessions: [se('c1', '2027-01-11', { course: 'VO', time: '10:15' }), se('c2', '2027-01-18', { course: 'VO', time: '10:15' }), se('own', '2027-01-20'), se('own2', '2027-01-21', { itemIds: ['e0'] }), se('q')] }, { wishes: [{ id: 'w', at: 1, project: { id: 'p', sessionId: 'own2', make: 'review' } }] });
+    const before = P(start);
+    let draft = patchSession(start, 'p', 'c1', onDay(before.sessions[0], '2027-01-13', '10:15'), NOW);
+    draft = patchSession(draft, 'p', 'own', { off: true }, NOW);
+    for (const i of ['c2', 'own2']) draft = removeSession(draft, 'p', P(draft).sessions.find((s) => s.id === i)!);
+    draft = { ...draft, projects: [{ ...P(draft), sessions: [...P(draft).sessions, se('new', '2027-02-01')] }] };
+    // meanwhile another lecture was finished
+    const now = patchSession(start, 'p', 'q', { done: NOW }, NOW);
+    const out = carrySessions(editProject(now, 'p', { ...before, calendar, catchUp: undefined, sessions: undefined }, NOW), 'p', before, P(draft), NOW);
+    const s = (id: string) => P(out).sessions.find((x) => x.id === id);
+    expect(s('c1')).toMatchObject({ date: '2027-01-13', moved: { date: '2027-01-11' } });
+    expect(s('c2')).toMatchObject({ gone: true });
+    expect(s('c3')).toMatchObject({ date: '2027-01-25' });
+    expect(s('own')!.off).toBe(true);
+    expect(s('own2')).toBeUndefined();
+    expect(s('q')!.done).toBe(NOW);
+    expect(s('new')!.date).toBe('2027-02-01');
+    expect([P(out).skip, out.wishes]).toEqual([['e0'], []]);
+    // MyCalendar doesn't take any of it back
+    expect(followDates(P(out), calendar, NOW)).toEqual(P(out).sessions);
+  });
+  it('nothing changed, nothing happens to the appointments', () => {
+    const d = world();
+    expect(P(carrySessions(d, 'p', P(d), P(d), NOW)).sessions).toEqual(P(d).sessions);
   });
 });

@@ -1,6 +1,6 @@
 /*
- * Study projects behind the scenes, mounted once in App: keeps them in step (lib/projects.ts `settle`: new documents in a
- * project's folder, uni tasks), follows the dates in MyCalendar, and shows the windows that ask for a lecture's slides
+ * Study projects behind the scenes, mounted once in App: keeps them in step (lib/projects.ts `settle`: uni tasks, old
+ * exams), follows the dates in MyCalendar, and shows the windows that ask for a lecture's slides
  * and for the day to catch up by. The slides for a new project: ProjectWizard.tsx.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,9 +10,9 @@ import { useStore } from '../store';
 import { api, fileUrl } from '../lib/api';
 import { topicOfSlide } from '../lib/lectureNames';
 import { firstSlide } from '../lib/pdfText';
-import { hold, PROJECT_EVENTS, REFRESH_COURSES } from '../lib/projectBus';
+import { hold, openArrange, PROJECT_EVENTS, REFRESH_COURSES } from '../lib/projectBus';
 import { bringFiles } from '../lib/projectFiles';
-import { addDocs, followCourses, goalOf, itemNames, looseDocs, patchProject, placeDocs, projectOf, sessionNames, inOrder, settle, withoutTopic, type CalendarCourse } from '../lib/projects';
+import { addDocs, followCourses, goalOf, looseDocs, patchProject, projectOf, sessionNames, settle, UNSORTED, withoutTopic, type CalendarCourse } from '../lib/projects';
 import { makeName, typeOf } from '../lib/projectTypes';
 import { NATIVE } from '../native/platform';
 import { ArrangeHost } from './ArrangeFiles';
@@ -22,8 +22,6 @@ import { Icon } from './Icon';
 import { Slides } from './Slides';
 import { TemplatesHost } from './Templates';
 import { toast } from './Toast';
-
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export function ProjectHost() {
   const { data, update, loaded, offline } = useStore();
@@ -108,13 +106,12 @@ function Plan({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-/** documents for one lecture, or for several at once: then the names decide and the list shows where each one goes */
+/** documents for one lecture, or for the project: then they wait in "Not sorted" */
 function Files({ id, sessionId, onClose }: { id: string; sessionId: string; onClose: () => void }) {
   const { data, update } = useStore();
   const p = projectOf(data, id);
   const s = p?.sessions.find((x) => x.id === sessionId);
   const [busy, setBusy] = useState(false);
-  const [list, setList] = useState<{ f: File; to: string }[]>([]);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), onClose());
@@ -124,36 +121,32 @@ function Files({ id, sessionId, onClose }: { id: string; sessionId: string; onCl
   }, [onClose]);
   if (!p) return null;
   const t = typeOf(p);
-  const names = itemNames(data);
   const called = sessionNames(data, p);
   const name = s && called.get(s.id)!.label;
   const makes = p.make.map((m) => makeName(t, m).toLowerCase());
   const writes = p.auto && makes.length > 0 && s?.kind !== 'exercise';
   const loose = s ? looseDocs(data, p.folderId) : [];
 
-  const bring = async (files: { f: File; to: string }[]) => {
+  const bring = async (files: File[]) => {
     setBusy(true);
     try {
-      await bringFiles(update, p, files.map((x) => x.f), (f) => files.find((x) => x.f === f)?.to ?? '');
-      toast(`${files.length === 1 ? `“${files[0].f.name}” is` : `${files.length} files are`} in ${name ?? p.title}${writes ? '. Claude gets to work' : ''}`);
+      await bringFiles(update, p, files, () => s?.id ?? UNSORTED);
+      const what = files.length === 1 ? `“${files[0].name}” is` : `${files.length} files are`;
+      if (s) toast(`${what} in ${name}${writes ? '. Claude gets to work' : ''}`);
+      else toast(`${what} in “Not sorted”`, { label: 'Sort them', run: () => openArrange(p.id) });
       onClose();
     } catch (e) {
       toast(`Could not add ${files.length === 1 ? 'the file' : 'every file'}: ${(e as Error).message}`);
       setBusy(false);
     }
   };
-  const chosen = (files: File[]) => {
-    if (s) return void bring(files.map((f) => ({ f, to: s.id })));
-    const at = placeDocs(p, files.map((f, i) => ({ id: String(i), title: f.name })), names);
-    setList([...list, ...files.map((f, i) => ({ f, to: at.get(String(i)) ?? '' }))]);
-  };
   return createPortal(
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div ref={box} className="modal sl-body pg-add" role="dialog" aria-modal="true" aria-label={name ? `Add documents to ${name}` : 'Add documents'} style={{ width: 'min(600px, 100%)', padding: 30, animation: 'none' }}>
         <h2 style={{ fontSize: 28 }}>{name ? (s!.kind === 'exercise' ? `The sheet for ${name}` : t.id === 'course' ? `The slides of ${name}` : `Files for ${name}`) : t.addDocs}</h2>
-        <p className="sl-text">{writes ? `Claude then writes the ${makes.join(', ').replace(/, ([^,]*)$/, ' and $1')} by itself.` : `They go into ${p.title}.`}</p>
+        <p className="sl-text">{!s ? 'They go to “Not sorted” first. From there you sort them by their names, with Claude, or drag them yourself.' : writes ? `Claude then writes the ${makes.join(', ').replace(/, ([^,]*)$/, ' and $1')} by itself.` : `They go into ${p.title}.`}</p>
         <div style={{ height: 22 }} />
-        <DropZone title={busy ? 'Adding …' : 'Drop files here'} text={busy ? '' : 'or click to choose them'} busy={busy} onFiles={chosen} />
+        <DropZone folder title={busy ? 'Adding …' : 'Drop files or folders here'} text={busy ? '' : 'or click to choose files'} busy={busy} onFiles={(f) => void bring(f)} />
         {loose.length > 0 && (
           <>
             <p className="sl-k">Already in the folder</p>
@@ -172,37 +165,10 @@ function Files({ id, sessionId, onClose }: { id: string; sessionId: string; onCl
             </div>
           </>
         )}
-        {list.length > 0 && (
-          <div className="sl-list pg-files">
-            {list.map((x, i) => (
-              <div key={i} className="sl-line">
-                <span className="sl-grow">
-                  <b>{x.f.name}</b>
-                </span>
-                <select className="fp-title" style={{ width: 'auto', margin: 0 }} aria-label={`${x.f.name} belongs to`} value={x.to} onChange={(e) => setList(list.map((y) => (y === x ? { ...y, to: e.target.value } : y)))}>
-                  <option value="">A new one</option>
-                  {inOrder(p.sessions.filter((y) => !y.off), names).map((y) => (
-                    <option key={y.id} value={y.id}>
-                      {called.get(y.id)!.name}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" className="icon-btn" aria-label={`Remove ${x.f.name}`} onClick={() => setList(list.filter((y) => y !== x))}>
-                  <Icon name="x" size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
         <div className="modal-acts">
           <button type="button" className="btn ghost" disabled={busy} onClick={onClose}>
             {s ? 'Later' : 'Cancel'}
           </button>
-          {list.length > 0 && (
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void bring(list)}>
-              Add {plural(list.length, 'file')}
-            </button>
-          )}
         </div>
       </div>
     </div>,

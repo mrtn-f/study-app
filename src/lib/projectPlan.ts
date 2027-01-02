@@ -6,6 +6,7 @@
  *                   are worked on, and who gets how much of a day on which they overlap)
  *                   Lectures still to come until then are in it, from their day on, with the cards and the quiz they will get
  *                   An exercise waits for the lectures before it (`waitsFor`), so no sheet comes before its content
+ *                   Reading a lecture and solving a sheet are big steps (`isBig`): one a day as long as the days allow it
  *   otherwise       about 45 minutes a day per project, the oldest lecture first
  * Rules (Project.rules) give steps a day they are due: "read the slides 2 days after the lecture".
  * Nothing of it is stored: it is worked out from what is open now, so a missed day spreads over the rest. What was done
@@ -163,6 +164,42 @@ export function waitsFor(x: Step, all: Step[], sessions: ProjectSession[], own: 
   return before.filter((y) => moment(y.s) > since);
 }
 
+/** what fills a day: reading a lecture or solving a sheet. Two of them share a day only when there are more of them than days */
+export const isBig = (x: Pick<Step, 'kind'>) => x.kind === 'read' || x.kind === 'exercise';
+
+/**
+ * How many big steps a day takes at most, and how many it has to take so that the days after it can keep to that.
+ * `days` = this day and the ones after it, `here` = big steps the day has already, `waits` = what an exercise waits for.
+ * `first` = those that have to come first, because a day they are due needs it.
+ */
+function bigShare(left: Step[], days: string[], here: number, waits: (x: Step) => Step[]): { most: number; least: number; first: Step[] } {
+  const day = days[0];
+  const big = left.filter(isBig);
+  const now = big.filter((x) => !x.from || x.from <= day);
+  // lectures and sheets still to come take a day of their own, from theirs on
+  const taken = new Set<string>();
+  for (const x of big.filter((y) => y.from && y.from > day).sort((a, b) => a.from!.localeCompare(b.from!))) {
+    const k = days.find((y) => y >= x.from! && !taken.has(y));
+    if (k) taken.add(k);
+  }
+  const n = now.length + here;
+  const free = Math.max(1, days.length - taken.size);
+  let most = Math.ceil(n / free);
+  // a sheet to hand in needs its lectures before it
+  const until = new Map<Step, string>();
+  for (const x of left) {
+    if (!x.due) continue;
+    const before = waits(x);
+    if (before.length && !x.handIn) continue;
+    for (const y of [...before, x]) if (now.includes(y) && (until.get(y) ?? '9') > x.due) until.set(y, x.due);
+  }
+  const first = [...until.keys()].sort((a, b) => until.get(a)!.localeCompare(until.get(b)!) || left.indexOf(a) - left.indexOf(b));
+  const slots = (x: Step) => days.slice(1).filter((k) => k < until.get(x)!).length;
+  first.forEach((x, i) => (most = Math.max(most, Math.ceil((i + 1 + here) / (slots(x) + 1)))));
+  const soon = Math.max(0, ...first.map((x, i) => i + 1 + here - most * slots(x)));
+  return { most, least: Math.max(n >= free ? 1 : 0, n - most * (free - 1), soon), first: soon > here ? first : [] };
+}
+
 /** the steps in the order the user chose */
 export function inPlanOrder(steps: Step[], order: CatchUpPlan['order'], today: string): Step[] {
   if (!order || order === 'together') return steps;
@@ -221,15 +258,34 @@ export function projectPlan(d: Dataset, p: Project, now = Date.now(), guess = fa
         wait.forEach(take);
         take(x);
       }
-      let full = false;
+      if (last && c) {
+        [...left].forEach(take);
+        return;
+      }
+      // the big steps the day needs, then the rest in order up to the day's portion
+      const ready = (x: Step) => left.includes(x) && (!x.from || x.from <= day) && !waits(x).length;
+      let big = here.filter(isBig).length;
+      const share = bigShare(left, days.slice(i), big, waits);
+      const at = here.length;
+      for (const x of [...share.first, ...left]) {
+        // without a day to be done by nothing presses
+        if (!c || big >= share.least) break;
+        if (isBig(x) && ready(x)) big++, take(x);
+      }
+      const behind = new Set<ProjectSession>();
       for (const x of [...left]) {
-        if (!left.includes(x) || (x.from && x.from > day && !(last && c))) continue;
-        if (waits(x).length && !(last && c)) continue;
-        if (!(last && c) && used > 0 && used + x.minutes > quota * 1.2) full = true;
-        // the order of a lecture is kept: nothing jumps ahead of what didn't fit
-        if (full) break;
+        if (!left.includes(x) || (x.from && x.from > day)) continue;
+        // the order of a lecture is kept: its cards don't come before it is read
+        if (behind.has(x.s) || waits(x).length || (isBig(x) && big >= share.most)) {
+          behind.add(x.s);
+          continue;
+        }
+        // nothing jumps ahead of what didn't fit
+        if (used > 0 && used + x.minutes > quota * 1.2) break;
+        if (isBig(x)) big++;
         take(x);
       }
+      here.push(...here.splice(at).sort((a, b) => open.indexOf(a) - open.indexOf(b)));
     });
   return {
     project: p,
@@ -273,21 +329,34 @@ function onBars(c: CatchUpPlan, open: Step[], did: Step[], days: string[], today
     const active = [...queue.keys()].filter((t) => on(t, day) && ready(t).length);
     const share = (t: PlanTrack) => c.shares?.[day]?.[t] ?? 1;
     const whole = active.reduce((m, t) => m + share(t), 0) || 1;
-    for (const t of active) {
+    const at = here.length;
+    let big = [...here, ...(day === today ? did : [])].filter(isBig).length;
+    const bigOf = (t: PlanTrack, k = day) => (queue.get(t) ?? []).filter((x) => isBig(x) && (!x.from || x.from <= k)).length;
+    // the track that has waited longer comes first, as only one big step goes on a day
+    for (const t of active.sort((a, b) => (credit.get(b) ?? 0) - (credit.get(a) ?? 0))) {
       const ahead = days.slice(i).filter((k) => on(t, k)).length;
       const done = day === today ? did.filter((x) => trackOf(x) === t).reduce((m, x) => m + x.minutes, 0) : 0;
       const q = queue.get(t)!;
       const even = (q.reduce((m, x) => m + x.minutes, 0) + done) / ahead;
       let room = (credit.get(t) ?? 0) + (c.minutes ? (c.minutes * share(t)) / whole : even) - done;
+      // days after this one that a big step of this track can go to, when the other track takes its own there
+      const later = days.slice(i + 1).filter((k) => on(t, k));
+      const others = order.filter((o) => o !== t && o !== 'cards' && later.some((k) => on(o, k))).reduce((m, o) => m + bigOf(o, later[later.length - 1]), 0);
       for (const x of ready(t)) {
+        const mine = isBig(x) ? bigOf(t, later[later.length - 1]) : 0;
+        if (isBig(x) && big && mine + others <= later.length) break;
+        // every day is needed for one
+        const must = isBig(x) && !big && !c.minutes && mine + others > later.length;
         // half a step over is fine, the next day then begins with less
-        if (x.minutes && room < x.minutes / 2 && !(ahead === 1 && !c.minutes)) break;
+        if (!must && x.minutes && room < x.minutes / 2 && !(ahead === 1 && !c.minutes)) break;
         here.push(x);
+        if (isBig(x)) big++;
         room -= x.minutes;
         queue.set(t, queue.get(t)!.filter((y) => y !== x));
       }
       credit.set(t, queue.get(t)!.length ? room : 0);
     }
+    here.push(...here.splice(at).sort((a, b) => order.indexOf(trackOf(a)) - order.indexOf(trackOf(b))));
     // the last lecture was read on the last day for exercises
     if (!c.minutes && on('second', day) && !days.slice(i + 1).some((k) => on('second', k))) {
       const now = ready('second');
