@@ -25,7 +25,7 @@ import { Cheatsheet, useHeldCheatsheet } from '../components/Cheatsheet';
 import { MOD } from '../components/Search';
 import { clearActiveEditor, NOTE_VIEW_EVENT, setActiveEditor } from '../lib/editorBus';
 import { storeImage } from '../lib/notes';
-import { PageMinimap } from '../components/PageMinimap';
+import { glideOutline, PageMinimap } from '../components/PageMinimap';
 import { ViewBar } from '../components/ToolBox';
 import { useDocButtons, useReviewItem } from '../components/DocButtons';
 import { CommentSidebar, CommentsToggle, HistoryToggle, flashRange, TextComments, type CommentHandle } from '../components/Comments';
@@ -318,7 +318,7 @@ export function NoteView({
                   title={pinOutline ? 'On this page: always open (click to show it on hover only)' : 'On this page: opens on hover (click to keep it open)'}
                   aria-label="Keep On this page open"
                   aria-pressed={pinOutline}
-                  onClick={() => setUi('note.outlinePin', pinOutline ? '0' : '1')}
+                  onClick={() => glideOutline(mapPane, () => setUi('note.outlinePin', pinOutline ? '0' : '1'))}
                 >
                   <Icon name="outline" size={16} />
                 </button>
