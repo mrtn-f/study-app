@@ -1,3 +1,4 @@
+import { reachTrouble } from '../src/lib/claudeApi';
 import { describe, expect, it } from 'vitest';
 import { askLine, asksOf, cardText, deckAskCount, historyFor, moreOf, parseSummary, removeAsk, saveAsk, turnsOf, type AskTarget } from '../src/lib/asks';
 import { parseCardMarkdown, toCardMarkdown } from '../src/lib/cardFormat';
@@ -152,5 +153,16 @@ describe('follow-up questions', () => {
     expect(p.prompt).toContain('<your_answer>\nBecause.\n</your_answer>');
     expect(p.prompt).toMatch(/The student follows up: And then\?$/);
     expect(askPrompt({ question: 'Why?', about: 'card' }).prompt).not.toContain('earlier_conversation');
+  });
+});
+
+describe('a question that gets no answer', () => {
+  it('says why in plain words', () => {
+    expect(reachTrouble(new TypeError('Failed to fetch'), true)).toMatch(/Couldn’t reach Claude/);
+    expect(reachTrouble(new TypeError('Failed to fetch'), false)).toMatch(/offline/);
+    expect(reachTrouble(new DOMException('', 'TimeoutError'), true)).toMatch(/too long/);
+    // what the server itself says stays
+    expect(reachTrouble(undefined, true)).toBeUndefined();
+    expect(reachTrouble(new Error('Claude declined this request.'), true)).toBeUndefined();
   });
 });

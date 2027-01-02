@@ -275,6 +275,12 @@
   color: var(--bad);
   font-size: 13px;
 }
+.ask-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
 
 .ask-wait {
   margin: 0;

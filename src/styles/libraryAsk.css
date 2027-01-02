@@ -5,6 +5,7 @@
 .la-body { overflow: auto; min-height: 0; overscroll-behavior: contain; }
 .la-turn + .la-turn { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .la-why { margin: 0; }
+.la-why .btn { margin-left: 10px; }
 .la-turn .ask-asked { font-weight: 600; }
 .la-cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin: 0 1px; padding: 0 4px; border-radius: 6px; background: var(--accent-soft); color: var(--text); font-size: 11px; font-weight: 600; vertical-align: 2px; }
 .la-sources, .la-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

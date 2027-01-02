@@ -380,9 +380,9 @@ export function AskHost() {
     if (asComment && ui[COMMENTS_SHOW] === '0') setUi(COMMENTS_SHOW, '1');
   };
 
-  const send = async () => {
-    if (!o || !ctx || !q.trim() || phase.k === 'wait' || phase.k === 'queued') return;
-    const question = q.trim();
+  const send = async (again?: string) => {
+    const question = (again ?? q).trim();
+    if (!o || !ctx || !question || phase.k === 'wait' || phase.k === 'queued') return;
     const before = live.current.turns;
     const my = ++run.current;
     setPhase({ k: 'wait', q: question });
@@ -637,7 +637,14 @@ export function AskHost() {
               </p>
             </div>
           )}
-          {phase.k === 'error' && <p className="ask-err">{phase.msg}</p>}
+          {phase.k === 'error' && (
+            <div className="ask-failed" role="alert">
+              <p className="ask-err">{phase.msg}</p>
+              <button className="btn small" onClick={() => void send(q.trim() || phase.q)}>
+                Try again
+              </button>
+            </div>
+          )}
         </Bubble>
       )}
       {follow && askBox}
