@@ -306,11 +306,15 @@ explains them). Don't write those yourself while project_plan says they are wait
 part (read, review, cards, quiz, exercise). Over the whole project there is a comparison table, a topic map, practice exams against the
 clock (old exams are their models), a look-up sheet, a glossary, open questions, an outline, speaker notes and likely questions:
 project_plan shows what is there, project_set write_over_all has the Mac app write one. Exercise sheets can have points, with the percent
-needed to be allowed into the exam. In the app, Projects shows them as cards (the most urgent one large) or as a timeline, and a project as a
+needed to be allowed into the exam. Project templates (Templates on the Projects page) keep a setup without documents and dates; project_set template makes a new project from one. When the user wants files named or sorted: read only the beginning of each and more only
+where that doesn't say what it is (notes_read for notes; the text of a PDF isn't read here, the app does that), rename with library_organize ("Lecture 4 Eigenvalues.pdf"), then match names and appointments and move
+them with project_lecture; what belongs to no appointment stays unsorted. The app does the same under Manage project → Names → AI names and Sort by name → AI sort.
+A document of a lecture can be used as its script, or as the user's own review, summary or exercises in place of Claude's (project_lecture, "as"; in
+the app it is dragged onto that section). Set it only when the user says what a document is. In the app, Projects shows them as cards (the most urgent one large) or as a timeline, and a project as a
 list with the picked lecture open beside it or as a path; the switch is at the top of both pages. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan).
 project_plan shows the projects, today, the week and what is due; project_set makes, changes or finishes one; project_lecture adds or
 moves documents (their cards, quizzes and texts come along), adds parts and themes, names a lecture's topic (each lecture
-has a number and a topic; project_set naming says how they are shown), enters points, sets tasks, ticks a part or asks for
+has a number and a topic; project_set naming says how they are shown), cancels one or moves it to another day, enters points, sets tasks, ticks a part or asks for
 one text again. bundle_export with a project saves all of it as one file, or
 as a zip with normal files (format "zip"); leave_out and its switches choose what goes along.
 Exam plan (Home, New → Exam plan): an exam has a day (taken from MyCalendar, or typed), the Library folders it covers and
@@ -397,6 +401,7 @@ server.registerTool(
     }
     const rootOpts = optionsSummary(d, 'root');
     lines.push(`Review options for all sets: general limit ${d.settings.newPerDay < 0 ? 'no limit on new cards' : `${d.settings.newPerDay} new cards per day`} for every set without its own${rootOpts ? ` · ${rootOpts}` : ''} (flashcards_review_options shows and changes them per set / superset). Card audio plays ${d.settings.ui['cards.audio'] === 'manual' ? 'only with the play button' : 'automatically when a side is shown'} (Settings → Flashcards → Audio, per device).`);
+    if (d.projectTypes?.length) lines.push('', `Project templates: ${d.projectTypes.map((x) => `${x.name} (${x.setup.type ?? 'course'})`).join(', ')}`);
     if (d.projects?.length) lines.push('', '## Study projects (project_plan shows lectures and the plan)', ...d.projects.map((p) => `- ${p.title} (${p.id}) · ${TYPES.find((t) => t.id === p.type)?.name ?? 'Course'} · folder ${folder(p.folderId)} · ${p.sessions.length} parts${p.finished ? ' · finished' : ''}${p.catchUp ? ` · catching up until ${p.catchUp.until}` : ''}${p.paused ? ' · paused' : ''}`));
     if (d.exams?.length) lines.push('', '## Exams (exam_plan shows the plan)', ...d.exams.map((x) => `- ${x.title} (${x.id}) · ${x.date}`));
     if (d.wishes?.length) lines.push('', '## Waiting for Claude in the open Mac app (asked on the iPad / iPhone, or by a study project)', ...d.wishes.map((w) => `- ${w.quiz ? `quiz "${w.quiz.title}"` : w.write ? `"${w.write.title}"` : w.cards ? `cards "${w.cards.title}"` : w.library ? `question about the library "${w.library.question}"` : `question "${w.ask?.question ?? ''}"`}${w.error ? ` · failed: ${w.error}` : ''}`));
@@ -1406,6 +1411,7 @@ server.registerTool(
     description: 'Make a study project, or change one (pass "project"). Dates, the exam and the order of the plan are set in the app. Deleting is done by the user in the app.',
     inputSchema: {
       project: z.string().optional().describe('Title or id of the project to change; leave out for a new one'),
+      template: z.string().optional().describe('New project: set it up like this project template of the user (study_overview lists them)'),
       title: z.string().optional(),
       folder: z.string().optional().describe('New project: the Library folder its documents are in; left out = a new one'),
       type: z.enum(TYPES.map((t) => t.id) as [ProjectType, ...ProjectType[]]).optional().describe(`What kind it is: ${TYPES.map((t) => `${t.id} (${t.desc})`).join('; ')}. Can be changed without losing anything`),
@@ -1451,7 +1457,11 @@ server.registerTool(
       points: z.object({ got: z.number(), of: z.number() }).optional().describe('Exercise: points reached; of 0 removes them'),
       needs: z.array(needKinds).optional().describe('What this one needs to be done; [] = like the others'),
       done: z.boolean().optional(),
+      cancelled: z.boolean().optional().describe('true = it does not take place (its documents stay in it), false = it does'),
+      day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Move it to this day, only in MyStudy: MyCalendar keeps its own'),
+      time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
       tasks: z.array(z.string()).optional().describe('The whole list of its tasks'),
+      as: z.enum(['document', 'script', 'review', 'summary', 'exercises', 'paper', 'critique', 'facts', 'chapter', 'grammar', 'reading']).optional().describe('What "documents" are used as in this lecture: the script (the app then writes only from it), or the user\'s own review, summary, exercises … (the app then doesn\'t write that one); "document" = nothing special'),
       write: makeKinds.optional(),
     },
   },

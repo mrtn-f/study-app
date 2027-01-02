@@ -78,7 +78,7 @@ export function ProjectDates({ p, state, onState, sessions, calendar, end, onCha
               <Icon name={a.ids.length > 1 ? 'loop' : 'calendar'} size={18} />
               <span className="sl-grow">
                 <b>{a.title}</b>
-                <span>{a.text}</span>
+                <span>{a.text}{a.ids.every((i) => sessions.some((s) => s.id === i)) ? '' : `. ${a.ids.filter((i) => sessions.some((s) => s.id === i)).length} of them kept`}</span>
               </span>
               <button type="button" className="icon-btn" aria-label={`Remove ${a.title}`} onClick={() => remove(a.key)}>
                 <Icon name="x" size={16} />

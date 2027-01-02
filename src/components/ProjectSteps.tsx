@@ -31,7 +31,7 @@ export function tickStep(d: Dataset, x: Step, on: boolean): Dataset {
   if (x.textId) return { ...d, items: d.items.map((i) => (i.id === x.textId ? { ...i, readAt: on ? Date.now() : undefined } : i)) };
   if (x.task) return setTaskDone(d, x.projectId, s, x.task.id, on);
   const docs = docsOf(d, s);
-  if (x.kind === 'read' && docs.length) return setRead(d, lectureOfDocs(d, docs), on);
+  if (x.kind === 'read' && docs.length) return setRead(d, lectureOfDocs(d, docs, s.as), on);
   return setSessionDone(d, x.projectId, s, on);
 }
 
@@ -39,6 +39,8 @@ export function useOpenStep(back: { page: StudyPage; id: string }) {
   const nav = useNav();
   const start = useStartSession();
   return (x: Step) => {
+    // a lecture that is still to come: its files come first
+    if ((x.kind === 'cards' || x.kind === 'quiz') && !x.itemId) return openProjectFiles(x.projectId, x.s.id);
     if (x.kind === 'cards') return start({ kind: 'review', deckId: lectureScope(x.itemId!), back });
     if (x.kind === 'quiz') return start({ kind: 'quiz', deckId: `qz:${x.quiz!.id}`, back });
     if (x.textId) return nav.openItem(x.textId);

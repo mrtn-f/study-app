@@ -7,9 +7,9 @@
  * Writing goes through the queue the iPad uses too (Dataset.wishes), so it survives a restart and happens once, on the Mac.
  * What to do on which day: lib/projectPlan.ts. Pure (tests/projects.test.ts).
  */
-import type { CatchUpPlan, ClaudeWish, Dataset, Exam, Item, MadeKind, Naming, Project, ProjectMake, ProjectNeed, ProjectSession, ProjectTask, ProjectWhole, UniLink, UniTaskRef } from '../types';
+import type { CatchUpPlan, ClaudeWish, Dataset, DocRole, Exam, Item, MadeKind, Naming, Project, ProjectMake, ProjectNeed, ProjectSession, ProjectTask, ProjectWhole, UniLink, UniTaskRef } from '../types';
 import { startOfDay, todayKey, uid } from './ids';
-import { isRead, lectureCards, lectureOfDocs, lectureQuizzes, type Lecture } from './lectures';
+import { isRead, lectureCards, lectureIds, lectureOfDocs, lectureQuizzes, type Lecture } from './lectures';
 import { joinName, namingOf, topicOf, topicOfDocs } from './lectureNames';
 import { lectureNo as numberOf } from './quizPage';
 import { DEFAULT_REVIEW_PROMPT, makeForm, MADE_NAME, MAKES, promptOf, typeOf, wordsOf } from './projectTypes';
@@ -41,7 +41,41 @@ export const lectureProject = (d: Dataset, itemId: string) => d.projects?.find((
 export const projectOfItem = (d: Dataset, item: Item) =>
   d.projects?.find((p) => p.sessions.some((s) => s.itemIds?.some((i) => i === item.id || item.made?.from.includes(i))) || p.oldExams?.includes(item.id) || item.id === growId(p, 'sheet') || item.id === growId(p, 'glossary'));
 export const activeProjects = (d: Dataset) => (d.projects ?? []).filter((p) => !p.paused);
-export const docsOf = (d: Dataset, s: ProjectSession): Item[] => (s.itemIds ?? []).flatMap((id) => d.items.find((i) => i.id === id) ?? []);
+/** scripts first, then the other documents, then the ones used as its review, summary … */
+export const docsOf = (d: Dataset, s: ProjectSession): Item[] => {
+  const docs = (s.itemIds ?? []).flatMap((id) => d.items.find((i) => i.id === id) ?? []);
+  const rank = (i: Item) => (s.as?.[i.id] === 'script' ? 0 : s.as?.[i.id] ? 2 : 1);
+  return s.as ? docs.sort((a, b) => rank(a) - rank(b)) : docs;
+};
+/** what Claude writes from: the scripts if some are marked, else every document that isn't a text about the lecture itself */
+export function sourcesOf(d: Dataset, s: ProjectSession): Item[] {
+  const docs = docsOf(d, s).filter(writable);
+  const scripts = docs.filter((i) => s.as?.[i.id] === 'script');
+  const plain = docs.filter((i) => !s.as?.[i.id]);
+  return scripts.length ? scripts : plain.length ? plain : docs;
+}
+/** the user has an own one of this kind in it, so Claude needn't write it */
+export const hasOwn = (d: Dataset, s: ProjectSession, make: ProjectMake | MadeKind) => !!s.as && docsOf(d, s).some((i) => s.as![i.id] === make);
+/** the categories a document can have in a part of this project: the script, and every text of this kind of project */
+export const rolesOf = (p: Project, s: ProjectSession | undefined): DocRole[] => (s?.kind !== 'lecture' ? [] : ['script', ...typeOf(p).make.filter((m): m is ProjectMake & MadeKind => makeForm(m) === 'note')]);
+/** roles of documents that are still in it */
+const keepRoles = (as: ProjectSession['as'], itemIds: string[] | undefined): Pick<ProjectSession, 'as'> => {
+  if (!as) return {};
+  const left = Object.entries(as).filter(([i]) => itemIds?.includes(i));
+  return { as: left.length ? Object.fromEntries(left) : undefined };
+};
+/** a document of a lecture is used as its script, review, summary …, or as nothing special (undefined). Claude doesn't write
+ *  what is there already, and a text it has not begun with is called off */
+export function setRole(d: Dataset, id: string, itemId: string, role: DocRole | undefined, now = Date.now()): Dataset {
+  const s = projectOf(d, id)?.sessions.find((x) => x.itemIds?.includes(itemId));
+  if (!s || s.as?.[itemId] === role) return d;
+  const { [itemId]: _, ...rest } = s.as ?? {};
+  const as = role ? { ...rest, [itemId]: role } : rest;
+  const w = role && role !== 'script' ? wishId(s.id, role as ProjectMake) : '';
+  const off = !!w && !!d.wishes?.some((x) => x.id === w);
+  const out = patchSession(d, id, s.id, { as: Object.keys(as).length ? as : undefined, ...(off ? { asked: s.asked?.filter((m) => m !== role) } : {}) }, now);
+  return off ? { ...out, wishes: out.wishes?.filter((x) => x.id !== w) } : out;
+}
 
 const noOf = (s: ProjectSession, names?: Map<string, string>) => lectureNo(s.title ?? '') ?? (s.itemIds ?? []).map((id) => lectureNo(names?.get(id) ?? '')).find((n) => n !== undefined);
 /** in order: by day, then what has no day by its number */
@@ -108,6 +142,8 @@ export function setNames(d: Dataset, id: string, x: { naming?: Naming; topics?: 
   const after = sessionNames(out, projectOf(out, id)!);
   return patchProject(out, id, (q) => ({ sessions: q.sessions.map((s) => (before.get(s.id)!.topic !== after.get(s.id)!.topic ? { ...s, topic: before.get(s.id)!.topic } : s)) }), now);
 }
+/** files get these names, and their lectures the topic in them (Claude read what they are about: components/ClaudeFiles.tsx) */
+export const renameDocs = (d: Dataset, names: Map<string, string>, now = Date.now()): Dataset => ({ ...d, items: d.items.map((i) => (names.get(i.id)?.trim() && names.get(i.id) !== i.title ? { ...i, title: names.get(i.id)!.trim(), autoTitle: undefined, updatedAt: now } : i)) });
 /** PDFs in a project whose names don't say what they are about: their first slide is looked at (ProjectHost.tsx) */
 export const withoutTopic = (d: Dataset): { item: Item; names: string[] }[] =>
   (d.projects ?? []).flatMap((p) => {
@@ -162,7 +198,7 @@ export interface SessionState {
 /** the text a unit is learned from, when one was written */
 const TEXTS = ['review', 'chapter', 'paper', 'grammar', 'summary'] as const;
 const textOf = (l: Lecture | undefined) => {
-  const ids = new Set(l?.docs.map((i) => i.id));
+  const ids = new Set(l && lectureIds(l));
   return TEXTS.flatMap((k) => l?.made.find((i) => i.made!.kind === k && i.made!.from.every((x) => ids.has(x))) ?? [])[0];
 };
 export const needsOf = (p: Project, s: ProjectSession): ProjectNeed[] => s.needs ?? p.needs ?? typeOf(p).needs;
@@ -181,10 +217,10 @@ export function sessionStates(d: Dataset, p: Project, now = Date.now()): Session
   const nos = numbers(p, names);
   const pace = paceDays(p, names);
   const called = sessionNames(d, p, nos);
-  return inOrder(p.sessions, names).map((s) => {
+  return inOrder(p.sessions.filter((s) => !s.gone), names).map((s) => {
     const docs = docsOf(d, s);
     const unit = s.kind === 'lecture';
-    const lecture = docs.length ? lectureOfDocs(d, docs) : undefined;
+    const lecture = docs.length ? lectureOfDocs(d, docs, s.as) : undefined;
     const cards = lecture && unit ? lectureCards(d, lecture) : [];
     const seen = cards.filter((c) => !isNew(c));
     const read = !!lecture && isRead(lecture);
@@ -213,7 +249,7 @@ export function sessionStates(d: Dataset, p: Project, now = Date.now()): Session
       s, no, ...called.get(s.id)!, docs, lecture, held, read, cards: cards.length, seen: seen.length, needs, text, textRead, done, wishes,
       ...(quizAt ? { quizAt } : {}),
       ...(pace.has(s.id) ? { due: pace.get(s.id) } : {}),
-      ...(read ? { readAt: Math.max(0, ...docs.map((i) => i.readAt ?? 0)) } : {}),
+      ...(read ? { readAt: Math.max(0, ...(lecture!.docs.length ? lecture!.docs : docs).map((i) => i.readAt ?? 0)) } : {}),
       ...(seen.length ? { seenAt: Math.max(...seen.map((c) => c.seenAt ?? 0)) } : {}),
       look: s.off ? 'off' : done ? 'done' : !held ? 'soon' : s.kind === 'exercise' && !something && !s.title ? 'empty' : 'open',
     };
@@ -321,6 +357,14 @@ export function thisTerm(dates: CourseDate[], now = Date.now()): CourseDate[] {
   return runs.find((r) => plusDays(r[r.length - 1].date, 45) >= today) ?? runs[runs.length - 1] ?? [];
 }
 
+/** the day MyCalendar has for it */
+const calendarDay = (s: ProjectSession): { date?: string; time?: string } => s.moved ?? { date: s.date, time: s.time };
+/** another day, chosen by the user. One that comes from MyCalendar stays there until MyCalendar itself moves it */
+export function onDay(s: ProjectSession, date?: string, time?: string): Pick<ProjectSession, 'date' | 'time' | 'moved'> {
+  const was = calendarDay(s);
+  return { date: date || undefined, time: (date && time) || undefined, moved: s.course && (was.date !== (date || undefined) || was.time !== (time || undefined)) ? { ...(was.date ? { date: was.date } : {}), ...(was.time ? { time: was.time } : {}) } : undefined };
+}
+
 /** the project's sessions as MyCalendar has them now: moved ones move, new ones come in, cancelled ones without anything in
  *  them go. Everything the user did with a session stays. Gives the same list when nothing changed */
 export function followDates(p: Project, courses: CalendarCourse[], now = Date.now()): ProjectSession[] {
@@ -336,17 +380,23 @@ export function followDates(p: Project, courses: CalendarCourse[], now = Date.no
     const named = c.kind === 'event' ? { title: c.id } : {};
     const put = (s: ProjectSession, x: CourseDate) => {
       left.delete(s);
-      if (s.date !== x.date || s.time !== x.time || s.kind !== c.kind) next.set(s.id, { ...s, date: x.date, time: x.time, kind: c.kind, ...(c.kind === 'event' && !s.title ? { title: c.id } : {}) });
+      const was = calendarDay(s);
+      const same = was.date === x.date && was.time === x.time;
+      // moved by the user: that day stays
+      if (same && s.kind !== c.kind) next.set(s.id, { ...s, kind: c.kind, ...(c.kind === 'event' && !s.title ? { title: c.id } : {}) });
+      else if (!same) next.set(s.id, { ...s, moved: undefined, date: x.date, time: x.time, kind: c.kind, ...(c.kind === 'event' && !s.title ? { title: c.id } : {}) });
     };
     const open: CourseDate[] = [];
-    for (const x of dates) {
-      const same = [...left].find((s) => s.id === x.id) ?? [...left].find((s) => s.date === x.date && s.time === x.time);
+    const ids = new Map(mine.map((s) => [s.id, s]));
+    for (const x of dates) if (ids.has(x.id)) put(ids.get(x.id)!, x);
+    for (const x of dates.filter((y) => !ids.has(y.id))) {
+      const same = [...left].find((s) => calendarDay(s).date === x.date && calendarDay(s).time === x.time);
       if (same) put(same, x);
       else open.push(x);
     }
     for (const x of open) {
       // a new date near one that is gone: it was moved
-      const moved = [...left].filter((s) => s.date && Math.abs(daysBetween(s.date, x.date)) <= 6).sort((a, b) => Math.abs(daysBetween(a.date!, x.date)) - Math.abs(daysBetween(b.date!, x.date)))[0];
+      const moved = [...left].flatMap((s) => { const day = calendarDay(s).date; const far = day && !s.gone ? Math.abs(daysBetween(day, x.date)) : 7; return far <= 6 ? [{ s, far }] : []; }).sort((a, b) => a.far - b.far)[0]?.s;
       if (moved) put(moved, x);
       else if (!sessions.some((s) => s.id === x.id)) fresh.push({ id: x.id, kind: c.kind, date: x.date, ...(x.time ? { time: x.time } : {}), ...named, course: c.id });
     }
@@ -370,7 +420,7 @@ export function followCourses(d: Dataset, courses: CalendarCourse[], now = Date.
 
 /** MyCalendar's open uni tasks of a session: same course, same start */
 export const tasksOfSession = (s: ProjectSession, tasks: UniTaskRef[]): UniTaskRef[] =>
-  !s.course || !s.date ? [] : tasks.filter((t) => t.course === s.course && (t.start !== undefined && s.time ? new Date(`${s.date}T${s.time}:00`).getTime() === t.start : t.date === s.date));
+  !s.course || !calendarDay(s).date ? [] : tasks.filter((t) => t.course === s.course && (t.start !== undefined && calendarDay(s).time ? new Date(`${calendarDay(s).date}T${calendarDay(s).time}:00`).getTime() === t.start : t.date === calendarDay(s).date));
 
 /* ------------------------------------------------------------------ changes */
 
@@ -409,8 +459,8 @@ export function askFor(d: Dataset, id: string, sessionId: string, makes?: Projec
   const p = projectOf(d, id);
   const s = p?.sessions.find((x) => x.id === sessionId);
   if (!p || !s || s.kind !== 'lecture') return d;
-  const itemIds = docsOf(d, s).filter(writable).map((i) => i.id);
-  const todo = (makes ?? p.make).filter((m) => !s.asked?.includes(m));
+  const itemIds = sourcesOf(d, s).map((i) => i.id);
+  const todo = (makes ?? p.make.filter((m) => !hasOwn(d, s, m))).filter((m) => !s.asked?.includes(m));
   const grow = makes ? [] : (p.keep ?? []).filter((m) => !s.asked?.includes(m));
   if (!itemIds.length || (!todo.length && !grow.length)) return d;
   const name = listName(sessionNames(d, p).get(s.id)!, p);
@@ -443,13 +493,15 @@ export function askAgain(d: Dataset, id: string, sessionId: string, make: Projec
   const open = patchSession({ ...d, wishes: d.wishes?.filter((x) => x.id !== w) }, id, sessionId, { asked: s.asked?.filter((m) => m !== make) }, now);
   return askFor(open, id, sessionId, [make], now);
 }
-/** a lecture goes, its documents stay in the Library; a date from MyCalendar would be back at once, so it is cancelled instead */
+/** a lecture goes, its documents stay in the Library; a date from MyCalendar would be back at once, so it is kept and shown nowhere */
 export const removeSession = (d: Dataset, id: string, s: ProjectSession): Dataset =>
   patchProject(
     { ...d, wishes: d.wishes?.filter((w) => w.project?.sessionId !== s.id) },
     id,
-    (p) => ({ sessions: s.course ? p.sessions.map((x) => (x.id === s.id ? { ...x, off: true, itemIds: undefined } : x)) : p.sessions.filter((x) => x.id !== s.id), ...(s.itemIds?.length ? { skip: [...new Set([...(p.skip ?? []), ...s.itemIds])] } : {}) }),
+    (p) => ({ sessions: s.course ? p.sessions.map((x) => (x.id === s.id ? { ...x, off: true, gone: true, itemIds: undefined, as: undefined } : x)) : p.sessions.filter((x) => x.id !== s.id), ...(s.itemIds?.length ? { skip: [...new Set([...(p.skip ?? []), ...s.itemIds])] } : {}) }),
   );
+/** the dates of MyCalendar that were deleted here come back, without their documents */
+export const bringBack = (d: Dataset, id: string, now = Date.now()): Dataset => patchProject(d, id, (p) => ({ sessions: p.sessions.map((s) => (s.gone ? { ...s, gone: undefined, off: undefined } : s)) }), now);
 /** what failed is tried once more */
 export const tryAgain = (d: Dataset, id: string): Dataset => ({ ...d, wishes: d.wishes?.map((w) => (w.project?.id === id && w.error ? { ...w, error: undefined } : w)) });
 /** everything a project's lectures still lack; returns how many texts that is */
@@ -460,7 +512,7 @@ export function askForAll(d: Dataset, id: string, now = Date.now()): { data: Dat
   return { data: out, n: (out.wishes?.length ?? 0) - before };
 }
 /** what is missing for the lectures that have documents */
-export const unasked = (d: Dataset, p: Project) => p.sessions.filter((s) => s.kind === 'lecture' && !s.off && docsOf(d, s).some(writable)).reduce((n, s) => n + p.make.filter((m) => !s.asked?.includes(m)).length, 0);
+export const unasked = (d: Dataset, p: Project) => p.sessions.filter((s) => s.kind === 'lecture' && !s.off && docsOf(d, s).some(writable)).reduce((n, s) => n + p.make.filter((m) => !s.asked?.includes(m) && !hasOwn(d, s, m)).length, 0);
 
 /** no longer waited for; asked for again only by hand */
 export const stopWriting = (d: Dataset, id: string): Dataset => {
@@ -477,7 +529,7 @@ export function addDocs(d: Dataset, id: string, sessionId: string, itemIds: stri
   const p = projectOf(d, id);
   if (!p || !itemIds.length) return d;
   const take = new Set(itemIds);
-  let sessions = p.sessions.map((s) => (s.id !== sessionId && s.itemIds?.some((i) => take.has(i)) ? { ...s, itemIds: s.itemIds.filter((i) => !take.has(i)) } : s));
+  let sessions = p.sessions.map((s) => (s.id !== sessionId && s.itemIds?.some((i) => take.has(i)) ? { ...s, itemIds: s.itemIds.filter((i) => !take.has(i)), ...keepRoles(s.as, s.itemIds.filter((i) => !take.has(i))) } : s));
   let to = sessionId;
   if (!sessions.some((s) => s.id === to)) {
     to = `se_${itemIds[0]}`;
@@ -486,15 +538,20 @@ export function addDocs(d: Dataset, id: string, sessionId: string, itemIds: stri
     // a lecture with a number is called by it; everything else keeps its own name
     sessions = [...sessions, { id: to, kind: kindIn(p, title, d.items.find((i) => i.id === itemIds[0])?.kind), itemIds: [], ...(t.single || lectureNo(title) === undefined ? { title: bareName(title) } : {}), ...(group && t.single ? { group } : {}) }];
   }
-  sessions = sessions.map((s) => (s.id === to ? { ...s, off: undefined, itemIds: [...new Set([...(s.itemIds ?? []), ...itemIds])] } : s));
+  sessions = sessions.map((s) => (s.id === to ? { ...s, off: undefined, gone: undefined, itemIds: [...new Set([...(s.itemIds ?? []), ...itemIds])] } : s));
   const exams = p.oldExams?.filter((i) => !take.has(i));
   const out = patchProject(d, id, { sessions, ...(p.oldExams ? { oldExams: exams!.length ? exams : undefined } : {}), ...(p.skip ? { skip: p.skip.filter((i) => !take.has(i)) } : {}) }, now);
   return write && p.auto && !p.paused ? askFor(out, id, to, undefined, now) : out;
 }
 
 const OLD_EXAM = /old exam|past exam|mock exam|altklausur|probeklausur|klausur|\bexam\s*(ws|ss|20\d\d)|(20\d\d|ws|ss)\s*exam\b/i;
+/** "Exam1", "Exam 2_solutions": nothing else in the name */
+const EXAM_FILE = /^((mid[\s_-]?term|final)[\s_-]*)?exam[\s_-]*\d*[\s_-]*((with|and|mit)[\s_-]*)?(solutions?|answers?|lösung(en)?|loesung(en)?)?(\.\w+)?$/i;
 /** an exam of earlier years: a model for practice exams, no lecture */
-export const isOldExam = (p: Pick<Project, 'type' | 'school'>, title: string) => typeOf(p).whole.includes('mock') && OLD_EXAM.test(title);
+export const isOldExam = (p: Pick<Project, 'type' | 'school'>, title: string) => typeOf(p).whole.includes('mock') && (OLD_EXAM.test(title) || EXAM_FILE.test(title.trim()));
+/** files become old exams. They are in `skip` too: versions of the app that don't know old exams (an iPad not updated yet) would
+ *  otherwise take them for files without a place and put them into lectures again */
+export const asOldExams = (p: Project, ids: string[]): Pick<Project, 'oldExams' | 'skip'> => ({ oldExams: [...new Set([...(p.oldExams ?? []), ...ids])], skip: [...new Set([...(p.skip ?? []), ...(p.oldExams ?? []), ...ids])] });
 
 /** which lecture each document belongs to: by the number in its name, else the empty ones that were held, in order; '' = none fits */
 export function placeDocs(p: Project, docs: { id: string; title: string; kind?: Item['kind'] }[], names?: Map<string, string>, now = Date.now()): Map<string, string> {
@@ -530,7 +587,7 @@ export function placeAll(d0: Dataset, id: string, itemIds: string[], now = Date.
     const p = projectOf(d, id);
     if (!p) return d0;
     if (isOldExam(p, i.title)) {
-      d = patchProject(d, id, { oldExams: [...new Set([...(p.oldExams ?? []), i.id])] }, now);
+      d = patchProject(d, id, asOldExams(p, [i.id]), now);
       continue;
     }
     const session = placeDocs(p, [i], itemNames(d), now).get(i.id) ?? '';
@@ -555,7 +612,9 @@ export function looseDocs(d: Dataset, folderId: string): Item[] {
  *  their session and ticked once it is worked through. Gives the same dataset when there is nothing to do */
 export function settle(d0: Dataset, now = Date.now()): Dataset {
   let d = d0;
-  for (const p0 of d0.projects ?? []) {
+  for (const p00 of d0.projects ?? []) {
+    d = examsApart(d, p00, now);
+    const p0 = projectOf(d, p00.id)!;
     const inside = folderTree(d, p0.folderId);
     const known = taken(d);
     const alone = typeOf(p0).single;
@@ -581,6 +640,17 @@ export function settle(d0: Dataset, now = Date.now()): Dataset {
     }
   }
   return d;
+}
+
+/** an old exam that an older version of the app put into a lecture as well (`asOldExams`) leaves it again; what Claude should
+ *  have written about it is not */
+function examsApart(d: Dataset, p: Project, now: number): Dataset {
+  const exams = new Set(p.oldExams);
+  const twice = p.sessions.filter((s) => s.itemIds?.some((i) => exams.has(i)));
+  if (!twice.length && p.oldExams?.every((i) => p.skip?.includes(i)) !== false) return d;
+  const out = patchProject(twice.length ? takeOut(d, p.id, exams, now).d : d, p.id, asOldExams(p, []), now);
+  const empty = new Set(twice.filter((s) => s.itemIds!.every((i) => exams.has(i))).map((s) => s.id));
+  return empty.size && out.wishes?.some((w) => empty.has(w.project?.sessionId ?? '')) ? { ...out, wishes: out.wishes.filter((w) => !empty.has(w.project?.sessionId ?? '')) } : out;
 }
 
 /** a folder with everything below it */
@@ -733,6 +803,8 @@ export interface Bucket {
   docs: Item[];
   /** it can get another name / go (its files are then not sorted) */
   own: boolean;
+  /** cancelled; its files can still be moved away */
+  off?: boolean;
 }
 export const UNSORTED = '#none';
 export const OLD_EXAMS = '#exams';
@@ -745,13 +817,14 @@ export const unsorted = (d: Dataset, p: Project): Item[] => {
   const inside = folderTree(d, p.folderId);
   return d.items.filter((i) => i.folderId && inside.has(i.folderId) && i.space !== 'pages' && !i.made && !known.has(i.id) && ['pdf', 'note', 'notebook'].includes(i.kind));
 };
+export const eventBucket = (d: Dataset, s: ProjectSession): Bucket => ({ id: s.id, title: s.title ?? 'Appointment', sub: [s.date && weekdayName(s.date), s.off && 'cancelled'].filter(Boolean).join(', '), docs: docsOf(d, s), own: false, ...(s.off ? { off: true } : {}) });
 export function buckets(d: Dataset, p: Project): Bucket[] {
   const t = typeOf(p);
   const names = itemNames(d);
   const nos = numbers(p, names);
   const called = sessionNames(d, p, nos);
   const rows: Bucket[] = [];
-  const list = inOrder(p.sessions.filter((s) => s.kind !== 'event' && !s.off), names);
+  const list = inOrder(p.sessions.filter((s) => s.kind !== 'event' && !s.gone), names);
   if (t.single) {
     const units = list.filter((s) => s.kind === 'lecture');
     const themes = [...new Set([...(p.groups ?? []), ...units.flatMap((s) => s.group ?? [])])];
@@ -761,7 +834,9 @@ export function buckets(d: Dataset, p: Project): Bucket[] {
     rows.push({ id: OWN_PARTS, title: t.second.many, sub: '', docs: list.filter((s) => s.kind === 'exercise').flatMap((s) => docsOf(d, s)), own: false });
   } else
     for (const kind of ['lecture', 'exercise'] as const)
-      for (const s of list.filter((x) => x.kind === kind)) rows.push({ id: s.id, title: called.get(s.id)!.label, ...(called.get(s.id)!.label === s.title ? {} : { topic: called.get(s.id)!.topic, typed: s.topic !== undefined }), sub: s.date ? weekdayName(s.date) : '', docs: docsOf(d, s), own: true });
+      for (const s of list.filter((x) => x.kind === kind)) rows.push({ id: s.id, title: called.get(s.id)!.label, ...(called.get(s.id)!.label === s.title ? {} : { topic: called.get(s.id)!.topic, typed: s.topic !== undefined }), sub: [s.date && weekdayName(s.date), s.off && 'cancelled'].filter(Boolean).join(', '), docs: docsOf(d, s), own: true, ...(s.off ? { off: true } : {}) });
+  // other appointments only when something is in them
+  for (const s of inOrder(p.sessions.filter((x) => x.kind === 'event' && !x.gone && docsOf(d, x).length), names)) rows.push(eventBucket(d, s));
   if (t.whole.includes('mock')) rows.push({ id: OLD_EXAMS, title: 'Old exams', sub: 'Models for practice exams', docs: (p.oldExams ?? []).flatMap((i) => d.items.find((x) => x.id === i) ?? []), own: false });
   return rows;
 }
@@ -779,7 +854,7 @@ function takeOut(d: Dataset, id: string, ids: Set<string>, now: number): { d: Da
       if (!s.itemIds?.some((i) => ids.has(i))) return [s];
       const itemIds = s.itemIds.filter((i) => !ids.has(i));
       if (!itemIds.length) s.asked?.forEach((m) => asked.add(m));
-      const next = { ...s, itemIds, ...(itemIds.length ? {} : { asked: undefined }) };
+      const next = { ...s, itemIds, ...keepRoles(s.as, itemIds), ...(itemIds.length ? {} : { asked: undefined }) };
       return hollow(next) ? [] : [next];
     }),
   }), now);
@@ -801,10 +876,16 @@ export function moveDocs(d0: Dataset, id: string, itemIds: string[], to: string,
   const set = new Set(ids);
   const { d, asked } = takeOut(d0, id, set, now);
   if (to === UNSORTED) return patchProject(d, id, (p) => ({ skip: [...new Set([...(p.skip ?? []), ...ids])] }), now);
-  if (to === OLD_EXAMS) return patchProject(d, id, (p) => ({ oldExams: [...new Set([...(p.oldExams ?? []), ...ids])], skip: p.skip?.filter((i) => !set.has(i)) }), now);
-  const out = addDocs(d, id, to, ids, now, false);
+  if (to === OLD_EXAMS) return patchProject(d, id, (p) => asOldExams(p, ids), now);
+  let out = addDocs(d, id, to, ids, now, false);
+  // a cancelled one stays cancelled
+  if (p0.sessions.some((x) => x.id === to && x.off)) out = patchSession(out, id, to, { off: true }, now);
   const s = projectOf(out, id)!.sessions.find((x) => x.itemIds?.includes(ids[0]))!;
   return asked?.length ? patchSession(out, id, s.id, { asked: [...new Set([...(s.asked ?? []), ...asked])] }, now) : out;
+}
+/** a file is dropped on a category of a part: it goes there first if it is somewhere else */
+export function placeAs(d: Dataset, id: string, itemId: string, to: string, role: DocRole | undefined, now = Date.now()): Dataset {
+  return setRole(moveDocs(d, id, [itemId], to, now), id, itemId, role, now);
 }
 /**
  * Files nobody has sorted yet, sorted by their names: a number leads to that lecture (a new one if there is none), a topic to the
@@ -858,4 +939,33 @@ export function removeSection(d: Dataset, id: string, bucket: string, now = Date
   }
   const s = p.sessions.find((x) => x.id === bucket);
   return s ? removeSession(d, id, s) : d;
+}
+
+/** the appointments that belong together: one course of MyCalendar, else the same kind and name at the same weekday and time */
+export function seriesOf(p: Project, s: ProjectSession): ProjectSession[] {
+  const same = (x: ProjectSession) => (s.course ? x.course === s.course : !x.course && x.kind === s.kind && x.time === s.time && (s.kind !== 'event' || x.title === s.title) && weekday(x.date!) === weekday(s.date!));
+  return s.date ? inOrder(p.sessions.filter((x) => x.date && !x.gone && same(x))) : [];
+}
+const weekday = (day: string) => new Date(`${day}T12:00:00`).getDay();
+/** the dates of its series in the weeks between: gone when only every second week counts, seen from this one */
+export const otherWeeks = (p: Project, s: ProjectSession): ProjectSession[] => seriesOf(p, s).filter((x) => Math.abs(Math.round(daysBetween(calendarDay(s).date ?? s.date!, calendarDay(x).date ?? x.date!) / 7)) % 2 === 1);
+/** a weekly series that is really every second week: the weeks between go. Files that lay at a date by their number ("Sheet 3") go
+ *  to the date that has this number now, the others of a deleted date are not sorted */
+export function everySecondWeek(d0: Dataset, id: string, sessionId: string, now = Date.now()): Dataset {
+  const p0 = projectOf(d0, id);
+  const s0 = p0?.sessions.find((x) => x.id === sessionId);
+  if (!p0 || !s0?.date) return d0;
+  const names = itemNames(d0);
+  const was = numbers(p0, names);
+  const mine = seriesOf(p0, s0);
+  const byNo = mine.flatMap((s) => (s.itemIds ?? []).flatMap((i) => { const no = lectureNo(names.get(i) ?? ''); return no !== undefined && no === was.get(s.id) ? [{ i, no }] : []; }));
+  let d = d0;
+  for (const s of otherWeeks(p0, s0)) d = removeSession(d, id, projectOf(d, id)!.sessions.find((x) => x.id === s.id)!);
+  const nos = numbers(projectOf(d, id)!, names);
+  const left = new Set(mine.map((s) => s.id));
+  for (const { i, no } of byNo) {
+    const to = projectOf(d, id)!.sessions.find((s) => left.has(s.id) && !s.off && nos.get(s.id) === no);
+    d = moveDocs(d, id, [i], to?.id ?? UNSORTED, now);
+  }
+  return d;
 }

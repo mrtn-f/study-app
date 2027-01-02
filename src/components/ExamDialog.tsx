@@ -10,7 +10,7 @@ import { useNav } from '../nav';
 import { api } from '../lib/api';
 import { followCalendar, folderFor, longDay, type CalendarExam } from '../lib/examPlan';
 import { todayKey, uid } from '../lib/ids';
-import { lecturesIn } from '../lib/lectures';
+import { lectureIds, lecturesIn } from '../lib/lectures';
 import { docsInFolder } from '../lib/quizzes';
 import { useFolderRows } from './FolderPicker';
 import { Icon } from './Icon';
@@ -129,12 +129,12 @@ function ExamDialog({ id, onClose }: { id: string; onClose: () => void }) {
         {lectures.length > 0 && (
           <details className="ex-lectures">
             <summary>
-              {lectures.filter((l) => !l.docs.every((i) => skip.has(i.id))).length} of {lectures.length} {lectures.length === 1 ? 'lecture' : 'lectures'}
+              {lectures.filter((l) => !lectureIds(l).every((i) => skip.has(i))).length} of {lectures.length} {lectures.length === 1 ? 'lecture' : 'lectures'}
             </summary>
             <div className="ex-folders">
               {lectures.map((l) => {
-                const off = l.docs.every((i) => skip.has(i.id));
-                const ids = l.docs.map((i) => i.id);
+                const ids = lectureIds(l);
+                const off = ids.every((i) => skip.has(i));
                 return (
                   <label key={l.id}>
                     <input type="checkbox" checked={!off} onChange={() => set({ skip: off ? (x.skip ?? []).filter((i) => !ids.includes(i)) : [...(x.skip ?? []), ...ids] })} />

@@ -5,7 +5,8 @@ const FILES = 'mystudy:project-files';
 const CATCH = 'mystudy:project-catch';
 /** which file belongs where (components/ArrangeFiles.tsx) */
 export const ARRANGE = 'mystudy:project-arrange';
-export const openArrange = (id: string, sort = false) => send(ARRANGE, { id, sort });
+/** `sort`: true = the preview of sorting by name, 'names' / 'places' = Claude names / sorts the files; `item` = asks where this one belongs and what it is */
+export const openArrange = (id: string, sort: boolean | 'names' | 'places' = false, item = '') => send(ARRANGE, { id, sort, item });
 /** how its lectures are called (components/NamesWindow.tsx) */
 export const NAMES = 'mystudy:project-names';
 export const openNames = (id: string) => send(NAMES, { id });
@@ -14,8 +15,11 @@ export const WHOLE = 'mystudy:project-whole';
 export const sendWhole = (what: string) => send(WHOLE, { id: what });
 export const PROJECT_EVENTS = { NEW, FILES, CATCH };
 const send = (name: string, detail: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
-/** the slides for a new project; `id` = change this one instead, at `step` */
-export const openProjectWizard = (id = '', step = '') => send(NEW, { id, step });
+/** the slides for a new project, set up like `template`; `id` = change this one instead, at `step` */
+export const openProjectWizard = (id = '', step = '', template = '') => send(NEW, { id, step, template });
+/** the project templates; `from` = save this project's setup as one (components/Templates.tsx) */
+export const TEMPLATES = 'mystudy:project-templates';
+export const openTemplates = (from = '') => send(TEMPLATES, { from });
 /** asks for the documents of a lecture ('' = the names decide which one each belongs to) */
 export const openProjectFiles = (id: string, sessionId = '') => send(FILES, { id, sessionId });
 export const openCatchUp = (id: string) => send(CATCH, { id });

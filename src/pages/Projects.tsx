@@ -14,7 +14,7 @@ import { hours, PlanCard, useOpenStep } from '../components/ProjectSteps';
 import { ViewSwitch } from '../components/ProjectViews';
 import { TermLines } from '../components/Term';
 import { daysLeftWords } from '../lib/home';
-import { openProjectWizard } from '../lib/projectBus';
+import { openProjectWizard, openTemplates } from '../lib/projectBus';
 import { importProjects, pickProjects } from '../lib/projectFiles';
 import { neediest, projectRows, PROJECTS_VIEW, type ListGroup, type ProjectRow } from '../lib/projectList';
 import { dayName, standing, weekdayName } from '../lib/projects';
@@ -48,6 +48,9 @@ export function ProjectsPage() {
   const files = (e: DragEvent) => e.dataTransfer.types.includes('Files');
   const buttons = (
     <>
+      <button className="btn" title="How projects are set up: edit, make or delete templates" onClick={() => openTemplates()}>
+        <Icon name="copy" size={15} /> Templates
+      </button>
       <button className="btn" onClick={() => void pickProjects(update, nav)}>
         <Icon name="download" size={15} /> Import project
       </button>

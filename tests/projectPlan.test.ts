@@ -51,6 +51,46 @@ describe('catch-up mode', () => {
   });
 });
 
+describe('exercises and what is still to come', () => {
+  const NOW2 = new Date(2027, 0, 2, 7).getTime(); // a Saturday
+  // as in a course that is caught up with: lectures on Mondays, sheets every second Thursday
+  const course = (x: Partial<Project> = {}, sheet: Partial<ProjectSession> = {}) => {
+    const days = ['2026-11-30', '2026-12-07', '2026-12-14', '2027-01-11', '2027-01-18', '2027-01-25'];
+    const sheets = ['2026-12-03', '2026-12-17', '2027-01-07', '2027-01-21'];
+    return base({
+      make: ['cards', 'quiz'], catchUp: { until: '2027-02-01', from: '2027-01-02' }, ...x,
+      sessions: [...days.map((k, i) => se(`l${i + 1}`, k, i < 3 ? { itemIds: [`i${i + 1}`] } : {})), ...sheets.map((k, i) => se(`e${i + 1}`, k, { kind: 'exercise', itemIds: [`s${i + 1}`], ...sheet }))],
+    }, { items: [1, 2, 3].map((i) => doc(`i${i}`)).concat([1, 2, 3, 4].map((i) => doc(`s${i}`, { title: `Sheet ${i}` }))) });
+  };
+  const order = (d: Dataset) => plan(d, NOW2).days.flatMap((x) => x.steps.map((s) => ({ key: s.key, day: x.day })));
+  const day = (d: Dataset, key: string) => order(d).find((x) => x.key === key)?.day;
+  const at = (d: Dataset, key: string) => order(d).findIndex((x) => x.key === key);
+  const from = '2027-01-02';
+  const bars: Partial<Project> = { catchUp: { until: '2027-02-01', from, bars: [{ track: 'units', from, to: '2027-01-15' }, { track: 'second', from, to: '2027-02-01' }, { track: 'cards', from, to: '2027-02-01' }] } };
+  for (const [name, x] of [['at the same time', {}], ['one after the other', { catchUp: { until: '2027-02-01', from, order: 'seq' } }], ['on an own timeline', bars]] as [string, Partial<Project>][])
+    it(`no sheet before its lectures: ${name}`, () => {
+      const d = course(x);
+      for (const [e, needs] of [['e1', ['l1']], ['e2', ['l1', 'l2', 'l3']], ['e3', ['l1', 'l2', 'l3']], ['e4', ['l4', 'l5']]] as const) for (const l of needs) expect([e, l, at(d, `${l}:read`) >= 0 && at(d, `${l}:read`) < at(d, `${e}:ex`)]).toEqual([e, l, true]);
+      expect(plan(d, NOW2).later).toBe(0);
+    });
+  it('exercises first stays the user’s choice', () => {
+    const d = course({ catchUp: { until: '2027-02-01', from, order: 'rev' } });
+    expect(at(d, 'e1:ex')).toBeLessThan(at(d, 'l1:read'));
+  });
+  it('a sheet to hand in is there in time, with the lectures it is about', () => {
+    const d = course({ rules: [{ id: 'r', on: 'exercise', what: 'exercise', title: '', days: 0 }] });
+    expect(day(d, 'e3:ex')! <= '2027-01-07').toBe(true);
+    expect(at(d, 'l3:read')).toBeLessThan(at(d, 'e3:ex'));
+  });
+  it('lectures until the last day are in it from their day on, with their cards and quiz', () => {
+    for (const d of [course(), course(bars)])
+      for (const [l, k] of [['l4', '2027-01-11'], ['l5', '2027-01-18'], ['l6', '2027-01-25']]) for (const what of ['read', 'cards', 'quiz']) expect([l, what, day(d, `${l}:${what}`)! >= k]).toEqual([l, what, true]);
+    // nothing is expected from Claude when it doesn't write by itself
+    expect(day(course({ auto: false }), 'l4:cards')).toBeUndefined();
+    expect(day(course({ auto: false }), 'l4:read')! >= '2027-01-11').toBe(true);
+  });
+});
+
 describe('without a date', () => {
   it('plans about 45 minutes a day and keeps the rest for later', () => {
     const { sessions, items } = lectures(28);

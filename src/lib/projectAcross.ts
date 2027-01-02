@@ -5,11 +5,10 @@
  */
 import type { ClaudeWish, Dataset, Item, MadeKind, Project, ProjectCompare, ProjectMap, ProjectWhole } from '../types';
 import { MADE_NAME, promptOf } from './projectTypes';
-import { aboutOf, docsOf, growId, itemNames, sessionNames } from './projects';
+import { aboutOf, sourcesOf, growId, itemNames, sessionNames } from './projects';
 import { inlineText } from './modelText';
 import { linkText } from './links';
 import type { Place } from './writer';
-import { writable } from './writer';
 
 export const DEFAULT_COLS: ProjectCompare['cols'] = [
   { id: 'question', name: 'Question' },
@@ -22,7 +21,7 @@ export const DEFAULT_COLS: ProjectCompare['cols'] = [
 /* ------------------------------------------------------------------ asking */
 
 /** the documents a comparison or map is made from: everything that is read, no old exams and not the user's own chapters */
-export const wholeDocs = (d: Dataset, p: Project): Item[] => p.sessions.filter((s) => s.kind === 'lecture' && !s.off).flatMap((s) => docsOf(d, s)).filter(writable);
+export const wholeDocs = (d: Dataset, p: Project): Item[] => p.sessions.filter((s) => s.kind === 'lecture' && !s.off).flatMap((s) => sourcesOf(d, s));
 export const wholeWish = (p: Project, what: ProjectWhole) => `pj_${p.id}_${what}`;
 /** the note with the outline, the open questions …; the sheet and the glossary have an id of their own */
 export const wholeNote = (d: Dataset, p: Project, what: ProjectWhole): Item | undefined => d.items.find((i) => i.id === (what === 'sheet' || what === 'glossary' ? growId(p, what) : `made_${wholeWish(p, what)}`));
