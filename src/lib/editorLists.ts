@@ -512,15 +512,18 @@ export const emptyLine = (li: Element): boolean => blankPart(lineOf(li));
 /**
  * Enter in an item with sub-points: the new line is as deep as the lines below it, so it becomes the first sub-point (a
  * to-do when they are) and they stay where they are. At the start of the item the new line goes above it.
- * False: an item without sub-points, which the browser splits well.
+ * False: an item without sub-points, which is split well already.
  */
 export function splitItem(root: HTMLElement, r: Range, begin = () => {}): boolean {
   const li = itemAt(root, r.startContainer);
   const sub = li && subList(li);
-  if (!li || !sub || !inLine(li, r)) return false;
+  if (!li || !inLine(li, r)) return false;
+  const line = lineOf(li);
+  const startOfTodo = !!boxOf(li) && r.collapsed && atStart(line, r) && !blankPart(line);
+  // (a to-do keeps its own box and tick when a line is added above it)
+  if (!sub && !startOfTodo) return false;
   begin();
   r.deleteContents();
-  const line = lineOf(li);
   const fresh = (todo: boolean) => {
     const el = document.createElement('li');
     if (todo) {
@@ -531,11 +534,12 @@ export function splitItem(root: HTMLElement, r: Range, begin = () => {}): boolea
     return el;
   };
   if (!blankPart(line) && atStart(line, r)) {
-    const above = fresh(!!boxOf(li));
-    if (!above.firstChild) above.append(document.createElement('br'));
-    li.before(above);
+    const el = fresh(!!boxOf(li));
+    if (!el.firstChild) el.append(document.createElement('br'));
+    li.before(el);
     return true;
   }
+  if (!sub) return false;
   const first = sub.firstElementChild;
   const el = fresh(!!first && !!boxOf(first));
   const pad = el.lastChild;

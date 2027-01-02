@@ -62,6 +62,11 @@ describe('Enter in an item with sub-points', () => {
     type('x');
     expect(md()).toBe('- A\n  1. x\n  2. a1\n  3. a2');
   });
+  it('a ticked to-do keeps its tick when a line is added above it', () => {
+    open('- [x] A\n- [ ] B');
+    expect(splitItem(root, sel(spot('A', 'start')))).toBe(true);
+    expect(md().split('\n').map((l) => l.trim())).toEqual(['- [ ]', '- [x] A', '- [ ] B']);
+  });
   it('leaves items without sub-points to the browser', () => {
     open(A);
     expect(splitItem(root, sel(spot('a1', 'end')))).toBe(false);
