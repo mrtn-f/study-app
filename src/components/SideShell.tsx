@@ -11,9 +11,8 @@ import { useStore, useUi } from '../store';
 import { sectionOf, useNav, type Page } from '../nav';
 import { ACTIONS } from '../lib/commands';
 import { deckStats, queueFor } from '../lib/derived';
-import { CARDS_SIDE } from '../lib/homePrefs';
 import { dueLabel, openAttempt, quizDue } from '../lib/quizzes';
-import { decksInGroup, setActive } from '../lib/supersets';
+import { decksInGroup, setActive, groupAllInactive } from '../lib/supersets';
 import { navKeyLabel } from '../lib/shortcuts';
 import { askSession, OneSidebar, SIDE_HIDDEN, useRunning, type Session } from '../lib/oneSidebar';
 import { pendingSession } from '../pages/Practise';
@@ -223,7 +222,7 @@ export function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
     return (
       <button
         key={k.id}
-        className={`os-row ${on ? 'on' : ''}`}
+        className={`os-row ${on ? 'on' : ''} ${k.inactive ? 'off' : ''}`}
         style={indent(depth)}
         title={`Study “${k.title}” (right-click for more)`}
         onClick={() => start({ kind: 'review', deckId: k.id })}
@@ -235,19 +234,16 @@ export function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
       </button>
     );
   };
-  /** Active and Inactive show the same supersets, each with only its own sets inside */
-  type Side = 'active' | 'inactive';
-  const mine = (k: Deck, side: Side) => !!k.inactive === (side === 'inactive');
-  const groupRow = (g: DeckGroup, depth: number, side: Side): ReactNode => {
-    const off = side === 'inactive';
-    const key = off ? `x:${g.id}` : g.id;
-    const shut = folded.has(key);
-    const n = decksInGroup(data, g.id).reduce((sum, k) => sum + (mine(k, side) ? due.get(k.id)! : 0), 0);
-    const on = !editing && !running && ui['cards.group'] === g.id && off === (ui[CARDS_SIDE] === 'off');
+  /** every superset once, with everything inside; what is inactive is greyed out */
+  const groupRow = (g: DeckGroup, depth: number): ReactNode => {
+    const shut = folded.has(g.id);
+    const off = groupAllInactive(data, g.id);
+    const n = off ? 0 : decksInGroup(data, g.id).reduce((sum, k) => sum + (k.inactive ? 0 : due.get(k.id)!), 0);
+    const on = !editing && !running && ui['cards.group'] === g.id;
     return (
-      <div key={key}>
-        <div className={`os-row ${on ? 'on' : ''}`} style={indent(depth)}>
-          <button className={`tr-caret ${shut ? '' : 'open'}`} onClick={() => fold(key)} aria-expanded={!shut} aria-label={`${shut ? 'Unfold' : 'Fold'} ${g.title}`}>
+      <div key={g.id}>
+        <div className={`os-row ${on ? 'on' : ''} ${off ? 'off' : ''}`} style={indent(depth)}>
+          <button className={`tr-caret ${shut ? '' : 'open'}`} onClick={() => fold(g.id)} aria-expanded={!shut} aria-label={`${shut ? 'Unfold' : 'Fold'} ${g.title}`}>
             <Icon name="chevronRight" size={12} stroke={2.2} />
           </button>
           <button
@@ -255,7 +251,6 @@ export function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
             title={`Open “${g.title}”`}
             onClick={() => {
               setUi('cards.group', g.id);
-              setUi(CARDS_SIDE, off ? 'off' : '');
               askSession('review', null);
               nav.go('flashcards');
             }}
@@ -265,42 +260,34 @@ export function CardTree({ setMenu }: { setMenu: (m: Menu) => void }) {
             {n > 0 && <span className="os-n">{n}</span>}
           </button>
         </div>
-        {!shut && tree(g.id, depth + 1, side)}
+        {!shut && tree(g.id, depth + 1)}
       </div>
     );
   };
-  const shows = (g: DeckGroup, side: Side) => {
-    const inside = decksInGroup(data, g.id);
-    // an empty superset stays with the active ones
-    return inside.length ? inside.some((k) => mine(k, side)) : side === 'active';
-  };
-  const tree = (parent: string | null, depth: number, side: Side): ReactNode => (
+  const tree = (parent: string | null, depth: number): ReactNode => (
     <>
-      {data.deckGroups.filter((g) => parentOf(g.parentId) === parent && shows(g, side)).sort(byTitle).map((g) => groupRow(g, depth, side))}
-      {data.decks.filter((k) => mine(k, side) && parentOf(k.groupId) === parent).sort(byTitle).map((k) => deckRow(k, depth))}
+      {data.deckGroups.filter((g) => parentOf(g.parentId) === parent).sort(byTitle).map((g) => groupRow(g, depth))}
+      {data.decks
+        .filter((k) => parentOf(k.groupId) === parent)
+        .sort((a, b) => Number(!!a.inactive) - Number(!!b.inactive) || byTitle(a, b))
+        .map((k) => deckRow(k, depth))}
     </>
   );
-  const count = (side: Side) => data.decks.filter((k) => mine(k, side)).length;
   return (
     <div className="os-tree">
       <Section
         id="cnav.shut.active"
-        label="Active"
-        n={count('active')}
+        label="Sets"
+        n={data.decks.length}
         tools={
           <button onClick={() => nav.openWorkshop({ panel: 'new' })} aria-label="New card set" title="New card set">
             <Icon name="plus" size={15} />
           </button>
         }
       >
-        {tree(null, 0, 'active')}
-        {!count('active') && <p className="nav-none">No active sets.</p>}
+        {tree(null, 0)}
+        {!data.decks.length && !data.deckGroups.length && <p className="nav-none">No sets yet.</p>}
       </Section>
-      {count('inactive') > 0 && (
-        <Section id="cnav.shut.inactive" label="Inactive" n={count('inactive')}>
-          {tree(null, 0, 'inactive')}
-        </Section>
-      )}
     </div>
   );
 }

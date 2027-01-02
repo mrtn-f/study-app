@@ -239,3 +239,7 @@
   :root[data-design='ribbed'] .session .grade { padding: 6px 10px; flex-direction: column; justify-content: center; gap: 0; }
   :root[data-design='ribbed'] .session .grade kbd { display: none; }
 }
+
+/* inactive sets and supersets stay in the card tree, greyed out */
+.os-row.off :is(.os-label, svg) { opacity: 0.45; }
+.os-row.off .dot { background: var(--muted) !important; opacity: 0.6; }
