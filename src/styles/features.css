@@ -35,7 +35,8 @@
   overflow: hidden; animation: spIn 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes spIn { from { transform: translateY(-8px) scale(0.98); opacity: 0; } }
 .sp-field { display: flex; align-items: center; gap: 12px; padding: 0 18px; height: 60px; color: var(--muted); }
-.sp-field input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none !important; font-size: 17px; padding: 0; color: var(--text); }
+/* no round corners: without padding they shave the first letter */
+.sp-field input { flex: 1; min-width: 0; border: 0; border-radius: 0; background: none; box-shadow: none !important; font-size: 17px; padding: 0; color: var(--text); }
 .sp-field kbd { font-size: 11px; }
 
 /* sidebar buttons that open it */
