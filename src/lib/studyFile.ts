@@ -324,6 +324,7 @@ function readProject(raw: Obj, r: ProjectRefs): Project {
       date: day(x.date),
       time: typeof x.time === 'string' && /^\d{1,2}:\d\d$/.test(x.time) ? x.time : undefined,
       title: str(x.title),
+      topic: typeof x.topic === 'string' ? x.topic.slice(0, 300) : undefined,
       group: str(x.group),
       itemIds: items(x.itemIds),
       tasks: objects(x.tasks, 200).flatMap((t) => (str(t.title) ? [defined({ id: uid('t_'), title: str(t.title)!, due: day(t.due), done: num(t.done) })] : [])),
@@ -385,6 +386,7 @@ function readProject(raw: Obj, r: ProjectRefs): Project {
     ...defined({
       type: oneOf(raw.type, TYPES.map((t) => t.id)),
       school: raw.school === true ? true : undefined,
+      naming: oneOf(raw.naming, ['both', 'number', 'topic', 'plain'] as const),
       groups: strings(raw.groups, 500),
       oldExams: items(raw.oldExams),
       keep: someOf(raw.keep, ['sheet', 'glossary'] as const),

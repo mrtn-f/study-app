@@ -11,10 +11,12 @@ import { uid } from '../lib/ids';
 import { askWhole, compareNote, compareTable, DEFAULT_COLS, layoutMap, mapNote, MAP_H, MAP_W, newFor, wholeDocs, wholeNote, wholeWish } from '../lib/projectAcross';
 import { attemptPercent } from '../lib/mockExam';
 import { WHOLE } from '../lib/projectBus';
-import { buckets, patchProject } from '../lib/projects';
+import { bringFiles } from '../lib/projectFiles';
+import { buckets, OLD_EXAMS, patchProject } from '../lib/projects';
 import { makeName, makeOf, typeOf } from '../lib/projectTypes';
 import { lastAttempt } from '../lib/quizzes';
 import { NATIVE } from '../native/platform';
+import { DropZone } from './ProjectWizard';
 import { useStartSession } from './SideShell';
 import { confirmDialog } from './Confirm';
 import { Icon } from './Icon';
@@ -123,7 +125,16 @@ export function AskWindow({ p, what, onClose }: { p: Project; what: ProjectWhole
   const [off, setOff] = useState<Set<string>>(new Set());
   const [cols, setCols] = useState<ProjectCompare['cols']>(p.compare?.cols ?? DEFAULT_COLS);
   const [minutes, setMinutes] = useState(60);
-  const [like, setLike] = useState<string[]>(p.oldExams ?? []);
+  // every old exam is a model, also one brought in just now, until it is taken off
+  const [unlike, setUnlike] = useState<string[]>([]);
+  const like = (p.oldExams ?? []).filter((i) => !unlike.includes(i));
+  const [busy, setBusy] = useState(false);
+  const bring = (files: File[]) => {
+    setBusy(true);
+    bringFiles(update, p, files, () => OLD_EXAMS)
+      .then(() => toast(`${files.length === 1 ? `“${bare(files[0].name)}” is` : `${files.length} files are`} in “Old exams” now`), (e: Error) => toast(`Could not add every file: ${e.message}`))
+      .finally(() => setBusy(false));
+  };
   const ids = all.filter((i) => !off.has(i.id)).map((i) => i.id);
   const sure = cols.filter((c) => c.name.trim());
   const write = () => {
@@ -146,15 +157,14 @@ export function AskWindow({ p, what, onClose }: { p: Project; what: ProjectWhole
             ))}
           </div>
           <p className="sl-k">Like these old exams</p>
-          {(p.oldExams ?? []).length ? (
+          {(p.oldExams ?? []).length > 0 && (
             <div className="sl-list pw-docs">
               {p.oldExams!.flatMap((id) => data.items.find((i) => i.id === id) ?? []).map((i) => (
-                <Tick key={i.id} on={like.includes(i.id)} title={bare(i.title)} onClick={() => setLike(like.includes(i.id) ? like.filter((x) => x !== i.id) : [...like, i.id])} />
+                <Tick key={i.id} on={like.includes(i.id)} title={bare(i.title)} onClick={() => setUnlike(like.includes(i.id) ? [...unlike, i.id] : unlike.filter((x) => x !== i.id))} />
               ))}
             </div>
-          ) : (
-            <p className="sl-hint" style={{ marginTop: 0 }}>None yet. Put an old exam into “Old exams” under “Arrange files”, and Claude follows its style.</p>
           )}
+          <DropZone small busy={busy} title={busy ? 'Adding …' : 'Import old exams'} text={busy ? '' : 'Drop them here or click. Claude follows their style'} onFiles={bring} />
         </>
       )}
       {what === 'compare' && (

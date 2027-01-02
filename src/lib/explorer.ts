@@ -162,6 +162,18 @@ export const FOLDER_MIME = 'application/x-mystudy-folder';
 export const PICK_MIME = 'application/x-mystudy-pick';
 
 /** show a Library file or folder in the navigator: its folders fold open and the row scrolls into view (`open` also un-collapses it) */
+/** the file explorer of the window used last goes into this folder ('' = the top) */
+export const OPEN_FOLDER = 'mystudy:open-folder';
+export const openInExplorer = (folderId: string) => window.dispatchEvent(new CustomEvent(OPEN_FOLDER, { detail: folderId }));
+/** the Library's start page (open tabs stay) with the explorer in this folder, or in the folder of this document */
+export function showFolder(c: { data: Dataset; setUi: (key: string, value: string) => void; nav: { go: (p: 'library') => void }; ws: { showHome: () => void } }, id: string) {
+  const to = c.data.folders.some((f) => f.id === id) ? id : (c.data.items.find((i) => i.id === id)?.folderId ?? '');
+  c.setUi('fx.folder', to);
+  c.ws.showHome();
+  c.nav.go('library');
+  // an explorer that is open already is told, a new one starts there
+  window.setTimeout(() => openInExplorer(to), 60);
+}
 export const REVEAL_EVENT = 'mystudy:reveal';
 export const revealInNavigator = (itemId: string, open = false) => window.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: { id: itemId, open } }));
 

@@ -10,7 +10,9 @@ import { openCalendarSetup } from '../components/CalendarSetup';
 import { HOMES, HOME_STYLE, homeStyle, TERM_DATES, TERM_DAYS, TERM_VIEW, withHome } from './home';
 import { activeProfile, MAX_PROFILES, nextProfile, pickProfile, PROFILE, profilesOf, showFixed } from './homeGrid';
 import { homeBus } from './homeBus';
-import { openArrange, openCatchUp, openProjectFiles, openProjectWizard, sendWhole } from './projectBus';
+import { openArrange, openNames, openCatchUp, openProjectFiles, openProjectWizard, sendWhole } from './projectBus';
+import { pickProjects } from './projectFiles';
+import { PROJECTS_VIEW, PROJECT_VIEW } from './projectList';
 import { finishProject, reopenProject } from './projectWeek';
 import { openProjectExport } from '../components/ProjectExport';
 import { SOFT, THEMES, themeOf, withDesign } from './themes';
@@ -28,7 +30,7 @@ import { DECK_COLORS } from './palette';
 import { addPaper, createNotebook, importPaper } from './notebook';
 import { notebookCmd } from './notebookBus';
 import { takesPins } from './pins';
-import { revealInNavigator, setStar } from './explorer';
+import { revealInNavigator, setStar, showFolder } from './explorer';
 import { queueFor } from './derived';
 import { emptyBin } from './bin';
 import { hasEditor, runEditorCmd, switchNoteView, toggleNoteWide } from './editorBus';
@@ -982,15 +984,20 @@ export const ACTIONS: Action[] = [
     },
   },
   { id: 'new-project', title: 'New study project', hint: 'A course, research, a language, a book, a talk, with what Claude writes for it', icon: 'plus', keywords: 'course uni school semester term lectures slides create project study research thesis papers language book talk seminar type kind', run: () => openProjectWizard() },
+  { id: 'project-import', title: 'Import a project', hint: 'From a .mystudy file, with its documents, cards, quizzes and dates', icon: 'download', keywords: 'open restore mystudy file bring in shared course project', run: (c) => void pickProjects(c.update, c.nav) },
   { id: 'project-prompts', title: 'What Claude writes for a project', hint: 'Its texts, and the prompt of each: default or your own', icon: 'sparkle', keywords: 'prompt style description claude review flashcards quiz default project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'make') },
   { id: 'project-files', title: 'Add files to a project', hint: 'They join their lecture or theme, and Claude writes what you chose', icon: 'upload', keywords: 'papers lecture slides exercise sheet upload material project course', when: (c) => !!c.data.projects?.length, run: (c) => openProjectFiles(currentProject(c)) },
   { id: 'project-catch', title: 'Plan a project', hint: 'Catch up until a day: an order, or your own timeline', icon: 'calendar', keywords: 'catch up behind schedule plan date deadline project order timeline simple advanced', when: (c) => !!c.data.projects?.length, run: (c) => openCatchUp(currentProject(c)) },
-  { id: 'project-arrange', title: 'Arrange a project’s files', hint: 'Which file belongs to which lecture or theme, new sections, names', icon: 'columns', keywords: 'sort move divide section lecture appointment theme rename number files project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c)) },
+  { id: 'project-arrange', title: 'Arrange a project’s files', hint: 'Import files, which one belongs to which lecture or theme, new sections, names', icon: 'columns', keywords: 'sort move divide section lecture appointment theme rename number files project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c)) },
+  { id: 'project-sort', title: 'Sort a project’s files by their names', hint: 'Shows where each one goes before anything moves', icon: 'columns', keywords: 'auto sort unsorted files lecture number topic arrange project', when: (c) => !!c.data.projects?.length, run: (c) => openArrange(currentProject(c), true) },
+  { id: 'projects-view', title: 'Projects: Cards / Timeline', hint: 'The most urgent one large, or the whole term as lines', icon: 'layers', keywords: 'graph view toggle switch projects list term overview dots', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROJECTS_VIEW, c.data.settings.ui[PROJECTS_VIEW] === 'graph' ? '' : 'graph'), c.nav.go('projects')) },
+  { id: 'project-view', title: 'Project: list / path', hint: 'Its lectures in a list with one open beside it, or as a path', icon: 'layers', keywords: 'graph view toggle switch lectures path map project', when: (c) => !!c.data.projects?.length, run: (c) => (c.setUi(PROJECT_VIEW, c.data.settings.ui[PROJECT_VIEW] === 'graph' ? '' : 'graph'), c.nav.openStudy('project', currentProject(c))) },
+  { id: 'project-names', title: 'Names of a project’s lectures', hint: 'Number, topic or both, each topic, and names for the files', icon: 'text', keywords: 'rename title topic number lecture subtext file names naming project', when: (c) => !!c.data.projects?.length, run: (c) => openNames(currentProject(c)) },
   { id: 'project-compare', title: 'Compare the documents of a project', hint: 'One table over all papers, with where they agree and where not', icon: 'columns', keywords: 'papers table research comparison project', when: (c) => !!c.data.projects?.length, run: (c) => c.nav.openStudy('project', `${currentProject(c)}#compare`) },
   { id: 'project-map', title: 'Topic map of a project', hint: 'The topics of all its documents and how they are linked', icon: 'mix', keywords: 'mind map overview topics links project', when: (c) => !!c.data.projects?.length, run: (c) => c.nav.openStudy('project', `${currentProject(c)}#map`) },
   { id: 'project-mock', title: 'New practice exam for a project', hint: 'Against the clock, in the style of old exams', icon: 'clock', keywords: 'mock test timed points old exam project', when: (c) => !!c.data.projects?.length, run: (c) => openWhole(c, 'mock') },
   { id: 'project-whole', title: 'Look-up sheet, glossary or another text over a whole project', hint: 'On its page, under “Across everything”', icon: 'text', keywords: 'cheat sheet glossary outline speaker notes open questions summary project', when: (c) => !!c.data.projects?.length, run: (c) => openWhole(c, '') },
-  { id: 'project-folder', title: 'Show a project’s folder in the Library', icon: 'folder', keywords: 'open folder files library project', when: (c) => !!c.data.projects?.length, run: (c) => { const p = c.data.projects!.find((x) => x.id === currentProject(c)); if (p) (c.nav.go('library'), window.setTimeout(() => revealInNavigator(p.folderId, true), 60)); } },
+  { id: 'project-folder', title: 'Show a project’s folder in the Library', icon: 'folder', keywords: 'open folder files library project', when: (c) => !!c.data.projects?.length, run: (c) => { const p = c.data.projects!.find((x) => x.id === currentProject(c)); if (p) showFolder(c, p.folderId); } },
   { id: 'project-export', title: 'Export a project', hint: 'Everything in one file, you choose what goes along', icon: 'download', keywords: 'share send mystudy bundle comments flashcards progress project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectExport(currentProject(c)) },
   { id: 'project-export-advanced', title: 'Export a project: choose what and which format', hint: 'Pick documents, comments, questions to Claude; MyStudy file or a zip with PDF, Markdown, Anki', icon: 'download', keywords: 'advanced zip pdf markdown anki csv custom export project files', when: (c) => !!c.data.projects?.length, run: (c) => openProjectExport(currentProject(c), true) },
   { id: 'project-done-rules', title: 'When something in a project is done', hint: 'Slides, review, cards, quiz, exercise, and tasks with their days', icon: 'check', keywords: 'complete requirement rule due task finished project', when: (c) => !!c.data.projects?.length, run: (c) => openProjectWizard(currentProject(c), 'done') },
@@ -1160,8 +1167,9 @@ export const ACTIONS: Action[] = [
   { id: 'export-cards', title: 'Export flashcards', hint: 'Anki .apkg, Card Markdown or CSV', icon: 'download', keywords: 'anki apkg csv markdown deck sets download save', run: () => openCardExport() },
   { id: 'tailor', title: 'Deck Tailor', hint: 'Upgrade a card file with Claude', icon: 'wand', keywords: 'claude ai upgrade convert improve highlights workshop', run: (c) => c.nav.openWorkshop({ panel: 'tailor' }) },
   { id: 'guide', title: 'Card format guide', icon: 'book', keywords: 'markdown syntax help language', run: (c) => c.nav.openWorkshop({ panel: 'guide' }) },
-  { id: 'go-back', title: 'Back to the screen before', hint: 'Such as from a project to Home', icon: 'chevronLeft', keywords: 'previous return last page leave project', run: (c) => void (c.nav.back() || c.nav.go('start')) },
+  { id: 'go-back', title: 'Back to the screen before', hint: 'Such as from a project to all projects', icon: 'chevronLeft', keywords: 'previous return last page leave project', run: (c) => void (c.nav.back() || c.nav.go('start')) },
   { id: 'go-start', title: 'Go to Start', icon: 'home', keywords: 'home dashboard', keys: navKeyLabel('start'), run: (c) => c.nav.go('start') },
+  { id: 'go-projects', title: 'Go to Projects', hint: 'All of them, with how far each is', icon: 'layers', keywords: 'study projects courses all list overview', keys: navKeyLabel('projects'), run: (c) => c.nav.go('projects') },
   { id: 'go-library', title: 'Go to Library', icon: 'folder', keywords: 'files folders', keys: navKeyLabel('library'), run: (c) => c.nav.go('library') },
   { id: 'go-pages', title: 'Go to Notes', icon: 'page', keywords: 'pages collections', keys: navKeyLabel('pages'), run: (c) => c.nav.go('pages') },
   { id: 'focus-start', title: 'Start focus timer', hint: '25 minutes on one lecture', icon: 'clock', keywords: 'pomodoro study time session concentrate clock countdown', run: () => startFocus() },

@@ -73,8 +73,21 @@ button.lec-t:hover b { text-decoration: underline; text-underline-offset: 3px; }
 button.lec-add { width: 100%; text-align: left; font-size: 15.5px; color: var(--muted); }
 button.lec-add:hover { color: var(--text); }
 button.lec-add:hover span { text-decoration: underline; text-underline-offset: 3px; }
-.lib-acts .btn.icon { width: 36px; padding: 0; justify-content: center; }
+.lib-acts .btn.icon { width: 36px; padding: 0 !important; flex: none; justify-content: center; }
 .lec-row .xp-bar { flex: 0 1 150px; }
+.xp-card .lec-step { padding: 4px 0; }
+.lec-step .lec-t { color: inherit; }
+.lec-step .lec-t b { font-size: 16px; white-space: normal; }
+.lec-step .lec-t > span { color: var(--card-muted); }
+.lec-tick { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: inherit; box-shadow: inset 0 0 0 1.75px color-mix(in srgb, var(--card-ink) 45%, transparent); }
+button.lec-tick:hover { box-shadow: inset 0 0 0 2px var(--card-ink); }
+.lec-tick.auto { box-shadow: none; color: var(--card-muted); }
+.lec-step.done .lec-tick { background: color-mix(in srgb, var(--card-ink) 16%, transparent); box-shadow: none; color: inherit; }
+.lec-step.done { min-height: 46px; border-top: 0; }
+.lec-step.done .lec-t b { font-weight: 500; font-size: 15px; color: var(--card-muted); text-decoration: line-through; }
+.lec-done { margin-top: 20px; }
+.lec-done h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--card-muted); }
+.lec-done .xp-step:first-of-type { margin-top: 0; }
 .lec-links { margin-top: 30px; }
 .lec-links h2 { margin: 0 0 8px; font-size: 17px; }
 

@@ -7,10 +7,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Project } from '../types';
 import { useStore } from '../store';
-import { api } from '../lib/api';
+import { api, fileUrl } from '../lib/api';
+import { topicOfSlide } from '../lib/lectureNames';
+import { firstSlide } from '../lib/pdfText';
 import { hold, PROJECT_EVENTS, REFRESH_COURSES } from '../lib/projectBus';
 import { bringFiles } from '../lib/projectFiles';
-import { addDocs, followCourses, goalOf, itemNames, looseDocs, numbers, patchProject, placeDocs, projectOf, sessionName, inOrder, settle, type CalendarCourse } from '../lib/projects';
+import { addDocs, followCourses, goalOf, itemNames, looseDocs, patchProject, placeDocs, projectOf, sessionNames, inOrder, settle, withoutTopic, type CalendarCourse } from '../lib/projects';
 import { makeName, typeOf } from '../lib/projectTypes';
 import { NATIVE } from '../native/platform';
 import { ArrangeHost } from './ArrangeFiles';
@@ -46,6 +48,21 @@ export function ProjectHost() {
       window.removeEventListener(REFRESH_COURSES, go);
     };
   }, [works, update]);
+
+  // a lecture whose file name is only a number is called by its first slide: one PDF after the other, on the Mac
+  const looked = useRef(new Set<string>());
+  const [, again] = useState(0);
+  const blank = useMemo(() => (works && !NATIVE ? withoutTopic(data) : []), [works, data]);
+  const next = blank.find((x) => !looked.current.has(x.item.id));
+  useEffect(() => {
+    if (!next) return;
+    const { item, names } = next;
+    const t = window.setTimeout(() => {
+      looked.current.add(item.id);
+      void firstSlide(fileUrl(item.fileId!, item.mime)).then((lines) => topicOfSlide(lines, names), () => undefined).then((heading) => (heading === undefined ? again((n) => n + 1) : update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, heading } : i)) }))));
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [next?.item.id, update]);
 
   const [files, setFiles] = useState<{ id: string; sessionId: string } | null>(null);
   const [until, setUntil] = useState<string | null>(null);
@@ -106,8 +123,8 @@ function Files({ id, sessionId, onClose }: { id: string; sessionId: string; onCl
   if (!p) return null;
   const t = typeOf(p);
   const names = itemNames(data);
-  const nos = numbers(p, names);
-  const name = s && sessionName(s, nos.get(s.id), p);
+  const called = sessionNames(data, p);
+  const name = s && called.get(s.id)!.label;
   const makes = p.make.map((m) => makeName(t, m).toLowerCase());
   const writes = p.auto && makes.length > 0 && s?.kind !== 'exercise';
   const loose = s ? looseDocs(data, p.folderId) : [];
@@ -164,7 +181,7 @@ function Files({ id, sessionId, onClose }: { id: string; sessionId: string; onCl
                   <option value="">A new one</option>
                   {inOrder(p.sessions.filter((y) => !y.off), names).map((y) => (
                     <option key={y.id} value={y.id}>
-                      {sessionName(y, nos.get(y.id), p)}
+                      {called.get(y.id)!.name}
                     </option>
                   ))}
                 </select>

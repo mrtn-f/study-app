@@ -297,7 +297,7 @@ source:). The Library doesn't show sets, so never make a folder for them; deleti
 Bundles: bundle_export saves documents with the flashcard sets and quizzes linked to them as one .mystudy file, bundle_import brings one
 in with its links; in the app: the share button of a document, or several files selected in the file explorer → "Export as a bundle…".
 
-Study projects (Home, New project): one per course, thesis, language, book or talk, on a Library folder. Its kind (type) decides
+Study projects (Projects in the sidebar, New project; Import project there takes a .mystudy file with a project): one per course, thesis, language, book or talk, on a Library folder. Its kind (type) decides
 the words (lectures, papers, units, chapters, sources), the texts on offer, the dates and what counts as done; projects without one are
 courses. Dates come from MyCalendar, a calendar file or are typed in. For each part with documents the open Mac app has Claude write
 what the project asks for (make); each text follows the project's own prompt (project_plan shows them, by their id). A lecture review
@@ -306,9 +306,11 @@ explains them). Don't write those yourself while project_plan says they are wait
 part (read, review, cards, quiz, exercise). Over the whole project there is a comparison table, a topic map, practice exams against the
 clock (old exams are their models), a look-up sheet, a glossary, open questions, an outline, speaker notes and likely questions:
 project_plan shows what is there, project_set write_over_all has the Mac app write one. Exercise sheets can have points, with the percent
-needed to be allowed into the exam. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan).
+needed to be allowed into the exam. In the app, Projects shows them as cards (the most urgent one large) or as a timeline, and a project as a
+list with the picked lecture open beside it or as a path; the switch is at the top of both pages. The plan spreads everything open until a day; its order and own timeline are set in the app (Plan).
 project_plan shows the projects, today, the week and what is due; project_set makes, changes or finishes one; project_lecture adds or
-moves documents (their cards, quizzes and texts come along), adds parts and themes, enters points, sets tasks, ticks a part or asks for
+moves documents (their cards, quizzes and texts come along), adds parts and themes, names a lecture's topic (each lecture
+has a number and a topic; project_set naming says how they are shown), enters points, sets tasks, ticks a part or asks for
 one text again. bundle_export with a project saves all of it as one file, or
 as a zip with normal files (format "zip"); leave_out and its switches choose what goes along.
 Exam plan (Home, New → Exam plan): an exam has a day (taken from MyCalendar, or typed), the Library folders it covers and
@@ -1408,6 +1410,7 @@ server.registerTool(
       folder: z.string().optional().describe('New project: the Library folder its documents are in; left out = a new one'),
       type: z.enum(TYPES.map((t) => t.id) as [ProjectType, ...ProjectType[]]).optional().describe(`What kind it is: ${TYPES.map((t) => `${t.id} (${t.desc})`).join('; ')}. Can be changed without losing anything`),
       school: z.boolean().optional().describe('A course at school: lessons, homework, tests'),
+      naming: z.enum(['both', 'number', 'topic', 'plain']).optional().describe('How its lectures are called: both = "Lecture 4: Trees" (default), number = "Lecture 4" with the topic below, topic = "Trees" with the number below, plain = only the number'),
       needs: z.array(needKinds).optional().describe('What a part needs to be done'),
       keep: z.array(z.enum(['sheet', 'glossary'])).optional().describe('Look-up sheet / glossary that grow with every part; [] = none'),
       themes: z.array(z.string()).optional().describe('Research, talk: the themes papers are listed under, in order'),
@@ -1438,11 +1441,12 @@ server.registerTool(
     description: 'Change one part (lecture, paper, unit, exercise …) of a study project: add Library documents to it or move them there (without "lecture" their names decide), add a new part or theme, name it, enter exercise points, set its tasks and what it needs, mark it as done (only when the user says so), or have the open Mac app write a text for it again.',
     inputSchema: {
       project: z.string(),
-      lecture: z.string().optional().describe('"Lecture 5", its own name, or an id from project_plan'),
+      lecture: z.string().optional().describe('"Lecture 5", its topic, its own name, or an id from project_plan'),
       documents: z.array(z.string()).optional().describe('Titles or ids'),
       add: z.enum(['lecture', 'exercise']).optional().describe('Add a new part (for papers and sources: a theme) called what "lecture" says'),
       to: z.enum(['old exams', 'nowhere']).optional().describe('Put the documents to the old exams (models for practice exams), or take them out of the project'),
       title: z.string().optional().describe('Its own name; "" = called by its number'),
+      topic: z.string().optional().describe('What it is about, such as "Eigenvalues" (found in its file names or on its first slide by itself); "" = none'),
       theme: z.string().optional().describe('The theme it is listed under; "" = none'),
       points: z.object({ got: z.number(), of: z.number() }).optional().describe('Exercise: points reached; of 0 removes them'),
       needs: z.array(needKinds).optional().describe('What this one needs to be done; [] = like the others'),
@@ -1479,7 +1483,7 @@ server.registerTool(
 server.registerTool(
   'lecture',
   {
-    description: 'Everything that belongs to one lecture (slides and notes with the same number in a folder): documents, cards, quizzes, summary and exercises. "read" marks it as read (true) or takes that back (false); only when the user says so.',
+    description: 'Everything that belongs to one lecture (slides and notes with the same number in a folder): documents, cards, quizzes, summary and exercises, and what it still needs to be done. "read" marks it as read (true) or takes that back (false); only when the user says so.',
     inputSchema: { document: z.string().describe('Title or id of any document of the lecture'), read: z.boolean().optional() },
   },
   async (a) => (a.read === undefined ? text(lectureText(readData(), a.document).msg) : change((d) => lectureText(d, a.document, a.read))),

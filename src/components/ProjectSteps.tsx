@@ -79,7 +79,7 @@ export function StepRow({ x, sub, open, today }: { x: Step; sub?: ReactNode; ope
 
 /** the light card: what is planned for today, or day by day for the week.
  *  `bare`: without the card around it (a widget brings its own); `columns`: at most that many beside each other (fewer where they would get too narrow to read), else as many as fit */
-export function PlanCard({ project, now, preview, bare, columns }: { project?: Project; now: number; preview?: boolean; bare?: boolean; columns?: number }) {
+export function PlanCard({ project, now, preview, bare, columns, rows }: { project?: Project; now: number; preview?: boolean; bare?: boolean; columns?: number; /** so many steps are listed at first */ rows?: number }) {
   const { data } = useStore();
   const { ui, setUi } = useUi();
   const start = useStartSession();
@@ -92,7 +92,7 @@ export function PlanCard({ project, now, preview, bare, columns }: { project?: P
   const t = days[0];
   const [all, setAll] = useState(false);
   const steps = shownSteps(t.steps);
-  const room = cards ? ROOM - 1 : ROOM;
+  const room = (rows ?? ROOM) - (cards ? 1 : 0);
   const shown = all || steps.length <= room ? steps : steps.slice(0, room);
   const left = t.steps.filter((x) => x.done === undefined);
   const min = t.minutes + (cards ? reviewMinutes(cards) : 0);

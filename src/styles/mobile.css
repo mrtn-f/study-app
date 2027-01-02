@@ -160,6 +160,8 @@
 .shell.phone:has(.phone-dock.mini) {
   --dock-room: calc(64px + env(safe-area-inset-bottom));
 }
+/* the same edge as the header */
+.shell.phone .page:is(.pa-page, .pg, .lec) > .page-body { padding-inline: 18px; }
 .shell.phone :is(.start, .page-body, .lib-home, .ph-scroll, .nav-tree, .pn, .note-read, .pdf-scroll, .nb-scroll, .ne-scroll, .tab-scroll, .file-view) {
   padding-bottom: calc(102px + env(safe-area-inset-bottom)) !important;
 }

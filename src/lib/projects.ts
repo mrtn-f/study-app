@@ -7,10 +7,11 @@
  * Writing goes through the queue the iPad uses too (Dataset.wishes), so it survives a restart and happens once, on the Mac.
  * What to do on which day: lib/projectPlan.ts. Pure (tests/projects.test.ts).
  */
-import type { CatchUpPlan, ClaudeWish, Dataset, Exam, Item, MadeKind, Project, ProjectMake, ProjectNeed, ProjectSession, ProjectTask, ProjectWhole, UniLink, UniTaskRef } from '../types';
+import type { CatchUpPlan, ClaudeWish, Dataset, Exam, Item, MadeKind, Naming, Project, ProjectMake, ProjectNeed, ProjectSession, ProjectTask, ProjectWhole, UniLink, UniTaskRef } from '../types';
 import { startOfDay, todayKey, uid } from './ids';
 import { isRead, lectureCards, lectureOfDocs, lectureQuizzes, type Lecture } from './lectures';
-import { lectureNo } from './quizPage';
+import { joinName, namingOf, topicOf, topicOfDocs } from './lectureNames';
+import { lectureNo as numberOf } from './quizPage';
 import { DEFAULT_REVIEW_PROMPT, makeForm, MADE_NAME, MAKES, promptOf, typeOf, wordsOf } from './projectTypes';
 import { isNew } from './srs';
 import { lastAttempt } from './quizzes';
@@ -21,6 +22,11 @@ export { DEFAULT_REVIEW_PROMPT, MAKES };
 const EXERCISE = /exercise|übung|uebung|tutorial|tutorium|sheet|blatt|assignment|homework|hausaufgabe|problem set|(^|[^a-z])(ue|ex)([^a-z]|$)/i;
 /** "Linear Algebra UE", "Sheet 4.pdf" → an exercise */
 export const kindFor = (name: string): 'lecture' | 'exercise' => (EXERCISE.test(name) ? 'exercise' : 'lecture');
+/** its number: as for lectures, and "UE 9", "Übungsblatt 3", "Exercise 4", "HW_2" (only here: outside a project those are no lectures) */
+const lectureNo = (title: string): number | undefined => {
+  const n = numberOf(title) ?? /(?:^|[^a-zäöü])(?:ue|ex|hw|übung|uebung|exercises?|tutorial|assignment|homework|hausaufgabe|problem set|(?:übungs|uebungs|aufgaben|exercise ?)(?:blatt|sheet))\s*[.:#_–-]?\s*0*(\d{1,3})(?!\d)/i.exec(title)?.[1];
+  return n === undefined ? undefined : Number(n);
+};
 /** the same in a project: where every paper is one, a note is the user's own chapter */
 export const kindIn = (p: Pick<Project, 'type' | 'school'>, name: string, kind?: Item['kind']): 'lecture' | 'exercise' =>
   typeOf(p).single ? ((kind ? kind !== 'pdf' : /\.(md|txt)$/i.test(name)) ? 'exercise' : 'lecture') : kindFor(name);
@@ -60,6 +66,56 @@ export function numbers(p: Project, names?: Map<string, string>): Map<string, nu
   return out;
 }
 export const sessionName = (s: ProjectSession, no?: number, p?: Pick<Project, 'type' | 'school'>) => s.title ?? `${wordsOf(typeOf(p), s.kind).one}${no ? ` ${no}` : ''}`;
+/** what a lecture is called in its project */
+export interface SessionNames {
+  /** the whole name as the project shows it, and what goes on the line below it ('' = nothing) */
+  name: string;
+  sub: string;
+  /** "Lecture 4", or the name it was given */
+  label: string;
+  topic: string;
+}
+/** a title that came from a file with a number and a topic ("Chapter 3 Memory.pdf") is no name of its own */
+const ownTitle = (s: ProjectSession, docs: Item[], names: string[]) => (s.title && lectureNo(s.title) !== undefined && docs.some((i) => bareName(i.title) === s.title) && topicOf(s.title, names) ? undefined : s.title);
+export const projectNames = (p: Pick<Project, 'title' | 'courses'>) => [p.title, ...(p.courses ?? []).map((c) => c.id)];
+/** number, topic and name of every session, as the project shows them (Project.naming) */
+export function sessionNames(d: Dataset, p: Project, nos = numbers(p, itemNames(d))): Map<string, SessionNames> {
+  const t = typeOf(p);
+  const how = namingOf(p);
+  const own = projectNames(p);
+  const rows = p.sessions.map((s) => {
+    const docs = s.itemIds?.length ? docsOf(d, s) : [];
+    const title = t.single || s.kind === 'event' ? s.title : ownTitle(s, docs, own);
+    const plain = t.single || s.kind === 'event' || !!title;
+    return { s, label: sessionName({ ...s, title }, nos.get(s.id), p), topic: plain ? '' : (s.topic ?? topicOfDocs(docs, own)) };
+  });
+  // two lectures about the same thing are told apart by their numbers
+  const often = new Map<string, number>();
+  for (const r of rows) if (r.topic) often.set(r.topic.toLowerCase(), (often.get(r.topic.toLowerCase()) ?? 0) + 1);
+  return new Map(rows.map(({ s, label, topic }) => [s.id, { label, topic, ...joinName(how === 'topic' && often.get(topic.toLowerCase())! > 1 ? 'both' : how, label, topic) }]));
+}
+/** "Lecture 4, Trees": in the titles of cards and quizzes, where a colon comes before it */
+const listName = (n: SessionNames, p: Project) => (n.topic && namingOf(p) !== 'plain' ? `${n.label}, ${n.topic}` : n.label);
+/** how the lectures are called, their topics (undefined = the one found in the documents) and new names for files, in one go */
+export function setNames(d: Dataset, id: string, x: { naming?: Naming; topics?: Map<string, string | undefined>; files?: Map<string, string> }, now = Date.now()): Dataset {
+  const p = projectOf(d, id);
+  if (!p) return d;
+  let out = patchProject(d, id, { naming: (x.naming ?? p.naming) === 'both' ? undefined : (x.naming ?? p.naming), sessions: p.sessions.map((s) => (x.topics?.has(s.id) ? { ...s, topic: x.topics.get(s.id)?.trim() } : s)) }, now);
+  if (!x.files?.size) return out;
+  const before = sessionNames(out, projectOf(out, id)!);
+  out = { ...out, items: out.items.map((i) => (x.files!.has(i.id) ? { ...i, title: x.files!.get(i.id)!, autoTitle: undefined, updatedAt: now } : i)) };
+  // a topic that was only in the old file name is kept
+  const after = sessionNames(out, projectOf(out, id)!);
+  return patchProject(out, id, (q) => ({ sessions: q.sessions.map((s) => (before.get(s.id)!.topic !== after.get(s.id)!.topic ? { ...s, topic: before.get(s.id)!.topic } : s)) }), now);
+}
+/** PDFs in a project whose names don't say what they are about: their first slide is looked at (ProjectHost.tsx) */
+export const withoutTopic = (d: Dataset): { item: Item; names: string[] }[] =>
+  (d.projects ?? []).flatMap((p) => {
+    if (typeOf(p).single || p.finished) return [];
+    const ids = new Set(p.sessions.flatMap((s) => (s.kind === 'event' || s.topic !== undefined ? [] : (s.itemIds ?? []))));
+    const names = projectNames(p);
+    return d.items.filter((i) => ids.has(i.id) && i.kind === 'pdf' && i.fileId && i.heading === undefined && !topicOf(i.title, names)).map((item) => ({ item, names }));
+  });
 export const itemNames = (d: Dataset) => new Map(d.items.map((i) => [i.id, i.title]));
 
 /** it has begun: its day is over, or today after its time */
@@ -73,7 +129,11 @@ export function isHeld(s: ProjectSession, now = Date.now()): boolean {
 export interface SessionState {
   s: ProjectSession;
   no?: number;
+  /** as the project shows it, and the line below it (`sessionNames`) */
   name: string;
+  sub: string;
+  label: string;
+  topic: string;
   docs: Item[];
   lecture?: Lecture;
   held: boolean;
@@ -120,6 +180,7 @@ export function sessionStates(d: Dataset, p: Project, now = Date.now()): Session
   const names = itemNames(d);
   const nos = numbers(p, names);
   const pace = paceDays(p, names);
+  const called = sessionNames(d, p, nos);
   return inOrder(p.sessions, names).map((s) => {
     const docs = docsOf(d, s);
     const unit = s.kind === 'lecture';
@@ -149,7 +210,7 @@ export function sessionStates(d: Dataset, p: Project, now = Date.now()): Session
     const something = docs.length > 0 || !!s.tasks?.length;
     const no = nos.get(s.id);
     return {
-      s, no, name: sessionName(s, no, p), docs, lecture, held, read, cards: cards.length, seen: seen.length, needs, text, textRead, done, wishes,
+      s, no, ...called.get(s.id)!, docs, lecture, held, read, cards: cards.length, seen: seen.length, needs, text, textRead, done, wishes,
       ...(quizAt ? { quizAt } : {}),
       ...(pace.has(s.id) ? { due: pace.get(s.id) } : {}),
       ...(read ? { readAt: Math.max(0, ...docs.map((i) => i.readAt ?? 0)) } : {}),
@@ -352,7 +413,7 @@ export function askFor(d: Dataset, id: string, sessionId: string, makes?: Projec
   const todo = (makes ?? p.make).filter((m) => !s.asked?.includes(m));
   const grow = makes ? [] : (p.keep ?? []).filter((m) => !s.asked?.includes(m));
   if (!itemIds.length || (!todo.length && !grow.length)) return d;
-  const name = sessionName(s, numbers(p, itemNames(d)).get(s.id), p);
+  const name = listName(sessionNames(d, p).get(s.id)!, p);
   const extra = aboutOf(p);
   const title = `${p.title}: ${name}`;
   const wish = (make: ProjectMake): ClaudeWish => {
@@ -423,7 +484,7 @@ export function addDocs(d: Dataset, id: string, sessionId: string, itemIds: stri
     const title = d.items.find((i) => i.id === itemIds[0])?.title ?? '';
     const t = typeOf(p);
     // a lecture with a number is called by it; everything else keeps its own name
-    sessions = [...sessions, { id: to, kind: kindIn(p, title, d.items.find((i) => i.id === itemIds[0])?.kind), itemIds: [], ...(t.id !== 'course' || lectureNo(title) === undefined ? { title: bareName(title) } : {}), ...(group && t.single ? { group } : {}) }];
+    sessions = [...sessions, { id: to, kind: kindIn(p, title, d.items.find((i) => i.id === itemIds[0])?.kind), itemIds: [], ...(t.single || lectureNo(title) === undefined ? { title: bareName(title) } : {}), ...(group && t.single ? { group } : {}) }];
   }
   sessions = sessions.map((s) => (s.id === to ? { ...s, off: undefined, itemIds: [...new Set([...(s.itemIds ?? []), ...itemIds])] } : s));
   const exams = p.oldExams?.filter((i) => !take.has(i));
@@ -666,6 +727,9 @@ export interface Bucket {
   id: string;
   title: string;
   sub: string;
+  /** a numbered lecture: what it is about, and if that was typed in */
+  topic?: string;
+  typed?: boolean;
   docs: Item[];
   /** it can get another name / go (its files are then not sorted) */
   own: boolean;
@@ -685,6 +749,7 @@ export function buckets(d: Dataset, p: Project): Bucket[] {
   const t = typeOf(p);
   const names = itemNames(d);
   const nos = numbers(p, names);
+  const called = sessionNames(d, p, nos);
   const rows: Bucket[] = [];
   const list = inOrder(p.sessions.filter((s) => s.kind !== 'event' && !s.off), names);
   if (t.single) {
@@ -696,7 +761,7 @@ export function buckets(d: Dataset, p: Project): Bucket[] {
     rows.push({ id: OWN_PARTS, title: t.second.many, sub: '', docs: list.filter((s) => s.kind === 'exercise').flatMap((s) => docsOf(d, s)), own: false });
   } else
     for (const kind of ['lecture', 'exercise'] as const)
-      for (const s of list.filter((x) => x.kind === kind)) rows.push({ id: s.id, title: sessionName(s, nos.get(s.id), p), sub: s.date ? weekdayName(s.date) : '', docs: docsOf(d, s), own: true });
+      for (const s of list.filter((x) => x.kind === kind)) rows.push({ id: s.id, title: called.get(s.id)!.label, ...(called.get(s.id)!.label === s.title ? {} : { topic: called.get(s.id)!.topic, typed: s.topic !== undefined }), sub: s.date ? weekdayName(s.date) : '', docs: docsOf(d, s), own: true });
   if (t.whole.includes('mock')) rows.push({ id: OLD_EXAMS, title: 'Old exams', sub: 'Models for practice exams', docs: (p.oldExams ?? []).flatMap((i) => d.items.find((x) => x.id === i) ?? []), own: false });
   return rows;
 }
@@ -740,6 +805,31 @@ export function moveDocs(d0: Dataset, id: string, itemIds: string[], to: string,
   const out = addDocs(d, id, to, ids, now, false);
   const s = projectOf(out, id)!.sessions.find((x) => x.itemIds?.includes(ids[0]))!;
   return asked?.length ? patchSession(out, id, s.id, { asked: [...new Set([...(s.asked ?? []), ...asked])] }, now) : out;
+}
+/**
+ * Files nobody has sorted yet, sorted by their names: a number leads to that lecture (a new one if there is none), a topic to the
+ * lecture about it, "exam 2024" to the old exams. What says nothing stays where it is. `changes` = put somewhere else by the user.
+ * With `write`, Claude gets to work on the lectures as if the files had just been added.
+ */
+export function sortByName(d0: Dataset, id: string, itemIds: string[], changes: Map<string, string> = new Map(), write = false, now = Date.now()): Dataset {
+  const p0 = projectOf(d0, id);
+  if (!p0) return d0;
+  const own = projectNames(p0);
+  const about = new Map([...sessionNames(d0, p0)].flatMap(([s, n]) => (n.topic ? [[n.topic.toLowerCase(), s] as const] : [])));
+  let d = d0;
+  const named: string[] = [];
+  for (const i of itemIds) {
+    const item = d0.items.find((x) => x.id === i);
+    if (!item || changes.has(i)) continue;
+    const at = about.get(topicOf(item.title, own).toLowerCase());
+    if (typeOf(p0).single || isOldExam(p0, item.title) || lectureNo(item.title) !== undefined) named.push(i);
+    else if (at) d = moveDocs(d, id, [i], at, now);
+  }
+  d = placeAll(patchProject(d, id, (p) => ({ skip: p.skip?.filter((i) => !named.includes(i)) }), now), id, named, now, false);
+  for (const [i, to] of changes) if (itemIds.includes(i)) d = moveDocs(d, id, [i], to, now);
+  const p = projectOf(d, id)!;
+  if (write && p.auto && !p.paused) for (const s of p.sessions) if (s.itemIds?.some((i) => itemIds.includes(i))) d = askFor(d, id, s.id, undefined, now);
+  return d;
 }
 /** a new place with a name; `itemId` = this file starts it */
 export function addSection(d: Dataset, id: string, title: string, kind: 'lecture' | 'exercise' = 'lecture', now = Date.now(), newId = uid('sec')): { data: Dataset; id: string } {

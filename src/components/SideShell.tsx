@@ -27,6 +27,7 @@ import { showCollection } from './notes/Collections';
 
 export const PAGES: { page: Page; label: string; icon: string }[] = [
   { page: 'start', label: 'Home', icon: 'home' },
+  { page: 'projects', label: 'Projects', icon: 'layers' },
   { page: 'library', label: 'Library', icon: 'folder' },
   { page: 'pages', label: 'Notes', icon: 'page' },
   { page: 'flashcards', label: 'Cards', icon: 'cards' },

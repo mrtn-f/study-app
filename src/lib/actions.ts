@@ -50,7 +50,7 @@ const kindOf = (f: File): ItemKind => {
 };
 
 /** import files into the library; returns the new item ids */
-export async function importLibraryFiles(update: Update, files: File[], folderId: string | null): Promise<string[]> {
+export async function importLibraryFiles(update: Update, files: File[], folderId: string | null, onProject?: (id: string) => void): Promise<string[]> {
   const ids: string[] = [];
   const now = Date.now();
   const items: Item[] = [];
@@ -60,13 +60,14 @@ export async function importLibraryFiles(update: Update, files: File[], folderId
       const s = await readStudyFile(await f.arrayBuffer(), (k) => uid(STUDY_IDS[k]), folderId, now);
       const mimes = new Map(s.items.flatMap((i) => [[i.fileId, i.mime], ...(i.excerpts ?? []).map((e) => [e.fileId, e.mime])] as [string | undefined, string | undefined][]));
       for (const x of s.files) await uploadFile(x.id, new Blob([(await x.bytes()) as BlobPart], { type: mimes.get(x.id) }));
-      let project = '';
+      let project = '', projectId = '';
       update((d) => {
         const out = addStudyFile(d, s);
-        if (s.extras.project) project = out.projects!.at(-1)!.title;
+        if (s.extras.project) ({ title: project, id: projectId } = out.projects!.at(-1)!);
         return out;
       });
       if (project) toast(`Imported the project “${project}”`);
+      if (projectId) onProject?.(projectId);
       // a project may hold no document yet
       if (s.items[0]) ids.push(s.items[0].id);
       continue;
