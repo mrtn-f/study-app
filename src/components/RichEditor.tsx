@@ -1470,6 +1470,16 @@ export function RichEditor({
       const sel = window.getSelection();
       sel?.removeAllRanges();
       sel?.addRange(r);
+      // a list entry running over several rows: only the row that was clicked
+      const at = line.tagName === 'LI' ? document.caretRangeFromPoint?.(e.clientX, e.clientY) : null;
+      if (!sel || !at || !r.isPointInRange(at.startContainer, at.startOffset)) return;
+      sel.collapse(at.startContainer, at.startOffset);
+      sel.modify('move', 'backward', 'lineboundary');
+      sel.modify('extend', 'forward', 'lineboundary');
+      const row = sel.rangeCount ? sel.getRangeAt(0) : null;
+      if (row && !row.collapsed && r.isPointInRange(row.startContainer, row.startOffset) && r.isPointInRange(row.endContainer, row.endOffset)) return;
+      sel.removeAllRanges();
+      sel.addRange(r);
     };
     root.addEventListener('pointerdown', down);
     root.addEventListener('mousedown', tri);
